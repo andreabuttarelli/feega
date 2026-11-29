@@ -24,6 +24,11 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
+    path: 'src/lib/server/download/requests-db.ts — dbRecentRequests, dbRecordRequest (rotta POST /api/v1/download/send-links)',
+    why: "Phone visitors of the landing ask for the download links by email with no sign-in, so there is no user and no JWT, and download_link_requests grants nothing to anon/authenticated. It counts and inserts rows (lowercased email, sha256 of the ip) to cap mails per address and per ip; never the raw ip.",
+    tables: ['download_link_requests']
+  },
+  {
     path: 'src/lib/server/updates/subscribers-db.ts — dbSubscribe (rotta POST /api/v1/updates/subscribe)',
     why: "The editor asks for an email after the first edit with no sign-in, so there is no user and no JWT, and update_subscribers grants nothing to anon/authenticated. It upserts one zod-validated, lowercased email and reads nothing.",
     tables: ['update_subscribers']

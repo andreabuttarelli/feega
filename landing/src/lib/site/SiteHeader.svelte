@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmailLinks from './EmailLinks.svelte';
   import { page } from '$app/state';
   import Mark from './Mark.svelte';
   import { DOWNLOAD_PATH, GITHUB_URL, HEADER_LINKS, DOCS_URL, SOCIAL_LINKS, STORY_URL } from './links';
@@ -59,6 +60,7 @@
         </div>
 
         <a class="sx-menu-cta" href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'header_menu' })}>download</a>
+        <EmailLinks place="header_menu" />
       </nav>
     </details>
   </div>

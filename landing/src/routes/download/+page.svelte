@@ -6,6 +6,7 @@
   import { downloadJsonLd } from '$lib/site/structured-data';
   import { DOWNLOAD_PAGE } from '$lib/site/download';
   import CommandField from '$lib/site/CommandField.svelte';
+  import EmailLinks from '$lib/site/EmailLinks.svelte';
   import { eventAttrs } from '$lib/site/analytics/attrs';
   import { APPLE_ICON, LINUX_ICON, WINDOWS_ICON } from '$lib/site/social-icons';
 
@@ -40,6 +41,8 @@
     <h1>{DOWNLOAD_PAGE.heading}</h1>
     <p class="lead">{DOWNLOAD_PAGE.lead}</p>
     <p class="version">{DOWNLOAD_PAGE.version} · <a href="/changelog">what's new</a></p>
+
+    <EmailLinks place="download_page" />
 
     {#if DESKTOP_PUBLISHED}
       <h2 class="titled"><img src="/img/feega-desktop.png" alt="" width="36" height="36" />{desktop.heading}</h2>

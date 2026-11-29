@@ -115,3 +115,38 @@ export function brandInviteEmailText(locale: Locale, brandName: string, inviter:
     tEmail(locale, 'invite.footer', { email: toEmail })
   ].join('\n');
 }
+
+const DOWNLOAD_PAGE_URL = 'https://www.feega.app/download';
+const NPX_COMMAND = 'npx feega';
+const MARKETPLACE_URL = 'https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega';
+const LANDING_ORIGIN = 'https://www.feega.app';
+
+export function downloadLinksEmailSubject(): string {
+  return 'Your Feega download links';
+}
+
+export function downloadLinksEmailHtml(): string {
+  return shell(
+    LANDING_ORIGIN,
+    `
+    <h2 style="font-size:22px;letter-spacing:-0.02em;margin:14px 0 6px;">Feega, for your computer</h2>
+    <p style="color:#6e6e73;line-height:1.5;margin:0 0 18px;">Open this email on your computer and pick one.</p>
+    ${cta(DOWNLOAD_PAGE_URL, 'Download the desktop app')}
+    <p style="color:#6e6e73;line-height:1.5;margin:18px 0 0;">macOS, Windows and Linux.</p>
+    <p style="color:#6e6e73;line-height:1.5;margin:18px 0 0;">Or run <code style="background:#f5f5f7;padding:2px 6px;border-radius:6px;color:#1d1d1f;">${NPX_COMMAND}</code> in your app's folder.</p>
+    <p style="color:#6e6e73;line-height:1.5;margin:12px 0 0;">Or install the <a href="${MARKETPLACE_URL}" style="color:#1d1d1f;">VS Code extension</a>.</p>
+    <p style="color:#86868b;font-size:12px;margin-top:22px;">You asked for these links on feega.app. No reply needed.</p>`
+  );
+}
+
+export function downloadLinksEmailText(): string {
+  return [
+    'Feega, for your computer',
+    '',
+    `Desktop app (macOS, Windows, Linux): ${DOWNLOAD_PAGE_URL}`,
+    `Or run in your app's folder: ${NPX_COMMAND}`,
+    `Or the VS Code extension: ${MARKETPLACE_URL}`,
+    '',
+    'You asked for these links on feega.app.'
+  ].join('\n');
+}

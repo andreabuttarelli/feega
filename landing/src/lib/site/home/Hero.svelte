@@ -1,6 +1,7 @@
 <script lang="ts">
   import { lower } from '../lower';
   import InstallCta from '../InstallCta.svelte';
+  import EmailLinks from '../EmailLinks.svelte';
   import { HERO_HEADLINE } from '../home';
   import { DOWNLOAD_PATH } from '../links';
   import { eventAttrs } from '../analytics/attrs';
@@ -69,6 +70,8 @@
   </p>
 
   <InstallCta id="hero-install" />
+
+  <EmailLinks place="hero" />
 
   {#if art}
     <div class="art">{@render art()}</div>

@@ -4,6 +4,7 @@ export const MAX_VALUE_LENGTH = 255;
 
 export const EVENTS = {
   download_click: ['target', 'place'],
+  download_links_sent: ['place'],
   install_copy: ['command'],
   github_click: ['place'],
   template_copy: ['id', 'framework'],
