@@ -151,8 +151,9 @@
 
   .bleed {
     position: relative;
-    width: calc(100vw - 24px);
-    margin: 36px 0 0 6px;
+    width: 100%;
+    max-width: var(--site-max);
+    margin: 36px auto 0;
     background: #0d0d0d;
     border-radius: 20px;
     overflow: hidden;
