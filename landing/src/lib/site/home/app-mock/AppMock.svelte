@@ -65,6 +65,7 @@
   let values = $state<Record<string, Props>>(structuredClone(initial));
   let changes = $state<Change[]>(structuredClone(SEED_CHANGES));
   let opened = $state<string | null>(null);
+  let focused = $state<string | null>(null);
   let messages = $state<Message[]>(structuredClone(CHAT));
   let draft = $state('');
   let canvasWidth = $state(0);
@@ -76,13 +77,14 @@
   const current = $derived(PAGES.find((p) => p.id === page)!);
   const rows = $derived(ELEMENTS.filter((e) => e.page === page));
   const el = $derived(byId.get(selected)!);
-  const crumbs = $derived(trail(el));
+  const crumbs = $derived(focused ? [el] : trail(el));
   const defs = $derived(el.comp ? COMPONENTS[el.comp].props : []);
   const shownWidth = $derived(DEVICE_WIDTH[device] === null ? Math.round(canvasWidth) : Math.min(DEVICE_WIDTH[device]!, Math.round(canvasWidth)));
   const isText = $derived(['h1', 'text', 'button', 'link'].includes(el.glyph));
 
   $effect(() => {
     void page;
+    void focused;
     for (const node of canvas?.querySelectorAll<HTMLElement>('[data-el]') ?? []) {
       node.toggleAttribute('data-sel', node.dataset.el === selected);
       node.style.color = colours[node.dataset.el!] ?? '';
@@ -97,7 +99,12 @@
     return out;
   }
 
+  function leaveFocus() {
+    focused = null;
+  }
+
   function goto(id: PageId) {
+    leaveFocus();
     page = id;
     selected = ELEMENTS.find((e) => e.page === id && e.glyph === 'h1')!.id;
   }
@@ -105,6 +112,12 @@
   function pick(id: string) {
     selected = id;
     right = RightTab.Properties;
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && focused) {
+      leaveFocus();
+    }
   }
 
   function onCanvas(e: MouseEvent) {
@@ -117,6 +130,7 @@
   function openComp(comp: Comp) {
     const target = ELEMENTS.find((e) => e.page === page && e.comp === comp) ?? ELEMENTS.find((e) => e.comp === comp)!;
     page = target.page;
+    focused = target.id;
     pick(target.id);
   }
 
@@ -315,7 +329,7 @@
   <div class="row"><span class="label">{label}</span><div class="control">{@render body()}</div></div>
 {/snippet}
 
-<div class="shell" data-testid="hero-app" bind:this={shellEl}>
+<div class="shell" data-testid="hero-app" role="presentation" bind:this={shellEl} onkeydown={onKey}>
   <header class="desk">
     <span class="lights" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
     <span class="home" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 16 16">{@html MARK}</svg></span>
@@ -384,7 +398,7 @@
         <span class="icon dim">{@render ico('arrowLeft', 15)}</span>
         <span class="icon dim">{@render ico('arrowRight', 15)}</span>
         <span class="icon">{@render ico('reload', 14)}</span>
-        <div class="address"><span class="live"></span><span class="route">{current.shown}</span></div>
+        <div class="address"><span class="live"></span><span class="route">{focused ? `${el.comp} · focus` : current.shown}</span></div>
         <div class="devices">
           <div class="segments">
             {#each DEVICES as d (d)}
@@ -398,9 +412,16 @@
       </header>
 
       <div class="backdrop" bind:clientWidth={canvasWidth}>
+        {#if focused}
+          <div class="focusbar" data-testid="focus-bar">
+            <button type="button" class="back" data-demo="focus-back" onclick={leaveFocus}>{@render ico('arrowLeft', 13)}back to page<kbd>esc</kbd></button>
+            <span class="ftitle">{el.comp}</span>
+            <span class="ffile">{short(COMPONENTS[el.comp!].file)}</span>
+          </div>
+        {/if}
         <div class="frame" style:width={DEVICE_WIDTH[device] ? `${DEVICE_WIDTH[device]}px` : '100%'}>
-          <div class="page" role="presentation" bind:this={canvas} onclick={onCanvas}>
-            <Screens {page} {values} />
+          <div class="page" class:alone={focused} role="presentation" bind:this={canvas} onclick={onCanvas}>
+            <Screens {page} {values} focus={focused} />
           </div>
         </div>
         <div class="float">
@@ -1016,6 +1037,54 @@
 
   .page {
     min-height: 100%;
+  }
+
+  .page.alone {
+    height: 100%;
+  }
+
+  .focusbar {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px 4px 4px;
+    border-radius: 8px;
+    background: var(--ui-float);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+    font-size: 12px;
+  }
+
+  .focusbar .back {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+
+  .focusbar .back:hover {
+    background: var(--sx-hover);
+  }
+
+  .focusbar kbd {
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 11px;
+  }
+
+  .ftitle {
+    font-weight: 600;
+  }
+
+  .ffile {
+    color: var(--ui-text-3);
   }
 
   .page :global([data-sel]) {

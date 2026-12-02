@@ -222,11 +222,12 @@ export const DEMO_STEPS: DemoStep[] = [
   { target: demo('comp-Button'), act: Act.Click, holdMs: 1800 },
   { target: demo('prop-label'), act: Act.Type, value: 'Get started', holdMs: 2000 },
   { target: demo('prop-variant'), act: Act.Choose, value: 'primary', holdMs: 2200 },
+  { target: demo('focus-back'), act: Act.Click, holdMs: 1600 },
   { target: demo('right-changes'), act: Act.Click, holdMs: 2500 },
   { target: demo('revert-all'), act: Act.Click, holdMs: 1600 }
 ];
 
-export const DEMO_RESET: string[] = ['slide-0', 'left-pages', 'page-home', 'right-properties', 'colour-default'];
+export const DEMO_RESET: string[] = ['focus-back', 'slide-0', 'left-pages', 'page-home', 'right-properties', 'colour-default'];
 
 export const COLOURS = [
   { id: 'default', hex: '#f0eee9' },

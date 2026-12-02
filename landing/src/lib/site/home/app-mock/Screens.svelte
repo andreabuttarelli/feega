@@ -1,7 +1,7 @@
 <script lang="ts">
   import { PageId, QUOTES, type Props } from './model';
 
-  let { page, values }: { page: PageId; values: Record<string, Props> } = $props();
+  let { page, values, focus = null }: { page: PageId; values: Record<string, Props>; focus?: string | null } = $props();
 
   let slide = $state(0);
 
@@ -36,6 +36,13 @@
   </header>
 {/snippet}
 
+{#if focus}
+  <div class="stage" data-testid="focus-stage">
+    <div class="subject">
+      {#if focus.startsWith('pricing.')}{@render card(focus)}{:else if focus.endsWith('.badge') || focus.endsWith('.tag')}{@render badge(focus)}{:else}{@render button(focus)}{/if}
+    </div>
+  </div>
+{:else}
 <div class="site" data-el="{page}.root">
   {#if page === PageId.Home}
     {@render nav('home')}
@@ -83,8 +90,32 @@
     </article>
   {/if}
 </div>
+{/if}
 
 <style>
+  .stage {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding-top: 48px;
+    box-sizing: border-box;
+    background-color: #0f0f10;
+    background-image: radial-gradient(rgb(255 255 255 / 0.1) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  .subject {
+    display: grid;
+    width: max-content;
+    max-width: calc(100% - 32px);
+    padding: 24px;
+  }
+
+  .subject :global(.plan) {
+    width: 280px;
+    max-width: 100%;
+  }
+
   .slider {
     display: flex;
     flex-direction: column;
