@@ -1,0 +1,117 @@
+---
+title: "Lovable vs Claude Design vs Feega: tools for vibe coders"
+description: Lovable builds the app, Claude Design draws it, Feega edits the one already running in your repo. Where each fits when you build with Claude Code, Cursor or Codex.
+date: 2026-12-02
+cover: /covers/lovable-vs-claude-design-vs-feega.png
+coverAlt: "Cover: Lovable, Claude Design, or your own repo? Tools for vibe coders"
+tags: [lovable, claude-design, vibe-coding, comparison]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+You built the app with Claude Code. It runs. It is mostly right. Then you look at it and the card padding is off, the blue is the wrong blue, and the heading wraps badly.
+
+So you prompt: "make the padding a bit smaller". The agent makes it smaller. Not the amount you meant. You prompt again. Three turns later you have spent tokens on a margin.
+
+This post is about that moment, and about three tools that sit near it: Lovable, Claude Design and Feega. They solve different problems. Only one of them starts from the repo you already have.
+
+<Callout icon="check" title="Dates for this post">
+Claims about Lovable and Claude Design come from their own pages, read on 2 December 2026. Both products change fast, so check before you decide.
+</Callout>
+
+## Lovable: describe it, get an app
+
+Lovable describes itself as a full-stack AI development platform. You write what you want in plain language. It generates the frontend, backend, database, authentication and integrations, backed by editable code. A project holds the chat, the preview, the code and the version history.
+
+It can sync a project to GitHub, GitLab or Bitbucket, so the code can join your normal workflow.
+
+If you start from nothing and want a working app in a browser without installing anything, that is a strong pitch. Nothing below argues otherwise.
+
+The mismatch is for people who already have a repo and an agent on their own machine. The app is not in Lovable. Its chat is not your agent. Moving the work there means moving the project.
+
+Lovable also lets you click an element in the preview. Its docs say you select it and describe the change in plain language. Requests sent that way use credits as normal build usage. It is still describing a change, not setting it.
+
+## Claude Design: draw it, hand it off
+
+Claude Design came from Anthropic Labs in April 2026 as a research preview. It makes designs, prototypes and slides with Claude.
+
+It is more connected to code than "a mockup tool" suggests. Anthropic's June update describes design system imports from a GitHub repo, direct canvas editing, and a round trip with Claude Code. In Claude Code, `/design-sync` pulls your design system in, and `/design` creates, edits and syncs design projects. The idea is that Claude Code continues from your existing work instead of rebuilding from a screenshot.
+
+If you design screens before they exist, or want to explore ten directions for a new page, that is what it is for. A canvas is the right place for that.
+
+The gap is the other direction. Your page already exists as running code. You do not want a new design of it. You want to nudge it. Going through a design project to change one gap value is a long way around.
+
+## The gap: fixing what is already running
+
+Here is the situation most vibe coders reach within a week:
+
+- The app exists in your repo.
+- Your agent lives in your terminal or editor.
+- The structure is right. The details are not.
+
+Details are visual. You can see a 4px difference faster than you can describe it. Prompting for it is slow and approximate because you translate a visual judgement into words, and the agent translates it back into code.
+
+That is the job Feega does.
+
+## Feega: click it, change it, read the diff
+
+Feega is a VS Code extension, also available as `npx feega`. You open your running app, click an element, and edit it: spacing, colour, text, layout. The change is written to your source.
+
+How it writes depends on your project. With Tailwind, you get class changes. Otherwise, rules in the component's style block or a CSS module. The diff looks like the one you would have written by hand, so an agent reads it as ordinary code.
+
+Feega has no copy of your project. It reads the file from disk and writes it back to disk. Your agent and Feega see each other's changes.
+
+Then your agent picks it up:
+
+- With MCP connected (`npx feega mcp`), the agent calls `feega_changes` and gets every visual edit with the files it touched.
+- The Claude Code plugin bundles that MCP server and adds a `/feega` command that runs `npx feega` on the current repo.
+- Cursor and Codex connect to the same server through their config files.
+- Without MCP, `git diff` shows the same edits.
+
+The loop is short. Ask the agent to build. Tweak in Feega. Say "pick up my Feega changes". The agent continues from the code as it is now.
+
+Everything stays local. Your repo, your dev server, your agent.
+
+## Side by side
+
+| | Lovable | Claude Design | Feega |
+|---|---|---|---|
+| Starts from | A prompt | A prompt or a design system | Your running app |
+| Where the work lives | Lovable's environment, synced to Git | A design project, handed off to Claude Code | Your repo, on disk |
+| Changing one detail | Describe it | Edit on the canvas, then hand off | Click it and set it |
+| Best moment | Nothing exists yet | Screens that do not exist yet | The app exists and needs polish |
+
+## What Feega does not do
+
+It does not generate an app from a prompt. It has no canvas for drawing screens that do not exist. It does not replace Lovable or Claude Design for either job.
+
+It needs the app to run locally with its own dev server. If your project only lives in a hosted builder, you need to get the code out first.
+
+## Which one should you use
+
+- No project yet and no wish to set one up: Lovable.
+- Exploring how a new screen could look, or keeping a design system in step with code: Claude Design.
+- Built with Claude Code, Cursor or Codex, and now fixing details: Feega.
+
+They also stack. Generate or design a starting point, bring it into your repo, then finish it by hand with Feega. The last ten percent is where the tokens go. It is better spent with a cursor than a prompt.
+
+<Cta title="Edit the app you already have">
+Install Feega, open your project, click an element and change it. The edit lands in your file as a diff you can read and undo.
+</Cta>
+
+## Sources
+
+Read on 2 December 2026.
+
+- [Lovable docs: welcome](https://docs.lovable.dev/introduction/welcome) and [preview toolbar](https://docs.lovable.dev/features/visual-edit).
+- [Claude Design announcement](https://www.anthropic.com/news/claude-design-anthropic-labs).
+- [Claude Design stays on brand for daily work](https://claude.com/blog/claude-design-stays-on-brand-for-daily-work).
+- Feega docs: [Feega and Claude Code in one session](https://docs.feega.app/more/feega-and-claude-code/) and [connect your agent via MCP](https://docs.feega.app/more/connect-your-agent-via-mcp/).
+
+## Read next
+
+- [Using Feega with Claude Code](/use-cases/feega-with-claude-code/)
+- [Using Feega alongside AI site builders and agents](/use-cases/feega-with-ai-site-builders/)
+- [Figma vs Penpot in 2026, plus a third option in code](/posts/figma-vs-penpot/)
+- [Why Feega is now one thing](/posts/design-in-your-codebase/)
