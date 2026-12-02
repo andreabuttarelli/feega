@@ -1,12 +1,19 @@
 <script lang="ts">
   import { GLYPH, LAYER, MARK, type Glyph } from '../../editor-mock/glyphs';
+  import { onMount } from 'svelte';
   import Screens from './Screens.svelte';
+  import { IDLE_RESUME_MS, canPlay, play } from './demo';
   import {
     AGENT_CHANGE,
     AGENT_REPLY,
     CHAT,
     COMPONENTS,
+    COLOURS,
     Comp,
+    Act,
+    DEMO_RESET,
+    DEMO_STEPS,
+    type DemoStep,
     Control,
     DEVICE_WIDTH,
     Device,
@@ -62,6 +69,9 @@
   let draft = $state('');
   let canvasWidth = $state(0);
   let canvas = $state<HTMLElement>();
+  let colours = $state<Record<string, string>>({});
+  let shellEl = $state<HTMLElement>();
+  let cursor = $state({ x: 0, y: 0, shown: false, ripple: 0 });
 
   const current = $derived(PAGES.find((p) => p.id === page)!);
   const rows = $derived(ELEMENTS.filter((e) => e.page === page));
@@ -72,8 +82,10 @@
   const isText = $derived(['h1', 'text', 'button', 'link'].includes(el.glyph));
 
   $effect(() => {
+    void page;
     for (const node of canvas?.querySelectorAll<HTMLElement>('[data-el]') ?? []) {
       node.toggleAttribute('data-sel', node.dataset.el === selected);
+      node.style.color = colours[node.dataset.el!] ?? '';
     }
   });
 
@@ -128,8 +140,26 @@
     changes = [{ id: key, prop: name, value: String(value), at: `${el.file}:${el.line}`, time: 'just now', diff, el: selected, name }, ...rest];
   }
 
+  function setColour(hex: string) {
+    const key = `${selected}:color`;
+    const rest = changes.filter((c) => c.id !== key);
+    const tag = `<${el.name.split('.')[0]} class="${el.classes}">`;
+    if (hex === el.design.colour) {
+      delete colours[selected];
+      changes = rest;
+      return;
+    }
+    colours[selected] = hex;
+    const diff = [`- ${tag}`, `+ ${tag.replace('">', `" style="color: ${hex}">`)}`];
+    changes = [{ id: key, prop: 'color', value: hex, at: `${el.file}:${el.line}`, time: 'just now', diff, el: selected, name: 'color' }, ...rest];
+  }
+
   function revert(c: Change) {
     changes = changes.filter((x) => x.id !== c.id);
+    if (c.name === 'color' && c.el) {
+      delete colours[c.el];
+      return;
+    }
     if (c.el && c.name) {
       values[c.el][c.name] = initial[c.el][c.name];
     }
@@ -137,6 +167,7 @@
 
   function revertAll() {
     values = structuredClone(initial);
+    colours = {};
     changes = [];
   }
 
@@ -157,6 +188,115 @@
   }
 
   const short = (at: string) => at.split('/').pop() ?? at;
+
+  const GLIDE_MS = 1000;
+  const TYPE_MS = 70;
+  const POLL_MS = 500;
+  const VISIBLE_RATIO = 0.4;
+  const CURSOR_X_MAX_PX = 60;
+  const easeInOutExpo = (t: number) => (t === 0 || t === 1 ? t : t < 0.5 ? 2 ** (20 * t - 10) / 2 : (2 - 2 ** (-20 * t + 10)) / 2);
+  const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+
+  onMount(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const narrow = matchMedia('(max-width: 819.98px)');
+    let visible = false;
+    let hovering = false;
+    let running = false;
+    let lastActivity = -IDLE_RESUME_MS;
+
+    const idleMs = () => (hovering ? 0 : Date.now() - lastActivity);
+    const stopped = () => !canPlay({ reducedMotion: reduced.matches, visible, wide: !narrow.matches, idleMs: idleMs() });
+    const find = (selector: string) => shellEl?.querySelector<HTMLElement>(selector) ?? null;
+
+    function touched() {
+      lastActivity = Date.now();
+      cursor.shown = false;
+    }
+
+    async function glide(step: DemoStep) {
+      const target = find(step.target);
+      if (!target || !shellEl) {
+        return;
+      }
+      target.scrollIntoView({ block: 'nearest' });
+      const box = target.getBoundingClientRect();
+      const shell = shellEl.getBoundingClientRect();
+      const to = { x: box.left - shell.left + Math.min(box.width / 2, CURSOR_X_MAX_PX), y: box.top - shell.top + box.height / 2 };
+      const from = cursor.shown ? { x: cursor.x, y: cursor.y } : { x: to.x, y: shell.height };
+      cursor.shown = true;
+      const start = await frame();
+      for (let now = start; now - start < GLIDE_MS && !stopped(); now = await frame()) {
+        const t = easeInOutExpo((now - start) / GLIDE_MS);
+        cursor.x = from.x + (to.x - from.x) * t;
+        cursor.y = from.y + (to.y - from.y) * t;
+      }
+      cursor.x = to.x;
+      cursor.y = to.y;
+    }
+
+    async function perform(step: DemoStep) {
+      const target = find(step.target);
+      if (!target || stopped()) {
+        return;
+      }
+      cursor.ripple++;
+      const actions: Record<Act, () => Promise<void>> = {
+        [Act.Click]: async () => target.click(),
+        [Act.Type]: async () => {
+          const input = target as HTMLInputElement;
+          input.focus();
+          for (let n = 1; n <= step.value!.length && !stopped(); n++) {
+            input.value = step.value!.slice(0, n);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            await sleep(TYPE_MS);
+          }
+          input.blur();
+        },
+        [Act.Choose]: async () => {
+          const select = target as HTMLSelectElement;
+          select.value = step.value!;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      };
+      await actions[step.act]();
+    }
+
+    function reset() {
+      revertAll();
+      for (const id of DEMO_RESET) {
+        find(`[data-demo="${id}"]`)?.click();
+      }
+    }
+
+    async function tick() {
+      if (running || stopped()) {
+        return;
+      }
+      running = true;
+      await play(DEMO_STEPS, { glide, perform, sleep, reset }, stopped);
+      running = false;
+      cursor.shown = false;
+    }
+
+    const watcher = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { threshold: VISIBLE_RATIO });
+    watcher.observe(shellEl!);
+    const poll = setInterval(tick, POLL_MS);
+    const enter = () => ((hovering = true), touched());
+    const leave = () => ((hovering = false), touched());
+    shellEl!.addEventListener('pointerenter', enter);
+    shellEl!.addEventListener('pointerleave', leave);
+    shellEl!.addEventListener('pointermove', touched);
+    shellEl!.addEventListener('pointerdown', touched);
+    shellEl!.addEventListener('touchstart', touched, { passive: true });
+    shellEl!.addEventListener('keydown', touched);
+
+    return () => {
+      clearInterval(poll);
+      watcher.disconnect();
+    };
+  });
 </script>
 
 {#snippet ico(name: Glyph, size = 14)}
@@ -175,7 +315,7 @@
   <div class="row"><span class="label">{label}</span><div class="control">{@render body()}</div></div>
 {/snippet}
 
-<div class="shell" data-testid="hero-app">
+<div class="shell" data-testid="hero-app" bind:this={shellEl}>
   <header class="desk">
     <span class="lights" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
     <span class="home" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 16 16">{@html MARK}</svg></span>
@@ -190,7 +330,7 @@
     <aside class="left">
       <div class="tab-list" role="tablist" aria-label="left bar">
         {#each LEFT_TABS as t (t)}
-          <button type="button" role="tab" class="tab" class:on={left === t} aria-selected={left === t} onclick={() => (left = t)}>{@render ico(TAB_GLYPH[t], TAB_ICON_PX)}{t}</button>
+          <button type="button" role="tab" class="tab" data-demo="left-{t}" class:on={left === t} aria-selected={left === t} onclick={() => (left = t)}>{@render ico(TAB_GLYPH[t], TAB_ICON_PX)}{t}</button>
         {/each}
       </div>
 
@@ -213,7 +353,7 @@
               {#if p.folder}
                 <div class="lrow folder" style:padding-left="8px"><span class="twist open">{@render ico('chevronRight', 12)}</span><svg class="type" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" aria-hidden="true">{@html LAYER.block}</svg><span class="name">{p.folder}</span></div>
               {/if}
-              <button type="button" class="lrow" class:picked={p.id === page} style:padding-left="{8 + (p.folder ? INDENT_PX : 0)}px" onclick={() => goto(p.id)}>
+              <button type="button" class="lrow" data-demo="page-{p.id}" class:picked={p.id === page} style:padding-left="{8 + (p.folder ? INDENT_PX : 0)}px" onclick={() => goto(p.id)}>
                 <span class="twist"></span>
                 <svg class="type" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html LAYER[p.folder ? 'repeat' : 'block']}</svg>
                 <span class="name">{p.label}</span>
@@ -225,7 +365,7 @@
           <div class="search">search components</div>
           <div role="tree" aria-label="components" class="tree">
             {#each ANY_COMP as c (c)}
-              <button type="button" class="lrow" class:picked={el.comp === c} style:padding-left="8px" onclick={() => openComp(c)}>
+              <button type="button" class="lrow" data-demo="comp-{c}" class:picked={el.comp === c} style:padding-left="8px" onclick={() => openComp(c)}>
                 <span class="twist"></span>
                 <svg class="type" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html LAYER.button}</svg>
                 <span class="name">{c}</span>
@@ -274,7 +414,7 @@
     <aside class="right">
       <div class="tab-list" role="tablist" aria-label="right bar">
         {#each Object.values(RightTab) as t (t)}
-          <button type="button" role="tab" class="tab" class:on={right === t} aria-selected={right === t} onclick={() => (right = t)}>{@render ico(TAB_GLYPH[t], TAB_ICON_PX)}{t}{#if t === RightTab.Changes && changes.length}<span class="badge" class:pill={changes.length >= PILL_FROM_DIGITS_VALUE} data-testid="changes-badge">{changes.length}</span>{/if}</button>
+          <button type="button" role="tab" class="tab" data-demo="right-{t}" class:on={right === t} aria-selected={right === t} onclick={() => (right = t)}>{@render ico(TAB_GLYPH[t], TAB_ICON_PX)}{t}{#if t === RightTab.Changes && changes.length}<span class="badge" class:pill={changes.length >= PILL_FROM_DIGITS_VALUE} data-testid="changes-badge">{changes.length}</span>{/if}</button>
         {/each}
       </div>
 
@@ -298,11 +438,11 @@
                 {@const v = values[selected][d.name]}
                 {#snippet ctl()}
                   {#if d.control === Control.Select}
-                    <select class="select" aria-label={d.name} value={v} onchange={(e) => setProp(d.name, e.currentTarget.value)}>{#each d.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}</select>
+                    <select class="select" data-demo="prop-{d.name}" aria-label={d.name} value={v} onchange={(e) => setProp(d.name, e.currentTarget.value)}>{#each d.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}</select>
                   {:else if d.control === Control.Toggle}
                     <label class="toggle"><input type="checkbox" aria-label={d.name} checked={v === true} onchange={(e) => setProp(d.name, e.currentTarget.checked)} /><span></span></label>
                   {:else}
-                    <input class="text" aria-label={d.name} value={String(v)} oninput={(e) => setProp(d.name, e.currentTarget.value)} />
+                    <input class="text" data-demo="prop-{d.name}" aria-label={d.name} value={String(v)} oninput={(e) => setProp(d.name, e.currentTarget.value)} />
                   {/if}
                 {/snippet}
                 {@render row(d.name, ctl)}
@@ -329,7 +469,7 @@
               {@render section('typography')}
               {#snippet font()}<div class="pair"><span class="select plain">{el.design.font}</span><span class="select plain">{el.design.weight}</span></div>{/snippet}
               {#snippet fs()}{@render field('Aa', el.design.size, 'px')}{/snippet}
-              {#snippet col()}<div class="colour"><span class="swatch" style:background={el.design.colour}></span><span class="hex">{el.design.colour}</span></div>{/snippet}
+              {#snippet col()}<div class="colour">{#each COLOURS as c (c.id)}<button type="button" class="swatch" class:on={(colours[selected] ?? el.design.colour) === c.hex} style:background={c.hex} aria-label={c.id} data-demo="colour-{c.id}" onclick={() => setColour(c.hex)}></button>{/each}<span class="hex">{colours[selected] ?? el.design.colour}</span></div>{/snippet}
               {@render row('font', font)}
               {@render row('size', fs)}
               {@render row('colour', col)}
@@ -349,7 +489,7 @@
           </section>
         {:else if right === RightTab.Changes}
           <div class="changes">
-            <header class="bar"><span>edits</span><button type="button" class="link" disabled={!changes.length} onclick={revertAll}>revert all</button></header>
+            <header class="bar"><span>edits</span><button type="button" class="link" data-demo="revert-all" disabled={!changes.length} onclick={revertAll}>revert all</button></header>
             {#if !changes.length}<p class="empty">no edits yet in this workspace.</p>{/if}
             {#each changes as c (c.id)}
               <div class="citem">
@@ -383,6 +523,13 @@
     </aside>
   </div>
 
+  {#if cursor.shown}
+    <svg class="cursor" width="22" height="22" viewBox="0 0 24 24" style:transform="translate({cursor.x}px, {cursor.y}px)" aria-hidden="true" data-testid="demo-cursor">
+      <path d="M5 3v16l4.5-4.2 3 6.7 2.6-1.2-3-6.6H19Z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round" />
+    </svg>
+    {#key cursor.ripple}<span class="ripple" style:left="{cursor.x}px" style:top="{cursor.y}px"></span>{/key}
+  {/if}
+
   <nav class="phone-bar" aria-label="views" data-testid="phone-bar">
     <button type="button" class="pb" class:on={pane === Pane.Left} aria-label="layers" data-testid="phone-left" onclick={() => (pane = Pane.Left)}>{@render ico('panelLeft', 18)}</button>
     <button type="button" class="pb" class:on={pane === Pane.Preview} aria-label="preview" data-testid="phone-preview" onclick={() => (pane = Pane.Preview)}>{@render ico('desktop', 18)}</button>
@@ -411,7 +558,47 @@
 </div>
 
 <style>
+  .cursor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 50;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45));
+  }
+
+  .ripple {
+    position: absolute;
+    z-index: 49;
+    width: 34px;
+    height: 34px;
+    margin: -17px 0 0 -17px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.35);
+    pointer-events: none;
+    animation: ripple 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes ripple {
+    from {
+      opacity: 1;
+      transform: scale(0.2);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.4);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cursor,
+    .ripple {
+      display: none;
+    }
+  }
+
   .shell {
+    position: relative;
     --ui-accent: #0a84ff;
     --ui-panel: #181818;
     --ui-text: #cccccc;
@@ -1069,6 +1256,10 @@
     height: 18px;
     border-radius: var(--ui-radius-sm);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  }
+
+  .swatch.on {
+    box-shadow: 0 0 0 2px var(--ui-accent);
   }
 
   .hex {

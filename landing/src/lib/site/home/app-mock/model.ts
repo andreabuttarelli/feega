@@ -156,7 +156,8 @@ export const ELEMENTS: El[] = [
     [1, 'home.features', 'section.features', 'grid', 24, { design: { padding: '0 32 64', w: '100%' } }],
     [2, 'home.f1', 'article.card', 'repeat', 25, { classes: 'card', design: { padding: '20', radius: '14', h: '120' } }],
     [2, 'home.f2', 'article.card', 'repeat', 26, { classes: 'card', design: { padding: '20', radius: '14', h: '120' } }],
-    [2, 'home.f3', 'article.card', 'repeat', 27, { classes: 'card', design: { padding: '20', radius: '14', h: '120' } }]
+    [2, 'home.f3', 'article.card', 'repeat', 27, { classes: 'card', design: { padding: '20', radius: '14', h: '120' } }],
+    [1, 'home.slider', 'section.slider', 'flexColumn', 30, { design: { padding: '0 32 48', w: '100%', h: '140' } }]
   ]),
   ...tree(PageId.Pricing, 'src/routes/pricing/+page.svelte', [
     [0, 'pricing.root', 'body', 'flexColumn', 1, { design: { w: '100%', h: '100%' } }],
@@ -197,3 +198,45 @@ export const CHAT: Message[] = [
 ];
 
 export const AGENT_REPLY = 'on it. wrote the edit to src/routes/+page.svelte. check the changes tab.';
+
+export enum Act {
+  Click = 'click',
+  Type = 'type',
+  Choose = 'choose'
+}
+
+export type DemoStep = { target: string; act: Act; value?: string; holdMs: number };
+
+const el = (id: string) => `[data-el="${id}"]`;
+const demo = (id: string) => `[data-demo="${id}"]`;
+
+export const DEMO_STEPS: DemoStep[] = [
+  { target: el('home.title'), act: Act.Click, holdMs: 1600 },
+  { target: demo('colour-orange'), act: Act.Click, holdMs: 2200 },
+  { target: demo('page-pricing'), act: Act.Click, holdMs: 2000 },
+  { target: demo('page-post'), act: Act.Click, holdMs: 2000 },
+  { target: demo('page-home'), act: Act.Click, holdMs: 1600 },
+  { target: demo('slide-1'), act: Act.Click, holdMs: 1800 },
+  { target: demo('slide-2'), act: Act.Click, holdMs: 1800 },
+  { target: demo('left-components'), act: Act.Click, holdMs: 1600 },
+  { target: demo('comp-Button'), act: Act.Click, holdMs: 1800 },
+  { target: demo('prop-label'), act: Act.Type, value: 'Get started', holdMs: 2000 },
+  { target: demo('prop-variant'), act: Act.Choose, value: 'primary', holdMs: 2200 },
+  { target: demo('right-changes'), act: Act.Click, holdMs: 2500 },
+  { target: demo('revert-all'), act: Act.Click, holdMs: 1600 }
+];
+
+export const DEMO_RESET: string[] = ['slide-0', 'left-pages', 'page-home', 'right-properties', 'colour-default'];
+
+export const COLOURS = [
+  { id: 'default', hex: '#f0eee9' },
+  { id: 'orange', hex: '#ff5100' },
+  { id: 'blue', hex: '#0a84ff' },
+  { id: 'green', hex: '#30d158' }
+];
+
+export const QUOTES = [
+  { text: 'Finally a design tool that edits my real code.', who: 'Maya, frontend' },
+  { text: 'The diff was the review. No handoff meeting.', who: 'Jon, product' },
+  { text: 'We shipped the redesign in an afternoon.', who: 'Sara, founder' }
+];

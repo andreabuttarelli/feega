@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { PageId, type Props } from './model';
+  import { PageId, QUOTES, type Props } from './model';
 
   let { page, values }: { page: PageId; values: Record<string, Props> } = $props();
+
+  let slide = $state(0);
 
   const at = (id: string) => values[id];
 </script>
@@ -51,6 +53,14 @@
         <article class="feat g{i}" data-el="home.{f}"><i></i><b>{['Select', 'Edit', 'Review'][i]}</b><span>{['Point at any element.', 'Change props and styles.', 'Every change is a diff.'][i]}</span></article>
       {/each}
     </section>
+    <section class="slider" data-el="home.slider">
+      <blockquote class="slide">{QUOTES[slide].text}<cite>{QUOTES[slide].who}</cite></blockquote>
+      <div class="dots">
+        {#each QUOTES as q, i (q.who)}
+          <button type="button" class="dot" class:on={i === slide} aria-label="slide {i + 1}" data-demo="slide-{i}" onclick={(e) => (e.stopPropagation(), (slide = i))}></button>
+        {/each}
+      </div>
+    </section>
   {:else if page === PageId.Pricing}
     {@render nav('pricing')}
     <section class="head" data-el="pricing.head">
@@ -75,6 +85,52 @@
 </div>
 
 <style>
+  .slider {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 0 32px 48px;
+  }
+
+  .slide {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 72px;
+    margin: 0;
+    padding: 20px;
+    border: 1px solid #232325;
+    border-radius: 14px;
+    background: #151517;
+    font-size: 18px;
+    line-height: 1.35;
+  }
+
+  .slide cite {
+    color: #8a8780;
+    font-size: 13px;
+    font-style: normal;
+  }
+
+  .dots {
+    display: flex;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #3a3a3d;
+    cursor: pointer;
+  }
+
+  .dot.on {
+    background: #f0eee9;
+  }
+
   .site {
     container-type: inline-size;
     min-height: 100%;
