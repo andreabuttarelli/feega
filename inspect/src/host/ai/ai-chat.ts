@@ -6,6 +6,7 @@ import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf } from './acp-agents';
 import type { Adapters } from './adapters';
 import { alertOf, type AlertSink } from './agent-alert';
+import { agentErrorClass, agentErrorText } from './agent-error';
 import { isPolicy, type Policy } from './permission-policy';
 import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent } from './agent-session';
 import { turnWatch, type TurnWatch } from './turn-changes';
@@ -44,6 +45,16 @@ export type AiChatDeps = {
   configured: (category: string, value: string) => void;
   mcp: () => McpServerSpec[];
   alerts: AlertSink;
+};
+
+const FALLBACK_LOGIN = 'sign in to it in a terminal';
+
+const LOGIN: Partial<Record<AcpId, string>> = {
+  [AcpId.Claude]: 'run `claude`, then /login',
+  [AcpId.Codex]: 'run `codex login`',
+  [AcpId.Gemini]: 'run `gemini` and sign in',
+  [AcpId.Cursor]: 'run `cursor-agent login`',
+  [AcpId.Copilot]: 'run `copilot`, then /login'
 };
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -132,8 +143,19 @@ export function aiChat(deps: AiChatDeps) {
     chat.settling = recorded(chat).then(() => deliver(chat, event));
   };
 
-  const deliver = (chat: Chat, event: AgentEvent) => {
+  const explained = (agent: AcpId, event: AgentEvent): AgentEvent => {
+    if (event.kind !== AgentEventKind.Failed) {
+      return event;
+    }
+    const info = acpAgents(deps.env()).find((a) => a.id === agent);
+    const help = { label: info?.label ?? agent, install: info?.install ?? '', login: LOGIN[agent] ?? FALLBACK_LOGIN };
+
+    return { kind: AgentEventKind.Failed, reason: agentErrorText(agentErrorClass(event.reason), event.reason, help) };
+  };
+
+  const deliver = (chat: Chat, raw: AgentEvent) => {
     const { record } = chat;
+    const event = explained(record.agent, raw);
     record.items = transcribed(record.items, event);
     if (event.kind === AgentEventKind.Modes) {
       record.modes = event.available;

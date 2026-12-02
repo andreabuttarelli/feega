@@ -58,12 +58,18 @@ describe('aiUsage', () => {
     expect(t.tracked.filter((e) => e.kind === UsageKind.AiPermission).map((e) => e.extra.outcome)).toEqual(['allow', 'reject']);
   });
 
-  it('records a failure by class only, never its reason', () => {
+  it.each([
+    ['spawn claude ENOENT /Users/me/app', 'agent_not_installed'],
+    ['Please run /login', 'agent_not_logged_in'],
+    ['429 quota exceeded for me@example.com', 'agent_rate_limited'],
+    ['the agent exited (1)', 'agent_crashed'],
+    ['odd thing in /Users/me/secret.ts', 'agent_failed']
+  ])('records a failure by class only, never its reason: %s', (reason, error_class) => {
     const t = setup();
     t.usage.started('claude');
-    t.usage.heard({ kind: AgentEventKind.Failed, reason: 'ENOENT /Users/me/app' });
+    t.usage.heard({ kind: AgentEventKind.Failed, reason });
 
-    expect(t.tracked.at(-1)).toEqual({ kind: UsageKind.AiSessionError, extra: { agent: 'claude', error_class: 'agent_failed' } });
+    expect(t.tracked.at(-1)).toEqual({ kind: UsageKind.AiSessionError, extra: { agent: 'claude', error_class } });
   });
 
   it('records a cancel and the session totals when it ends', () => {

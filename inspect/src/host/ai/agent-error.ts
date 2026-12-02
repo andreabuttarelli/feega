@@ -1,0 +1,35 @@
+export enum AgentErrorClass {
+  NotInstalled = 'agent_not_installed',
+  NotLoggedIn = 'agent_not_logged_in',
+  RateLimited = 'agent_rate_limited',
+  Timeout = 'agent_timeout',
+  SpawnFailed = 'agent_spawn_failed',
+  Protocol = 'agent_protocol',
+  Crashed = 'agent_crashed',
+  Network = 'agent_network',
+  Failed = 'agent_failed'
+}
+
+const ROWS: [RegExp, AgentErrorClass][] = [
+  [/ENOENT|command not found|not found in path|is not installed/i, AgentErrorClass.NotInstalled],
+  [/\b401\b|unauthori[sz]ed|not (logged|signed) in|not authenticated|authentication (required|failed)|\/login|login required/i, AgentErrorClass.NotLoggedIn],
+  [/\b429\b|rate.?limit|quota|usage limit|too many requests/i, AgentErrorClass.RateLimited],
+  [/ETIMEDOUT|timed? ?out|timeout/i, AgentErrorClass.Timeout],
+  [/EACCES|EPERM|spawn \S+ E[A-Z]+/i, AgentErrorClass.SpawnFailed],
+  [/json-?rpc|handshake|\bACP\b|unexpected token|invalid json|JSON at position/i, AgentErrorClass.Protocol],
+  [/ENOTFOUND|ECONNRESET|ECONNREFUSED|EAI_AGAIN|network|fetch failed|socket hang up/i, AgentErrorClass.Network],
+  [/the agent exited/i, AgentErrorClass.Crashed]
+];
+
+export const agentErrorClass = (reason: string): AgentErrorClass => ROWS.find(([pattern]) => pattern.test(reason))?.[1] ?? AgentErrorClass.Failed;
+
+export type AgentHelp = { label: string; install: string; login: string };
+
+const capitalized = (text: string): string => `${text[0].toUpperCase()}${text.slice(1)}`;
+
+const TEXTS: Partial<Record<AgentErrorClass, (agent: AgentHelp) => string>> = {
+  [AgentErrorClass.NotInstalled]: ({ label, install }) => `${label} is not installed. Install it with \`${install}\`, then try again.`,
+  [AgentErrorClass.NotLoggedIn]: ({ label, login }) => `${label} is not signed in. ${capitalized(login)}, then try again.`
+};
+
+export const agentErrorText = (cls: AgentErrorClass, reason: string, agent: AgentHelp): string => TEXTS[cls]?.(agent) ?? reason;
