@@ -1,0 +1,80 @@
+---
+title: "Your Grok Bot team can finally do design seriously"
+description: The Grok Bot UI editor and visual editor for your agent team. Your Bots write the code, Feega lets you click, edit and push the diff back.
+date: 2026-12-02
+cover: /covers/feega-with-grok-bot.png
+coverAlt: "Cover: Your Grok Bot team can finally do design seriously"
+tags: [grok-bot, grok-build, ai-agents, visual-editor]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+You give a Grok Bot a job. It builds the screen. It is close, and the spacing is wrong.
+
+You can ask again. Or you can open the app, click the element and fix it. This post is about the second option, and about a Grok Bot UI editor that keeps your bots in the loop.
+
+<Callout icon="check" title="Dates for this post">
+Claims about Grok Bot come from its product page, read on 2 December 2026. It does not mention MCP or local repositories, so this guide uses git. Check the page before you rely on anything here.
+</Callout>
+
+## What Grok Bot is
+
+Grok Bot is a product for AI teammates. Its page says Bots take projects from start to end, learn how your team works and ask for approval when it matters. You choose which actions need a yes, such as sending, spending, deleting or publishing.
+
+Each Bot has its own cloud computer. You can give each Bot its own job. They work in parallel and hand work to each other. They live in Slack and Teams, and they can join calls.
+
+Grok Bot is included with Premium, Super and Ultra plans.
+
+## What Feega adds
+
+Feega is a VS Code extension, also run with `npx feega`. It opens your running app next to your code. You click an element, change a colour, a padding or a font size, and the edit lands in your source as a diff.
+
+Feega has no AI of its own. It sits next to your agent. Both write the same files.
+
+## The workflow
+
+The page does not say that Grok Bot works on local repositories or speaks MCP. So the safe bridge is the one every team already has: a git repo.
+
+1. Have your Bot work in a repo on GitHub. Ask it to push its branch.
+2. Pull that branch on your machine and start the app.
+3. Run **Feega: Open from current workspace** in VS Code, or `npx feega` in the app folder.
+4. In Design mode, click an element and change it in the right bar. Open **Changes** to see the diff.
+5. Use **Commit & push** in the Changes tab. It runs the `git` on your machine. The message is prefilled, for example `Update padding and font size in Hero`.
+6. Tell the Bot: "pull my latest commit on this branch and continue from it."
+
+The Bot now reads your edits as ordinary code. They look like the ones you would have written by hand. With Tailwind they are class changes. Otherwise they are rules in the component's style block or a CSS module.
+
+Make visual edits between Bot turns, not during one. A tool that writes an old copy of a file over yours will undo your edit.
+
+## If you use Grok Build
+
+Grok Build is a separate xAI product, a coding agent. Its docs show how to add an MCP server with a command:
+
+```bash
+grok mcp add feega -- npx -y feega mcp
+```
+
+Run it from your project folder. Then ask Grok Build to pick up your Feega changes. It can call `feega_changes` and get every visual edit with the files it touched. Without MCP, `git diff` shows the same edits.
+
+## What this does not do
+
+Feega does not generate apps and has no agent of its own. It needs the app to run locally with its own dev server. I could not verify that Grok Bot can build or run apps in a Build Mode, so this post does not claim it.
+
+<Cta title="Edit what your Bot built">
+Pull the branch, open it in Feega, click an element and change it. The edit lands in your file as a diff you can read and undo.
+</Cta>
+
+## Sources
+
+Read on 2 December 2026.
+
+- [Grok Bot](https://grok.com/product/bot), redirected from x.ai/bot.
+- [Grok Build: MCP servers](https://docs.grok.com/build/features/mcp-servers).
+- Feega docs: [Feega and Claude Code in one session](https://docs.feega.app/more/feega-and-claude-code/), [connect your agent via MCP](https://docs.feega.app/more/connect-your-agent-via-mcp/), [commit and push](https://docs.feega.app/editing/commit-and-push/) and [quick start](https://docs.feega.app/getting-started/quick-start/).
+
+## Read next
+
+- [Using Feega with Grok Build](/use-cases/feega-with-grok-build/)
+- [Using Feega with Claude Code](/use-cases/feega-with-claude-code/)
+- [Why Feega is now one thing](/posts/design-in-your-codebase/)

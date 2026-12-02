@@ -22,7 +22,7 @@ sidebar:
 - In Layers, `Shift+click` selects every visible row between the last clicked row and this one. `⌘+click` (`Ctrl+click` on Windows and Linux) adds or removes one row.
 - In the preview, `Shift+click` or `⌘+click` adds or removes an element.
 - Every selected element is outlined. The last one clicked is the primary: it shows the label, feeds the breadcrumb and the source badge.
-- The Properties panel shows "N elements selected" with Duplicate, Wrap, Unwrap, Delete and Copy for agent. Styles are edited one element at a time.
+- The Properties panel shows "N elements selected" with Duplicate, Wrap, Unwrap, Delete and Copy for agent, then the properties the elements share. See [Editing several elements](/editing/properties/#editing-several-elements).
 - Right-click on a selected element acts on the whole selection. Right-click on another element selects just that one first.
 
 Delete, duplicate, wrap and unwrap apply to all selected elements as one change: one undo restores everything, across files.

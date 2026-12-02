@@ -1,0 +1,72 @@
+---
+title: "Self-hosted bots, serious design: Rakazo meets Feega"
+description: The Rakazo UI editor and visual editor for your open-source bots. They write the code, Feega lets you click, edit and hand the diff back.
+date: 2026-12-02
+cover: /covers/feega-with-rakazo.png
+coverAlt: "Cover: Self-hosted bots, serious design: Rakazo meets Feega"
+tags: [rakazo, open-source, ai-agents, visual-editor]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+Rakazo runs bots you own. One of them writes your UI. The result is close, and you want to move things by eye.
+
+This is a short guide to using Feega as the Rakazo visual editor. Your bot writes. You adjust. The bot reads what you did.
+
+<Callout icon="check" title="Dates for this post">
+Claims about Rakazo come from rakazo.com and its README on GitHub, read on 2 December 2026. The README does not describe how a bot gets your repo, so the repo bridge below is git.
+</Callout>
+
+## What Rakazo is
+
+Rakazo describes itself as the open-source Grok Bot alternative you actually own. It is licensed Apache-2.0. You pick a model per bot. It works with Claude, ChatGPT, OpenRouter, Grok, Ollama and LM Studio.
+
+Each bot has a job. One of the examples on the site is a Coding Agent that makes code changes on your computer. You decide which actions need your approval. Bots can run on a schedule, a webhook or a GitHub event, and hand work to each other.
+
+You self-host it with Docker. The README gives an installer that creates a `.env` and starts Rakazo, then you open `http://127.0.0.1:5173`. Computers can run in Docker, in the cloud or on your own machine.
+
+## What Feega adds
+
+Feega opens your running app beside your code. Click an element, change it, and the edit lands in your source as a diff. It has no AI of its own. It sits next to your agent, and both write the same files.
+
+## The workflow
+
+1. Ask your Coding Agent to build the page, and to commit it to a branch in a repo.
+2. Get that branch onto your machine and start the app.
+3. In VS Code run **Feega: Open from current workspace**, or run `npx feega` in the app folder.
+4. In Design mode click an element. Change spacing, colour, text or layout in the right bar.
+5. Open **Changes** to read the diff. Undo what you do not like. **Commit & push** keeps the rest.
+6. Tell the bot: "pull my commit and continue from the code as it is."
+
+Visual edits are written the way your project styles things: classes with Tailwind, rules in the component's style block or a CSS module otherwise. The bot reads them as plain code.
+
+Do this between bot turns. A bot that writes an old copy over a file overwrites your edit.
+
+## About MCP
+
+Rakazo can add an HTTPS MCP server from its Integrations page. Feega's server runs locally over stdio with `npx feega mcp`. In the README, local stdio servers are off by default. You turn them on with `MCP_STDIO_ENABLED=true` and list the allowed commands in `MCP_STDIO_ALLOWED_COMMANDS`. I did not test that path, so the git route above is the one this post stands behind.
+
+If you do get it connected, the agent can call `feega_changes` and read every visual edit with the files it touched.
+
+## What this does not do
+
+Feega does not generate apps. It needs the app to run locally with its own dev server. It does not replace the bot, it edits what the bot made.
+
+<Cta title="Edit what your bot built">
+Open the branch in Feega, click an element and change it. The edit lands in your file as a diff you can read and undo.
+</Cta>
+
+## Sources
+
+Read on 2 December 2026.
+
+- [Rakazo](https://rakazo.com).
+- [Rakazo README](https://github.com/elie222/rakazo).
+- Feega docs: [Feega and Claude Code in one session](https://docs.feega.app/more/feega-and-claude-code/), [connect your agent via MCP](https://docs.feega.app/more/connect-your-agent-via-mcp/), [commit and push](https://docs.feega.app/editing/commit-and-push/) and [quick start](https://docs.feega.app/getting-started/quick-start/).
+
+## Read next
+
+- [Feega with Grok Bot](/posts/feega-with-grok-bot/)
+- [Using Feega with Claude Code](/use-cases/feega-with-claude-code/)
+- [Why Feega is now one thing](/posts/design-in-your-codebase/)

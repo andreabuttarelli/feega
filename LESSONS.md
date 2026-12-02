@@ -1454,3 +1454,13 @@ non solo con la build.
 
 - **Signal:** an editor action does nothing outside the extension; the host printed the path to a stdout nobody reads.
 - **Move:** the `code` shell command is opt-in; launch steps fall through to the CLI inside `Visual Studio Code.app`, then the `vscode://file` URL, then the OS opener.
+
+## A webview import that reaches `node:path`
+
+- **Signal:** the e2e matrix fails at `inspect/build.mjs` with `"normalize" is not exported by "__vite-browser-external"`, while unit tests are green.
+- **Move:** the webview bundle may import only modules free of Node built-ins. A value (an enum) imported from a `live-edit` module that itself imports `css-tokens` drags `node:path` in. Keep the enum in its own file (`design-kind.ts`) and `node inspect/build.mjs` before pushing a webview change.
+
+## A new docs page needs its cover
+
+- **Signal:** the `web-docs` job fails with `missing .../covers/<page>.png`.
+- **Move:** run `node --experimental-transform-types landing/scripts/docs-covers.ts`, then `git checkout -- web-docs/public/covers` for every cover that is not the new page: the generator rewrites all of them.

@@ -22,6 +22,7 @@ import type { StructureOp } from '@feega/live-edit/structure';
 import type { ClassEntry, UseSite } from '@feega/live-edit/class-index';
 import type { ClassTarget } from '@feega/live-edit/class-rule';
 import type { Scope } from '@feega/live-edit/scoped-rule';
+import type { DesignEdit, Kind as DesignKind } from '@feega/live-edit/design-system';
 import type { PageTarget } from '@feega/live-edit/page-rule';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { EventHandler } from '@feega/live-edit/event-handlers';
@@ -157,6 +158,10 @@ export type FontChoice = { family: string; google: boolean };
 
 export type MissingFont = { family: string; fallback: string; declared: boolean };
 
+export type DesignUse = { file: string; line: number; col: number; text: string; part: string };
+
+export type DesignItem = { id: string; kind: DesignKind; value: string; parts?: Record<string, string>; token?: string; count: number; uses: DesignUse[] };
+
 export type Palette = { document: string[]; tokens: { name: string; value: string }[]; fonts: string[]; missing: MissingFont[] };
 
 export enum PluginCall {
@@ -192,6 +197,9 @@ export enum ToHost {
   ClientPreviewRevoke = 'client-preview-revoke',
   Ready = 'ready',
   Edit = 'edit',
+  EditMany = 'edit-many',
+  DesignRead = 'design-read',
+  DesignApply = 'design-apply',
   Impact = 'impact',
   Undo = 'undo',
   Open = 'open',
@@ -376,6 +384,7 @@ export enum ToView {
   App = 'app',
   Status = 'status',
   Edited = 'edited',
+  Design = 'design',
   Pick = 'pick',
   Change = 'change',
   Server = 'server',
@@ -469,6 +478,9 @@ export enum AccountState {
 export type HostMessage =
   | { kind: ToHost.Ready }
   | { kind: ToHost.Edit; ask: EditAsk; gate?: Gate }
+  | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
+  | { kind: ToHost.DesignRead }
+  | ({ kind: ToHost.DesignApply } & DesignEdit)
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
   | { kind: ToHost.Open; at: Source }
@@ -575,6 +587,7 @@ export type ViewMessage =
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Status; text: string }
+  | { kind: ToView.Design; items: DesignItem[] }
   | { kind: ToView.Edited; ok: boolean; fromHistory?: boolean; reason?: string; written?: string; at?: Source; saved?: Source; note?: string; select?: Source; inject?: Record<string, string> }
   | { kind: ToView.Change; row: string; value: string }
   | { kind: ToView.Pick; id: number; x: number; y: number }

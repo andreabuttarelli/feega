@@ -26,6 +26,7 @@ import { refusedReason, shownFor, watchServer } from './server-watch';
 import { commentsHost } from './comments';
 import { shareSession } from './share/share-session';
 import { copyImage } from './image-copy';
+import { viewOf } from './design-view';
 import { fileEdits, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
 import { classOf, classesAt, classIndex } from './classes';
@@ -685,6 +686,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     return edits.edit(ask).then((out) => edited(out, ask));
   }
+  const showDesign = () => edits.designScan().then((items) => post({ kind: ToView.Design, items: viewOf(items) }));
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
   async function revert(id: number | null) {
@@ -948,6 +950,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.Ready]: () => (showApp(), postSettings(), postHistory(), showAccount(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
+    [ToHost.DesignRead]: showDesign,
+    [ToHost.DesignApply]: ({ kind: _kind, ...edit }) => edits.designApply(edit).then((out) => edited(out, null)).then(showDesign),
+    [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),
     [ToHost.Undo]: undo,
     [ToHost.EmailAnswer]: (m) => emailAnswered(m.email),

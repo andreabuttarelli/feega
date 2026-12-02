@@ -25,6 +25,7 @@
   import { MIXED, type Shared } from '@feega/properties-panel/mixed';
   import { CSS_ROWS, SIZE_LIMITS, limitsSet, shownRows, Control, Group, ROWS, Section, SideMode, GROUP_MODES, type Hint, type NumberRow, type Row } from './controls';
   import { Role, roleOf, sectionsOf } from './roles';
+  import { MULTI_SECTIONS, sharedValue } from './multi-props';
   import { paintOf } from './colour';
   import Field from './Field.svelte';
   import type { Scales } from '@feega/live-edit/theme-scales';
@@ -46,9 +47,9 @@
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import { overrideTitle, rowOverrides } from './responsive';
 
-  type Props = { pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null };
+  type Props = { pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[] };
 
-  let { pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null }: Props = $props();
+  let { pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [] }: Props = $props();
 
   const missingHere = $derived(missingIn(pick.styles['font-family'] ?? '', palette.missing));
   const presentFonts = $derived(palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name)));
@@ -98,7 +99,8 @@
   const byName = (name: string) => ROWS.find((r) => r.name === name)!;
   const num = (name: string) => byName(name) as NumberRow;
   const role = $derived(roleOf({ tag: pick.tag, ownText: pick.ownText, inlineText: pick.inlineText, elements: pick.elements, display: pick.styles.display ?? '' }));
-  const sections = $derived(sectionsOf(role));
+  const multi = $derived(others.length > 0);
+  const sections = $derived(multi ? MULTI_SECTIONS : sectionsOf(role));
   const has = (s: Section) => sections.includes(s);
   const context = $derived({ rem: pick.rem, em: parseFloat(pick.styles['font-size'] ?? '16') || 16, parent: pick.parentWidth, viewport: { w: pick.viewport, h: window.innerHeight } });
   const groupRows = (group: Group) => ROWS.filter((r) => r.group === group && r.mode === modes[group]) as NumberRow[];
@@ -121,15 +123,24 @@
   }
 
   const limitsOpen = $derived(limitsChoice.source === offsetKey ? limitsChoice.open : limitsSet(pick.styles));
-  const readOf = (name: string) => byName(name).read(pick.styles) as string;
+  const readOf = (name: string) => {
+    const value = sharedValue(byName(name), [pick, ...others].map((p) => p.styles));
+    return (value === MIXED ? '' : value) as string;
+  };
+  const mixed = (name: string) => multi && sharedValue(byName(name), [pick, ...others].map((p) => p.styles)) === MIXED;
 
-  function shared(row: NumberRow): Shared<number> {
+  function sharedIn(row: NumberRow, styles: Record<string, string>): Shared<number> {
     if (!row.group || row.mode === SideMode.Each) {
-      return row.read(pick.styles);
+      return row.read(styles);
     }
     const prefix = row.group === Group.Radius ? 'border-' : `${row.group}-`;
     const suffix = row.group === Group.Radius ? '-radius' : '';
-    const values = row.sides!.map((side) => Math.round(parseFloat(pick.styles[`${prefix}${side}${suffix}`] ?? '0') || 0));
+    const values = row.sides!.map((side) => Math.round(parseFloat(styles[`${prefix}${side}${suffix}`] ?? '0') || 0));
+    return values.every((v) => v === values[0]) ? values[0] : MIXED;
+  }
+
+  function shared(row: NumberRow): Shared<number> {
+    const values = [pick, ...others].map((p) => sharedIn(row, p.styles));
     return values.every((v) => v === values[0]) ? values[0] : MIXED;
   }
 
@@ -204,7 +215,7 @@
   {@const nameOf = (c: string) => CHOICE_LABEL[c] ?? WEIGHT_NAMES[c] ?? c}
   <Select.Root type="single" value={current} onValueChange={(v) => v && onchange(r, v)} items={(r as { choices: string[] }).choices.map((c) => ({ value: c, label: nameOf(c) }))}>
     <Select.Trigger class="select" aria-label={r.label} data-field={r.name}>
-      <span>{current ? nameOf(current) : '—'}</span>
+      <span>{current ? nameOf(current) : mixed(r.name) ? 'Mixed' : '—'}</span>
       {#if WEIGHT_NAMES[current]}<span class="muted">{current}</span>{/if}
       <span class="caret"><ChevronDown size={12} /></span>
     </Select.Trigger>
@@ -256,7 +267,7 @@
         <Popover.Trigger class="swatch-trigger" aria-label={`${r.label} colour`}><span class="swatch" style={`background:${readOf(name)}`}></span></Popover.Trigger>
         <Popover.Portal>
           <Popover.Content class="picker-popover" side="left" sideOffset={8} collisionPadding={8}>
-            <ColorPicker value={readOf(name)} {palette} onchange={(p) => (onpreview(r, p.css), onchange(r, p.css, p.token))} onpreview={(c) => onpreview(r, c)} onsave={(n, c) => onsavevar(r, n, c)} />
+            <ColorPicker value={readOf(name)} {palette} onchange={(p) => (onpreview(r, p.css), onchange(r, p.css, p.token))} onpreview={(c) => onpreview(r, c)} onsave={multi ? undefined : (n, c) => onsavevar(r, n, c)} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -267,7 +278,7 @@
       {/if}
       <input type="text" class="hex" value={paint} aria-label={`${r.label} hex`} onchange={(e) => onchange(r, e.currentTarget.value)} />
     {:else}
-      <span class="none">None</span>
+      <span class="none">{mixed(name) ? 'Mixed' : 'None'}</span>
       <button type="button" class="icon" title={`Add ${r.label.toLowerCase()}`} aria-label={`Add ${r.label.toLowerCase()}`} onclick={() => onchange(r, DEFAULT_PAINT)}><Plus size={14} /></button>
     {/if}
   </div>
@@ -371,7 +382,7 @@
     </section>
   {/if}
 
-  {#if has(Section.Typography) && isTextTag(pick.tag)}
+  {#if has(Section.Typography) && isTextTag(pick.tag) && !multi}
     <section data-section={Section.Tag}>
       {@render header(Section.Tag)}
       {#if !closed[Section.Tag]}
@@ -386,7 +397,7 @@
     <section data-section={Section.Typography}>
       {@render header(Section.Typography)}
       {#if !closed[Section.Typography]}
-        {#snippet font()}<FontPicker family={readOf('font-family')} project={palette.fonts} onpick={(font) => onfont(font)} />{/snippet}
+        {#snippet font()}<FontPicker family={readOf('font-family')} placeholder={mixed('font-family') ? 'Mixed' : 'Font'} project={palette.fonts} onpick={(font) => onfont(font)} />{/snippet}
         {@render row('Font', font, 'font-family')}
         {#if missingHere}<div class="font-warning"><MissingFont missing={missingHere} project={presentFonts} onreplace={onfontreplace} onload={onfontload} /></div>{/if}
         {#snippet weight()}{@render choice(byName('font-weight'))}{/snippet}
@@ -399,14 +410,23 @@
         {@render row('Letter spacing', ls, 'letter-spacing')}
         {#snippet ta()}{@render segmented(byName('text-align'), TEXT_ALIGN)}{/snippet}
         {@render row('Align', ta, 'text-align')}
-        <FillList scope="text-fill" inline parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />
+        {#if multi}
+          {#snippet textColour()}{@render colourRow('color')}{/snippet}
+          {@render row('Colour', textColour, 'color')}
+        {:else}<FillList scope="text-fill" inline parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
       {/if}
     </section>
   {/if}
 
   {#if has(Section.Fill) && !textClipped}
     <section data-section={Section.Fill}>
-      <FillList parse={fillsOf} css={sectionCss} {palette} {header} {row} onchange={writeFill} onpreview={previewFill} />
+      {#if multi}
+        {#snippet background()}{@render colourRow('fill')}{/snippet}
+        {@render header(Section.Fill)}
+        {@render row('Background', background, 'fill')}
+      {:else}
+        <FillList parse={fillsOf} css={sectionCss} {palette} {header} {row} onchange={writeFill} onpreview={previewFill} />
+      {/if}
     </section>
   {/if}
 

@@ -7,6 +7,7 @@ export enum LeftTab {
 export enum Tab {
   Properties = 'properties',
   Changes = 'changes',
+  Design = 'design',
   Comments = 'comments',
   Ai = 'ai'
 }

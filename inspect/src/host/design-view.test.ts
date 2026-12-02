@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { Kind, Rewrite, type Item, type Use } from '@feega/live-edit/design-system';
+import { MAX_VIEW_USES, viewOf } from './design-view';
+
+const use = (line: number): Use => ({ file: 'src/a.css', line, col: 1, text: 'x', rewrite: Rewrite.Css, prefix: '', part: '' });
+
+const item = (uses: number): Item => ({ id: 'colour:#fff', kind: Kind.Colour, value: '#fff', uses: Array.from({ length: uses }, (_, i) => use(i + 1)) });
+
+describe('viewOf', () => {
+  it('keeps the full count and caps the places sent to the panel', () => {
+    const [view] = viewOf([item(MAX_VIEW_USES + 5)]);
+
+    expect(view.count).toBe(MAX_VIEW_USES + 5);
+    expect(view.uses).toHaveLength(MAX_VIEW_USES);
+  });
+
+  it('sends a place as file and position only', () => {
+    expect(viewOf([item(1)])[0].uses).toEqual([{ file: 'src/a.css', line: 1, col: 1, text: 'x', part: '' }]);
+  });
+
+  it('marks an item as a token or a raw value', () => {
+    const token = { ...item(0), token: { name: '--c', raw: '#fff', at: { file: 'a.css', line: 1, column: 0 } } };
+
+    expect(viewOf([token, item(0)]).map((v) => v.token)).toEqual(['--c', undefined]);
+  });
+});

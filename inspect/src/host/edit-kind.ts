@@ -4,6 +4,8 @@ import { EditKind } from './usage';
 
 const EDIT_KIND_OF: Partial<Record<ToHost, EditKind>> = {
   [ToHost.Edit]: EditKind.Style,
+  [ToHost.EditMany]: EditKind.Style,
+  [ToHost.DesignApply]: EditKind.Style,
   [ToHost.SaveVariable]: EditKind.Style,
   [ToHost.Font]: EditKind.Style,
   [ToHost.FontReplace]: EditKind.Style,

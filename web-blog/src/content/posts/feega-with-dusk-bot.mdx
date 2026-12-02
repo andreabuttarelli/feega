@@ -1,0 +1,67 @@
+---
+title: "Give your dusk.bot agents a designer's eye"
+description: The dusk.bot UI editor and visual editor for your desktop agent team. They write the code, Feega lets you click, edit and hand the diff back.
+date: 2026-12-02
+cover: /covers/feega-with-dusk-bot.png
+coverAlt: "Cover: Give your dusk.bot agents a designer's eye"
+tags: [dusk-bot, ai-agents, desktop, visual-editor]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+dusk.bot runs a team of bots on your computer. One of them writes your front end. You look at it and want to nudge a few things.
+
+That is where a dusk.bot visual editor helps. Feega lets you click and set values. The bot reads the diff.
+
+<Callout icon="check" title="Dates for this post">
+Claims about dusk.bot come from dusk.bot and its license page, read on 2 December 2026. The pages do not explain how to give a bot a project folder, so the repo bridge below is GitHub.
+</Callout>
+
+## What dusk.bot is
+
+dusk.bot has desktop apps for macOS, Windows and Linux, and mobile apps. The free plan runs on your computer. You can run several bots at once, each with its own job, chat and memory. In a group thread, bots hand work to each other. You can add any MCP server yourself. GitHub is one of the listed integrations, and one example is a code reviewer that picks up a GitHub issue and opens a pull request.
+
+One correction to a common description. The license page says the source is source-available, not open source. It uses the PolyForm Noncommercial License 1.0.0. Noncommercial use is free. Commercial use needs a paid work license.
+
+## What Feega adds
+
+Feega opens your running app beside your code. You click an element, change it, and the edit lands in your source. It has no AI of its own. Both Feega and your bots write the same files.
+
+## The workflow
+
+1. Ask a bot to build the page and open a pull request, or push a branch.
+2. Check out that branch on your machine and start the app.
+3. In VS Code run **Feega: Open from current workspace**, or run `npx feega` in the app folder.
+4. In Design mode click an element and change it in the right bar.
+5. Open **Changes** to read the diff. **Commit & push** sends your edit to the same branch.
+6. Tell the bot: "pull the latest on this branch and continue from it."
+
+Edits are written in your project's own style: Tailwind classes, or rules in the component's style block or CSS module. The bot sees ordinary code.
+
+Edit between bot turns. If a bot writes an old copy of a file over yours, your edit is gone.
+
+## With MCP
+
+dusk.bot says you can add any MCP server yourself. Feega's is `npx feega mcp`, which uses stdio. I could not find dusk.bot's docs on stdio servers, so I did not test this. If it works for you, the bot can call `feega_changes` and get every visual edit with the files it touched. Open Feega in the project first.
+
+## What this does not do
+
+Feega does not generate apps. It needs the app to run locally with its own dev server. It does not replace your bots, it finishes what they make.
+
+<Cta title="Edit what your bot built">
+Check out the branch, open it in Feega, click an element and change it. The edit lands in your file as a diff you can read and undo.
+</Cta>
+
+## Sources
+
+Read on 2 December 2026.
+
+- [dusk.bot](https://dusk.bot) and its [license page](https://dusk.bot/license).
+- Feega docs: [Feega and Claude Code in one session](https://docs.feega.app/more/feega-and-claude-code/), [connect your agent via MCP](https://docs.feega.app/more/connect-your-agent-via-mcp/), [commit and push](https://docs.feega.app/editing/commit-and-push/) and [quick start](https://docs.feega.app/getting-started/quick-start/).
+
+## Read next
+
+- [Feega with Grok Bot](/posts/feega-with-grok-bot/)
+- [Feega with Rakazo](/posts/feega-with-rakazo/)
+- [Why Feega is now one thing](/posts/design-in-your-codebase/)
