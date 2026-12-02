@@ -391,6 +391,7 @@
     flex-direction: column;
     width: 100%;
     height: clamp(600px, 88vh, 900px);
+    border-radius: 12px;
     overflow: hidden;
     background: #121212;
     border-top: 1px solid #2b2b2b;
