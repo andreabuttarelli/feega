@@ -42,6 +42,7 @@
   }
 
   .big {
+    white-space: pre-line;
     font-size: clamp(48px, 13vw, 64px);
     line-height: 1;
     letter-spacing: -0.05em;
