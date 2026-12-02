@@ -44,3 +44,15 @@ npx feega [dir] [--port N] [--no-open]
 | `--help`, `--version` | Help and version. |
 
 Ctrl+C stops the editor and the dev server.
+
+### The `feega` command
+
+The first time you run `npx feega` in a terminal, Feega asks once: "Do you want us to install the `feega` command on this computer? It runs `npm i -g feega`. [y/N]". Enter means no. Your answer is remembered in `~/.feega/command.json`, and Feega never asks without a terminal or in CI.
+
+To install it later:
+
+```bash
+npm i -g feega
+```
+
+Until the command is installed, Feega's help and messages write commands as `npx feega <command>`.

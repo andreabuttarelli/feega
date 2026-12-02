@@ -7,7 +7,7 @@
   import { Status } from './status';
 
   let { data } = $props();
-  const { accessToken, refreshToken, expiresAt, cliPort, cliState, userEmail } = data;
+  const { accessToken, refreshToken, expiresAt, cliPort, cliState, userEmail, handoffUrl } = data;
   const client = clientOf(cliState);
   const copy = CLIENT_COPY[client];
   const DONE_REDIRECT_MS = 2500;
@@ -37,6 +37,12 @@
 
   async function authorize() {
     status = Status.Sending;
+
+    if (handoffUrl) {
+      window.location.assign(handoffUrl);
+      return;
+    }
+
     status = OUTCOME_STATUS[await postSession(cliPort, session)];
 
     if (status === Status.Done) {

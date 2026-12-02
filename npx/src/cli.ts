@@ -25,6 +25,9 @@ import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
 import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
+import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } from './global-command';
+import { askLine, installGlobal, interactive, openUrl } from './terminal';
+import { runSignIn } from './sign-in-cli';
 
 declare const FEEGA_VERSION: string;
 
@@ -77,8 +80,11 @@ async function main(): Promise<number> {
   }
   const cloud = cloudEnabled({ setting: undefined, env: process.env });
   const args = argsOf(process.argv.slice(2), process.cwd());
+  const commandStore = fileCommandStore();
+  const command = commandOf(commandStore.read(), onPath(process.env.PATH));
+  const offerCommand = () => offerGlobal({ interactive: interactive(), store: commandStore, ask: askLine, install: installGlobal, say });
   if (args.run === Run.Help) {
-    say(usageOf());
+    say(usageOf(command));
     return 0;
   }
   if (args.run === Run.Version) {
@@ -99,9 +105,16 @@ async function main(): Promise<number> {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);
   }
   if (args.run === Run.Error) {
-    say(`feega: ${args.reason}\n\n${usageOf()}`);
+    say(`feega: ${args.reason}\n\n${usageOf(command)}`);
     return 1;
   }
+  if (args.run === Run.SignIn) {
+    await offerCommand();
+    const abort = new AbortController();
+    process.once('SIGINT', () => abort.abort());
+    return runSignIn({ say, openBrowser: openUrl, store: fileAccountStore(), signal: abort.signal, appUrl: process.env.FEEGA_APP_URL });
+  }
+  await offerCommand();
 
   const root = args.url ? args.dir : await chosenApp(args.dir, args.dir, tree, askApp);
   if (!root) {

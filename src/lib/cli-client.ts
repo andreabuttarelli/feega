@@ -36,8 +36,8 @@ export const CLIENT_COPY: Readonly<Record<CliClient, Copy>> = {
     heading: 'Authorize the Feega CLI',
     description: (email) => `The CLI will act as ${email}, with the same permissions as your account.`,
     done: 'Go back to the terminal.',
-    unreachable: `Could not reach the CLI. Make sure feega is running and try again. ${LOCAL_NETWORK_HINT}`,
-    rejected: 'The CLI refused this sign-in. Run feega login again.'
+    unreachable: `Could not reach the CLI. Make sure npx feega is running and try again. ${LOCAL_NETWORK_HINT}`,
+    rejected: 'The CLI refused this sign-in. Run npx feega sign-in again.'
   },
   [CliClient.App]: {
     title: 'Sign in to Feega',
