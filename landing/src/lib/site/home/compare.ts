@@ -1,11 +1,10 @@
-export interface CompareRow {
-  readonly topic: string;
-  readonly prompt: string;
-  readonly feega: string;
-  readonly promptLevel: number;
+export interface CompareStat {
+  readonly above: string;
+  readonly headline: string;
+  readonly below: string;
 }
 
-export const COMPARE_ROWS: readonly CompareRow[] = [
-  { topic: 'speed', prompt: 'slow, trial and error', feega: 'just click & edit', promptLevel: 0.3 },
-  { topic: 'design quality', prompt: 'approximate', feega: 'pixel exact, uses your tokens', promptLevel: 0.4 },
+export const COMPARE_STATS: readonly CompareStat[] = [
+  { above: 'no more re-prompting', headline: 'click & edit', below: 'every detail, straight in your code' },
+  { above: 'every edit', headline: 'pixel exact', below: 'with your own design tokens' },
 ];

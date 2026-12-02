@@ -1,121 +1,68 @@
 <script lang="ts">
   import OpenSource from './OpenSource.svelte';
-  import { COMPARE_ROWS } from './compare';
+  import { COMPARE_STATS } from './compare';
 </script>
 
 <OpenSource />
 
-<section class="compare site-wide" aria-label="prompt only or with feega">
-  <ul class="rows">
-    {#each COMPARE_ROWS as row (row.topic)}
-      <li class="row">
-        <h3>{row.topic}</h3>
-        <div class="line">
-          <span class="who">prompt only</span>
-          <span class="track"><span class="fill" style:width="{row.promptLevel * 100}%"></span></span>
-          <span class="say">{row.prompt}</span>
-        </div>
-        <div class="line">
-          <span class="who">with feega</span>
-          <span class="track"><span class="fill feega"></span></span>
-          <span class="say strong">{row.feega}</span>
-        </div>
-      </li>
-    {/each}
-  </ul>
+<section class="compare site-wide" aria-label="what Feega changes">
+  {#each COMPARE_STATS as stat (stat.headline)}
+    <div class="stat">
+      <p class="small">{stat.above}</p>
+      <p class="big">{stat.headline}</p>
+      <p class="small">{stat.below}</p>
+    </div>
+  {/each}
 </section>
 
 <style>
   .compare {
     display: grid;
-    gap: 32px;
-    padding: 48px 20px 0;
+    gap: 64px;
+    padding: 64px 20px 0;
     color: var(--site-ink);
+    text-align: center;
   }
 
-  .rows {
+  .stat {
     display: grid;
     gap: 12px;
-    margin: 0 auto;
-    padding: 0;
-    list-style: none;
-    width: 100%;
-    max-width: 960px;
-  }
-
-  .row {
-    display: grid;
-    gap: 14px;
-    padding: 20px;
-    border-radius: var(--ui-radius-md, 6px);
-    background: var(--site-raised);
-  }
-
-  h3 {
-    margin: 0;
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.04em;
-  }
-
-  .line {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 6px;
-    font-size: 14px;
     min-width: 0;
   }
 
-  .who {
-    color: color-mix(in srgb, var(--site-ink) 60%, transparent);
+  p {
+    margin: 0;
   }
 
-  .track {
-    height: 10px;
-    border-radius: var(--ui-radius-xs, 2px);
-    background: #2a2a2a;
-    overflow: hidden;
+  .small {
+    font-size: 20px;
+    line-height: 24px;
+    letter-spacing: -0.02em;
+    color: color-mix(in srgb, var(--site-ink) 70%, transparent);
   }
 
-  .fill {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--site-line);
-  }
-
-  .fill.feega {
-    width: 100%;
-    background: var(--site-accent);
-  }
-
-  .say {
-    overflow-wrap: break-word;
-  }
-
-  .strong {
+  .big {
+    font-size: clamp(48px, 13vw, 64px);
+    line-height: 1;
+    letter-spacing: -0.05em;
     font-weight: 600;
+    padding-bottom: 0.1em;
+    background: linear-gradient(180deg, #c9f5e4 0%, #4f7fae 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    overflow-wrap: break-word;
   }
 
   @media (min-width: 810px) {
     .compare {
-      padding: 64px 0 0;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      padding: 96px 0 0;
     }
 
-    .row {
-      grid-template-columns: 240px 1fr;
-      align-items: center;
-      gap: 16px 32px;
-    }
-
-    h3 {
-      grid-row: span 2;
-    }
-
-    .line {
-      grid-template-columns: 90px 1fr 190px;
-      align-items: center;
-      gap: 16px;
+    .big {
+      font-size: clamp(56px, 7vw, 112px);
     }
   }
 </style>
