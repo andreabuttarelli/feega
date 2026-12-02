@@ -16,7 +16,7 @@ export const portOf = (url: string) => Number(new URL(url).port) || 80;
 
 export async function until(port: number, child: { exitCode: number | null }, seen: Watched, probes: Probes): Promise<string | Failed | null> {
   const end = probes.now() + probes.timeoutMs;
-  while (probes.now() < end && child.exitCode === null && !seen.failed) {
+  while (probes.now() < end && child.exitCode === null) {
     const printed = seen.url;
     if (printed && (await probes.listening(portOf(printed)))) {
       return printed;
