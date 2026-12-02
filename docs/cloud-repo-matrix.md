@@ -1,6 +1,6 @@
 # Feega Cloud repo matrix
 
-Run 2026-12-01/02, local `vite dev` on :5199, `@vivari/core` 1.3.8, dev at `be9530520` (#2919 iOS reload, #2920 per-open VM). Playwright 1.65: Chromium, WebKit, WebKit with the iPhone 14 profile.
+Runs 2026-12-01/02, local `vite dev` on :5199, `@vivari/core` 1.3.8, dev with #2919 (iOS reload), #2920 (per-open VM), #2943 (Tailwind scanner). Playwright 1.65: Chromium, WebKit, WebKit with the iPhone 14 profile.
 
 ## How it was driven
 
@@ -8,29 +8,49 @@ Run 2026-12-01/02, local `vite dev` on :5199, `@vivari/core` 1.3.8, dev at `be95
 - Auth: a local, uncommitted patch in `src/hooks.server.ts` returns a fake user when `import.meta.env.DEV && FEEGA_MATRIX_EMAIL` is set, with `CLOUD_INVITES` set to the same address. Not committed, not pushed. No GitHub grant, so public repos come from `codeload.github.com`.
 - Private repos (`traidue.com`, `andreabuttarelli.com`): Playwright answers `/api/cloud/repo` with the tarball fetched in Node via `gh auth token` (GET only).
 - Cold: fresh browser context (empty IndexedDB/OPFS). Warm: second page in the same context after the first closed (dep cache may hit).
-- ✅ = phase `ready` and the app dev server did not exit. ⚠️ = editor up, app dev server exited. Time = `ready` in `feegaCloud.timings`; in brackets, install or restore duration. ² = re-run after #2920 merged and the harness fix for private repos.
 
 ## Matrix
 
+Run 2026-12-02 on dev with #2943 (Tailwind scanner fix), local `vite dev` on :5199. Each cell checks three things, not only phase `ready`: the editor frame has content and CSS, the app frame has a non-empty body, and the app's elements carry computed styles. Time is from open until editor and app both rendered.
+
 | repo | chromium cold | chromium warm | webkit cold | webkit warm | iPhone 14 cold | iPhone 14 warm |
 |---|---|---|---|---|---|---|
-| andreabuttarelli/traidue.com | ✅ 38s (install 28s)² | ✅ 25s (restore 13s)² | ✅ 43s (install 35s) | ✅ 40s (install 32s) | ✅ 44s (install 36s)² | ✅ 43s (install 35s)² |
-| andreabuttarelli/andreabuttarelli.com | ✅ 11s (install 7s)² | ❌ failed² | ✅ 13s (install 9s)² | ❌ failed² | ✅ 12s (install 8s)² | ❌ failed² |
-| sveltejs/realworld | ✅ 39s (install 37s) | ✅ 16s (install 10s) | ✅ 37s (install 36s) | ✅ 24s (install 23s) | ✅ 36s (install 35s)² | ✅ 21s (install 20s)² |
-| mattjennings/sveltekit-blog-template | ❌ failed | – | ❌ failed | – | ❌ failed | – |
-| bradtraversy/react-crash-2024 | ⚠️ editor 15s, app exits | ⚠️ editor 10s, app exits | ⚠️ editor 17s, app exits | ⚠️ editor 20s, app exits | ⚠️ editor 18s, app exits | ⚠️ editor 21s, app exits |
-| bradtraversy/vue-crash-2024 | ✅ 10s (install 7s) | ✅ 5s (restore 2s) | ✅ 11s (install 10s) | ✅ 10s (install 9s) | ✅ 12s (install 10s) | ✅ 10s (install 9s) |
-| Barata-Ribeiro/vite-vanilla-js-template | ❌ failed | – | ❌ failed | – | ❌ failed | – |
-| bradtraversy/property-pulse | ✅ 29s (install 26s) | ✅ 16s (restore 10s) | ✅ 31s (install 29s) | ✅ 31s (install 30s) | ✅ 31s (install 28s) | ✅ 29s (install 28s) |
-| withastro/blog-tutorial-demo | ✅ 17s (install 15s) | ✅ 9s (restore 4s) | ✅ 16s (install 15s)² | ✅ 16s (install 15s)² | ✅ 16s (install 15s) | ✅ 18s (install 17s) |
-| taunoha/nuxt3-boilerplate | ✅ 37s (install 35s)² | ✅ 25s (restore 17s)² | ✅ 52s (install 51s) | ✅ 51s (install 50s) | ✅ 53s (install 51s) | ✅ 48s (install 47s) |
-| netlify/react-router-template | ✅ 23s (install 20s)² | ✅ 15s (restore 8s)² | ✅ 29s (install 26s)² | ✅ 28s (install 26s)² | ✅ 29s (install 27s) | ✅ 28s (install 26s) |
+| andreabuttarelli/traidue.com | ok 79s | ok 55s | ok 113s | ok 76s | ok 113s | ok 76s |
+| andreabuttarelli/andreabuttarelli.com | ok 19s | ok 13s | harness | harness | ok 19s | harness |
+| sveltejs/realworld | ok 44s | ok 22s | ok 43s | ok 35s | ok 34s | ok 32s |
+| mattjennings/sveltekit-blog-template | npm fails | - | npm fails | - | npm fails | - |
+| bradtraversy/react-crash-2024 | editor ok, app dev server exits | same | same | timeout | same | same |
+| bradtraversy/vue-crash-2024 | ok 14s | ok 10s | ok 18s | ok 9s | ok 17s | ok 9s |
+| Barata-Ribeiro/vite-vanilla-js-template | editor ok, app dev server exits | same | same | same | same | same |
+| bradtraversy/property-pulse | editor ok, app throws in repo code | same | same | same | same | same |
+| withastro/blog-tutorial-demo | ok 26s (after #2946) | ok 18s (after #2946) | before #2946 | before #2946 | before #2946 | before #2946 |
+| taunoha/nuxt3-boilerplate | ok 47s | ok 27s | ok 77s | ok 41s | ok 81s | ok 35s |
+| netlify/react-router-template | editor ok, app dev server stops | same | same | same | same | same |
 
-Repos: SvelteKit 2 new (`traidue.com` Kit 2.48, `sveltejs/realworld` Kit 2.52), SvelteKit 2 old (`andreabuttarelli.com` Kit 2.15), SvelteKit 1 (`mattjennings/sveltekit-blog-template`), Vite+React (`react-crash-2024`), Vite+Vue (`vue-crash-2024`), Vite vanilla (`vite-vanilla-js-template`), Next app router (`property-pulse`, Next 14.1), Astro (`blog-tutorial-demo`), Nuxt 3 (`nuxt3-boilerplate`), React Router 8 (`netlify/react-router-template`).
+Cells marked "before #2946" ran with Astro 7 failing on `@astrojs/compiler/sync`; only Chromium was re-run after the fix. Warm after cold on Chromium also failed once each for `react-crash-2024`, `vue-crash-2024` and `blog-tutorial-demo` with `Vivari.boot() did not complete within 60000ms`; `vue-crash-2024` and `blog-tutorial-demo` passed on re-run.
 
-Phases, typical: repo fetch 0.3 s public, 2 to 5 s private (via API); mount 1 to 2 s cold, 4 to 11 s when a dep snapshot is read; install 7 to 51 s; Feega start about 0.6 s; editor iframe painted 1 to 7 s after `ready`.
+Repos: SvelteKit 2 new (`traidue.com` Kit 2.48 with Tailwind 4, `sveltejs/realworld` Kit 2.52), SvelteKit 2 old (`andreabuttarelli.com` Kit 2.15), SvelteKit 1 (`mattjennings/sveltekit-blog-template`), Vite+React (`react-crash-2024`), Vite+Vue (`vue-crash-2024`), Vite vanilla (`vite-vanilla-js-template`), Next app router (`property-pulse`, Next 14.1), Astro 7 (`blog-tutorial-demo`), Nuxt 3 (`nuxt3-boilerplate`), React Router 8 (`netlify/react-router-template`).
 
-## Same tab, repo A then repo B
+Phases, typical: repo fetch 0.3 s public, 2 to 5 s private; mount 1 to 2 s cold; install 7 to 51 s; Feega start about 0.6 s. traidue.com is slow to its first page (compiles Tailwind, Leaflet, paraglide).
+
+## Failures
+
+| cell | error | cause | ours |
+|---|---|---|---|
+| traidue.com, every cell, before #2943 | page renders as plain HTML, `app.css` ends in an empty `@layer utilities;` | Vivari `node:wasi` `fd_readdir` writes whole entries only, Rust `read_dir` takes a short buffer for end of directory, so `@tailwindcss/oxide` scanned 3 files of hundreds | fixed by #2943 (patched worker). Upstream fix belongs in `@vivari/core`, 1.3.10 still has it |
+| blog-tutorial-demo, before #2946 | `Cannot find module '@astrojs/compiler/sync'` on the preview | Astro 7 has no `@astrojs/compiler`, it ships `@astrojs/compiler-rs`. The source-map plugin threw on every `.astro` file | yes, fixed by #2946: mapping skipped, element picking on `.astro` off until the Rust compiler is supported |
+| react-crash-2024, every cell | `RangeError: Maximum call stack size exceeded at nowNs ... Object.hrtime`, `failed to load config from /app/vite.config.js`, dev server exits | Vivari runtime: `performance.now` and `process.hrtime` call each other; the esbuild patch is out of date for Vite 5 | no, Vivari |
+| vite-vanilla-js-template, every cell | `Failed to initialize ESLint ... request.startsWith is not a function`, `napi-rs: the wasm environment is being destroyed with 1 queued promise`, dev server exits | `vite-plugin-eslint2` loads an ESLint formatter through a path Vivari's `require` mishandles. The peer conflict is now handled by the `--legacy-peer-deps` retry | no, Vivari |
+| react-router-template, every cell | `Dev server stopped`, `the dev server did not answer on port` | `@netlify/vite-plugin` downloads Deno from `dl.deno.land` from the browser: CORS fails, so its edge functions setup throws | no, repo plugin in a browser VM |
+| property-pulse, every cell | `Cannot read properties of undefined (reading 'sort')` in `HomeProperties.jsx` | the app needs data or environment (database) that the VM has not got. Editor and CSS fine | no, repo needs its env |
+| sveltekit-blog-template, all | `npm error notarget No matching version found for rollup@^3.27.1` | `npm view rollup@^3.27.1` resolves 3.30.0 outside. The VM's npm or registry access returns an incomplete packument | no, Vivari npm |
+| chromium warm, 3 of 11 repos | `Vivari.boot() did not complete within 60000ms. The kernel worker never reported ready` | second page right after the first closed. Passed on re-run. Suspect the closed page's workers still holding OPFS handles | unclear, Vivari side most likely |
+| webkit: react-crash warm | timeout 300 s, `Service Worker context closed` | intermittent WebKit worker or service worker termination | no, flaky |
+| andreabuttarelli.com webkit | `[failed] +250ms` right after the repo fetch | only with the Playwright route that fakes `/api/cloud/repo` for a private repo; traidue.com with the same route passes, public repos pass warm on WebKit. Not reproduced outside the harness | harness suspected, not proven |
+
+## Same tab and other findings
+
+### Same tab, repo A then repo B
 
 Open `react-crash-2024`, then `vue-crash-2024` in the same tab without reloading.
 
@@ -52,11 +72,9 @@ Open `react-crash-2024`, then `vue-crash-2024` in the same tab without reloading
 
 ## Other findings
 
-- WebKit never restored dependencies on the warm open (always `install`). Since #2919, `keepDeps` waits for `requestIdleCallback`, which Safari lacks, so it falls back to a 10 s timer. The harness closes the page about 9 s after `ready`, so nothing is saved. On Safari and iOS, reloading within 10 s of `ready` means a full install next time. Chromium restores (warm 5 to 25 s versus cold 10 to 38 s).
-- Phase `ready` does not mean the app runs: on react-crash-2024 the editor is up and the app dev server has exited. Nothing in `timings` or the phase says so.
-
-- Phase `ready` does not mean the editor drew: on 2026-12-02 a bad import (`badgeOf`) left the editor frame blank on every cell while the matrix stayed green. Check the editor frame for content, not only the phase.
+- WebKit never restored dependencies on the warm open (always `install`). Since #2919, `keepDeps` waits for `requestIdleCallback`, which Safari lacks, so it falls back to a 10 s timer. The harness closes the page about 9 s after `ready`, so nothing is saved. Chromium restores (warm 5 to 25 s versus cold 10 to 38 s).
+- Phase `ready` proves neither the editor nor the app: on 2026-12-02 a bad import left the editor blank while the matrix stayed green, and Astro 7, `react-crash-2024`, `vite-vanilla-js-template` and `react-router-template` reach `ready` with a dead app. The matrix now checks the editor frame, the app frame and computed styles.
 
 ## Screenshots
 
-All in `/private/tmp/claude-501/-Users-andreabuttarelli-Documents-GitHub-dazero/1ef646a9-66cd-4872-b3d2-4ba2df96ee08/scratchpad/matrix/`, named `<owner>__<repo>__<browser>__<cold|warm>.png` (last run of each cell), plus `sametab-A-then-B.png`.
+Local only, not committed: named `<owner>__<repo>__<browser>__<cold|warm>.png`.

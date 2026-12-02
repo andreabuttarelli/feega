@@ -38,6 +38,7 @@ const FOCUS_MODES = ['mount', 'snapshot'] as const;
 const CONTROL_KINDS = ['select', 'toggle', 'text', 'number', 'children'] as const;
 const LIBRARY_CATEGORIES = ['section', 'component', 'app'] as const;
 const DEVICES = ['desktop', 'web', 'cli'] as const;
+const LAUNCHERS = ['claude_code', 'cursor', 'codex', 'gemini', 'vscode', 'terminal'] as const;
 
 const CI_HEADER = 'x-feega-ci';
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -72,6 +73,10 @@ const productFields = {
   tool: identifier.optional(),
   error_class: identifier.optional(),
   action: identifier.optional(),
+  ci: z.boolean().optional(),
+  tty: z.boolean().optional(),
+  container: z.boolean().optional(),
+  launched_by: z.enum(LAUNCHERS).optional(),
   lines_added: count.optional(),
   lines_removed: count.optional(),
   files_count: count.optional(),

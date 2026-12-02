@@ -29,8 +29,8 @@ The server adds country, region and city from the request. It does not store the
 
 | Event | When | Extra fields |
 |---|---|---|
-| `install` | First run on a machine. | |
-| `opened` (the editor panel opened), `session_start`, `session_resume`, `session_end` | A session starts, resumes after 30 minutes away, ends. | `session_end`: `duration_ms`, `edit_count`, `diff_count`, `lines_added`, `lines_removed`, `files_count` |
+| `install` | First run on a machine. | `ci`, `tty`, `container`, `launched_by` |
+| `opened` (the editor panel opened), `session_start`, `session_resume`, `session_end` | A session starts, resumes after 30 minutes away, ends. | `opened`: `ci`, `tty`, `container`, `launched_by`; `session_end`: `duration_ms`, `edit_count`, `diff_count`, `lines_added`, `lines_removed`, `files_count` |
 | `project_detected` | A project is recognised. | `framework`, `styling` |
 | `preview_ready` | The preview loaded. | |
 | `no_project`, `framework_unsupported`, `dev_server_failed` | The preview could not start: no app found, no dev script for the framework, or the dev server failed. | `error_class` (`no_package`, `no_script`, `install_failed`, `install_cancelled`, `missing_deps`, `port_in_use`, `missing_module`, `syntax`, `exited`, `timeout`, `unreachable`, `attach_declined`), `framework` |
@@ -48,7 +48,7 @@ The server adds country, region and city from the request. It does not store the
 | `ai_agent_chosen`, `ai_session_started`, `ai_session_ended` | An agent was chosen; an AI session started or ended. | `agent`; on end: `message_count`, `tool_count`, `duration_ms` |
 | `ai_config_changed` | A model or effort was picked in an AI chat. | `agent`, `category` (`model` or `thought_level`), `choice` (the value id the agent lists, such as a model id) |
 | `ai_message_sent`, `ai_first_response` | A message was sent; the first reply arrived. | `agent`; first response: `duration_ms` |
-| `ai_tool_call`, `ai_permission`, `ai_cancel`, `ai_session_error` | Agent activity. | `agent`; permission: `outcome` (`allow` or `reject`); error: `error_class` |
+| `ai_tool_call`, `ai_permission`, `ai_cancel`, `ai_session_error` | Agent activity. | `agent`; permission: `outcome` (`allow` or `reject`); error: `error_class` (`agent_not_installed`, `agent_not_logged_in`, `agent_rate_limited`, `agent_timeout`, `agent_spawn_failed`, `agent_protocol`, `agent_crashed`, `agent_network`, `agent_failed`), chosen from the error type, never its message |
 | `onboarding_started`, `onboarding_step`, `onboarding_finished`, `onboarding_skipped` | Onboarding progress. | `step` (`welcome`, `agent`, `agents`, `sign_in`, `support`), `outcome` (`viewed`, `completed`, `skipped`), `choice` (`mcp`, when the MCP setup command is copied) |
 | `sign_in_prompted`, `sign_in`, `sign_out` | Account prompts and changes. | |
 | `share_action`, `cloud_action` | Share and Feega Cloud use. | `action` |
@@ -80,6 +80,8 @@ All values are fixed lists or short identifiers, never free text.
 | `library_category` | `section`, `component`, `app` |
 | `framework` | `sveltekit`, `nuxt`, `astro`, `react-router`, `next`, `gatsby`, `angular`, `cra`, `vite`, `generic` |
 | `agent`, `library_item`, `tool`, `error_class`, `action` | A short identifier of letters, digits and `_ . : -`. A path or a sentence is rejected by the server. |
+| `ci`, `tty`, `container` | `true` or `false`: whether a CI environment variable is set, stdout is a terminal, and the process runs in a container. |
+| `launched_by` | What started Feega: `claude_code`, `cursor`, `codex`, `gemini`, `vscode` or `terminal`. Read from the presence of the tool's environment variables, never their values. |
 | `lines_added`, `lines_removed`, `files_count`, `diff_count`, `message_count`, `tool_count`, `prop_count` | Numbers only. |
 
 Events are batched, sent every few minutes and when the session ends. A failed send is retried with

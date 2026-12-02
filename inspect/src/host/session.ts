@@ -43,6 +43,7 @@ import { scalesOf } from './scales';
 import { themesOf } from './themes';
 import { MCP_COMMAND } from '../webview/onboarding-slides';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
+import { runContextOf } from './run-context';
 import type { AcpId } from './ai/acp-agents';
 import { aiUsage } from './ai/ai-usage';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
@@ -230,7 +231,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const viewAsks = viewAsker(post);
   let signedIn = false;
   let editKind = EditKind.Other;
-  const usage = platform.usage ? usageSession({ ...platform.usage, facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
+  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
   const aiStats = usage ? aiUsage(usage) : null;
   const aiWrites = new Set<number>();
   let aiAgent: string | undefined;

@@ -118,8 +118,28 @@ function htmlTags(code: string): Tag[] {
 
 type AstroNode = { type: string; name?: string; position?: { start: { offset: number } }; children?: AstroNode[] };
 
+type AstroCompiler = { parse: (src: string) => { ast: AstroNode } };
+
+const MODULE_NOT_FOUND = 'MODULE_NOT_FOUND';
+
+function astroCompiler(): AstroCompiler | null {
+  try {
+    return require('@astrojs/compiler/sync') as AstroCompiler;
+  } catch (error) {
+    if ((error as { code?: string }).code === MODULE_NOT_FOUND) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
 function astroTags(code: string): Tag[] {
-  const { parse } = require('@astrojs/compiler/sync') as { parse: (src: string) => { ast: AstroNode } };
+  const compiler = astroCompiler();
+  if (!compiler) {
+    return [];
+  }
+
   const lineStarts = lineStartsOf(code);
   const charOffsetOf = charOffsets(code);
   const tags: Tag[] = [];
@@ -131,7 +151,7 @@ function astroTags(code: string): Tag[] {
     }
     node.children?.forEach(visit);
   };
-  visit(parse(code).ast);
+  visit(compiler.parse(code).ast);
   return tags;
 }
 
