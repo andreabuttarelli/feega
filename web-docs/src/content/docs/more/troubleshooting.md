@@ -9,6 +9,18 @@ sidebar:
 
 Set [`feegaInspect.devCommand`](/more/settings/) to the command you use, such as `npm run dev`. With several apps in one folder, pass the app folder: `npx feega ./apps/web`.
 
+## No app found here
+
+Run Feega in your app's folder, the one with `package.json` and a dev script. When the folder holds apps in subfolders (up to two levels deep), Feega lists them and asks which one to open: a prompt in `npx feega`, a picker in the editor.
+
+## No dev script in package.json
+
+Feega lists the scripts of `package.json` and asks which one starts your app. Your choice is saved as [`feegaInspect.devCommand`](/more/settings/) in `.feega/settings.json`, so it asks once.
+
+## Dependencies are not installed
+
+When `node_modules` is missing, or the dev server stops on "Cannot find module", Feega asks before installing. In `npx feega` answer `Y` (the default) or `n`; in the editor click **Install dependencies**. It uses the package manager of your lockfile (npm, pnpm, yarn or bun), shows the install output, then starts the dev server again. Nothing is installed without your answer.
+
 ## The port is taken
 
 `npx feega --port 5180` sets the editor port. The dev server port comes from your own config.

@@ -43,6 +43,7 @@ import { scalesOf } from './scales';
 import { themesOf } from './themes';
 import { MCP_COMMAND } from '../webview/onboarding-slides';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
+import { runContextOf } from './run-context';
 import type { AcpId } from './ai/acp-agents';
 import { aiUsage } from './ai/ai-usage';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
@@ -55,6 +56,7 @@ import { PRICING_URL, ProRefusal, SEE_PRICING, SIGN_IN, SIGN_IN_FOR_PRO, proItem
 import { pluginCalls } from './plugin-calls';
 import { pluginsSession } from './plugins-session';
 import { dependenciesOf, offerInstall } from './install-offer';
+import { Recovery, commandFor, friendlyReason, recoveryOf } from './first-run';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
 import { install } from './dev-server';
 import { SUPPORT_ITEMS } from '../support';
@@ -130,6 +132,11 @@ export type Session = ReturnType<typeof inspectSession>;
 export const appOf = (platform: Platform, workspace: string, root: string) => (root === workspace ? (platform.stored<string>(Stored.App) ?? null) : relative(workspace, root));
 
 export const memoOf = (platform: Platform): Memo => ({ get: (key) => platform.stored(key as Stored), update: (key, value) => platform.store(key as Stored, value).then(() => undefined) });
+
+enum Recovered {
+  Yes = 'yes',
+  No = 'no'
+}
 
 const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.NoPackage]: UsageKind.NoProject,
@@ -224,7 +231,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const viewAsks = viewAsker(post);
   let signedIn = false;
   let editKind = EditKind.Other;
-  const usage = platform.usage ? usageSession({ ...platform.usage, facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
+  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
   const aiStats = usage ? aiUsage(usage) : null;
   const aiWrites = new Set<number>();
   let aiAgent: string | undefined;
@@ -810,6 +817,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: `Installing dependencies for ${dir} (first run)…` }),
       spawned: (pid: number) => remember(pids, pid, root),
       declined: (text: string) => void platform.warn(text),
+      confirmInstall: (dir: string) => platform.consentInstall(dir),
       signal
     };
     const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app);
@@ -823,9 +831,12 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       if (started.apps?.length && (await chooseApp(started.apps)) !== null) {
         return startServer(attach);
       }
+      if ((await recovered(started)) === Recovered.Yes) {
+        return startServer(attach);
+      }
       phases.finish();
       startFailed(started);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(started.refused, lastOutput) });
+      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started.cause, started.refused), lastOutput) });
       return started;
     }
     startedAt = Date.now();
@@ -834,6 +845,25 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await showApp();
     return started;
   }
+
+  const RECOVERIES: Record<Recovery, (refused: Refused) => Promise<Recovered>> = {
+    [Recovery.None]: async () => Recovered.No,
+    [Recovery.Install]: async () => Recovered.No,
+    [Recovery.PickApp]: async () => {
+      const apps = appsIn(await factsOf(workspace));
+      return apps.length && (await chooseApp(apps)) !== null ? Recovered.Yes : Recovered.No;
+    },
+    [Recovery.PickScript]: async ({ scripts, run }) => {
+      const picked = scripts?.length && run ? await platform.chooseScript(scripts, app || basename(workspace)) : null;
+      if (!picked || !run) {
+        return Recovered.No;
+      }
+      await platform.setSetting(SettingKey.DevCommand, commandFor(run, picked));
+      return Recovered.Yes;
+    }
+  };
+
+  const recovered = (refused: Refused) => RECOVERIES[recoveryOf(refused.cause)](refused);
 
   async function appForUrl(url: string): Promise<string | null | undefined> {
     const apps = appsIn(await factsOf(workspace));

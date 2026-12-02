@@ -213,6 +213,22 @@ describe('runPlan refusals', () => {
   });
 });
 
+describe('a package.json with no dev script', () => {
+  const facts = repo({ 'package.json': { name: 'site', scripts: { build: 'x', 'serve:local': 'y' } } }, ['pnpm-lock.yaml']);
+
+  it('lists the scripts and how to run one', () => {
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript, appDir: '', scripts: ['build', 'serve:local'], run: ['pnpm', 'run'] });
+  });
+
+  it('runs the script the user picked', () => {
+    expect(runPlan(facts, null, SANDBOX, 'serve:local')).toMatchObject({ ok: true, dev: ['pnpm', 'run', 'serve:local'] });
+  });
+
+  it('ignores a picked script the package does not have', () => {
+    expect(runPlan(facts, null, SANDBOX, 'missing')).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript });
+  });
+});
+
 describe('Node version', () => {
   const withNode = (texts: Texts) => runPlan(repo({ 'package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } }, ...texts }), null, SANDBOX);
 

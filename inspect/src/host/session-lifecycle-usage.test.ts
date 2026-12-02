@@ -197,7 +197,7 @@ describe('why a session never reaches the preview', () => {
   });
 
   it('reports dev_server_failed with a coarse class when the port is taken', async () => {
-    const t = setup({ 'package.json': JSON.stringify({ scripts: { dev: 'node -e "console.error(\'EADDRINUSE\');process.exit(1)"' } }) }, { settings: () => ({ 'feegaInspect.devCommand': '' }), launcher: mkdtempSync(join(tmpdir(), 'feega-launcher-')) });
+    const t = setup({ 'package.json': JSON.stringify({ scripts: { dev: 'node -e "console.error(\'EADDRINUSE\');process.exit(1)"' } }) }, { settings: () => ({ 'feegaInspect.devCommand': '' }), consentInstall: async () => true, launcher: mkdtempSync(join(tmpdir(), 'feega-launcher-')) });
     await t.session.start();
     await t.session.stop();
 

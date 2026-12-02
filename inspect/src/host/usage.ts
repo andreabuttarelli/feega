@@ -6,6 +6,7 @@ import type { OnboardingStep } from '../messages';
 import { SettingKey, type Settings } from '../settings';
 import type { SupportItem } from '../support';
 import { APP_URL } from './sign-in';
+import type { RunContext } from './run-context';
 
 export const USAGE_URL = `${APP_URL}/api/v1/telemetry`;
 
@@ -96,6 +97,10 @@ export type UsageDims = Partial<{
   tool: string;
   error_class: string;
   action: string;
+  ci: boolean;
+  tty: boolean;
+  container: boolean;
+  launched_by: string;
   lines_added: number;
   lines_removed: number;
   files_count: number;
@@ -177,6 +182,7 @@ export type UsageHost = {
   newId?: () => string;
   facts?: () => UsageFacts;
   firstEdit?: FirstEditFlag;
+  context?: () => RunContext;
 };
 
 export type InstallStore = { get: () => string | undefined; set: (id: string) => PromiseLike<unknown> | unknown };
@@ -269,7 +275,7 @@ export const optedOut = (env: NodeJS.ProcessEnv): boolean => env.FEEGA_TELEMETRY
 
 export const nodeUsageEnabled = (env: NodeJS.ProcessEnv, settings: Settings): boolean => !optedOut(env) && !automated(env) && settings[SettingKey.Telemetry] !== false;
 
-export function usageSession({ identity: identityOf, enabled, send = httpSend, now = Date.now, every = intervalEvery, newId = randomUUID, facts, firstEdit }: UsageHost) {
+export function usageSession({ identity: identityOf, enabled, send = httpSend, now = Date.now, every = intervalEvery, newId = randomUUID, facts, firstEdit, context }: UsageHost) {
   const sessionId = newId();
   let identity: Identity | null = null;
   let queue: UsageEvent[] = [];
@@ -332,9 +338,10 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     state = 'running';
     startedAt = now();
     if (enabled()) {
-      const opened = event(UsageKind.Opened);
+      const run = context?.() ?? {};
+      const opened = event(UsageKind.Opened, run);
       if (firstRun()) {
-        queue.push(event(UsageKind.Install));
+        queue.push(event(UsageKind.Install, run));
       }
       queue.push(opened, event(UsageKind.SessionStart));
     }

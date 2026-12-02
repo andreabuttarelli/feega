@@ -6,10 +6,11 @@ const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('b
 const jwt = `${encode({ alg: 'none' })}.${encode({ sub: 'user-1', email: 'me@example.com' })}.sig`;
 const linkWith = (state: string) => `feega://signin?${new URLSearchParams({ access_token: jwt, refresh_token: 'refresh', expires_at: '1999999999', state })}`;
 
-const pendingSignIn = (state: string) => {
+const pendingSignIn = (id: string) => {
   const controller = new AbortController();
-  const outcome = signIn({ openBrowser: () => undefined, signal: controller.signal, newState: () => state });
-  return { outcome, cancel: () => controller.abort() };
+  const opened = Promise.withResolvers<string>();
+  const outcome = signIn({ openBrowser: (url) => opened.resolve(new URL(url).searchParams.get('cli_state') as string), signal: controller.signal, newState: () => id });
+  return { outcome, state: opened.promise, cancel: () => controller.abort() };
 };
 
 describe('feega deep links', () => {
@@ -26,18 +27,17 @@ describe('feega deep links', () => {
   });
 
   it('completes the pending sign-in when the state matches', async () => {
-    const { outcome } = pendingSignIn('app.match');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    const { outcome, state } = pendingSignIn('app.match');
 
-    expect(acceptDeepLink(linkWith('app.match'))).toBe(true);
+    expect(acceptDeepLink(linkWith(await state))).toBe(true);
     const result = await outcome;
     expect(result.end).toBe(SignInEnd.Done);
     expect(result.end === SignInEnd.Done && result.account.user.email).toBe('me@example.com');
   });
 
   it('rejects a link whose state was never issued', async () => {
-    const { outcome, cancel } = pendingSignIn('app.issued');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    const { outcome, state, cancel } = pendingSignIn('app.issued');
+    await state;
 
     expect(acceptDeepLink(linkWith('app.forged'))).toBe(false);
     cancel();

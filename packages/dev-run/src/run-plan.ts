@@ -37,7 +37,7 @@ export type Listen = { host: string; port: number };
 
 export type RunPlan = { ok: true; framework: Framework; manager: Manager; appDir: string; installDir: string; install: string[]; dev: string[]; env: Record<string, string>; node: NodeLine; port: number; defaultPort: number };
 
-export type PlanRefused = { ok: false; refusal: PlanRefusal; reason: string; apps: string[]; framework?: Framework };
+export type PlanRefused = { ok: false; refusal: PlanRefusal; reason: string; apps: string[]; framework?: Framework; appDir?: string; scripts?: string[]; run?: string[] };
 
 export type Planned = RunPlan | PlanRefused;
 
@@ -149,7 +149,7 @@ function frameworkOf(manifest: Manifest, names: Set<string>): Framework {
   return (found?.[0] as Framework | undefined) ?? Framework.Generic;
 }
 
-const scriptOf = (manifest: Manifest, framework: Framework) => FRAMEWORKS[framework].scripts.find((s) => manifest.scripts?.[s]) ?? null;
+const scriptOf = (manifest: Manifest, framework: Framework, picked: string | null = null) => (picked && manifest.scripts?.[picked] ? picked : (FRAMEWORKS[framework].scripts.find((s) => manifest.scripts?.[s]) ?? null));
 
 function appsOf(facts: RepoFacts, manifests: Map<string, Manifest>): string[] {
   return [...manifests]
@@ -216,7 +216,7 @@ function nodeOf(facts: RepoFacts, manifests: Map<string, Manifest>, dirs: string
   return NODE_LINES.find(([upTo]) => major <= upTo)?.[1] ?? NEWEST_NODE;
 }
 
-export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen): Planned {
+export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen, picked: string | null = null): Planned {
   const manifests = manifestsOf(facts);
   const root = manifests.get('');
   const workspace = isWorkspace(facts, root);
@@ -230,13 +230,13 @@ export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen):
   const manifest = manifests.get(appDir)!;
   const framework = frameworkOf(manifest, namesIn(facts.files, appDir));
   const row = FRAMEWORKS[framework];
-  const script = scriptOf(manifest, framework);
-  if (!script) {
-    return refused(PlanRefusal.NoScript, `${appDir || 'the repository root'} has no ${row.scripts.join(' or ')} script in package.json`, apps, framework);
-  }
-
+  const script = scriptOf(manifest, framework, picked);
   const installDir = workspace && root ? '' : appDir;
   const { manager, version } = managerOf(namesIn(facts.files, installDir), manifests.get(installDir) ?? manifest);
+  if (!script) {
+    const reason = `${appDir || 'the repository root'} has no ${row.scripts.join(' or ')} script in package.json`;
+    return { ...refused(PlanRefusal.NoScript, reason, apps, framework), appDir, scripts: Object.keys(manifest.scripts ?? {}), run: [...MANAGERS[manager].bin(version), 'run'] };
+  }
   const installNames = namesIn(facts.files, installDir);
   const pm = MANAGERS[manager];
   const bin = pm.bin(version);
