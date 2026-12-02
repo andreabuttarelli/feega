@@ -1,3 +1,4 @@
+import { EXIT_EVENT, type DevExit } from './dev-exit';
 import { CLOUD_API } from './api-paths';
 import { byId, clickedIn, shellHost, shellRoot } from './root';
 import { pixelSvg as slideSvg } from '@feega/pixel-icons/pixel';
@@ -38,10 +39,12 @@ enum Route {
 
 enum Phase {
   Ready = 'ready',
-  Failed = 'failed'
+  Failed = 'failed',
+  Exited = 'exited'
 }
 
 const PHASE_EVENT = 'feega-phase';
+const EXIT_TITLE = 'dev server stopped';
 const ACCESS_EVENT = 'feega-access';
 const GIVE_ACCESS = 'Give Feega access to your repos';
 const SIGN_IN_URL = CLOUD_API.signIn;
@@ -371,11 +374,19 @@ const pickerView = (): View => ({
 });
 
 const failed = () => phase === Phase.Failed;
+const exited = () => phase === Phase.Exited;
+let lastExit: DevExit | null = null;
+
+const exitView = (name: string) =>
+  el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: `${EXIT_TITLE} (exit ${lastExit?.code})` })), el('h1', { class: 'display load-name', text: name }), el('pre', { class: 'err-msg', text: lastExit?.tail ?? '' }), el('div', { class: 'actions' }, pill('restart', 'primary', () => window.location.reload())));
 
 const loadingView = (): View => ({
-  key: `loading:${opened?.repo}:${failed()}`,
+  key: `loading:${opened?.repo}:${failed()}:${exited()}`,
   build: () => {
     const name = shortName(opened?.repo ?? '');
+    if (exited()) {
+      return exitView(name);
+    }
     if (failed()) {
       const log = el('details', {}, el('summary', { text: 'show log' }), el('pre', { text: byId('log')?.textContent ?? '' }));
       const why = refused ? [el('p', { class: 'err-msg', text: refused.error })] : [];
@@ -498,6 +509,10 @@ window.addEventListener(ACCESS_EVENT, (event) => {
   shownKey = '';
   render();
   renderRefusal();
+});
+
+window.addEventListener(EXIT_EVENT, (event) => {
+  lastExit = (event as CustomEvent<DevExit>).detail;
 });
 
 window.addEventListener(PHASE_EVENT, (event) => {

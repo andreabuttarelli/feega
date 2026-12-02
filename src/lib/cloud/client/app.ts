@@ -9,6 +9,7 @@ import { changesOf, patchOf } from './patch';
 import { editingOf, othersOf, selectionOf, type Room } from './presence';
 import { shared, writesLedger } from './coedit';
 import { vmLockfile } from './lockfile';
+import { EXIT_EVENT, watchExit } from './dev-exit';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
@@ -49,7 +50,8 @@ const Phase = {
   Restoring: 'restoring dependencies',
   Starting: 'starting Feega',
   Ready: 'ready',
-  Failed: 'failed'
+  Failed: 'failed',
+  Exited: 'exited'
 };
 
 const $ = byId;
@@ -239,8 +241,17 @@ const lockOf = (files: Bytes) => files[NPM_LOCKFILE] && new TextDecoder().decode
 
 async function startFeega(room: string) {
   const ready = new Promise<string>((resolve) => vm.on('server-ready', (port: number, url: string) => port === EDITOR_PORT && resolve(url)));
-  await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
+  const proc = await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
   editor.src = framedPreviewOf(await ready);
+
+  return proc;
+}
+
+function watchDevServer(proc: Awaited<ReturnType<typeof run>>) {
+  watchExit(proc, () => $('log').textContent ?? '', (exit) => {
+    window.dispatchEvent(new CustomEvent(EXIT_EVENT, { detail: exit }));
+    enter(Phase.Exited);
+  });
 }
 
 const IDLE_TIMEOUT_MS = 10_000;
@@ -316,8 +327,9 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
     joined.link.opened.then(() => joined.link.send({ kind: 'sync' }));
   }
   enter(Phase.Starting);
-  await startFeega(joined?.id ?? '');
+  const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
+  watchDevServer(feegaProc);
   if (key && !hit) {
     whenIdle().then(() => keepDeps(key)).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
