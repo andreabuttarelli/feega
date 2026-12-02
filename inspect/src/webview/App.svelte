@@ -31,7 +31,7 @@
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { FOLLOW, badgeText, reachItems, writeTarget } from './responsive';
-  import { badgeOf } from './states';
+  import { countBadge } from './states';
   import Interactions from './Interactions.svelte';
   import Attributes from './Attributes.svelte';
   import { wiringState } from './wiring-state.svelte';
@@ -72,7 +72,7 @@
   import { Scope } from '@feega/live-edit/scoped-rule';
   import { Tabs } from 'bits-ui';
   import { CanvasKind, LeftTab, Tab } from './tabs';
-  import { badgeOf } from './tab-badge';
+  import { tabCount } from './tab-badge';
   import TabLayers from '@lucide/svelte/icons/layers';
   import TabPages from '@lucide/svelte/icons/file-text';
   import TabComponents from '@lucide/svelte/icons/blocks';
@@ -2023,7 +2023,7 @@
     <Tabs.Root bind:value={tab} class="tabs">
       <Tabs.List class="tab-list">
         <Tabs.Trigger value={Tab.Properties} class="tab"><TabProperties size={14} />Properties</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if badgeOf(changes.length)}{@const badge = badgeOf(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab">Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />AI</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
