@@ -1,10 +1,11 @@
 <script lang="ts">
+  import OpenSource from './OpenSource.svelte';
   import { COMPARE_ROWS } from './compare';
 </script>
 
-<section class="compare site-wide" aria-labelledby="compare-title">
-  <h2 id="compare-title" data-agent-id="compare-title">prompt only or with feega</h2>
+<OpenSource />
 
+<section class="compare site-wide" aria-label="prompt only or with feega">
   <ul class="rows">
     {#each COMPARE_ROWS as row (row.topic)}
       <li class="row">
@@ -28,18 +29,8 @@
   .compare {
     display: grid;
     gap: 32px;
-    padding: var(--site-section) 20px 0;
+    padding: 48px 20px 0;
     color: var(--site-ink);
-  }
-
-  h2 {
-    margin: 0;
-    font-size: clamp(40px, 4.5vw, 72px);
-    line-height: 0.95;
-    letter-spacing: -0.04em;
-    font-weight: 600;
-    text-align: center;
-    text-wrap: balance;
   }
 
   .rows {
@@ -108,7 +99,7 @@
 
   @media (min-width: 810px) {
     .compare {
-      padding: var(--site-section) 0 0;
+      padding: 64px 0 0;
     }
 
     .row {
