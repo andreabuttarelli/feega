@@ -17,7 +17,7 @@ export type ShareHostDeps = {
 
 export type ShareControl = ShareHost & { kick: (id: string, userId: string) => void; setRole: (id: string, userId: string, role: Role) => Promise<void> };
 
-export const RELAY_URL = 'ws://127.0.0.1:8787/host';
+export const RELAY_URL = 'wss://relay.feega.link/host';
 
 const HTTP_PUT = 'PUT';
 const ZIP_TYPE = 'application/zip';
