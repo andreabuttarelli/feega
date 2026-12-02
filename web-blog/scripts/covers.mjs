@@ -50,6 +50,9 @@ const covers = [
   { file: 'public/covers/feega-with-grok-build.png', scene: 'terminal', lines: ['Grok Build writes.', 'You adjust.'], kicker: 'Use case: Grok Build' },
   { file: 'public/covers/glm-5-4-what-we-know.png', scene: 'dusk', lines: ['GLM-5.4:', 'what we know'], kicker: 'Z.ai, vision, and no benchmarks yet' },
   { file: 'public/covers/feega-with-ai-site-builders.png', scene: 'windows', lines: ['Generated site.', 'Hand-tuned code.'], kicker: 'Use case: AI site builders' },
+  { file: 'public/covers/feega-with-grok-bot.png', scene: 'dusk', lines: ['Grok Bot writes.', 'You adjust.'], kicker: 'Feega with Grok Bot' },
+  { file: 'public/covers/feega-with-rakazo.png', scene: 'forge', lines: ['Rakazo writes.', 'You adjust.'], kicker: 'Feega with Rakazo' },
+  { file: 'public/covers/feega-with-dusk-bot.png', scene: 'sunset', lines: ['dusk.bot writes.', 'You adjust.'], kicker: 'Feega with dusk.bot' },
   { file: 'public/covers/figma-vs-penpot.png', scene: 'forge', lines: ['Figma or Penpot?', 'Or your code.'], kicker: 'Design tools in 2026' }
 ];
 
