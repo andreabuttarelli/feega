@@ -1,5 +1,6 @@
 <script lang="ts">
   import Hero from '$lib/site/home/Hero.svelte';
+  import Compare from '$lib/site/home/Compare.svelte';
   import OpenSource from '$lib/site/home/OpenSource.svelte';
   import Codebase from '$lib/site/home/Codebase.svelte';
   import EditorGuide from '$lib/site/home/EditorGuide.svelte';
@@ -27,6 +28,7 @@
 
 <div class="site-home">
 <Hero />
+<Compare />
 <OpenSource />
 <div class="chapters">
   <Codebase />
