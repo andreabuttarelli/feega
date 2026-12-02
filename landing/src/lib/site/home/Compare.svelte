@@ -47,7 +47,7 @@
     letter-spacing: -0.05em;
     font-weight: 600;
     padding-bottom: 0.1em;
-    background: linear-gradient(180deg, #c9f5e4 0%, #4f7fae 100%);
+    background: linear-gradient(180deg, #d9ffee 0%, #2f6fd0 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

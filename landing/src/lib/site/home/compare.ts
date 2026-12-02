@@ -5,6 +5,6 @@ export interface CompareStat {
 }
 
 export const COMPARE_STATS: readonly CompareStat[] = [
-  { above: 'no more re-prompting', headline: 'click & edit', below: 'every detail, straight in your code' },
-  { above: 'every edit', headline: 'pixel exact', below: 'with your own design tokens' },
+  { above: 'up to', headline: '2× faster', below: 'than re-prompting your agent for every detail' },
+  { above: 'up to', headline: '10× design quality', below: 'than fixing the UI by prompt alone' },
 ];
