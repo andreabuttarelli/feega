@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { urlOf } from '../../inspect/src/host/attach-url';
 import { LinkMode } from '../../inspect/src/host/review-link';
+import { NPX_COMMAND } from './global-command';
 import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
 
 export enum Run {
@@ -10,6 +11,7 @@ export enum Run {
   Mcp = 'mcp',
   Plugin = 'plugin',
   Connect = 'connect',
+  SignIn = 'sign-in',
   ReviewLink = 'review-link',
   Error = 'error'
 }
@@ -24,6 +26,7 @@ export type Args =
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
+  | { run: Run.SignIn }
   | { run: Run.Connect; code: string; dir: string }
   | { run: Run.ReviewLink; mode: LinkMode; dir: string }
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
@@ -78,9 +81,17 @@ Prints a link that opens this branch in Feega Cloud on any device. When
 the branch is not pushed, prints the git push to run first (never pushes).
 --live links the Feega Cloud room this folder joined with npx feega connect.`;
 
-export const usageOf = (): string => EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE;
+const SIGN_IN_USAGE = `
+
+Usage: npx feega sign-in
+
+Signs this computer in to Feega: opens your browser, then stores the
+session in ~/.config/feega/session.json, readable only by you.`;
+
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
+const SIGN_IN_COMMAND = 'sign-in';
 const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
 const LIVE_FLAG = '--live';
@@ -118,6 +129,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === MCP_COMMAND) {
     return { run: Run.Mcp };
+  }
+
+  if (rest[0] === SIGN_IN_COMMAND) {
+    return { run: Run.SignIn };
   }
 
   if (rest[0] === CONNECT_COMMAND) {

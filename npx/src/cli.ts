@@ -1,7 +1,8 @@
-import { access, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { chosenApp, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
+import { chosenApp, hasDevScript, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
+import { NO_APP_MESSAGE, friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { killOrphans } from '../../inspect/src/host/orphans';
@@ -25,6 +26,9 @@ import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
 import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
+import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } from './global-command';
+import { askLine, installGlobal, interactive, openUrl } from './terminal';
+import { runSignIn } from './sign-in-cli';
 
 declare const FEEGA_VERSION: string;
 
@@ -45,8 +49,16 @@ const say = (line: string) => console.log(line);
 
 const tree: Tree = {
   has: (path) => access(path).then(() => true, () => false),
-  dirs: (path) => readdir(path, { withFileTypes: true }).then((all) => all.filter((e) => e.isDirectory()).map((e) => e.name), () => [])
+  dirs: (path) => readdir(path, { withFileTypes: true }).then((all) => all.filter((e) => e.isDirectory()).map((e) => e.name), () => []),
+  runs: (dir) => readFile(join(dir, 'package.json'), 'utf8').then(hasDevScript, () => false)
 };
+
+async function ask(question: string): Promise<string> {
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await prompt.question(question)).trim();
+  prompt.close();
+  return answer;
+}
 
 async function askApp(apps: AppChoice[]): Promise<string | null> {
   if (!process.stdin.isTTY) {
@@ -54,10 +66,29 @@ async function askApp(apps: AppChoice[]): Promise<string | null> {
     return null;
   }
   apps.forEach((app, i) => say(`  ${i + 1}) ${app.label}`));
-  const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await prompt.question('feega: which app? (number) ')).trim();
-  prompt.close();
+  const answer = await ask('feega: which app? (number) ');
   return apps.find((app, i) => answer === app.label || answer === String(i + 1))?.app ?? null;
+}
+
+async function askScript(scripts: string[], app: string): Promise<string | null> {
+  if (!process.stdin.isTTY) {
+    say(`feega: ${app} has no dev script (${scripts.join(', ')}): set feegaInspect.devCommand in .feega/settings.json`);
+    return null;
+  }
+  say(`feega: ${app} has no dev script. Which one starts the app?`);
+  scripts.forEach((script, i) => say(`  ${i + 1}) ${script}`));
+  const answer = await ask('feega: script? (number) ');
+  return scripts.find((script, i) => answer === script || answer === String(i + 1)) ?? null;
+}
+
+const YES = /^(|y|yes)$/i;
+
+async function askYes(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) {
+    say(`feega: ${question} Run it yourself, then run npx feega again.`);
+    return false;
+  }
+  return YES.test(await ask(`feega: ${question} [Y/n] `));
 }
 
 async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
@@ -77,8 +108,11 @@ async function main(): Promise<number> {
   }
   const cloud = cloudEnabled({ setting: undefined, env: process.env });
   const args = argsOf(process.argv.slice(2), process.cwd());
+  const commandStore = fileCommandStore();
+  const command = commandOf(commandStore.read(), onPath(process.env.PATH));
+  const offerCommand = () => offerGlobal({ interactive: interactive(), store: commandStore, ask: askLine, install: installGlobal, say });
   if (args.run === Run.Help) {
-    say(usageOf());
+    say(usageOf(command));
     return 0;
   }
   if (args.run === Run.Version) {
@@ -99,14 +133,21 @@ async function main(): Promise<number> {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);
   }
   if (args.run === Run.Error) {
-    say(`feega: ${args.reason}\n\n${usageOf()}`);
+    say(`feega: ${args.reason}\n\n${usageOf(command)}`);
     return 1;
   }
+  if (args.run === Run.SignIn) {
+    await offerCommand();
+    const abort = new AbortController();
+    process.once('SIGINT', () => abort.abort());
+    return runSignIn({ say, openBrowser: openUrl, store: fileAccountStore(), signal: abort.signal, appUrl: process.env.FEEGA_APP_URL });
+  }
+  await offerCommand();
 
   const root = args.url ? args.dir : await chosenApp(args.dir, args.dir, tree, askApp);
   if (!root) {
     await noProject();
-    say(`feega: no web app (package.json) in ${args.dir}`);
+    say(`feega: ${NO_APP_MESSAGE}`);
     return 1;
   }
 
@@ -116,7 +157,7 @@ async function main(): Promise<number> {
   const account = fileAccountStore();
   const ports = cloudPorts(cloud, () => cloudShare({ api: cloudApiOf(process.env, account), relayUrl: relayUrlOf(process.env), send: fetch, editorUrl: async () => editor.url }));
   const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, ...ports, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
-  const platform = args.url ? { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))) } : host;
+  const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript, consentInstall: (app: string) => askYes(`Dependencies for ${app} are not installed. Install them now?`) };
   await killOrphans(memoOf(platform));
   const session = inspectSession(platform, root);
 
@@ -140,7 +181,7 @@ async function main(): Promise<number> {
     return 1;
   }
   if ('refused' in started) {
-    say(`feega: ${started.refused}`);
+    say(`feega: ${friendlyReason(started.cause, started.refused)}`);
   } else {
     say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
     say(`feega: preview of ${started.upstream} on ${started.url}`);

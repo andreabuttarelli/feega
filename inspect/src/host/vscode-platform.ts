@@ -28,6 +28,7 @@ const COLUMNS: Record<Column, vscode.ViewColumn> = { [Column.First]: vscode.View
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
 const SECRET_KEY = 'feegaInspect.account';
 const OPEN_ACTION = 'Open';
+const INSTALL_DEPENDENCIES = 'Install dependencies';
 const SKILL_HINT_NEVER = 'feegaInspect.skillHintNever';
 
 export const DEV_PLUGINS_SETTING = 'feegaInspect.plugins.dev';
@@ -159,6 +160,8 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
       const items = apps.map((app) => ({ label: app || basename(workspace), description: app || 'workspace root', app }));
       return (await vscode.window.showQuickPick(items, { placeHolder: 'Which app should Feega open?' }))?.app ?? null;
     },
+    consentInstall: async (app) => (await vscode.window.showInformationMessage(`Feega: Dependencies for ${app} are not installed.`, INSTALL_DEPENDENCIES)) === INSTALL_DEPENDENCIES,
+    chooseScript: async (scripts, app) => vscode.window.showQuickPick(scripts, { placeHolder: `Which script starts ${app}?` }).then((picked) => picked ?? null),
     openExternal: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
     openSettings: (key) => vscode.commands.executeCommand('workbench.action.openSettings', key),
     sourceControl: () => vscode.commands.executeCommand('workbench.view.scm'),

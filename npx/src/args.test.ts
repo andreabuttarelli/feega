@@ -58,4 +58,14 @@ describe('npx feega arguments', () => {
     expect(argsOf(['review-link', '--x'], '/w')).toEqual({ run: Run.Error, reason: 'unknown option --x' });
     expect(usageOf()).toMatch(/npx feega review-link \[--live\]/);
   });
+
+  it('sign-in signs this computer in to Feega and is named in the help', () => {
+    expect(argsOf(['sign-in'], '/w')).toEqual({ run: Run.SignIn });
+    expect(usageOf()).toMatch(/npx feega sign-in/);
+  });
+
+  it('the help names commands as feega once the global command is known', () => {
+    expect(usageOf('feega')).toMatch(/Usage: feega connect <code>/);
+    expect(usageOf('feega')).not.toMatch(/npx feega/);
+  });
 });

@@ -7,16 +7,19 @@ import { portsServing, servesWorkspace } from './listener';
 import { Framework, PlanRefusal, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
-import { Failure, failureOf, localUrlOf, type Failed } from './dev-output';
+import { Failure, FailureAction, failureOf, localUrlOf, type Failed } from './dev-output';
 import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
 import { Verdict, verdictOf } from './candidate';
 import { until, type Probes, type Watched } from './ready';
 import { stampedDev } from './stamped-dev';
+import { scriptOfCommand } from './first-run';
 import { commandShown } from './server-info';
 
-export { Launch };
+import { StartCause } from './start-cause';
+
+export { Launch, StartCause };
 
 type LaunchRow = { copiesLauncher: boolean; proxied: boolean; attaches: boolean };
 
@@ -134,7 +137,7 @@ export function stopGroup(child: ChildProcess) {
 
 const has = (path: string) => access(path).then(() => true, () => false);
 
-export type StartHooks = { log: (line: string) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; signal: AbortSignal };
+export type StartHooks = { log: (line: string) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; confirmInstall: (app: string) => Promise<boolean>; signal: AbortSignal };
 
 const NPM = 'npm';
 const PEER_CONFLICT = 'ERESOLVE';
@@ -196,22 +199,9 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
   return spawn(bin, args, { cwd: appRoot, env: { ...env, ...preload }, shell: process.platform === 'win32', detached: GROUPED });
 }
 
-export enum StartCause {
-  NoPackage = 'no_package',
-  NoScript = 'no_script',
-  InstallFailed = 'install_failed',
-  InstallCancelled = 'install_cancelled',
-  MissingDeps = 'missing_deps',
-  PortInUse = 'port_in_use',
-  MissingModule = 'missing_module',
-  Syntax = 'syntax',
-  Exited = 'exited',
-  Timeout = 'timeout',
-  Unreachable = 'unreachable',
-  AttachDeclined = 'attach_declined'
-}
+export type InstallPlan = { dir: string; argv: string[]; app: string };
 
-export type Refused = { refused: string; apps?: string[]; failed?: Failed; attachRefused?: true; cause?: StartCause; framework?: Framework };
+export type Refused = { refused: string; apps?: string[]; scripts?: string[]; run?: string[]; install?: InstallPlan; failed?: Failed; attachRefused?: true; cause?: StartCause; framework?: Framework };
 
 const PLAN_CAUSES: Record<PlanRefusal, StartCause | undefined> = {
   [PlanRefusal.NoPackage]: StartCause.NoPackage,
@@ -226,7 +216,7 @@ const FAILURE_CAUSES: Record<Failure, StartCause> = {
   [Failure.Syntax]: StartCause.Syntax
 };
 
-const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reason, cause: PLAN_CAUSES[planned.refusal], framework: planned.framework });
+const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reason, cause: PLAN_CAUSES[planned.refusal], framework: planned.framework, scripts: planned.scripts, run: planned.run });
 
 const spawnedPids = new Set<number>();
 
@@ -303,9 +293,40 @@ function timeline(log: (line: string) => void) {
   };
 }
 
+async function plannedFor(root: string, asked: string | null, command: string): Promise<Planned> {
+  const facts = await factsOf(root);
+  const listen = { host: HOST, port: await freePort() };
+  const plan = runPlan(facts, asked, listen);
+  if (plan.ok || plan.refusal !== PlanRefusal.NoScript) {
+    return plan;
+  }
+  return runPlan(facts, asked, listen, scriptOfCommand(command, plan.scripts ?? []));
+}
+
 export async function startDev(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null): Promise<Running | Refused> {
+  const first = await attempt(root, launcherSource, hooks, command, attach, asked);
+  if (!('refused' in first) || !first.install || !(await hooks.confirmInstall(first.install.app))) {
+    return first;
+  }
+  hooks.installing(first.install.app);
+  const out = await install(first.install.dir, first.install.argv, hooks);
+  if (out === DepsOutcome.Cancelled) {
+    return { refused: 'install cancelled', cause: StartCause.InstallCancelled, framework: first.framework };
+  }
+  if (out !== DepsOutcome.Installed) {
+    return { refused: out.line, failed: out, cause: StartCause.InstallFailed, framework: first.framework };
+  }
+  return attempt(root, launcherSource, hooks, command, attach, asked, Retry.Once);
+}
+
+enum Retry {
+  Never = 'never',
+  Once = 'once'
+}
+
+async function attempt(root: string, launcherSource: string, hooks: StartHooks, command: string, attach: Attach, asked: string | null, retry = Retry.Never): Promise<Running | Refused> {
   const time = timeline(hooks.log);
-  const planned: Planned = runPlan(await factsOf(root), asked, { host: HOST, port: await freePort() });
+  const planned: Planned = await plannedFor(root, asked, command);
   time.mark('plan');
   if (!planned.ok) {
     return { ...planRefused(planned), apps: planned.refusal === PlanRefusal.ChooseApp ? planned.apps : undefined };
@@ -328,6 +349,9 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
     const deps = await ensureDeps({
       missing: () => depsMissing(appRoot, root, planned.framework, has),
       install: async () => {
+        if (!(await hooks.confirmInstall(planned.appDir || basename(root)))) {
+          return DepsOutcome.Cancelled;
+        }
         hooks.installing(planned.appDir || basename(root));
         const out = await install(join(root, planned.installDir), planned.install, hooks);
         return typeof out === 'string' ? out : ((installed.failed = out), DepsOutcome.Failed);
@@ -364,7 +388,9 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
     stopGroup(child);
     const exited = child.exitCode !== null;
     if (ready) {
-      return { refused: `${ready.message}: ${ready.line}`, failed: ready, cause: FAILURE_CAUSES[ready.failure], framework: planned.framework };
+      const recover = ready.action === FailureAction.Install && retry === Retry.Never;
+      const install = recover ? { dir: join(root, planned.installDir), argv: planned.install, app: planned.appDir || basename(root) } : undefined;
+      return { refused: `${ready.message}: ${ready.line}`, failed: ready, cause: FAILURE_CAUSES[ready.failure], framework: planned.framework, install };
     }
     return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }

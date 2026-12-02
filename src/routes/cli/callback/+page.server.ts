@@ -2,7 +2,25 @@ import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { HOME_PATH } from '$lib/home-path';
 import { ORG_COOKIE } from '$lib/server/tenancy/context';
+import { env } from '$env/dynamic/private';
+import { challengeOfState, sealHandoff, type HandoffSession } from '$lib/server/cli-handoff';
 import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
+
+const LOOPBACK_ORIGIN = 'http://127.0.0.1';
+const HANDOFF_PATH = '/callback';
+const MS_PER_SECOND = 1000;
+const PORT_PATTERN = /^\d{1,5}$/;
+
+async function handoffUrlOf(port: string, state: string, session: HandoffSession): Promise<string | null> {
+  const secret = env.RELAY_SIGNING_SECRET;
+  if (!secret || !PORT_PATTERN.test(port) || !challengeOfState(state)) {
+    return null;
+  }
+
+  const code = await sealHandoff({ session, state, secret, now: Math.floor(Date.now() / MS_PER_SECOND) });
+
+  return `${LOOPBACK_ORIGIN}:${port}${HANDOFF_PATH}?${new URLSearchParams({ code, state })}`;
+}
 
 export const load: PageServerLoad = async ({ url, cookies, locals: { safeGetSession, db } }) => {
   const cliPort = url.searchParams.get('cli_port') ?? '';
@@ -19,7 +37,10 @@ export const load: PageServerLoad = async ({ url, cookies, locals: { safeGetSess
   const onboarding = client ? await onboardingPathFor(client, user, cookies.get(ORG_COOKIE) ?? null, `${url.pathname}${url.search}`) : null;
   if (onboarding) throw redirect(303, onboarding);
 
+  const tokens = { access_token: session.access_token, refresh_token: session.refresh_token, expires_at: session.expires_at ?? 0 };
+
   return {
+    handoffUrl: await handoffUrlOf(cliPort, cliState, tokens),
     accessToken: session.access_token,
     refreshToken: session.refresh_token,
     expiresAt: session.expires_at ?? 0,
