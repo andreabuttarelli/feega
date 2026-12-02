@@ -1460,6 +1460,11 @@ non solo con la build.
 - **Signal:** the e2e matrix fails at `inspect/build.mjs` with `"normalize" is not exported by "__vite-browser-external"`, while unit tests are green.
 - **Move:** the webview bundle may import only modules free of Node built-ins. A value (an enum) imported from a `live-edit` module that itself imports `css-tokens` drags `node:path` in. Keep the enum in its own file (`design-kind.ts`) and `node inspect/build.mjs` before pushing a webview change.
 
+## "Dev server stopped" with a server that printed its Local URL
+
+- **Signal:** the editor shows `Dev server stopped` and the log tail holds a warning with `Cannot find module` (paraglide `PluginImportError`), yet the dev server printed `Local:` and kept running.
+- **Move:** the start loop in `inspect/src/host/ready.ts` gives up on a failure line only when the process has exited or never listens: a matching warning on a live server is not a crash. In Cloud the VM cannot `import()` a data URL, so `after-install.ts` makes `@inlang/sdk` load plugins from a file; otherwise no messages compile and every page is a 500.
+
 ## A new docs page needs its cover
 
 - **Signal:** the `web-docs` job fails with `missing .../covers/<page>.png`.

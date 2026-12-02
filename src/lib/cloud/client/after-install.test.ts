@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
+import { peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 
 const VITE_6_EXPORTS: Record<string, unknown> = { '.': { import: './dist/node/index.js', require: './index.cjs', 'module-sync': './dist/node/index.js' }, './client': { types: './client.d.ts' } };
 
@@ -54,6 +54,28 @@ test('kit sync reads the Svelte version without a top-level await, which the VM 
 
 test('a kit sync already without the awaited version is left as it is', () => {
   assert.equal(withoutAwaitedVersion(withoutAwaitedVersion(KIT_SYNC_UTILS) ?? ''), null);
+});
+
+const INLANG_IMPORT = 'const { default: module } = await import(/* @vite-ignore */ moduleAsURL);';
+const INLANG_PLUGINS = `let moduleAsURL;
+if (process.versions.bun) {
+    moduleAsURL = URL.createObjectURL(new Blob([moduleAsText], { type: "text/javascript" }));
+}
+else {
+    moduleAsURL = "data:text/javascript;base64," + btoa(moduleAsText);
+}
+${INLANG_IMPORT}`;
+
+test('inlang plugins load from a file, because the VM resolver cannot import a data URL', () => {
+  const patched = withPluginsFromFile(INLANG_PLUGINS);
+
+  assert.ok(patched?.includes('writeFileSync'));
+  assert.ok(!patched?.includes('data:text/javascript'));
+  assert.ok(patched?.includes(INLANG_IMPORT));
+});
+
+test('inlang plugins already loaded from a file are left as they are', () => {
+  assert.equal(withPluginsFromFile(withPluginsFromFile(INLANG_PLUGINS) ?? ''), null);
 });
 
 test("an install that failed on a peer conflict is retried with legacy peer deps", () => {

@@ -8,7 +8,7 @@ const SYNC_STEPS = [
 export const peerConflictIn = (output: string) => output.includes('ERESOLVE');
 
 export const CJS_BROKEN = ['vite'];
-export const PATCHES_VERSION = 2;
+export const PATCHES_VERSION = 3;
 export const KIT_SYNC_UTILS = '@sveltejs/kit/src/core/sync/utils.js';
 const AWAITED_VERSION = "const { VERSION } = await import_peer('svelte/compiler');";
 const IMPORTED_VERSION = "import { VERSION } from 'svelte/compiler';";
@@ -34,3 +34,9 @@ export function esmEntryOf(pkg: Pkg): Pkg | null {
 }
 
 export const withoutAwaitedVersion = (source: string) => (source.includes(AWAITED_VERSION) ? source.replace(AWAITED_VERSION, IMPORTED_VERSION) : null);
+
+export const INLANG_IMPORT_PLUGINS = '@inlang/sdk/dist/plugin/importPlugins.js';
+const DATA_URL_PLUGIN = 'moduleAsURL = "data:text/javascript;base64," + btoa(moduleAsText);';
+const FILE_PLUGIN = 'moduleAsURL = "/tmp/inlang-plugin-" + Date.now() + Math.random().toString(36).slice(2) + ".mjs"; (await import("node:fs")).writeFileSync(moduleAsURL, moduleAsText);';
+
+export const withPluginsFromFile = (source: string) => (source.includes(DATA_URL_PLUGIN) ? source.replace(DATA_URL_PLUGIN, FILE_PLUGIN) : null);
