@@ -1474,3 +1474,13 @@ non solo con la build.
 
 - **Signal:** Cloud opens, the log reaches `ready`, the editor frame stays empty (no bottom bar on a phone), and the page console says `Can't find variable: badgeOf`. `inspect/build.mjs` only warns `"x" is not exported by "y"`, and unit tests never load the `.svelte` files.
 - **Move:** `inspect/src/webview/svelte-imports.test.ts` checks every named import a component takes from a sibling `.ts`. When a rename "fixes the build", re-read the import line: the rename of a helper had also rewritten the import of an unrelated one.
+
+## Tailwind 4 in Cloud renders unstyled: the VM's WASI readdir loses entries
+
+- **Signal:** a Tailwind 4 project in Cloud shows plain HTML. The dev server is fine and `app.css` is injected, but it ends in an empty `@layer utilities;`. In the VM, `new Scanner({ sources: [{ base: '/app', pattern: '**/*' }] }).scan()` from `@tailwindcss/oxide` lists 3 files instead of hundreds.
+- **Move:** Vivari's `node:wasi` `fd_readdir` writes whole entries only, so a buffer that is not full reads as end of directory to Rust `std::fs::read_dir` (128-byte first buffer). `scripts/cloud-vm-assets.mjs` patches the copied process worker through `scripts/vivari-wasi-patch.mjs` (and renames it, as `/assets` is cached a day). The patch throws when Vivari's text changes: drop it once a Vivari release fills the buffer.
+
+## `node npx/build.mjs` fails with a wall of `Cannot find base config file`
+
+- **Signal:** `inspect/build.mjs` dies in a Svelte step in a fresh worktree.
+- **Move:** `npx svelte-kit sync` first, as `prebuild` does; then `node npx/build.mjs && node scripts/cloud-vm-assets.mjs`.

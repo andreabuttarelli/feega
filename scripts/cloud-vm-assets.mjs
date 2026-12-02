@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { isProcessWorker, patchedName, withFilledReaddir, withRenamedWorker } from './vivari-wasi-patch.mjs';
 import { fileURLToPath } from 'node:url';
 
 const VIVARI_ASSETS = fileURLToPath(new URL('../node_modules/@vivari/core/dist/assets', import.meta.url));
@@ -11,6 +12,21 @@ const FEEGA_BUNDLE = join(FEEGA_BUNDLE_DIR, 'feega.json');
 
 rmSync(SERVED_AT, { recursive: true, force: true });
 cpSync(VIVARI_ASSETS, SERVED_AT, { recursive: true, filter: (path) => !path.endsWith(`/${SERVICE_WORKER}`) });
+
+function patchProcessWorker() {
+  const workers = readdirSync(SERVED_AT).filter(isProcessWorker);
+  for (const worker of workers) {
+    const patched = withFilledReaddir(readFileSync(join(SERVED_AT, worker), 'utf8'));
+    writeFileSync(join(SERVED_AT, patchedName(worker)), patched);
+    rmSync(join(SERVED_AT, worker));
+    for (const other of readdirSync(SERVED_AT).filter((name) => name.endsWith('.js'))) {
+      const source = readFileSync(join(SERVED_AT, other), 'utf8');
+      writeFileSync(join(SERVED_AT, other), withRenamedWorker(source, worker));
+    }
+  }
+}
+
+patchProcessWorker();
 
 function bundleOf(dir) {
   const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
