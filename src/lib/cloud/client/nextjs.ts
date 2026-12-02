@@ -9,6 +9,8 @@ const DEV_SCRIPT = 'dev';
 const WASM_SWC = '@next/swc-wasm-nodejs';
 const TURBOPACK_FLAG = /\s+--turbo(pack)?\b/g;
 const WEBPACK_FLAG = ' --webpack';
+const NEXT_DEV = /\bnext\s+dev\b/;
+const DEV_PARTS = /^dev:/;
 const FIRST_TURBOPACK_DEFAULT_MAJOR = 16;
 const MAJOR = /\d+/;
 const CONFIGS = ['next.config.js', 'next.config.mjs', 'next.config.ts', 'next.config.mts', 'next.config.cjs'];
@@ -61,11 +63,19 @@ function majorOf(range: string) {
   return major ? Number(major[0]) : Infinity;
 }
 
-function webpackDev(dev: string, major: number) {
-  const bare = dev.replace(TURBOPACK_FLAG, '');
-  const bundler = major >= FIRST_TURBOPACK_DEFAULT_MAJOR ? WEBPACK_FLAG : '';
+function bundled(script: string, major: number) {
+  const bare = script.replace(TURBOPACK_FLAG, '');
+  const bundler = major >= FIRST_TURBOPACK_DEFAULT_MAJOR && NEXT_DEV.test(bare) ? WEBPACK_FLAG : '';
 
-  return `${LINK_WASM_SWC} && ${bare}${bundler}`;
+  return `${bare}${bundler}`;
+}
+
+const webpackDev = (dev: string, major: number) => `${LINK_WASM_SWC} && ${bundled(dev, major)}`;
+
+function devParts(scripts: Record<string, string>, major: number) {
+  const parts = Object.entries(scripts).filter(([name, script]) => DEV_PARTS.test(name) && NEXT_DEV.test(script));
+
+  return Object.fromEntries(parts.map(([name, script]) => [name, bundled(script, major)]));
 }
 
 const lockedNext = (lockfile: Uint8Array | undefined) => (lockfile ? (decoded(lockfile) as Lock).packages?.[LOCKED_NEXT]?.version : undefined);
@@ -95,7 +105,8 @@ export function nextInVm(files: Files) {
   }
 
   const version = lockedNext(files[LOCKFILE]) ?? range;
-  const scripts = { ...pkg.scripts, [DEV_SCRIPT]: webpackDev(dev, majorOf(version)) };
+  const major = majorOf(version);
+  const scripts = { ...pkg.scripts, ...devParts(pkg.scripts ?? {}, major), [DEV_SCRIPT]: webpackDev(dev, major) };
   const devDependencies = { ...pkg.devDependencies, [WASM_SWC]: version };
 
   return { ...files, ...wrappedConfig(files), [PACKAGE]: encoded(JSON.stringify({ ...pkg, scripts, devDependencies }, null, 2)) };

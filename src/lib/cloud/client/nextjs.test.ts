@@ -35,6 +35,20 @@ test('a Next 16 app runs on webpack, since Turbopack is its default', () => {
   assert.equal(read(files['package.json']).scripts.dev, `${LINK_WASM_SWC} && next dev --webpack`);
 });
 
+test('a Next 16 dev script that is not a next command is left without the webpack flag, which its runner would reject', () => {
+  const files = nextInVm({ 'package.json': nextApp('run-p db-server:file dev:*', '^16.0.0') });
+
+  assert.equal(read(files['package.json']).scripts.dev, `${LINK_WASM_SWC} && run-p db-server:file dev:*`);
+});
+
+test('the dev parts of a composite dev script run on webpack too', () => {
+  const scripts = { dev: 'run-p db-server:file dev:*', 'dev:next': 'next dev --turbopack', 'dev:spotlight': 'spotlight-sidecar' };
+  const files = nextInVm({ 'package.json': json({ scripts, dependencies: { next: '^16.0.0' } }) });
+
+  assert.equal(read(files['package.json']).scripts['dev:next'], 'next dev --webpack');
+  assert.equal(read(files['package.json']).scripts['dev:spotlight'], 'spotlight-sidecar');
+});
+
 test('an unpinned Next is taken as the newest major', () => {
   const files = nextInVm({ 'package.json': nextApp('next dev --turbo', 'latest') });
 

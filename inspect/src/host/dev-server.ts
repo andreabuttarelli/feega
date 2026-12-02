@@ -136,24 +136,47 @@ const has = (path: string) => access(path).then(() => true, () => false);
 
 export type StartHooks = { log: (line: string) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; signal: AbortSignal };
 
-export function install(dir: string, argv: string[], hooks: StartHooks): Promise<DepsOutcome | Failed> {
+const NPM = 'npm';
+const PEER_CONFLICT = 'ERESOLVE';
+const LEGACY_PEERS = '--legacy-peer-deps';
+
+export function withLegacyPeers(argv: string[], output: string): string[] | null {
+  const retry = argv[0] === NPM && output.includes(PEER_CONFLICT) && !argv.includes(LEGACY_PEERS);
+
+  return retry ? [...argv, LEGACY_PEERS] : null;
+}
+
+export async function install(dir: string, argv: string[], hooks: StartHooks): Promise<DepsOutcome | Failed> {
+  const run = await installOnce(dir, argv, hooks);
+  const again = typeof run.outcome === 'string' ? null : withLegacyPeers(argv, run.output);
+  if (!again) {
+    return run.outcome;
+  }
+  hooks.log(`\npeer dependency conflict, retrying with ${LEGACY_PEERS}\n`);
+
+  return (await installOnce(dir, again, hooks)).outcome;
+}
+
+function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
   const [bin, ...args] = argv;
   const child = spawn(bin, args, { cwd: dir, env: process.env, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
   const seen = watchOutput(child);
   let last = '';
-  const log = (d: Buffer) => ((last = String(d).trim().split('\n').at(-1) || last), hooks.log(String(d)));
+  let output = '';
+  const log = (d: Buffer) => ((last = String(d).trim().split('\n').at(-1) || last), (output += String(d)), hooks.log(String(d)));
   child.stdout?.on('data', log);
   child.stderr?.on('data', log);
   const cancel = () => stopGroup(child);
   hooks.signal.addEventListener('abort', cancel, { once: true });
   return new Promise((resolve) => {
-    child.once('error', (e) => resolve({ ...(failureOf(`${e.message}`) ?? { failure: 'missing-deps', message: 'The install could not start', action: 'show-logs' }), line: e.message } as Failed));
+    child.once('error', (e) => resolve({ outcome: { ...(failureOf(`${e.message}`) ?? { failure: 'missing-deps', message: 'The install could not start', action: 'show-logs' }), line: e.message } as Failed, output }));
     child.once('exit', (code) => {
       hooks.signal.removeEventListener('abort', cancel);
       if (hooks.signal.aborted) {
-        return resolve(DepsOutcome.Cancelled);
+        return resolve({ outcome: DepsOutcome.Cancelled, output });
       }
-      resolve(code === 0 ? DepsOutcome.Installed : (seen.failed ?? ({ failure: 'missing-deps', line: last || `install exited with ${code}`, message: 'The install failed', action: 'show-logs' } as Failed)));
+      const failed = seen.failed ?? ({ failure: 'missing-deps', line: last || `install exited with ${code}`, message: 'The install failed', action: 'show-logs' } as Failed);
+      resolve({ outcome: code === 0 ? DepsOutcome.Installed : failed, output });
     });
   });
 }
