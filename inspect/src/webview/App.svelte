@@ -72,6 +72,13 @@
   import { Scope } from '@feega/live-edit/scoped-rule';
   import { Tabs } from 'bits-ui';
   import { CanvasKind, LeftTab, Tab } from './tabs';
+  import { badgeOf } from './tab-badge';
+  import TabLayers from '@lucide/svelte/icons/layers';
+  import TabPages from '@lucide/svelte/icons/file-text';
+  import TabComponents from '@lucide/svelte/icons/blocks';
+  import TabProperties from '@lucide/svelte/icons/sliders-horizontal';
+  import TabChanges from '@lucide/svelte/icons/diff';
+  import TabAi from '@lucide/svelte/icons/sparkles';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
@@ -1833,9 +1840,9 @@
   <aside class="left" class:closed={leftClosed}>
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <Tabs.List class="tab-list left-head">
-      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Layers</Tabs.Trigger>
-      <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab">Pages</Tabs.Trigger>
-      <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab">Components</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab"><TabLayers size={14} />Layers</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab"><TabPages size={14} />Pages</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab"><TabComponents size={14} />Components</Tabs.Trigger>
     </Tabs.List>
     <Tabs.Content value={LeftTab.Layers}>
     <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} onlibrary={openLibrary} />
@@ -2015,10 +2022,10 @@
     {#if !barClosed}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize Properties" title="Drag to resize, double-click to reset" onpointerdown={grabEdge} onpointermove={dragEdge} onpointerup={dropEdge} ondblclick={() => ((barWidth = BAR_DEFAULT_PX), savePrefs())}></span>{/if}
     <Tabs.Root bind:value={tab} class="tabs">
       <Tabs.List class="tab-list">
-        <Tabs.Trigger value={Tab.Properties} class="tab">Properties</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab">Changes{changes.length ? ` ${changes.length}` : ''}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Properties} class="tab"><TabProperties size={14} />Properties</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if badgeOf(changes.length)}{@const badge = badgeOf(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab">Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
-        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab">AI</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />AI</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </Tabs.List>
       <Tabs.Content value={Tab.Properties}>
@@ -2588,6 +2595,9 @@
 
   .right :global(.tab),
   .left :global(.tab) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     height: 26px;
     padding: 0 10px;
     border: 0;
@@ -2603,6 +2613,25 @@
   .left :global(.tab[data-state='active']) {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 16px;
+    height: 16px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .count.pill {
+    padding: 0 5px;
   }
 
   .scope {

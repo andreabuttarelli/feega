@@ -12,6 +12,17 @@ export enum RightTab {
   Ai = 'ai'
 }
 
+export enum Pane {
+  Left = 'left',
+  Preview = 'preview',
+  Right = 'right'
+}
+
+export enum Sheet {
+  Open = 'open',
+  Closed = 'closed'
+}
+
 export enum PageId {
   Home = 'home',
   Pricing = 'pricing',

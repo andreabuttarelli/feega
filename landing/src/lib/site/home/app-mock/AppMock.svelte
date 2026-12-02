@@ -12,6 +12,8 @@
     Device,
     ELEMENTS,
     LeftTab,
+    Pane,
+    Sheet,
     PAGES,
     PageId,
     RightTab,
@@ -27,6 +29,17 @@
   const BAG = '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>';
   const DEVICES: Device[] = [Device.Full, Device.Desktop, Device.Tablet, Device.Phone];
   const LEFT_TABS = Object.values(LeftTab);
+  const TAB_GLYPH: Record<LeftTab | RightTab, Glyph> = {
+    [LeftTab.Layers]: 'tabLayers',
+    [LeftTab.Pages]: 'tabPages',
+    [LeftTab.Components]: 'tabComponents',
+    [RightTab.Properties]: 'tabProperties',
+    [RightTab.Changes]: 'tabChanges',
+    [RightTab.Ai]: 'tabAi'
+  };
+  const TAB_ICON_PX = 14;
+  const PILL_FROM_DIGITS_VALUE = 10;
+
   const INDENT_PX = 12;
   const CANVAS_HEIGHT_PX = 660;
   const REPLY_DELAY_MS = 700;
@@ -40,6 +53,8 @@
   let left = $state(LeftTab.Pages);
   let right = $state(RightTab.Properties);
   let device = $state(Device.Full);
+  let pane = $state(Pane.Preview);
+  let sheet = $state(Sheet.Closed);
   let values = $state<Record<string, Props>>(structuredClone(initial));
   let changes = $state<Change[]>(structuredClone(SEED_CHANGES));
   let opened = $state<string | null>(null);
@@ -171,11 +186,11 @@
     <span class="account">andrea</span>
   </header>
 
-  <div class="app">
+  <div class="app" data-pane={pane}>
     <aside class="left">
       <div class="tab-list" role="tablist" aria-label="left bar">
         {#each LEFT_TABS as t (t)}
-          <button type="button" role="tab" class="tab" class:on={left === t} aria-selected={left === t} onclick={() => (left = t)}>{t}</button>
+          <button type="button" role="tab" class="tab" class:on={left === t} aria-selected={left === t} onclick={() => (left = t)}>{@render ico(TAB_GLYPH[t], TAB_ICON_PX)}{t}</button>
         {/each}
       </div>
 
@@ -223,6 +238,7 @@
     </aside>
 
     <section class="view">
+      {#if pane !== Pane.Preview}<button type="button" class="peek" aria-label="back to the preview" data-testid="phone-peek" onclick={() => (pane = Pane.Preview)}></button>{/if}
       <header class="toolbar">
         <span class="icon on">{@render ico('panelLeft', 15)}</span>
         <span class="icon dim">{@render ico('arrowLeft', 15)}</span>
@@ -258,7 +274,7 @@
     <aside class="right">
       <div class="tab-list" role="tablist" aria-label="right bar">
         {#each Object.values(RightTab) as t (t)}
-          <button type="button" role="tab" class="tab" class:on={right === t} aria-selected={right === t} onclick={() => (right = t)}>{t}{#if t === RightTab.Changes && changes.length}&nbsp;{changes.length}{/if}</button>
+          <button type="button" role="tab" class="tab" class:on={right === t} aria-selected={right === t} onclick={() => (right = t)}>{@render ico(TAB_GLYPH[t], TAB_ICON_PX)}{t}{#if t === RightTab.Changes && changes.length}<span class="badge" class:pill={changes.length >= PILL_FROM_DIGITS_VALUE} data-testid="changes-badge">{changes.length}</span>{/if}</button>
         {/each}
       </div>
 
@@ -366,6 +382,32 @@
       </div>
     </aside>
   </div>
+
+  <nav class="phone-bar" aria-label="views" data-testid="phone-bar">
+    <button type="button" class="pb" class:on={pane === Pane.Left} aria-label="layers" data-testid="phone-left" onclick={() => (pane = Pane.Left)}>{@render ico('panelLeft', 18)}</button>
+    <button type="button" class="pb" class:on={pane === Pane.Preview} aria-label="preview" data-testid="phone-preview" onclick={() => (pane = Pane.Preview)}>{@render ico('desktop', 18)}</button>
+    {#if pane === Pane.Preview}
+      <button type="button" class="more" aria-label="page options" data-testid="phone-more" onclick={() => (sheet = Sheet.Open)}><span class="more-route">{current.shown}</span>{@render ico('chevronDown', 16)}</button>
+    {:else}
+      <span class="grow"></span>
+    {/if}
+    <button type="button" class="pb" class:on={pane === Pane.Right} aria-label="properties" data-testid="phone-right" onclick={() => (pane = Pane.Right)}>{@render ico('panelRight', 18)}</button>
+  </nav>
+
+  {#if sheet === Sheet.Open}
+    <button type="button" class="scrim" aria-label="close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>
+    <div class="sheet" role="dialog" aria-label="page options" data-testid="phone-sheet">
+      <span class="grab"></span>
+      <div class="segments wide">
+        {#each DEVICES as d (d)}
+          <button type="button" class="seg" class:on={device === d} aria-label={d} aria-pressed={device === d} onclick={() => (device = d)}>{@render ico(d)}</button>
+        {/each}
+      </div>
+      {#each PAGES as p (p.id)}
+        <button type="button" class="sheet-row" class:picked={p.id === page} onclick={() => (goto(p.id), (sheet = Sheet.Closed))}><span>{p.label}</span><span class="dimmer">{p.route}</span></button>
+      {/each}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -549,6 +591,39 @@
     color: var(--ui-text-2);
     font-size: 12px;
     font-weight: 500;
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 8px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--ui-accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .badge.pill {
+    padding: 0 5px;
+  }
+
+  .phone-bar,
+  .scrim,
+  .sheet,
+  .peek {
+    display: none;
   }
 
   .tab:hover {
@@ -880,6 +955,10 @@
     min-width: 0;
   }
 
+  .pair > * {
+    min-width: 0;
+  }
+
   .pair {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -889,9 +968,11 @@
 
   .field {
     display: flex;
+    flex: 1;
     align-items: center;
+    min-width: 0;
     gap: 6px;
-    height: 26px;
+    height: 28px;
     padding: 0 8px;
     border-radius: var(--ui-radius-sm);
     background: var(--ui-input);
@@ -913,8 +994,10 @@
 
   .text,
   .select {
+    flex: 1;
     width: 100%;
-    height: 26px;
+    min-width: 0;
+    height: 28px;
     box-sizing: border-box;
     padding: 0 8px;
     border: 0;
@@ -1149,7 +1232,8 @@
 
   @media (max-width: 819.98px) {
     .shell {
-      height: auto;
+      position: relative;
+      height: 640px;
     }
 
     .lights {
@@ -1163,32 +1247,151 @@
 
     .app {
       display: flex;
-      flex-direction: column;
-    }
-
-    .view {
-      order: -1;
-    }
-
-    .backdrop {
-      height: 460px;
-      flex: none;
+      overflow: hidden;
+      --slide: 280ms cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .left,
     .right {
-      max-height: 340px;
-      border: 0;
-      border-top: 1px solid var(--ui-divider);
+      flex: none;
+      width: 90%;
     }
 
-    .devices,
-    .toolbar > .icon:not(:first-child) {
-      display: none;
+    .left {
+      margin-left: 0;
+      transition: margin-left var(--slide);
     }
 
+    .app[data-pane='preview'] .left {
+      margin-left: -90%;
+    }
+
+    .app[data-pane='right'] .left {
+      margin-left: -180%;
+    }
+
+    .view {
+      position: relative;
+      flex: none;
+      width: 100%;
+    }
+
+    .toolbar,
     .float {
       display: none;
+    }
+
+    .backdrop {
+      flex: 1;
+    }
+
+    .peek {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: block;
+      background: rgb(0 0 0 / 0.2);
+    }
+
+    .phone-bar {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 8px;
+      height: 56px;
+      box-sizing: border-box;
+      padding: 6px 8px;
+      border-top: 1px solid var(--ui-divider);
+      background: var(--ui-panel);
+    }
+
+    .pb {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      color: var(--ui-text-2);
+    }
+
+    .pb.on {
+      background: var(--ui-input);
+      color: var(--ui-text);
+    }
+
+    .more {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      height: 44px;
+      padding: 0 16px;
+      border-radius: 999px;
+      background: var(--ui-input);
+      color: var(--ui-text-2);
+    }
+
+    .more-route {
+      flex: 1;
+      overflow: hidden;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: block;
+      background: rgb(0 0 0 / 0.4);
+    }
+
+    .sheet {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 21;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 12px 16px;
+      border-radius: 14px 14px 0 0;
+      background: var(--ui-panel);
+      box-shadow: 0 -1px 0 var(--ui-divider);
+    }
+
+    .grab {
+      align-self: center;
+      width: 36px;
+      height: 4px;
+      margin-bottom: 6px;
+      border-radius: 2px;
+      background: var(--ui-divider);
+    }
+
+    .segments.wide {
+      width: 100%;
+    }
+
+    .segments.wide .seg {
+      flex: 1;
+    }
+
+    .sheet-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 40px;
+      padding: 0 8px;
+      border-radius: var(--ui-radius-md);
+      text-align: left;
+    }
+
+    .sheet-row.picked {
+      background: var(--ui-input);
     }
   }
 </style>

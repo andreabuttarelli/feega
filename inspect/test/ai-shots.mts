@@ -76,6 +76,6 @@ await page.screenshot({ path: join(SHOTS, '7-tool-done.png') });
 
 await page.locator('[data-testid=changes-tab]').click();
 await page.waitForTimeout(300);
-assert.match(await page.locator('[data-testid=changes-tab]').innerText(), /Changes 1/);
+assert.match(await page.locator('[data-testid=changes-tab]').innerText(), /Changes\s*1/);
 await panel.close();
 process.exit(0);
