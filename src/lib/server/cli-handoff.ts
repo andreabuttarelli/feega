@@ -43,17 +43,17 @@ async function keyOf(secret: string): Promise<CryptoKey> {
   );
 }
 
-async function challengeOf(verifier: string): Promise<string> {
+export async function challengeOfVerifier(verifier: string): Promise<string> {
   return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(verifier))));
 }
 
-export async function sealHandoff({ session, state, secret, now }: { session: HandoffSession; state: string; secret: string; now: number }): Promise<string> {
+export async function sealHandoff({ session, state, secret, now, ttlSeconds = HANDOFF_TTL_SECONDS }: { session: HandoffSession; state: string; secret: string; now: number; ttlSeconds?: number }): Promise<string> {
   if (!challengeOfState(state)) {
     throw new Error('state without a challenge');
   }
 
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const sealed: Sealed = { session, state, exp: now + HANDOFF_TTL_SECONDS };
+  const sealed: Sealed = { session, state, exp: now + ttlSeconds };
   const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(secret), encoder.encode(JSON.stringify(sealed)));
 
   return toBase64Url(new Uint8Array([...iv, ...new Uint8Array(cipher)]));
@@ -81,7 +81,7 @@ export async function openHandoff({ code, verifier, secret, now }: { code: strin
     return { check: HandoffCheck.Expired };
   }
 
-  if ((await challengeOf(verifier)) !== challengeOfState(sealed.state)) {
+  if ((await challengeOfVerifier(verifier)) !== challengeOfState(sealed.state)) {
     return { check: HandoffCheck.WrongVerifier };
   }
 

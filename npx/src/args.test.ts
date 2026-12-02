@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
-import { Browser, Run, argsOf, usageOf } from './args';
+import { Browser, Run, SignInMode, argsOf, usageOf } from './args';
 
 describe('npx feega arguments', () => {
   it('no argument opens the current folder on a free port in the browser', () => {
@@ -60,7 +60,9 @@ describe('npx feega arguments', () => {
   });
 
   it('sign-in signs this computer in to Feega and is named in the help', () => {
-    expect(argsOf(['sign-in'], '/w')).toEqual({ run: Run.SignIn });
+    expect(argsOf(['sign-in'], '/w')).toEqual({ run: Run.SignIn, mode: SignInMode.Browser });
+    expect(argsOf(['sign-in', '--device'], '/w')).toEqual({ run: Run.SignIn, mode: SignInMode.Device });
+    expect(argsOf(['sign-in', '--x'], '/w')).toEqual({ run: Run.Error, reason: 'unknown option --x' });
     expect(usageOf()).toMatch(/npx feega sign-in/);
   });
 

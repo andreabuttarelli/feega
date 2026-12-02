@@ -16,6 +16,11 @@ export enum Run {
   Error = 'error'
 }
 
+export enum SignInMode {
+  Browser = 'browser',
+  Device = 'device'
+}
+
 export enum Browser {
   Open = 'open',
   Stay = 'stay'
@@ -26,7 +31,7 @@ export type Args =
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
-  | { run: Run.SignIn }
+  | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
   | { run: Run.ReviewLink; mode: LinkMode; dir: string }
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
@@ -83,10 +88,13 @@ the branch is not pushed, prints the git push to run first (never pushes).
 
 const SIGN_IN_USAGE = `
 
-Usage: npx feega sign-in
+Usage: npx feega sign-in [--device]
 
 Signs this computer in to Feega: opens your browser, then stores the
-session in ~/.config/feega/session.json, readable only by you.`;
+session in ~/.config/feega/session.json, readable only by you.
+--device prints a short code to type at the sign-in page instead, for
+when the browser cannot reach this computer. It is also what sign-in
+falls back to when the browser does not answer in time.`;
 
 export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE).replaceAll(NPX_COMMAND, command);
 
@@ -95,6 +103,7 @@ const SIGN_IN_COMMAND = 'sign-in';
 const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
 const LIVE_FLAG = '--live';
+const DEVICE_FLAG = '--device';
 const NO_CODE = 'connect needs the code shown by Feega Cloud';
 
 const FLAGS: Record<string, Run.Help | Run.Version> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version };
@@ -109,6 +118,15 @@ function pluginRun(argv: string[], cwd: string): Args {
   }
   const editor = argsOf(parsed.rest, cwd);
   return editor.run === Run.Editor ? { ...editor, devPlugins: [resolve(cwd, parsed.value)] } : editor;
+}
+
+function signInRun(flags: string[]): Args {
+  const unknown = flags.find((flag) => flag !== DEVICE_FLAG);
+  if (unknown) {
+    return { run: Run.Error, reason: `unknown option ${unknown}` };
+  }
+
+  return { run: Run.SignIn, mode: flags.length ? SignInMode.Device : SignInMode.Browser };
 }
 
 function reviewRun(flags: string[], cwd: string): Args {
@@ -132,7 +150,7 @@ export function argsOf(argv: string[], cwd: string): Args {
   }
 
   if (rest[0] === SIGN_IN_COMMAND) {
-    return { run: Run.SignIn };
+    return signInRun(rest.slice(1));
   }
 
   if (rest[0] === CONNECT_COMMAND) {

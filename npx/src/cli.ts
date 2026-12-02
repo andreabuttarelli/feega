@@ -112,7 +112,7 @@ async function main(): Promise<number> {
     await offerCommand();
     const abort = new AbortController();
     process.once('SIGINT', () => abort.abort());
-    return runSignIn({ say, openBrowser: openUrl, store: fileAccountStore(), signal: abort.signal, appUrl: process.env.FEEGA_APP_URL });
+    return runSignIn({ say, openBrowser: openUrl, store: fileAccountStore(), signal: abort.signal, mode: args.mode, appUrl: process.env.FEEGA_APP_URL });
   }
   await offerCommand();
 

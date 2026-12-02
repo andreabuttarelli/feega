@@ -39,6 +39,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['update_subscribers']
   },
   {
+    path: 'src/lib/server/cli-device-db.ts — dbDeviceStore (routes /api/v1/cli/device, /api/v1/cli/device/token and page /cli/device)',
+    why: "A terminal that cannot open a browser asks for a device code before any sign-in, and later polls for the session with only that code: no user and no JWT exist on those calls, and cli_device_codes grants nothing to anon/authenticated. The approval page runs after the user signed in, but the row it updates is found by the user code alone. Rows hold a hash of the device code, the user code, an expiry and the session sealed with the server secret; they are deleted when claimed.",
+    tables: ['cli_device_codes']
+  },
+  {
     path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry)',
     why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel), mai IP, utente, percorsi o contenuto; non legge nulla.",
     tables: ['usage_events']
