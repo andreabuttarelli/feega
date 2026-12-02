@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { sep } from 'node:path';
 import { n } from './test-paths';
-import { appRootOf, appsUnder, chosenApp } from './app-root';
+import { appRootOf, appsUnder, chosenApp, hasDevScript } from './app-root';
 
-const tree = (posixFiles: string[]) => {
+const tree = (posixFiles: string[], scriptless: string[] = []) => {
   const files = posixFiles.map(n);
   return {
     has: async (path: string) => files.includes(path),
+    runs: async (dir: string) => !scriptless.map(n).includes(dir),
     dirs: async (path: string) => [...new Set(files.filter((f) => f.startsWith(n(`${path}/`))).map((f) => f.slice(path.length + 1).split(sep)[0]).filter((name) => !name.includes('.')))]
   };
 };
@@ -47,7 +48,15 @@ describe('apps under a workspace without one at the root', () => {
   it('lists the folders with a package.json, two levels deep, skipping node_modules', async () => {
     const fs = tree([n('/repo/landing/package.json'), n('/repo/apps/web/package.json'), n('/repo/node_modules/x/package.json'), n('/repo/docs/readme.md')]);
 
-    expect(await appsUnder(n('/repo'), fs.has, fs.dirs)).toEqual([n('/repo/apps/web'), n('/repo/landing')]);
+    expect(await appsUnder(n('/repo'), fs.has, fs.dirs, fs.runs)).toEqual([n('/repo/apps/web'), n('/repo/landing')]);
+  });
+});
+
+describe('apps without a dev script', () => {
+  it('are not listed as apps to open', async () => {
+    const fs = tree([n('/repo/landing/package.json'), n('/repo/tools/package.json')], [n('/repo/tools')]);
+
+    expect(await appsUnder(n('/repo'), fs.has, fs.dirs, fs.runs)).toEqual([n('/repo/landing')]);
   });
 });
 
@@ -80,5 +89,17 @@ describe('the app a session opens', () => {
 
   it('no app is null', async () => {
     expect(await chosenApp(n('/repo'), n('/repo'), tree([]), never)).toBe(null);
+  });
+});
+
+describe('a dev-like script', () => {
+  it.each([
+    ['{"scripts":{"dev":"vite"}}', true],
+    ['{"scripts":{"start":"node ."}}', true],
+    ['{"scripts":{"build":"x"}}', false],
+    ['{}', false],
+    ['not json', false]
+  ])('%s -> %s', (manifest, expected) => {
+    expect(hasDevScript(manifest)).toBe(expected);
   });
 });

@@ -133,6 +133,14 @@ describe('handleUsage', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it('stores the run context of an opened event', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'opened', ci: false, tty: true, container: false, launched_by: 'claude_code' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ ci: false, tty: true, container: false, launched_by: 'claude_code' });
+  });
+
   it('stores a product event with its dimensions and no content', async () => {
     const { rows, sink } = recorder();
     const res = await handleUsage(
@@ -213,7 +221,9 @@ describe('handleUsage', () => {
     ['a prop name as a control kind', { event: 'focus_props_changed', control: 'variant' }],
     ['a negative prop count', { event: 'focus_props_changed', prop_count: -1 }],
     ['a free-text library category', { event: 'library_insert', library_category: 'my hero' }],
-    ['a sentence as an error class', { event: 'error_host', error_class: 'Cannot read file /a/b' }]
+    ['a sentence as an error class', { event: 'error_host', error_class: 'Cannot read file /a/b' }],
+    ['a free-text launcher', { event: 'opened', launched_by: '/Users/me/bin/tool' }],
+    ['a string as the ci flag', { event: 'opened', ci: 'yes' }]
   ])('rejects %s', async (_name, over) => {
     const { rows, sink } = recorder();
     const res = await handleUsage(post({ events: [event(over)] }), freshClient(), sink);

@@ -186,6 +186,8 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     showDiff,
     confirm: async () => true,
     chooseApp: async (apps, workspace) => (print(`feega: ${workspace} holds several apps, run npx feega on one of:\n${apps.map((app) => `  ${join(workspace, app)}`).join('\n')}`), null),
+    consentInstall: async (app) => (print(`feega: dependencies for ${app} are not installed. Install them, then run feega again.`), false),
+    chooseScript: async (scripts, app) => (print(`feega: ${app} has no dev script. Scripts:\n${scripts.map((script) => `  ${script}`).join('\n')}\nSet feegaInspect.devCommand in .feega/settings.json to the one that starts the app.`), null),
     openExternal,
     openSettings: async () => {
       await save(settingsPath, currentSettings());

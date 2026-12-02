@@ -338,6 +338,24 @@ describe('the AI chats', () => {
     t.chat.close();
   });
 
+  it('tells a logged out agent how to sign in', async () => {
+    const t = setup({ failing: 'Not authenticated. Please run /login' });
+
+    await t.chat.start(AcpId.Claude);
+
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not signed in. Run `claude`, then /login, then try again.' }]);
+    t.chat.close();
+  });
+
+  it('tells how to install an agent that is missing', async () => {
+    const t = setup({ failing: 'spawn claude ENOENT' });
+
+    await t.chat.start(AcpId.Claude);
+
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not installed. Install it with `npm i -g @anthropic-ai/claude-code`, then try again.' }]);
+    t.chat.close();
+  });
+
   it('refuses a chat beyond the running limit with a clear message', async () => {
     const t = setup();
     for (let i = 0; i < MAX_LIVE; i++) {

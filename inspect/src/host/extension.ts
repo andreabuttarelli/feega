@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { access, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { EditAsk } from '../messages';
 import { urlOf } from './attach-url';
-import { chosenApp, type Tree } from './app-root';
+import { chosenApp, hasDevScript, type Tree } from './app-root';
+import { NO_APP_MESSAGE } from './first-run';
 import { Command } from './commands';
 import { devReload } from './dev-reload';
 import { panelHtml } from './panel-html';
@@ -72,7 +73,8 @@ function cloudPlatform(context: vscode.ExtensionContext, base: Platform): { plat
 
 const tree: Tree = {
   has: (path) => access(path).then(() => true, () => false),
-  dirs: (path) => readdir(path, { withFileTypes: true }).then((all) => all.filter((e) => e.isDirectory()).map((e) => e.name), () => [])
+  dirs: (path) => readdir(path, { withFileTypes: true }).then((all) => all.filter((e) => e.isDirectory()).map((e) => e.name), () => []),
+  runs: (dir) => readFile(join(dir, 'package.json'), 'utf8').then(hasDevScript, () => false)
 };
 
 const workspaceOf = (target?: vscode.Uri) => ((target && vscode.workspace.getWorkspaceFolder(target)) ?? vscode.workspace.workspaceFolders?.[0])?.uri.fsPath ?? null;
@@ -92,7 +94,7 @@ async function chosenRoot(target?: vscode.Uri): Promise<string | null> {
 async function open(context: vscode.ExtensionContext, target?: vscode.Uri) {
   const root = await chosenRoot(target);
   if (!root || !host) {
-    vscode.window.showWarningMessage('Feega: open the folder of a web app first.');
+    vscode.window.showWarningMessage(`Feega: ${NO_APP_MESSAGE}`);
     return;
   }
   const route = target ? (routeOfFile(relative(root, target.fsPath)) ?? undefined) : undefined;

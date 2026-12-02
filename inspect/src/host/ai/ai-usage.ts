@@ -1,7 +1,7 @@
 import { UsageKind, type UsageDims } from '../usage';
 import { AgentEventKind, type AgentEvent } from './agent-session';
+import { agentErrorClass } from './agent-error';
 
-const FAILED_CLASS = 'agent_failed';
 const OTHER_TOOL = 'other';
 const VALUE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:/[\]-]{0,63}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
@@ -62,7 +62,7 @@ export function aiUsage(usage: { track: Track }, now: () => number = Date.now) {
       running.allows.set(event.id, new Map(event.options.map((option) => [option.id, option.allows])));
     }
     if (event.kind === AgentEventKind.Failed) {
-      usage.track(UsageKind.AiSessionError, { agent, error_class: FAILED_CLASS });
+      usage.track(UsageKind.AiSessionError, { agent, error_class: agentErrorClass(event.reason) });
     }
   }
 

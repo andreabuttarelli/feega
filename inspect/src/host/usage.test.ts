@@ -41,6 +41,20 @@ describe('usageSession', () => {
     expect(t.sent[0][0]).toMatchObject({ install_id: identity.installId, ext_version: '0.2.9', editor: 'vscode', os: 'darwin', arch: 'arm64', device: 'desktop', session_id: '7d9e1c40-2b6a-4f43-8a2e-5c1b9d0e4f77' });
   });
 
+  it('adds the run context to install and opened only', async () => {
+    const context = { ci: false, tty: true, container: false, launched_by: 'claude_code' } as const;
+    const t = setup(() => true, { context: () => context, identity: () => ({ ...identity, firstRun: true }) });
+    t.session.begin();
+    t.session.edit();
+    await t.session.end();
+
+    const byEvent = (name: string) => t.sent[0].find((e) => e.event === name)!;
+    expect(byEvent('install')).toMatchObject(context);
+    expect(byEvent('opened')).toMatchObject(context);
+    expect(byEvent('session_start')).not.toHaveProperty('launched_by');
+    expect(byEvent('edit')).not.toHaveProperty('ci');
+  });
+
   it('every event carries exactly the fields the server accepts', async () => {
     const t = setup();
     t.session.begin();
