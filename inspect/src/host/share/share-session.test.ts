@@ -10,7 +10,7 @@ import { shareSession } from './share-session';
 type Shared = Extract<ViewMessage, { kind: ToView.Share }>;
 type Peers = Extract<ViewMessage, { kind: ToView.Peers }>;
 
-function rig(over: { control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean } = {}) {
+function rig(over: { control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; answers?: boolean } = {}) {
   const posted: Shared[] = [];
   const peers: Peers[] = [];
   const stored = new Map<string, unknown>();
@@ -25,7 +25,7 @@ function rig(over: { control?: Partial<ShareControl>; editorUrl?: string | null;
   };
   const share: SharePort = { editorUrl: async () => (over.editorUrl === undefined ? 'http://127.0.0.1:9/' : over.editorUrl), control: (h) => ((hooks = h), control) };
   const platform = { share: over.withShare === false ? undefined : share, stored: <T>(key: Stored) => stored.get(key) as T | undefined, store: async (key: Stored, value: unknown) => void stored.set(key, value) };
-  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
+  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', answers: async () => over.answers ?? true, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
   return { session, posted, peers, stored, requests, hooks: () => hooks!, last: () => posted[posted.length - 1] };
 }
 
@@ -54,6 +54,15 @@ describe('shareSession', () => {
     expect(requests).toEqual([{ dir: '/work/My App', projectName: 'Landing', editorUrl: 'http://127.0.0.1:9/', appUrl: 'http://127.0.0.1:5173/', visitorsCanEdit: true }]);
     expect(posted[0]).toMatchObject({ state: ShareState.Starting, name: 'Landing' });
     expect(last()).toMatchObject({ state: ShareState.Live, url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z', canEdit: true });
+  });
+
+  it('refuses to share while the app does not answer', async () => {
+    const { session, requests, last } = rig({ answers: false });
+
+    await session.start('Landing', false);
+
+    expect(requests).toEqual([]);
+    expect(last()).toMatchObject({ state: ShareState.Idle, error: 'The app does not answer. Check its dev server, then share again.' });
   });
 
   it('remembers that the notice was seen', async () => {

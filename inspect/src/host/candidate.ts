@@ -5,11 +5,13 @@ export enum Verdict {
   Silent = 'silent',
   FeegaServer = 'feega-server',
   OtherProject = 'other-project',
+  Refusing = 'refusing',
   Ours = 'ours'
 }
 
 const TIMEOUT_MS = 2000;
 const HTTP_OK = 200;
+const HTTP_UNAUTHORIZED = 401;
 const VITE_CLIENT = '/@vite/client';
 
 type Probe = { status: number; headers: Headers };
@@ -45,6 +47,9 @@ export async function verdictOf(url: string, appRoot: string, launch: Launch): P
   }
   if (answer.headers.has(FEEGA_SERVER_HEADER)) {
     return Verdict.FeegaServer;
+  }
+  if (answer.status === HTTP_UNAUTHORIZED) {
+    return Verdict.Refusing;
   }
   return (await PROOF[launch](new URL(url).origin, appRoot)) ? Verdict.Ours : Verdict.OtherProject;
 }

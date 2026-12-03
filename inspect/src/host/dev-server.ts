@@ -230,7 +230,8 @@ async function pageOf(url: string): Promise<string | null> {
 const SKIP_NOTE: Partial<Record<Verdict, string>> = {
   [Verdict.Silent]: 'does not answer',
   [Verdict.FeegaServer]: 'is a Feega server',
-  [Verdict.OtherProject]: 'does not serve this project'
+  [Verdict.OtherProject]: 'does not serve this project',
+  [Verdict.Refusing]: 'refuses the page (401)'
 };
 
 async function userServer(appRoot: string, launch: Launch, framework: Framework, defaultPort: number, hooks: StartHooks): Promise<string | null> {

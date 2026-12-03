@@ -45,6 +45,11 @@ describe('verdictOf', () => {
     expect(await verdictOf(url, n('/w/app'), Launch.Next)).toBe(Verdict.Ours);
   });
 
+  it('rifiuta un server che risponde 401 alla pagina', async () => {
+    const url = await serve(() => ({ status: 401 }));
+    expect(await verdictOf(url, n('/w/app'), Launch.Vite)).toBe(Verdict.Refusing);
+  });
+
   it('dice che nessuno risponde su una porta chiusa', async () => {
     expect(await verdictOf('http://127.0.0.1:1/', n('/w/app'), Launch.Vite)).toBe(Verdict.Silent);
   });

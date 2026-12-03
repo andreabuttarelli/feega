@@ -11,6 +11,7 @@ export type ShareSessionDeps = {
   platform: Pick<Platform, 'share' | 'stored' | 'store'>;
   workspace: string;
   appUrl: () => string | null;
+  answers: (url: string) => Promise<boolean>;
   post: (message: ViewMessage) => unknown;
 };
 
@@ -30,12 +31,14 @@ const FAILURE_TEXT: Record<CloudFailure, string | null> = {
 
 const NO_EDITOR = 'The editor is not running';
 
+const NO_APP = 'The app does not answer. Check its dev server, then share again.';
+
 const reasonOf = (failure: unknown): string => {
   const known = failure instanceof CloudError ? FAILURE_TEXT[failure.failure] : null;
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, answers, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
@@ -86,7 +89,11 @@ export function shareSession({ platform, workspace, appUrl, post }: ShareSession
       if (!editorUrl) {
         throw new Error(NO_EDITOR);
       }
-      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: appUrl() ?? undefined, visitorsCanEdit });
+      const app = appUrl();
+      if (app && !(await answers(app))) {
+        throw new Error(NO_APP);
+      }
+      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visitorsCanEdit });
       state = ShareState.Live;
       await platform.store(Stored.ShareNotice, true);
     } catch (failure) {

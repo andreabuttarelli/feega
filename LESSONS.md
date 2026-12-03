@@ -1484,3 +1484,8 @@ non solo con la build.
 
 - **Signal:** `inspect/build.mjs` dies in a Svelte step in a fresh worktree.
 - **Move:** `npx svelte-kit sync` first, as `prebuild` does; then `node npx/build.mjs && node scripts/cloud-vm-assets.mjs`.
+
+## A share loads forever and the host has no dev server child
+
+- **Signal:** the visitor's editor says "Loading the page…" over a blank page. The host has no dev server child; `feega: attaching to the dev server already running on …` is in its log, and that port answers 401 with no `x-feega-server` header (a preview proxy of an older Feega still running).
+- **Move:** `verdictOf` refuses any candidate answering 401 (`Verdict.Refusing`), and `shareSession` refuses to share while the app does not answer. Kill the old `npx feega` that owns the stale port.
