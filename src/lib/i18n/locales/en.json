@@ -228,10 +228,12 @@
         },
         "needs": {
           "title": "Team plan needs payment",
-          "body": "This team has {count} editors and no subscription yet. Start the Team plan so everyone can keep editing."
+          "body": "Your team has {count} editors and no Team plan. Editors other than you can't use Feega Cloud.",
+          "bodyMember": "This team has {count} editors and no subscription yet. Ask the owner to start the Team plan."
         },
         "pastDue": "Payment is past due. Update your card in billing to keep adding editors.",
         "start": "Start Team plan",
+        "startCount": "Start Team plan ({count} × {price})",
         "starting": "Opening checkout",
         "manage": "Open billing",
         "askOwner": "Ask the team owner to start the Team plan.",

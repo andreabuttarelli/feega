@@ -9,7 +9,7 @@ vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
 
 import { fakeDb } from './testing/fake-db';
-import { allows, CloudAction, PLAN_RULES, planOf, PlanRefusal, PlanState, planStateOf, refusalFor, paidSeats, cloudSeats, Who } from './plan';
+import { allows, CloudAction, PLAN_RULES, planOf, PlanRefusal, PlanState, planStateOf, refusalFor, paidSeats, cloudSeats, Who, runtimeOpen } from './plan';
 
 
 const ORG = 'org-1';
@@ -181,5 +181,31 @@ describe('paidSeats', () => {
     expect(paidSeats({ state: PlanState.TeamPaid, editors: 2, seats: 3 })).toBe(3);
     expect(paidSeats({ state: PlanState.TeamUnpaid, editors: 2, seats: 0 })).toBe(0);
     expect(paidSeats({ state: PlanState.SoloFree, editors: 1, seats: 0 })).toBe(0);
+  });
+});
+
+describe('runtimeOpen: the browser runtime stays hidden', () => {
+  it('opens for an email on CLOUD_INVITES, whatever the case', () => {
+    mocks.env.CLOUD_INVITES = 'a@x.co, Owner@Feega.app';
+
+    expect(runtimeOpen({ email: 'owner@feega.app', orgId: ORG })).toBe(true);
+  });
+
+  it('opens for an org on CLOUD_ORG_IDS', () => {
+    mocks.env.CLOUD_ORG_IDS = ORG;
+
+    expect(runtimeOpen({ email: 'nobody@x.co', orgId: ORG })).toBe(true);
+  });
+
+  it('stays closed for anyone else', () => {
+    mocks.env.CLOUD_INVITES = 'a@x.co';
+    mocks.env.CLOUD_ORG_IDS = 'other-org';
+
+    expect(runtimeOpen({ email: 'nobody@x.co', orgId: ORG })).toBe(false);
+    expect(runtimeOpen({ email: undefined, orgId: null })).toBe(false);
+  });
+
+  it('stays closed when both lists are empty', () => {
+    expect(runtimeOpen({ email: 'a@x.co', orgId: ORG })).toBe(false);
   });
 });

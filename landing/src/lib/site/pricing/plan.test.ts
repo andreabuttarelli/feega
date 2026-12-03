@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PLAN, TEAM_LINES, FREE_LINES, annualLine, earlyLine, freeAnswer, priceLabel } from './plan';
+import { PLAN, TEAM_LINES, FREE_FOR, FREE_LINES, annualLine, earlyLine, freeAnswer, priceLabel } from './plan';
 import { TEAM_URL } from '../links';
+import { FAQ } from '../home';
+import { llmsTxt } from '../llms';
 
 describe('the Team price', () => {
   it('is 15 euros per editor a month', () => {
@@ -24,9 +26,17 @@ describe('the Team price', () => {
   });
 });
 
+describe('browser editing is not promised yet', () => {
+  it('no pricing, faq or llms copy sells editing in the browser with Feega Cloud', () => {
+    const copy = [FREE_LINES.join(' '), freeAnswer(), FREE_FOR, FAQ.find((f) => f.q === 'What is Feega Cloud?')?.a, llmsTxt()].join(' ');
+
+    expect(copy).not.toMatch(/edit(ing)? in the browser/i);
+  });
+});
+
 describe('the plans', () => {
   it('free includes Cloud for one editor with live links and comments', () => {
-    expect(FREE_LINES.join(' ')).toMatch(/browser/);
+    expect(FREE_LINES.join(' ')).not.toMatch(/browser/i);
     expect(FREE_LINES.join(' ')).toMatch(/live links/);
     expect(FREE_LINES.join(' ')).toMatch(/Comments/);
   });

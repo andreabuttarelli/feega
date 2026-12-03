@@ -4,6 +4,7 @@ import { OrgRoleName, type OrgRole } from '$lib/org-roles';
 import type { Db } from '$lib/server/db/client';
 import { cloudSeatCount } from '$lib/server/stripe';
 import { editorCount } from '$lib/server/team/seat-billing';
+import { isListed } from '$lib/server/email-allowlist';
 import { Visibility } from './sessions';
 
 export enum PlanState {
@@ -72,6 +73,9 @@ export function cloudOrgIds(): ReadonlySet<string> {
 }
 
 export const isBypassOrg = (orgId: string): boolean => cloudOrgIds().has(orgId);
+
+export const runtimeOpen = ({ email, orgId }: { email: string | null | undefined; orgId: string | null }): boolean =>
+  isListed(email, env.CLOUD_INVITES) || (orgId !== null && isBypassOrg(orgId));
 
 function cloudPriceIds(): string[] {
   return [env.STRIPE_PRICE_CLOUD_MONTHLY, env.STRIPE_PRICE_CLOUD_ANNUAL].filter((id): id is string => Boolean(id));

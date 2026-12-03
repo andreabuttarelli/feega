@@ -48,7 +48,7 @@
       <p>{$_('app.team.plan.team.body', { values: { count: plan.editors, price: money(PRICE) } })}</p>
     {:else}
       <h2>{$_('app.team.plan.needs.title')}</h2>
-      <p>{$_('app.team.plan.needs.body', { values: { count: plan.editors } })}</p>
+      <p data-testid="plan-needs-body">{$_(canPay ? 'app.team.plan.needs.body' : 'app.team.plan.needs.bodyMember', { values: { count: plan.editors } })}</p>
     {/if}
     {#if plan.pastDue}<p class="warn">{$_('app.team.plan.pastDue')}</p>{/if}
     {#if failed}<p class="warn" role="alert">{$_('app.team.plan.checkoutFailed')}</p>{/if}
@@ -58,7 +58,7 @@
   {#if canPay}
     <div class="actions">
       {#if showStart}
-        <Button onclick={start} disabled={opening} data-testid="plan-start">{opening ? $_('app.team.plan.starting') : $_('app.team.plan.start')}</Button>
+        <Button onclick={start} disabled={opening} data-testid="plan-start">{opening ? $_('app.team.plan.starting') : plan.plan === TeamPlan.NeedsPayment ? $_('app.team.plan.startCount', { values: { count: plan.editors, price: money(PRICE) } }) : $_('app.team.plan.start')}</Button>
       {/if}
       <Button variant="secondary" href={BILLING_PATH}>{$_('app.team.plan.manage')}</Button>
     </div>

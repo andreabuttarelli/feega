@@ -13,5 +13,5 @@ export const load: PageServerLoad = async ({ url, cookies, locals: { safeGetSess
     throw redirect(SEE_OTHER, loginPathFor(url));
   }
 
-  return cloudEntry(client, user.id, cookies.get(ORG_COOKIE) ?? null);
+  return cloudEntry(client, user, cookies.get(ORG_COOKIE) ?? null);
 };

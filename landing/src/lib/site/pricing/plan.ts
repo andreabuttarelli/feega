@@ -35,7 +35,6 @@ export const FREE_LINES = [
   'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite',
   'Tailwind or plain CSS',
   'Every change written to your code, with a diff',
-  'Edit in the browser with Feega Cloud',
   'Share live links, anyone with the link, visitors sign in free',
   'Comments',
   'Open source, Apache-2.0'

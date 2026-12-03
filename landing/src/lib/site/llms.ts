@@ -23,7 +23,7 @@ const SURFACES = [
   '- VS Code extension: the same editor inside VS Code, and inside VS Code-based editors Cursor, Windsurf and VSCodium. VS Code installs from the Visual Studio Marketplace; Cursor, Windsurf and VSCodium install from Open VSX. macOS, Windows and Linux.',
   '- Terminal: `npx feega` in the app folder opens the same editor in your browser, no IDE needed. It finds the app, starts its dev server and opens the editor.',
   '- Desktop app: macOS, Windows (beta) and Linux, at https://www.feega.app/download. A standalone app, one tab per folder, no editor needed. It updates itself. The macOS build is signed and notarized.',
-  '- Feega Cloud: free for one editor (edit in the browser, live links, comments). Team is €15 per editor a month (€12 a month billed annually, €144 a year), from the 2nd editor, viewers free and unlimited. It adds collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.'
+  '- Feega Cloud: free for one editor (live share links, comments). Team is €15 per editor a month (€12 a month billed annually, €144 a year), from the 2nd editor, viewers free and unlimited. It adds collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.'
 ].join('\n');
 
 const HOW_IT_WORKS = [

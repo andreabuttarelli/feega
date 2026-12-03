@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Feega Cloud runs your app and the Feega editor in a browser tab, at [oh.feega.app/app/cloud](https://oh.feega.app/app/cloud). Nothing is installed on your computer. Any signed-in user can open it.
+Feega Cloud runs your app and the Feega editor in a browser tab, at [oh.feega.app/app/cloud](https://oh.feega.app/app/cloud). Nothing is installed on your computer. It is invite-only for now: other accounts get a 404.
 
 ## Price
 

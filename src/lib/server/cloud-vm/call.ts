@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { redirect, text, type Cookies, type RequestEvent, type RequestHandler } from '@sveltejs/kit';
 import { CLOUD_PATH } from '$lib/cloud/access';
 import { DEEP_LINK_PATH } from '$lib/cloud/client/deeplink';
+import { runtimeVisible } from '$lib/server/cloud/runtime-gate';
 import { cloudApi, failed, type CloudCall } from './api';
 import { cloudSecret, githubApp, realtimeOf, roomJwtSecret } from './config';
 import { authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
@@ -17,6 +18,7 @@ enum Http {
   BadRequest = 400,
   Unauthorized = 401,
   Forbidden = 403,
+  NotFound = 404,
   Unavailable = 503
 }
 
@@ -45,6 +47,10 @@ async function signedInUser(event: RequestEvent) {
   if (!user) {
     return text('sign in to Feega first', { status: Http.Unauthorized });
   }
+  if (!(await runtimeVisible(event, user))) {
+    return text('Not found', { status: Http.NotFound });
+  }
+
   return user;
 }
 

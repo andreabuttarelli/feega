@@ -55,7 +55,7 @@ export const FAQ = [
   },
   {
     q: "What is Feega Cloud?",
-    a: "Edit in the browser, share live links and comment. Free for one editor. Team adds collaborators-only links, roles, GitHub sync, sections and templates, at €15 per editor a month."
+    a: "Share live links and comment. Free for one editor. Team adds collaborators-only links, roles, GitHub sync, sections and templates, at €15 per editor a month."
   },
   {
     q: "Who owns my work, and is it used to train AI?",

@@ -1,17 +1,22 @@
+import { error } from '@sveltejs/kit';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CloudAccess } from '$lib/cloud/access';
 import { can, OrgAction } from '$lib/org-roles';
 import type { Db } from '$lib/server/db/client';
 import { listMemberships } from '$lib/server/repos/orgs';
 import { chooseOrg } from '$lib/server/tenancy/context';
-import { allows, CloudAction, planOf } from './plan';
+import { allows, CloudAction, planOf, runtimeOpen } from './plan';
 
 export type CloudEntry = { access: CloudAccess; editors: number };
 
 const NO_EDITORS = 0;
+const NOT_FOUND = 404;
 
-export async function cloudEntry(db: Db, userId: string, chosenOrgId: string | null): Promise<CloudEntry> {
-  const membership = chooseOrg(await listMemberships(db, userId), chosenOrgId);
+export async function cloudEntry(db: Db, user: { id: string; email?: string | null }, chosenOrgId: string | null): Promise<CloudEntry> {
+  const membership = chooseOrg(await listMemberships(db, user.id), chosenOrgId);
+  if (!runtimeOpen({ email: user.email, orgId: membership?.org.id ?? null })) {
+    throw error(NOT_FOUND, 'Not found');
+  }
   if (!membership) {
     return { access: CloudAccess.Open, editors: NO_EDITORS };
   }
