@@ -12,8 +12,9 @@
   import { shadowCss } from './client/shadow-css';
   import { SHELL_MARKUP } from './client/shell-markup';
   import { CloudAccess, VmPhase } from './access';
+  import TeamBanner from './TeamBanner.svelte';
 
-  let { access, editors }: { access: CloudAccess; editors: number } = $props();
+  let { access, editors, teamBanner = null }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null } = $props();
   let isolated = $state(true);
   let host: HTMLElement | undefined = $state();
 
@@ -36,6 +37,10 @@
 <svelte:head>
   <title>Feega Cloud</title>
 </svelte:head>
+
+{#if teamBanner && access === CloudAccess.Open}
+  <TeamBanner editors={teamBanner.editors} />
+{/if}
 
 {#if access !== CloudAccess.Open}
   <main class="cloud-gate" data-testid="cloud-seats-required">

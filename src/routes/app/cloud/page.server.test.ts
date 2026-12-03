@@ -52,7 +52,7 @@ describe('cloud page', () => {
     mocks.memberships = [MEMBER];
     mocks.plan = { state: 'team_unpaid', editors: 3, seats: 0 };
 
-    expect(await run(USER)).toEqual({ access: CloudAccess.SeatsRequired, editors: 3 });
+    expect(await run(USER)).toMatchObject({ access: CloudAccess.SeatsRequired, editors: 3 });
   });
 
   it('opens it to a viewer of an unpaid team, viewers are free', async () => {
@@ -67,6 +67,26 @@ describe('cloud page', () => {
     mocks.plan = { state: 'team_paid', editors: 3, seats: 3 };
 
     expect((await run(USER)).access).toBe(CloudAccess.Open);
+  });
+
+  it('tells the owner of an unpaid team how many editors need the Team plan', async () => {
+    mocks.plan = { state: 'team_unpaid', editors: 3, seats: 0 };
+
+    expect((await run(USER)).teamBanner).toEqual({ editors: 3 });
+  });
+
+  it.each([
+    ['an editor', MEMBER, { state: 'team_unpaid', editors: 3, seats: 0 }],
+    ['an admin', { org: { id: 'org-1' }, role: OrgRoleName.Admin }, { state: 'team_unpaid', editors: 3, seats: 0 }],
+    ['a viewer', VIEWER, { state: 'team_unpaid', editors: 3, seats: 0 }],
+    ['the owner of a paid team', OWNER, { state: 'team_paid', editors: 3, seats: 3 }],
+    ['the owner of a solo team', OWNER, { state: 'solo_free', editors: 1, seats: 0 }],
+    ['the owner of a bypass org', OWNER, { state: 'bypass', editors: 3, seats: 0 }]
+  ])('shows no banner to %s', async (_name, membership, plan) => {
+    mocks.memberships = [membership];
+    mocks.plan = plan;
+
+    expect((await run(USER)).teamBanner).toBeNull();
   });
 
   it('sends a signed-out visitor to login and back', async () => {
