@@ -10,6 +10,7 @@ export const CLOUD_API = {
   previewsFinish: '/api/cloud/previews/finish',
   signIn: '/api/cloud/github',
   signOut: '/api/cloud/github/logout',
+  webSignOut: '/auth/signout',
   bootFailure: '/api/cloud/boot-failure'
 };
 

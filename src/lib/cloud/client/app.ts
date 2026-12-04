@@ -1,6 +1,6 @@
 import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
-import { cloudStateOf, onCloudAction, type CloudHandlers } from './cloud-actions';
+import { accountMessageOf, cloudStateOf, onCloudAction, onEditorSignOut, type CloudHandlers } from './cloud-actions';
 import { CloudAction } from '../../../../inspect/src/messages';
 import { DASHBOARD_PATH } from '$lib/settings/paths';
 import { bootCloudVm } from '../vm';
@@ -9,6 +9,7 @@ import { editorBundle, forgetEditorBundle } from './editor-bundle';
 import { ACCESS_EVENT, PHASE_EVENT } from './boot-view';
 import { deepLinkOf } from './deeplink';
 import { projectPathOf } from '$lib/projects/paths';
+import { LOGIN_PATH } from '$lib/dashboard/answers';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
 import { changesOf, patchOf } from './patch';
@@ -116,6 +117,7 @@ const cloud: {
   open?: (input: string, link?: { room?: string }) => Promise<void>;
   retry?: (input: string, link?: { room?: string }) => Promise<void>;
   prefetch?: (input: string) => void;
+  setUser?: (email: string) => void;
 } = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
 
 (window as unknown as { feegaCloud: typeof cloud }).feegaCloud = cloud;
@@ -426,9 +428,19 @@ const tellEditor = () => cloud.room && editor.contentWindow?.postMessage({ kind:
 
 const facts: { ready: boolean; refused?: string; pullRequest?: string } = { ready: false };
 
+let webEmail = '';
+
 function tellState() {
   editor.contentWindow?.postMessage({ kind: CLOUD_STATE, state: cloudStateOf({ account, ...facts }) }, location.origin);
+  if (webEmail) {
+    editor.contentWindow?.postMessage(accountMessageOf(webEmail), location.origin);
+  }
 }
+
+cloud.setUser = (email) => {
+  webEmail = email;
+  tellState();
+};
 
 function showRoom(room: PeersMessage) {
   cloud.room = room;
@@ -612,6 +624,11 @@ async function signOut() {
   window.location.reload();
 }
 
+async function webSignOut() {
+  await fetch(CLOUD_API.webSignOut, { method: 'POST' });
+  window.location.assign(LOGIN_PATH);
+}
+
 const failed = (what: string) => (error: unknown) => log(`\n${what}: ${error}\n`);
 
 const cloudHandlers: CloudHandlers = {
@@ -703,6 +720,7 @@ window.addEventListener('message', (event) => {
 $('copy').addEventListener('click', () => navigator.clipboard.writeText($('command').textContent ?? ''));
 editor.addEventListener('load', () => (tellEditor(), tellState()));
 window.addEventListener('message', onCloudAction(() => editor.contentWindow, cloudHandlers));
+window.addEventListener('message', onEditorSignOut(() => editor.contentWindow, () => webSignOut().catch(failed('sign out'))));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
 const crashedBefore = takeStaleTrail(trailMemory);
 if (crashedBefore) {

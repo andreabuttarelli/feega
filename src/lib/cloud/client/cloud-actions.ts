@@ -1,4 +1,4 @@
-import { CloudAction, CloudSignIn, ToHost, type CloudState } from '../../../../inspect/src/messages';
+import { AccountState, CloudAction, CloudSignIn, ToHost, ToView, type CloudState } from '../../../../inspect/src/messages';
 
 export type CloudHandlers = Record<CloudAction, () => unknown>;
 
@@ -16,3 +16,11 @@ export const onCloudAction = (editor: () => Window | null, handlers: CloudHandle
 };
 
 export const cloudStateOf = ({ account, ready, refused, pullRequest }: Facts): CloudState => ({ signIn: account.signIn as unknown as CloudSignIn, login: account.login, ready, refused, pullRequest });
+
+export const accountMessageOf = (email: string) => ({ kind: ToView.Account, state: AccountState.SignedIn, email });
+
+export const onEditorSignOut = (editor: () => Window | null, signOut: () => unknown) => (event: MessageEvent) => {
+  if (event.source === editor() && event.data?.kind === ToHost.SignOut) {
+    signOut();
+  }
+};

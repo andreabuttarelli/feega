@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CloudAction, CloudSignIn, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { AccountState, CloudAction, CloudSignIn, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 
 type Listener = (event: { data: unknown; source: unknown }) => void;
@@ -125,5 +125,29 @@ describe('embeddedLink', () => {
     deliver(peers, {});
 
     expect(got).toEqual([peers]);
+  });
+
+  it('takes the account from the embedder and ignores the one the editor host sends', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link, handlers } = socket();
+    const seen: ViewMessage[] = [];
+
+    const embedded = embeddedLink(link, own as unknown as Window, parent as unknown as Window);
+    embedded.listen((message) => seen.push(message));
+    handlers.forEach((handle) => handle({ kind: ToView.Account, state: AccountState.SignedOut }));
+    deliver({ kind: ToView.Account, state: AccountState.SignedIn, email: 'a@b.co' }, parent);
+    deliver({ kind: ToView.Account, state: AccountState.SignedOut }, {});
+
+    expect(seen).toEqual([{ kind: ToView.Account, state: AccountState.SignedIn, email: 'a@b.co' }]);
+  });
+
+  it('asks only the embedder to sign out, since the web session owns the account', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.SignOut });
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([{ kind: ToHost.SignOut }]);
   });
 });

@@ -27,9 +27,9 @@
   import BootStatus from './ui/BootStatus.svelte';
 
   type Link = { room?: string };
-  type Client = { open: (input: string, link?: Link) => void; retry: (input: string, link?: Link) => void; prefetch: (input: string) => void };
+  type Client = { setUser: (email: string) => void; open: (input: string, link?: Link) => void; retry: (input: string, link?: Link) => void; prefetch: (input: string) => void };
 
-  let { access, editors, teamBanner = null }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null } = $props();
+  let { access, editors, teamBanner = null, email = '' }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null; email?: string } = $props();
 
   const deep = typeof location === 'undefined' ? null : deepLinkOf(location.pathname, location.search);
   const reloadHref = typeof location === 'undefined' ? '' : `${location.pathname}${location.search}`;
@@ -147,6 +147,7 @@
       .catch(() => import.meta.env.VITE_CLOUD_ASSET_VERSION)
       .then((build) => clearedForBuild(browserStorage(), build))
       .then(() => import('./client/app'))
+      .then(() => email && client().setUser(email))
       .then(() => import('./client/shell'));
     void loadAccount();
     if (deep) {

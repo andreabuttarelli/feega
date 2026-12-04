@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CloudAction, CloudSignIn, ToHost } from '../../../../inspect/src/messages';
+import { AccountState, CloudAction, CloudSignIn, ToHost, ToView } from '../../../../inspect/src/messages';
 import { SignIn } from './account';
-import { cloudStateOf, onCloudAction } from './cloud-actions';
+import { accountMessageOf, cloudStateOf, onCloudAction, onEditorSignOut } from './cloud-actions';
 
 const EDITOR = {};
 const asked = (action: CloudAction, source: unknown = EDITOR) => ({ source, data: { kind: ToHost.CloudAction, action } }) as unknown as MessageEvent;
@@ -48,5 +48,29 @@ describe('cloudStateOf', () => {
     const state = cloudStateOf({ account: { signIn: SignIn.SignedOut }, ready: false, refused: 'private', pullRequest: 'u' });
 
     expect(state).toMatchObject({ signIn: CloudSignIn.SignedOut, refused: 'private', pullRequest: 'u', ready: false });
+  });
+});
+
+describe('accountMessageOf', () => {
+  it('tells the editor the web session user is signed in', () => {
+    expect(accountMessageOf('ada@x.dev')).toEqual({ kind: ToView.Account, state: AccountState.SignedIn, email: 'ada@x.dev' });
+  });
+});
+
+describe('onEditorSignOut', () => {
+  it('signs the web session out when the editor asks', () => {
+    const signOut = vi.fn();
+
+    onEditorSignOut(() => EDITOR as Window, signOut)({ source: EDITOR, data: { kind: ToHost.SignOut } } as unknown as MessageEvent);
+
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it('ignores the same message from anyone else', () => {
+    const signOut = vi.fn();
+
+    onEditorSignOut(() => EDITOR as Window, signOut)({ source: {}, data: { kind: ToHost.SignOut } } as unknown as MessageEvent);
+
+    expect(signOut).not.toHaveBeenCalled();
   });
 });
