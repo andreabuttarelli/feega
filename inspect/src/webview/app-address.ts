@@ -10,3 +10,17 @@ export function routeOf(path: string, app: string): string {
 
   return path.slice(prefix.length) || '/';
 }
+
+export enum BrowserWhere {
+  Local = 'local',
+  Cloud = 'cloud'
+}
+
+export type BrowserSources = { where: BrowserWhere; route: string; app: string; client: string | null; link: string | null };
+
+const PUBLIC_BASE: Record<BrowserWhere, (s: BrowserSources) => string> = {
+  [BrowserWhere.Local]: (s) => s.app,
+  [BrowserWhere.Cloud]: (s) => s.client ?? s.link ?? s.app
+};
+
+export const browserUrlOf = (sources: BrowserSources): string => pageUrlOf(sources.route, PUBLIC_BASE[sources.where](sources));

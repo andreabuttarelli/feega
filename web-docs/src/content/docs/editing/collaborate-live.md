@@ -46,6 +46,8 @@ In the account menu a visitor sees their own name and role, **Editor** or **View
 
 Each person gets a colour. Their selected element is outlined in that colour with their name, and their pointer is drawn on the preview. You see the guests this way in the editor, and guests see you and each other.
 
+Everyone in the session also appears as a coloured circle next to **Share**: up to two, then **+N**. Hover one to see the name and role. Click one to jump to the element that person selected.
+
 A guest who is **Editor** can edit. A **Viewer** can only look and comment. In **Who is here** you can switch a person between the two, or remove them.
 
 ## Edits are applied by you, in order

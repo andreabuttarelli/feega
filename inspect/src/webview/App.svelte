@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pageUrlOf, routeOf } from './app-address';
+  import { BrowserWhere, browserUrlOf, pageUrlOf, routeOf } from './app-address';
   import { ACTION_LABEL, actionsOf, serverLook } from './server-look';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -143,6 +143,7 @@
   import { pinIdOf, pinSlot, pinsOf, sourceOfComment, threadsOf } from './comments';
   import { HOST_PEER, type Point, type Present } from '../../../packages/share-protocol/src/frame';
   import PeerLayer from './PeerLayer.svelte';
+  import PeerAvatars from './PeerAvatars.svelte';
   import { peerIdOf, peerSlot, peerSourceOf, strangersOf } from './peers';
   import { AddKind, AddPlace } from '@feega/live-edit/add-node';
   import { WrapTag } from '@feega/live-edit/wrap-node';
@@ -1227,6 +1228,16 @@
 
   const typing = (e: KeyboardEvent) => typingIn(e.target as HTMLElement | null);
 
+  const openInBrowser = () =>
+    toHost({ kind: ToHost.External, url: browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }) });
+
+  function jumpToPeer(selection: string) {
+    const source = peerSourceOf(selection);
+    if (source) {
+      select(source);
+    }
+  }
+
   async function select(source: Source, instance = 0) {
     bridge.reveal(source, instance);
     const found = await bridge.again(source, instance);
@@ -1926,8 +1937,11 @@
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
+    <div class="tb-left">
     <FeegaMenu {github} ongithub={() => toHost({ kind: ToHost.ManageGithub })} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={accountAction} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
+    </div>
+    <div class="tb-center">
     <div class="nav">
       <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
       <button type="button" class="icon" title="Forward (⌘])" disabled={!canForward} onclick={() => go(history.forward())}><ArrowRight size={15} /></button>
@@ -1937,15 +1951,19 @@
     <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={serverAction} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
+      <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
     {#if isViewOnly(account)}<span class="zoom" data-testid="view-only">View only</span>{/if}
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
-    <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
+    </div>
+    <div class="tb-right">
+    <PeerAvatars {peers} onjump={jumpToPeer} />
     <SharePopover {...sharePopover} />
     <button type="button" class="icon" class:on={!barClosed} title="Sidebar (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
+    </div>
   </header>
   <aside class="left" class:closed={leftClosed}>
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
@@ -1974,7 +1992,7 @@
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
     {#if phone && sheet === Sheet.Open}
-      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })} />
+      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
@@ -2236,6 +2254,7 @@
   }
 
   .toolbar {
+    --toolbar-center-max: 960px;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -2245,6 +2264,28 @@
     padding: 0 var(--ui-space-2);
     border-bottom: 1px solid var(--ui-divider);
     background: var(--ui-panel);
+  }
+
+  .tb-left,
+  .tb-center,
+  .tb-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .tb-left {
+    flex: 1 1 0;
+  }
+
+  .tb-center {
+    flex: 0 1 var(--toolbar-center-max);
+    min-width: auto;
+  }
+
+  .tb-right {
+    flex: 1 1 0;
+    justify-content: flex-end;
   }
 
   .nav {
@@ -2305,11 +2346,31 @@
     flex: 1;
     align-items: center;
     gap: var(--ui-space-2);
-    min-width: 120px;
+    min-width: 48px;
     height: 28px;
     padding: 0 var(--ui-space-2);
     border-radius: var(--ui-radius-full);
     background: var(--ui-input);
+  }
+
+  .address .open-external {
+    display: grid;
+    margin-left: auto;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: var(--ui-text-3);
+    cursor: pointer;
+  }
+
+  .address .open-external:hover {
+    background: var(--ui-hover, rgba(127, 127, 127, 0.18));
+    color: var(--ui-text);
   }
 
   .address input {
