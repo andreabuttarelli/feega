@@ -33,9 +33,10 @@ export type Visit =
   | { kind: VisitKind.NotFound }
   | { kind: VisitKind.Removed }
   | { kind: VisitKind.OrgOnly }
-  | { kind: VisitKind.SignInRequired }
   | { kind: VisitKind.Enter; url: string }
   | { kind: VisitKind.Ended; ended: Ended };
+
+export type GuestVisit = Visit | { kind: VisitKind.SignInRequired };
 
 const MS_PER_SECOND = 1000;
 const DEFAULT_NEXT = '/';
@@ -98,7 +99,7 @@ export async function visit(
   return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, token, safeVisitorPath(input.next)) };
 }
 
-export async function visitAsGuest(db: SupabaseClient, input: { sid: string; next: string | null; secret: string; now: Date }): Promise<Visit> {
+export async function visitAsGuest(db: SupabaseClient, input: { sid: string; next: string | null; secret: string; now: Date }): Promise<GuestVisit> {
   const session = isSid(input.sid) ? await sessionById(db, input.sid) : null;
   if (!session) {
     return { kind: VisitKind.NotFound };
