@@ -24,3 +24,15 @@ A server Feega did not start, one you attached with `--url`, has no output Feega
 ## Motion
 
 The film icon turns the Motion timeline on and off. It flips the same setting as **Motion timeline (experimental)** in the Feega menu, `feegaInspect.motion`, so the two always agree. The icon is highlighted while Motion is on. Turning it on opens the timeline; turning it off closes it.
+
+### Add an animation
+
+Select an element and open the **Animations** section of the Style tab. **Add animation** is there with Motion on or off; with Motion off, clicking it turns Motion on. Feega gives the element a 300 ms ease-out fade-in, writes it to your source, and opens the timeline on that element. Edit its duration, delay and keyframes like any other animation.
+
+Where it is written follows how your project is styled:
+
+- **Tailwind:** a class such as `animate-[fade-in_300ms_ease-out]` on the element, plus `@keyframes fade-in` in the stylesheet that imports Tailwind.
+- **Svelte, Vue, Astro:** a class and rule in the file's `<style>` block, with the keyframes next to it.
+- **React with CSS:** the element's CSS module class, or its imported stylesheet, gets the rule and the keyframes. An existing class on the element is reused.
+
+Undo removes the animation in one step. Elements whose class is not plain text, and plain HTML files with no stylesheet, are refused with a reason.
