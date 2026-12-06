@@ -16,9 +16,9 @@ const ROWS: [RegExp, AgentErrorClass][] = [
   [/\b429\b|rate.?limit|quota|usage limit|too many requests/i, AgentErrorClass.RateLimited],
   [/ETIMEDOUT|timed? ?out|timeout/i, AgentErrorClass.Timeout],
   [/EACCES|EPERM|spawn \S+ E[A-Z]+/i, AgentErrorClass.SpawnFailed],
+  [/the agent exited/i, AgentErrorClass.Crashed],
   [/json-?rpc|handshake|\bACP\b|unexpected token|invalid json|JSON at position/i, AgentErrorClass.Protocol],
-  [/ENOTFOUND|ECONNRESET|ECONNREFUSED|EAI_AGAIN|network|fetch failed|socket hang up/i, AgentErrorClass.Network],
-  [/the agent exited/i, AgentErrorClass.Crashed]
+  [/ENOTFOUND|ECONNRESET|ECONNREFUSED|EAI_AGAIN|network|fetch failed|socket hang up/i, AgentErrorClass.Network]
 ];
 
 export const agentErrorClass = (reason: string): AgentErrorClass => ROWS.find(([pattern]) => pattern.test(reason))?.[1] ?? AgentErrorClass.Failed;
@@ -27,9 +27,23 @@ export type AgentHelp = { label: string; install: string; login: string };
 
 const capitalized = (text: string): string => `${text[0].toUpperCase()}${text.slice(1)}`;
 
+const EXITED = /^the agent exited \(([^)]*)\)(?:: (.+))?$/s;
+
+const crashed = (reason: string, { label }: AgentHelp): string => {
+  const [, code, detail] = reason.match(EXITED) ?? [];
+  if (code === undefined) {
+    return reason;
+  }
+  return detail ? `${label} exited: ${detail}` : `${label} exited with code ${code}.`;
+};
+
 const TEXTS: Partial<Record<AgentErrorClass, (agent: AgentHelp) => string>> = {
   [AgentErrorClass.NotInstalled]: ({ label, install }) => `${label} is not installed. Install it with \`${install}\`, then try again.`,
   [AgentErrorClass.NotLoggedIn]: ({ label, login }) => `${label} is not signed in. ${capitalized(login)}, then try again.`
 };
 
-export const agentErrorText = (cls: AgentErrorClass, reason: string, agent: AgentHelp): string => TEXTS[cls]?.(agent) ?? reason;
+const REASONS: Partial<Record<AgentErrorClass, (reason: string, agent: AgentHelp) => string>> = {
+  [AgentErrorClass.Crashed]: crashed
+};
+
+export const agentErrorText = (cls: AgentErrorClass, reason: string, agent: AgentHelp): string => TEXTS[cls]?.(agent) ?? REASONS[cls]?.(reason, agent) ?? reason;

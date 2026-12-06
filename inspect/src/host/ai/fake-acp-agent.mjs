@@ -132,6 +132,34 @@ const NEEDS_LOGIN = process.argv.includes('login');
 const AUTH_REQUIRED = -32000;
 let signedIn = !NEEDS_LOGIN;
 
+const flagValue = (name) => process.argv.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+
+const dieWith = (message) => {
+  process.stderr.write(`${message}\nat C:\\Users\\me\\agent.js:1:1\n`);
+  process.exit(1);
+};
+
+if (flagValue('crash')) {
+  dieWith(flagValue('crash'));
+}
+
+const rewriteOutput = (rewrite) => {
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => write(rewrite(Buffer.from(chunk).toString()), ...rest);
+};
+
+if (process.argv.includes('crlf')) {
+  rewriteOutput((text) => text.replace(/\n/g, '\r\n'));
+}
+
+if (process.argv.includes('noise')) {
+  rewriteOutput((text) => `Loaded cached credentials.\n${text}`);
+}
+
+if (flagValue('received')) {
+  process.stdin.on('data', (chunk) => appendFileSync(flagValue('received'), chunk));
+}
+
 const app = agent({ name: 'fake' })
   .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [] }))
   .onRequest(methods.agent.authenticate, (cx) => {
@@ -169,6 +197,9 @@ const app = agent({ name: 'fake' })
     return { configOptions: configOptions() };
   })
   .onRequest(methods.agent.session.prompt, async (cx) => {
+    if (flagValue('die')) {
+      dieWith(flagValue('die'));
+    }
     const text = textOf(cx.params.prompt);
     const [name, arg] = text.split('\n').pop().split(' ');
     const stopReason = await (handlers[name] ?? handlers.hello)(cx, arg);

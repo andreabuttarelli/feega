@@ -337,3 +337,46 @@ describe('the ACP session', () => {
     });
   });
 });
+
+const failures = (events: AgentEvent[]) => events.flatMap((e) => (e.kind === AgentEventKind.Failed ? [e.reason] : []));
+
+describe('a misbehaving agent', () => {
+  it('answers a CRLF framed agent like any other', async () => {
+    const { events, session } = await open(Policy.Ask, ['crlf']);
+    sessions.push(session);
+
+    await session.send('hello');
+
+    expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+  });
+
+  it('never answers a banner line on stdout as if it were a bad message', async () => {
+    const record = join(mkdtempSync(join(tmpdir(), 'acp-')), 'received.txt');
+    const { events, session } = await open(Policy.Ask, ['noise', `received=${record}`]);
+    sessions.push(session);
+
+    await session.send('hello');
+
+    expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+    expect(readFileSync(record, 'utf8')).not.toContain('-32700');
+  });
+
+  it('reports the first stderr line when the agent dies on start', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const events: AgentEvent[] = [];
+    const deps = { cwd: dir, resume: null, preferred: {}, mcp: [], policy: () => Policy.Ask, emit: (e: AgentEvent) => events.push(e), files: { read: async () => '', write: async () => undefined } };
+
+    await expect(openAcpAgent({ command: process.execPath, args: [FAKE, 'crash=Unknown arguments: acp'] }, deps)).rejects.toThrow('the agent exited (1): Unknown arguments: acp');
+  });
+
+  it('reports a death mid session once, with its first stderr line', async () => {
+    const { events, session } = await open(Policy.Ask, ['die=Segmentation fault']);
+    sessions.push(session);
+
+    await session.send('hello');
+    await session.send('hello');
+    await eventually(() => failures(events).length > 0);
+
+    expect(failures(events)).toEqual(['the agent exited (1): Segmentation fault']);
+  });
+});

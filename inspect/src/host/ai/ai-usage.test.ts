@@ -59,17 +59,27 @@ describe('aiUsage', () => {
   });
 
   it.each([
-    ['spawn claude ENOENT /Users/me/app', 'agent_not_installed'],
-    ['Please run /login', 'agent_not_logged_in'],
-    ['429 quota exceeded for me@example.com', 'agent_rate_limited'],
-    ['the agent exited (1)', 'agent_crashed'],
-    ['odd thing in /Users/me/secret.ts', 'agent_failed']
-  ])('records a failure by class only, never its reason: %s', (reason, error_class) => {
+    ['spawn claude ENOENT /Users/me/app', 'agent_not_installed', 'spawn claude ENOENT <path>'],
+    ['Please run /login', 'agent_not_logged_in', 'Please run /login'],
+    ['429 quota exceeded for me@example.com', 'agent_rate_limited', '# quota exceeded for <email>'],
+    ['the agent exited (1): Unknown arguments: acp at C:\\Users\\me\\gemini.js', 'agent_crashed', 'the agent exited (#): Unknown arguments: acp at <path>'],
+    ['odd thing in /Users/me/secret.ts', 'agent_failed', 'odd thing in <path>']
+  ])('records a failure by class and an anonymised hint: %s', (reason, error_class, error_hint) => {
     const t = setup();
     t.usage.started('claude');
     t.usage.heard({ kind: AgentEventKind.Failed, reason });
 
-    expect(t.tracked.at(-1)).toEqual({ kind: UsageKind.AiSessionError, extra: { agent: 'claude', error_class } });
+    expect(t.tracked.at(-1)).toEqual({ kind: UsageKind.AiSessionError, extra: { agent: 'claude', error_class, error_hint } });
+  });
+
+  it('records the same failure once per session', () => {
+    const t = setup();
+    t.usage.started('claude');
+    for (let i = 0; i < 5; i++) {
+      t.usage.heard({ kind: AgentEventKind.Failed, reason: 'the agent exited (1)' });
+    }
+
+    expect(t.tracked.filter((e) => e.kind === UsageKind.AiSessionError)).toHaveLength(1);
   });
 
   it('records a cancel and the session totals when it ends', () => {
