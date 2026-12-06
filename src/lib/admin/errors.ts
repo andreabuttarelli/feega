@@ -2,6 +2,7 @@ import type { UsageRow } from './usage-row';
 
 export const ERROR_EVENTS: readonly string[] = ['dev_server_failed', 'framework_unsupported', 'no_project', 'error_webview', 'ai_session_error'];
 
+export const NO_HINT = 'no description (sent by an older version)';
 export const UNKNOWN_CLASS = 'unknown';
 export const OTHER_CLASS = 'other';
 export const SHORT_ID_LENGTH = 8;
@@ -13,6 +14,7 @@ export type Incident = {
   sessionId: string | null;
   event: string;
   errorClass: string;
+  hint: string | null;
   area: string | null;
   surface: string;
   os: string;
@@ -63,6 +65,7 @@ export function collapseFloods(rows: UsageRow[]): Incident[] {
       known.count += 1;
       known.lastAt = row.created_at;
       known.id = row.id;
+      known.hint ??= row.error_hint;
       continue;
     }
 
@@ -72,6 +75,7 @@ export function collapseFloods(rows: UsageRow[]): Incident[] {
       sessionId: row.session_id,
       event: row.event,
       errorClass: row.error_class ?? UNKNOWN_CLASS,
+      hint: row.error_hint,
       area: row.area,
       surface: row.editor ?? NONE,
       os: row.os ?? NONE,
@@ -133,19 +137,24 @@ export function dailyByClass(incidents: Incident[], range: { from: string; to: s
   const ranked = topClasses(incidents, []).map((entry) => entry.errorClass);
   const shown = ranked.slice(0, limit);
   const classes = ranked.length > limit ? [...shown, OTHER_CLASS] : shown;
-  const days: { day: string; total: number; byClass: Record<string, number> }[] = [];
+  const days: { day: string; total: number; byClass: Record<string, number>; inOther: Record<string, number> }[] = [];
 
   for (let day = range.from; day <= range.to; day = new Date(Date.parse(day) + MS_PER_DAY).toISOString().slice(0, 10)) {
     const own = incidents.filter((incident) => dayOf(incident.lastAt) === day);
     const byClass: Record<string, number> = {};
+    const inOther: Record<string, number> = {};
 
     for (const incident of own) {
       const key = shown.includes(incident.errorClass) ? incident.errorClass : OTHER_CLASS;
 
       byClass[key] = (byClass[key] ?? 0) + 1;
+
+      if (key === OTHER_CLASS) {
+        inOther[incident.errorClass] = (inOther[incident.errorClass] ?? 0) + 1;
+      }
     }
 
-    days.push({ day, total: own.length, byClass });
+    days.push({ day, total: own.length, byClass, inOther: Object.fromEntries(Object.entries(inOther).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) });
   }
 
   return { days, classes };

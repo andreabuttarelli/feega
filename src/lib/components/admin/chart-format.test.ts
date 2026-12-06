@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cohortCellText, retentionTip, seriesText, xLabel } from './chart-format';
+import { cohortCellText, errorsTip, retentionTip, seriesText, xLabel } from './chart-format';
 
 describe('x label', () => {
   it('spells a day in full', () => {
@@ -55,6 +55,20 @@ describe('retention tip', () => {
         { swatch: 'none', label: 'Installs', value: '10 of 40' }
       ]
     });
+  });
+});
+
+describe('errorsTip', () => {
+  it('names the classes inside other under its row', () => {
+    const day = { day: '2026-12-04', total: 5, byClass: { timeout: 2, other: 3 }, inOther: { rarer: 2, rare: 1 } };
+
+    expect(errorsTip(day, ['timeout', 'other']).rows).toEqual([
+      { swatch: 'none', label: 'timeout', value: '2' },
+      { swatch: 'none', label: 'other', value: '3' },
+      { swatch: 'none', label: '  rarer', value: '2' },
+      { swatch: 'none', label: '  rare', value: '1' },
+      { swatch: 'none', label: 'Total', value: '5' }
+    ]);
   });
 });
 

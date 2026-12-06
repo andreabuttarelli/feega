@@ -19,6 +19,7 @@ const row = (install: string, event: string, at: string, extra: Partial<UsageRow
   framework: 'next',
   country: 'IT',
   error_class: null,
+  error_hint: null,
   area: null,
   ci: null,
   ...extra

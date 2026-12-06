@@ -19,6 +19,7 @@ const row = (event: string, errorClass: string | null, at: string, extra: Partia
   framework: 'next',
   country: 'IT',
   error_class: errorClass,
+  error_hint: null,
   area: null,
   ci: null,
   ...extra

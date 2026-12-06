@@ -87,3 +87,17 @@ export function cohortCellText(cohort: { week: string; installs: number }, cell:
 
   return `Cohort week ${week}, +${cell.week} week${cell.week === 1 ? '' : 's'}: ${active} of ${cohort.installs} installs (${cell.rate}%)`;
 }
+
+type ErrorDay = { day: string; total: number; byClass: Record<string, number>; inOther: Record<string, number> };
+
+const OTHER = 'other';
+const NESTED = '  ';
+
+export function errorsTip(day: ErrorDay, classes: string[]): Tip {
+  const rows = classes.filter((name) => day.byClass[name]).flatMap((name): TipRow[] => [
+    { swatch: 'none', label: name, value: String(day.byClass[name]) },
+    ...(name === OTHER ? Object.entries(day.inOther).map(([inner, count]): TipRow => ({ swatch: 'none', label: `${NESTED}${inner}`, value: String(count) })) : [])
+  ]);
+
+  return { title: xLabel('day', day.day, false), rows: [...rows, { swatch: 'none', label: 'Total', value: String(day.total) }] };
+}

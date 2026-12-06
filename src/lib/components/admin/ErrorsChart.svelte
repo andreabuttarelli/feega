@@ -2,10 +2,10 @@
   import './flow.css';
   import { OTHER_CLASS } from '$lib/admin/errors';
   import { labelStep, plotHeight } from './bars-layout';
-  import { xLabel, type Tip } from './chart-format';
+  import { errorsTip, type Tip } from './chart-format';
   import ChartHit from './ChartHit.svelte';
 
-  type Day = { day: string; total: number; byClass: Record<string, number> };
+  type Day = { day: string; total: number; byClass: Record<string, number>; inOther: Record<string, number> };
 
   let { days, classes }: { days: Day[]; classes: string[] } = $props();
 
@@ -54,11 +54,7 @@
     });
   }
 
-  function tip(index: number): Tip {
-    const day = days[index];
-
-    return { title: xLabel('day', day.day, false), rows: [...classes.filter((name) => day.byClass[name]).map((name) => ({ swatch: 'none' as const, label: name, value: String(day.byClass[name]) })), { swatch: 'none', label: 'Total', value: String(day.total) }] };
-  }
+  const tip = (index: number): Tip => errorsTip(days[index], classes);
 </script>
 
 <div class="chart">

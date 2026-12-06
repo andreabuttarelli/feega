@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
-  import type { LogRow } from '$lib/admin/errors';
+  import { NO_HINT, type LogRow } from '$lib/admin/errors';
   import type { ParamChip } from '$lib/admin/event-params';
   import TimelineEvent from './TimelineEvent.svelte';
 
@@ -13,7 +13,7 @@
   const TIMELINE_URL = '/app/admin/stats/errors/timeline';
   const TIME_START = 5;
   const TIME_END = 19;
-  const COLUMNS = 10;
+  const COLUMNS = 11;
 
   let open = $state<string>('');
   let timelines = $state<Record<string, Timeline>>({});
@@ -53,7 +53,7 @@
   <div class="scroll">
     <table class="log" data-testid="error-log">
       <thead>
-        <tr><th>Time (UTC)</th><th>Event</th><th>Class</th><th>Area</th><th>Surface</th><th>OS</th><th>Framework</th><th>Version</th><th>Country</th><th>Install</th></tr>
+        <tr><th>Time (UTC)</th><th>Event</th><th>Class</th><th>Description</th><th>Area</th><th>Surface</th><th>OS</th><th>Framework</th><th>Version</th><th>Country</th><th>Install</th></tr>
       </thead>
       <tbody>
         {#each log.rows as row (row.id)}
@@ -64,6 +64,7 @@
               {#if row.count > 1}<span class="times" title="{row.count} events in one session">×{row.count}</span>{/if}
             </td>
             <td>{row.errorClass}</td>
+            <td class:missing={row.hint === null} title={row.hint ?? NO_HINT}>{row.hint ?? NO_HINT}</td>
             <td>{row.area ?? '-'}</td>
             <td>{row.surface}</td>
             <td>{row.os}</td>
@@ -128,6 +129,16 @@
 
   .opened td {
     background: color-mix(in srgb, var(--fx-blue) 10%, transparent);
+  }
+
+  .missing {
+    color: var(--sx-ink-3);
+  }
+
+  td[title] {
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   code {

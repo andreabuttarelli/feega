@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapseFloods, dailyByClass, isErrorRow, pageLog, topClasses, trendOf } from './errors';
+import { NO_HINT, collapseFloods, dailyByClass, isErrorRow, pageLog, topClasses, trendOf } from './errors';
 import type { UsageRow } from './usage-row';
 
 let counter = 0;
@@ -16,6 +16,7 @@ const row = (event: string, errorClass: string | null, at: string, extra: Partia
   framework: 'next',
   country: 'IT',
   error_class: errorClass,
+  error_hint: null,
   area: null,
   ci: null,
   ...extra
@@ -133,6 +134,43 @@ describe('dailyByClass', () => {
 
     expect(chart.classes).toEqual(['timeout', 'no_package', 'other']);
     expect(chart.days[2].byClass.other).toBe(1);
+  });
+});
+
+describe('the other bucket', () => {
+  const rows = collapseFloods([
+    row('dev_server_failed', 'timeout', '2026-12-04T09:00:00'),
+    row('dev_server_failed', 'timeout', '2026-12-04T09:30:00', { install_id: 'c' }),
+    row('no_project', 'no_package', '2026-12-04T10:00:00'),
+    row('error_webview', 'rare', '2026-12-04T10:00:00'),
+    row('error_webview', 'rarer', '2026-12-04T10:00:00', { install_id: 'b' }),
+    row('error_webview', 'rarer', '2026-12-04T10:00:00', { install_id: 'd' })
+  ]);
+
+  it('lists the classes folded into it, with their counts', () => {
+    const chart = dailyByClass(rows, { from: '2026-12-04', to: '2026-12-04' }, 1);
+
+    expect(chart.days[0].byClass.other).toBe(4);
+    expect(chart.days[0].inOther).toEqual({ timeout: 2, no_package: 1, rare: 1 });
+  });
+
+  it('lists nothing when every class is shown', () => {
+    expect(dailyByClass(rows, { from: '2026-12-04', to: '2026-12-04' }, 9).days[0].inOther).toEqual({});
+  });
+});
+
+describe('the hint of an incident', () => {
+  it('is the first one an event of the incident sent', () => {
+    const [incident] = collapseFloods([row('ai_session_error', 'agent_crashed', '2026-12-04T10:00:00'), row('ai_session_error', 'agent_crashed', '2026-12-04T10:01:00', { error_hint: 'the agent exited (#): boom' })]);
+
+    expect(incident.hint).toBe('the agent exited (#): boom');
+  });
+
+  it('says so when no event sent one', () => {
+    const [incident] = collapseFloods([row('error_webview', 'unknown', '2026-12-04T10:00:00')]);
+
+    expect(incident.hint).toBeNull();
+    expect(NO_HINT).toBe('no description (sent by an older version)');
   });
 });
 

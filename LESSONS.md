@@ -1700,3 +1700,9 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### A bootstrap that installs on its own diverges from local
 **Signal:** `ERR_PNPM_BROKEN_LOCKFILE` in a sandbox for a repo that opens fine with `npx feega`. The bootstrap ran `--frozen-lockfile`; the host installs the way local does. **Move:** the bootstrap never installs the app; the host does, and diagnoses first. Every boot step goes to `/vercel/boot.log`, and a failure stores `failed:<step>:<last line>`. The wait for `share live` ends when the host pid is dead.
+
+### A dead agent was reported as a protocol error and a crash
+**Signal:** `ai_session_error` pairs of `agent_protocol` then `agent_crashed` with no hint, mostly `gemini` on Windows. The request rejected with "ACP connection closed" (matches `ACP`) before the exit event, and stderr was ignored. **Move:** `openAcpAgent` keeps the stderr tail, waits for the close to name the exit (`the agent exited (1): <first line>`), and drops non-JSON stdout lines instead of answering them with a parse error. The `Crashed` row sits before `Protocol` in `agent-error.ts`.
+
+### A build's version came from a file the release never stamped
+**Signal:** `ext_version` 0.3.0 from `editor=desktop` and Cloud 0.0.0. The desktop release stamped `desktop/package.json` after the bundled CLI was built from `inspect/package.json`. **Move:** `versionToBuild` in `npx/release-version.mjs` takes `--version=` and refuses a tagged build whose version is not the tag.

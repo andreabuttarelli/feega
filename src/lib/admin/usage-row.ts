@@ -10,8 +10,9 @@ export type UsageRow = {
   framework: string | null;
   country: string | null;
   error_class: string | null;
+  error_hint: string | null;
   area: string | null;
   ci: boolean | null;
 };
 
-export const USAGE_COLUMNS = ['id', 'created_at', 'install_id', 'session_id', 'event', 'ext_version', 'editor', 'os', 'framework', 'country', 'error_class', 'area', 'ci'].join(', ');
+export const USAGE_COLUMNS = ['id', 'created_at', 'install_id', 'session_id', 'event', 'ext_version', 'editor', 'os', 'framework', 'country', 'error_class', 'error_hint', 'area', 'ci'].join(', ');
