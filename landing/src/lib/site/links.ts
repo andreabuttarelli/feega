@@ -65,6 +65,18 @@ export const HEADER_LINKS = [
   { href: DISCORD_URL, label: 'Community' }
 ] as const;
 
+export const LISTING_URLS = [
+  'https://www.npmjs.com/package/feega',
+  'https://www.npmjs.com/package/feega-source-map',
+  'https://www.npmjs.com/package/opencode-feega',
+  'https://github.com/andreabuttarelli/feega-orca',
+  'https://github.com/andreabuttarelli/grok-feega',
+  'https://github.com/andreabuttarelli/opencode-feega',
+  'https://github.com/andreabuttarelli/amp-feega'
+];
+
+export const PERSONAL_LINKS = ['https://x.com/andreabttrll', 'https://www.instagram.com/andrea_buttarelli'];
+
 export const SOCIAL_LINKS = [
   { href: DISCORD_URL, label: 'Discord', icon: DISCORD_ICON },
   { href: GITHUB_URL, label: 'GitHub', icon: GITHUB_ICON },
