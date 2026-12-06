@@ -45,8 +45,6 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
-      - run: npm run build
-        working-directory: npx
       - run: npm ci --no-audit --no-fund
         working-directory: desktop
       - name: Version from the tag
@@ -54,6 +52,10 @@ jobs:
         working-directory: desktop
         shell: bash
         run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#desktop-v}"
+      - name: Build the CLI bundled in the app
+        working-directory: npx
+        shell: bash
+        run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
       - run: npx vitest run --root . --dir desktop desktop/src
       - run: npm run build
         working-directory: desktop

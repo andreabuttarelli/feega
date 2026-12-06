@@ -28,7 +28,9 @@ const fetching = (access: Response | Error) => {
 
 const granted = () => new Response(JSON.stringify({ repos: REPOS }), { status: 200 });
 
-const deps = (over: Record<string, unknown> = {}) => ({ storage: memory(), width: 1280, doNotTrack: false, newId: () => '3f1c9a52-5b0e-4c1d-9a54-0d2f6f1e7a10', ...over });
+const VERSION = '0.3.0+abc123def456';
+
+const deps = (over: Record<string, unknown> = {}) => ({ version: VERSION, storage: memory(), width: 1280, doNotTrack: false, newId: () => '3f1c9a52-5b0e-4c1d-9a54-0d2f6f1e7a10', ...over });
 
 describe('viewportBucket', () => {
   it.each([
@@ -104,7 +106,7 @@ describe('cloudUsage', () => {
 
   it('reports a failed boot as an error with its class and step, and no repo name', async () => {
     const { fn, calls } = fetching(granted());
-    await cloudUsage({ ...deps(), fetch: fn as unknown as typeof fetch }).failed({ kind: 'vendor_asset', step: 'install' });
+    await cloudUsage({ ...deps(), fetch: fn as unknown as typeof fetch }).failed({ kind: 'vendor_asset', step: 'install', message: 'vendor/x is not served here' });
 
     const events = (calls[0].body as { events: Record<string, unknown>[] }).events;
     expect(events).toHaveLength(1);
@@ -112,9 +114,35 @@ describe('cloudUsage', () => {
     expect(events[0]).not.toHaveProperty('repo_name');
   });
 
+  it('reports the version the page was deployed as', async () => {
+    const { fn, calls } = fetching(granted());
+    await cloudUsage({ ...deps(), fetch: fn as unknown as typeof fetch }).failed({ kind: 'unknown', step: 'boot', message: 'x' });
+    await cloudUsage({ ...deps(), fetch: fn as unknown as typeof fetch }).opened('ada/site');
+
+    const versions = calls.flatMap((call) => (call.body as { events: { ext_version: string }[] }).events.map((event) => event.ext_version));
+    expect(versions).toEqual([VERSION, VERSION, VERSION]);
+  });
+
+  it('describes a failed boot with its step and an anonymised message', async () => {
+    const { fn, calls } = fetching(granted());
+    const message = 'npm exited with 1 in /home/me/app\nEACCES for ada@example.com at https://registry.npmjs.org/x';
+    await cloudUsage({ ...deps(), fetch: fn as unknown as typeof fetch }).failed({ kind: 'package_manager', step: 'install', message });
+
+    const [event] = (calls[0].body as { events: { error_hint: string }[] }).events;
+    expect(event.error_hint).toBe('install: npm exited with # in <path> EACCES for <email> at <url>');
+  });
+
+  it('keeps the hint within 120 characters', async () => {
+    const { fn, calls } = fetching(granted());
+    await cloudUsage({ ...deps(), fetch: fn as unknown as typeof fetch }).failed({ kind: 'unknown', step: 'boot', message: 'word '.repeat(100) });
+
+    const [event] = (calls[0].body as { events: { error_hint: string }[] }).events;
+    expect(event.error_hint.length).toBeLessThanOrEqual(120);
+  });
+
   it('reports no failure under Do Not Track', async () => {
     const { fn } = fetching(granted());
-    await cloudUsage({ ...deps({ doNotTrack: true }), fetch: fn as unknown as typeof fetch }).failed({ kind: 'unknown', step: 'boot' });
+    await cloudUsage({ ...deps({ doNotTrack: true }), fetch: fn as unknown as typeof fetch }).failed({ kind: 'unknown', step: 'boot', message: 'x' });
 
     expect(fn).not.toHaveBeenCalled();
   });

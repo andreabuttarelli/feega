@@ -3,6 +3,7 @@ import { byId } from './root';
 import { accountMessageOf, cloudStateOf, onCloudAction, onEditorReady, onEditorSignOut, type CloudHandlers } from './cloud-actions';
 import { CloudAction, ToHost } from '../../../../inspect/src/messages';
 import { DASHBOARD_PATH } from '$lib/settings/paths';
+import { version } from '$app/environment';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER } from './api-paths';
 import { editorBundle, forgetEditorBundle } from './editor-bundle';
@@ -609,7 +610,7 @@ async function download() {
 
 cloud.prefetch = prefetch;
 
-const usage = () => cloudUsage({ fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() });
+const usage = () => cloudUsage({ version, fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() });
 
 function showFailure(error: unknown) {
   const cause = causeOf(error);
@@ -617,7 +618,7 @@ function showFailure(error: unknown) {
   window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail: error instanceof Refusal ? causeLine(cause) : line }));
   enter(Phase.Failed);
   log(`${causeLine(cause)}\n${cause.frames.join('\n')}\n`);
-  void usage().failed({ kind, step });
+  void usage().failed({ kind, step, message: cause.message });
 }
 
 async function repair() {

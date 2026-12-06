@@ -1,4 +1,5 @@
 import { CLOUD_API } from './api-paths';
+import { anonymised } from '../../../../inspect/src/error-hint';
 
 type Memory = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -6,10 +7,9 @@ type AccessRepo = { name: string; private: boolean; branch: string };
 
 type Fields = Record<string, string | boolean>;
 
-type Deps = { fetch: typeof fetch; storage: Memory; width: number; doNotTrack: boolean; newId: () => string };
+type Deps = { fetch: typeof fetch; version: string; storage: Memory; width: number; doNotTrack: boolean; newId: () => string };
 
 const TELEMETRY_URL = '/api/v1/telemetry';
-const CLOUD_VERSION = '0.0.0';
 const WEB = 'web';
 const INSTALL_KEY = 'feega-cloud-install';
 const DEVICE_KEY = 'feega-cloud-device';
@@ -70,13 +70,13 @@ function repoFieldsOf(repos: AccessRepo[] | null, name: string): Fields {
   return { repo_host: 'github', repo_name: own.name, repo_visibility: own.private ? 'private' : 'public', repo_default_branch: own.branch };
 }
 
-type Failure = { kind: string; step: string };
+type Failure = { kind: string; step: string; message: string };
 
-export const cloudUsage = ({ fetch: request, storage, width, doNotTrack, newId }: Deps) => {
+export const cloudUsage = ({ fetch: request, version, storage, width, doNotTrack, newId }: Deps) => {
   const baseOf = (signedIn: boolean) => ({
     install_id: remembered(storage, INSTALL_KEY, newId),
     session_id: newId(),
-    ext_version: CLOUD_VERSION,
+    ext_version: version,
     editor: 'other',
     os: WEB,
     arch: WEB,
@@ -107,12 +107,12 @@ export const cloudUsage = ({ fetch: request, storage, width, doNotTrack, newId }
       ]);
     },
 
-    async failed({ kind, step }: Failure): Promise<void> {
+    async failed({ kind, step, message }: Failure): Promise<void> {
       if (optedOut(storage, doNotTrack)) {
         return;
       }
 
-      await send([{ ...baseOf(false), event: 'error_webview', area: 'cloud', error_class: kind, action: step }]);
+      await send([{ ...baseOf(false), event: 'error_webview', area: 'cloud', error_class: kind, action: step, error_hint: anonymised(`${step}: ${message}`) }]);
     }
   };
 };
