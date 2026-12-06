@@ -92,7 +92,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Share]: Show.Nobody,
   [ToView.Settings]: Show.Nobody,
   [ToView.History]: Show.Nobody,
-  [ToView.Logs]: Show.Nobody,
+  [ToView.Logs]: Show.Editors,
   [ToView.Git]: Show.Nobody,
   [ToView.GitResult]: Show.Nobody,
   [ToView.Support]: Show.Nobody,

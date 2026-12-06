@@ -97,8 +97,8 @@ describe('viewForVisitor', () => {
 
 describe('what a visitor may see, kind by kind', () => {
   const VIEWER = { ...ADA, userId: 'vera', role: 'viewer' as const };
-  const PRIVATE_TO_HOST = [ToView.AiChat, ToView.AiImagePicked, ToView.AiImageData, ToView.AiChats, ToView.AiEvent, ToView.AiState, ToView.AiPolicy, ToView.AiAgents, ToView.Alert, ToView.AlertClear, ToView.ShowChat, ToView.AgentAsk, ToView.AgentFile, ToView.RemoteWrite, ToView.Adapters, ToView.Logs, ToView.Git, ToView.GitResult, ToView.History, ToView.Settings, ToView.Support, ToView.Agents, ToView.Plugin, ToView.Plugins, ToView.Notices, ToView.Onboarding, ToView.SkillHint, ToView.ClientPreview, ToView.Teams, ToView.Github, ToView.CloudState, ToView.Share];
-  const EDITORS_ONLY = [ToView.Library, ToView.RevertNeeds, ToView.ImageSaved, ToView.PageCreated, ToView.Impact, ToView.FilesChanged];
+  const PRIVATE_TO_HOST = [ToView.AiChat, ToView.AiImagePicked, ToView.AiImageData, ToView.AiChats, ToView.AiEvent, ToView.AiState, ToView.AiPolicy, ToView.AiAgents, ToView.Alert, ToView.AlertClear, ToView.ShowChat, ToView.AgentAsk, ToView.AgentFile, ToView.RemoteWrite, ToView.Adapters, ToView.Git, ToView.GitResult, ToView.History, ToView.Settings, ToView.Support, ToView.Agents, ToView.Plugin, ToView.Plugins, ToView.Notices, ToView.Onboarding, ToView.SkillHint, ToView.ClientPreview, ToView.Teams, ToView.Github, ToView.CloudState, ToView.Share];
+  const EDITORS_ONLY = [ToView.Library, ToView.RevertNeeds, ToView.ImageSaved, ToView.PageCreated, ToView.Impact, ToView.FilesChanged, ToView.Logs];
   const sample = (kind: string) => asText({ kind, peers: [], info: {}, url: 'http://127.0.0.1:1/', stop: { headline: 'h', detail: 'host-secret', output: 'host-secret', action: null } });
   const seenBy = (kind: string, visitor: typeof ADA) => viewForVisitor(sample(kind), ORIGIN, visitor, WEB).text;
 
