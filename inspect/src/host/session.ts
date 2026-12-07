@@ -80,6 +80,7 @@ import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
 import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
 import { appSwitch } from './app-root';
+import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
 import { install } from './dev-server';
@@ -918,6 +919,29 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await platform.store(Stored.App, next);
   }
 
+  const rememberedApp = (apps: string[]): string | null => {
+    const stored = platform.stored<string>(Stored.App);
+
+    return stored && apps.includes(stored) ? stored : null;
+  };
+
+  let offered: Extract<ViewMessage, { kind: ToView.Apps }> | null = null;
+
+  async function offerApps() {
+    offered = { kind: ToView.Apps, apps: await appOffers(workspace, await factsOf(workspace)), current: app };
+    await post(offered);
+  }
+
+  async function pickApp(picked: string) {
+    if (!appsIn(await factsOf(workspace)).includes(picked)) {
+      return;
+    }
+    offered = null;
+    await post({ kind: ToView.Apps, apps: [], current: picked });
+    await useApp(picked);
+    await startServer();
+  }
+
   async function chooseApp(apps: string[]) {
     const picked = await platform.chooseApp(apps, workspace);
     if (picked !== null) {
@@ -994,6 +1018,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return started;
     }
     if ('refused' in started) {
+      const remembered = started.apps?.length ? rememberedApp(started.apps) : null;
+      if (remembered !== null) {
+        await useApp(remembered);
+        return startServer(attach, install, port);
+      }
       if (started.apps?.length && (await chooseApp(started.apps)) !== null) {
         return startServer(attach, install, port);
       }
@@ -1003,6 +1032,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       phases.finish();
       startFailed(started);
       post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started), lastOutput) });
+      if (started.apps?.length) {
+        await offerApps();
+      }
       if (stopShown) {
         showStop(stopNotice(StopNext.GaveUp, friendlyReason(started), lastOutput));
       }
@@ -1102,12 +1134,6 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await post({ kind: ToView.Status, text: out.ok ? (out.files.length ? `Added the Feega plugin to ${out.files.join(', ')}. Install dependencies and restart the dev server.` : 'The Feega plugin is already set up.') : out.reason });
   }
 
-  async function switchApp() {
-    if ((await chooseApp(appsIn(await factsOf(workspace)))) !== null) {
-      await startServer();
-    }
-  }
-
   function close() {
     projects.stop();
     cancel?.abort();
@@ -1159,14 +1185,14 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ServerAction.ChangeCommand]: () => platform.openSettings(SettingKey.DevCommand),
     [ServerAction.RestartUnderFeega]: () => startServer(Attach.Never),
     [ServerAction.Cancel]: () => (cancel?.abort(), post({ kind: ToView.Server, state: ServerState.Stopped, reason: 'install cancelled' })),
-    [ServerAction.ChooseApp]: switchApp
+    [ServerAction.ChooseApp]: offerApps
   };
 
   const answeredByCloudPage = () => undefined;
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), showServer(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
+    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1276,6 +1302,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
     [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
+    [ToHost.PickApp]: (m) => pickApp(m.app),
     [ToHost.PreviewStalled]: (m) => usage?.track(START_FAILURES[m.cause], { error_class: m.cause }),
     [ToHost.NoSource]: () => logLine(terminalLine(running?.plan.framework ?? null)),
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
