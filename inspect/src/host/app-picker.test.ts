@@ -4,7 +4,10 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ServerAction, ServerState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { SettingKey } from '../settings';
+import { memoryAccountStore } from './account';
+import { memoryOnboardingStore } from './onboarding';
 import { Stored, type Platform } from './platform';
+import { memorySupportStore } from './support';
 import { inspectSession } from './session';
 
 const manifest = (name: string, deps: Record<string, string>) => JSON.stringify({ name, scripts: { dev: 'x' }, dependencies: deps });
@@ -48,7 +51,10 @@ function open(files = TWO_APPS, stored: Record<string, unknown> = {}) {
     notify: () => undefined,
     warn: async () => false,
     chooseApp: async () => null,
-    chooseScript: async () => null
+    chooseScript: async () => null,
+    account: memoryAccountStore(),
+    onboarding: memoryOnboardingStore(),
+    support: memorySupportStore()
   } as unknown as Platform;
   const workspace = repo(files);
   const session = inspectSession(platform, workspace);
