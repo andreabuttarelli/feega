@@ -105,7 +105,7 @@
   import { controlsOf, variantsOf, type PropControl, type PropValue } from './prop-controls';
   import { FocusMode } from './page-bridge';
   import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
-  import { guessedOnly, hasSourceInfo } from './source-info';
+  import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
   import DeviceBar from './DeviceBar.svelte';
   import DeviceChrome from './DeviceChrome.svelte';
@@ -174,7 +174,7 @@
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, Preview, previewOf, stallCause } from './preview-load';
-  import { clickMiss, noticeOf } from '../source-missing';
+  import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
@@ -701,7 +701,8 @@
   });
   const guessed = $derived(guessedOnly(layers));
   const attachedGuess = $derived(guessed && Boolean(serverInfo?.attached));
-  const noSource = $derived(bridged && graceOver && !hasSourceInfo(layers) && (attachedGuess || !guessed));
+  const matchedGuess = $derived(matchedByText(guessed, serverInfo));
+  const noSource = $derived(bridged && graceOver && !hasSourceInfo(layers) && (attachedGuess || matchedGuess || !guessed));
   $effect(() => toHost({ kind: ToHost.Tags, guessed }));
   let noSourceReported = false;
   $effect(() => {
@@ -2549,10 +2550,14 @@
         <div class="layer" class:behind={depth > 0} class:hidden={!layer.visible} style:--y="{layer.y}px" style:--scale={layer.scale} style:z-index={arrived.length - depth} style:--front-h="{frontNoticeHeight}px" bind:clientHeight={null, (h) => (noticeHeights[id] = h)}>
         {#if id === CanvasNotice.NoSource}
           <div class="notice nosource" data-testid="no-source">
-            <span>{noticeOf(serverInfo?.framework ?? null, attachedGuess)}</span>
+            <span>{matchedGuess ? MATCHED_NOTICE : noticeOf(serverInfo?.framework ?? null, attachedGuess)}</span>
             <CloseButton onclose={() => (noSourceDismissed = true)} />
-            <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
-            <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
+            {#if matchedGuess}
+              <button type="button" class="link" data-action="ask-agent" onclick={() => (tab = Tab.Ai)}>Ask the agent</button>
+            {:else}
+              <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
+              <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
+            {/if}
           </div>
         {/if}
         {#if id === CanvasNotice.SkillHint}

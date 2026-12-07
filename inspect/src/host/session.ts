@@ -4,7 +4,7 @@ import { hostname } from 'node:os';
 import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
-import { appsIn } from '@feega/dev-run/run-plan';
+import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { agencyContent } from './content/agency-content';
 import { MediaAttribute } from './content/agency-types';
@@ -16,6 +16,7 @@ import { realHttp } from './data/source-http';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
+import { MATCHED_BY_TEXT } from './guess-refusal';
 import { contained, realInside } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
@@ -173,6 +174,14 @@ const ONBOARDING_END: Record<OnboardingOutcome, UsageKind> = {
 };
 
 export type Session = ReturnType<typeof inspectSession>;
+
+const guessedRefusal = (server: Running | null): string | null => {
+  if (server?.attached) {
+    return UNTRACKED_ELEMENT;
+  }
+
+  return server?.plan.framework === Framework.Generic ? MATCHED_BY_TEXT : null;
+};
 
 export const appOf = (platform: Platform, workspace: string, root: string) => (root === workspace ? (platform.stored<string>(Stored.App) ?? null) : relative(workspace, root));
 
@@ -1356,8 +1365,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   platform.receive((message: Authored) => {
-    if (running?.attached && tagsGuessed && editsElement(message)) {
-      return post({ kind: ToView.Edited, ok: false, reason: UNTRACKED_ELEMENT });
+    const refusal = tagsGuessed && editsElement(message) ? guessedRefusal(running) : null;
+    if (refusal) {
+      return post({ kind: ToView.Edited, ok: false, reason: refusal });
     }
     const kind = editKindOf(message);
     if (kind === EditKind.Other && !message.by) {
