@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-type Commit = { sha: string; tree: string; files: Record<string, string> };
+type Commit = { sha: string; tree: string; files: Record<string, string>; parent?: string };
 
 const NOT_FOUND = 404;
 const OK = 200;
@@ -16,6 +16,7 @@ export function fakeGithub(initial: Record<string, string>, { push = true }: { p
   const trees = new Map<string, Record<string, string>>();
   const refs = new Map<string, string>();
   const requests: string[] = [];
+  let onCommit: (() => void) | null = null;
 
   function addCommit(files: Record<string, string>): Commit {
     const tree = sha(`tree:${JSON.stringify(files)}:${commits.size}`);
@@ -72,7 +73,9 @@ export function fakeGithub(initial: Record<string, string>, { push = true }: { p
       return answer(CREATED, { sha: tree });
     }
     if (method === 'POST' && path === '/git/commits') {
-      const made = { sha: sha(`commit:${body.tree}:${body.parents[0]}:${body.message}`), tree: body.tree, files: trees.get(body.tree)! };
+      onCommit?.();
+      onCommit = null;
+      const made = { sha: sha(`commit:${body.tree}:${body.parents[0]}:${body.message}`), tree: body.tree, files: trees.get(body.tree)!, parent: body.parents[0] };
       commits.set(made.sha, { ...made });
       messages.set(made.sha, body.message);
 
@@ -82,6 +85,9 @@ export function fakeGithub(initial: Record<string, string>, { push = true }: { p
       const branch = path.slice('/git/refs/heads/'.length);
       if (!push) {
         return answer(NOT_FOUND, {});
+      }
+      if (!body.force && commits.get(body.sha)?.parent !== refs.get(branch)) {
+        return answer(UNPROCESSABLE, { message: 'Update is not a fast forward' });
       }
       refs.set(branch, body.sha);
 
@@ -99,6 +105,7 @@ export function fakeGithub(initial: Record<string, string>, { push = true }: { p
     head: () => refs.get('main')!,
     filesAt: (head: string) => commits.get(head)!.files,
     messageAt: (head: string) => messages.get(head),
-    advance: (files: Record<string, string>) => refs.set('main', addCommit(files).sha)
+    advance: (files: Record<string, string>) => refs.set('main', addCommit(files).sha),
+    advanceWhileCommitting: (files: Record<string, string>) => void (onCommit = () => refs.set('main', addCommit(files).sha))
   };
 }

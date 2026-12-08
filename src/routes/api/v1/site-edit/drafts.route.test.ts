@@ -176,6 +176,31 @@ describe('publish', () => {
     expect(mocks.db.tables.site_drafts).toHaveLength(1);
   });
 
+  it('refuses when the branch moves while committing and keeps the drafts', async () => {
+    const remote = connect();
+    await draft('Ship faster');
+    remote.advanceWhileCommitting({ ...SITE, 'README.md': 'moved' });
+
+    const reply = await call(publish, { method: 'POST', body: {} });
+
+    expect(reply.status).toBe(409);
+    expect(remote.filesAt(remote.head())['README.md']).toBe('moved');
+    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).toContain('Build faster');
+    expect(open()).toHaveLength(1);
+  });
+
+  it('commits the same drafts once when two people publish at the same time', async () => {
+    const remote = connect();
+    await draft('Ship faster');
+    const before = remote.head();
+
+    const replies = await Promise.all([call(publish, { method: 'POST', body: {} }), call(publish, { method: 'POST', body: {} })]);
+
+    expect(replies.map((one) => one.status).sort()).toEqual([200, 409]);
+    expect(remote.head()).not.toBe(before);
+    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).toContain('<h1>Ship faster</h1>');
+  });
+
   it('answers 400 with no drafts', async () => {
     connect();
 
