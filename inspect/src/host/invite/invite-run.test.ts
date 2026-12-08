@@ -139,6 +139,14 @@ describe('runInvite', () => {
     expect(calls.invited).toEqual([]);
   });
 
+  it('a content editor writes nothing to the repo and asks nobody', async () => {
+    const { calls, of } = await run({ role: 'content_editor' }, { email: 'a@b.com' });
+
+    expect(calls.written).toEqual([]);
+    expect(calls.asked).toEqual([]);
+    expect(of(Step.Code)?.result).toBe(Result.Waiting);
+  });
+
   describe('keys', () => {
     const withViews = { ...ASTRO, '.feega/views/o.json': VIEW, '.env': 'API_TOKEN=s3cret\nUNRELATED=1' };
 

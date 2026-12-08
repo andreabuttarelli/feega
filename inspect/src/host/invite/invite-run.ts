@@ -139,11 +139,17 @@ async function steps(ports: InvitePorts, input: InviteInput, report: Report): Pr
   }
   report({ step: Step.Site, result: Result.Done, text: origin });
 
+  const status = await ports.cloud.status();
+  if (!can(status.role as OrgRole, OrgAction.UseGithub)) {
+    report({ step: Step.Code, result: Result.Waiting, text: 'Only an owner, admin or developer prepares the code and invites a client' });
+
+    return stop;
+  }
+
   if (!(await installCode(ports, report))) {
     return stop;
   }
 
-  const status = await ports.cloud.status();
   const target = { origin, repo, branch };
   if (!(await connectedGithub(ports, status, target, report))) {
     return stop;
