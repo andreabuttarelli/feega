@@ -23,7 +23,12 @@ export async function membershipsOf(db: SupabaseClient, userId: string): Promise
   return (data ?? []).map((row: { org_id: string; role: OrgRole }) => ({ orgId: row.org_id, role: row.role }));
 }
 
-const editorOf = (user: { id: string; email?: string }): Editor => ({ name: (user.email ?? user.id).split('@')[0], email: user.email ?? '' });
+async function editorOf(db: SupabaseClient, user: { id: string; email?: string }): Promise<Editor> {
+  const { data } = await db.from('profiles').select('name').eq('id', user.id).maybeSingle();
+  const name = (data as { name?: string | null } | null)?.name?.trim();
+
+  return { name: name || (user.email ?? user.id).split('@')[0], email: user.email ?? '' };
+}
 
 export const bodyOf = (request: Request): Promise<Record<string, unknown> | null> => request.json().catch(() => null);
 
@@ -51,5 +56,5 @@ export async function openSite(request: Request, origin: unknown): Promise<{ stu
     return { error: refusal(Http.Forbidden, NOT_REGISTERED, { registered: false }) };
   }
 
-  return { studio: { site, role: roles.get(site.orgId)!, userId: user.id, editor: editorOf(user), hub: await hubForOrg(site.orgId), db: supabase } };
+  return { studio: { site, role: roles.get(site.orgId)!, userId: user.id, editor: await editorOf(supabase, user), hub: await hubForOrg(site.orgId), db: supabase } };
 }

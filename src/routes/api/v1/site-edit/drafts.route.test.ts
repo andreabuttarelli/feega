@@ -49,6 +49,7 @@ const TABLES = () => ({
     { org_id: 'org-1', user_id: 'vic', role: 'viewer' }
   ],
   org_sites: [{ org_id: 'org-1', origin: ORIGIN, repo: REPO, branch: 'main' }],
+  profiles: [{ id: 'bea', name: 'Cleo Client' }],
   site_drafts: [],
   site_schedules: [],
   team_projects: []
@@ -95,8 +96,17 @@ describe('drafts', () => {
     const body = await (await call(listDrafts)).json();
 
     expect(body.drafts).toHaveLength(1);
-    expect(body.drafts[0]).toMatchObject({ route: '/', original: 'Build faster', text: 'Ship faster', by: 'bea', status: 'draft' });
+    expect(body.drafts[0]).toMatchObject({ route: '/', original: 'Build faster', text: 'Ship faster', by: 'Cleo Client', status: 'draft' });
     expect(Date.parse(body.drafts[0].at)).not.toBeNaN();
+  });
+
+  it('names the author of a draft by their profile name', async () => {
+    connect();
+    await draft('Ship faster');
+
+    const body = await (await call(listDrafts)).json();
+
+    expect(body.drafts[0].by).toBe('Cleo Client');
   });
 
   it('keeps one draft however many times a field is edited, naming the last editor', async () => {
@@ -287,7 +297,7 @@ describe('scheduled publish', () => {
 
     await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
 
-    expect(remote.messageAt(remote.head())).toContain('Feega-Editor: bea <bea@cliente.com>');
+    expect(remote.messageAt(remote.head())).toContain('Feega-Editor: Cleo Client <bea@cliente.com>');
   });
 
   it('does not run before its time', async () => {
