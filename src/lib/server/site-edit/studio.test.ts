@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '93.184.216.34', family: 4 }] }));
 import { github } from '$lib/server/cloud-vm/github';
 import { fakeGithub } from './fake-github';
 import { HostPolicy } from './live-page';

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
-const mocks = vi.hoisted(() => ({ serviceDb: {} as unknown, userId: 'bea', hub: null as unknown, db: null as unknown as import('$lib/server/cloud/testing/fake-db').FakeDb, vault: new Map<string, string>() }));
+const mocks = vi.hoisted(() => ({ addresses: ['93.184.216.34'], serviceDb: {} as unknown, userId: 'bea', hub: null as unknown, db: null as unknown as import('$lib/server/cloud/testing/fake-db').FakeDb, vault: new Map<string, string>() }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: { id: mocks.userId, email: `${mocks.userId}@cliente.com` }, orgId: 'org-1' } })
 }));
+vi.mock('node:dns/promises', () => ({ lookup: async () => mocks.addresses.map((address) => ({ address, family: 4 })) }));
 vi.mock('$lib/server/site-edit/live-hub', () => ({ hubForOrg: async () => mocks.hub }));
 vi.mock('$lib/server/cloud-vm/config', () => ({ cloudSecret: () => 'secret' }));
 vi.mock('$lib/server/cloud-env/service-db', () => ({ envDb: () => mocks.serviceDb }));
@@ -71,6 +72,7 @@ const FUTURE = () => new Date(Date.now() + 3_600_000).toISOString();
 
 beforeEach(() => {
   mocks.userId = 'bea';
+  mocks.addresses = ['93.184.216.34'];
   mocks.hub = null;
   mocks.vault.clear();
   mocks.serviceDb = fakeDb({ team_projects: [] });
@@ -449,6 +451,19 @@ describe('data views and keys', () => {
 
     expect(text).toContain("Ask your developer to publish this view's keys");
     expect(text).not.toContain(KEY_NAME);
+  });
+
+  it('refuses a view whose address resolves to a private network, sending no key', async () => {
+    mocks.vault.set(KEY_NAME, SECRET);
+    mocks.serviceDb = fakeDb({ team_projects: [{ id: 'p1', org_id: 'org-1', repo: REPO }] });
+    mocks.addresses = ['169.254.169.254'];
+    answerRows();
+    as('ada');
+
+    const body = await (await call(runView, { method: 'POST', body: { id: 'orders' } })).json();
+
+    expect(body.result.rows).toEqual([]);
+    expect(fetches).toHaveLength(0);
   });
 
   it('hides the secret from an error the source produced', async () => {

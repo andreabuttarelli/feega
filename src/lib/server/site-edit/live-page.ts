@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises';
+
 export enum HostPolicy {
   PublicOnly = 'public-only',
   AnyHost = 'any-host'
@@ -20,6 +22,8 @@ const TIMEOUT_MS = 8000;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^192\.168\./, /^169\.254\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./];
 const PRIVATE_NAME = /^(localhost|.*\.local|.*\.internal|.*\.localhost)$/i;
+const PRIVATE_V6 = [/^::1?$/, /^f[cd]/i, /^fe[89ab]/i];
+const MAPPED_V4 = /^::ffff:/i;
 const ROUTE = /^\/(?![/\\])[^\s\\]*$/;
 
 export const policyOf = (env: Record<string, string | undefined>): HostPolicy => (env.FEEGA_STUDIO_ALLOW_PRIVATE_SITES === '1' ? HostPolicy.AnyHost : HostPolicy.PublicOnly);
@@ -29,6 +33,30 @@ export function isPublicHost(host: string): boolean {
   const ipv6 = bare.startsWith('[');
 
   return !ipv6 && !PRIVATE_NAME.test(bare) && !PRIVATE_V4.some((range) => range.test(bare));
+}
+
+export type Lookup = (host: string, options: { all: true }) => Promise<{ address: string }[]>;
+
+function isPublicAddress(address: string): boolean {
+  if (MAPPED_V4.test(address)) {
+    const v4 = address.replace(MAPPED_V4, '');
+
+    return /^\d+\.\d+\.\d+\.\d+$/.test(v4) && isPublicAddress(v4);
+  }
+  if (address.includes(':')) {
+    return !PRIVATE_V6.some((range) => range.test(address));
+  }
+
+  return !PRIVATE_V4.some((range) => range.test(address));
+}
+
+export async function resolvesPublic(host: string, resolve: Lookup = lookup as Lookup): Promise<boolean> {
+  if (!isPublicHost(host)) {
+    return false;
+  }
+  const addresses = await resolve(host.replace(/:\d+$/, ''), { all: true }).catch(() => []);
+
+  return addresses.length > 0 && addresses.every(({ address }) => isPublicAddress(address));
 }
 
 const fail = (error: string): Live => ({ ok: false, error });
@@ -48,7 +76,7 @@ export async function fetchLive(origin: string, route: string, policy: HostPolic
   if (!ROUTE.test(route)) {
     return fail('Invalid page route');
   }
-  if (policy === HostPolicy.PublicOnly && !isPublicHost(base.host)) {
+  if (policy === HostPolicy.PublicOnly && !(await resolvesPublic(base.host))) {
     return fail('This site address is not reachable from Feega');
   }
   let url = new URL(route, base);

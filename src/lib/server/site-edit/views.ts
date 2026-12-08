@@ -8,7 +8,7 @@ import type { HttpPort } from '../../../../inspect/src/host/data/source-http';
 import { readSource } from '../../../../inspect/src/host/data/sources';
 import { parseView } from '../../../../inspect/src/host/data/view-spec';
 import { cellOf } from '../../../../inspect/src/host/data/cells';
-import { HostPolicy, isPublicHost, policyOf } from './live-page';
+import { HostPolicy, policyOf, resolvesPublic } from './live-page';
 import type { SiteHub } from './repo-port';
 import type { Site } from './sites';
 
@@ -77,14 +77,29 @@ export function envFrom(values: Record<string, string>): Env {
   return { value, fill: (text) => text.replace(PLACEHOLDER, (_, name: string) => value(name)), scrub: (text) => secrets.reduce((out, secret) => out.split(secret).join(MASK), text) };
 }
 
+const UNREACHABLE = 'This address is not reachable from Feega';
+
+const reachable = async (host: string) => policyOf(process.env) === HostPolicy.AnyHost || (await resolvesPublic(host));
+
 export const guardedHttp: HttpPort = async (url, headers) => {
   const target = new URL(url);
-  if (!/^https?:$/.test(target.protocol) || (policyOf(process.env) === HostPolicy.PublicOnly && !isPublicHost(target.host))) {
-    throw new Error('This address is not reachable from Feega');
+  if (!/^https?:$/.test(target.protocol) || !(await reachable(target.host))) {
+    throw new Error(UNREACHABLE);
   }
   const response = await fetch(target, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS), redirect: 'manual' });
 
   return { status: response.status, text: (await response.text()).slice(0, HTTP_MAX_BYTES) };
+};
+
+export const guardedPg: PgPort = {
+  async run(url, sql, params, mode) {
+    const host = URL.canParse(url) ? new URL(url).host : '';
+    if (!host || !(await reachable(host))) {
+      throw new Error(UNREACHABLE);
+    }
+
+    return realPg.run(url, sql, params, mode);
+  }
 };
 
 async function repoRows(spec: Extract<SourceSpec, { kind: SourceKind.Files }>, hub: SiteHub, site: Site): Promise<Row[]> {
@@ -107,7 +122,7 @@ export type RunDeps = { hub: SiteHub; site: Site; values: Record<string, string>
 
 const blank = (id: string, error: string): DataResult => ({ id, title: id, description: '', shape: Shape.Table, show: { shape: Shape.Table }, mode: ViewMode.Read, audience: Audience.Client, source: SourceKind.Files, rows: [], total: 0, at: Date.now(), error });
 
-export async function runView(loaded: Loaded[], id: string, { hub, site, values, audience, pg = realPg, http = guardedHttp }: RunDeps): Promise<DataResult> {
+export async function runView(loaded: Loaded[], id: string, { hub, site, values, audience, pg = guardedPg, http = guardedHttp }: RunDeps): Promise<DataResult> {
   const found = loaded.find((one) => one.id === id);
   if (!found || !visible(found, audience)) {
     return blank(id, `No view named "${id}"`);

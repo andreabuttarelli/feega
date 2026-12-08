@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { fetchLive, HostPolicy, isPublicHost } from './live-page';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '93.184.216.34', family: 4 }] }));
+import { fetchLive, HostPolicy, isPublicHost, resolvesPublic } from './live-page';
 
 const html = (body: string, status = 200, headers: Record<string, string> = { 'content-type': 'text/html; charset=utf-8' }) => new Response(body, { status, headers });
 
@@ -10,6 +12,27 @@ describe('isPublicHost', () => {
     }
     expect(isPublicHost('cliente.com')).toBe(true);
     expect(isPublicHost('93.184.216.34')).toBe(true);
+  });
+});
+
+describe('resolvesPublic', () => {
+  const answering = (...addresses: string[]) => async () => addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }));
+
+  it('refuses a public-looking name that resolves to a private, metadata or mapped address', async () => {
+    expect(await resolvesPublic('169.254.169.254.nip.io', answering('169.254.169.254'))).toBe(false);
+    expect(await resolvesPublic('evil.example', answering('93.184.216.34', '10.0.0.1'))).toBe(false);
+    expect(await resolvesPublic('evil.example', answering('::ffff:127.0.0.1'))).toBe(false);
+    expect(await resolvesPublic('evil.example', answering('fd00::1'))).toBe(false);
+    expect(await resolvesPublic('evil.example', answering('fe80::1'))).toBe(false);
+    expect(await resolvesPublic('evil.example', answering('::1'))).toBe(false);
+  });
+
+  it('accepts a name whose every address is public', async () => {
+    expect(await resolvesPublic('cliente.com:443', answering('93.184.216.34', '2606:2800:220:1::1'))).toBe(true);
+  });
+
+  it('refuses a name that does not resolve', async () => {
+    expect(await resolvesPublic('nowhere.example', async () => Promise.reject(new Error('ENOTFOUND')))).toBe(false);
   });
 });
 
