@@ -51,7 +51,7 @@ describe('env vars: who may touch them', () => {
   });
 
   it('a member sees the names but cannot write or delete', async () => {
-    const { env, table } = world('member');
+    const { env, table } = world('developer');
 
     expect((await listHandler(get(), PROJECT, env)).status).toBe(200);
     expect((await putHandler(put([{ key: 'A', value: '1' }]), PROJECT, env)).status).toBe(403);

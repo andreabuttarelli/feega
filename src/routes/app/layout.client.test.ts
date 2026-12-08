@@ -18,11 +18,11 @@ const run = async (role: string) => {
 
 describe('app layout', () => {
   it('sends a client to Studio: the dashboard is for the team', async () => {
-    expect(await run('client')).toBe('/studio');
+    expect(await run('content_editor')).toBe('/studio');
   });
 
   it('lets the team in', async () => {
-    for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    for (const role of ['owner', 'admin', 'developer', 'viewer']) {
       expect(await run(role)).toMatchObject({ org: { role } });
     }
   });

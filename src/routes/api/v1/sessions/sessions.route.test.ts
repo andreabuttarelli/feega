@@ -51,7 +51,7 @@ function seedDb(extra: Record<string, Record<string, unknown>[]> = {}): FakeDb {
     {
       orgs_members: [
         { org_id: ORG, user_id: 'host-1', role: 'owner' },
-        { org_id: ORG, user_id: 'ada', role: 'member' },
+        { org_id: ORG, user_id: 'ada', role: 'developer' },
         { org_id: ORG, user_id: 'vera', role: 'viewer' }
       ],
       profiles: [

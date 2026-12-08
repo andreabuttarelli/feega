@@ -10,7 +10,7 @@ const STUDIO_PATH = '/studio';
 
 export const load: LayoutLoad = async ({ depends }) => {
   const { shell } = await loadBootstrap(depends);
-  if (shell.org.role === OrgRoleName.Client) {
+  if (shell.org.role === OrgRoleName.ContentEditor) {
     throw redirect(SEE_OTHER, STUDIO_PATH);
   }
 

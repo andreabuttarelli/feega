@@ -46,12 +46,12 @@ describe('seatSteps', () => {
 
 describe('syncSeats', () => {
   it('leaves an org with no subscription alone', async () => {
-    expect(await syncSeats(orgDb(['owner', 'member'], { id: ORG, stripe_subscription_id: null }), ORG)).toBe(SeatSync.Unbilled);
+    expect(await syncSeats(orgDb(['owner', 'developer'], { id: ORG, stripe_subscription_id: null }), ORG)).toBe(SeatSync.Unbilled);
     expect(mocks.setQuantity).not.toHaveBeenCalled();
   });
 
   it('bills the second and third editor on the subscription item', async () => {
-    const outcome = await syncSeats(orgDb(['owner', 'member', 'admin']), ORG);
+    const outcome = await syncSeats(orgDb(['owner', 'developer', 'admin']), ORG);
 
     expect(outcome).toBe(SeatSync.Charged);
     expect(mocks.setQuantity).toHaveBeenCalledWith('sub_1', 'si_1', 3, 'always_invoice');
@@ -74,7 +74,7 @@ describe('syncSeats', () => {
   it('does not touch a legacy subscription that is not per editor', async () => {
     mocks.subscription = { ...mocks.subscription, perEditor: false };
 
-    expect(await syncSeats(orgDb(['owner', 'member']), ORG)).toBe(SeatSync.Legacy);
+    expect(await syncSeats(orgDb(['owner', 'developer']), ORG)).toBe(SeatSync.Legacy);
     expect(mocks.setQuantity).not.toHaveBeenCalled();
   });
 
@@ -82,7 +82,7 @@ describe('syncSeats', () => {
     mocks.setQuantity.mockRejectedValueOnce(new Error('stripe down'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    expect(await syncSeats(orgDb(['owner', 'member']), ORG)).toBe(SeatSync.Failed);
+    expect(await syncSeats(orgDb(['owner', 'developer']), ORG)).toBe(SeatSync.Failed);
   });
 });
 

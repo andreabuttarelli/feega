@@ -71,8 +71,8 @@ async function world() {
   await db.query(`insert into orgs (id, stripe_subscription_id) values ($1, 'sub_paid'), ($2, null), ($3, null), ($4, 'sub_legacy')`, [PAID, CROWDED_FREE, SOLO_FREE, LEGACY]);
   await db.query(
     `insert into orgs_members (org_id, user_id, role) values
-      ($1, 'p-owner', 'owner'), ($1, 'p-admin', 'admin'), ($1, 'p-member', 'member'), ($1, 'p-viewer', 'viewer'),
-      ($2, 'c-owner', 'owner'), ($2, 'c-member', 'member'), ($2, 'c-member-2', 'member'),
+      ($1, 'p-owner', 'owner'), ($1, 'p-admin', 'admin'), ($1, 'p-member', 'developer'), ($1, 'p-viewer', 'viewer'),
+      ($2, 'c-owner', 'owner'), ($2, 'c-member', 'developer'), ($2, 'c-member-2', 'developer'),
       ($3, 's-owner', 'owner'), ($3, 's-viewer', 'viewer')`,
     [PAID, CROWDED_FREE, SOLO_FREE]
   );
@@ -207,7 +207,7 @@ const journey = async (statuses) => {
 
 {
   const got = await journey(['active', 'past_due', 'active']);
-  report(got.roles['p-admin'] === 'admin' && got.roles['p-member'] === 'member' && got.linked === 'sub_paid', `a past-due payment that recovers demotes nobody: got ${JSON.stringify(got)}`);
+  report(got.roles['p-admin'] === 'admin' && got.roles['p-member'] === 'developer' && got.linked === 'sub_paid', `a past-due payment that recovers demotes nobody: got ${JSON.stringify(got)}`);
 }
 
 {

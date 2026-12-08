@@ -27,10 +27,10 @@ const EDIT = { file: 'src/routes/+page.svelte', before: 'Build faster', after: '
 
 const TABLES = () => ({
   orgs_members: [
-    { org_id: 'org-1', user_id: 'bea', role: 'client' },
+    { org_id: 'org-1', user_id: 'bea', role: 'content_editor' },
     { org_id: 'org-1', user_id: 'ada', role: 'admin' },
     { org_id: 'org-1', user_id: 'vic', role: 'viewer' },
-    { org_id: 'org-2', user_id: 'bea', role: 'client' }
+    { org_id: 'org-2', user_id: 'bea', role: 'content_editor' }
   ],
   org_sites: [
     { org_id: 'org-1', origin: ORIGIN, repo: REPO, branch: 'main' },

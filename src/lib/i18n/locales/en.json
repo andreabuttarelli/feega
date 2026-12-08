@@ -404,13 +404,13 @@
       "role": {
         "owner": "Owner",
         "admin": "Admin",
-        "member": "Editor",
-        "viewer": "Viewer",
-        "client": "Client (Studio only)"
+        "developer": "Developer",
+        "content_editor": "Content editor",
+        "viewer": "Viewer"
       },
       "invite": {
         "title": "Invite by email",
-        "hint": "Viewers and clients are free. Editors count towards the Team plan. A client only edits the texts of your registered sites in Studio.",
+        "hint": "Viewers and content editors are free. Admins and developers count towards the Team plan. A content editor only edits the content of your registered sites in Studio.",
         "email": "Email",
         "emailPlaceholder": "name@company.com",
         "role": "Role",

@@ -30,7 +30,7 @@ import { buyOneTime, subscribe } from './settings-actions';
 
 function ownerSupabase() {
 	const memberships = [{ role: 'owner', orgs: { id: 'org-1', name: 'Acme', slug: 'acme' } }];
-	const editors = [{ role: 'owner' }, { role: 'member' }];
+	const editors = [{ role: 'owner' }, { role: 'developer' }];
 	const q = { select: () => q, eq: () => q, in: () => editorQuery, then: (resolve: (v: unknown) => void) => resolve({ data: memberships, error: null }) };
 	const editorQuery = { then: (resolve: (v: unknown) => void) => resolve({ data: editors, error: null }) };
 	return {

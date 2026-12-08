@@ -32,7 +32,7 @@ const READY_ENV = { SANDBOX_ORG_IDS: ORG, VERCEL_SANDBOX_TOKEN: 't', VERCEL_SAND
 const call = { userId: 'ada', hub: { token: async () => 'ghs_1', headOf: async () => 'abc123def456' } } as never;
 const noHub = { userId: 'ada', hub: null } as never;
 
-function world(role = 'member', env: Record<string, string | undefined> = READY_ENV) {
+function world(role = 'developer', env: Record<string, string | undefined> = READY_ENV) {
   const provider = fakeProvider(NOW);
   const supabase = fakeDb(
     { team_projects: [
@@ -127,7 +127,7 @@ describe('the open handler', () => {
   });
 
   it('shows a refusal as data, so the client can say why', async () => {
-    world('member', { ...READY_ENV, SANDBOX_ORG_IDS: '' });
+    world('developer', { ...READY_ENV, SANDBOX_ORG_IDS: '' });
 
     expect(await (await openHandler(call, { project: PROJECT })).json()).toEqual({ outcome: 'refused', why: 'not_allowed' });
   });
