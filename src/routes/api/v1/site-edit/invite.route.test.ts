@@ -24,8 +24,8 @@ import { PUT as register } from './sites/+server';
 
 const ORIGIN = 'https://client.com';
 
-const call = (handler: (event: never) => Promise<Response>, init: { method?: string; body?: unknown; query?: string } = {}) =>
-  handler({ request: new Request('https://oh.feega.app', { method: init.method ?? 'GET', body: init.body ? JSON.stringify(init.body) : undefined }), url: new URL(`https://oh.feega.app/x${init.query ?? ''}`) } as never);
+const call = (handler: unknown, init: { method?: string; body?: unknown; query?: string } = {}) =>
+  (handler as (event: never) => Promise<Response>)({ request: new Request('https://oh.feega.app', { method: init.method ?? 'GET', body: init.body ? JSON.stringify(init.body) : undefined }), url: new URL(`https://oh.feega.app/x${init.query ?? ''}`) } as never);
 
 beforeEach(() => {
   mocks.userId = 'ada';
