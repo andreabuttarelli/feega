@@ -169,8 +169,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['org_github_connections']
   },
   {
-    path: 'src/lib/server/cloud-env/service-db.ts — envDb (route /api/v1/projects/[id]/env)',
-    why: "cloud_project_env lists names to org members through RLS and holds no value: each value is a Supabase Vault secret, written and read only by the SECURITY DEFINER functions cloud_env_set, cloud_env_delete and cloud_env_values, whose EXECUTE is granted to service_role alone. The route authenticates a signed-in user (never an API key), reads the project's org from the team_projects row under that user's own RLS, resolves the user's role in that org, and only then takes this client: names are listed for owner, admin and member, and writes and deletes need owner or admin (ManageSecrets). The functions take the org from the project row, never from the request, and updated_by is the signed-in user. Values are never read back to the caller.",
+    path: 'src/lib/server/cloud-env/service-db.ts — envDb (routes /api/v1/projects/[id]/env and /api/v1/site-edit/keys and /views)',
+    why: "cloud_project_env lists names to org members through RLS and holds no value: each value is a Supabase Vault secret, written and read only by the SECURITY DEFINER functions cloud_env_set, cloud_env_delete and cloud_env_values, whose EXECUTE is granted to service_role alone. The route authenticates a signed-in user (never an API key), reads the project's org from the team_projects row under that user's own RLS, resolves the user's role in that org, and only then takes this client: names are listed for owner, admin and member, and writes and deletes need owner or admin (ManageSecrets). The functions take the org from the project row, never from the request, and updated_by is the signed-in user. Values are never read back to the caller. The site-edit routes use the same client for the project of a registered site (team_projects row of the site's org and repo): keys lists names to owner and admin, keys PUT stores only names that a view of the repo uses, and views reads the values into server memory to run one view and returns rows only, never a name or a value.",
     tables: ['cloud_project_env']
   },
   {
@@ -182,5 +182,10 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     path: 'src/lib/server/admin/collab-db.ts — collabDb (page /app/admin/stats/collaboration)',
     why: "Collaboration counts cover every org, so no org-scoped JWT can read them. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects share_sessions, share_members, share_comments, orgs_invites, orgs_members and profiles columns (ids, roles, timestamps, and the profile email used only to match an accepted invite and to drop our own test account) and aggregates them in memory; the page only receives per-day counts and averages, never ids, emails or comment bodies.",
     tables: ['share_sessions', 'share_members', 'share_comments', 'orgs_invites', 'orgs_members', 'profiles']
+  },
+  {
+    path: 'src/lib/server/site-edit/service-db.ts — scheduleDb (cron /api/v1/site-edit/schedules/run)',
+    why: "A scheduled publish runs from a cron with no user and no JWT. The cron route checks the CRON_SECRET bearer, then claims the rows of site_schedules that are due with one UPDATE ... WHERE status = 'scheduled' (a second run finds none), and publishes each snapshot with the org's own GitHub connection after re-reading the org_sites row of that schedule's org and origin. It clears only the site_drafts rows that still equal the snapshot and records the outcome on the schedule row. org_id and origin come from the schedule row written by a signed-in member, never from a request.",
+    tables: ['site_schedules', 'site_drafts', 'org_sites']
   }
 ] as const;

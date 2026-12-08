@@ -10,6 +10,10 @@ import { FormKind, Patch, type FormItem, type FormSection } from '../../../inspe
 
 export type Drafts = Record<string, string>;
 
+export type Remote = { original: string; text: string; by: string; at: string; status?: string };
+
+const PUBLISHED = 'published';
+
 const LONG_TEXT = 60;
 const SECTION = 'Texts';
 const LABEL = 'Text';
@@ -42,7 +46,28 @@ export function setDraft(fields: Field[], drafts: Drafts, id: string, value: str
   return next;
 }
 
-export function changesOf(fields: Field[], drafts: Drafts): ChangedField[] {
+export function remoteDrafts(fields: Field[], local: Drafts, remote: Remote[], busy: Set<string>): Drafts {
+  const next: Drafts = {};
+  for (const field of fields) {
+    const saved = remote.find((draft) => draft.original === field.text && draft.status !== PUBLISHED);
+    if (busy.has(field.id) && local[field.id] !== undefined) {
+      next[field.id] = local[field.id];
+    } else if (saved && field.verdict !== Verdict.Locked) {
+      next[field.id] = saved.text;
+    }
+  }
+
+  return next;
+}
+
+export const publishedBy = (fields: Field[], remote: Remote[]): { id: string; text: string }[] =>
+  fields.flatMap((field) => {
+    const done = remote.find((draft) => draft.status === PUBLISHED && draft.original === field.text && draft.text !== field.text);
+
+    return done ? [{ id: field.id, text: done.text }] : [];
+  });
+
+export function changesOf(fields: Field[], drafts: Drafts, remote: Remote[] = []): ChangedField[] {
   const seen = new Set<string>();
 
   return fields.flatMap((field) => {
@@ -51,8 +76,9 @@ export function changesOf(fields: Field[], drafts: Drafts): ChangedField[] {
       return [];
     }
     seen.add(field.text);
+    const saved = remote.find((draft) => draft.original === field.text && draft.text === now && draft.status !== PUBLISHED);
 
-    return [{ id: field.id, label: LABEL, group: field.text.slice(0, LONG_TEXT), type: FieldType.Text, file: field.places[0]?.file ?? '', was: field.text, now }];
+    return [{ id: field.id, label: LABEL, group: field.text.slice(0, LONG_TEXT), type: FieldType.Text, file: field.places[0]?.file ?? '', was: field.text, now, ...(saved && { by: saved.by, time: Date.parse(saved.at) }) }];
   });
 }
 

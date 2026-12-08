@@ -2,10 +2,10 @@
   import { onMount } from 'svelte';
   import CmsSite from '@feega/cms-ui/CmsSite.svelte';
   import { Layout, type SitePort } from '@feega/cms-ui/port';
-  import { webPort } from '$lib/studio/web-port';
+  import { webPort, type StudioPort } from '$lib/studio/web-port';
   import { Ask, SITES_PATH, type AccountReply, type ApiReply, type SiteInfo } from './protocol';
   import { Stage } from './panel-stage';
-  import { goTo, inject, targetTab } from './tabs';
+  import { followTab, goTo, inject, targetTab } from './tabs';
 
   const ask = <T,>(request: object): Promise<T> => chrome.runtime.sendMessage(request);
 
@@ -15,7 +15,8 @@
   let route = $state('/');
   let problem = $state('');
   let port = $state<SitePort | null>(null);
-  let opened: ReturnType<typeof webPort> | null = null;
+  let opened: StudioPort | null = null;
+  let stopFollowing: () => void = () => undefined;
 
   async function signIn() {
     problem = '';
@@ -65,6 +66,13 @@
       }
     });
     opened.openPage(route);
+    stopFollowing();
+    stopFollowing = followTab(tab.id, origin, () => opened?.at() ?? '/', (next) => {
+      void inject(tab.id).then(() => {
+        opened?.follow(next);
+        opened?.loaded();
+      });
+    });
     port = opened;
     stage = Stage.Ready;
   }

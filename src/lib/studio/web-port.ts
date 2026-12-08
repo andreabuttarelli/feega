@@ -1,8 +1,7 @@
 import { CHANNEL, isMessage, Msg, type ToPage } from '@feega/site-overlay/messages';
 import type { OverlayField } from '@feega/site-overlay/overlay';
-import type { Edit } from '@feega/site-text/apply';
 import type { Field } from '@feega/site-text/fields';
-import type { Loaded, Sent, SitePort } from '@feega/cms-ui/port';
+import type { Done, Loaded, Saved, Scheduled, Sent, SitePort, ViewItem, ViewRows } from '@feega/cms-ui/port';
 
 type Answer = { status: number; body: Record<string, any> };
 
@@ -22,14 +21,27 @@ const overlayField = ({ id, text, verdict, note }: Field): OverlayField => ({ id
 
 const PAGE_WAIT_MS = 4000;
 
-export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_MS }: WebDeps): SitePort & { loaded: () => void } {
+export type StudioPort = SitePort & { loaded: () => void; follow: (route: string) => void; at: () => string };
+
+export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_MS }: WebDeps): StudioPort {
   let heard: (texts: string[]) => void = () => undefined;
   let texts = Promise.resolve<string[]>([]);
   let ready = false;
   let waiting: Field[] | null = null;
+  const moves = new Set<(route: string) => void>();
+  let current = '/';
   const send = <M extends Omit<ToPage, 'channel'>>(message: M) => post({ channel: CHANNEL, ...message } as ToPage);
   const query = (extra: Record<string, string> = {}) => new URLSearchParams({ origin, ...extra }).toString();
-  const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const json = (body: unknown, method = 'POST'): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const settled = async (run: () => Promise<Answer>): Promise<Done> => {
+    try {
+      const { body } = await run();
+
+      return body.ok ? { ok: true } : { ok: false, error: body.error ?? UNREACHABLE };
+    } catch {
+      return { ok: false, error: UNREACHABLE };
+    }
+  };
 
   function flush() {
     if (ready && waiting) {
@@ -47,6 +59,15 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
   });
   void stop;
 
+  function expectTexts() {
+    ready = false;
+    waiting = null;
+    texts = new Promise<string[]>((resolve) => {
+      heard = resolve;
+      setTimeout(() => resolve([]), waitMs);
+    });
+  }
+
   const subscribe = (pick: (data: Record<string, any>) => void) => listen((data) => isMessage(data) && pick(data as Record<string, any>));
 
   return {
@@ -62,13 +83,15 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       return { fields: body.fields ?? [], preview: body.preview };
     },
     openPage(route) {
-      ready = false;
-      waiting = null;
-      texts = new Promise<string[]>((resolve) => {
-        heard = resolve;
-        setTimeout(() => resolve([]), waitMs);
-      });
+      current = route;
+      expectTexts();
       show(`${origin}${route}`);
+    },
+    at: () => current,
+    follow(route) {
+      current = route;
+      expectTexts();
+      moves.forEach((handler) => handler(route));
     },
     loaded: () => send({ msg: Msg.Hello }),
     draft: (id, text) => send({ msg: Msg.Draft, id, text }),
@@ -76,15 +99,41 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
     rebase: (id, text) => send({ msg: Msg.Rebase, id, text }),
     focus: (id) => send({ msg: Msg.Focus, id }),
     onPick: (handler) => subscribe((data) => data.msg === Msg.Pick && handler(data.id)),
-    onPage: (handler) => subscribe((data) => data.msg === Msg.Navigate && handler(data.route)),
-    async send(edits: Edit[]): Promise<Sent> {
-      try {
-        const { body } = await call(`${API}/commit`, json({ origin, edits }));
+    onPage(handler) {
+      moves.add(handler);
+      const stop = subscribe((data) => data.msg === Msg.Navigate && handler(data.route));
 
-        return body.ok ? { ok: true, sha: body.sha } : { ok: false, error: body.error ?? UNREACHABLE };
+      return () => {
+        moves.delete(handler);
+        stop();
+      };
+    },
+    async drafts(): Promise<Saved[]> {
+      return (await call(`${API}/drafts?${query()}`)).body.drafts ?? [];
+    },
+    saveDraft: (route, original, text) => settled(() => call(`${API}/drafts`, json({ origin, route, original, text }, 'PUT'))),
+    async publish(routes): Promise<Sent> {
+      try {
+        const { body } = await call(`${API}/publish`, json({ origin, routes }));
+
+        return body.ok ? { ok: true, sha: body.sha ?? '' } : { ok: false, error: body.error ?? UNREACHABLE };
       } catch {
         return { ok: false, error: UNREACHABLE };
       }
+    },
+    schedule: (runAt) => settled(() => call(`${API}/schedules`, json({ origin, runAt }))),
+    async schedules(): Promise<Scheduled[]> {
+      return (await call(`${API}/schedules?${query()}`)).body.schedules ?? [];
+    },
+    changeSchedule: (id, runAt) => settled(() => call(`${API}/schedules`, json({ origin, id, runAt }, 'PATCH'))),
+    async views(): Promise<ViewItem[]> {
+      return (await call(`${API}/views?${query()}`)).body.views ?? [];
+    },
+    async readView(id): Promise<ViewRows> {
+      const { body } = await call(`${API}/views`, json({ origin, id }));
+      const result = body.result ?? {};
+
+      return { title: result.title ?? id, rows: result.rows ?? [], total: result.total ?? 0, error: result.error ?? (body.ok === false ? body.error : undefined) };
     }
   };
 }

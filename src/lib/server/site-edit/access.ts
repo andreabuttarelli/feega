@@ -12,7 +12,7 @@ export const NOT_REGISTERED = 'This site is not registered for your team. Ask yo
 
 export type Membership = { orgId: string; role: OrgRole };
 
-export type Studio = { site: OrgSite; role: OrgRole; editor: Editor; hub: SiteHub | null; db: SupabaseClient };
+export type Studio = { site: OrgSite; role: OrgRole; userId: string; editor: Editor; hub: SiteHub | null; db: SupabaseClient };
 
 export async function membershipsOf(db: SupabaseClient, userId: string): Promise<Membership[]> {
   const { data, error } = await db.from('orgs_members').select('org_id, role').eq('user_id', userId);
@@ -24,6 +24,8 @@ export async function membershipsOf(db: SupabaseClient, userId: string): Promise
 }
 
 const editorOf = (user: { id: string; email?: string }): Editor => ({ name: (user.email ?? user.id).split('@')[0], email: user.email ?? '' });
+
+export const bodyOf = (request: Request): Promise<Record<string, unknown> | null> => request.json().catch(() => null);
 
 export const refusal = (status: Http, error: string, extra: Record<string, unknown> = {}) => json({ ok: false, error, ...extra }, { status });
 
@@ -49,5 +51,5 @@ export async function openSite(request: Request, origin: unknown): Promise<{ stu
     return { error: refusal(Http.Forbidden, NOT_REGISTERED, { registered: false }) };
   }
 
-  return { studio: { site, role: roles.get(site.orgId)!, editor: editorOf(user), hub: await hubForOrg(site.orgId), db: supabase } };
+  return { studio: { site, role: roles.get(site.orgId)!, userId: user.id, editor: editorOf(user), hub: await hubForOrg(site.orgId), db: supabase } };
 }

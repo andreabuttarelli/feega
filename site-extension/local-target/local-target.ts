@@ -1,7 +1,12 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { github } from '$lib/server/cloud-vm/github';
+import { fakeDb } from '$lib/server/cloud/testing/fake-db';
+import type { Studio } from '$lib/server/site-edit/access';
 import { Http, editsOf, readFields, readPages, readSources, writeEdits } from '$lib/server/site-edit/handlers';
+import { runDue } from '$lib/server/site-edit/schedule-run';
+import { changeSchedule, listDrafts, listKeys, listSchedules, listViews, publish, putDraft, putKeys, readView, schedule } from '$lib/server/site-edit/studio-handlers';
+import type { Vault } from '$lib/server/site-edit/vault';
 import { siteOf, slugOf, type OrgSite } from '$lib/server/site-edit/sites';
 import { HandoffCheck, openHandoff, sealHandoff } from '$lib/server/cli-handoff';
 
@@ -15,7 +20,7 @@ const CALLBACK = '/cli/callback';
 const EXCHANGE = '/api/v1/cli/exchange';
 const API = '/api/v1/site-edit';
 const ORG = 'org-agency';
-const HEADERS = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS' };
+const HEADERS = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, OPTIONS' };
 
 type Person = { id: string; email: string; role: OrgRole };
 
@@ -30,6 +35,27 @@ const hub = github({ current: async () => githubToken, renew: async () => github
 const port = Number(args.get('port'));
 const as = args.get('as') ?? 'bea@client.test';
 const sites: OrgSite[] = [];
+const db = fakeDb({ site_drafts: [], site_schedules: [], team_projects: [], org_sites: [] }, { unique: { site_drafts: ['org_id', 'origin', 'route', 'field_key'] } });
+const vault = new Map<string, string>();
+const memoryVault: Vault = {
+  names: async () => [...vault.keys()],
+  values: async () => Object.fromEntries(vault),
+  put: async (_project, _user, vars) => vars.forEach(({ key, value }) => vault.set(key, value))
+};
+const DEMO_KEY_NAME = 'ORDERS_API_KEY';
+const DEMO_KEY_VALUE = 'sk_demo_7f3a91c2e8b4';
+const DEMO_VIEWS: Record<string, string> = {
+  '.feega/views/orders.json': JSON.stringify({ title: 'Orders', description: 'Latest orders', audience: 'client', source: { kind: 'http', url: `http://127.0.0.1:${args0('port')}/__mock/orders`, headers: { 'x-api-key': `\${${DEMO_KEY_NAME}}` }, path: 'rows' }, show: { shape: 'table' } }),
+  '.feega/views/margins.json': JSON.stringify({ title: 'Margins', description: 'Agency only', source: { kind: 'http', url: `http://127.0.0.1:${args0('port')}/__mock/orders`, headers: { 'x-api-key': `\${${DEMO_KEY_NAME}}` }, path: 'rows' }, show: { shape: 'table' } })
+};
+function args0(name: string) {
+  return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.split('=')[1];
+}
+const viewHub = (real: typeof hub): typeof hub => ({
+  ...real,
+  treeAt: async (repo, sha) => [...(await real.treeAt(repo, sha)), ...Object.entries(DEMO_VIEWS).map(([path, text]) => ({ path, sha: `demo:${path}`, size: text.length }))],
+  blobText: async (repo, sha) => (sha.startsWith('demo:') ? DEMO_VIEWS[sha.slice('demo:'.length)] : real.blobText(repo, sha))
+});
 let connected: { login: string } | null = null;
 const claimsOf = (person: Person) => Buffer.from(JSON.stringify({ sub: person.id, email: person.email })).toString('base64url');
 const now = () => Math.floor(Date.now() / 1000);
@@ -82,6 +108,9 @@ createServer(async (request, response) => {
 
     return reply(OK, { ok: true, connected });
   }
+  if (path === '/__mock/orders') {
+    return request.headers['x-api-key'] === DEMO_KEY_VALUE ? reply(OK, { rows: [{ order: '#1042', customer: 'Studio Nord', total: 480 }, { order: '#1043', customer: 'Atelier Sud', total: 125 }, { order: '#1044', customer: 'Casa Verde', total: 960 }] }) : reply(401, { error: 'bad key' });
+  }
   if (path === '/__test/session') {
     const person = PEOPLE.find((candidate) => candidate.email === url.searchParams.get('as'))!;
 
@@ -120,6 +149,7 @@ createServer(async (request, response) => {
       return reply(manages ? BAD : FORBIDDEN, { ok: false, error: manages ? 'origin, repo and branch are required' : 'Only an owner or admin registers sites' });
     }
     sites.push({ orgId: ORG, ...site });
+    db.tables.org_sites.push({ org_id: ORG, ...site });
 
     return reply(OK, { ok: true });
   }
@@ -127,12 +157,32 @@ createServer(async (request, response) => {
     return reply(OK, { ok: true, sites: sites.map((site) => ({ origin: site.origin, slug: slugOf(site.origin), orgId: site.orgId, ...(manages && { repo: site.repo, branch: site.branch }) })), teams: manages ? [{ orgId: ORG, github: connected && { login: connected.login, avatar: '' } }] : [] });
   }
 
-  const origin = url.searchParams.get('origin') ?? (request.method === 'POST' ? (await peek(request)).origin : null);
+  const origin = url.searchParams.get('origin') ?? (request.method !== 'GET' ? (await peek(request)).origin : null);
   const site = sites.find((candidate) => candidate.origin === origin);
   if (!site) {
     return reply(FORBIDDEN, { ok: false, registered: false, error: 'This site is not registered for your team. Ask your agency to add it' });
   }
   const live = connected ? hub : null;
+  const studio: Studio = { site, role: person.role, userId: person.id, editor: { name: person.email.split('@')[0], email: person.email }, hub: live && viewHub(live), db };
+  const bodyOf = async () => (request.method === 'GET' ? null : await peek(request));
+  const handled = {
+    [`GET ${API}/drafts`]: () => listDrafts(studio),
+    [`PUT ${API}/drafts`]: async () => putDraft(studio, await bodyOf()),
+    [`POST ${API}/publish`]: async () => publish(studio, await bodyOf()),
+    [`GET ${API}/schedules`]: () => listSchedules(studio),
+    [`POST ${API}/schedules`]: async () => schedule(studio, await bodyOf()),
+    [`PATCH ${API}/schedules`]: async () => changeSchedule(studio, await bodyOf()),
+    [`GET ${API}/views`]: () => listViews(studio),
+    [`POST ${API}/views`]: async () => readView(studio, (await bodyOf())?.id, memoryVault),
+    [`GET ${API}/keys`]: () => listKeys(studio, memoryVault),
+    [`PUT ${API}/keys`]: async () => putKeys(studio, await bodyOf(), memoryVault)
+  } as Record<string, () => Promise<{ status: number; body: unknown }> | { status: number; body: unknown }>;
+  const handle = handled[`${request.method} ${path}`];
+  if (handle) {
+    const answer = await handle();
+
+    return reply(answer.status, answer.body);
+  }
   if (path === `${API}/sources`) {
     const answer = await readSources(live, site);
 
@@ -162,6 +212,8 @@ createServer(async (request, response) => {
 
   return reply(NOT_FOUND, { ok: false, error: 'not found' });
 }).listen(port, '127.0.0.1', () => console.log(`local target on http://127.0.0.1:${port} as ${as}`));
+
+setInterval(() => void runDue({ db, hubFor: async () => (connected ? viewHub(hub) : null), now: () => new Date() }).catch(() => undefined), 3000);
 
 const peeked = new WeakMap<IncomingMessage, Promise<Record<string, any>>>();
 function peek(request: IncomingMessage): Promise<Record<string, any>> {
