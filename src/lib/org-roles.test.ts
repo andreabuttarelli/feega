@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { EDITOR_ROLES, describe, expect, it } from 'vitest';
 import { assignableRoles, can, ORG_ROLES, OrgAction, OrgRoleName } from '$lib/org-roles';
 
 const MATRIX: Record<OrgAction, OrgRoleName[]> = {
@@ -50,5 +50,9 @@ describe('la matrice dei permessi', () => {
   it('un member o un viewer non assegnano ruoli', () => {
     expect(assignableRoles(OrgRoleName.Member)).toEqual([]);
     expect(assignableRoles(OrgRoleName.Viewer)).toEqual([]);
+  });
+
+  it('un client non occupa un posto: gli editor a pagamento sono solo i ruoli che modificano', () => {
+    expect(EDITOR_ROLES).not.toContain('client');
   });
 });

@@ -31,7 +31,7 @@ It runs on macOS, Windows and Linux. Everything is local: no account, and nothin
 - **Feega Studio** is a reduced editor and CMS for clients at `oh.feega.app/studio`. It works through one script snippet on the site or the Chrome extension.
 - **Feega Cloud** is the editor in the cloud.
 
-One account, one team with roles (owner, admin, editor, client), and one GitHub connection that belongs to the team.
+One account, one team with roles (owner, admin, editor, client), and one GitHub connection that belongs to the team. Editors and viewers are free and unlimited.
 
 ## Install
 

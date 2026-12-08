@@ -39,7 +39,7 @@ Before it commits, Feega reads the branch again. If a text changed in the reposi
 
 - **Owner and admin** connect GitHub, register sites and invite people.
 - **Editor** and the other team roles work in the editor and Cloud.
-- **Client** can only use Studio and the extension, on the registered sites.
+- **Client** can only use Studio and the extension, on the registered sites. Clients are free and do not use a seat.
 
 The extension never holds a GitHub token. It signs in to `oh.feega.app`, and every request names the site and is checked against the team's registered sites.
 
