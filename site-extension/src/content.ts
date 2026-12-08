@@ -2,9 +2,9 @@ import { LOCK_COPY, Verdict, mapTexts, type Mapping } from '@feega/site-text/mat
 import { REFUSAL_COPY, type Edit, type Refusal } from '@feega/site-text/apply';
 import { flat } from '@feega/site-text/flat';
 import { Phase, mountBar } from './bar';
-import { createDrafts, occurrenceOf, ownTextOf } from './drafts';
+import { createDrafts, occurrenceOf, ownTextOf } from '@feega/site-overlay/drafts';
 import { Ask, type CommitReply, type SourcesReply } from './protocol';
-import { textNodesOf, wrapped } from './page-texts';
+import { textNodesOf, wrapped } from '@feega/site-overlay/page-texts';
 
 type Entry = { id: string; node: Text; mapping: Mapping; el: HTMLElement };
 
