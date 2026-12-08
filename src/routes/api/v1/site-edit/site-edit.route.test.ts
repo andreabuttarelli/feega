@@ -13,9 +13,7 @@ vi.mock('$lib/server/cloud-vm/config', () => ({ cloudSecret: () => 'secret' }));
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { github } from '$lib/server/cloud-vm/github';
 import { fakeGithub } from '$lib/server/site-edit/fake-github';
-import { COMMIT_TRAILER } from '@feega/site-text/service';
 import { GET as sources } from './sources/+server';
-import { POST as commit } from './commit/+server';
 import { GET as pages } from './pages/+server';
 import { POST as pageFields } from './page/+server';
 import { GET as sites, PUT as register } from './sites/+server';
@@ -24,7 +22,6 @@ const REPO = 'acme/site';
 const ORIGIN = 'https://cliente.com';
 const SITE = { 'src/routes/+page.svelte': '<h1>Build faster</h1>\n<p>Welcome</p>', 'src/routes/about/+page.svelte': '<p>Welcome</p>', 'package.json': '{"name":"x"}' };
 const keeper = { current: async () => 'token', renew: async () => 'token' };
-const EDIT = { file: 'src/routes/+page.svelte', before: 'Build faster', after: 'Ship faster', occurrence: 0 };
 
 const TABLES = () => ({
   orgs_members: [
@@ -47,7 +44,6 @@ function connect(remote: ReturnType<typeof fakeGithub>) {
 const as = (userId: string) => void (mocks.userId = userId);
 const get = (handler: (event: never) => Promise<Response>, path: string, query: string) => handler({ request: new Request('https://oh.feega.app'), url: new URL(`https://oh.feega.app/api/v1/site-edit/${path}?${query}`) } as never);
 const post = (handler: (event: never) => Promise<Response>, body: Record<string, unknown>) => handler({ request: new Request('https://oh.feega.app', { method: 'POST', body: JSON.stringify({ origin: ORIGIN, ...body }) }) } as never);
-const send = (body: Record<string, unknown>) => post(commit as never, body);
 const readFrom = (origin = ORIGIN) => get(sources as never, 'sources', `origin=${encodeURIComponent(origin)}`);
 
 const liveSite = (html: string) => vi.stubGlobal('fetch', async (url: string) => (String(url).endsWith('sitemap.xml') ? new Response('', { status: 404 }) : new Response(html, { headers: { 'content-type': 'text/html' } })));
@@ -143,60 +139,6 @@ describe('GET /api/v1/site-edit/pages and /page', () => {
     const body = await (await post(pageFields as never, { route: '/', texts: [] })).json();
 
     expect(body.preview).toBe('unavailable');
-  });
-});
-
-describe('POST /api/v1/site-edit/commit', () => {
-  it('commits as the team connection and names the client who edited', async () => {
-    const remote = fakeGithub(SITE);
-    connect(remote);
-    const before = remote.head();
-
-    const reply = await send({ edits: [EDIT] });
-    const body = await reply.json();
-
-    expect(reply.status).toBe(200);
-    expect(remote.head()).toBe(body.sha);
-    expect(remote.head()).not.toBe(before);
-    expect(remote.filesAt(body.sha)['src/routes/+page.svelte']).toBe('<h1>Ship faster</h1>\n<p>Welcome</p>');
-    expect(remote.messageAt(body.sha)).toContain(COMMIT_TRAILER);
-    expect(remote.messageAt(body.sha)).toContain('Feega-Editor: bea <bea@cliente.com>');
-  });
-
-  it('refuses and writes nothing when the literal changed at HEAD', async () => {
-    const remote = fakeGithub(SITE);
-    connect(remote);
-    remote.advance({ ...SITE, 'src/routes/+page.svelte': '<h1>Build slower</h1>' });
-    const moved = remote.head();
-
-    const reply = await send({ edits: [EDIT] });
-
-    expect(reply.status).toBe(409);
-    expect((await reply.json()).refusal).toBe('moved');
-    expect(remote.head()).toBe(moved);
-    expect(remote.requests.some((line) => line.startsWith('PATCH'))).toBe(false);
-  });
-
-  it('answers 403 when the team connection cannot push', async () => {
-    const remote = fakeGithub(SITE, { push: false });
-    connect(remote);
-
-    expect((await send({ edits: [EDIT] })).status).toBe(403);
-    expect(remote.requests.some((line) => line.startsWith('PATCH'))).toBe(false);
-  });
-
-  it('answers 403 for an unregistered origin, committing nothing', async () => {
-    const remote = fakeGithub(SITE);
-    connect(remote);
-
-    expect((await post(commit as never, { origin: 'https://other.com', edits: [EDIT] })).status).toBe(403);
-    expect(remote.requests.some((line) => line.startsWith('PATCH'))).toBe(false);
-  });
-
-  it('answers 400 for an empty edit list', async () => {
-    connect(fakeGithub(SITE));
-
-    expect((await send({ edits: [] })).status).toBe(400);
   });
 });
 

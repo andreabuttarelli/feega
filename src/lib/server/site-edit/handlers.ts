@@ -26,8 +26,6 @@ enum Need {
 
 const REPO_NAME = /^(?!\.)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
 const BRANCH_NAME = /^(?!.*\.\.)[\w./-]{1,200}$/;
-const MAX_EDITS = 100;
-const MAX_TEXT = 2000;
 const NO_GITHUB = 'Your agency has not connected GitHub to Feega yet';
 const NO_ACCESS = 'Feega cannot reach this repository with the agency GitHub connection';
 const READ_ONLY = 'The agency GitHub connection cannot write to this repository';
@@ -38,14 +36,6 @@ const fail = (status: Http, error: string, extra: Record<string, unknown> = {}):
 export function targetOf(repo: unknown, branch: unknown): Target | null {
   return typeof repo === 'string' && typeof branch === 'string' && REPO_NAME.test(repo) && BRANCH_NAME.test(branch) ? { repo, branch } : null;
 }
-
-const isEdit = (value: unknown): value is Edit => {
-  const edit = value as Edit;
-
-  return Boolean(edit) && [edit.file, edit.before, edit.after].every((text) => typeof text === 'string' && text.length <= MAX_TEXT) && Number.isInteger(edit.occurrence) && edit.occurrence >= 0;
-};
-
-export const editsOf = (value: unknown): Edit[] | null => (Array.isArray(value) && value.length > 0 && value.length <= MAX_EDITS && value.every(isEdit) ? value.map(({ file, before, after, occurrence }) => ({ file, before, after, occurrence })) : null);
 
 async function allowed(hub: SiteHub | null, target: Target, need: Need): Promise<Reply | null> {
   if (!hub) {
