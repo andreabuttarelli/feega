@@ -2,10 +2,11 @@ export enum OrgRoleName {
   Owner = 'owner',
   Admin = 'admin',
   Member = 'member',
-  Viewer = 'viewer'
+  Viewer = 'viewer',
+  Client = 'client'
 }
 
-export const ORG_ROLES = [OrgRoleName.Owner, OrgRoleName.Admin, OrgRoleName.Member, OrgRoleName.Viewer] as const;
+export const ORG_ROLES = [OrgRoleName.Owner, OrgRoleName.Admin, OrgRoleName.Member, OrgRoleName.Viewer, OrgRoleName.Client] as const;
 
 export type OrgRole = `${OrgRoleName}`;
 
@@ -19,10 +20,12 @@ export enum OrgAction {
   Rename = 'rename',
   Billing = 'billing',
   TransferOwnership = 'transfer_ownership',
-  Leave = 'leave'
+  Leave = 'leave',
+  UseStudio = 'use_studio',
+  ManageSites = 'manage_sites'
 }
 
-const { Owner, Admin, Member, Viewer } = OrgRoleName;
+const { Owner, Admin, Member, Viewer, Client } = OrgRoleName;
 
 const PERMISSIONS: Record<OrgAction, readonly OrgRole[]> = {
   [OrgAction.View]: [Owner, Admin, Member, Viewer],
@@ -34,21 +37,25 @@ const PERMISSIONS: Record<OrgAction, readonly OrgRole[]> = {
   [OrgAction.Rename]: [Owner],
   [OrgAction.Billing]: [Owner],
   [OrgAction.TransferOwnership]: [Owner],
-  [OrgAction.Leave]: [Admin, Member, Viewer]
+  [OrgAction.Leave]: [Admin, Member, Viewer, Client],
+  [OrgAction.UseStudio]: [Owner, Admin, Member, Client],
+  [OrgAction.ManageSites]: [Owner, Admin]
 };
 
 const ASSIGNABLE: Record<OrgRole, readonly OrgRole[]> = {
-  [Owner]: [Admin, Member, Viewer],
-  [Admin]: [Admin, Member, Viewer],
+  [Owner]: [Admin, Member, Viewer, Client],
+  [Admin]: [Admin, Member, Viewer, Client],
   [Member]: [],
-  [Viewer]: []
+  [Viewer]: [],
+  [Client]: []
 };
 
 export const SHARE_ROLE_CEILING: Record<OrgRole, 'viewer' | 'editor'> = {
   [Owner]: 'editor',
   [Admin]: 'editor',
   [Member]: 'editor',
-  [Viewer]: 'viewer'
+  [Viewer]: 'viewer',
+  [Client]: 'viewer'
 };
 
 export const EDITOR_ROLES: readonly OrgRole[] = PERMISSIONS[OrgAction.Edit];

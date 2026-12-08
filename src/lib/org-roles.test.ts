@@ -11,7 +11,9 @@ const MATRIX: Record<OrgAction, OrgRoleName[]> = {
   [OrgAction.Rename]: [OrgRoleName.Owner],
   [OrgAction.Billing]: [OrgRoleName.Owner],
   [OrgAction.TransferOwnership]: [OrgRoleName.Owner],
-  [OrgAction.Leave]: [OrgRoleName.Admin, OrgRoleName.Member, OrgRoleName.Viewer]
+  [OrgAction.Leave]: [OrgRoleName.Admin, OrgRoleName.Member, OrgRoleName.Viewer, OrgRoleName.Client],
+  [OrgAction.UseStudio]: [OrgRoleName.Owner, OrgRoleName.Admin, OrgRoleName.Member, OrgRoleName.Client],
+  [OrgAction.ManageSites]: [OrgRoleName.Owner, OrgRoleName.Admin]
 };
 
 describe('la matrice dei permessi', () => {
@@ -32,6 +34,17 @@ describe('la matrice dei permessi', () => {
     for (const role of ORG_ROLES) {
       expect(assignableRoles(role)).not.toContain(OrgRoleName.Owner);
     }
+  });
+
+  it('un client lavora solo nello Studio: non vede niente altro', () => {
+    const allowed = Object.values(OrgAction).filter((action) => can(OrgRoleName.Client, action));
+
+    expect(allowed.sort()).toEqual([OrgAction.Leave, OrgAction.UseStudio]);
+  });
+
+  it('owner e admin invitano client', () => {
+    expect(assignableRoles(OrgRoleName.Owner)).toContain(OrgRoleName.Client);
+    expect(assignableRoles(OrgRoleName.Admin)).toContain(OrgRoleName.Client);
   });
 
   it('un member o un viewer non assegnano ruoli', () => {
