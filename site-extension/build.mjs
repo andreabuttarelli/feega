@@ -33,6 +33,7 @@ await vite({
   configFile: false,
   root: here('.'),
   logLevel: 'warn',
+  resolve: { alias: { $lib: here('../src/lib') } },
   plugins: [svelte({ configFile: false })],
   build: {
     outDir: DIST,

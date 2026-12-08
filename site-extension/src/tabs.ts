@@ -26,14 +26,3 @@ export async function goTo(tabId: number, url: string): Promise<void> {
   await settled;
   await inject(tabId);
 }
-
-export function onRouteChange(tabId: number, origin: string, handler: (route: string) => void): () => void {
-  const listener = (id: number, change: { url?: string }) => {
-    if (id === tabId && change.url && new URL(change.url).origin === origin) {
-      handler(new URL(change.url).pathname);
-    }
-  };
-  chrome.tabs.onUpdated.addListener(listener);
-
-  return () => chrome.tabs.onUpdated.removeListener(listener);
-}

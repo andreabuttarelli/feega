@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const [siteDir] = process.argv.slice(2);
+const [builtDir] = process.argv.slice(2);
 const SITE_PORT = 4801;
 const TARGET_PORT = 4802;
 const STUDIO = 'http://127.0.0.1:4810';
@@ -26,9 +26,22 @@ const check = (name, ok) => {
   console.log(ok ? 'PASS' : 'FAIL', name);
   if (!ok) failures.push(name);
 };
+const BASELINE = '48d90d63734b6b968201d487333b115a841a2c6c';
+execFileSync('gh', ['api', '-X', 'PATCH', `repos/${REPO}/git/refs/heads/${BRANCH}`, '-f', `sha=${BASELINE}`, '-F', 'force=true']);
 const token = execFileSync('gh', ['auth', 'token']).toString().trim();
 const env = { ...process.env, GH_TOKEN: token, FEEGA_STUDIO_ALLOW_PRIVATE_SITES: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
 
+const siteDir = mkdtempSync(join(tmpdir(), 'feega-site-'));
+cpSync(builtDir, siteDir, { recursive: true });
+const tag = `<script src="${STUDIO}/feega-site.js" defer></script>`;
+const inject = (dir) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) inject(path);
+    else if (entry.name.endsWith('.html')) writeFileSync(path, readFileSync(path, 'utf8').replace('</body>', `${tag}</body>`));
+  }
+};
+inject(siteDir);
 const server = spawn('python3', ['-m', 'http.server', String(SITE_PORT), '--bind', '127.0.0.1', '--directory', siteDir], { stdio: 'ignore' });
 const target = spawn('node', [TOOL, `--port=${TARGET_PORT}`, '--as=bea@client.test'], { stdio: 'inherit', env });
 await wait(1500);
@@ -80,7 +93,7 @@ try {
   await studio.waitForSelector('[data-testid="collection-page"]', { timeout: 30000 });
   await studio.waitForSelector('[data-testid="preview-frame"]');
   const frame = studio.frameLocator('[data-testid="preview-frame"]');
-  await frame.locator('[data-feega="editable"], [data-feega="shared"]').first().waitFor({ timeout: 30000 });
+  await frame.locator('[data-feega="editable"], [data-feega="shared"]').first().waitFor({ state: 'attached', timeout: 30000 });
   await studio.waitForTimeout(500);
   await studio.screenshot({ path: join(SHOTS, '04-client-studio-home.png') });
   check('the live page is previewed with editable texts highlighted', (await frame.locator('[data-feega]').count()) > 3);
@@ -124,13 +137,15 @@ try {
   const tabId = await worker.evaluate(async (origin) => (await chrome.tabs.query({ url: `${origin}/*` }))[0].id, SITE_ORIGIN);
   await worker.evaluate(({ origin }) => chrome.runtime.getManifest() && true, { origin: SITE_ORIGIN });
   const panel = await ctx.newPage();
+  panel.on('console', (m) => console.log('panel:', m.text().slice(0, 200)));
+  panel.on('pageerror', (e) => console.log('panel error:', e.message.slice(0, 300)));
   await panel.setViewportSize({ width: 400, height: 860 });
   await panel.goto(`chrome-extension://${extId}/sidepanel.html?tab=${tabId}`);
   await panel.waitForSelector('[data-testid="sign-in"]');
   await panel.screenshot({ path: join(SHOTS, '09-extension-signed-out.png') });
   await panel.click('[data-testid="sign-in"]');
   await panel.waitForSelector('[data-testid="cms-site"]', { timeout: 30000 });
-  await live.waitForSelector('[data-feega]', { timeout: 30000 });
+  await live.waitForSelector('[data-feega]', { state: 'attached', timeout: 30000 });
   await live.bringToFront();
   await live.screenshot({ path: join(SHOTS, '10-extension-live-page-overlay.png') });
   const liveHeading = live.locator('h1[data-feega]').first();

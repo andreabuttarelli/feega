@@ -2,7 +2,6 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { github } from '$lib/server/cloud-vm/github';
 import { Http, editsOf, readFields, readPages, readSources, writeEdits } from '$lib/server/site-edit/handlers';
-import { signPreview } from '$lib/server/site-edit/preview-token';
 import { siteOf, slugOf, type OrgSite } from '$lib/server/site-edit/sites';
 import { HandoffCheck, openHandoff, sealHandoff } from '$lib/server/cli-handoff';
 
@@ -11,7 +10,6 @@ const BAD = 400;
 const FORBIDDEN = 403;
 const NOT_FOUND = 404;
 const HANDOFF_SECRET = 'local-handoff-secret';
-const PREVIEW_SECRET = 'feega-cloud-dev-only';
 const SESSION_SECONDS = 3600;
 const CALLBACK = '/cli/callback';
 const EXCHANGE = '/api/v1/cli/exchange';
@@ -52,7 +50,7 @@ const body = (request: IncomingMessage): Promise<Record<string, any>> =>
 
 const shell = (person: Person) => ({
   user: { id: person.id, email: person.email },
-  shell: { user: { id: person.id, email: person.email }, profile: { name: person.email.split('@')[0], avatarUrl: null }, org: { id: ORG, name: 'Atelier Nord', slug: 'atelier-nord', role: person.role }, workspaces: [{ id: ORG, name: 'Atelier Nord' }] },
+  shell: { profile: { name: person.email.split('@')[0], email: person.email, avatarUrl: null }, org: { id: ORG, name: 'Atelier Nord', slug: 'atelier-nord', role: person.role }, workspaces: [{ id: ORG, name: 'Atelier Nord' }], creditBalance: 0, projects: [] },
   flags: {}
 });
 
@@ -97,7 +95,8 @@ createServer(async (request, response) => {
   if (path.startsWith('/rest/v1/') && person) {
     const table = path.slice('/rest/v1/'.length);
     const one = String(request.headers.accept).includes('pgrst.object');
-    const row = table === 'profiles' ? { id: person.id, email: person.email, name: person.email.split('@')[0], onboarding_status: 'completed', terms_accepted_at: '2026-01-01T00:00:00Z', terms_version: 'x', tour_seen_at: '2026-01-01T00:00:00Z' } : null;
+    const member = { role: person.role, created_at: '2026-01-01T00:00:00Z', orgs: { id: ORG, name: 'Atelier Nord', slug: 'atelier-nord' }, profiles: { active_org_id: ORG } };
+    const row = table === 'orgs_members' ? member : table === 'profiles' ? { id: person.id, email: person.email, name: person.email.split('@')[0], onboarding_status: 'completed', terms_accepted_at: '2026-01-01T00:00:00Z', terms_version: 'x', tour_seen_at: '2026-01-01T00:00:00Z' } : null;
     response.writeHead(OK, { ...HEADERS, 'content-range': '0-0/*' });
 
     return response.end(JSON.stringify(one ? row : row ? [row] : []));
@@ -109,7 +108,7 @@ createServer(async (request, response) => {
     return reply(OK, { session: null, host: 'local' });
   }
   if (path === '/api/v1/me/bootstrap') {
-    return reply(OK, shell(person));
+    return reply(OK, { data: shell(person) });
   }
   if (!can(person.role, OrgAction.UseStudio) && !can(person.role, OrgAction.ManageSites)) {
     return reply(FORBIDDEN, { ok: false, error: 'Studio is for clients and the team' });
@@ -145,14 +144,10 @@ createServer(async (request, response) => {
     return reply(answer.status, answer.body);
   }
   if (path === `${API}/page`) {
-    const answer = await readFields(live, site, url.searchParams.get('route') ?? '/');
+    const { route, texts } = await peek(request);
+    const answer = await readFields(live, site, typeof route === 'string' ? route : '/', Array.isArray(texts) ? texts : []);
 
     return reply(answer.status, answer.body);
-  }
-  if (path === `${API}/preview`) {
-    const { route } = await peek(request);
-
-    return reply(OK, { ok: true, url: `/studio/preview?t=${signPreview({ origin: site.origin, route: typeof route === 'string' ? route : '/' }, PREVIEW_SECRET)}` });
   }
   if (path === `${API}/commit`) {
     const { edits } = await peek(request);

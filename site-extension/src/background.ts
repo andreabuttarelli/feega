@@ -1,5 +1,5 @@
 import { signIn, signOut, tokenOf, type AccountStore, type Account } from './auth';
-import { Ask, COMMIT_PATH, PAGES_PATH, SITES_PATH, SOURCES_PATH, type AccountReply, type Request } from './protocol';
+import { Ask, type AccountReply, type ApiReply, type Request } from './protocol';
 import { loadSettings } from './settings';
 
 const UNREACHABLE = 'Cannot reach the Feega server';
@@ -16,18 +16,17 @@ const accountStore: AccountStore = {
 
 const nowSeconds = () => Math.floor(Date.now() / MS_PER_SECOND);
 
-async function call(path: string, query: Record<string, string> = {}, init: RequestInit = {}) {
+async function call(path: string, init: { method?: string; body?: string } = {}): Promise<ApiReply> {
   const settings = await loadSettings();
   const token = (await tokenOf(accountStore, nowSeconds())) ?? settings.key;
   const headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
-  const search = new URLSearchParams(query).toString();
   try {
-    const response = await fetch(`${settings.target.replace(/\/$/, '')}${path}${search ? `?${search}` : ''}`, { ...init, headers });
+    const response = await fetch(`${settings.target.replace(/\/$/, '')}${path}`, { ...init, headers });
     const body = await response.json();
 
-    return response.status === 401 ? { ok: false, error: SESSION_EXPIRED } : body;
+    return { status: response.status, body: response.status === 401 ? { ok: false, error: SESSION_EXPIRED } : body };
   } catch {
-    return { ok: false, error: UNREACHABLE };
+    return { status: 0, body: { ok: false, error: UNREACHABLE } };
   }
 }
 
@@ -55,10 +54,7 @@ const ANSWERS: Partial<Record<Ask, (request: any) => Promise<unknown>>> = {
   [Ask.SignIn]: () => signInNow(),
   [Ask.SignOut]: async () => (await signOut(accountStore), { ok: true }),
   [Ask.Account]: () => accountNow(),
-  [Ask.Sites]: () => call(SITES_PATH),
-  [Ask.Pages]: (request) => call(PAGES_PATH, { origin: request.origin }),
-  [Ask.Sources]: (request) => call(SOURCES_PATH, { origin: request.origin }),
-  [Ask.Commit]: (request) => call(COMMIT_PATH, {}, { method: 'POST', body: JSON.stringify({ origin: request.origin, edits: request.edits }) })
+  [Ask.Api]: (request) => call(request.path, request.init)
 };
 
 chrome.runtime.onMessage.addListener((request: Request, _sender: unknown, reply: (value: unknown) => void) => {

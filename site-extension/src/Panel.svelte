@@ -2,10 +2,10 @@
   import { onMount } from 'svelte';
   import CmsSite from '@feega/cms-ui/CmsSite.svelte';
   import { Layout, type SitePort } from '@feega/cms-ui/port';
-  import { extensionPort } from './extension-port';
-  import { Ask, type AccountReply, type SitesReply } from './protocol';
+  import { webPort } from '$lib/studio/web-port';
+  import { Ask, SITES_PATH, type AccountReply, type ApiReply, type SiteInfo } from './protocol';
   import { Stage } from './panel-stage';
-  import { goTo, inject, onRouteChange, targetTab } from './tabs';
+  import { goTo, inject, targetTab } from './tabs';
 
   const ask = <T,>(request: object): Promise<T> => chrome.runtime.sendMessage(request);
 
@@ -15,6 +15,7 @@
   let route = $state('/');
   let problem = $state('');
   let port = $state<SitePort | null>(null);
+  let opened: ReturnType<typeof webPort> | null = null;
 
   async function signIn() {
     problem = '';
@@ -34,32 +35,40 @@
       stage = Stage.SignedOut;
       return;
     }
-    const sites = await ask<SitesReply>({ ask: Ask.Sites });
-    if (!sites.ok) {
-      problem = sites.error;
+    const sites = await call(SITES_PATH);
+    if (sites.status !== 200) {
+      problem = sites.body.error ?? 'Cannot load your sites';
       stage = Stage.Failed;
       return;
     }
-    if (!sites.sites.some((site) => site.origin === origin)) {
+    if (!(sites.body.sites as SiteInfo[]).some((site) => site.origin === origin)) {
       stage = Stage.NotRegistered;
       return;
     }
     await inject(tab.id);
-    port = extensionPort({
+    opened = webPort({
       origin,
-      askBackground: ask,
-      askTab: (request) => chrome.tabs.sendMessage(tab.id, request),
-      navigate: (target) => goTo(tab.id, target),
-      onPick: (handler) => {
-        const listener = (message: { ask?: string; id?: string }, sender: { tab?: { id?: number } }) => message.ask === Ask.Pick && sender.tab?.id === tab.id && handler(message.id!);
-        chrome.runtime.onMessage.addListener(listener);
+      call,
+      post: (message) => void chrome.tabs.sendMessage(tab.id, { ask: Ask.Relay, message }),
+      listen: (handler) => {
+        const hear = (request: { ask?: string; message?: unknown }, sender: { tab?: { id?: number } }) => request.ask === Ask.FromPage && sender.tab?.id === tab.id && handler(request.message);
+        chrome.runtime.onMessage.addListener(hear);
 
-        return () => chrome.runtime.onMessage.removeListener(listener);
+        return () => chrome.runtime.onMessage.removeListener(hear);
       },
-      onNavigated: (handler) => onRouteChange(tab.id, origin, handler)
+      show: async (url) => {
+        const here = new URL((await targetTab(String(tab.id))).url);
+        if (`${here.origin}${here.pathname}` !== url) {
+          await goTo(tab.id, url);
+        }
+        opened?.loaded();
+      }
     });
+    port = opened;
     stage = Stage.Ready;
   }
+
+  const call = (path: string, init?: RequestInit) => ask<ApiReply>({ ask: Ask.Api, path, init: init && { method: init.method, body: init.body as string } });
 
   async function keyed(): Promise<boolean> {
     const stored = (await chrome.storage.local.get('feega-site-editor'))['feega-site-editor'];
