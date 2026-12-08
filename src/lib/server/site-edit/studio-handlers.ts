@@ -14,7 +14,7 @@ const MAX_TEXT = 2000;
 const KINDS = new Set<string>(Object.values(DraftKind));
 const NOT_CONNECTED = 'Your agency has not connected GitHub to Feega yet';
 const BAD_TIME = 'Pick a time in the future';
-const NOT_ALLOWED = 'Only an owner or admin publishes keys';
+const NOT_ALLOWED = 'Only an owner, admin or developer publishes keys';
 const NO_SCHEDULE = 'This schedule can no longer be changed';
 
 const reply = (status: Http, body: Record<string, unknown>): Reply => ({ status, body });
@@ -121,7 +121,7 @@ export async function readView(studio: Studio, id: unknown, vault: Vault = realV
 }
 
 export async function listKeys(studio: Studio, vault: Vault = realVault()): Promise<Reply> {
-  if (!studio.hub || !can(studio.role, OrgAction.ManageSecrets)) {
+  if (!studio.hub || !can(studio.role, OrgAction.UploadViewKeys)) {
     return reply(Http.Forbidden, { ok: false, error: NOT_ALLOWED });
   }
   const names = namesUsedBy(await loadViews(studio.hub, scopeOf(studio)));
@@ -131,7 +131,7 @@ export async function listKeys(studio: Studio, vault: Vault = realVault()): Prom
 }
 
 export async function putKeys(studio: Studio, body: Body, vault: Vault = realVault()): Promise<Reply> {
-  if (!studio.hub || !can(studio.role, OrgAction.ManageSecrets)) {
+  if (!studio.hub || !can(studio.role, OrgAction.UploadViewKeys)) {
     return reply(Http.Forbidden, { ok: false, error: NOT_ALLOWED });
   }
   const vars = Array.isArray(body?.vars) ? (body.vars as { key?: unknown; value?: unknown }[]) : [];

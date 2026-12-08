@@ -44,6 +44,7 @@ const TABLES = () => ({
   orgs_members: [
     { org_id: 'org-1', user_id: 'bea', role: 'content_editor' },
     { org_id: 'org-1', user_id: 'ada', role: 'admin' },
+    { org_id: 'org-1', user_id: 'dev', role: 'developer' },
     { org_id: 'org-1', user_id: 'vic', role: 'viewer' }
   ],
   org_sites: [{ org_id: 'org-1', origin: ORIGIN, repo: REPO, branch: 'main' }],
@@ -275,6 +276,17 @@ describe('data views and keys', () => {
     expect(text).not.toContain(SECRET);
     expect(mocks.vault.get(KEY_NAME)).toBe(SECRET);
     expect(JSON.parse(text).keys).toEqual([{ name: KEY_NAME, published: true }]);
+  });
+
+  it('lets a developer upload the keys of the views they wrote', async () => {
+    as('dev');
+
+    const listed = await call(listKeys);
+    const stored = await call(putKeys, { method: 'PUT', body: { vars: [{ key: KEY_NAME, value: SECRET }] } });
+
+    expect(listed.status).toBe(200);
+    expect(stored.status).toBe(200);
+    expect(mocks.vault.get(KEY_NAME)).toBe(SECRET);
   });
 
   it('refuses a key no view uses, and a client who tries to publish keys', async () => {
