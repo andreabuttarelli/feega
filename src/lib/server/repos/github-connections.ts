@@ -7,8 +7,12 @@ export type GithubConnection = { githubUserId: number; login: string; avatar: st
 
 type Row = Database['public']['Tables']['github_connections']['Row'];
 
-const TABLE = 'github_connections';
-const VAULT_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/repos/github-connections.ts'));
+type Holder = { table: string; key: string; use: string };
+
+const USER_HOLDER: Holder = { table: 'github_connections', key: 'user_id', use: 'githubVault' };
+const ORG_HOLDER: Holder = { table: 'org_github_connections', key: 'org_id', use: 'orgGithubVault' };
+const TABLE = USER_HOLDER.table;
+const useOf = (holder: Holder) => SERVICE_ROLE_USES.find((use) => use.path.startsWith(`src/lib/server/repos/github-connections.ts — ${holder.use}`));
 const PUBLIC_COLUMNS = 'github_user_id, login, avatar_url, installation_ids';
 
 function checked<T>(result: { data: T; error: { message: string } | null }): T {
@@ -32,51 +36,63 @@ export async function connectionOf(db: Db, userId: string): Promise<GithubConnec
   return row ? connectionFrom(row) : null;
 }
 
-function serviceClient(): Db {
-  if (!VAULT_USE) {
+export async function orgConnectionOf(db: { from: (name: string) => any }, orgId: string): Promise<GithubConnection | null> {
+  const row = checked(await db.from(ORG_HOLDER.table).select(PUBLIC_COLUMNS).eq(ORG_HOLDER.key, orgId).maybeSingle());
+
+  return row ? connectionFrom(row) : null;
+}
+
+const serviceClientOf = (holder: Holder) => (): Db => {
+  const declared = useOf(holder);
+  if (!declared) {
     throw new Error('github connections service-role use not declared');
   }
 
-  return createServiceRoleDb(VAULT_USE);
-}
+  return createServiceRoleDb(declared);
+};
 
-export function githubVault(client: () => Db = serviceClient) {
-  const table = () => client().from(TABLE);
+function vaultOver(holder: Holder, client: () => Db) {
+  const table = () => (client() as unknown as { from: (name: string) => any }).from(holder.table);
 
   async function sealedGrantOf(userId: string): Promise<string | null> {
-    const row = checked(await table().select('sealed_grant').eq('user_id', userId).maybeSingle());
+    const row = checked(await table().select('sealed_grant').eq(holder.key, userId).maybeSingle());
 
     return row?.sealed_grant ?? null;
   }
 
   async function installationIdsOf(userId: string): Promise<number[]> {
-    const row = checked(await table().select('installation_ids').eq('user_id', userId).maybeSingle());
+    const row = checked(await table().select('installation_ids').eq(holder.key, userId).maybeSingle());
 
     return (row?.installation_ids ?? []).map(Number);
   }
 
-  async function save(userId: string, connection: GithubConnection, sealedGrant: string): Promise<void> {
+  async function save(userId: string, connection: GithubConnection, sealedGrant: string, extra: Record<string, unknown> = {}): Promise<void> {
     const row = {
-      user_id: userId,
+      [holder.key]: userId,
       github_user_id: connection.githubUserId,
       login: connection.login,
       avatar_url: connection.avatar,
       installation_ids: connection.installationIds,
       sealed_grant: sealedGrant,
-      updated_at: new Date().toISOString()
+      updated_at: new Date().toISOString(),
+      ...extra
     };
-    checked(await table().upsert(row, { onConflict: 'user_id' }));
+    checked(await table().upsert(row, { onConflict: holder.key }));
   }
 
   async function renew(userId: string, sealedGrant: string): Promise<void> {
-    checked(await table().update({ sealed_grant: sealedGrant, updated_at: new Date().toISOString() }).eq('user_id', userId));
+    checked(await table().update({ sealed_grant: sealedGrant, updated_at: new Date().toISOString() }).eq(holder.key, userId));
   }
 
   async function remove(userId: string): Promise<void> {
-    checked(await table().delete().eq('user_id', userId));
+    checked(await table().delete().eq(holder.key, userId));
   }
 
   return { sealedGrantOf, installationIdsOf, save, renew, remove };
 }
+
+export const githubVault = (client: () => Db = serviceClientOf(USER_HOLDER)) => vaultOver(USER_HOLDER, client);
+
+export const orgGithubVault = (client: () => Db = serviceClientOf(ORG_HOLDER)) => vaultOver(ORG_HOLDER, client);
 
 export type GithubVault = ReturnType<typeof githubVault>;

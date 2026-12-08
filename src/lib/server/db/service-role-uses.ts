@@ -164,6 +164,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['github_connections']
   },
   {
+    path: 'src/lib/server/repos/github-connections.ts — orgGithubVault (routes /api/cloud/github, /api/v1/site-edit/*)',
+    why: "The team's GitHub grant is sealed with the server secret and org_github_connections grants the authenticated role only the non-secret columns, so the sealed grant is readable and writable by the server alone. Every call takes the org id of a verified membership: connecting needs owner or admin (ManageSites), and the Studio and extension routes use the grant only after the caller is a member allowed to use Studio and the site belongs to that org. The sealed grant never reaches the browser.",
+    tables: ['org_github_connections']
+  },
+  {
     path: 'src/lib/server/cloud-env/service-db.ts — envDb (route /api/v1/projects/[id]/env)',
     why: "cloud_project_env lists names to org members through RLS and holds no value: each value is a Supabase Vault secret, written and read only by the SECURITY DEFINER functions cloud_env_set, cloud_env_delete and cloud_env_values, whose EXECUTE is granted to service_role alone. The route authenticates a signed-in user (never an API key), reads the project's org from the team_projects row under that user's own RLS, resolves the user's role in that org, and only then takes this client: names are listed for owner, admin and member, and writes and deletes need owner or admin (ManageSecrets). The functions take the org from the project row, never from the request, and updated_by is the signed-in user. Values are never read back to the caller.",
     tables: ['cloud_project_env']

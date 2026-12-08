@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const vault = { sealedGrantOf: vi.fn(), save: vi.fn(), renew: vi.fn(), remove: vi.fn(), installationIdsOf: vi.fn() };
 const grantOf = vi.fn();
 
-vi.mock('$lib/server/repos/github-connections', () => ({ githubVault: () => vault }));
+const orgVault = { sealedGrantOf: vi.fn(), save: vi.fn(), renew: vi.fn(), remove: vi.fn(), installationIdsOf: vi.fn() };
+const teamAdmin = vi.fn();
+
+vi.mock('$lib/server/repos/github-connections', () => ({ githubVault: () => vault, orgGithubVault: () => orgVault }));
+vi.mock('$lib/server/site-edit/team-access', () => ({ teamAdminOf: (...args: unknown[]) => teamAdmin(...args) }));
 vi.mock('./config', () => ({
   cloudSecret: () => 'secret',
   githubApp: () => ({ clientId: 'cid', secret: 'csecret', slug: 'feega' }),
@@ -47,6 +51,8 @@ function githubAnswers() {
 beforeEach(() => {
   vi.unstubAllGlobals();
   Object.values(vault).forEach((fn) => fn.mockReset());
+  Object.values(orgVault).forEach((fn) => fn.mockReset());
+  teamAdmin.mockReset().mockResolvedValue('org-1');
   grantOf.mockReset().mockResolvedValue(GRANT);
   githubAnswers();
 });
@@ -60,7 +66,7 @@ describe('connecting GitHub to the Feega account', () => {
     const moved = await redirectOf(callback(eventOf(`https://oh.feega.app/api/cloud/github/callback?code=c&state=${state}`, jar)));
 
     expect(moved.location).toBe('/app/settings/github');
-    expect(vault.save).toHaveBeenCalledWith('user-1', { githubUserId: 42, login: 'ada', avatar: 'a.png', installationIds: [7] }, expect.any(String));
+    expect(vault.save).toHaveBeenCalledWith('user-1', { githubUserId: 42, login: 'ada', avatar: 'a.png', installationIds: [7] }, expect.any(String), undefined);
     expect(jar.feega_cloud_github).toBeTruthy();
   });
 
@@ -93,7 +99,7 @@ describe('connecting GitHub to the Feega account', () => {
     const moved = await redirectOf(callback(eventOf('https://oh.feega.app/api/cloud/github/callback?setup_action=install', {})));
 
     expect(moved.location).toBe('/app/p/new');
-    expect(vault.save).toHaveBeenCalledWith('user-1', expect.objectContaining({ installationIds: [7] }), expect.any(String));
+    expect(vault.save).toHaveBeenCalledWith('user-1', expect.objectContaining({ installationIds: [7] }), expect.any(String), undefined);
   });
 });
 
@@ -105,5 +111,48 @@ describe('disconnecting', () => {
     expect(answer.status).toBe(204);
     expect(vault.remove).toHaveBeenCalledWith('user-1');
     expect(jar.feega_cloud_github).toBeUndefined();
+  });
+});
+
+describe('connecting GitHub for the whole team', () => {
+  it('stores the grant on the org, not on the admin, and sets no personal cookie', async () => {
+    const jar: Jar = {};
+    await redirectOf(signIn(eventOf('https://oh.feega.app/api/cloud/github?holder=team', jar, 'admin-1')));
+    const { state } = JSON.parse(jar.feega_cloud_oauth);
+
+    const moved = await redirectOf(callback(eventOf(`https://oh.feega.app/api/cloud/github/callback?code=c&state=${state}`, jar, 'admin-1')));
+
+    expect(moved.location).toBe('/app/sites');
+    expect(orgVault.save).toHaveBeenCalledWith('org-1', { githubUserId: 42, login: 'ada', avatar: 'a.png', installationIds: [7] }, expect.any(String), { connected_by: 'admin-1' });
+    expect(vault.save).not.toHaveBeenCalled();
+    expect(jar.feega_cloud_github).toBeUndefined();
+  });
+
+  it('refuses a user who is not an admin of the org', async () => {
+    teamAdmin.mockResolvedValue(null);
+
+    const answer = await signIn(eventOf('https://oh.feega.app/api/cloud/github?holder=team', {}, 'client-1'));
+
+    expect(answer.status).toBe(403);
+  });
+
+  it('refuses the callback when the admin lost the role meanwhile', async () => {
+    const jar: Jar = {};
+    await redirectOf(signIn(eventOf('https://oh.feega.app/api/cloud/github?holder=team', jar, 'admin-1')));
+    const { state } = JSON.parse(jar.feega_cloud_oauth);
+    teamAdmin.mockResolvedValue(null);
+
+    const answer = await callback(eventOf(`https://oh.feega.app/api/cloud/github/callback?code=c&state=${state}`, jar, 'admin-1'));
+
+    expect(answer.status).toBe(403);
+    expect(orgVault.save).not.toHaveBeenCalled();
+  });
+
+  it('disconnecting the team removes the org grant', async () => {
+    const answer = await signOut(eventOf('https://oh.feega.app/api/cloud/github/logout?holder=team', {}, 'admin-1'));
+
+    expect(answer.status).toBe(204);
+    expect(orgVault.remove).toHaveBeenCalledWith('org-1');
+    expect(vault.remove).not.toHaveBeenCalled();
   });
 });
