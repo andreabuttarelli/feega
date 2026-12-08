@@ -1,4 +1,5 @@
 import type { StartCause } from './host/start-cause';
+import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { AppOffer } from './host/app-offers';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
@@ -316,6 +317,8 @@ export enum ToHost {
   ContentSet = 'content-set',
   ContentSubmit = 'content-submit',
   ContentMake = 'content-make',
+  InvitePrepare = 'invite-prepare',
+  InviteRun = 'invite-run',
   ContentUndo = 'content-undo',
   ContentApprove = 'content-approve',
   ContentReject = 'content-reject',
@@ -539,6 +542,9 @@ export enum ToView {
   GitResult = 'git-result',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
+  InvitePrepared = 'invite-prepared',
+  InviteStep = 'invite-step',
+  InviteDone = 'invite-done',
   DataList = 'data-list',
   DataResult = 'data-result',
   DataWritten = 'data-written',
@@ -676,6 +682,8 @@ export type HostMessage =
   | { kind: ToHost.ContentSet; id: string; value: string }
   | { kind: ToHost.ContentSubmit; note?: string }
   | { kind: ToHost.ContentMake; at: string; label?: string; group?: string }
+  | { kind: ToHost.InvitePrepare }
+  | { kind: ToHost.InviteRun; email: string; site?: string; uploadKeys: boolean }
   | { kind: ToHost.ContentUndo; commit: string }
   | { kind: ToHost.ContentApprove; branch: string }
   | { kind: ToHost.ContentReject; branch: string }
@@ -768,6 +776,9 @@ export type ViewMessage =
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.ContentState; state: ContentState }
   | { kind: ToView.ContentSaved; id: string; ok: boolean; reason?: string }
+  | { kind: ToView.InvitePrepared; state: Prepared | null; problem?: string }
+  | { kind: ToView.InviteStep; report: StepReport }
+  | { kind: ToView.InviteDone; studio: string | null }
   | { kind: ToView.DataList; views: DataSummary[] }
   | { kind: ToView.DataResult; result: DataResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
