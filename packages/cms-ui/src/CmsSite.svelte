@@ -23,6 +23,7 @@
   const MS_PER_MINUTE = 60_000;
   const PENDING_NOTE = 'Waiting for approval';
   const PENDING = 'pending';
+  const DRAFT_LEAD = 'Edit the text and pictures of this page. Changes save as a draft and go live only when you publish.';
 
   let routes = $state<string[]>([]);
   let here = $state('/');
@@ -292,7 +293,7 @@
         {#if page?.preview === Preview.Unavailable}
           <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
         {/if}
-        <PageForm title={pageTitle(here)} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} />
+        <PageForm title={pageTitle(here)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} />
       {/if}
     </div>
 
