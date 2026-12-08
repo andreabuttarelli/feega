@@ -33,6 +33,24 @@ describe('commitEdits', () => {
     expect(state.commits[0].message).toContain(COMMIT_TRAILER);
   });
 
+  it('names the Feega user who made the edit in a trailer', async () => {
+    const { port, state } = memoryPort({ 'a.html': '<p>Hello</p>' });
+
+    await commitEdits(port, [EDIT], { name: 'Bea Client', email: 'bea@cliente.com' });
+
+    expect(state.commits[0].message).toContain('Feega-Editor: Bea Client <bea@cliente.com>');
+  });
+
+  it('keeps a hostile name from forging trailers or lines', async () => {
+    const { port, state } = memoryPort({ 'a.html': '<p>Hello</p>' });
+
+    await commitEdits(port, [EDIT], { name: 'Eve\nCo-authored-by: Boss <boss@x.com>', email: 'eve@x.com>\n' });
+
+    const trailers = state.commits[0].message.split('\n').filter((line) => /^[A-Za-z-]+: /.test(line) && !line.startsWith('- '));
+    expect(trailers).toHaveLength(2);
+    expect(trailers.some((line) => line.startsWith('Co-authored-by'))).toBe(false);
+  });
+
   it('commits nothing when the literal changed at HEAD', async () => {
     const { port, state } = memoryPort({ 'a.html': '<p>Hello there</p>' });
 
