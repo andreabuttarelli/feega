@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { apiCall } from '$lib/api/client';
   import { TEAM_PATH } from '$lib/settings/paths';
+  import { dotenvOf, varsFor } from '$lib/studio/dotenv';
 
   type Site = { origin: string; slug: string; orgId: string; repo?: string; branch?: string };
   type Team = { orgId: string; github: { login: string } | null };
@@ -20,6 +21,38 @@
   let repo = $state('');
   let branch = $state(DEFAULT_BRANCH);
   let error = $state('');
+
+  type KeyState = { name: string; published: boolean };
+
+  const KEYS_PATH = '/api/v1/site-edit/keys';
+
+  let keysOf = $state<string | null>(null);
+  let keys = $state<KeyState[]>([]);
+  let pasted = $state('');
+  let keyMessage = $state('');
+
+  async function openKeys(site: Site) {
+    keysOf = keysOf === site.origin ? null : site.origin;
+    keyMessage = '';
+    pasted = '';
+    if (keysOf) {
+      const { body } = await apiCall<{ keys?: KeyState[]; error?: string }>(`${KEYS_PATH}?origin=${encodeURIComponent(site.origin)}`);
+      keys = body.keys ?? [];
+      keyMessage = body.error ?? '';
+    }
+  }
+
+  async function uploadKeys(site: Site) {
+    const vars = varsFor(keys.map((one) => one.name), dotenvOf(pasted));
+    if (vars.length === 0) {
+      keyMessage = 'None of the keys the views need were found in what you pasted';
+      return;
+    }
+    const { status, body } = await apiCall<{ keys?: KeyState[]; error?: string }>(KEYS_PATH, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: site.origin, vars }) });
+    keys = body.keys ?? keys;
+    pasted = '';
+    keyMessage = status === OK ? `${vars.length} published to Feega, encrypted` : (body.error ?? 'Could not publish the keys');
+  }
 
   const github = $derived(teams[0]?.github ?? null);
   const managed = $derived(sites);
@@ -86,6 +119,24 @@
             <span class="origin">{site.origin}</span>
             {#if site.repo}<span class="repo">{site.repo} · {site.branch}</span>{/if}
             <a href={`/studio/${site.slug}`} data-testid="preview-as-editor">Preview as editor</a>
+            <button type="button" data-testid="keys-toggle" onclick={() => void openKeys(site)}>Data view keys</button>
+            {#if keysOf === site.origin}
+              <div class="keys" data-testid="keys">
+                {#if keys.length === 0}
+                  <p>No data view of this site uses a key.</p>
+                {:else}
+                  <ul>
+                    {#each keys as one (one.name)}
+                      <li data-testid="key-row" data-published={one.published}><code>{one.name}</code> {one.published ? 'published' : 'missing'}</li>
+                    {/each}
+                  </ul>
+                  <label>Paste the matching lines of your local .env<textarea rows="4" data-testid="keys-paste" bind:value={pasted}></textarea></label>
+                  <button type="button" class="primary" data-testid="keys-upload" disabled={!pasted.trim()} onclick={() => void uploadKeys(site)}>Upload to Feega (encrypted)</button>
+                  <p class="hint">Keys are published to Feega, stored encrypted, and readable by your team only. Content editors never see them, their names or their values: Studio runs each view on the server and sends content editors the rows.</p>
+                {/if}
+                {#if keyMessage}<p data-testid="keys-message">{keyMessage}</p>{/if}
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>

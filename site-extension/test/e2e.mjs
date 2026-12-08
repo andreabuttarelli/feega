@@ -118,11 +118,11 @@ try {
   check('the page shows a draft dot and one change', (await studio.textContent('[data-testid="change-count"]')).startsWith('1 '));
 
   const before = ghJson(`repos/${REPO}/commits/${BRANCH}`).sha;
-  await studio.click('[data-testid="send"]');
+  await studio.click('[data-testid="publish"]');
   await studio.waitForSelector('[data-testid="send-message"]', { timeout: 30000 });
   await studio.screenshot({ path: join(SHOTS, '07-sent.png') });
   const commit = ghJson(`repos/${REPO}/commits/${BRANCH}`);
-  check('Send moved the branch with one commit', commit.sha !== before);
+  check('Publish moved the branch with one commit', commit.sha !== before);
   check('the commit names the client editor', /Feega-Editor: bea <bea@client\.test>/.test(commit.commit.message));
   check('the commit changed the page source', commit.files.some((file) => /index\.astro|Hero|pages/.test(file.filename)));
   console.log('commit', `https://github.com/${REPO}/commit/${commit.sha}`);
@@ -163,11 +163,11 @@ try {
   await panel.keyboard.press('Tab');
   await panel.screenshot({ path: join(SHOTS, '11-extension-panel-editing.png') });
   const beforePanel = ghJson(`repos/${REPO}/commits/${BRANCH}`).sha;
-  await panel.click('[data-testid="send"]');
+  await panel.click('[data-testid="publish"]');
   await panel.waitForSelector('[data-testid="send-message"]', { timeout: 30000 });
   await panel.screenshot({ path: join(SHOTS, '12-extension-sent.png') });
   const second = ghJson(`repos/${REPO}/commits/${BRANCH}`);
-  check('the side panel Send also commits to the sandbox repo', second.sha !== beforePanel && /Feega-Editor: bea/.test(second.commit.message));
+  check('the side panel Publish also commits to the sandbox repo', second.sha !== beforePanel && /Feega-Editor: bea/.test(second.commit.message));
   console.log('commit', `https://github.com/${REPO}/commit/${second.sha}`);
 } finally {
   await ctx.close();

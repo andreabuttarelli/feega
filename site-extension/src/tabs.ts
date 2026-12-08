@@ -26,3 +26,20 @@ export async function goTo(tabId: number, url: string): Promise<void> {
   await settled;
   await inject(tabId);
 }
+
+type Change = { status?: string; url?: string };
+
+export function followTab(tabId: number, origin: string, current: () => string, moved: (route: string) => void): () => void {
+  const listener = (id: number, change: Change, tab: { url?: string }) => {
+    if (id !== tabId || (!change.url && change.status !== COMPLETE) || !tab.url) {
+      return;
+    }
+    const url = new URL(tab.url);
+    if (url.origin === origin && url.pathname !== current()) {
+      moved(url.pathname);
+    }
+  };
+  chrome.tabs.onUpdated.addListener(listener);
+
+  return () => chrome.tabs.onUpdated.removeListener(listener);
+}

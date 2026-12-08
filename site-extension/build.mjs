@@ -25,7 +25,8 @@ await build({
   format: 'esm',
   platform: 'node',
   target: 'node20',
-  alias: { $lib: here('../src/lib') },
+  external: ['pg'],
+  alias: { $lib: here('../src/lib'), '$env/dynamic/public': here('local-target/env-stub.ts'), '$env/dynamic/private': here('local-target/env-stub.ts'), '$app/environment': here('local-target/env-stub.ts') },
   logLevel: 'warning'
 });
 await cp(here('manifest.json'), `${DIST}manifest.json`);

@@ -1800,3 +1800,11 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 
 **Signal:** the e2e fails on `h1[data-feega]` or the click-to-field step on a second run, while the first passed.
 **Move:** the built site is static and the sandbox repo moved on. Reset the sandbox branch to its baseline commit before each phase (`resetRepo` in `site-extension/test/e2e.mjs`).
+
+## A rebuilt tool still runs the old server code
+
+**Signal:** an e2e fails on behavior you just changed in `src/lib/server`, while the unit tests pass. **Move:** `site-extension/dist-tools/local-target.mjs` bundles the handlers; run `node site-extension/build.mjs` before every e2e.
+
+## Another person's publish leaves your fields on the old text
+
+**Signal:** after a teammate publishes, your next edit of the same field is refused as not publishable. **Move:** a publish keeps the draft row as `published`, and every open panel rebases the field to that text (`publishedBy` in `packages/cms-ui/src/model.ts`).

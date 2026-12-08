@@ -1,11 +1,11 @@
 ---
 title: Feega Studio and the Chrome extension
-description: Let clients edit the text of a live site and send it to GitHub. Studio runs in the browser at oh.feega.app, the Chrome extension runs on the site itself. In development.
+description: Let content editors edit the text of a live site and send it to GitHub. Studio runs in the browser at oh.feega.app, the Chrome extension runs on the site itself. In development.
 sidebar:
   order: 8
 ---
 
-Feega Studio lets a client change the copy of a site that is already live. The site stays in its repository: an edit becomes one commit, and your host redeploys the way it always does. Nothing is built or run for you. Studio and the Chrome extension show the same panel, so a client sees one product either way.
+Feega Studio lets a content editor change the copy of a site that is already live. The site stays in its repository: an edit becomes one commit, and your host redeploys the way it always does. Nothing is built or run for you. Studio and the Chrome extension show the same panel, so a content editor sees one product either way.
 
 ## Set it up
 
@@ -15,11 +15,27 @@ Feega Studio lets a client change the copy of a site that is already live. The s
 4. Let Studio frame the site by sending the header `Content-Security-Policy: frame-ancestors https://oh.feega.app`.
 5. Invite the client from **Team** with the **Content editor** role. They sign in and only see Studio, on the sites you registered.
 
-## Edit
+## Edit, drafts and Publish
 
-Open `oh.feega.app/studio`, choose the site, then a page. Click an outlined text on the page, or pick its field in the panel, and type. The page updates as you type. The panel shows `N changes`; **Send** commits them in one commit. The commit carries a `Feega-Editor` trailer with the name and email of the person who edited.
+Open `oh.feega.app/studio`, choose the site, then a page. Click an outlined text on the page, or pick its field in the panel, and type. The page updates as you type.
+
+Press Enter or leave the field and the change is saved as a **draft** on the team, per site, page and field. A draft is never published. Everyone on the team who has the site open sees it within a couple of seconds, with who edited it and when, in Studio and in the extension. You can edit a field again as many times as you like. Putting the original text back removes the draft.
+
+**Publish** commits all drafts in one commit through the team's GitHub connection, then clears them for everyone. The commit carries a `Feega-Editor` trailer with the name and email of the person who published. Text and link changes are committed directly. Other kinds of change (images, colours) are marked as waiting for approval and are not committed. If the branch moved since the site was deployed, nothing is written and the drafts stay.
 
 Without the script the panel still lists the page's texts from the repository and says the live page is not connected, so the form still works.
+
+## Schedule a publish
+
+Next to **Publish**, **Schedule** takes the current drafts as a snapshot and publishes them at the time you pick. Times are shown in your local time and in UTC. The list under the buttons shows each scheduled publish with **Reschedule** and **Cancel**. At the time, Feega runs the same publish as the button. If it is refused, for example because the branch moved, the schedule is marked failed and the panel shows the reason; you can reschedule it. Edits made after you scheduled stay drafts.
+
+## Data views and keys
+
+A site can declare data views in `.feega/views/*.json` (see [Data views](/editing/data-views/)). In Studio and the extension each view is run on the Feega server: it reads the view from the repository with the team's GitHub connection, takes the keys it needs from Feega, and returns only the rows. The browser never receives a key, a key name or the source address.
+
+A view with `"audience": "client"` is shown to content editors. A view without it is for the team only, and a content editor cannot read it. Views are read-only in Studio.
+
+The keys a view uses are environment variable names such as `SUPABASE_ANON_KEY`. An owner or admin publishes them once: on **Sites**, open **Data view keys** for the site. Feega lists exactly the names the views use. Paste the matching lines of your local `.env` and choose **Upload to Feega (encrypted)**. Keys are published to Feega, stored encrypted, and readable by your team only. Content editors never see them. If a key is missing, a content editor sees "Ask your developer to publish this view's keys". Views that read a folder are not available in Studio yet.
 
 ## The Chrome extension
 
@@ -39,7 +55,7 @@ Before it commits, Feega reads the branch again. If a text changed in the reposi
 
 - **Admin** connects GitHub, registers sites and invites people.
 - **Developer** works in the editor and Cloud, and can **Preview as editor** from the Sites page.
-- **Content editor** can only use Studio and the extension, on the registered sites. Content editors are free and do not use a seat.
+- **Content editor** can only use Studio and the extension, on the registered sites, and read client views. Content editors are free and do not use a seat.
 - **Viewer** cannot edit.
 
 See [Team roles](/more/team-roles/).
@@ -48,4 +64,4 @@ The extension never holds a GitHub token. It signs in to `oh.feega.app`, and eve
 
 ## Limits
 
-Publishing today commits straight to the branch. There is no approval step yet, no shared draft between people and no scheduled publish.
+Drafts update by polling every two seconds, not by push. Changes that need approval are marked pending: there is no approval screen in Studio yet. A schedule that was running when the server stopped has to be rescheduled by hand. Scheduled publish needs a cron running every minute on the server.

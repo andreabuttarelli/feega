@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsOf } from '@feega/site-text/fields';
-import { changesOf, dotsOf, entriesOf, itemsOf, setDraft } from './model';
+import { changesOf, dotsOf, entriesOf, itemsOf, publishedBy, remoteDrafts, setDraft } from './model';
 import { PageStatus } from '../../../inspect/src/host/content/page-status';
 import { FormKind } from '../../../inspect/src/webview/page-form';
 
@@ -51,5 +51,49 @@ describe('entriesOf', () => {
       { route: '/', title: 'Home', current: true, open: '/' },
       { route: '/about-us', title: 'About us', current: false, open: '/about-us' }
     ]);
+  });
+});
+
+describe('remoteDrafts', () => {
+  const remote = [{ original: 'Build faster', text: 'Ship faster', by: 'bea', at: '2026-12-08T10:00:00Z' }];
+
+  it('takes the saved draft of the team for each field it belongs to', () => {
+    expect(remoteDrafts(FIELDS, {}, remote, new Set())).toEqual({ f0: 'Ship faster' });
+  });
+
+  it('drops a draft that is gone from the server, because someone published or reverted it', () => {
+    expect(remoteDrafts(FIELDS, { f0: 'Ship faster' }, [], new Set())).toEqual({});
+  });
+
+  it('keeps what the person is saving right now', () => {
+    expect(remoteDrafts(FIELDS, { f0: 'Mine' }, remote, new Set(['f0']))).toEqual({ f0: 'Mine' });
+  });
+
+  it('applies a shared text to every place', () => {
+    expect(remoteDrafts(FIELDS, {}, [{ original: 'Hi', text: 'Hello', by: 'ada', at: '' }], new Set())).toEqual({ f2: 'Hello', f3: 'Hello' });
+  });
+});
+
+describe('changesOf with who and when', () => {
+  it('names the editor and the time of each change', () => {
+    const [change] = changesOf(FIELDS, { f0: 'Ship faster' }, [{ original: 'Build faster', text: 'Ship faster', by: 'bea', at: '2026-12-08T10:00:00Z' }]);
+
+    expect(change).toMatchObject({ by: 'bea', time: Date.parse('2026-12-08T10:00:00Z') });
+  });
+});
+
+describe('publishedBy someone else', () => {
+  const done = [{ original: 'Build faster', text: 'Ship faster', by: 'ada', at: '', status: 'published' }];
+
+  it('rebases the field to the published text so the next edit starts from it', () => {
+    expect(publishedBy(FIELDS, done)).toEqual([{ id: 'f0', text: 'Ship faster' }]);
+  });
+
+  it('ignores a field that already shows the published text', () => {
+    expect(publishedBy(FIELDS.map((field) => (field.id === 'f0' ? { ...field, text: 'Ship faster' } : field)), done)).toEqual([]);
+  });
+
+  it('takes no published row for a draft', () => {
+    expect(remoteDrafts(FIELDS, {}, done, new Set())).toEqual({});
   });
 });
