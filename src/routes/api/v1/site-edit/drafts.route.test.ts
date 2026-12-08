@@ -316,6 +316,16 @@ describe('scheduled publish', () => {
     expect(await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) })).toEqual({ published: 0, failed: 0 });
   });
 
+  it('shows a failed schedule a plain reason, never the database error', async () => {
+    connect();
+    await draft('Ship faster');
+    await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
+
+    await runDue({ db: mocks.db, hubFor: async () => Promise.reject(new Error('drafts settle: new row for relation "site_drafts" violates check constraint')), now: when(7_200_000) });
+
+    expect(mocks.db.tables.site_schedules[0]).toMatchObject({ status: 'failed', error: 'Publishing failed. Try again or publish by hand' });
+  });
+
   it('names the scheduler with their email on the commit', async () => {
     const remote = connect();
     await draft('Ship faster');
