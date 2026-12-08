@@ -27,7 +27,8 @@ const check = (name, ok) => {
   if (!ok) failures.push(name);
 };
 const BASELINE = '48d90d63734b6b968201d487333b115a841a2c6c';
-execFileSync('gh', ['api', '-X', 'PATCH', `repos/${REPO}/git/refs/heads/${BRANCH}`, '-f', `sha=${BASELINE}`, '-F', 'force=true']);
+const resetRepo = () => execFileSync('gh', ['api', '-X', 'PATCH', `repos/${REPO}/git/refs/heads/${BRANCH}`, '-f', `sha=${BASELINE}`, '-F', 'force=true']);
+resetRepo();
 const token = execFileSync('gh', ['auth', 'token']).toString().trim();
 const env = { ...process.env, GH_TOKEN: token, FEEGA_STUDIO_ALLOW_PRIVATE_SITES: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
 
@@ -131,6 +132,7 @@ try {
   await studio.waitForTimeout(1500);
   await studio.screenshot({ path: join(SHOTS, '08-another-page.png') });
 
+  resetRepo();
   await worker.evaluate(({ port }) => chrome.storage.local.set({ 'feega-site-editor': { target: `http://127.0.0.1:${port}`, key: '' } }), { port: TARGET_PORT });
   const live = await ctx.newPage();
   await live.goto(`${SITE_ORIGIN}/`);

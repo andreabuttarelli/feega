@@ -64,6 +64,7 @@
         opened?.loaded();
       }
     });
+    opened.openPage(route);
     port = opened;
     stage = Stage.Ready;
   }
