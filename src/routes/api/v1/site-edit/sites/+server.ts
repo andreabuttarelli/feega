@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { can, OrgAction } from '$lib/org-roles';
 import { openOrg } from '$lib/server/cli-auth';
+import { adoptTeamGrant } from '$lib/server/github-account/team-live';
 import { orgConnectionOf } from '$lib/server/repos/github-connections';
 import { membershipsOf, refusal, usableSites } from '$lib/server/site-edit/access';
 import { Http } from '$lib/server/site-edit/handlers';
@@ -19,7 +20,7 @@ export const GET: RequestHandler = async ({ request }) => {
   const { supabase, user } = opened.call;
   const { sites, roles } = await usableSites(supabase, user.id);
   const managed = [...roles].filter(([, role]) => can(role, OrgAction.ManageSites)).map(([orgId]) => orgId);
-  const connections = await Promise.all(managed.map(async (orgId) => [orgId, await orgConnectionOf(supabase, orgId)] as const));
+  const connections = await Promise.all(managed.map(async (orgId) => (await adoptTeamGrant(orgId), [orgId, await orgConnectionOf(supabase, orgId)] as const)));
 
   return json(
     {

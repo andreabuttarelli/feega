@@ -66,6 +66,16 @@ function vaultOver(holder: Holder, client: () => Db) {
     return (row?.installation_ids ?? []).map(Number);
   }
 
+  async function legacyOf(keys: string[]): Promise<{ key: string; sealedGrant: string; updatedAt: string; connection: GithubConnection }[]> {
+    if (keys.length === 0) {
+      return [];
+    }
+
+    const rows = checked(await table().select(`${holder.key}, sealed_grant, updated_at, ${PUBLIC_COLUMNS}`).in(holder.key, keys));
+
+    return (rows ?? []).map((row: any) => ({ key: row[holder.key], sealedGrant: row.sealed_grant, updatedAt: row.updated_at, connection: connectionFrom(row) }));
+  }
+
   async function save(userId: string, connection: GithubConnection, sealedGrant: string, extra: Record<string, unknown> = {}): Promise<void> {
     const row = {
       [holder.key]: userId,
@@ -88,7 +98,7 @@ function vaultOver(holder: Holder, client: () => Db) {
     checked(await table().delete().eq(holder.key, userId));
   }
 
-  return { sealedGrantOf, installationIdsOf, save, renew, remove };
+  return { sealedGrantOf, installationIdsOf, legacyOf, save, renew, remove };
 }
 
 export const githubVault = (client: () => Db = serviceClientOf(USER_HOLDER)) => vaultOver(USER_HOLDER, client);

@@ -7,6 +7,7 @@ vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.signedIn ? { call: { supabase: mocks.db, user: { id: mocks.userId, email: `${mocks.userId}@cliente.com` }, orgId: 'org-1' } } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
 }));
 vi.mock('$lib/server/site-edit/live-hub', () => ({ hubForOrg: async () => mocks.hub }));
+vi.mock('$lib/server/github-account/team-live', () => ({ adoptTeamGrant: async () => {} }));
 vi.mock('$lib/server/cloud-vm/config', () => ({ cloudSecret: () => 'secret' }));
 
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';

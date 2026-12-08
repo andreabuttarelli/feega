@@ -45,7 +45,7 @@
   }
 
   async function disconnect() {
-    await fetch('/api/cloud/github/logout?holder=team', { method: 'POST' });
+    await fetch('/api/cloud/github/logout', { method: 'POST' });
     await load();
     await invalidateAll();
   }
@@ -68,7 +68,7 @@
       <button type="button" onclick={disconnect}>Disconnect</button>
     {:else}
       <p>Connect GitHub once for your whole team. Clients never connect their own.</p>
-      <a class="primary" href="/api/cloud/github?holder=team" data-testid="connect-github">Connect GitHub</a>
+      <a class="primary" href="/api/cloud/github?next=%2Fapp%2Fsites" data-testid="connect-github">Connect GitHub</a>
     {/if}
   </section>
 

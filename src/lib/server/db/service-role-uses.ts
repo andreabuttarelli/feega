@@ -169,6 +169,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['org_github_connections']
   },
   {
+    path: 'src/lib/server/github-account/team-live.ts — memberIdsOf (routes /api/cloud/*, /api/v1/site-edit/*, /api/v1/sessions and /mcp)',
+    why: "The team's GitHub grant lives on the org, and a legacy grant sealed to one member is re-sealed to the org the first time the org is read. Finding the members who hold a legacy grant needs the whole member list, which a content editor's JWT cannot read (RLS hides it) and a /mcp token has no JWT for. The org id is that of a verified membership or of a project the caller was already allowed to open, never a request value, and only user_id is selected.",
+    tables: ['orgs_members']
+  },
+  {
     path: 'src/lib/server/cloud-env/service-db.ts — envDb (route /api/v1/projects/[id]/env)',
     why: "cloud_project_env lists names to org members through RLS and holds no value: each value is a Supabase Vault secret, written and read only by the SECURITY DEFINER functions cloud_env_set, cloud_env_delete and cloud_env_values, whose EXECUTE is granted to service_role alone. The route authenticates a signed-in user (never an API key), reads the project's org from the team_projects row under that user's own RLS, resolves the user's role in that org, and only then takes this client: names are listed for owner, admin and member, and writes and deletes need owner or admin (ManageSecrets). The functions take the org from the project row, never from the request, and updated_by is the signed-in user. Values are never read back to the caller.",
     tables: ['cloud_project_env']

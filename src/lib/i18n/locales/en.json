@@ -176,8 +176,9 @@
       },
       "github": {
         "title": "GitHub",
-        "subtitle": "Connect GitHub once. Feega Cloud, the desktop app, the editor and MCP all use it.",
-        "account": "Account",
+        "subtitle": "Your team connects GitHub once. Feega Cloud, the desktop app, the editor, Studio and MCP all use it.",
+        "account": "Team connection",
+        "askAdmin": "Ask an admin to connect GitHub for the team.",
         "connectedAs": "Connected as @{login}",
         "notConnected": "Not connected",
         "unavailable": "GitHub sign-in is not set up on this server.",

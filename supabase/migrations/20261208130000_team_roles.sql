@@ -26,4 +26,9 @@ $$;
 
 alter table public.org_github_connections add column if not exists other_holders uuid[] not null default '{}';
 
+drop policy if exists org_github_connections_member_select on public.org_github_connections;
+create policy org_github_connections_member_select on public.org_github_connections
+  for select to authenticated
+  using (org_id in (select public.auth_editor_org_ids()));
+
 commit;
