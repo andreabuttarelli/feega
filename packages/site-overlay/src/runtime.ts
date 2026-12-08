@@ -14,6 +14,7 @@ function start() {
       [Msg.Fields]: () => data.msg === Msg.Fields && overlay.load(data.fields),
       [Msg.Draft]: () => data.msg === Msg.Draft && overlay.draft(data.id, data.text),
       [Msg.Reset]: () => data.msg === Msg.Reset && overlay.reset(data.id),
+      [Msg.Rebase]: () => data.msg === Msg.Rebase && overlay.rebase(data.id, data.text),
       [Msg.Focus]: () => data.msg === Msg.Focus && overlay.focus(data.id)
     } as Partial<Record<Msg, () => unknown>>;
     handlers[data.msg]?.();

@@ -1,0 +1,189 @@
+<script lang="ts">
+  import { invalidateAll } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { apiCall } from '$lib/api/client';
+  import { TEAM_PATH } from '$lib/settings/paths';
+
+  type Site = { origin: string; slug: string; orgId: string; repo?: string; branch?: string };
+  type Team = { orgId: string; github: { login: string } | null };
+
+  const DEFAULT_BRANCH = 'main';
+  const OK = 200;
+
+  let sites = $state<Site[]>([]);
+  let teams = $state<Team[]>([]);
+  let loaded = $state(false);
+  let origin = $state('');
+  let repo = $state('');
+  let branch = $state(DEFAULT_BRANCH);
+  let error = $state('');
+
+  const github = $derived(teams[0]?.github ?? null);
+  const managed = $derived(sites.filter((site) => site.repo));
+
+  async function load() {
+    const { body } = await apiCall<{ sites: Site[]; teams: Team[] }>('/api/v1/site-edit/sites');
+    sites = body.sites ?? [];
+    teams = body.teams ?? [];
+    loaded = true;
+  }
+
+  async function register(event: SubmitEvent) {
+    event.preventDefault();
+    error = '';
+    const { status, body } = await apiCall<{ error?: string }>('/api/v1/site-edit/sites', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: origin.trim().replace(/\/$/, ''), repo: repo.trim(), branch: branch.trim() }) });
+    if (status !== OK) {
+      error = body.error ?? 'Could not register the site';
+      return;
+    }
+    origin = '';
+    repo = '';
+    await load();
+  }
+
+  async function disconnect() {
+    await fetch('/api/cloud/github/logout?holder=team', { method: 'POST' });
+    await load();
+    await invalidateAll();
+  }
+
+  onMount(load);
+</script>
+
+<svelte:head><title>Sites · Feega</title></svelte:head>
+
+<div class="page">
+  <h1>Sites</h1>
+  <p class="lead">Register the sites you manage for your clients. Clients sign in to Feega Studio and edit the texts. Changes land in your GitHub repository.</p>
+
+  <section data-testid="team-github">
+    <h2>GitHub</h2>
+    {#if !loaded}
+      <p>Loading</p>
+    {:else if github}
+      <p data-testid="github-connected">Connected as <strong>{github.login}</strong>. Every change is committed with this connection. Clients never connect GitHub.</p>
+      <button type="button" onclick={disconnect}>Disconnect</button>
+    {:else}
+      <p>Connect GitHub once for your whole team. Clients never connect their own.</p>
+      <a class="primary" href="/api/cloud/github?holder=team" data-testid="connect-github">Connect GitHub</a>
+    {/if}
+  </section>
+
+  <section data-testid="team-sites">
+    <h2>Registered sites</h2>
+    {#if managed.length === 0}
+      <p>No sites yet.</p>
+    {:else}
+      <ul>
+        {#each managed as site (site.origin)}
+          <li data-testid="site-row">
+            <span class="origin">{site.origin}</span>
+            <span class="repo">{site.repo} · {site.branch}</span>
+            <a href={`/studio/${site.slug}`}>Open in Studio</a>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <form onsubmit={register} data-testid="site-form">
+      <label>Site address<input name="origin" type="url" required placeholder="https://client.com" bind:value={origin} /></label>
+      <label>Repository<input name="repo" required placeholder="owner/repository" bind:value={repo} /></label>
+      <label>Branch<input name="branch" required bind:value={branch} /></label>
+      <button type="submit" class="primary">Register site</button>
+      {#if error}<p class="error" data-testid="site-error">{error}</p>{/if}
+    </form>
+  </section>
+
+  <section>
+    <h2>Clients</h2>
+    <p>Invite a client by email with the <strong>Client</strong> role. They sign in and see only Studio for these sites. <a href={TEAM_PATH} data-testid="invite-clients">Invite clients</a></p>
+  </section>
+</div>
+
+<style>
+  .page {
+    max-width: 720px;
+    padding: 32px 24px;
+  }
+
+  h1 {
+    margin: 0 0 6px;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    margin: 28px 0 8px;
+    font-size: 15px;
+  }
+
+  .lead {
+    margin: 0;
+    opacity: 0.7;
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  }
+
+  .repo {
+    opacity: 0.7;
+  }
+
+  form {
+    display: grid;
+    grid-template-columns: 2fr 2fr 1fr;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  label {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  input {
+    padding: 8px 10px;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+
+  button,
+  .primary {
+    display: inline-block;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(128, 128, 128, 0.2);
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .primary {
+    justify-self: start;
+    background: #ff5a1f;
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .error {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #d63a3a;
+  }
+</style>

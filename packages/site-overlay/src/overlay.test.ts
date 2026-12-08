@@ -55,6 +55,17 @@ describe('overlay', () => {
     expect(doc.querySelector('h1')!.textContent).toBe('Build faster');
   });
 
+  it('keeps a sent text as the new baseline so it can be reset again', () => {
+    const { doc, overlay } = setup('<h1>Build faster</h1>');
+    overlay.load([field('f0', 'Build faster')]);
+    overlay.draft('f0', 'Ship faster');
+
+    overlay.rebase('f0', 'Ship faster');
+    overlay.draft('f0', 'Build faster');
+
+    expect(doc.querySelector('h1')!.textContent).toBe('Build faster');
+  });
+
   it('marks the focused field and scrolls to it', () => {
     const { doc, overlay } = setup('<h1>A</h1><p>B</p>');
     const scroll = vi.fn();

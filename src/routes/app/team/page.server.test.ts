@@ -118,7 +118,7 @@ describe('team page load', () => {
     expect(data.members.map((m: { email: string }) => m.email)).toEqual(['marta@dazero.co', 'luca@dazero.co']);
     expect(data.can).toEqual({ invite: true, manageMembers: true, rename: true, transfer: true, leave: false, billing: true });
     expect(data.plan).toMatchObject({ plan: 'solo', editors: 1 });
-    expect(data.assignable).toEqual(['admin', 'member', 'viewer']);
+    expect(data.assignable).toEqual(['admin', 'member', 'viewer', 'client']);
   });
 
   it('reads a viewer as read only and hides the invites', async () => {

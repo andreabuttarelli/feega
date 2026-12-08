@@ -7,9 +7,9 @@ export type OverlayField = { id: string; text: string; verdict: Verdict; note: s
 
 export type Hooks = { pick: (id: string) => void };
 
-export type Overlay = { load: (fields: OverlayField[]) => void; draft: (id: string, text: string) => void; reset: (id: string) => void; focus: (id: string) => void };
+export type Overlay = { load: (fields: OverlayField[]) => void; draft: (id: string, text: string) => void; reset: (id: string) => void; rebase: (id: string, text: string) => void; focus: (id: string) => void };
 
-type Entry = { field: OverlayField; el: HTMLElement };
+type Entry = { field: OverlayField; el: HTMLElement; nth: number };
 
 const MARK = 'data-feega';
 const ACTIVE = 'data-feega-active';
@@ -79,10 +79,11 @@ export function mountOverlay(doc: Document, hooks: Hooks): Overlay {
   }
 
   function attach(node: Text, field: OverlayField) {
+    const nth = occurrenceOf(doc, node);
     const parent = node.parentElement!;
     const mixed = [...parent.childNodes].filter((child) => child.nodeType === TEXT_NODE && flat((child as Text).data)).length > 1;
     const el = mixed ? wrapped(node) : parent;
-    const entry = { field, el };
+    const entry = { field, el, nth };
     entries.set(el, entry);
     byId.set(field.id, entry);
     el.setAttribute(MARK, field.verdict);
@@ -90,7 +91,7 @@ export function mountOverlay(doc: Document, hooks: Hooks): Overlay {
       el.setAttribute('title', field.note);
     }
     if (field.verdict !== Verdict.Locked) {
-      drafts.track(field.id, el, field.text, occurrenceOf(doc, node));
+      drafts.track(field.id, el, field.text, nth);
     }
   }
 
@@ -129,6 +130,16 @@ export function mountOverlay(doc: Document, hooks: Hooks): Overlay {
     observer.observe(doc.body, OBSERVE);
   }
 
+  function rebase(id: string, text: string) {
+    const entry = byId.get(id);
+    if (!entry || entry.field.verdict === Verdict.Locked) {
+      return;
+    }
+    drafts.drop(id);
+    entry.field = { ...entry.field, text: flat(text) };
+    drafts.track(id, entry.el, entry.field.text, entry.nth);
+  }
+
   function focus(id: string) {
     active?.removeAttribute(ACTIVE);
     active = byId.get(id)?.el ?? null;
@@ -138,5 +149,5 @@ export function mountOverlay(doc: Document, hooks: Hooks): Overlay {
 
   doc.addEventListener('click', onClick, true);
 
-  return { load, draft, reset, focus };
+  return { load, draft, reset, rebase, focus };
 }
