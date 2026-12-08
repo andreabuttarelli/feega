@@ -26,6 +26,7 @@ const REPO_NAME = /^(?!\.)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
 const BRANCH_NAME = /^(?!.*\.\.)[\w./-]{1,200}$/;
 const MAX_EDITS = 100;
 const MAX_TEXT = 2000;
+export const NOT_PAIRED = 'This site is not paired with that repository. Pair it in the extension';
 const NO_GITHUB = 'Connect your GitHub account to Feega first';
 const NO_ACCESS = 'Feega cannot reach this repository with your GitHub account';
 const READ_ONLY = 'Your GitHub account cannot write to this repository';

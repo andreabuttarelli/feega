@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
-const mocks = vi.hoisted(() => ({ signedIn: true, hub: null as unknown }));
+const mocks = vi.hoisted(() => ({ signedIn: true, hub: null as unknown, pairings: [] as Record<string, unknown>[] }));
 
 vi.mock('$lib/server/cli-auth', () => ({
-  authenticate: async () => (mocks.signedIn ? { user: { id: 'ada' } } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
+  openOrg: async () => (mocks.signedIn ? { call: { supabase: fakeDb({ site_pairings: mocks.pairings }), user: { id: 'ada' }, orgId: 'org-1' } } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
 }));
 vi.mock('$lib/server/site-edit/live-hub', () => ({ hubFor: async () => mocks.hub }));
 
+import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { github } from '$lib/server/cloud-vm/github';
 import { fakeGithub } from '$lib/server/site-edit/fake-github';
 import { COMMIT_TRAILER } from '@feega/site-text/service';
@@ -15,6 +16,8 @@ import { GET as sources } from './sources/+server';
 import { POST as commit } from './commit/+server';
 
 const REPO = 'acme/site';
+const ORIGIN = 'https://cliente.com';
+const PAIRED = { user_id: 'ada', org_id: 'org-1', origin: ORIGIN, repo: REPO, branch: 'main' };
 const SITE = { 'src/Hero.tsx': '<h1>Build faster</h1>\n<p>Welcome</p>', 'src/Other.tsx': '<p>Welcome</p>', 'package.json': '{"name":"x"}' };
 const keeper = { current: async () => 'token', renew: async () => 'token' };
 
@@ -22,13 +25,14 @@ function connect(remote: ReturnType<typeof fakeGithub>) {
   mocks.hub = github(keeper, { send: remote.send });
 }
 
-const readFrom = (query = `repo=${REPO}&branch=main`) => sources({ request: new Request('https://oh.feega.app'), url: new URL(`https://oh.feega.app/api/v1/site-edit/sources?${query}`) } as never);
-const send = (body: unknown) => commit({ request: new Request('https://oh.feega.app', { method: 'POST', body: JSON.stringify(body) }) } as never);
+const readFrom = (query = `repo=${REPO}&branch=main&origin=${ORIGIN}`) => sources({ request: new Request('https://oh.feega.app'), url: new URL(`https://oh.feega.app/api/v1/site-edit/sources?${query}`) } as never);
+const send = (body: Record<string, unknown>) => commit({ request: new Request('https://oh.feega.app', { method: 'POST', body: JSON.stringify({ origin: ORIGIN, ...body }) }) } as never);
 const EDIT = { file: 'src/Hero.tsx', before: 'Build faster', after: 'Ship faster', occurrence: 0 };
 
 beforeEach(() => {
   mocks.signedIn = true;
   mocks.hub = null;
+  mocks.pairings = [PAIRED];
 });
 
 describe('GET /api/v1/site-edit/sources', () => {
@@ -58,6 +62,36 @@ describe('GET /api/v1/site-edit/sources', () => {
     connect(fakeGithub(SITE));
 
     expect((await readFrom('repo=../etc&branch=main')).status).toBe(400);
+  });
+});
+
+describe('pairing', () => {
+  it('refuses to read the sources of a repo not paired with the origin', async () => {
+    connect(fakeGithub(SITE));
+    mocks.pairings = [];
+
+    const reply = await readFrom();
+
+    expect(reply.status).toBe(403);
+    expect((await reply.json()).paired).toBe(false);
+  });
+
+  it('refuses to commit to a repo paired with another origin, writing nothing', async () => {
+    const remote = fakeGithub(SITE);
+    connect(remote);
+    mocks.pairings = [{ ...PAIRED, origin: 'https://other.com' }];
+
+    const reply = await send({ repo: REPO, branch: 'main', edits: [EDIT] });
+
+    expect(reply.status).toBe(403);
+    expect(remote.requests.some((line) => line.startsWith('PATCH'))).toBe(false);
+  });
+
+  it('refuses a pairing that belongs to another user', async () => {
+    connect(fakeGithub(SITE));
+    mocks.pairings = [{ ...PAIRED, user_id: 'bob' }];
+
+    expect((await send({ repo: REPO, branch: 'main', edits: [EDIT] })).status).toBe(403);
   });
 });
 

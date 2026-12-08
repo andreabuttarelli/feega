@@ -63,6 +63,7 @@ export default defineConfig({
       'scripts/**/*.{test,spec}.{js,ts}',
       'cli/**/*.{test,spec}.{js,ts}',
       'inspect/src/**/*.test.ts',
+      'site-extension/src/**/*.test.ts',
       'desktop/src/**/*.test.ts'
     ],
     alias: { 'bun:test': 'vitest' },

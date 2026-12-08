@@ -6,7 +6,7 @@ type PairingDb = { from: (table: string) => any };
 
 const TABLE = 'site_pairings';
 const COLUMNS = 'origin, repo, branch';
-const ORIGIN = /^https?:\/\/[^/\s]{1,253}$/;
+export const ORIGIN = /^https?:\/\/[^/\s]{1,253}$/;
 
 export function pairingOf(body: { origin?: unknown; repo?: unknown; branch?: unknown } | null): Pairing | null {
   const target = targetOf(body?.repo, body?.branch);
@@ -29,4 +29,12 @@ export async function savePairing(db: PairingDb, who: { userId: string; orgId: s
   if (error) {
     throw new Error(`site pairings: ${error.message}`);
   }
+}
+
+export async function isPaired(db: PairingDb, userId: string, origin: unknown, target: Target): Promise<boolean> {
+  if (typeof origin !== 'string' || !ORIGIN.test(origin)) {
+    return false;
+  }
+
+  return (await pairingsOf(db, userId)).some((pairing) => pairing.origin === origin && pairing.repo === target.repo && pairing.branch === target.branch);
 }
