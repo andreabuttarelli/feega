@@ -6,7 +6,7 @@
   import { dotenvOf, varsFor } from '$lib/studio/dotenv';
 
   type Site = { origin: string; slug: string; orgId: string; repo?: string; branch?: string };
-  type Team = { orgId: string; github: { login: string } | null };
+  type Team = { orgId: string; canManage: boolean; github: { login: string } | null };
   type Status = { state: 'ready' | 'waiting' | 'unreachable'; snippet: boolean; framing: boolean } | 'checking';
   type Request = { id: string; repo: string; origin: string };
   type KeyState = { name: string; published: boolean };
@@ -40,7 +40,8 @@
   let keyMessage = $state('');
 
   const github = $derived(teams[0]?.github ?? null);
-  const admin = $derived(teams.length > 0);
+  const admin = $derived(teams.some((team) => team.canManage));
+  const seesTeam = $derived(teams.length > 0);
 
   async function check(site: Site) {
     statuses[site.origin] = 'checking';
@@ -182,7 +183,7 @@
     {/if}
   </section>
 
-  {#if admin}
+  {#if seesTeam}
     <details class="advanced" open={loaded && sites.length === 0} data-testid="page-settings">
       <summary>Settings</summary>
 
@@ -192,7 +193,9 @@
           <p>Loading</p>
         {:else if github}
           <p data-testid="github-connected">Connected as <strong>{github.login}</strong>. Every change is committed with this connection. Content editors never connect GitHub.</p>
-          <button type="button" onclick={disconnect}>Disconnect</button>
+          {#if admin}<button type="button" onclick={disconnect}>Disconnect</button>{/if}
+        {:else if !admin}
+          <p data-testid="github-missing">Your team has not connected GitHub yet. Ask an owner or admin to connect it.</p>
         {:else}
           <p>Connect GitHub once for your whole team. Content editors never connect their own.</p>
           <a class="primary" href="/api/cloud/github?next=%2Fapp%2Fsites" data-testid="connect-github">Connect GitHub</a>

@@ -316,6 +316,8 @@ export enum ToHost {
   Content = 'content',
   ContentSet = 'content-set',
   ContentSubmit = 'content-submit',
+  ContentSchedule = 'content-schedule',
+  ContentDraft = 'content-draft',
   ContentMake = 'content-make',
   InvitePrepare = 'invite-prepare',
   InviteRun = 'invite-run',
@@ -681,6 +683,8 @@ export type HostMessage =
   | { kind: ToHost.Content }
   | { kind: ToHost.ContentSet; id: string; value: string }
   | { kind: ToHost.ContentSubmit; note?: string }
+  | { kind: ToHost.ContentSchedule; runAt: string }
+  | { kind: ToHost.ContentDraft; at: string; was: string; value: string }
   | { kind: ToHost.ContentMake; at: string; label?: string; group?: string }
   | { kind: ToHost.InvitePrepare }
   | { kind: ToHost.InviteRun; email: string; site?: string; uploadKeys: boolean }
@@ -775,10 +779,10 @@ export type ViewMessage =
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.ContentState; state: ContentState }
-  | { kind: ToView.ContentSaved; id: string; ok: boolean; reason?: string }
   | { kind: ToView.InvitePrepared; state: Prepared | null; problem?: string }
   | { kind: ToView.InviteStep; report: StepReport }
   | { kind: ToView.InviteDone; studio: string | null }
+  | { kind: ToView.ContentSaved; id: string; ok: boolean; reason?: string; note?: string }
   | { kind: ToView.DataList; views: DataSummary[] }
   | { kind: ToView.DataResult; result: DataResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }

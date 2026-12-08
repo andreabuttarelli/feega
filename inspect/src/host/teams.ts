@@ -1,3 +1,4 @@
+import type { TeamApi } from './content/team-mode';
 import type { GithubApi } from './github-account';
 import type { InviteApi } from './invite/invite-api';
 
@@ -10,6 +11,7 @@ export type TeamsApi = Partial<GithubApi> & {
   teams: () => Promise<Team[]>;
   chooseTeam: (orgId: string) => Promise<unknown>;
   invite?: InviteApi;
+  siteEdit?: TeamApi;
 };
 
 export const teamPageUrl = (base: string): string => `${base}${TEAM_PAGE_PATH}`;
