@@ -70,14 +70,3 @@ export async function fetchLive(origin: string, route: string, policy: HostPolic
 
   return fail('Too many redirects');
 }
-
-const BASE = /<base\b[^>]*>/gi;
-const CSP_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi;
-const HEAD_OPEN = /<head\b[^>]*>/i;
-
-export function previewHtml(html: string, origin: string, route: string, runtime: string): string {
-  const inject = `<base href="${new URL(route, origin).href}"><script src="${runtime}"></script>`;
-  const cleaned = html.replace(BASE, '').replace(CSP_META, '');
-
-  return HEAD_OPEN.test(cleaned) ? cleaned.replace(HEAD_OPEN, (head) => `${head}${inject}`) : `${inject}${cleaned}`;
-}

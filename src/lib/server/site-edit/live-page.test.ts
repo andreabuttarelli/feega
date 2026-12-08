@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchLive, HostPolicy, isPublicHost, previewHtml } from './live-page';
+import { fetchLive, HostPolicy, isPublicHost } from './live-page';
 
 const html = (body: string, status = 200, headers: Record<string, string> = { 'content-type': 'text/html; charset=utf-8' }) => new Response(body, { status, headers });
 
@@ -50,22 +50,5 @@ describe('fetchLive', () => {
     expect((await fetchLive('https://cliente.com', '/', HostPolicy.PublicOnly, async () => html('{}', 200, { 'content-type': 'application/json' }))).ok).toBe(false);
     expect((await fetchLive('https://cliente.com', '/', HostPolicy.PublicOnly, async () => html('x'.repeat(3_000_000)))).ok).toBe(false);
     expect((await fetchLive('https://cliente.com', '/', HostPolicy.PublicOnly, async () => html('nope', 404))).ok).toBe(false);
-  });
-});
-
-describe('previewHtml', () => {
-  const PAGE = '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src none"><base href="/x/"><title>t</title></head><body><p>Hi</p></body></html>';
-
-  it('points assets at the real site and injects the runtime', () => {
-    const out = previewHtml(PAGE, 'https://cliente.com', '/about', '/studio/runtime.js');
-
-    expect(out).toContain('<base href="https://cliente.com/about">');
-    expect(out).toContain('<script src="/studio/runtime.js"></script>');
-    expect(out).not.toContain('Content-Security-Policy');
-    expect(out).not.toContain('<base href="/x/">');
-  });
-
-  it('works on a page with no head', () => {
-    expect(previewHtml('<p>Hi</p>', 'https://cliente.com', '/', '/r.js')).toContain('<base href="https://cliente.com/">');
   });
 });

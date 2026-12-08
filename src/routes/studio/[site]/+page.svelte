@@ -13,6 +13,7 @@
 
   let port = $state<SitePort | null>(null);
   let previewUrl = $state('');
+  let webPortRef: ReturnType<typeof webPort> | null = null;
   let missing = $state(false);
   let frame = $state<HTMLIFrameElement>();
 
@@ -30,15 +31,16 @@
     const made = webPort({
       origin: site.origin,
       call: apiCall,
-      post: (message) => frame?.contentWindow?.postMessage(message, '*'),
+      post: (message) => frame?.contentWindow?.postMessage(message, site.origin),
       listen: (handler) => {
-        const hear = (event: MessageEvent) => event.source === frame?.contentWindow && handler(event.data);
+        const hear = (event: MessageEvent) => event.source === frame?.contentWindow && event.origin === site.origin && handler(event.data);
         window.addEventListener('message', hear);
 
         return () => window.removeEventListener('message', hear);
       },
       show: (url) => (previewUrl = url)
     });
+    webPortRef = made;
     made.openPage('/');
     port = made;
   });
@@ -58,7 +60,7 @@
     </section>
     <section class="preview" data-testid="preview">
       {#if previewUrl}
-        <iframe bind:this={frame} title="Live preview" src={previewUrl} sandbox="allow-scripts allow-forms" data-testid="preview-frame"></iframe>
+        <iframe bind:this={frame} title="Live site" src={previewUrl} onload={() => webPortRef?.loaded()} data-testid="preview-frame"></iframe>
       {/if}
     </section>
   </div>

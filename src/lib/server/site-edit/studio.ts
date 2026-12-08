@@ -1,4 +1,3 @@
-import { textsOfHtml } from '@feega/site-text/html-texts';
 import { fieldsOf, type Field } from '@feega/site-text/fields';
 import { snapshotOf } from '@feega/site-text/service';
 import { segmentsOf } from '@feega/site-text/segments';
@@ -31,9 +30,8 @@ async function fetchSitemap(origin: string, policy: HostPolicy, send?: Fetch): P
   return live.ok ? sitemapRoutes(live.html, origin) : [];
 }
 
-export async function pageFields(hub: SiteHub, site: Site, route: string, policy: HostPolicy, send?: Fetch): Promise<PageFields | { ok: false; error: string }> {
-  const [{ files }, live] = await Promise.all([snapshotOf(githubRepoPort(hub, site.repo, site.branch)), fetchLive(site.origin, route, policy, send)]);
-  const texts = live.ok ? textsOfHtml(live.html) : [];
+export async function pageFields(hub: SiteHub, site: Site, route: string, texts: string[]): Promise<PageFields> {
+  const { files } = await snapshotOf(githubRepoPort(hub, site.repo, site.branch));
   if (texts.length > 0) {
     return { ok: true, route, preview: Preview.Live, fields: fieldsOf(texts, files) };
   }

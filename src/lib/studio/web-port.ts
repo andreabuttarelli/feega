@@ -12,6 +12,7 @@ export type WebDeps = {
   post: (message: ToPage) => void;
   listen: (handler: (data: unknown) => void) => () => void;
   show: (url: string) => void;
+  waitMs?: number;
 };
 
 const API = '/api/v1/site-edit';
@@ -19,7 +20,11 @@ const UNREACHABLE = 'Cannot reach Feega';
 
 const overlayField = ({ id, text, verdict, note }: Field): OverlayField => ({ id, text, verdict, note });
 
-export function webPort({ origin, call, post, listen, show }: WebDeps): SitePort {
+const PAGE_WAIT_MS = 4000;
+
+export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_MS }: WebDeps): SitePort & { loaded: () => void } {
+  let heard: (texts: string[]) => void = () => undefined;
+  let texts = Promise.resolve<string[]>([]);
   let ready = false;
   let waiting: Field[] | null = null;
   const send = <M extends Omit<ToPage, 'channel'>>(message: M) => post({ channel: CHANNEL, ...message } as ToPage);
@@ -36,6 +41,7 @@ export function webPort({ origin, call, post, listen, show }: WebDeps): SitePort
   const stop = listen((data) => {
     if (isMessage(data) && data.msg === Msg.Ready) {
       ready = true;
+      heard((data as { texts: string[] }).texts);
       flush();
     }
   });
@@ -48,16 +54,23 @@ export function webPort({ origin, call, post, listen, show }: WebDeps): SitePort
       return (await call(`${API}/pages?${query()}`)).body.pages ?? [];
     },
     async fields(route): Promise<Loaded> {
-      const { body } = await call(`${API}/page?${query({ route })}`);
-      waiting = body.fields ?? [];
+      const found = await texts;
+      const { body } = await call(`${API}/page`, json({ origin, route, texts: found }));
+      waiting = found.length > 0 ? (body.fields ?? []) : null;
       flush();
 
       return { fields: body.fields ?? [], preview: body.preview };
     },
     openPage(route) {
       ready = false;
-      void call(`${API}/preview`, json({ origin, route })).then(({ body }) => body.url && show(body.url));
+      waiting = null;
+      texts = new Promise<string[]>((resolve) => {
+        heard = resolve;
+        setTimeout(() => resolve([]), waitMs);
+      });
+      show(`${origin}${route}`);
     },
+    loaded: () => send({ msg: Msg.Hello }),
     draft: (id, text) => send({ msg: Msg.Draft, id, text }),
     reset: (id) => send({ msg: Msg.Reset, id }),
     rebase: (id, text) => send({ msg: Msg.Rebase, id, text }),

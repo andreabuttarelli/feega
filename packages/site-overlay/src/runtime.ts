@@ -1,24 +1,11 @@
-import { CHANNEL, isMessage, Msg, type FromPage } from './messages';
-import { mountOverlay } from './overlay';
+import { startRuntime } from './runtime-core';
 
-const tell = (message: Omit<FromPage, 'channel'>) => parent.postMessage({ channel: CHANNEL, ...message }, '*');
+const STUDIO_ORIGINS = ['https://oh.feega.app'];
+const framed = window.parent !== window;
 
 function start() {
-  const overlay = mountOverlay(document, { pick: (id) => tell({ msg: Msg.Pick, id }) });
-
-  window.addEventListener('message', ({ source, data }) => {
-    if (source !== parent || !isMessage(data)) {
-      return;
-    }
-    const handlers = {
-      [Msg.Fields]: () => data.msg === Msg.Fields && overlay.load(data.fields),
-      [Msg.Draft]: () => data.msg === Msg.Draft && overlay.draft(data.id, data.text),
-      [Msg.Reset]: () => data.msg === Msg.Reset && overlay.reset(data.id),
-      [Msg.Rebase]: () => data.msg === Msg.Rebase && overlay.rebase(data.id, data.text),
-      [Msg.Focus]: () => data.msg === Msg.Focus && overlay.focus(data.id)
-    } as Partial<Record<Msg, () => unknown>>;
-    handlers[data.msg]?.();
-  });
+  const runtime = startRuntime({ doc: document, allowed: STUDIO_ORIGINS, post: (message, origin) => parent.postMessage(message, origin) });
+  window.addEventListener('message', ({ source, data, origin }) => source === parent && runtime.hear(data, origin));
 
   document.addEventListener(
     'click',
@@ -28,12 +15,12 @@ function start() {
         return;
       }
       event.preventDefault();
-      tell({ msg: Msg.Navigate, route: link.pathname });
+      runtime.navigate(link.pathname);
     },
     false
   );
-
-  tell({ msg: Msg.Ready });
 }
 
-document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+if (framed) {
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+}

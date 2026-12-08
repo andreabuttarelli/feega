@@ -17,7 +17,8 @@ function setup(answers: Record<string, unknown>) {
     call: async (path, init) => (calls.push(`${init?.method ?? 'GET'} ${path}`), { status: 200, body: answers[path.split('?')[0]] as never }),
     post: (message) => posted.push(message as never),
     listen: (handler) => (handlers.push(handler), () => handlers.splice(handlers.indexOf(handler), 1)),
-    show: (url) => previews.push(url)
+    show: (url) => previews.push(url),
+    waitMs: 20
   });
   const hear = (message: Record<string, unknown>) => handlers.forEach((handler) => handler({ channel: CHANNEL, ...message }));
 
@@ -25,21 +26,35 @@ function setup(answers: Record<string, unknown>) {
 }
 
 describe('webPort', () => {
-  it('lists pages and loads the fields of a page for the origin', async () => {
-    const { port, calls } = setup({ '/api/v1/site-edit/pages': { pages: ['/', '/about'] }, '/api/v1/site-edit/page': { fields: [FIELD], preview: 'live' } });
+  it('lists the pages of the origin', async () => {
+    const { port } = setup({ '/api/v1/site-edit/pages': { pages: ['/', '/about'] } });
 
     expect(await port.pages()).toEqual(['/', '/about']);
-    expect(await port.fields('/about')).toEqual({ fields: [FIELD], preview: Preview.Live });
-    expect(calls[1]).toContain('route=%2Fabout');
-    expect(calls[1]).toContain('origin=https%3A%2F%2Fcliente.com');
   });
 
-  it('hands the fields to the page once it says it is ready, in either order', async () => {
-    const { port, posted, hear } = setup({ '/api/v1/site-edit/page': { fields: [FIELD], preview: 'live' } });
+  it('shows the live page, greets it, and matches the texts it reports', async () => {
+    const { port, previews, posted, calls, hear } = setup({ '/api/v1/site-edit/page': { fields: [FIELD], preview: 'live' } });
 
-    hear({ msg: Msg.Ready });
-    await port.fields('/');
-    expect(posted).toEqual([{ channel: CHANNEL, msg: Msg.Fields, fields: [{ id: 'f0', text: 'Hi', verdict: Verdict.Editable, note: '' }] }]);
+    port.openPage('/about');
+    port.loaded();
+    hear({ msg: Msg.Ready, route: '/about', texts: ['Hi'] });
+    const loaded = await port.fields('/about');
+
+    expect(previews).toEqual([`${ORIGIN}/about`]);
+    expect(posted[0]).toEqual({ channel: CHANNEL, msg: Msg.Hello });
+    expect(calls).toEqual(['POST /api/v1/site-edit/page']);
+    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live });
+    expect(posted[1]).toEqual({ channel: CHANNEL, msg: Msg.Fields, fields: [{ id: 'f0', text: 'Hi', verdict: Verdict.Editable, note: '' }] });
+  });
+
+  it('falls back to the repo texts when the page never answers, because the script is not installed', async () => {
+    const { port, posted } = setup({ '/api/v1/site-edit/page': { fields: [FIELD], preview: 'unavailable' } });
+
+    port.openPage('/');
+    const loaded = await port.fields('/');
+
+    expect(loaded.preview).toBe(Preview.Unavailable);
+    expect(posted.filter((message) => message.msg === Msg.Fields)).toEqual([]);
   });
 
   it('forwards drafts, resets, rebases and focus to the page', async () => {
@@ -65,16 +80,6 @@ describe('webPort', () => {
 
     expect(picked).toEqual(['f3']);
     expect(moved).toEqual(['/team']);
-  });
-
-  it('asks for a signed preview link when a page opens', async () => {
-    const { port, previews, calls } = setup({ '/api/v1/site-edit/preview': { url: '/studio/preview?t=abc' } });
-
-    port.openPage('/about');
-    await new Promise((resolve) => setTimeout(resolve));
-
-    expect(calls).toEqual(['POST /api/v1/site-edit/preview']);
-    expect(previews).toEqual(['/studio/preview?t=abc']);
   });
 
   it('sends the edits for the origin and returns the commit', async () => {

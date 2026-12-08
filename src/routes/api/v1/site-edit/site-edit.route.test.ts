@@ -16,9 +16,8 @@ import { COMMIT_TRAILER } from '@feega/site-text/service';
 import { GET as sources } from './sources/+server';
 import { POST as commit } from './commit/+server';
 import { GET as pages } from './pages/+server';
-import { GET as pageFields } from './page/+server';
+import { POST as pageFields } from './page/+server';
 import { GET as sites, PUT as register } from './sites/+server';
-import { POST as previewLink } from './preview/+server';
 
 const REPO = 'acme/site';
 const ORIGIN = 'https://cliente.com';
@@ -128,14 +127,21 @@ describe('GET /api/v1/site-edit/pages and /page', () => {
     expect(body.pages).toEqual(['/', '/about']);
   });
 
-  it('gives the fields of a page matched to the repo, with a live preview', async () => {
+  it('gives the fields of the texts the live page reported, matched to the repo', async () => {
     connect(fakeGithub(SITE));
-    liveSite('<html><body><h1>Build faster</h1><p>Welcome</p></body></html>');
 
-    const body = await (await get(pageFields as never, 'page', `origin=${ORIGIN}&route=/`)).json();
+    const body = await (await post(pageFields as never, { route: '/', texts: ['Build faster', 'Welcome'] })).json();
 
     expect(body.preview).toBe('live');
     expect(body.fields.map((field: { text: string; verdict: string }) => [field.text, field.verdict])).toEqual([['Build faster', 'editable'], ['Welcome', 'shared']]);
+  });
+
+  it('falls back to the route file when the page reported nothing', async () => {
+    connect(fakeGithub(SITE));
+
+    const body = await (await post(pageFields as never, { route: '/', texts: [] })).json();
+
+    expect(body.preview).toBe('unavailable');
   });
 });
 
@@ -231,12 +237,3 @@ describe('/api/v1/site-edit/sites', () => {
   });
 });
 
-describe('POST /api/v1/site-edit/preview', () => {
-  it('gives a short-lived preview link for a registered site only', async () => {
-    const ok = await (await post(previewLink as never, { route: '/about' })).json();
-    const no = await post(previewLink as never, { origin: 'https://other.com', route: '/' });
-
-    expect(ok.url).toMatch(/^\/studio\/preview\?t=/);
-    expect(no.status).toBe(403);
-  });
-});

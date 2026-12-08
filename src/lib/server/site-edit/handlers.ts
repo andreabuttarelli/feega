@@ -104,11 +104,11 @@ export async function readPages(hub: SiteHub | null, site: Target & { origin: st
   return guarded(async () => ({ status: Http.Ok, body: { ...(await pagesOf(hub!, site, hostPolicy())) } }));
 }
 
-export async function readFields(hub: SiteHub | null, site: Target & { origin: string }, route: string): Promise<Reply> {
+export async function readFields(hub: SiteHub | null, site: Target & { origin: string }, route: string, texts: string[]): Promise<Reply> {
   const denied = await allowed(hub, site, Need.Read);
   if (denied) {
     return denied;
   }
 
-  return guarded(async () => ({ status: Http.Ok, body: { ...(await pageFields(hub!, site, route, hostPolicy())) } }));
+  return guarded(async () => ({ status: Http.Ok, body: { ...(await pageFields(hub!, site, route, texts)) } }));
 }

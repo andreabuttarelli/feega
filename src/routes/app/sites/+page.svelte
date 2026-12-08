@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FRAME_ANCESTORS_HEADER, snippetOf } from '$lib/studio/snippet';
   import { invalidateAll } from '$app/navigation';
   import { onMount } from 'svelte';
   import { apiCall } from '$lib/api/client';
@@ -13,6 +14,8 @@
   let sites = $state<Site[]>([]);
   let teams = $state<Team[]>([]);
   let loaded = $state(false);
+  const feegaOrigin = $derived(typeof location === 'undefined' ? 'https://oh.feega.app' : location.origin);
+  const snippet = $derived(snippetOf(feegaOrigin));
   let origin = $state('');
   let repo = $state('');
   let branch = $state(DEFAULT_BRANCH);
@@ -92,6 +95,14 @@
       <button type="submit" class="primary">Register site</button>
       {#if error}<p class="error" data-testid="site-error">{error}</p>{/if}
     </form>
+  </section>
+
+  <section data-testid="site-snippet">
+    <h2>Add Feega to the site</h2>
+    <p>Add this once to every page of the site, or install the Chrome extension instead.</p>
+    <pre data-testid="snippet-code">{snippet}</pre>
+    <button type="button" data-testid="copy-snippet" onclick={() => navigator.clipboard.writeText(snippet)}>Copy</button>
+    <p>The site must also allow Studio to frame it. Send this header: <code>{FRAME_ANCESTORS_HEADER(feegaOrigin)}</code></p>
   </section>
 
   <section>

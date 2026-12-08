@@ -142,7 +142,7 @@
   <main>
     <div class="scroll">
       {#if page?.preview === Preview.Unavailable}
-        <p class="note" data-testid="no-preview">Live preview is not available for this site here. Install the Feega extension to edit on the live page. You can still change the texts below.</p>
+        <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
       {/if}
       <PageForm title={pageTitle(here)} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} />
     </div>

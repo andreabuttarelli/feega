@@ -26,24 +26,17 @@ describe('pagesOf', () => {
 });
 
 describe('pageFields', () => {
-  it('maps the texts of the live page to the repo', async () => {
-    const reply = await pageFields(hubOf(), SITE, '/about', HostPolicy.AnyHost, live({ '/about': '<p>Welcome</p><p>We are a studio</p>' }));
+  it('maps the texts the live page reports to the repo', async () => {
+    const reply = await pageFields(hubOf(), SITE, '/about', ['Welcome', 'We are a studio']);
 
     expect(reply.ok && reply.fields.map((f) => [f.text, f.verdict])).toEqual([['Welcome', Verdict.Shared], ['We are a studio', Verdict.Editable]]);
     expect(reply.ok && reply.preview).toBe('live');
   });
 
-  it('falls back to the texts of the route file when the page renders nothing', async () => {
-    const reply = await pageFields(hubOf(), SITE, '/about', HostPolicy.AnyHost, live({ '/about': '<div id="app"></div>' }));
+  it('falls back to the texts of the route file when the page reported nothing', async () => {
+    const reply = await pageFields(hubOf(), SITE, '/about', []);
 
     expect(reply.ok && reply.preview).toBe('unavailable');
     expect(reply.ok && reply.fields.map((f) => f.text)).toEqual(['Welcome', 'We are a studio']);
-  });
-
-  it('falls back to the route file when the site refuses to be read', async () => {
-    const reply = await pageFields(hubOf(), SITE, '/', HostPolicy.AnyHost, live({}));
-
-    expect(reply.ok && reply.preview).toBe('unavailable');
-    expect(reply.ok && reply.fields.map((f) => f.text)).toEqual(['Build faster', 'Welcome']);
   });
 });
