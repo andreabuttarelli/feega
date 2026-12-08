@@ -17,11 +17,12 @@ const match = await import('data:text/javascript;base64,' + Buffer.from(matcher.
 const paths = execFileSync('git', ['-C', repo, 'ls-files']).toString().split('\n').filter(kinds.isTextBearing);
 const sources = paths.map((path) => ({ path, text: readFileSync(join(repo, path), 'utf8') })).filter(({ text }) => text.length <= kinds.MAX_FILE_BYTES);
 
-const server = spawn('python3', ['-m', 'http.server', port, '--bind', '127.0.0.1', '--directory', serveDir], { stdio: 'ignore' });
+const server = serveDir === 'external' ? { kill() {} } : spawn('python3', ['-m', 'http.server', port, '--bind', '127.0.0.1', '--directory', serveDir], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 1000));
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-await page.goto(`http://127.0.0.1:${port}${urlPath}`, { waitUntil: 'networkidle' });
+await page.goto(`http://127.0.0.1:${port}${urlPath}`, { waitUntil: 'load' });
+await page.waitForTimeout(2500);
 await page.addScriptTag({ content: texts.outputFiles[0].text });
 const dom = await page.evaluate(() => feegaTexts.textNodesOf(document).map((n) => n.data));
 await browser.close();

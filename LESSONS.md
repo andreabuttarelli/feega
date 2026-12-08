@@ -1791,3 +1791,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 
 **Signal:** a test imports `@feega/<pkg>/...` and ignores your edit in `packages/<pkg>` in a worktree whose `node_modules` is a symlink to another checkout. **Move:** keep the new code in the layer that uses it (`inspect/src/host/guess-refusal.ts`), or install in the worktree; CI installs its own, so it only bites locally.
 
+
+## A new workspace package is invisible until it is linked and locked
+
+**Signal:** `Could not resolve "@feega/<new-pkg>/..."` in esbuild or vitest right after creating `packages/<new-pkg>`, in a worktree with a symlinked `node_modules`. **Move:** add the `node_modules/@feega/<new-pkg>` link entry and the `packages/<new-pkg>` entry to `package-lock.json` (so `npm ci` stays in sync) and symlink the package into the shared `node_modules/@feega/` locally; esbuild entries outside `npm ci` can use an `alias` to `packages/<new-pkg>/src`.
