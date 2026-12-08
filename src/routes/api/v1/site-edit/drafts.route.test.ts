@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
-const mocks = vi.hoisted(() => ({ userId: 'bea', hub: null as unknown, db: null as unknown as import('$lib/server/cloud/testing/fake-db').FakeDb, vault: new Map<string, string>() }));
+const mocks = vi.hoisted(() => ({ serviceDb: {} as unknown, userId: 'bea', hub: null as unknown, db: null as unknown as import('$lib/server/cloud/testing/fake-db').FakeDb, vault: new Map<string, string>() }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: { id: mocks.userId, email: `${mocks.userId}@cliente.com` }, orgId: 'org-1' } })
 }));
 vi.mock('$lib/server/site-edit/live-hub', () => ({ hubForOrg: async () => mocks.hub }));
 vi.mock('$lib/server/cloud-vm/config', () => ({ cloudSecret: () => 'secret' }));
-vi.mock('$lib/server/cloud-env/service-db', () => ({ envDb: () => ({}) }));
+vi.mock('$lib/server/cloud-env/service-db', () => ({ envDb: () => mocks.serviceDb }));
 vi.mock('$lib/server/cloud-env/store', () => ({
   listEnv: async () => [...mocks.vault.keys()].map((key) => ({ key, updatedAt: '' })),
   envOf: async () => Object.fromEntries(mocks.vault),
@@ -71,6 +71,7 @@ beforeEach(() => {
   mocks.userId = 'bea';
   mocks.hub = null;
   mocks.vault.clear();
+  mocks.serviceDb = fakeDb({ team_projects: [] });
   mocks.db = fakeDb(TABLES(), { unique: { site_drafts: ['org_id', 'origin', 'route', 'field_key'] } });
   vi.unstubAllGlobals();
 });
@@ -320,7 +321,7 @@ describe('data views and keys', () => {
 
   it('runs a view on the server with the stored key and returns rows only', async () => {
     mocks.vault.set(KEY_NAME, SECRET);
-    mocks.db.tables.team_projects = [{ id: 'p1', org_id: 'org-1', repo: REPO }];
+    mocks.serviceDb = fakeDb({ team_projects: [{ id: 'p1', org_id: 'org-1', repo: REPO }] });
     answerRows();
 
     const reply = await call(runView, { method: 'POST', body: { id: 'orders' } });
@@ -333,8 +334,18 @@ describe('data views and keys', () => {
     expect(text).not.toContain('api.example.com');
   });
 
+  it('runs a keyed view for a content editor whose own client cannot see the team project', async () => {
+    mocks.vault.set(KEY_NAME, SECRET);
+    mocks.serviceDb = fakeDb({ team_projects: [{ id: 'p1', org_id: 'org-1', repo: REPO }] });
+    answerRows();
+
+    const body = await (await call(runView, { method: 'POST', body: { id: 'orders' } })).json();
+
+    expect(body.result.rows).toEqual([{ id: 1, total: 40 }]);
+  });
+
   it('tells the client to ask the developer when the key is missing, naming nothing', async () => {
-    mocks.db.tables.team_projects = [{ id: 'p1', org_id: 'org-1', repo: REPO }];
+    mocks.serviceDb = fakeDb({ team_projects: [{ id: 'p1', org_id: 'org-1', repo: REPO }] });
     answerRows();
 
     const text = await (await call(runView, { method: 'POST', body: { id: 'orders' } })).text();
@@ -345,7 +356,7 @@ describe('data views and keys', () => {
 
   it('hides the secret from an error the source produced', async () => {
     mocks.vault.set(KEY_NAME, SECRET);
-    mocks.db.tables.team_projects = [{ id: 'p1', org_id: 'org-1', repo: REPO }];
+    mocks.serviceDb = fakeDb({ team_projects: [{ id: 'p1', org_id: 'org-1', repo: REPO }] });
     vi.stubGlobal('fetch', async () => {
       throw new Error(`boom ${SECRET}`);
     });

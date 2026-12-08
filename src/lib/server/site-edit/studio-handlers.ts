@@ -113,7 +113,7 @@ export async function readView(studio: Studio, id: unknown, vault: Vault = realV
     return bad('id is required');
   }
   const site = scopeOf(studio);
-  const project = await existingProject(studio.db, site);
+  const project = await vault.projectOf(site);
   const values = project ? await vault.values(project) : {};
   const result = await runView(await loadViews(studio.hub, site), id, { hub: studio.hub, site, values, audience: audienceOf(studio) });
 
