@@ -216,6 +216,7 @@ const DEFINERS_A_SESSION_CALLS = {
   'auth_admin_org_ids()': 'reads only the caller rows',
   'auth_editor_org_ids()': 'reads only the caller rows',
   'auth_client_org_ids()': 'reads only the caller rows',
+  'auth_studio_org_ids()': 'reads only the caller rows',
   'auth_org_ids()': 'reads only the caller rows',
   'auth_project_ids()': 'reads only the caller rows',
   'billing_grants_ready()': 'reads trigger names, no tenant data',

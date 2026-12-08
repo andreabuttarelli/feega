@@ -26,7 +26,7 @@ type Person = { id: string; email: string; role: OrgRole };
 
 const PEOPLE: Person[] = [
   { id: 'u-ada', email: 'ada@agency.test', role: 'admin' },
-  { id: 'u-bea', email: 'bea@client.test', role: 'client' }
+  { id: 'u-bea', email: 'bea@client.test', role: 'content_editor' }
 ];
 
 const args = new Map(process.argv.slice(2).map((arg) => arg.replace(/^--/, '').split('=') as [string, string]));

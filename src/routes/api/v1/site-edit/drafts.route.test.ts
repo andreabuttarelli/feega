@@ -42,7 +42,7 @@ const VIEWS = {
 
 const TABLES = () => ({
   orgs_members: [
-    { org_id: 'org-1', user_id: 'bea', role: 'client' },
+    { org_id: 'org-1', user_id: 'bea', role: 'content_editor' },
     { org_id: 'org-1', user_id: 'ada', role: 'admin' },
     { org_id: 'org-1', user_id: 'vic', role: 'viewer' }
   ],

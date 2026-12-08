@@ -3,6 +3,11 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
+create or replace function public.auth_studio_org_ids() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select org_id from public.orgs_members where user_id = auth.uid() and role in ('owner', 'admin', 'developer', 'content_editor')
+$$;
+
 create table if not exists public.site_drafts (
   org_id uuid not null references public.orgs (id) on delete cascade,
   origin text not null check (origin ~ '^https?://[^/]+$' and char_length(origin) <= 255),
@@ -28,13 +33,13 @@ grant select, insert, update, delete on public.site_drafts to authenticated;
 drop policy if exists site_drafts_read on public.site_drafts;
 create policy site_drafts_read on public.site_drafts
   for select to authenticated
-  using (org_id in (select public.auth_org_ids()));
+  using (org_id in (select public.auth_studio_org_ids()));
 
 drop policy if exists site_drafts_write on public.site_drafts;
 create policy site_drafts_write on public.site_drafts
   for all to authenticated
-  using (org_id in (select org_id from public.orgs_members where user_id = (select auth.uid()) and role <> 'viewer'))
-  with check (org_id in (select org_id from public.orgs_members where user_id = (select auth.uid()) and role <> 'viewer'));
+  using (org_id in (select public.auth_studio_org_ids()))
+  with check (org_id in (select public.auth_studio_org_ids()));
 
 create table if not exists public.site_schedules (
   id uuid primary key default gen_random_uuid(),
@@ -62,12 +67,12 @@ grant select, insert, update on public.site_schedules to authenticated;
 drop policy if exists site_schedules_read on public.site_schedules;
 create policy site_schedules_read on public.site_schedules
   for select to authenticated
-  using (org_id in (select public.auth_org_ids()));
+  using (org_id in (select public.auth_studio_org_ids()));
 
 drop policy if exists site_schedules_write on public.site_schedules;
 create policy site_schedules_write on public.site_schedules
   for all to authenticated
-  using (org_id in (select org_id from public.orgs_members where user_id = (select auth.uid()) and role <> 'viewer'))
-  with check (org_id in (select org_id from public.orgs_members where user_id = (select auth.uid()) and role <> 'viewer'));
+  using (org_id in (select public.auth_studio_org_ids()))
+  with check (org_id in (select public.auth_studio_org_ids()));
 
 commit;
