@@ -57,13 +57,49 @@ describe('planCode', () => {
 
     expect(plan.framework).toBe(Framework.SvelteKit);
     expect(editOf(plan, 'src/app.html')).toBe(`<body>%sveltekit.body%${SCRIPT}</body>`);
-    expect(editOf(plan, 'src/hooks.server.ts')).toContain(`'Content-Security-Policy', "${CSP}"`);
+    expect(editOf(plan, 'src/hooks.server.ts')).toContain(`: "${CSP}"`);
   });
 
   it('SvelteKit with an existing hooks file asks for a manual header', async () => {
     const plan = await planOf({ 'package.json': pkg('@sveltejs/kit'), 'src/app.html': '<body></body>', 'src/hooks.server.ts': 'export const handle = async () => {};' });
 
     expect(editOf(plan, 'src/hooks.server.ts')).toBeUndefined();
+    expect(plan.problems.join(' ')).toContain(CSP);
+  });
+
+  it('SvelteKit with kit.csp asks for a manual header instead of replacing the CSP', async () => {
+    const plan = await planOf({ 'package.json': pkg('@sveltejs/kit'), 'src/app.html': '<body></body>', 'svelte.config.js': "export default { kit: { csp: { directives: { 'script-src': ['self'] } } } };" });
+
+    expect(editOf(plan, 'src/hooks.server.ts')).toBeUndefined();
+    expect(plan.problems.join(' ')).toContain(CSP);
+  });
+
+  it('SvelteKit with adapter-static asks for a manual header', async () => {
+    const plan = await planOf({ 'package.json': pkg('@sveltejs/kit'), 'src/app.html': '<body></body>', 'svelte.config.js': "import adapter from '@sveltejs/adapter-static';\nexport default { kit: { adapter: adapter() } };" });
+
+    expect(editOf(plan, 'src/hooks.server.ts')).toBeUndefined();
+    expect(plan.problems.join(' ')).toContain(CSP);
+  });
+
+  it('SvelteKit hooks append frame-ancestors to an existing CSP', async () => {
+    const plan = await planOf({ 'package.json': pkg('@sveltejs/kit'), 'src/app.html': '<body></body>' });
+    const hooks = editOf(plan, 'src/hooks.server.ts')!;
+
+    expect(hooks).toContain(`\${current}; ${CSP}`);
+    expect(hooks).toContain("headers.get('Content-Security-Policy')");
+  });
+
+  it('Next: headers go only into the exported config object', async () => {
+    const config = "const securityHeaders = {\n  a: 1\n};\nconst nextConfig = {\n  reactStrictMode: true\n};\nexport default nextConfig;";
+    const plan = await planOf({ 'package.json': pkg('next'), 'src/app/layout.tsx': '<body></body>', 'next.config.mjs': config });
+
+    expect(editOf(plan, 'next.config.mjs')).toMatch(/const securityHeaders = \{\n  a: 1\n\};\nconst nextConfig = \{\n\s*async headers\(\)/);
+  });
+
+  it('Next: asks for a manual header when the exported object is not found', async () => {
+    const plan = await planOf({ 'package.json': pkg('next'), 'src/app/layout.tsx': '<body></body>', 'next.config.mjs': "const env = {\n  a: 1\n};\nexport default withPlugins(env);" });
+
+    expect(editOf(plan, 'next.config.mjs')).toBeUndefined();
     expect(plan.problems.join(' ')).toContain(CSP);
   });
 

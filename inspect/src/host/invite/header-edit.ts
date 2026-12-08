@@ -37,7 +37,23 @@ async function vercelJson({ files, policy, feega }: Ctx): Promise<Edit | string 
 }
 
 const NEXT_CONFIGS = ['next.config.mjs', 'next.config.js', 'next.config.ts'];
-const NEXT_OBJECT = /(const\s+\w+(?::\s*[\w.]+)?\s*=\s*|module\.exports\s*=\s*|export\s+default\s+)\{/;
+const INLINE_EXPORT = /(module\.exports\s*=\s*|export\s+default\s+)\{/;
+const NAMED_EXPORT = /(?:module\.exports\s*=|export\s+default)\s*(\w+)\s*;?\s*$/m;
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function exportedObject(text: string): RegExp | null {
+  if (INLINE_EXPORT.test(text)) {
+    return INLINE_EXPORT;
+  }
+  const name = text.match(NAMED_EXPORT)?.[1];
+  if (!name) {
+    return null;
+  }
+  const declared = new RegExp(`((?:const|let|var)\\s+${escape(name)}(?::\\s*[\\w.]+)?\\s*=\\s*)\\{`);
+
+  return declared.test(text) ? declared : null;
+}
 
 const nextHeaders = (policy: string) => `async headers() {
     return [{ source: '/(.*)', headers: [{ key: '${CSP_KEY}', value: "${policy}" }] }];
@@ -52,11 +68,12 @@ async function nextConfig({ files, policy, feega }: Ctx): Promise<Edit | string 
     if (setsPolicy(text)) {
       return allows(text, feega) ? null : manual(path, policy);
     }
-    if (text.includes('headers') || !NEXT_OBJECT.test(text)) {
+    const object = exportedObject(text);
+    if (text.includes('headers') || !object) {
       return manual(path, policy);
     }
 
-    return { path, content: text.replace(NEXT_OBJECT, (open) => `${open}\n  ${nextHeaders(policy)}`) };
+    return { path, content: text.replace(object, (open) => `${open}\n  ${nextHeaders(policy)}`) };
   }
 
   return { path: 'next.config.mjs', content: `export default {\n  ${nextHeaders(policy)}\n};\n` };
@@ -92,18 +109,35 @@ async function netlifyToml({ files, policy, feega }: Ctx): Promise<Edit | string
 }
 
 const HOOKS = ['src/hooks.server.ts', 'src/hooks.server.js'];
+const SVELTE_CONFIGS = ['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts'];
+const HOOK_BLOCKERS = ['csp', 'adapter-static'];
+
+async function hooksCannotSend(files: Files): Promise<boolean> {
+  for (const path of SVELTE_CONFIGS) {
+    const text = await files.read(path);
+    if (text !== null && HOOK_BLOCKERS.some((blocker) => text.includes(blocker))) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 const hooksFile = (policy: string) => `import type { Handle } from '@sveltejs/kit';
 
 export const handle: Handle = async ({ event, resolve }) => {
   const response = await resolve(event);
-  response.headers.set('${CSP_KEY}', "${policy}");
+  const current = response.headers.get('${CSP_KEY}');
+  response.headers.set('${CSP_KEY}', current ? \`\${current}; ${policy}\` : "${policy}");
 
   return response;
 };
 `;
 
 async function svelteHooks({ files, policy, feega }: Ctx): Promise<Edit | string | null> {
+  if (await hooksCannotSend(files)) {
+    return manual('your host', policy);
+  }
   for (const path of HOOKS) {
     const text = await files.read(path);
     if (text !== null) {
