@@ -28,10 +28,10 @@ It runs on macOS, Windows and Linux. Everything is local: no account, and nothin
 ## Three products, one account
 
 - **Feega editor** is the desktop app, VS Code extension and `npx feega`: design and CMS on your running app.
-- **Feega Studio** is a reduced editor and CMS for clients at `oh.feega.app/studio`. It works through one script snippet on the site or the Chrome extension.
+- **Feega Studio** is a reduced editor and CMS for content editors at `oh.feega.app/studio`. It works through one script snippet on the site or the Chrome extension.
 - **Feega Cloud** is the editor in the cloud.
 
-One account, one team with roles (owner, admin, editor, client), and one GitHub connection that belongs to the team. Editors and viewers are free and unlimited.
+One account, one team with roles (admin, developer, content editor, viewer), and one GitHub connection that belongs to the team. Content editors and viewers are free and unlimited: only admins and developers take a seat.
 
 ## Install
 
@@ -52,7 +52,7 @@ One account, one team with roles (owner, admin, editor, client), and one GitHub 
 
 ## Share live
 
-Share the app you are editing with a link. Teammates open it in the browser, with nothing to install, and see the same page. People who open the link are viewers by default, and you make a signed-in teammate an editor. Their edits land in your source files as diffs you can review and undo. Viewers are free and unlimited. Live share and editing together are part of Feega Cloud. More in the [docs](https://docs.feega.app/editing/collaborate-live/).
+Share the app you are editing with a link. Teammates open it in the browser, with nothing to install, and see the same page. People who open the link are viewers by default, and you make a signed-in teammate an editor of the session. Their edits land in your source files as diffs you can review and undo. Content editors and viewers are free and unlimited. Live share and editing together are part of Feega Cloud. More in the [docs](https://docs.feega.app/editing/collaborate-live/).
 
 ## Frameworks
 

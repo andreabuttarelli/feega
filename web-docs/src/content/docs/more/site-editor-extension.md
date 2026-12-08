@@ -9,11 +9,11 @@ Feega Studio lets a client change the copy of a site that is already live. The s
 
 ## Set it up
 
-1. An owner or admin opens **Sites** at `oh.feega.app/app/sites` and clicks **Connect GitHub**. The connection belongs to the team: clients and Studio users never connect GitHub, and commits are made with it.
+1. An admin opens **Sites** at `oh.feega.app/app/sites` and clicks **Connect GitHub**. The connection belongs to the team: content editors never connect GitHub, and commits are made with it. See [Team GitHub](/more/team-github/).
 2. Register the site: its address, the repository (`owner/name`) and the branch.
 3. Add the script to every page of the site, once: `<script src="https://oh.feega.app/feega-site.js" defer></script>`. The Sites page shows it with a **Copy** button. The script does nothing unless Studio frames the page.
 4. Let Studio frame the site by sending the header `Content-Security-Policy: frame-ancestors https://oh.feega.app`.
-5. Invite the client from **Team** with the **Client** role. They sign in and only see Studio, on the sites you registered.
+5. Invite the client from **Team** with the **Content editor** role. They sign in and only see Studio, on the sites you registered.
 
 ## Edit
 
@@ -37,9 +37,12 @@ Before it commits, Feega reads the branch again. If a text changed in the reposi
 
 ## Roles and access
 
-- **Owner and admin** connect GitHub, register sites and invite people.
-- **Editor** and the other team roles work in the editor and Cloud.
-- **Client** can only use Studio and the extension, on the registered sites. Clients are free and do not use a seat.
+- **Admin** connects GitHub, registers sites and invites people.
+- **Developer** works in the editor and Cloud, and can **Preview as editor** from the Sites page.
+- **Content editor** can only use Studio and the extension, on the registered sites. Content editors are free and do not use a seat.
+- **Viewer** cannot edit.
+
+See [Team roles](/more/team-roles/).
 
 The extension never holds a GitHub token. It signs in to `oh.feega.app`, and every request names the site and is checked against the team's registered sites.
 
