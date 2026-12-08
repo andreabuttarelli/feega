@@ -17,6 +17,11 @@ export type Scheduled = { id: string; status: 'scheduled' | 'running' | 'publish
 
 export type Done = { ok: true } | { ok: false; error: string };
 
+export enum Decision {
+  Approve = 'approve',
+  Reject = 'reject'
+}
+
 export type ViewItem = { id: string; title: string; description: string; problem?: string };
 
 export type ViewRows = { title: string; rows: Record<string, string | number | boolean | null>[]; total: number; error?: string };
@@ -34,6 +39,8 @@ export interface SitePort {
   drafts(): Promise<Saved[]>;
   saveDraft(route: string, original: string, text: string): Promise<Done>;
   publish(routes?: string[]): Promise<Sent>;
+  reviewer(): Promise<boolean>;
+  review(decision: Decision): Promise<Done>;
   schedule(runAt: string): Promise<Done>;
   schedules(): Promise<Scheduled[]>;
   changeSchedule(id: string, runAt?: string): Promise<Done>;

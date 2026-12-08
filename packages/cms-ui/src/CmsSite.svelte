@@ -11,7 +11,7 @@
   import type { FormItem } from '../../../inspect/src/webview/page-form';
   import { pageTitle } from '../../../inspect/src/webview/page-title';
   import { changesOf, dotsOf, entriesOf, groupOf, itemsOf, publishedBy, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
-  import { Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
+  import { Decision, Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
   type PageState = { fields: Field[]; drafts: Drafts; preview: Preview };
 
@@ -22,6 +22,7 @@
   const POLL_MS = 2000;
   const MS_PER_MINUTE = 60_000;
   const PENDING_NOTE = 'Waiting for approval';
+  const PENDING = 'pending';
 
   let routes = $state<string[]>([]);
   let here = $state('/');
@@ -40,6 +41,7 @@
   let viewItems = $state<ViewItem[]>([]);
   let viewOpen = $state<string | null>(null);
   let viewRows = $state<ViewRows | null>(null);
+  let reviewer = $state(false);
   let root: HTMLElement;
   const busy = new Set<string>();
 
@@ -54,6 +56,7 @@
   const dots = $derived(dotsOf(drafted, sent));
   const selection = $derived({ kind: CollectionKind.Pages as const, route: here });
   const waiting = $derived(scheduled.filter((one) => one.status === 'scheduled' || one.status === 'running' || one.status === 'failed'));
+  const awaiting = $derived(remote.filter((one) => one.status === PENDING));
   const idle = $derived(changes.length === 0 || phase === Phase.Sending);
 
   async function load(next: string) {
@@ -172,6 +175,14 @@
     await refresh();
   }
 
+  async function decide(decision: Decision) {
+    phase = Phase.Sending;
+    const done = await port.review(decision);
+    phase = Phase.Idle;
+    message = done.ok ? (decision === Decision.Approve ? 'Approved and published' : 'Sent back to draft') : done.error;
+    await refresh();
+  }
+
   async function plan() {
     const at = new Date(runAt);
     if (Number.isNaN(at.getTime())) {
@@ -229,6 +240,7 @@
     const poll = setInterval(() => void refresh(), POLL_MS);
     void port.pages().then((list) => (routes = list));
     void port.views().then((list) => (viewItems = list));
+    void port.reviewer().then((can) => (reviewer = can));
     void load(route);
 
     return () => {
@@ -306,6 +318,15 @@
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if awaiting.length > 0}
+        <div class="row" data-testid="approval">
+          <span class="count">{awaiting.length} {PENDING_NOTE.toLowerCase()}</span>
+          {#if reviewer}
+            <button type="button" class="ghost" data-testid="reject" disabled={phase === Phase.Sending} onclick={() => void decide(Decision.Reject)}>Reject</button>
+            <button type="button" class="send" data-testid="approve" disabled={phase === Phase.Sending} onclick={() => void decide(Decision.Approve)}>Approve and publish</button>
+          {/if}
+        </div>
       {/if}
       {#if changes.length > 0}
         <div class="list"><ChangedList changed={changes} /></div>

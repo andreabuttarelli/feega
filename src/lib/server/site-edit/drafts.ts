@@ -72,9 +72,9 @@ export async function settleDrafts(db: SupabaseClient, scope: Scope, publisher: 
   }
 }
 
-export async function markPending(db: SupabaseClient, scope: Scope, changes: Change[]): Promise<void> {
+export async function markAs(db: SupabaseClient, scope: Scope, changes: Change[], status: DraftStatus): Promise<void> {
   for (const change of changes) {
-    const { error } = await db.from(TABLE).update({ status: DraftStatus.Pending }).eq('org_id', scope.orgId).eq('origin', scope.origin).eq('route', change.route).eq('field_key', keyOf(change.original));
+    const { error } = await db.from(TABLE).update({ status }).eq('org_id', scope.orgId).eq('origin', scope.origin).eq('route', change.route).eq('field_key', keyOf(change.original));
     if (error) {
       throw failed('pending', error.message);
     }

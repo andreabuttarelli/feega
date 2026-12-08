@@ -25,6 +25,7 @@ import { fakeGithub } from '$lib/server/site-edit/fake-github';
 import { runDue } from '$lib/server/site-edit/schedule-run';
 import { GET as listDrafts, PUT as putDraft } from './drafts/+server';
 import { POST as publish } from './publish/+server';
+import { POST as review } from './review/+server';
 import { GET as listSchedules, PATCH as changeSchedule, POST as schedule } from './schedules/+server';
 import { GET as listViews, POST as runView } from './views/+server';
 import { GET as listKeys, PUT as putKeys } from './keys/+server';
@@ -205,6 +206,57 @@ describe('publish', () => {
     connect();
 
     expect((await call(publish, { method: 'POST', body: {} })).status).toBe(400);
+  });
+});
+
+describe('approval', () => {
+  const pending = async () => {
+    const remote = connect();
+    await draft('Ship faster', { kind: 'image' });
+    await call(publish, { method: 'POST', body: {} });
+
+    return remote;
+  };
+
+  it('lets an admin approve a waiting change, which is committed', async () => {
+    const remote = await pending();
+    as('ada');
+
+    const reply = await call(review, { method: 'POST', body: { decision: 'approve' } });
+    const body = await reply.json();
+
+    expect(reply.status).toBe(200);
+    expect(body.published).toBe(1);
+    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).toContain('<h1>Ship faster</h1>');
+    expect(mocks.db.tables.site_drafts[0].status).toBe('published');
+  });
+
+  it('sends a rejected change back to draft without committing', async () => {
+    const remote = await pending();
+    as('ada');
+
+    const reply = await call(review, { method: 'POST', body: { decision: 'reject' } });
+
+    expect(reply.status).toBe(200);
+    expect(patched(remote)).toBe(false);
+    expect(mocks.db.tables.site_drafts[0].status).toBe('draft');
+  });
+
+  it('refuses a content editor who tries to approve', async () => {
+    const remote = await pending();
+
+    const reply = await call(review, { method: 'POST', body: { decision: 'approve' } });
+
+    expect(reply.status).toBe(403);
+    expect(patched(remote)).toBe(false);
+    expect(mocks.db.tables.site_drafts[0].status).toBe('pending');
+  });
+
+  it('answers 400 with nothing waiting', async () => {
+    connect();
+    as('ada');
+
+    expect((await call(review, { method: 'POST', body: { decision: 'approve' } })).status).toBe(400);
   });
 });
 

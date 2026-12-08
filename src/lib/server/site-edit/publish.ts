@@ -2,10 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { editsOf, fieldsOf } from '@feega/site-text/fields';
 import type { Source } from '@feega/site-text/match';
 import type { Editor } from '@feega/site-text/service';
-import { DraftKind, markPending, settleDrafts, type Change } from './drafts';
+import { DraftKind, DraftStatus, markAs, settleDrafts, type Change } from './drafts';
 import { Http, readSources, writeEdits, type Reply } from './handlers';
 import type { SiteHub } from './repo-port';
 import type { Site } from './sites';
+
+export enum Approval {
+  Needed = 'needed',
+  Granted = 'granted'
+}
 
 enum Way {
   Direct = 'direct',
@@ -27,14 +32,16 @@ export type Publisher = { db: SupabaseClient; hub: SiteHub | null; scope: Site &
 
 const answer = (status: Http, body: Record<string, unknown>): Reply => ({ status, body });
 
-export async function publishChanges({ db, hub, scope, editor }: Publisher, changes: Change[]): Promise<Reply> {
+const wayOf = (change: Change, approval: Approval): Way => (approval === Approval.Granted ? Way.Direct : WAY_OF[change.kind]);
+
+export async function publishChanges({ db, hub, scope, editor }: Publisher, changes: Change[], approval: Approval = Approval.Needed): Promise<Reply> {
   if (changes.length === 0) {
     return answer(Http.BadRequest, { ok: false, error: NOTHING });
   }
-  const waiting = changes.filter((change) => WAY_OF[change.kind] === Way.Approval);
-  const direct = changes.filter((change) => WAY_OF[change.kind] === Way.Direct);
+  const waiting = changes.filter((change) => wayOf(change, approval) === Way.Approval);
+  const direct = changes.filter((change) => wayOf(change, approval) === Way.Direct);
   if (direct.length === 0) {
-    await markPending(db, scope, waiting);
+    await markAs(db, scope, waiting, DraftStatus.Pending);
 
     return answer(Http.Ok, { ok: true, published: 0, pending: waiting.length, skipped: 0 });
   }
@@ -59,7 +66,7 @@ export async function publishChanges({ db, hub, scope, editor }: Publisher, chan
   }
   const published = direct.filter((change) => placed.some((field) => field.text === change.original));
   await settleDrafts(db, scope, editor.name, published);
-  await markPending(db, scope, waiting);
+  await markAs(db, scope, waiting, DraftStatus.Pending);
 
   return answer(Http.Ok, { ok: true, sha: written.body.sha, published: published.length, pending: waiting.length, skipped: direct.length - published.length });
 }

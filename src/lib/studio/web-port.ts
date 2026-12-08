@@ -1,7 +1,7 @@
 import { CHANNEL, isMessage, Msg, type ToPage } from '@feega/site-overlay/messages';
 import type { OverlayField } from '@feega/site-overlay/overlay';
 import type { Field } from '@feega/site-text/fields';
-import type { Done, Loaded, Saved, Scheduled, Sent, SitePort, ViewItem, ViewRows } from '@feega/cms-ui/port';
+import type { Decision, Done, Loaded, Saved, Scheduled, Sent, SitePort, ViewItem, ViewRows } from '@feega/cms-ui/port';
 
 type Answer = { status: number; body: Record<string, any> };
 
@@ -121,6 +121,10 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
         return { ok: false, error: UNREACHABLE };
       }
     },
+    async reviewer(): Promise<boolean> {
+      return (await call(`${API}/drafts?${query()}`)).body.reviewer === true;
+    },
+    review: (decision: Decision) => settled(() => call(`${API}/review`, json({ origin, decision }))),
     schedule: (runAt) => settled(() => call(`${API}/schedules`, json({ origin, runAt }))),
     async schedules(): Promise<Scheduled[]> {
       return (await call(`${API}/schedules?${query()}`)).body.schedules ?? [];

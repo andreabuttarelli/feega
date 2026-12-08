@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHANNEL, Msg } from '@feega/site-overlay/messages';
 import { Verdict } from '@feega/site-text/match';
-import { Preview } from '@feega/cms-ui/port';
+import { Decision, Preview } from '@feega/cms-ui/port';
 import { webPort } from './web-port';
 
 const ORIGIN = 'https://cliente.com';
@@ -117,6 +117,14 @@ describe('webPort', () => {
 
     expect(await port.publish()).toEqual({ ok: true, sha: 'abc1234' });
     expect(calls).toEqual(['POST /api/v1/site-edit/publish']);
+  });
+
+  it('says whether the user approves changes, and sends the decision', async () => {
+    const { port, calls } = setup({ '/api/v1/site-edit/drafts': { drafts: [], reviewer: true }, '/api/v1/site-edit/review': { ok: true } });
+
+    expect(await port.reviewer()).toBe(true);
+    expect(await port.review(Decision.Approve)).toEqual({ ok: true });
+    expect(calls).toEqual(['GET /api/v1/site-edit/drafts?origin=https%3A%2F%2Fcliente.com', 'POST /api/v1/site-edit/review']);
   });
 
   it('turns a refusal into its message', async () => {

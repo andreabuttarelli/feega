@@ -1,8 +1,9 @@
+import { Decision } from '@feega/cms-ui/port';
 import { can, OrgAction } from '$lib/org-roles';
 import type { Studio } from './access';
-import { draftsOf, DraftKind, DraftStatus, saveDraft, type Change, type Draft } from './drafts';
+import { draftsOf, DraftKind, DraftStatus, markAs, saveDraft, type Change, type Draft } from './drafts';
 import { Http, type Reply } from './handlers';
-import { publishChanges } from './publish';
+import { Approval, publishChanges } from './publish';
 import { cancelSchedule, createSchedule, rescheduleSchedule, schedulesOf } from './schedules';
 import { realVault, type Vault } from './vault';
 import { existingProject, keyStates, namesUsedBy, projectOf, publishKeys } from './view-keys';
@@ -16,6 +17,10 @@ const NOT_CONNECTED = 'Your agency has not connected GitHub to Feega yet';
 const BAD_TIME = 'Pick a time in the future';
 const NOT_ALLOWED = 'Only an owner, admin or developer publishes keys';
 const NO_SCHEDULE = 'This schedule can no longer be changed';
+const NOT_REVIEWER = 'Only your agency approves these changes';
+const NOTHING_WAITING = 'Nothing is waiting for approval';
+
+const DECISIONS = new Set<string>(Object.values(Decision));
 
 const reply = (status: Http, body: Record<string, unknown>): Reply => ({ status, body });
 const bad = (error: string): Reply => reply(Http.BadRequest, { ok: false, error });
@@ -31,15 +36,15 @@ function whoOf(studio: Studio) {
   return { userId: studio.userId, name: studio.editor.name };
 }
 
-async function chosen(studio: Studio, routes: unknown): Promise<Draft[]> {
+async function chosen(studio: Studio, routes: unknown, status: DraftStatus = DraftStatus.Draft): Promise<Draft[]> {
   const asked = Array.isArray(routes) ? routes.filter((route): route is string => typeof route === 'string') : null;
-  const all = (await draftsOf(studio.db, scopeOf(studio))).filter((draft) => draft.status === DraftStatus.Draft);
+  const all = (await draftsOf(studio.db, scopeOf(studio))).filter((draft) => draft.status === status);
 
   return asked ? all.filter((draft) => asked.includes(draft.route)) : all;
 }
 
 export async function listDrafts(studio: Studio): Promise<Reply> {
-  return reply(Http.Ok, { ok: true, drafts: (await draftsOf(studio.db, scopeOf(studio))).map(view), now: new Date().toISOString() });
+  return reply(Http.Ok, { ok: true, drafts: (await draftsOf(studio.db, scopeOf(studio))).map(view), reviewer: can(studio.role, OrgAction.Edit), now: new Date().toISOString() });
 }
 
 export async function putDraft(studio: Studio, body: Body): Promise<Reply> {
@@ -56,6 +61,26 @@ export async function publish(studio: Studio, body: Body): Promise<Reply> {
   const drafts = await chosen(studio, body?.routes);
 
   return publishChanges({ db: studio.db, hub: studio.hub, scope: scopeOf(studio), editor: studio.editor }, drafts.map(changeOf));
+}
+
+export async function reviewPending(studio: Studio, body: Body): Promise<Reply> {
+  if (!can(studio.role, OrgAction.Edit)) {
+    return reply(Http.Forbidden, { ok: false, error: NOT_REVIEWER });
+  }
+  if (typeof body?.decision !== 'string' || !DECISIONS.has(body.decision)) {
+    return bad('decision is required');
+  }
+  const waiting = (await chosen(studio, body.routes, DraftStatus.Pending)).map(changeOf);
+  if (waiting.length === 0) {
+    return bad(NOTHING_WAITING);
+  }
+  if (body.decision === Decision.Reject) {
+    await markAs(studio.db, scopeOf(studio), waiting, DraftStatus.Draft);
+
+    return reply(Http.Ok, { ok: true, rejected: waiting.length });
+  }
+
+  return publishChanges({ db: studio.db, hub: studio.hub, scope: scopeOf(studio), editor: studio.editor }, waiting, Approval.Granted);
 }
 
 function timeOf(value: unknown): string | null {
