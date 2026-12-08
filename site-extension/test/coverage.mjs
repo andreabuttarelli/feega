@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const [repo, serveDir, urlPath, port, extra = ''] = process.argv.slice(2);
 
-const texts = await build({ entryPoints: [here('../src/page-texts.ts')], bundle: true, write: false, format: 'iife', globalName: 'feegaTexts', alias: { '@feega/site-text': here('../../packages/site-text/src') } });
+const texts = await build({ entryPoints: [here('../../packages/site-overlay/src/page-texts.ts')], bundle: true, write: false, format: 'iife', globalName: 'feegaTexts', alias: { '@feega/site-text': here('../../packages/site-text/src') } });
 const matcher = await build({ entryPoints: [here('../../packages/site-text/src/match.ts')], bundle: true, write: false, format: 'esm' });
 const kinds = await import('data:text/javascript;base64,' + Buffer.from((await build({ entryPoints: [here('../../packages/site-text/src/kinds.ts')], bundle: true, write: false, format: 'esm' })).outputFiles[0].text).toString('base64'));
 const match = await import('data:text/javascript;base64,' + Buffer.from(matcher.outputFiles[0].text).toString('base64'));
