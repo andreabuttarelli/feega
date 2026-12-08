@@ -8,13 +8,16 @@ language sql stable security definer set search_path = public as $$
   select org_id from public.orgs_members where user_id = auth.uid() and role in ('owner', 'admin', 'developer', 'content_editor')
 $$;
 
+revoke execute on function public.auth_studio_org_ids() from public, anon;
+grant execute on function public.auth_studio_org_ids() to authenticated;
+
 create table if not exists public.site_drafts (
   org_id uuid not null references public.orgs (id) on delete cascade,
   origin text not null check (origin ~ '^https?://[^/]+$' and char_length(origin) <= 255),
   route text not null check (char_length(route) between 1 and 500),
   field_key text not null check (char_length(field_key) between 1 and 64),
   kind text not null default 'text' check (kind in ('text', 'link', 'image', 'color', 'other')),
-  status text not null default 'draft' check (status in ('draft', 'pending')),
+  status text not null default 'draft' check (status in ('draft', 'pending', 'published')),
   original text not null check (char_length(original) <= 2000),
   text text not null check (char_length(text) <= 2000),
   updated_by uuid references auth.users (id) on delete set null,

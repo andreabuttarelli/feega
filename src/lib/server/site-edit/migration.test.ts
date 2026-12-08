@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { OrgAction, rolesThatCan } from '$lib/org-roles';
+import { DraftStatus } from './drafts';
 
 const SQL = readFileSync('supabase/migrations/20261208150000_site_drafts.sql', 'utf8');
 const TABLES = ['site_drafts', 'site_schedules'];
@@ -36,5 +37,18 @@ describe('auth_studio_org_ids', () => {
     const roles = SQL.match(/auth_studio_org_ids\(\)[\s\S]*?role in \(([^)]*)\)/)?.[1].split(',').map((one) => one.trim().replace(/'/g, ''));
 
     expect(roles?.sort()).toEqual([...rolesThatCan(OrgAction.UseStudio)].sort());
+  });
+
+  it('cannot be called by anon', () => {
+    expect(SQL).toContain('revoke execute on function public.auth_studio_org_ids() from public, anon');
+    expect(SQL).toContain('grant execute on function public.auth_studio_org_ids() to authenticated');
+  });
+});
+
+describe('site_drafts', () => {
+  it('accepts every status the code writes', () => {
+    const statuses = SQL.match(/create table if not exists public\.site_drafts[\s\S]*?status text[^\n]*?status in \(([^)]*)\)/)?.[1].split(',').map((one) => one.trim().replace(/'/g, ''));
+
+    expect(statuses?.sort()).toEqual(Object.values(DraftStatus).sort());
   });
 });
