@@ -23,6 +23,7 @@ await build({
   format: 'esm',
   platform: 'node',
   target: 'node20',
+  alias: { $lib: here('../src/lib') },
   logLevel: 'warning'
 });
 await cp(here('manifest.json'), `${DIST}manifest.json`);

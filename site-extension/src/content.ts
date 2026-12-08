@@ -2,47 +2,55 @@ import { LOCK_COPY, Verdict, mapTexts, type Mapping } from '@feega/site-text/mat
 import { REFUSAL_COPY, type Edit, type Refusal } from '@feega/site-text/apply';
 import { flat } from '@feega/site-text/flat';
 import { Phase, mountBar } from './bar';
+import { createDrafts, occurrenceOf, ownTextOf } from './drafts';
 import { Ask, type CommitReply, type SourcesReply } from './protocol';
-import { draftText, textNodesOf, wrapped } from './page-texts';
+import { textNodesOf, wrapped } from './page-texts';
 
-type Entry = { node: Text; mapping: Mapping; before: string; span: HTMLElement | null };
+type Entry = { id: string; node: Text; mapping: Mapping; el: HTMLElement };
 
 const MARK = 'data-feega';
 const EDITABLE = 'editable';
+const SHARED = 'shared';
 const LOCKED = 'locked';
 const ACCENT = '#ff5a1f';
 const GREY = '#8a8a8a';
 const SHORT_SHA = 7;
 const GUARD = '__feegaSiteEditor';
+const OBSERVE = { childList: true, subtree: true, characterData: true };
 
 const STYLE = `
-[${MARK}="${EDITABLE}"] { outline: 1px dashed ${ACCENT}99; outline-offset: 2px; cursor: text; }
-[${MARK}="${EDITABLE}"]:hover { outline: 2px solid ${ACCENT}; }
+[${MARK}="${EDITABLE}"], [${MARK}="${SHARED}"] { outline: 1px dashed ${ACCENT}99; outline-offset: 2px; cursor: text; }
+[${MARK}="${SHARED}"] { outline-style: dotted; }
+[${MARK}="${EDITABLE}"]:hover, [${MARK}="${SHARED}"]:hover { outline: 2px solid ${ACCENT}; }
 [${MARK}="${LOCKED}"]:hover { outline: 1px dashed ${GREY}; outline-offset: 2px; cursor: not-allowed; }
 [data-feega-span][contenteditable] { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
 `;
 
 const entries = new Map<Element, Entry>();
+const drafts = createDrafts(document);
 let phase = Phase.Idle;
 let message = '';
 
 const askBackground = <T>(request: object): Promise<T> => chrome.runtime.sendMessage(request);
 
-const currentText = (entry: Entry): string => flat(entry.span ? entry.span.textContent ?? '' : entry.node.data);
+const changedEntries = (): Entry[] => [...entries.values()].filter((entry) => drafts.changed().includes(entry.id));
 
-const changed = (): Entry[] => [...entries.values()].filter((entry) => currentText(entry) !== entry.before);
+const sharedOf = (text: string): Entry[] => [...entries.values()].filter((entry) => entry.mapping.verdict === Verdict.Shared && entry.mapping.text === text);
 
 function editsOf(list: Entry[]): Edit[] {
   const byKey = new Map<string, Edit>();
-  for (const { mapping, span, node } of list) {
-    if (mapping.verdict === Verdict.Editable) {
-      const after = flat(span ? span.textContent ?? '' : node.data);
-      byKey.set(`${mapping.file}:${mapping.occurrence}`, { file: mapping.file, before: mapping.text, after, occurrence: mapping.occurrence });
+  for (const { el, mapping } of list) {
+    const after = flat(el.textContent ?? '');
+    const places = mapping.verdict === Verdict.Shared ? mapping.places : mapping.verdict === Verdict.Editable ? [mapping] : [];
+    for (const { file, occurrence } of places) {
+      byKey.set(`${file}:${occurrence}`, { file, before: mapping.text, after, occurrence });
     }
   }
 
   return [...byKey.values()];
 }
+
+const changeCount = () => new Set(changedEntries().map((entry) => entry.mapping.text)).size;
 
 const bar = mountBar({
   send: () => void send(),
@@ -50,29 +58,42 @@ const bar = mountBar({
   close: () => location.reload()
 });
 
-const refresh = () => bar.show(changed().length, phase, message);
+const refresh = () => bar.show(changeCount(), phase, message);
 
-function mark(element: Element, kind: string, reason: string) {
-  element.setAttribute(MARK, kind);
-  if (kind === LOCKED && !element.getAttribute('title')) {
-    element.setAttribute('title', reason);
+const KIND_OF: Record<Verdict, string> = { [Verdict.Editable]: EDITABLE, [Verdict.Shared]: SHARED, [Verdict.Locked]: LOCKED };
+
+function titleOf(mapping: Mapping): string {
+  if (mapping.verdict === Verdict.Shared) {
+    return `Used in ${mapping.places.length} places. Editing changes all of them`;
   }
+
+  return mapping.verdict === Verdict.Locked ? LOCK_COPY[mapping.reason] : '';
 }
 
 function highlight(nodes: Text[], mappings: Mapping[]) {
   nodes.forEach((node, i) => {
     const mapping = mappings[i];
     const parent = node.parentElement!;
-    const target = parent.childNodes.length > 1 && [...parent.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && flat((n as Text).data)).length > 1 ? wrapped(node) : parent;
-    const entry: Entry = { node, mapping, before: mapping.text, span: target.dataset.feegaSpan ? target : null };
-    entries.set(target, entry);
-    mark(target, mapping.verdict === Verdict.Editable ? EDITABLE : LOCKED, mapping.verdict === Verdict.Locked ? LOCK_COPY[mapping.reason] : '');
+    const mixed = [...parent.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE && flat((child as Text).data)).length > 1;
+    const el = mixed ? wrapped(node) : parent;
+    const entry: Entry = { id: `e${i}`, node, mapping, el };
+    entries.set(el, entry);
+    el.setAttribute(MARK, KIND_OF[mapping.verdict]);
+    if (mapping.verdict !== Verdict.Editable && !el.getAttribute('title')) {
+      el.setAttribute('title', titleOf(mapping));
+    }
+    if (mapping.verdict !== Verdict.Locked) {
+      drafts.track(entry.id, el, mapping.text, occurrenceOf(document, node));
+    }
   });
 }
 
 function edit(entry: Entry) {
-  const span = entry.span ?? wrapped(entry.node);
-  entry.span = span;
+  const span = wrapped(entry.node);
+  entries.delete(entry.el);
+  entry.el = span;
+  entries.set(span, entry);
+  span.setAttribute(MARK, KIND_OF[entry.mapping.verdict]);
   span.contentEditable = 'plaintext-only';
   span.focus();
   const range = document.createRange();
@@ -83,11 +104,11 @@ function edit(entry: Entry) {
   selection.addRange(range);
 }
 
-function entryAt(target: EventTarget | null): { element: Element; entry: Entry } | null {
+function entryAt(target: EventTarget | null): Entry | null {
   for (let element = target as Element | null; element; element = element.parentElement) {
     const entry = entries.get(element);
     if (entry) {
-      return { element, entry };
+      return entry;
     }
   }
 
@@ -95,20 +116,22 @@ function entryAt(target: EventTarget | null): { element: Element; entry: Entry }
 }
 
 function onClick(event: MouseEvent) {
-  const hit = entryAt(event.target);
-  if (!hit) {
+  const entry = entryAt(event.target);
+  if (!entry) {
     return;
   }
   event.preventDefault();
   event.stopPropagation();
-  if (hit.entry.mapping.verdict === Verdict.Locked) {
-    message = LOCK_COPY[hit.entry.mapping.reason];
+  if (entry.mapping.verdict === Verdict.Locked) {
+    message = LOCK_COPY[entry.mapping.reason];
     refresh();
     return;
   }
-  if (!(hit.element as HTMLElement).isContentEditable) {
-    edit(hit.entry);
+  message = entry.mapping.verdict === Verdict.Shared ? `Editing all ${entry.mapping.places.length} places` : '';
+  if (!entry.el.isContentEditable) {
+    edit(entry);
   }
+  refresh();
 }
 
 function onKey(event: KeyboardEvent) {
@@ -118,12 +141,34 @@ function onKey(event: KeyboardEvent) {
   }
 }
 
+function onInput(event: Event) {
+  const entry = entryAt(event.target);
+  if (!entry) {
+    return;
+  }
+  const after = flat(entry.el.textContent ?? '');
+  const group = entry.mapping.verdict === Verdict.Shared ? sharedOf(entry.mapping.text) : [entry];
+  group.forEach((member) => drafts.set(member.id, after));
+  observer.disconnect();
+  drafts.apply();
+  observer.observe(document.body, OBSERVE);
+  refresh();
+}
+
 function discard() {
-  for (const entry of changed()) {
-    if (entry.span) {
-      draftText(entry.span, entry.before);
+  for (const entry of changedEntries()) {
+    drafts.set(entry.id, entry.mapping.text);
+  }
+  observer.disconnect();
+  for (const entry of entries.values()) {
+    if (entry.mapping.verdict !== Verdict.Locked) {
+      const node = ownTextOf(entry.el);
+      if (node) {
+        node.data = entry.mapping.text;
+      }
     }
   }
+  observer.observe(document.body, OBSERVE);
   message = '';
   refresh();
 }
@@ -131,7 +176,7 @@ function discard() {
 const errorOf = (reply: { error?: string; refusal?: Refusal }) => reply.error ?? (reply.refusal ? REFUSAL_COPY[reply.refusal] : 'Failed');
 
 async function send() {
-  const pending = changed();
+  const pending = changedEntries();
   phase = Phase.Sending;
   message = 'Sending…';
   refresh();
@@ -142,11 +187,23 @@ async function send() {
     refresh();
     return;
   }
-  pending.forEach((entry) => (entry.before = currentText(entry)));
+  for (const entry of pending) {
+    const text = flat(entry.el.textContent ?? '');
+    drafts.drop(entry.id);
+    entry.mapping = { ...entry.mapping, text } as Mapping;
+    drafts.track(entry.id, entry.el, text, occurrenceOf(document, ownTextOf(entry.el)!));
+  }
   phase = Phase.Done;
   message = `Sent · ${reply.sha.slice(0, SHORT_SHA)}`;
   refresh();
 }
+
+const observer = new MutationObserver(() => {
+  observer.disconnect();
+  drafts.apply();
+  observer.observe(document.body, OBSERVE);
+  refresh();
+});
 
 async function start() {
   const style = document.createElement('style');
@@ -163,12 +220,13 @@ async function start() {
   const nodes = textNodesOf(document);
   const mappings = mapTexts(reply.files, nodes.map((node) => node.data));
   highlight(nodes, mappings);
-  const editable = mappings.filter((m) => m.verdict === Verdict.Editable).length;
+  const editable = mappings.filter((m) => m.verdict !== Verdict.Locked).length;
   message = `${editable} of ${mappings.length} texts editable`;
   refresh();
   document.addEventListener('click', onClick, true);
   document.addEventListener('keydown', onKey, true);
-  document.addEventListener('input', refresh, true);
+  document.addEventListener('input', onInput, true);
+  observer.observe(document.body, OBSERVE);
 }
 
 const host = window as unknown as Record<string, boolean>;
