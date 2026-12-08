@@ -32,7 +32,7 @@ export function createDrafts(document: Document) {
       if (!target || flat(target.data) === item.after) {
         continue;
       }
-      target.data = item.after;
+      target.data = `${target.data.match(/^\s*/)![0]}${item.after}${target.data.match(/\s*$/)![0]}`;
       item.el = target.parentElement ?? item.el;
       touched += 1;
     }

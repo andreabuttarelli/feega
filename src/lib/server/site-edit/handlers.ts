@@ -1,7 +1,9 @@
 import { REFUSAL_COPY, type Edit } from '@feega/site-text/apply';
-import { commitEdits, snapshotOf } from '@feega/site-text/service';
+import { commitEdits, snapshotOf, type Editor } from '@feega/site-text/service';
 import { GitHubStatus } from '$lib/server/cloud-vm/github';
 import { githubRepoPort, type SiteHub } from './repo-port';
+import { policyOf } from './live-page';
+import { pageFields, pagesOf } from './studio';
 
 export enum Http {
   Ok = 200,
@@ -26,10 +28,9 @@ const REPO_NAME = /^(?!\.)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
 const BRANCH_NAME = /^(?!.*\.\.)[\w./-]{1,200}$/;
 const MAX_EDITS = 100;
 const MAX_TEXT = 2000;
-export const NOT_PAIRED = 'This site is not paired with that repository. Pair it in the extension';
-const NO_GITHUB = 'Connect your GitHub account to Feega first';
-const NO_ACCESS = 'Feega cannot reach this repository with your GitHub account';
-const READ_ONLY = 'Your GitHub account cannot write to this repository';
+const NO_GITHUB = 'Your agency has not connected GitHub to Feega yet';
+const NO_ACCESS = 'Feega cannot reach this repository with the agency GitHub connection';
+const READ_ONLY = 'The agency GitHub connection cannot write to this repository';
 const BEHIND = 'The branch moved while sending. Reload the page and try again';
 
 const fail = (status: Http, error: string, extra: Record<string, unknown> = {}): Reply => ({ status, body: { ok: false, error, ...extra } });
@@ -79,15 +80,35 @@ export async function readSources(hub: SiteHub | null, target: Target): Promise<
   return guarded(async () => ({ status: Http.Ok, body: { ok: true, ...(await snapshotOf(githubRepoPort(hub!, target.repo, target.branch))) } }));
 }
 
-export async function writeEdits(hub: SiteHub | null, target: Target, edits: Edit[]): Promise<Reply> {
+export async function writeEdits(hub: SiteHub | null, target: Target, edits: Edit[], editor: Editor): Promise<Reply> {
   const denied = await allowed(hub, target, Need.Write);
   if (denied) {
     return denied;
   }
 
   return guarded(async () => {
-    const out = await commitEdits(githubRepoPort(hub!, target.repo, target.branch), edits);
+    const out = await commitEdits(githubRepoPort(hub!, target.repo, target.branch), edits, editor);
 
     return out.ok ? { status: Http.Ok, body: out } : fail(Http.Conflict, REFUSAL_COPY[out.refusal], { refusal: out.refusal, edit: out.edit });
   });
+}
+
+const hostPolicy = () => policyOf(process.env);
+
+export async function readPages(hub: SiteHub | null, site: Target & { origin: string }): Promise<Reply> {
+  const denied = await allowed(hub, site, Need.Read);
+  if (denied) {
+    return denied;
+  }
+
+  return guarded(async () => ({ status: Http.Ok, body: { ...(await pagesOf(hub!, site, hostPolicy())) } }));
+}
+
+export async function readFields(hub: SiteHub | null, site: Target & { origin: string }, route: string): Promise<Reply> {
+  const denied = await allowed(hub, site, Need.Read);
+  if (denied) {
+    return denied;
+  }
+
+  return guarded(async () => ({ status: Http.Ok, body: { ...(await pageFields(hub!, site, route, hostPolicy())) } }));
 }

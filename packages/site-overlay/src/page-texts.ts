@@ -1,20 +1,21 @@
 import { flat } from '@feega/site-text/flat';
+import { SKIPPED_TAGS } from '@feega/site-text/html-texts';
 
-const SKIPPED = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'TEMPLATE', 'CODE', 'PRE', 'SVG', 'TITLE']);
+const SHOW_TEXT = 4;
 export const HOST_TAG = 'feega-bar';
 
-function visible(node: Text): boolean {
+function counted(node: Text): boolean {
   const parent = node.parentElement;
 
-  return Boolean(parent && !SKIPPED.has(parent.tagName.toUpperCase()) && parent.tagName.toLowerCase() !== HOST_TAG && !parent.closest(HOST_TAG) && parent.getClientRects().length > 0);
+  return Boolean(parent && !SKIPPED_TAGS.has(parent.tagName.toLowerCase()) && parent.tagName.toLowerCase() !== HOST_TAG && !parent.closest(HOST_TAG) && !parent.closest('svg, code, pre, template, noscript'));
 }
 
 export function textNodesOf(document: Document): Text[] {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(document.body, SHOW_TEXT);
   const found: Text[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node as Text;
-    if (flat(text.data) && visible(text)) {
+    if (flat(text.data) && counted(text)) {
       found.push(text);
     }
   }
@@ -33,8 +34,4 @@ export function wrapped(node: Text): HTMLSpanElement {
   span.appendChild(node);
 
   return span;
-}
-
-export function draftText(span: HTMLElement, text: string): void {
-  span.textContent = text;
 }

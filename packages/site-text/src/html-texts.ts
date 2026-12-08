@@ -4,7 +4,7 @@ import { flat } from './flat';
 type Node = { nodeName: string; value?: string; childNodes?: Node[]; content?: Node };
 
 const TEXT_NODE = '#text';
-const SKIPPED = new Set(['script', 'style', 'noscript', 'textarea', 'template', 'code', 'pre', 'svg', 'title', 'head']);
+export const SKIPPED_TAGS = new Set(['script', 'style', 'noscript', 'textarea', 'template', 'code', 'pre', 'svg', 'title', 'head']);
 
 function collect(node: Node, found: string[]): void {
   if (node.nodeName === TEXT_NODE) {
@@ -13,7 +13,7 @@ function collect(node: Node, found: string[]): void {
 
     return;
   }
-  if (SKIPPED.has(node.nodeName)) {
+  if (SKIPPED_TAGS.has(node.nodeName)) {
     return;
   }
   node.childNodes?.forEach((child) => collect(child, found));
