@@ -22,6 +22,7 @@ type Row = { id: string; org_id: string; origin: string; status: ScheduleStatus;
 const TABLE = 'site_schedules';
 const MAX_LISTED = 50;
 const MAX_ERROR = 500;
+const STALE_RUN_MS = 15 * 60_000;
 const REOPENS = [ScheduleStatus.Scheduled, ScheduleStatus.Failed];
 
 const failed = (what: string, message: string) => new Error(`schedules ${what}: ${message}`);
@@ -62,13 +63,18 @@ export async function rescheduleSchedule(db: SupabaseClient, scope: Scope, id: s
   return (data ?? []).length > 0;
 }
 
+const CLAIMED = 'id, org_id, origin, created_by_name, created_by_email, snapshot';
+
 export async function claimDue(db: SupabaseClient, now: Date): Promise<Claimed[]> {
-  const { data, error } = await db.from(TABLE).update({ status: ScheduleStatus.Running }).eq('status', ScheduleStatus.Scheduled).lte('run_at', now.toISOString()).select('id, org_id, origin, created_by_name, created_by_email, snapshot');
+  const running = { status: ScheduleStatus.Running, started_at: now.toISOString() };
+  const due = await db.from(TABLE).update(running).eq('status', ScheduleStatus.Scheduled).lte('run_at', now.toISOString()).select(CLAIMED);
+  const stale = await db.from(TABLE).update(running).eq('status', ScheduleStatus.Running).lt('started_at', new Date(now.getTime() - STALE_RUN_MS).toISOString()).select(CLAIMED);
+  const error = due.error ?? stale.error;
   if (error) {
     throw failed('claim', error.message);
   }
 
-  return ((data ?? []) as Row[]).map((row) => ({ id: row.id, orgId: row.org_id, origin: row.origin, by: { name: row.created_by_name, email: row.created_by_email }, snapshot: row.snapshot }));
+  return ([...(due.data ?? []), ...(stale.data ?? [])] as Row[]).map((row) => ({ id: row.id, orgId: row.org_id, origin: row.origin, by: { name: row.created_by_name, email: row.created_by_email }, snapshot: row.snapshot }));
 }
 
 export async function settleSchedule(db: SupabaseClient, id: string, outcome: ScheduleStatus.Published | ScheduleStatus.Failed, reason?: string): Promise<void> {

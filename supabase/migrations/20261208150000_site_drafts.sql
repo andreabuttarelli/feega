@@ -56,6 +56,7 @@ create table if not exists public.site_schedules (
   created_by_name text not null default '' check (char_length(created_by_name) <= 200),
   created_by_email text not null default '' check (char_length(created_by_email) <= 320),
   created_at timestamptz not null default now(),
+  started_at timestamptz,
   finished_at timestamptz
 );
 

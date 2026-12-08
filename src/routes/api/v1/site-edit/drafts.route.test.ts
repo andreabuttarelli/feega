@@ -292,6 +292,30 @@ describe('scheduled publish', () => {
     expect(mocks.db.tables.site_schedules[0].status).toBe('published');
   });
 
+  it('runs again a schedule left running by a crash, and only once', async () => {
+    const remote = connect();
+    await draft('Ship faster');
+    await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
+    Object.assign(mocks.db.tables.site_schedules[0], { status: 'running', started_at: new Date(Date.now() + 3_600_000).toISOString() });
+    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+
+    const first = await run();
+    const second = await run();
+
+    expect(first).toEqual({ published: 1, failed: 0 });
+    expect(second).toEqual({ published: 0, failed: 0 });
+    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).toContain('<h1>Ship faster</h1>');
+  });
+
+  it('leaves alone a schedule that started running a moment ago', async () => {
+    connect();
+    await draft('Ship faster');
+    await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
+    Object.assign(mocks.db.tables.site_schedules[0], { status: 'running', started_at: new Date(Date.now() + 7_190_000).toISOString() });
+
+    expect(await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) })).toEqual({ published: 0, failed: 0 });
+  });
+
   it('names the scheduler with their email on the commit', async () => {
     const remote = connect();
     await draft('Ship faster');
