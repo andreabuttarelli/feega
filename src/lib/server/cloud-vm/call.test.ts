@@ -8,7 +8,7 @@ const teamOrg = vi.fn();
 const memberships = vi.hoisted(() => ({ role: 'developer' as string }));
 
 vi.mock('$lib/server/repos/github-connections', () => ({ githubVault: () => vault, orgGithubVault: () => orgVault }));
-vi.mock('$lib/server/github-account/team-live', () => ({ liveTeamDeps: () => ({ secret: 'secret', orgVault, memberIds: async () => [], legacyGrants: async () => [] }) }));
+vi.mock('$lib/server/github-account/team-live', () => ({ liveTeamDeps: () => ({ secret: 'secret', orgVault, members: async () => [], legacyGrants: async () => [] }) }));
 vi.mock('$lib/server/repos/orgs', () => ({ listMemberships: async () => [{ org: { id: 'org-1' }, role: memberships.role }] }));
 vi.mock('$lib/server/site-edit/team-access', () => ({ teamOrgOf: (...args: unknown[]) => teamOrg(...args) }));
 vi.mock('./config', () => ({
