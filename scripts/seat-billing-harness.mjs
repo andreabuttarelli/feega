@@ -7,6 +7,7 @@ const migration = (file) => readFileSync(join(fileURLToPath(new URL('..', import
 
 const BEFORE_SEATS = ['20260924_credit_balance_service_role.sql', '20260929_feega_plan_grants.sql', '20261112_credits_never_expire.sql'];
 const SEATS = '20261113_editor_seats.sql';
+const ROLES_FUNCTIONS = 'supabase/migrations/20261208130100_team_roles_functions.sql';
 
 const PAID = '11111111-1111-4111-8111-111111111111';
 const CROWDED_FREE = '22222222-2222-4222-8222-222222222222';
@@ -71,8 +72,8 @@ async function world() {
   await db.query(`insert into orgs (id, stripe_subscription_id) values ($1, 'sub_paid'), ($2, null), ($3, null), ($4, 'sub_legacy')`, [PAID, CROWDED_FREE, SOLO_FREE, LEGACY]);
   await db.query(
     `insert into orgs_members (org_id, user_id, role) values
-      ($1, 'p-owner', 'owner'), ($1, 'p-admin', 'admin'), ($1, 'p-member', 'developer'), ($1, 'p-viewer', 'viewer'),
-      ($2, 'c-owner', 'owner'), ($2, 'c-member', 'developer'), ($2, 'c-member-2', 'developer'),
+      ($1, 'p-owner', 'owner'), ($1, 'p-admin', 'admin'), ($1, 'p-member', 'member'), ($1, 'p-viewer', 'viewer'),
+      ($2, 'c-owner', 'owner'), ($2, 'c-member', 'member'), ($2, 'c-member-2', 'member'),
       ($3, 's-owner', 'owner'), ($3, 's-viewer', 'viewer')`,
     [PAID, CROWDED_FREE, SOLO_FREE]
   );
@@ -80,6 +81,8 @@ async function world() {
     { id: 'sub_paid', status: 'active', metadata: meta(PAID), items: { data: [{ quantity: 3, current_period_end: PERIOD_END, price: { lookup_key: 'feega_monthly_9' } }] } }
   ]);
   await db.exec(migration(SEATS));
+  await db.exec(readFileSync(join(fileURLToPath(new URL('..', import.meta.url)), ROLES_FUNCTIONS), 'utf8'));
+  await db.exec("update public.orgs_members set role = 'developer' where role = 'member'");
   return db;
 }
 
