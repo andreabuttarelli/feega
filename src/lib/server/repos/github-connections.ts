@@ -9,9 +9,9 @@ type Row = Database['public']['Tables']['github_connections']['Row'];
 
 type Holder = { table: string; key: string; use: string };
 
-const USER_HOLDER: Holder = { table: 'github_connections', key: 'user_id', use: 'githubVault' };
+const TABLE = 'github_connections';
+const USER_HOLDER: Holder = { table: TABLE, key: 'user_id', use: 'githubVault' };
 const ORG_HOLDER: Holder = { table: 'org_github_connections', key: 'org_id', use: 'orgGithubVault' };
-const TABLE = USER_HOLDER.table;
 const useOf = (holder: Holder) => SERVICE_ROLE_USES.find((use) => use.path.startsWith(`src/lib/server/repos/github-connections.ts — ${holder.use}`));
 const PUBLIC_COLUMNS = 'github_user_id, login, avatar_url, installation_ids';
 
@@ -37,7 +37,7 @@ export async function connectionOf(db: Db, userId: string): Promise<GithubConnec
 }
 
 export async function orgConnectionOf(db: { from: (name: string) => any }, orgId: string): Promise<GithubConnection | null> {
-  const row = checked(await db.from(ORG_HOLDER.table).select(PUBLIC_COLUMNS).eq(ORG_HOLDER.key, orgId).maybeSingle());
+  const row = checked<Pick<Row, 'github_user_id' | 'login' | 'avatar_url' | 'installation_ids'> | null>(await db.from(ORG_HOLDER.table).select(PUBLIC_COLUMNS).eq(ORG_HOLDER.key, orgId).maybeSingle());
 
   return row ? connectionFrom(row) : null;
 }
@@ -55,13 +55,13 @@ function vaultOver(holder: Holder, client: () => Db) {
   const table = () => (client() as unknown as { from: (name: string) => any }).from(holder.table);
 
   async function sealedGrantOf(userId: string): Promise<string | null> {
-    const row = checked(await table().select('sealed_grant').eq(holder.key, userId).maybeSingle());
+    const row = checked<Pick<Row, 'sealed_grant'> | null>(await table().select('sealed_grant').eq(holder.key, userId).maybeSingle());
 
     return row?.sealed_grant ?? null;
   }
 
   async function installationIdsOf(userId: string): Promise<number[]> {
-    const row = checked(await table().select('installation_ids').eq(holder.key, userId).maybeSingle());
+    const row = checked<Pick<Row, 'installation_ids'> | null>(await table().select('installation_ids').eq(holder.key, userId).maybeSingle());
 
     return (row?.installation_ids ?? []).map(Number);
   }
@@ -71,7 +71,7 @@ function vaultOver(holder: Holder, client: () => Db) {
       return [];
     }
 
-    const rows = checked(await table().select(`${holder.key}, sealed_grant, updated_at, ${PUBLIC_COLUMNS}`).in(holder.key, keys));
+    const rows = checked<Record<string, any>[] | null>(await table().select(`${holder.key}, sealed_grant, updated_at, ${PUBLIC_COLUMNS}`).in(holder.key, keys));
 
     return (rows ?? []).map((row: any) => ({ key: row[holder.key], sealedGrant: row.sealed_grant, updatedAt: row.updated_at, connection: connectionFrom(row) }));
   }
