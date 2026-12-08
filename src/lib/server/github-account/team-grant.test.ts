@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openGrant, sealGrant, type HeldGrant } from '$lib/server/cloud-vm/grant-cookie';
+import type { OrgRole } from '$lib/org-roles';
 import { teamGrantOf, type LegacyGrant } from './team-grant';
 
 const SECRET = 'secret';
@@ -10,7 +11,7 @@ const connection = (login: string) => ({ githubUserId: 1, login, avatar: '', ins
 
 const legacy = (userId: string, updatedAt: string): LegacyGrant => ({ userId, sealedGrant: sealGrant(heldFor(userId, `ghu_${userId}`), SECRET), updatedAt, connection: connection(userId) });
 
-function world({ orgSealed = null as string | null, legacies = [] as LegacyGrant[] } = {}) {
+function world({ orgSealed = null as string | null, legacies = [] as LegacyGrant[], roles = {} as Record<string, string> } = {}) {
   const saved: { orgId: string; sealed: string; extra: Record<string, unknown> }[] = [];
   const state = { orgSealed: orgSealed as string | null };
   const deps = {
@@ -23,7 +24,7 @@ function world({ orgSealed = null as string | null, legacies = [] as LegacyGrant
         state.orgSealed = sealed;
       }
     },
-    memberIds: async () => legacies.map((entry) => entry.userId),
+    members: async () => legacies.map((entry) => ({ userId: entry.userId, role: (roles[entry.userId] ?? 'admin') as OrgRole })),
     legacyGrants: async (ids: string[]) => legacies.filter((entry) => ids.includes(entry.userId))
   };
 
@@ -52,6 +53,15 @@ describe('the team GitHub grant', () => {
     expect(saved[0].extra).toEqual({ connected_by: 'ada', other_holders: [] });
     expect(openGrant(saved[0].sealed, SECRET, ORG)?.grant.token).toBe('ghu_ada');
     expect(openGrant(saved[0].sealed, SECRET, 'ada')).toBeNull();
+  });
+
+  it('never adopts the grant of a member who may not manage the team GitHub', async () => {
+    const { deps, saved } = world({ legacies: [legacy('ada', '2026-11-01'), legacy('bea', '2026-12-05'), legacy('vic', '2026-12-06'), legacy('dev', '2026-12-07')], roles: { bea: 'content_editor', vic: 'viewer', dev: 'developer' } });
+
+    const held = await teamGrantOf(deps, ORG);
+
+    expect(held?.grant.token).toBe('ghu_ada');
+    expect(saved[0].extra).toEqual({ connected_by: 'ada', other_holders: [] });
   });
 
   it('takes the most recent of several legacy grants and records the others', async () => {

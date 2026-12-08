@@ -8,7 +8,7 @@ const NOW = 1_000_000;
 const HELD: HeldGrant = { userId: 'org-1', grant: { token: 'ghu_ada', expiresAt: NOW + 3_600_000, refreshToken: 'ghr', refreshExpiresAt: NOW + 7_200_000 }, user: { login: 'ada', avatar: '' } };
 const APP = { clientId: 'id', secret: 's' };
 
-const team = (sealed: string | null) => ({ secret: SECRET, orgVault: { sealedGrantOf: async () => sealed, renew: async () => {}, save: async () => {} }, memberIds: async () => [], legacyGrants: async () => [] });
+const team = (sealed: string | null) => ({ secret: SECRET, orgVault: { sealedGrantOf: async () => sealed, renew: async () => {}, save: async () => {} }, members: async () => [], legacyGrants: async () => [] });
 
 const access = (repo: Response, sealed: string | null = sealGrant(HELD, SECRET)) => {
   const urls: string[] = [];

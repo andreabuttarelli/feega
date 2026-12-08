@@ -169,8 +169,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['org_github_connections']
   },
   {
-    path: 'src/lib/server/github-account/team-live.ts — memberIdsOf (routes /api/cloud/*, /api/v1/site-edit/*, /api/v1/sessions and /mcp)',
-    why: "The team's GitHub grant lives on the org, and a legacy grant sealed to one member is re-sealed to the org the first time the org is read. Finding the members who hold a legacy grant needs the whole member list, which a content editor's JWT cannot read (RLS hides it) and a /mcp token has no JWT for. The org id is that of a verified membership or of a project the caller was already allowed to open, never a request value, and only user_id is selected.",
+    path: 'src/lib/server/github-account/team-live.ts — membersOf (routes /api/cloud/*, /api/v1/site-edit/*, /api/v1/sessions and /mcp)',
+    why: "The team's GitHub grant lives on the org, and a legacy grant sealed to one member is re-sealed to the org the first time the org is read. Finding the members who hold a legacy grant needs the whole member list, which a content editor's JWT cannot read (RLS hides it) and a /mcp token has no JWT for. The org id is that of a verified membership or of a project the caller was already allowed to open, never a request value, and only user_id and role are selected: only the grants of roles allowed ManageGithub are adopted.",
     tables: ['orgs_members']
   },
   {
