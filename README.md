@@ -25,6 +25,14 @@ It runs on macOS, Windows and Linux. Everything is local: no account, and nothin
 |---|---|---|
 | <img src="docs/readme/feega-select-edit.gif" width="260" alt="Selecting and editing an element"> | <img src="docs/readme/feega-colour.gif" width="260" alt="Changing a colour"> | <img src="docs/readme/feega-diff.gif" width="260" alt="Reviewing the changes as a diff"> |
 
+## Three products, one account
+
+- **Feega editor** is the desktop app, VS Code extension and `npx feega`: design and CMS on your running app.
+- **Feega Studio** is a reduced editor and CMS for clients at `oh.feega.app/studio`. It works through one script snippet on the site or the Chrome extension.
+- **Feega Cloud** is the editor in the cloud.
+
+One account, one team with roles (owner, admin, editor, client), and one GitHub connection that belongs to the team.
+
 ## Install
 
 <p>

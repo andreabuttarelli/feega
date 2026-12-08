@@ -4,6 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "exports": {
-    "./*": "./src/*"
+    "./CmsSite.svelte": "./src/CmsSite.svelte",
+    "./tokens.css": "./src/tokens.css",
+    "./*": "./src/*.ts"
   }
 }

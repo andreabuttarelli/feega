@@ -1,38 +1,48 @@
 ---
-title: Site editor extension
-description: Edit the text of your live site in Chrome and send the change to GitHub. In development, not in the Chrome Web Store yet.
+title: Feega Studio and the Chrome extension
+description: Let clients edit the text of a live site and send it to GitHub. Studio runs in the browser at oh.feega.app, the Chrome extension runs on the site itself. In development.
 sidebar:
   order: 8
 ---
 
-The Feega site editor is a Chrome extension for a site that is already live. Open the site, click the extension, edit a text on the page, check it, and send it. Feega commits the change to the site's GitHub repository, and your host redeploys the way it always does. Nothing is built or run for you, and the production build of the site does not change. It is in development and not in the Chrome Web Store yet: you load it unpacked.
+Feega Studio lets a client change the copy of a site that is already live. The site stays in its repository: an edit becomes one commit, and your host redeploys the way it always does. Nothing is built or run for you. Studio and the Chrome extension show the same panel, so a client sees one product either way.
 
-## Try it
+## Set it up
 
-1. Build the extension with `node site-extension/build.mjs` in the Feega repository, then open `chrome://extensions`, turn on Developer mode and choose **Load unpacked** on the `site-extension/dist` folder.
-2. Open your live site and click the extension. Click **Sign in** and sign in with your Feega account in the window that opens.
-3. Enter the repository (`owner/name`) and the branch, then click **Edit this page**. Feega remembers this pairing of the site and the repository for your account.
-4. Click an outlined text, type, and press Enter. The page updates as you type.
-5. The bar at the bottom shows `N changes`. **Send** commits them in one commit. **Discard** puts the texts back.
+1. An owner or admin opens **Sites** at `oh.feega.app/app/sites` and clicks **Connect GitHub**. The connection belongs to the team: clients and Studio users never connect GitHub, and commits are made with it.
+2. Register the site: its address, the repository (`owner/name`) and the branch.
+3. Add the script to every page of the site, once: `<script src="https://oh.feega.app/feega-site.js" defer></script>`. The Sites page shows it with a **Copy** button. The script does nothing unless Studio frames the page.
+4. Let Studio frame the site by sending the header `Content-Security-Policy: frame-ancestors https://oh.feega.app`.
+5. Invite the client from **Team** with the **Client** role. They sign in and only see Studio, on the sites you registered.
 
-The extension reads the page you click it on, and only that page: it uses the permission Chrome gives an extension for the tab you invoke it on, so it works on any site without asking for access to all of them.
+## Edit
+
+Open `oh.feega.app/studio`, choose the site, then a page. Click an outlined text on the page, or pick its field in the panel, and type. The page updates as you type. The panel shows `N changes`; **Send** commits them in one commit. The commit carries a `Feega-Editor` trailer with the name and email of the person who edited.
+
+Without the script the panel still lists the page's texts from the repository and says the live page is not connected, so the form still works.
+
+## The Chrome extension
+
+The extension loads the same script into the page you open and shows Studio's panel in Chrome's side panel. Click the extension icon on a registered site, sign in, and edit. Build it with `node site-extension/build.mjs`, then in `chrome://extensions` turn on Developer mode and choose **Load unpacked** on `site-extension/dist`. It is not in the Chrome Web Store yet.
 
 ## What can be edited
 
-Feega reads the text files of the repository (components, HTML, Markdown and MDX with their front matter, JSON and YAML data files such as translations) and matches each text on the page to its literal in the code. Text inside Markdown formatting such as bold or links is matched span by span, and the formatting stays. Text next to a template expression, like `Ship {count} items`, is matched on the plain parts.
+Feega reads the text files of the repository and matches each text on the page to its literal in the code, including Markdown and front matter, JSON and YAML data files.
 
-- **Solid orange outline:** the text appears once in the code. Click it and type.
-- **Dotted orange outline:** the same text appears in several places, for example a menu item in the header and the footer. Editing it changes every place and the page shows the change in all of them. The bar says `Editing all N places`.
-- **Grey outline:** locked. Hover it to see why, usually that the text is not plain text in the code, for example it comes from a database.
+- **Solid outline:** the text appears once in the code.
+- **Dotted outline:** the same text appears in several places, for example a header and a footer. Editing it changes every place.
+- **Grey outline:** locked, for example because the text comes from a database. Dynamic text stays locked.
 
-Feega never guesses. Before it commits, it reads the branch again. If a text changed in the repository since the site was deployed, or now appears in a different number of places, nothing is written. Special characters are escaped for each file type, so typing `<` or a quote does not break the file, and when one of the places cannot hold the new text the whole change is refused.
+Before it commits, Feega reads the branch again. If a text changed in the repository since the site was deployed, or now appears in a different number of places, nothing is written. Special characters are escaped for each file type.
 
-If the page re-renders and resets a text, as React or Preact pages do, the extension puts your edit back.
+## Roles and access
 
-## Sign-in and access
+- **Owner and admin** connect GitHub, register sites and invite people.
+- **Editor** and the other team roles work in the editor and Cloud.
+- **Client** can only use Studio and the extension, on the registered sites.
 
-The extension never holds a GitHub token. It signs in to `oh.feega.app` with your Feega account, and the server commits with the GitHub account you connected in Feega. You need write access to the repository, and the site must be paired with that repository and branch, or the server refuses. Signing in lasts about an hour: after that, sign in again from the popup. **Sign out** forgets the account.
+The extension never holds a GitHub token. It signs in to `oh.feega.app`, and every request names the site and is checked against the team's registered sites.
 
-## Try it without GitHub
+## Limits
 
-For a local check, set **Server** in the popup to a local target: `node site-extension/dist-tools/local-target.mjs --repo=<path to a clone> --port=<free port>`. It signs you in as a test user, remembers pairings in memory, and commits into that clone and, with `--push`, to its `origin`.
+Publishing today commits straight to the branch. There is no approval step yet, no shared draft between people and no scheduled publish.
