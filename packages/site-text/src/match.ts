@@ -5,21 +5,20 @@ export type Source = { path: string; text: string };
 
 export enum Verdict {
   Editable = 'editable',
+  Shared = 'shared',
   Locked = 'locked'
 }
 
 export enum LockReason {
-  Missing = 'missing',
-  Ambiguous = 'ambiguous'
+  Missing = 'missing'
 }
 
-export type Mapping = { text: string } & ({ verdict: Verdict.Editable; file: string; occurrence: number } | { verdict: Verdict.Locked; reason: LockReason; count: number });
+export type Place = { file: string; occurrence: number };
 
-type Place = { file: string; occurrence: number };
+export type Mapping = { text: string } & ({ verdict: Verdict.Editable; file: string; occurrence: number } | { verdict: Verdict.Shared; places: Place[] } | { verdict: Verdict.Locked; reason: LockReason });
 
 export const LOCK_COPY: Record<LockReason, string> = {
-  [LockReason.Missing]: 'Not found as plain text in the code',
-  [LockReason.Ambiguous]: 'The same text appears in several places in the code'
+  [LockReason.Missing]: 'Not found as plain text in the code'
 };
 
 export function placesOf(sources: Source[]): Map<string, Place[]> {
@@ -41,7 +40,7 @@ function mapOne(text: string, places: Place[]): Mapping {
     return { text, verdict: Verdict.Editable, ...places[0] };
   }
 
-  return { text, verdict: Verdict.Locked, reason: places.length ? LockReason.Ambiguous : LockReason.Missing, count: places.length };
+  return places.length ? { text, verdict: Verdict.Shared, places } : { text, verdict: Verdict.Locked, reason: LockReason.Missing };
 }
 
 export function mapTexts(sources: Source[], texts: string[]): Mapping[] {

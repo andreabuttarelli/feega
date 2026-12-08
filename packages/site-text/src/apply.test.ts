@@ -71,4 +71,48 @@ describe('applyEdits', () => {
 
     expect(applyEdits([md], [edit('p.md', 'Hello', 'a: b')])).toMatchObject({ refusal: Refusal.Unescapable });
   });
+
+  describe('a text that repeats', () => {
+    const NAV = { path: 'Nav.html', text: '<a>Blog</a><footer><a>Blog</a></footer>' };
+    const FOOTER = { path: 'Footer.tsx', text: '<small>Blog</small>' };
+    const all = [edit('Nav.html', 'Blog', 'Journal', 0), edit('Nav.html', 'Blog', 'Journal', 1), edit('Footer.tsx', 'Blog', 'Journal', 0)];
+
+    it('edits every place in one go', () => {
+      const out = applyEdits([NAV, FOOTER], all);
+
+      expect(out).toEqual({ ok: true, files: [{ path: 'Nav.html', text: '<a>Journal</a><footer><a>Journal</a></footer>' }, { path: 'Footer.tsx', text: '<small>Journal</small>' }] });
+    });
+
+    it('refuses when the edits do not cover every place at HEAD', () => {
+      const out = applyEdits([NAV, FOOTER], all.slice(0, 2));
+
+      expect(out).toMatchObject({ ok: false, refusal: Refusal.NotUnique });
+    });
+
+    it('refuses everything when one place cannot take the text', () => {
+      const yaml = { path: 'data.yml', text: 'label: Blog\n' };
+
+      const out = applyEdits([NAV, yaml], [edit('Nav.html', 'Blog', 'a: b', 0), edit('Nav.html', 'Blog', 'a: b', 1), edit('data.yml', 'Blog', 'a: b', 0)]);
+
+      expect(out).toMatchObject({ ok: false, refusal: Refusal.Unescapable });
+    });
+  });
+
+  it('edits only the plain-text span inside Markdown formatting', () => {
+    const md = { path: 'post.md', text: 'Hello **bold** world\n' };
+
+    expect(applyEdits([md], [edit('post.md', 'bold', 'strong')])).toMatchObject({ ok: true, files: [{ text: 'Hello **strong** world\n' }] });
+  });
+
+  it('edits a YAML list item and keeps its quotes', () => {
+    const yaml = { path: 'nav.yml', text: 'items:\n  - One\n  - "Two"\n' };
+
+    expect(applyEdits([yaml], [edit('nav.yml', 'Two', 'Deux "bis"')])).toMatchObject({ ok: true, files: [{ text: 'items:\n  - One\n  - "Deux \\"bis\\""\n' }] });
+  });
+
+  it('edits the literal around a JSX expression and keeps the expression', () => {
+    const jsx = { path: 'Cart.tsx', text: '<p>Ship {count} items now</p>' };
+
+    expect(applyEdits([jsx], [edit('Cart.tsx', 'items now', 'things')])).toMatchObject({ ok: true, files: [{ text: '<p>Ship {count} things</p>' }] });
+  });
 });

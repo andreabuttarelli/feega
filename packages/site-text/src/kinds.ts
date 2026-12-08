@@ -11,6 +11,7 @@ export enum Extraction {
   MarkupOnly = 'markup-only',
   MarkupAndStrings = 'markup-and-strings',
   JsonOnly = 'json-only',
+  YamlOnly = 'yaml-only',
   MarkdownOnly = 'markdown-only'
 }
 
@@ -26,6 +27,8 @@ export const EXTRACTION_OF: Record<string, Extraction> = {
   '.vue': Extraction.MarkupAndStrings,
   '.astro': Extraction.MarkupAndStrings,
   '.json': Extraction.JsonOnly,
+  '.yml': Extraction.YamlOnly,
+  '.yaml': Extraction.YamlOnly,
   '.md': Extraction.MarkdownOnly,
   '.mdx': Extraction.MarkdownOnly
 };

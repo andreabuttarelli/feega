@@ -10,15 +10,17 @@ const MARKUP_TEXT = />([^<>]+)</g;
 const STRING_LITERAL = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
 const JSON_STRING = /"((?:\\.|[^"\\])*)"/g;
 const NOT_LITERAL = /[{}]/;
+const EXPRESSION = /\{[^{}]*\}/g;
+const INLINE_TOKEN = /\*+|(?<!\w)_+|_+(?!\w)|`[^`]*`|!?\[|\]\([^)]*\)|\]|<[^>]*>|\{[^{}]*\}/g;
+const FENCE = /^\s*(```|~~~)/;
 const TEMPLATE_HOLE = /\$\{/;
 const ESCAPE_BEYOND_QUOTE = /\\[^'"`\\]/;
 const BEFORE_ATTRIBUTE = /\w=$/;
 const BEFORE_MODULE = /(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*$/;
 const LOOKBACK = 24;
 const MARKDOWN_MARKERS = /^(\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s*))*/;
-const INLINE_SYNTAX = /[*_`[\]<>]/;
 const FRONT_MATTER_FENCE = '---';
-const YAML_LINE = /^(\s*[\w-]+:\s*)(?:(["'])(.*)\2|([^"'\s#].*?))\s*$/;
+const YAML_LINE = /^(\s*(?:-\s+)*(?:[\w.-]+:\s+)?)(?:(["'])(.*)\2|([^"'\s#\[{|>&*!%@`-][^#]*?))\s*(?:\s#.*)?$/;
 
 const maskBlocks = (html: string) => html.replace(RAW_BLOCK, (block) => ' '.repeat(block.length));
 
@@ -28,15 +30,32 @@ function trimmedSpan(raw: string, offset: number) {
   return { start: offset + lead, end: offset + raw.trimEnd().length };
 }
 
+type Piece = { start: number; end: number; raw: string };
+
+function piecesOf(raw: string, offset: number, splitter: RegExp): Piece[] {
+  const out: Piece[] = [];
+  let from = 0;
+  const push = (to: number) => {
+    const piece = raw.slice(from, to);
+    if (piece.trim() && !NOT_LITERAL.test(piece)) {
+      out.push({ ...trimmedSpan(piece, offset + from), raw: piece });
+    }
+  };
+  for (const found of raw.matchAll(splitter)) {
+    push(found.index!);
+    from = found.index! + found[0].length;
+  }
+  push(raw.length);
+
+  return out;
+}
+
 function markup(code: string): Segment[] {
   const out: Segment[] = [];
   for (const found of maskBlocks(code).matchAll(MARKUP_TEXT)) {
-    const raw = found[1];
-    if (!raw.trim() || NOT_LITERAL.test(raw)) {
-      continue;
+    for (const { start, end, raw } of piecesOf(found[1], found.index! + 1, EXPRESSION)) {
+      out.push({ start, end, text: flatDecoded(raw), kind: SegmentKind.Markup, quote: '' });
     }
-    const { start, end } = trimmedSpan(raw, found.index! + 1);
-    out.push({ start, end, text: flatDecoded(raw), kind: SegmentKind.Markup, quote: '' });
   }
 
   return out;
@@ -88,34 +107,45 @@ function yamlSegment(line: string, offset: number): Segment | null {
   return { start, end: start + value.length, text: flatDecoded(value), kind: quote ? SegmentKind.YamlQuoted : SegmentKind.YamlPlain, quote };
 }
 
-function markdownSegment(line: string, offset: number): Segment | null {
+function markdownSegments(line: string, offset: number): Segment[] {
   const marker = MARKDOWN_MARKERS.exec(line)![0].length;
-  const body = line.slice(marker);
-  if (!body.trim() || INLINE_SYNTAX.test(body)) {
-    return null;
-  }
-  const { start, end } = trimmedSpan(body, offset + marker);
 
-  return { start, end, text: flatDecoded(body), kind: SegmentKind.Markdown, quote: '' };
+  return piecesOf(line.slice(marker), offset + marker, INLINE_TOKEN).map(({ start, end, raw }) => ({ start, end, text: flatDecoded(raw), kind: SegmentKind.Markdown, quote: '' }));
 }
 
 function markdown(code: string): Segment[] {
   const out: Segment[] = [];
   let offset = 0;
   let inFront = false;
+  let inFence = false;
   let seenLines = 0;
   for (const line of code.split('\n')) {
     const fence = line.trim() === FRONT_MATTER_FENCE;
     if (fence && (inFront || seenLines === 0)) {
       inFront = !inFront;
-    } else {
-      const segment = inFront ? yamlSegment(line, offset) : markdownSegment(line, offset);
-      if (segment) {
-        out.push(segment);
-      }
+    } else if (!inFront && FENCE.test(line)) {
+      inFence = !inFence;
+    } else if (inFront) {
+      out.push(...[yamlSegment(line, offset)].filter((segment): segment is Segment => segment !== null));
+    } else if (!inFence) {
+      out.push(...markdownSegments(line, offset));
     }
     offset += line.length + 1;
     seenLines += 1;
+  }
+
+  return out;
+}
+
+function yaml(code: string): Segment[] {
+  const out: Segment[] = [];
+  let offset = 0;
+  for (const line of code.split('\n')) {
+    const segment = yamlSegment(line, offset);
+    if (segment) {
+      out.push(segment);
+    }
+    offset += line.length + 1;
   }
 
   return out;
@@ -125,6 +155,7 @@ const COLLECTORS: Record<Extraction, Collector[]> = {
   [Extraction.MarkupOnly]: [markup],
   [Extraction.MarkupAndStrings]: [markup, strings],
   [Extraction.JsonOnly]: [json],
+  [Extraction.YamlOnly]: [yaml],
   [Extraction.MarkdownOnly]: [markdown]
 };
 

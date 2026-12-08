@@ -11,7 +11,32 @@ const NAMED: Record<string, string> = {
   mdash: '—',
   ndash: '–',
   hellip: '…',
-  copy: '©'
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  rarr: '→',
+  larr: '←',
+  uarr: '↑',
+  darr: '↓',
+  middot: '·',
+  bull: '•',
+  laquo: '«',
+  raquo: '»',
+  times: '×',
+  hearts: '♥',
+  euro: '€',
+  pound: '£',
+  deg: '°',
+  apos: "'",
+  sect: '§',
+  para: '¶',
+  check: '✓',
+  star: '☆',
+  thinsp: ' ',
+  ensp: ' ',
+  emsp: ' ',
+  zwj: '',
+  shy: ''
 };
 const ENTITY = /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi;
 const HEX = 16;

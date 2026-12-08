@@ -29,7 +29,7 @@ type Located = { edit: Edit; segment: Segment };
 
 type Refused = { refusal: Refusal; edit: Edit };
 
-function locate(sources: Source[], places: ReturnType<typeof placesOf>, edit: Edit): Located | Refused {
+function locate(sources: Source[], places: ReturnType<typeof placesOf>, edit: Edit, edits: Edit[]): Located | Refused {
   const source = sources.find((candidate) => candidate.path === edit.file);
   if (!source) {
     return { refusal: Refusal.FileGone, edit };
@@ -40,7 +40,8 @@ function locate(sources: Source[], places: ReturnType<typeof placesOf>, edit: Ed
   if (!segment) {
     return { refusal: Refusal.Moved, edit };
   }
-  if ((places.get(before) ?? []).length !== 1) {
+  const covering = edits.filter((other) => flat(other.before) === before).length;
+  if ((places.get(before) ?? []).length !== covering) {
     return { refusal: Refusal.NotUnique, edit };
   }
 
@@ -74,7 +75,7 @@ export function applyEdits(sources: Source[], edits: Edit[]): Applied {
   const places = placesOf(sources);
   const located: Located[] = [];
   for (const edit of edits) {
-    const one = locate(sources, places, edit);
+    const one = locate(sources, places, edit, edits);
     if ('refusal' in one) {
       return { ok: false, ...one };
     }

@@ -11,10 +11,23 @@ describe('mapTexts', () => {
     expect(mapped).toEqual({ text: 'Build faster', verdict: Verdict.Editable, file: 'src/Hero.tsx', occurrence: 0 });
   });
 
-  it('locks a text that appears in two files', () => {
+  it('offers every place of a text that appears in two files', () => {
     const [mapped] = mapTexts([JSX, OTHER], ['Learn more']);
 
-    expect(mapped).toMatchObject({ verdict: Verdict.Locked, reason: LockReason.Ambiguous, count: 2 });
+    expect(mapped).toEqual({
+      text: 'Learn more',
+      verdict: Verdict.Shared,
+      places: [
+        { file: 'src/Hero.tsx', occurrence: 0 },
+        { file: 'src/Footer.tsx', occurrence: 0 }
+      ]
+    });
+  });
+
+  it('offers both places of a text that repeats inside one file', () => {
+    const nav = { path: 'Nav.html', text: '<a>Home</a><a>Blog</a><footer><a>Home</a></footer>' };
+
+    expect(mapTexts([nav], ['Home'])[0]).toMatchObject({ verdict: Verdict.Shared, places: [{ file: 'Nav.html', occurrence: 0 }, { file: 'Nav.html', occurrence: 1 }] });
   });
 
   it('locks a text with a dynamic part', () => {
@@ -55,5 +68,29 @@ describe('mapTexts', () => {
     const html = { path: 'i.html', text: '<script>>Hidden<</script><!-- >Gone< --><p>Seen</p>' };
 
     expect(mapTexts([html], ['Hidden', 'Gone', 'Seen']).map((m) => m.verdict)).toEqual([Verdict.Locked, Verdict.Locked, Verdict.Editable]);
+  });
+
+  it('decodes arrows and other named entities', () => {
+    const html = { path: 'a.html', text: '<a>Read more &rarr;</a><b>Tom &middot; Jerry</b>' };
+
+    expect(mapTexts([html], ['Read more →', 'Tom · Jerry']).map((m) => m.verdict)).toEqual([Verdict.Editable, Verdict.Editable]);
+  });
+
+  it('matches the plain-text spans of a Markdown line with inline formatting', () => {
+    const md = { path: 'post.md', text: 'Hello **bold** world and [a link](https://x.test/a) end\n' };
+
+    expect(mapTexts([md], ['Hello', 'bold', 'world and', 'a link', 'end']).every((m) => m.verdict === Verdict.Editable)).toBe(true);
+  });
+
+  it('matches the literal pieces around JSX expressions', () => {
+    const jsx = { path: 'Cart.tsx', text: '<p>Ship {count} items now</p>' };
+
+    expect(mapTexts([jsx], ['Ship', 'items now']).every((m) => m.verdict === Verdict.Editable)).toBe(true);
+  });
+
+  it('finds values in YAML data files, quoted, plain and in lists', () => {
+    const yaml = { path: 'data/nav.yml', text: 'title: Welcome home\nitems:\n  - One\n  - "Two"\n  - label: Three\n' };
+
+    expect(mapTexts([yaml], ['Welcome home', 'One', 'Two', 'Three']).every((m) => m.verdict === Verdict.Editable)).toBe(true);
   });
 });
