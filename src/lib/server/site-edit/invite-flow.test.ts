@@ -12,12 +12,22 @@ const dbOf = (extra: Record<string, unknown[]> = {}) =>
   fakeDb({ orgs_members: [{ org_id: ORG, user_id: 'ada', role: 'admin' }, { org_id: ORG, user_id: 'dev', role: 'developer' }], org_github_connections: [], org_access_requests: [], team_projects: [], ...extra });
 
 describe('inviteStatus', () => {
-  it('reports the role and whether the team GitHub is connected', async () => {
-    const off = await inviteStatus(dbOf() as never, 'dev', ORG);
-    const on = await inviteStatus(dbOf({ org_github_connections: [{ org_id: ORG, github_user_id: 1, login: 'agency', avatar_url: null, installation_ids: [] }] }) as never, 'ada', ORG);
+  const adopt = async () => undefined;
 
-    expect(off).toEqual({ orgId: ORG, role: 'developer', github: false });
-    expect(on).toEqual({ orgId: ORG, role: 'admin', github: true });
+  it('reports the role and whether the team GitHub is connected', async () => {
+    const off = await inviteStatus(dbOf() as never, 'dev', ORG, adopt);
+    const on = await inviteStatus(dbOf({ org_github_connections: [{ org_id: ORG, github_user_id: 1, login: 'agency', avatar_url: null, installation_ids: [] }] }) as never, 'ada', ORG, adopt);
+
+    expect(off).toEqual({ status: Http.Ok, body: { ok: true, orgId: ORG, role: 'developer', github: false } });
+    expect(on).toEqual({ status: Http.Ok, body: { ok: true, orgId: ORG, role: 'admin', github: true } });
+  });
+
+  it('refuses a non-member with 403 before adopting the team grant', async () => {
+    const adopted: string[] = [];
+    const reply = await inviteStatus(dbOf() as never, 'stranger', ORG, async (org) => void adopted.push(org));
+
+    expect(reply.status).toBe(Http.Forbidden);
+    expect(adopted).toEqual([]);
   });
 });
 
@@ -54,6 +64,7 @@ describe('requestGithub', () => {
 
     expect((await requestGithub({ ...who, role: 'content_editor' }, { repo: 'acme/site', origin: 'https://client.com' }, { admins, mail })).status).toBe(Http.Forbidden);
     expect((await requestGithub({ ...who, role: 'developer' }, { repo: 'nope', origin: 'https://client.com' }, { admins, mail })).status).toBe(Http.BadRequest);
+    expect((await requestGithub({ ...who, role: 'developer' }, { repo: 'acme/site', origin: 'client.com/path' }, { admins, mail })).status).toBe(Http.BadRequest);
   });
 
   it('still succeeds when the email cannot be sent', async () => {

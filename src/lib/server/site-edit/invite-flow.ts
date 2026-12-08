@@ -8,6 +8,8 @@ import { projectOf, publishKeys } from './view-keys';
 import { membershipsOf } from './access';
 
 const REQUESTS = 'org_access_requests';
+const ORIGIN = /^https?:\/\/[^/]+$/;
+const MAX_ORIGIN = 255;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const KIND_GITHUB = 'github';
@@ -16,13 +18,14 @@ const MAX_KEYS = 50;
 const reply = (status: Http, body: Record<string, unknown>): Reply => ({ status, body });
 const bad = (error: string): Reply => reply(Http.BadRequest, { ok: false, error });
 
-export async function inviteStatus(db: SupabaseClient, userId: string, orgId: string): Promise<{ orgId: string; role: OrgRole; github: boolean }> {
+export async function inviteStatus(db: SupabaseClient, userId: string, orgId: string, adopt: (orgId: string) => Promise<void>): Promise<Reply> {
   const role = (await membershipsOf(db, userId)).find((membership) => membership.orgId === orgId)?.role;
   if (!role) {
-    throw new Error('not a member of this team');
+    return reply(Http.Forbidden, { ok: false, error: 'Not a member of this team' });
   }
+  await adopt(orgId);
 
-  return { orgId, role, github: (await orgConnectionOf(db, orgId)) !== null };
+  return reply(Http.Ok, { ok: true, orgId, role, github: (await orgConnectionOf(db, orgId)) !== null });
 }
 
 type Asker = { db: SupabaseClient; userId: string; orgId: string; role: string };
@@ -33,7 +36,7 @@ export async function requestGithub(who: Asker, body: { repo?: unknown; origin?:
   if (!can(who.role as OrgRole, OrgAction.UseGithub)) {
     return reply(Http.Forbidden, { ok: false, error: 'Only your team can ask for this' });
   }
-  if (typeof body.repo !== 'string' || !REPO.test(body.repo) || typeof body.origin !== 'string') {
+  if (typeof body.repo !== 'string' || !REPO.test(body.repo) || typeof body.origin !== 'string' || !ORIGIN.test(body.origin) || body.origin.length > MAX_ORIGIN) {
     return bad('repo and origin are required');
   }
   const open = await who.db.from(REQUESTS).select('id').eq('org_id', who.orgId).eq('kind', KIND_GITHUB).eq('repo', body.repo).is('resolved_at', null).maybeSingle();

@@ -2,7 +2,6 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { openOrg } from '$lib/server/cli-auth';
 import { adoptTeamGrant } from '$lib/server/github-account/team-live';
-import { Http } from '$lib/server/site-edit/handlers';
 import { inviteStatus } from '$lib/server/site-edit/invite-flow';
 
 export const GET: RequestHandler = async ({ request }) => {
@@ -11,7 +10,7 @@ export const GET: RequestHandler = async ({ request }) => {
     return opened.error;
   }
   const { supabase, user, orgId } = opened.call;
-  await adoptTeamGrant(orgId);
+  const { status, body } = await inviteStatus(supabase, user.id, orgId, adoptTeamGrant);
 
-  return json({ ok: true, ...(await inviteStatus(supabase, user.id, orgId)) }, { status: Http.Ok });
+  return json(body, { status });
 };
