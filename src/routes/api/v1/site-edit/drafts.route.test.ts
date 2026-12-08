@@ -280,6 +280,16 @@ describe('scheduled publish', () => {
     expect(mocks.db.tables.site_schedules[0].status).toBe('published');
   });
 
+  it('names the scheduler with their email on the commit', async () => {
+    const remote = connect();
+    await draft('Ship faster');
+    await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
+
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+
+    expect(remote.messageAt(remote.head())).toContain('Feega-Editor: bea <bea@cliente.com>');
+  });
+
   it('does not run before its time', async () => {
     const remote = connect();
     await draft('Ship faster');

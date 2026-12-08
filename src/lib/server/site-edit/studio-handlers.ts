@@ -98,7 +98,7 @@ export async function schedule(studio: Studio, body: Body): Promise<Reply> {
   if (drafts.length === 0) {
     return bad('There is nothing to schedule');
   }
-  await createSchedule(studio.db, scopeOf(studio), whoOf(studio), runAt, drafts.map(changeOf));
+  await createSchedule(studio.db, scopeOf(studio), { ...whoOf(studio), email: studio.editor.email }, runAt, drafts.map(changeOf));
 
   return reply(Http.Ok, { ok: true });
 }

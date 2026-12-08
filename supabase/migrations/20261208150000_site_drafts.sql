@@ -54,6 +54,7 @@ create table if not exists public.site_schedules (
   error text check (char_length(error) <= 500),
   created_by uuid references auth.users (id) on delete set null,
   created_by_name text not null default '' check (char_length(created_by_name) <= 200),
+  created_by_email text not null default '' check (char_length(created_by_email) <= 320),
   created_at timestamptz not null default now(),
   finished_at timestamptz
 );
