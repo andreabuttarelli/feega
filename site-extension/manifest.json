@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Feega site editor",
+  "version": "0.0.1",
+  "description": "Edit the text of your live site in the browser and send it to GitHub.",
+  "action": { "default_title": "Feega", "default_popup": "popup.html" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "https://oh.feega.app/*"]
+}
