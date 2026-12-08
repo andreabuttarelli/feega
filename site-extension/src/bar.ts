@@ -30,8 +30,9 @@ function button(label: string, onClick: () => void, className = ''): HTMLButtonE
 export function mountBar(actions: Actions): Bar {
   const host = document.createElement('feega-bar');
   const root = host.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = STYLE;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(STYLE);
+  root.adoptedStyleSheets = [sheet];
   const wrap = document.createElement('div');
   wrap.className = 'bar';
   const count = document.createElement('span');
@@ -42,7 +43,7 @@ export function mountBar(actions: Actions): Bar {
   const discard = button('Discard', actions.discard);
   const close = button('Close', actions.close);
   wrap.append(count, note, send, discard, close);
-  root.append(style, wrap);
+  root.append(wrap);
   document.documentElement.appendChild(host);
 
   return {

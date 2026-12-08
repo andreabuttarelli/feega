@@ -6,6 +6,8 @@ import { promisify } from 'node:util';
 import { REFUSAL_COPY, type Edit } from '@feega/site-text/apply';
 import { MAX_FILES, MAX_FILE_BYTES, isTextBearing } from '@feega/site-text/kinds';
 import { commitEdits, snapshotOf, type RepoPort } from '@feega/site-text/service';
+import { github } from '$lib/server/cloud-vm/github';
+import { readSources, targetOf, writeEdits } from '$lib/server/site-edit/handlers';
 import { HandoffCheck, openHandoff, sealHandoff } from '$lib/server/cli-handoff';
 
 const run = promisify(execFile);
@@ -24,7 +26,9 @@ const COMMIT_PATH = '/api/v1/site-edit/commit';
 const HEADERS = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 const args = new Map(process.argv.slice(2).map((arg) => arg.replace(/^--/, '').split('=') as [string, string]));
-const root = args.get('repo')!;
+const root = args.get('repo') ?? '';
+const githubToken = args.has('github') ? process.env.GH_TOKEN : undefined;
+const hub = githubToken ? github({ current: async () => githubToken, renew: async () => githubToken }) : null;
 const port = Number(args.get('port'));
 const pushing = args.has('push');
 const pairings = new Map<string, { repo: string; branch: string }>();
@@ -99,12 +103,25 @@ createServer(async (request, response) => {
   if (path === SOURCES_PATH) {
     const paired = isPaired(url.searchParams.get('origin'), url.searchParams.get('repo'), url.searchParams.get('branch'));
 
+    const target = targetOf(url.searchParams.get('repo'), url.searchParams.get('branch'));
+    if (paired && hub && target) {
+      const answer = await readSources(hub, target);
+
+      return reply(answer.status, answer.body);
+    }
+
     return paired ? reply(OK, { ok: true, ...(await snapshotOf(repoPort)) }) : reply(FORBIDDEN, { ok: false, paired: false, error: 'This site is not paired with that repository' });
   }
   if (path === COMMIT_PATH && request.method === 'POST') {
     const { edits, origin, repo, branch } = await body(request);
     if (!isPaired(origin, repo, branch)) {
       return reply(FORBIDDEN, { ok: false, paired: false, error: 'This site is not paired with that repository' });
+    }
+    const real = targetOf(repo, branch);
+    if (hub && real) {
+      const answer = await writeEdits(hub, real, (edits ?? []) as Edit[]);
+
+      return reply(answer.status, answer.body);
     }
     const out = await commitEdits(repoPort, (edits ?? []) as Edit[]);
 

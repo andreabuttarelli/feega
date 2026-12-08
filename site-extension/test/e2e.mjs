@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, mkdtempSync, readdirSync, renameSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -9,9 +9,20 @@ const [site, work, bare, branch = 'complete'] = process.argv.slice(2);
 const SITE_PORT = 4801;
 const TARGET_PORT = 4802;
 const SHOTS = join(process.env.HOME, 'Documents/feega-media/cms-extension');
-const EXT = fileURLToPath(new URL('../dist/', import.meta.url));
+const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
+const EXT = join(mkdtempSync(join(tmpdir(), 'feega-extcopy-')), 'ext');
+cpSync(DIST, EXT, { recursive: true });
+const SITE_HOST = process.env.SITE_HOST ?? '127.0.0.1';
+const GITHUB_REPO = process.env.GITHUB_REPO ?? '';
+const manifestPath = join(EXT, 'manifest.json');
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+manifest.host_permissions.push(`http://${SITE_HOST}/*`);
+writeFileSync(manifestPath, JSON.stringify(manifest));
 const TOOL = fileURLToPath(new URL('../dist-tools/local-target.mjs', import.meta.url));
 const git = (...a) => execFileSync('git', ['-C', work, ...a]).toString().trim();
+const ghJson = (path) => JSON.parse(execFileSync('gh', ['api', path]).toString());
+const headOf = () => (GITHUB_REPO ? ghJson(`repos/${GITHUB_REPO}/commits/${branch}`).sha : git('rev-parse', 'HEAD'));
+const changedFiles = () => (GITHUB_REPO ? ghJson(`repos/${GITHUB_REPO}/commits/${branch}`).files.map((f) => f.filename) : git('show', '--name-only', '--format=', 'HEAD').split('\n'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const noteOf = (page) => page.evaluate(() => document.querySelector('feega-bar').shadowRoot.querySelector('.note').textContent);
 mkdirSync(SHOTS, { recursive: true });
@@ -22,7 +33,7 @@ const check = (name, ok) => {
 };
 
 const server = spawn('python3', ['-m', 'http.server', String(SITE_PORT), '--bind', '127.0.0.1', '--directory', site], { stdio: 'ignore' });
-const target = spawn('node', [TOOL, `--repo=${work}`, `--port=${TARGET_PORT}`, '--push'], { stdio: 'inherit' });
+const target = spawn('node', [TOOL, ...(GITHUB_REPO ? ['--github'] : [`--repo=${work}`, '--push']), `--port=${TARGET_PORT}`], { stdio: 'inherit', env: { ...process.env, ...(GITHUB_REPO ? { GH_TOKEN: execFileSync('gh', ['auth', 'token']).toString().trim() } : {}) } });
 await wait(1500);
 
 const videoDir = mkdtempSync(join(tmpdir(), 'feega-video-'));
@@ -35,7 +46,7 @@ const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'f
 try {
   const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
   const extId = new URL(worker.url()).host;
-  const origin = `http://127.0.0.1:${SITE_PORT}`;
+  const origin = `http://${SITE_HOST}:${SITE_PORT}`;
   await worker.evaluate((port) => chrome.storage.local.set({ 'feega-site-editor': { target: `http://127.0.0.1:${port}`, key: '', pairings: {} } }), TARGET_PORT);
 
   const popup = await ctx.newPage();
@@ -48,10 +59,10 @@ try {
   await popup.screenshot({ path: join(SHOTS, '7b-popup-signed-in.png') });
 
   const unpaired = await popup.evaluate(([origin]) => chrome.runtime.sendMessage({ ask: 'sources' }).then(() => null), [origin]).catch(() => null);
-  const paired = await popup.evaluate(([origin, branch]) => chrome.runtime.sendMessage({ ask: 'pair', origin, repo: 'local/site', branch }), [origin, branch]);
+  const paired = await popup.evaluate(([origin, repo, branch]) => chrome.runtime.sendMessage({ ask: 'pair', origin, repo, branch }), [origin, GITHUB_REPO || 'local/site', branch]);
   check('pairing registered', paired.ok === true);
   const listed = await popup.evaluate((origin) => chrome.runtime.sendMessage({ ask: 'pairing', origin }), origin);
-  check('pairing listed for the origin', listed.pairing?.repo === 'local/site');
+  check('pairing listed for the origin', listed.pairing?.repo === (GITHUB_REPO || 'local/site'));
   await popup.close();
 
   const page = await ctx.newPage();
@@ -89,16 +100,20 @@ try {
   check('drafts survive a framework resetting the text', survived === 2);
   await page.evaluate(() => clearInterval(window.__rerender));
 
-  const before = git('rev-parse', 'HEAD');
+  const before = headOf();
   await page.locator('feega-bar button.send').click();
   await page.waitForFunction(() => document.querySelector('feega-bar')?.shadowRoot?.querySelector('.note')?.textContent?.startsWith('Sent'), null, { timeout: 15000 });
   await page.screenshot({ path: join(SHOTS, '5-sent.png') });
-  const after = git('rev-parse', 'HEAD');
-  const files = git('show', '--name-only', '--format=', 'HEAD').split('\n');
+  const after = headOf();
+  const files = changedFiles();
   check('one commit moved the branch', before !== after);
   check('the commit changed the nav and the footer', files.length === 2 && files.every((f) => /Navigation|Footer/.test(f)));
-  console.log(git('diff', 'HEAD~1', 'HEAD'));
-  check('bare repo has the commit', execFileSync('git', ['-C', bare, 'rev-parse', 'HEAD']).toString().trim() === after);
+  if (!GITHUB_REPO) {
+    console.log(git('diff', 'HEAD~1', 'HEAD'));
+    check('bare repo has the commit', execFileSync('git', ['-C', bare, 'rev-parse', 'HEAD']).toString().trim() === after);
+  } else {
+    console.log('commit', `https://github.com/${GITHUB_REPO}/commit/${after}`);
+  }
 
   const locked = page.locator('[data-feega="locked"]').first();
   await locked.hover();

@@ -206,9 +206,9 @@ const observer = new MutationObserver(() => {
 });
 
 async function start() {
-  const style = document.createElement('style');
-  style.textContent = STYLE;
-  document.head.appendChild(style);
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(STYLE);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   message = 'Loading the source…';
   refresh();
   const reply = await askBackground<SourcesReply>({ ask: Ask.Sources });

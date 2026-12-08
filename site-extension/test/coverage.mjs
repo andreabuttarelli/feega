@@ -29,9 +29,10 @@ await browser.close();
 server.kill();
 
 const mapped = match.mapTexts(sources, dom);
-const by = (verdict, reason) => mapped.filter((m) => m.verdict === verdict && (!reason || m.reason === reason)).length;
+const by = (verdict) => mapped.filter((m) => m.verdict === verdict).length;
 const editable = by('editable');
-console.log(JSON.stringify({ repo: repo.split('/').pop(), sourceFiles: sources.length, textNodes: dom.length, editable, ambiguous: by('locked', 'ambiguous'), missing: by('locked', 'missing'), percent: Math.round((editable / dom.length) * 1000) / 10 }));
+const shared = by('shared');
+console.log(JSON.stringify({ repo: repo.split('/').pop(), sourceFiles: sources.length, textNodes: dom.length, editable, shared, missing: by('locked'), uniquePercent: Math.round((editable / dom.length) * 1000) / 10, editablePercent: Math.round(((editable + shared) / dom.length) * 1000) / 10 }));
 if (extra) {
-  mapped.filter((m) => m.verdict !== 'editable').slice(0, 12).forEach((m) => console.log('  locked:', m.reason, JSON.stringify(m.text.slice(0, 70))));
+  mapped.filter((m) => m.verdict === 'locked').slice(0, 12).forEach((m) => console.log('  locked:', m.reason, JSON.stringify(m.text.slice(0, 70))));
 }
