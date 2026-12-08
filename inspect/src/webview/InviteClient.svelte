@@ -5,7 +5,7 @@
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
   import { fromHost, toHost } from './host';
-  import { KEYS_COPY, RESULT_MARK, STEP_LABEL, canSubmit, needsSite, withStep } from './invite-view';
+  import { KEYS_COPY, RESULT_MARK, STEP_LABEL, canSubmit, withStep } from './invite-view';
 
   type Props = { open: boolean; onclose: () => void };
 
@@ -47,13 +47,14 @@
       return;
     }
     running = true;
-    toHost({ kind: ToHost.InviteRun, email: email.trim(), ...(needsSite(prepared) && { site: site.trim() }), uploadKeys });
+    toHost({ kind: ToHost.InviteRun, email: email.trim(), site: site.trim(), uploadKeys });
   }
 
   onMount(() => {
     fromHost((m) => {
       if (m.kind === ToView.InvitePrepared) {
         prepared = m.state;
+        site = m.state.site ?? '';
         problem = m.problem ?? '';
       }
       if (m.kind === ToView.InviteStep) {
@@ -88,11 +89,9 @@
       {#if finished}<button type="button" class="plain" data-testid="invite-close" onclick={onclose}>Close</button>{/if}
     {:else if prepared}
       <form onsubmit={submit} data-testid="invite-form">
-        <p class="where">{prepared.repo ?? 'No GitHub remote'} · {prepared.branch}{prepared.site ? ` · ${prepared.site}` : ''}</p>
+        <p class="where">{prepared.repo ?? 'No GitHub remote'} · {prepared.branch}</p>
         <label>Client email<input type="email" required bind:value={email} data-testid="invite-email" /></label>
-        {#if needsSite(prepared)}
-          <label>Site address<input type="url" required placeholder="https://client.com" bind:value={site} data-testid="invite-site" /></label>
-        {/if}
+        <label>Site address<input type="url" required placeholder="https://client.com" bind:value={site} data-testid="invite-site" /></label>
         {#if prepared.keyNames.length}
           <label class="check"><input type="checkbox" bind:checked={uploadKeys} data-testid="invite-keys" /><span>Upload {prepared.keyNames.join(', ')} from your .env. {KEYS_COPY}</span></label>
         {/if}

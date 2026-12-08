@@ -28,6 +28,4 @@ export function withStep(steps: StepReport[], next: StepReport): StepReport[] {
   return [...rest, next].sort((a, b) => ORDER.indexOf(a.step) - ORDER.indexOf(b.step));
 }
 
-export const needsSite = (prepared: Prepared): boolean => prepared.site === null;
-
-export const canSubmit = (input: { email: string; site: string }, prepared: Prepared): boolean => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email.trim()) && (!needsSite(prepared) || input.site.trim() !== '') && prepared.repo !== null;
+export const canSubmit = (input: { email: string; site: string }, prepared: Prepared): boolean => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email.trim()) && input.site.trim() !== '' && prepared.repo !== null;
