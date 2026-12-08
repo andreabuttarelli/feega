@@ -11,7 +11,7 @@ vi.mock('$lib/server/stripe', () => ({ seatSubscription: async () => mocks.subsc
 vi.mock('$lib/server/db/client', () => ({ createServiceRoleDb: () => ({ rpc: mocks.rpc }) }));
 
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { editorSeatGate, SeatGate, seatSteps, SeatSync, syncSeats } from './seat-billing';
+import { editorCount, editorSeatGate, SeatGate, seatSteps, SeatSync, syncSeats } from './seat-billing';
 
 const ORG = 'org-1';
 
@@ -99,5 +99,13 @@ describe('editorSeatGate', () => {
     mocks.subscription = { ...mocks.subscription, status };
 
     expect(await editorSeatGate(orgDb(['owner']), ORG)).toBe(SeatGate.PastDue);
+  });
+});
+
+describe('editorCount', () => {
+  it('counts owners, admins and developers and leaves content editors and viewers out', async () => {
+    const db = orgDb(['owner', 'admin', 'developer', 'content_editor', 'viewer', 'content_editor']);
+
+    expect(await editorCount(db, ORG)).toBe(3);
   });
 });

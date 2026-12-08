@@ -11,7 +11,7 @@ const billingGrantsReady = vi.fn();
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 vi.mock('$lib/server/org-billing', () => ({
 	orgBillingById: (...args: unknown[]) => orgBillingById(...args),
-	isOrgOwner: async () => true
+	mayBill: async () => true
 }));
 vi.mock('$lib/server/billing-links', () => ({
 	portalLink: (...args: unknown[]) => portalLink(...args)

@@ -9,6 +9,7 @@ vi.mock('$lib/server/cli-auth', () => ({
       : { call: { supabase: mocks.db, user: { id: 'ada' }, orgId: 'org-1', apiKey: mocks.apiKey ?? undefined } }
 }));
 
+import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { fakeVaultDb } from './testing/fake-vault-db';
 import { deleteHandler, listHandler, putHandler } from './handlers';
@@ -239,4 +240,15 @@ describe('env vars: what is stored and shown', () => {
 
     expect((await putHandler(put([{ key: 'ONE_MORE', value: 'x' }]), PROJECT, env)).status).toBe(400);
   });
+});
+
+describe('env vars per role, as the table says', () => {
+  for (const role of ORG_ROLES) {
+    it(`${role}: list ${can(role, OrgAction.Edit) ? 'allowed' : 'refused'}, write ${can(role, OrgAction.ManageSecrets) ? 'allowed' : 'refused'}`, async () => {
+      const { env } = world(role);
+
+      expect((await listHandler(get(), PROJECT, env)).status).toBe(can(role, OrgAction.Edit) ? 200 : 403);
+      expect((await putHandler(put([{ key: 'A', value: '1' }]), PROJECT, env)).status).toBe(can(role, OrgAction.ManageSecrets) ? 200 : 403);
+    });
+  }
 });

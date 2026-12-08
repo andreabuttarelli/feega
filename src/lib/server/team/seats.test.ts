@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOUD_PRICES, CloudInterval } from '$lib/cloud-pricing';
+import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { BILLING_ONLY_DETAIL, editorSeatsLeft, seatLimitDetail, SEAT_LIMITS, SeatPlan } from '$lib/server/team/seats';
 
 describe('i posti da editor', () => {
@@ -33,4 +34,16 @@ describe('the price in the seat messages', () => {
     expect(BILLING_ONLY_DETAIL.message).toContain(`€${monthly}`);
     expect(monthly).toBe(15);
   });
+});
+
+describe('editors and viewers are free', () => {
+  for (const role of ORG_ROLES) {
+    const paid = can(role, OrgAction.Edit);
+
+    it(`${role} ${paid ? 'takes a paid seat' : 'takes no seat, as a member or a pending invite'}`, () => {
+      const use = { members: ['owner', role], pendingInviteRoles: [role] };
+
+      expect(editorSeatsLeft(SeatPlan.Free, use)).toBe(SEAT_LIMITS[SeatPlan.Free] - (paid ? 3 : 1));
+    });
+  }
 });

@@ -5,8 +5,11 @@ const grantOf = vi.fn();
 
 const orgVault = { sealedGrantOf: vi.fn(), save: vi.fn(), renew: vi.fn(), remove: vi.fn(), installationIdsOf: vi.fn() };
 const teamOrg = vi.fn();
+const memberships = vi.hoisted(() => ({ role: 'developer' as string }));
 
 vi.mock('$lib/server/repos/github-connections', () => ({ githubVault: () => vault, orgGithubVault: () => orgVault }));
+vi.mock('$lib/server/github-account/team-live', () => ({ liveTeamDeps: () => ({ secret: 'secret', orgVault, memberIds: async () => [], legacyGrants: async () => [] }) }));
+vi.mock('$lib/server/repos/orgs', () => ({ listMemberships: async () => [{ org: { id: 'org-1' }, role: memberships.role }] }));
 vi.mock('$lib/server/site-edit/team-access', () => ({ teamOrgOf: (...args: unknown[]) => teamOrg(...args) }));
 vi.mock('./config', () => ({
   cloudSecret: () => 'secret',
@@ -19,7 +22,8 @@ vi.mock('./github', async (importOriginal) => ({
   grantOf: (...args: unknown[]) => grantOf(...args)
 }));
 
-import { callback, signIn, signOut } from './call';
+import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
+import { callback, cloudRoute, signIn, signOut } from './call';
 import { sealGrant } from './grant-cookie';
 
 type Jar = Record<string, string>;
@@ -154,5 +158,28 @@ describe('disconnecting', () => {
 
     expect(answer.status).toBe(403);
     expect(orgVault.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Cloud routes per role, as the table says', () => {
+  const runAs = (role: string, action: OrgAction) => {
+    memberships.role = role;
+    const event = { ...(eventOf('https://oh.feega.app/api/cloud/x', {}, 'user-1') as object), request: new Request('https://oh.feega.app/api/cloud/x'), locals: { safeGetSession: async () => ({ user: { id: 'user-1' }, session: null }), db: async () => ({}) } };
+
+    return cloudRoute(() => Response.json({ ok: true }), action)(event as never);
+  };
+
+  for (const action of [OrgAction.Edit, OrgAction.View]) {
+    for (const role of ORG_ROLES) {
+      it(`${action}: ${role} ${can(role, action) ? 'is let in' : 'gets a 403'}`, async () => {
+        const response = await runAs(role, action);
+
+        expect(response.status).toBe(can(role, action) ? 200 : 403);
+      });
+    }
+  }
+
+  it('shows a content editor where Studio is', async () => {
+    expect(await (await runAs('content_editor', OrgAction.Edit)).json()).toMatchObject({ studio: '/studio' });
   });
 });

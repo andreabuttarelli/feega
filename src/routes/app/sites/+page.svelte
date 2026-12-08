@@ -22,7 +22,8 @@
   let error = $state('');
 
   const github = $derived(teams[0]?.github ?? null);
-  const managed = $derived(sites.filter((site) => site.repo));
+  const managed = $derived(sites);
+  const admin = $derived(teams.length > 0);
 
   async function load() {
     const { body } = await apiCall<{ sites: Site[]; teams: Team[] }>('/api/v1/site-edit/sites');
@@ -57,20 +58,22 @@
 
 <div class="page">
   <h1>Sites</h1>
-  <p class="lead">Register the sites you manage for your clients. Clients sign in to Feega Studio and edit the texts. Changes land in your GitHub repository.</p>
+  <p class="lead">Register the sites you manage for your clients. Content editors sign in to Feega Studio and edit the content. Changes land in your GitHub repository.</p>
 
+  {#if admin}
   <section data-testid="team-github">
     <h2>GitHub</h2>
     {#if !loaded}
       <p>Loading</p>
     {:else if github}
-      <p data-testid="github-connected">Connected as <strong>{github.login}</strong>. Every change is committed with this connection. Clients never connect GitHub.</p>
+      <p data-testid="github-connected">Connected as <strong>{github.login}</strong>. Every change is committed with this connection. Content editors never connect GitHub.</p>
       <button type="button" onclick={disconnect}>Disconnect</button>
     {:else}
-      <p>Connect GitHub once for your whole team. Clients never connect their own.</p>
+      <p>Connect GitHub once for your whole team. Content editors never connect their own.</p>
       <a class="primary" href="/api/cloud/github?next=%2Fapp%2Fsites" data-testid="connect-github">Connect GitHub</a>
     {/if}
   </section>
+  {/if}
 
   <section data-testid="team-sites">
     <h2>Registered sites</h2>
@@ -81,13 +84,14 @@
         {#each managed as site (site.origin)}
           <li data-testid="site-row">
             <span class="origin">{site.origin}</span>
-            <span class="repo">{site.repo} · {site.branch}</span>
-            <a href={`/studio/${site.slug}`}>Open in Studio</a>
+            {#if site.repo}<span class="repo">{site.repo} · {site.branch}</span>{/if}
+            <a href={`/studio/${site.slug}`} data-testid="preview-as-editor">Preview as editor</a>
           </li>
         {/each}
       </ul>
     {/if}
 
+    {#if admin}
     <form onsubmit={register} data-testid="site-form">
       <label>Site address<input name="origin" type="url" required placeholder="https://client.com" bind:value={origin} /></label>
       <label>Repository<input name="repo" required placeholder="owner/repository" bind:value={repo} /></label>
@@ -95,8 +99,10 @@
       <button type="submit" class="primary">Register site</button>
       {#if error}<p class="error" data-testid="site-error">{error}</p>{/if}
     </form>
+    {/if}
   </section>
 
+  {#if admin}
   <section data-testid="site-snippet">
     <h2>Add Feega to the site</h2>
     <p>Add this once to every page of the site, or install the Chrome extension instead.</p>
@@ -104,10 +110,11 @@
     <button type="button" data-testid="copy-snippet" onclick={() => navigator.clipboard.writeText(snippet)}>Copy</button>
     <p>The site must also allow Studio to frame it. Send this header: <code>{FRAME_ANCESTORS_HEADER(feegaOrigin)}</code></p>
   </section>
+  {/if}
 
   <section>
-    <h2>Clients</h2>
-    <p>Invite a client by email with the <strong>Client</strong> role. They sign in and see only Studio for these sites. <a href={TEAM_PATH} data-testid="invite-clients">Invite clients</a></p>
+    <h2>Content editors</h2>
+    <p>Invite a client by email with the <strong>Content editor</strong> role. They sign in and see only Studio for these sites. Content editors are free. <a href={TEAM_PATH} data-testid="invite-clients">Invite content editors</a></p>
   </section>
 </div>
 

@@ -15,6 +15,7 @@ vi.mock('$lib/server/cloud/plan', async (importActual) => ({
 
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));
 
+import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { fakeProvider } from './testing/fake-provider';
@@ -281,4 +282,16 @@ describe('the app handler', () => {
 
     expect((await appHandler(call, { project: PROJECT, app: 'apps/web' })).status).toBe(403);
   });
+});
+
+describe('opening a sandbox per role, as the table says', () => {
+  for (const role of ORG_ROLES) {
+    it(`${role} ${can(role, OrgAction.Edit) ? 'opens' : 'is refused'}`, async () => {
+      world(role);
+
+      const response = await openHandler(call, { project: PROJECT });
+
+      expect(response.status === 403).toBe(!can(role, OrgAction.Edit));
+    });
+  }
 });

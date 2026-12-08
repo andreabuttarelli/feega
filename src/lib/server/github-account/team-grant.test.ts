@@ -10,7 +10,7 @@ const connection = (login: string) => ({ githubUserId: 1, login, avatar: '', ins
 
 const legacy = (userId: string, updatedAt: string): LegacyGrant => ({ userId, sealedGrant: sealGrant(heldFor(userId, `ghu_${userId}`), SECRET), updatedAt, connection: connection(userId) });
 
-function world({ orgSealed = null, legacies = [] as LegacyGrant[] } = {}) {
+function world({ orgSealed = null as string | null, legacies = [] as LegacyGrant[] } = {}) {
   const saved: { orgId: string; sealed: string; extra: Record<string, unknown> }[] = [];
   const state = { orgSealed: orgSealed as string | null };
   const deps = {
