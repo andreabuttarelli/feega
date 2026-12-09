@@ -3,7 +3,7 @@
   import StudioBar from './StudioBar.svelte';
   import CmsSite from './CmsSite.svelte';
   import type { I18n } from '@feega/site-text/i18n-fields';
-  import { Layout, type SitePort } from './port';
+  import { Layout, type Pending, type SitePort } from './port';
 
   type Props = {
     port: SitePort | null;
@@ -23,14 +23,15 @@
   let previewOpen = $state(true);
   let i18n = $state<I18n | null>(null);
   let cms = $state<CmsSite>();
+  let pending = $state<Pending>({ count: 0, sending: false });
 </script>
 
 <div class="studio-root">
-  <StudioBar {site} {home} {email} {pagesOpen} {previewOpen} {onsignout} locales={i18n?.locales.map((one) => one.locale) ?? []} locale={i18n?.active ?? null} onlocale={(code) => cms?.pickLocale(code)} ontogglepages={() => (pagesOpen = !pagesOpen)} ontogglepreview={preview ? () => (previewOpen = !previewOpen) : undefined} />
+  <StudioBar {site} {home} {email} {pagesOpen} {previewOpen} {onsignout} pending={pending.count} sending={pending.sending} onpublish={port ? () => void cms?.publish() : undefined} locales={i18n?.locales.map((one) => one.locale) ?? []} locale={i18n?.active ?? null} onlocale={(code) => cms?.pickLocale(code)} ontogglepages={() => (pagesOpen = !pagesOpen)} ontogglepreview={preview ? () => (previewOpen = !previewOpen) : undefined} />
 
   <div class="body" class:preview={preview && previewOpen}>
     <section class="panel">
-      {#if port}<CmsSite bind:this={cms} {port} {site} {layout} {route} {pagesOpen} oni18n={(value) => (i18n = value)} />{:else if notice}<p class="notice" data-testid="studio-notice">{notice}</p>{:else}<p class="notice">Loading</p>{/if}
+      {#if port}<CmsSite bind:this={cms} {port} {site} {layout} {route} {pagesOpen} oni18n={(value) => (i18n = value)} onpending={(value) => (pending = value)} />{:else if notice}<p class="notice" data-testid="studio-notice">{notice}</p>{:else}<p class="notice">Loading</p>{/if}
     </section>
     {#if preview && previewOpen}
       <section class="preview" data-testid="preview">{@render preview()}</section>

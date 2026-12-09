@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import CmsSite from '@feega/cms-ui/CmsSite.svelte';
+import Studio from '@feega/cms-ui/Studio.svelte';
 import type { CollectionsPort } from '@feega/cms-ui/collections/port';
 import { Preview, type SitePort } from '@feega/cms-ui/port';
 import { FieldType, Tool, type CollectionView } from '../../../packages/md-collections/src/types';
@@ -72,7 +72,7 @@ afterEach(() => {
 describe('Studio shows Markdown collections', () => {
   it('lists the collection, opens an entry, and enables Publish after an edit', async () => {
     const { site, saved } = ports();
-    app = mount(CmsSite, { target: document.body, props: { port: site } });
+    app = mount(Studio, { target: document.body, props: { port: site } });
     await tick();
 
     const set = document.querySelector<HTMLElement>('[data-testid=collection-set]')!;

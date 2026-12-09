@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; font-family: Georgia, serif; color: #1d1d1f; }
+      section, footer { padding: 36px 40px; }
+      .hero { background: #fff7f0; }
+      h1 { font-size: 40px; margin: 0 0 8px; }
+      h2 { font-size: 24px; margin: 0 0 12px; }
+      .btn { display: inline-block; padding: 8px 18px; border-radius: 99px; background: #ff5100; color: #fff; text-decoration: none; }
+      .plans { display: flex; gap: 16px; }
+      .plan { flex: 1; padding: 16px; border: 1px solid #ddd; border-radius: 12px; }
+      footer { color: #777; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <section class="hero" data-section="Hero">
+      <h1>Ship faster</h1>
+      <p>Coffee roasted weekly for people who like it simple.</p>
+      <a class="btn" href="/start">Start free</a>
+    </section>
+    <section id="pricing">
+      <h2>Simple pricing</h2>
+      <div class="plans">
+        <div class="plan"><h3>Hobby</h3><p>€9 / month</p><a class="btn" href="/hobby">Choose hobby</a></div>
+        <div class="plan"><h3>Studio</h3><p>€29 / month</p><a class="btn" href="/studio">Choose studio</a></div>
+      </div>
+    </section>
+    <footer><span id="year">2026</span> Northwind</footer>
+    <script type="module" src="./site-entry.ts"></script>
+  </body>
+</html>

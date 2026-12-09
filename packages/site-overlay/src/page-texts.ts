@@ -35,3 +35,27 @@ export function wrapped(node: Text): HTMLSpanElement {
 
   return span;
 }
+
+export type TextRole = { tag: string; section: string | null; button?: boolean };
+
+const SECTION_TAGS: Record<string, string> = { header: 'Header', footer: 'Footer', nav: 'Navigation', aside: 'Sidebar' };
+const SECTION_SELECTOR = 'section, header, footer, nav, aside, [data-section]';
+const BUTTON_LOOK = /\b(btn|button|cta)\b/i;
+
+function sectionOf(el: Element): string | null {
+  const holder = el.closest(SECTION_SELECTOR);
+  if (!holder) {
+    return null;
+  }
+
+  return holder.getAttribute('data-section') || holder.getAttribute('aria-label') || holder.id || holder.classList[0] || SECTION_TAGS[holder.tagName.toLowerCase()] || null;
+}
+
+export function roleOf(node: Text): TextRole {
+  const el = node.parentElement!;
+  const tag = el.dataset.feegaSpan ? el.parentElement!.tagName.toLowerCase() : el.tagName.toLowerCase();
+  const holder = el.dataset.feegaSpan ? el.parentElement! : el;
+  const button = tag === 'a' && (holder.getAttribute('role') === 'button' || BUTTON_LOOK.test(holder.className));
+
+  return { tag, section: sectionOf(holder), ...(button && { button }) };
+}

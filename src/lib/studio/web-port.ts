@@ -1,4 +1,5 @@
 import { CHANNEL, isMessage, Msg, type ToPage } from '@feega/site-overlay/messages';
+import type { TextRole } from '@feega/site-overlay/page-texts';
 import type { OverlayField } from '@feega/site-overlay/overlay';
 import type { Field } from '@feega/site-text/fields';
 import { Surface } from '@feega/site-text/service';
@@ -23,15 +24,17 @@ export type WebDeps = {
 const API = '/api/v1/site-edit';
 const UNREACHABLE = 'Cannot reach Feega';
 
-const overlayField = ({ id, text, verdict, note }: Field): OverlayField => ({ id, text, verdict, note });
+const overlayField = ({ id, text, verdict, note, template }: Field): OverlayField => ({ id, text, verdict, note, inline: template === undefined });
 
 const PAGE_WAIT_MS = 4000;
+
+type Heard = { texts: string[]; roles: TextRole[] };
 
 export type StudioPort = SitePort & { loaded: () => void; follow: (route: string) => void; at: () => string };
 
 export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_MS, surface = Surface.Studio }: WebDeps): StudioPort {
-  let heard: (texts: string[]) => void = () => undefined;
-  let texts = Promise.resolve<string[]>([]);
+  let heard: (page: Heard) => void = () => undefined;
+  let texts = Promise.resolve<Heard>({ texts: [], roles: [] });
   let ready = false;
   let waiting: Field[] | null = null;
   const moves = new Set<(route: string) => void>();
@@ -59,7 +62,7 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
   const stop = listen((data) => {
     if (isMessage(data) && data.msg === Msg.Ready) {
       ready = true;
-      heard((data as { texts: string[] }).texts);
+      heard({ texts: (data as { texts: string[] }).texts, roles: (data as { roles?: TextRole[] }).roles ?? [] });
       flush();
     }
   });
@@ -68,9 +71,9 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
   function expectTexts() {
     ready = false;
     waiting = null;
-    texts = new Promise<string[]>((resolve) => {
+    texts = new Promise<Heard>((resolve) => {
       heard = resolve;
-      setTimeout(() => resolve([]), waitMs);
+      setTimeout(() => resolve({ texts: [], roles: [] }), waitMs);
     });
   }
 
@@ -142,11 +145,11 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
     },
     async fields(route): Promise<Loaded> {
       const found = await texts;
-      const { body } = await call(`${API}/page`, json({ origin, route, texts: found }));
-      waiting = found.length > 0 ? (body.fields ?? []) : null;
+      const { body } = await call(`${API}/page`, json({ origin, route, texts: found.texts }));
+      waiting = found.texts.length > 0 ? (body.fields ?? []) : null;
       flush();
 
-      return { fields: body.fields ?? [], preview: body.preview, i18n: body.i18n ?? null, seo: body.seo ?? null };
+      return { fields: body.fields ?? [], preview: body.preview, i18n: body.i18n ?? null, seo: body.seo ?? null, roles: found.roles };
     },
     openPage(route) {
       current = route;
@@ -166,6 +169,7 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
     rebase: (id, text) => send({ msg: Msg.Rebase, id, text }),
     focus: (id) => send({ msg: Msg.Focus, id }),
     onPick: (handler) => subscribe((data) => data.msg === Msg.Pick && handler(data.id)),
+    onEdit: (handler) => subscribe((data) => data.msg === Msg.Edit && handler(data.id, data.text)),
     onPage(handler) {
       moves.add(handler);
       const stop = subscribe((data) => data.msg === Msg.Navigate && handler(data.route));

@@ -5,6 +5,7 @@ import { FieldType } from '../../../inspect/src/host/content/field-types';
 import type { ChangedField } from '../../../inspect/src/host/content/content-state';
 import { PageStatus } from '../../../inspect/src/host/content/page-status';
 import type { PageEntry } from '../../../inspect/src/webview/content-pages';
+import { FALLBACK_LABEL } from './labels';
 import { pageTitle } from '../../../inspect/src/webview/page-title';
 import { FormKind, Patch, type FormItem, type FormSection } from '../../../inspect/src/webview/page-form';
 
@@ -18,7 +19,7 @@ export const WAITING_FOR_SITE = 'Published, waiting for the site to update';
 
 const LONG_TEXT = 60;
 const SECTION = 'Texts';
-const LABEL = 'Text';
+export type Labels = Record<string, string>;
 
 const siblingValue = (remote: Remote[], route: string, text: string) => remote.find((draft) => draft.route === route && draft.original === text && draft.status !== PUBLISHED)?.text ?? text;
 
@@ -26,12 +27,12 @@ export const isPending = (draft: Remote) => draft.status !== PUBLISHED;
 
 export const rebased = (field: Field, text: string): Field => (field.template === undefined ? { ...field, text } : { ...field, template: text });
 
-export function itemsOf(fields: Field[], drafts: Drafts, remote: Remote[] = [], all: Remote[] = remote): FormItem[] {
+export function itemsOf(fields: Field[], drafts: Drafts, remote: Remote[] = [], all: Remote[] = remote, labels: Labels = {}): FormItem[] {
   return fields.map((field) => {
     const locked = field.verdict === Verdict.Locked;
     const waiting = locked && remote.some((draft) => draft.status === PUBLISHED && draft.original === field.text);
 
-    return { key: field.id, at: field.id, tag: 'p', section: SECTION, label: LABEL, kind: field.template !== undefined ? FormKind.Template : field.text.length > LONG_TEXT ? FormKind.Long : FormKind.Short, value: drafts[field.id] ?? field.template ?? field.text, locked, ...(field.locale && { locale: field.locale }), ...(field.siblings?.length && { siblings: field.siblings.map((sibling) => ({ locale: sibling.locale, text: sibling.text, route: sibling.route, value: siblingValue(all, sibling.route, sibling.text) })) }), ...(waiting && { lockNote: WAITING_FOR_SITE }), patch: locked ? Patch.None : Patch.Text };
+    return { key: field.id, at: field.id, tag: 'p', section: SECTION, label: labels[field.id] ?? FALLBACK_LABEL, kind: field.template !== undefined ? FormKind.Template : field.text.length > LONG_TEXT ? FormKind.Long : FormKind.Short, value: drafts[field.id] ?? field.template ?? field.text, locked, ...(field.locale && { locale: field.locale }), ...(field.siblings?.length && { siblings: field.siblings.map((sibling) => ({ locale: sibling.locale, text: sibling.text, route: sibling.route, value: siblingValue(all, sibling.route, sibling.text) })) }), ...(waiting && { lockNote: WAITING_FOR_SITE }), patch: locked ? Patch.None : Patch.Text };
   });
 }
 
@@ -76,7 +77,7 @@ export const publishedBy = (fields: Field[], remote: Remote[]): { id: string; te
     return done ? [{ id: field.id, text: done.text }] : [];
   });
 
-export function changesOf(fields: Field[], drafts: Drafts, remote: Remote[] = []): ChangedField[] {
+export function changesOf(fields: Field[], drafts: Drafts, remote: Remote[] = [], labels: Labels = {}): ChangedField[] {
   const seen = new Set<string>();
 
   return fields.flatMap((field) => {
@@ -87,7 +88,7 @@ export function changesOf(fields: Field[], drafts: Drafts, remote: Remote[] = []
     seen.add(field.text);
     const saved = remote.find((draft) => draft.original === field.text && draft.text === now && draft.status !== PUBLISHED);
 
-    return [{ id: field.id, label: LABEL, group: field.text.slice(0, LONG_TEXT), type: FieldType.Text, file: field.places[0]?.file ?? '', was: field.template ?? field.text, now, ...(saved && { by: saved.by, time: Date.parse(saved.at) }) }];
+    return [{ id: field.id, label: labels[field.id] ?? FALLBACK_LABEL, group: field.text.slice(0, LONG_TEXT), type: FieldType.Text, file: field.places[0]?.file ?? '', was: field.template ?? field.text, now, ...(saved && { by: saved.by, time: Date.parse(saved.at) }) }];
   });
 }
 

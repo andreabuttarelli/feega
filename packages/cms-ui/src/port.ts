@@ -1,6 +1,7 @@
 import type { Field } from '@feega/site-text/fields';
 import type { I18n } from '@feega/site-text/i18n-fields';
 import type { Changes, Seo } from '@feega/site-text/seo/index';
+import type { TextRole } from '@feega/site-overlay/page-texts';
 import type { CollectionsPort } from './collections/port';
 
 export enum Preview {
@@ -8,7 +9,7 @@ export enum Preview {
   Unavailable = 'unavailable'
 }
 
-export type Loaded = { fields: Field[]; preview: Preview; i18n?: I18n | null; seo?: Seo | null };
+export type Loaded = { fields: Field[]; preview: Preview; roles?: TextRole[]; i18n?: I18n | null; seo?: Seo | null };
 
 export type Sent = { ok: true; sha: string } | { ok: false; error: string };
 
@@ -39,6 +40,7 @@ export interface SitePort {
   rebase(id: string, text: string): void;
   focus(id: string): void;
   onPick(handler: (id: string) => void): Unsubscribe;
+  onEdit?(handler: (id: string, text: string) => void): Unsubscribe;
   onPage(handler: (route: string) => void): Unsubscribe;
   drafts(): Promise<Saved[]>;
   saveDraft(route: string, original: string, text: string): Promise<Done>;
@@ -65,3 +67,5 @@ export enum Phase {
   Sending = 'sending',
   Sent = 'sent'
 }
+
+export type Pending = { count: number; sending: boolean };

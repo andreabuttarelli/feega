@@ -17,14 +17,15 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import { CollectionKind, DataSection } from '../../../inspect/src/webview/cms';
   import type { FormItem } from '../../../inspect/src/webview/page-form';
   import { pageTitle } from '../../../inspect/src/webview/page-title';
+  import { labelsOf, type TextRole } from './labels';
   import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
-  import { Decision, Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
+  import { Decision, Layout, Phase, Preview, type Pending, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
-  type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null; seo: Seo | null };
+  type PageState = { fields: Field[]; roles: TextRole[]; drafts: Drafts; preview: Preview; i18n: I18n | null; seo: Seo | null };
 
-  type Props = { port: SitePort; site?: string; layout?: Layout; route?: string; pagesOpen?: boolean; oni18n?: (i18n: I18n | null) => void };
+  type Props = { port: SitePort; site?: string; layout?: Layout; route?: string; pagesOpen?: boolean; oni18n?: (i18n: I18n | null) => void; onpending?: (pending: Pending) => void };
 
-  let { port, site = '', layout = Layout.Wide, route = '/', pagesOpen = true, oni18n }: Props = $props();
+  let { port, site = '', layout = Layout.Wide, route = '/', pagesOpen = true, oni18n, onpending }: Props = $props();
 
   const POLL_MS = 2000;
   const MS_PER_MINUTE = 60_000;
@@ -62,17 +63,22 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   const page = $derived(states[here]);
   const fields = $derived(page?.fields ?? []);
   const drafts = $derived(page?.drafts ?? {});
-  const items = $derived(itemsOf(fields, drafts, remote.filter((one) => one.route === here), remote));
+  const labels = $derived(labelsOf(fields, page?.roles ?? []));
+  const items = $derived(itemsOf(fields, drafts, remote.filter((one) => one.route === here), remote, labels));
   const everyField = $derived(Object.values(states).flatMap((state) => state.fields));
   const everyDraft = $derived(Object.assign({}, ...Object.values(states).map((state) => state.drafts)) as Drafts);
-  const changes = $derived(changesOf(everyField, everyDraft, remote));
+  const everyLabel = $derived(Object.assign({}, ...Object.values(states).map((state) => labelsOf(state.fields, state.roles))) as Record<string, string>);
+  const changes = $derived(changesOf(everyField, everyDraft, remote, everyLabel));
   const drafted = $derived(new Set(Object.keys(states).filter((key) => Object.keys(states[key].drafts).length > 0)));
   const dots = $derived(dotsOf(drafted, sent));
   const selection = $derived({ kind: CollectionKind.Pages as const, route: here });
   const waiting = $derived(scheduled.filter((one) => one.status === 'scheduled' || one.status === 'running' || one.status === 'failed'));
   const awaiting = $derived(remote.filter((one) => one.status === PENDING));
-  const siblingPending = $derived(remote.some((one) => isPending(one) && one.status !== PENDING && !everyField.some((field) => field.text === one.original)));
-  const idle = $derived((changes.length === 0 && !siblingPending && entryChanges === 0) || phase === Phase.Sending);
+  const orphans = $derived(remote.filter((one) => isPending(one) && one.status !== PENDING && !everyField.some((field) => field.text === one.original)).length);
+  const pending = $derived(changes.length + orphans + entryChanges);
+  const idle = $derived(pending === 0 || phase === Phase.Sending);
+
+  $effect(() => onpending?.({ count: pending, sending: phase === Phase.Sending }));
 
   const seoPending = $derived(seoChangesOf(remote.filter((draft) => draft.route === here && isSeoOriginal(draft.original))));
 
@@ -89,7 +95,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     loading = true;
     if (!states[next]) {
       const loaded = await port.fields(next);
-      states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null, seo: loaded.seo ?? null };
+      states[next] = { fields: loaded.fields, roles: loaded.roles ?? [], drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null, seo: loaded.seo ?? null };
     }
     oni18n?.(states[next].i18n);
     loading = false;
@@ -203,7 +209,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     message = '';
   }
 
-  async function publish() {
+  export async function publish() {
     phase = Phase.Sending;
     message = '';
     const reply = await port.publish();
@@ -288,6 +294,10 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       input?.focus();
       input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
+    const stopEdit = port.onEdit?.((id, text) => {
+      const item = items.find((one) => one.key === id);
+      item && !item.locked && edit(item, text);
+    });
     const stopPage = port.onPage((next) => {
       void load(next);
     });
@@ -302,6 +312,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 
     return () => {
       stopPick();
+      stopEdit?.();
       stopPage();
       stopSets?.();
       stopPending?.();
@@ -335,7 +346,6 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       <button type="button" class="chip" class:on={changesOpen} aria-expanded={changesOpen} data-testid="changes-toggle" onclick={() => (changesOpen = !changesOpen)}>Changes{#if changes.length > 0}<span class="chip-count" data-testid="change-count">{changes.length}</span>{/if}</button>
       <button type="button" class="chip" disabled={idle} onclick={() => void discard()}>Discard</button>
       <button type="button" class="chip" data-testid="schedule" disabled={idle} onclick={() => (scheduling = !scheduling)}><CalendarClock size={13} />Schedule</button>
-      <button type="button" class="publish" data-testid="publish" disabled={idle} onclick={() => void publish()}>{phase === Phase.Sending ? 'Publishing' : 'Publish'}</button>
     </div>
     <div class="banners">
       {#if notice}
@@ -578,23 +588,6 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     font-size: 10px;
     line-height: 16px;
     text-align: center;
-  }
-
-  .publish {
-    height: 26px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-accent);
-    color: var(--ui-accent-ink);
-    font: inherit;
-    font-size: var(--ui-text-sm);
-    cursor: pointer;
-  }
-
-  .publish:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
 
   .scroll {

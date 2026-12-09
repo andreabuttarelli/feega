@@ -40,14 +40,14 @@ describe('webPort', () => {
 
     port.openPage('/about');
     port.loaded();
-    hear({ msg: Msg.Ready, route: '/about', texts: ['Hi'] });
+    hear({ msg: Msg.Ready, route: '/about', texts: ['Hi'], roles: [{ tag: 'h1', section: 'hero' }] });
     const loaded = await port.fields('/about');
 
     expect(previews).toEqual([`${ORIGIN}/about`]);
     expect(posted[0]).toEqual({ channel: CHANNEL, msg: Msg.Hello });
     expect(calls).toEqual(['POST /api/v1/site-edit/page']);
-    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live, i18n: null, seo: null });
-    expect(posted[1]).toEqual({ channel: CHANNEL, msg: Msg.Fields, fields: [{ id: 'f0', text: 'Hi', verdict: Verdict.Editable, note: '' }] });
+    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live, i18n: null, seo: null, roles: [{ tag: 'h1', section: 'hero' }] });
+    expect(posted[1]).toEqual({ channel: CHANNEL, msg: Msg.Fields, fields: [{ id: 'f0', text: 'Hi', verdict: Verdict.Editable, note: '', inline: true }] });
   });
 
   it('falls back to the repo texts when the page never answers, because the script is not installed', async () => {

@@ -70,7 +70,7 @@ describe('changesOf and dotsOf', () => {
   it('lists one change per text and marks the page as draft', () => {
     const drafts = setDraft(FIELDS, {}, 'f2', 'Hello');
 
-    expect(changesOf(FIELDS, drafts)).toEqual([{ id: 'f2', label: 'Text', group: 'Hi', type: 'text', file: 'a.html', was: 'Hi', now: 'Hello' }]);
+    expect(changesOf(FIELDS, drafts, [], { f2: 'Paragraph' })).toEqual([{ id: 'f2', label: 'Paragraph', group: 'Hi', type: 'text', file: 'a.html', was: 'Hi', now: 'Hello' }]);
     expect(dotsOf(new Set(['/']), new Set(['/']))).toEqual({ '/': PageStatus.Draft });
   });
 

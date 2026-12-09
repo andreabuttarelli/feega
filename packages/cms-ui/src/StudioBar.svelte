@@ -16,9 +16,12 @@
     locales?: string[];
     locale?: string | null;
     onlocale?: (locale: string) => void;
+    pending?: number;
+    sending?: boolean;
+    onpublish?: () => void;
   };
 
-  let { site = '', home, email, pagesOpen = true, previewOpen = true, ontogglepages, ontogglepreview, onsignout, locales = [], locale = null, onlocale }: Props = $props();
+  let { site = '', home, email, pagesOpen = true, previewOpen = true, ontogglepages, ontogglepreview, onsignout, locales = [], locale = null, onlocale, pending = 0, sending = false, onpublish }: Props = $props();
 
   const me = $derived(selfAvatar(email));
 </script>
@@ -40,6 +43,9 @@
   </div>
   <div class="tb-right">
     {#if onlocale}<LocaleSwitch {locales} active={locale} onpick={onlocale} />{/if}
+    {#if onpublish}
+      <button type="button" class="publish" data-testid="publish" disabled={pending === 0 || sending} onclick={onpublish}>{sending ? 'Publishing' : 'Publish'}{#if pending > 0 && !sending}<span class="count" data-testid="publish-count">{pending}</span>{/if}</button>
+    {/if}
     {#if onsignout}<button type="button" class="out" data-testid="sign-out" onclick={onsignout}>Sign out</button>{/if}
     <span class="avatar" style={`--peer:${me.colour}`} title={me.title} aria-label={me.title} data-testid="self-avatar">{me.initials}</span>
     {#if ontogglepreview}
@@ -96,6 +102,8 @@
   }
 
   .out {
+    flex: none;
+    white-space: nowrap;
     height: var(--topbar-control-h);
     padding: 0 8px;
     border: 0;
@@ -112,7 +120,46 @@
     color: var(--ui-text);
   }
 
+  .publish {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    height: var(--topbar-control-h);
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .publish:disabled {
+    background: var(--ui-input);
+    color: var(--ui-text-3);
+    cursor: not-allowed;
+  }
+
+  .count {
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent-ink);
+    color: var(--ui-accent);
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+  }
+
   .site {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     margin-left: 4px;
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
