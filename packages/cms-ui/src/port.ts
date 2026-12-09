@@ -1,6 +1,7 @@
 import type { Field } from '@feega/site-text/fields';
 import type { I18n } from '@feega/site-text/i18n-fields';
 import type { Changes, Seo } from '@feega/site-text/seo/index';
+import type { CollectionsPort } from './collections/port';
 
 export enum Preview {
   Live = 'live',
@@ -50,6 +51,8 @@ export interface SitePort {
   changeSchedule(id: string, runAt?: string): Promise<Done>;
   views(): Promise<ViewItem[]>;
   readView(id: string): Promise<ViewRows>;
+  collections?: CollectionsPort;
+  previewBase?: string;
 }
 
 export enum Layout {

@@ -8,6 +8,7 @@
     "./Studio.svelte": "./src/Studio.svelte",
     "./StudioBar.svelte": "./src/StudioBar.svelte",
     "./tokens.css": "./src/tokens.css",
+    "./collections/*.svelte": "./src/collections/*.svelte",
     "./*": "./src/*.ts"
   }
 }

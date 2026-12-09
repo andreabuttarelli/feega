@@ -9,6 +9,8 @@ import { GIT_MISSING, gitPanel } from './git-panel';
 import { agencyContent } from './content/agency-content';
 import { localeInfo, translationTable } from './content/translations';
 import { seoRead } from './content/seo';
+import { collectionsHost } from './collections/collections-host';
+import { EntryOp } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
 import { teamMode } from './content/team-mode';
@@ -664,6 +666,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
+  const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
   const agentFiles = contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
@@ -1378,6 +1381,12 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SeoUpload]: async (m) => {
       const copied = await copyImage(join(root, running?.plan.appDir ?? ''), m.name, Buffer.from(m.data, 'base64'));
       await post(copied.ok ? { kind: ToView.SeoImage, src: copied.url } : { kind: ToView.Edited, ok: false, reason: copied.reason });
+    },
+    [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
+    [ToHost.Entry]: async (m) => {
+      const reply = await collectionsNow.answer(m.ask);
+      await post({ kind: ToView.EntryReply, id: m.id, ...reply });
+      reply.ok && m.ask.op !== EntryOp.Read && m.ask.op !== EntryOp.Upload && (await post({ kind: ToView.Collections, collections: await collectionsNow.list() }));
     },
     [ToHost.LocaleList]: async (m) => post({ kind: ToView.Locales, info: await localeInfo(root, m.locale) }),
     [ToHost.ContentInsert]: (m) => agencyNow().insert(m.at, m.block, m.placement).then((out) => edited(out, null)),
