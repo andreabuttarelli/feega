@@ -97,4 +97,4 @@ export function dotsOf(drafted: Set<string>, sent: Set<string>): Record<string, 
   return Object.fromEntries([...published, ...[...drafted].map((route) => [route, PageStatus.Draft])]);
 }
 
-export const entriesOf = (routes: string[], here: string): PageEntry[] => routes.map((route) => ({ route, title: pageTitle(route), current: route === here, open: route }));
+export const entriesOf = (routes: string[], here: string, locales: string[] = []): PageEntry[] => routes.map((route) => ({ route, title: pageTitle(route, locales), current: route === here, open: route }));

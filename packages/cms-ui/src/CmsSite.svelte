@@ -30,6 +30,7 @@
   let routes = $state<string[]>([]);
   let here = $state('/');
   let states = $state<Record<string, PageState>>({});
+  const localeCodes = $derived(states[here]?.i18n?.locales.map((one) => one.locale) ?? []);
   let sent = $state<Set<string>>(new Set());
   let phase = $state<Phase>(Phase.Idle);
   let message = $state('');
@@ -283,10 +284,10 @@
 <div class="cms" data-layout={layout} data-pages={pagesOpen} data-testid="cms-site" bind:this={root} onfocusin={focused}>
   <aside class="pages" data-open={drawer}>
     {#if layout === Layout.Narrow}
-      <button type="button" class="drawer" aria-expanded={drawer} data-testid="pages-toggle" onclick={() => (drawer = !drawer)}>{viewOpen ? 'Data' : pageTitle(here)}<ChevronDown size={14} /></button>
+      <button type="button" class="drawer" aria-expanded={drawer} data-testid="pages-toggle" onclick={() => (drawer = !drawer)}>{viewOpen ? 'Data' : pageTitle(here, localeCodes)}<ChevronDown size={14} /></button>
     {/if}
     {#if layout === Layout.Wide || drawer}
-      <CollectionsBar pages={entriesOf(routes, here)} views={[]} {dots} {selection} data={DataSection.Hidden} onpage={choose} onview={() => undefined} onlink={() => undefined} />
+      <CollectionsBar pages={entriesOf(routes, here, localeCodes)} views={[]} {dots} {selection} data={DataSection.Hidden} onpage={choose} onview={() => undefined} onlink={() => undefined} />
       {#if viewItems.length > 0}
         <ul class="views" data-testid="views">
           <li class="head">Data</li>
@@ -369,7 +370,7 @@
         {#if page?.preview === Preview.Unavailable}
           <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
         {/if}
-        <PageForm title={pageTitle(here)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />
+        <PageForm title={pageTitle(here, localeCodes)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />
       {/if}
     </div>
     {#if changesOpen}

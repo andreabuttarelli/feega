@@ -87,6 +87,10 @@ describe('entriesOf', () => {
       { route: '/about-us', title: 'About us', current: false, open: '/about-us' }
     ]);
   });
+
+  it('names a locale route after its page, not its language', () => {
+    expect(entriesOf(['/it', '/it/pricing'], '/it', ['en', 'it']).map((entry) => entry.title)).toEqual(['Home', 'Pricing']);
+  });
 });
 
 describe('remoteDrafts', () => {

@@ -18,12 +18,14 @@ const file = (locale: string) => readFileSync(join(root, MESSAGES, `${locale}.js
 const heading = () => frame.locator(HEADING).first().innerText();
 
 await wait(4000);
-await page.locator('[data-testid=locale-select]').waitFor({ timeout: 60000 });
-console.log('locales', await page.locator('[data-testid=locale-select] option').allInnerTexts());
-console.log('active', await page.locator('[data-testid=locale-select]').inputValue());
+await page.locator('[data-testid=locale-switch]').waitFor({ timeout: 60000 });
+console.log('locales', await page.locator('[data-testid=locale-switch]').click().then(() => page.locator('[data-testid=locale-item]').allInnerTexts()));
+console.log('active', await page.locator('[data-testid=locale-current]').innerText());
+await page.keyboard.press('Escape');
 await shot('01-switcher');
 
-await page.locator('[data-testid=locale-select]').selectOption('it');
+await page.locator('[data-testid=locale-switch]').click();
+await page.locator('[data-testid=locale-item][data-locale=it]').click();
 await wait(5000);
 console.log('heading after switch to it:', await heading());
 assert.notEqual(await heading(), '');
@@ -47,7 +49,8 @@ await wait(4000);
 console.log('it file has edit:', file('it').includes(EDITED), '| en file untouched:', !file('en').includes(EDITED));
 await shot('04-after-edit');
 
-await page.locator('[data-testid=locale-select]').selectOption('en');
+await page.locator('[data-testid=locale-switch]').click();
+await page.locator('[data-testid=locale-item][data-locale=en]').click();
 await wait(5000);
 console.log('heading in en:', await heading());
 await shot('05-english');
