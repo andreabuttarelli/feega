@@ -1,4 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
+import { join } from 'node:path';
+import { fakeGithub } from '$lib/server/site-edit/fake-github';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { github } from '$lib/server/cloud-vm/github';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
@@ -32,7 +35,11 @@ const PEOPLE: Person[] = [
 
 const args = new Map(process.argv.slice(2).map((arg) => arg.replace(/^--/, '').split('=') as [string, string]));
 const githubToken = process.env.GH_TOKEN ?? '';
-const hub = github({ current: async () => githubToken, renew: async () => githubToken });
+const fixtureDir = process.env.LOCAL_TARGET_REPO_DIR;
+const filesOf = (dir: string, base = ''): Record<string, string> =>
+  Object.fromEntries(readdirSync(join(dir, base), { withFileTypes: true }).filter((entry) => entry.name !== 'node_modules' && !entry.name.startsWith('.')).flatMap((entry) => (entry.isDirectory() ? Object.entries(filesOf(dir, join(base, entry.name))) : [[join(base, entry.name), readFileSync(join(dir, base, entry.name), 'utf8')]])));
+const fake = fixtureDir ? fakeGithub(filesOf(fixtureDir)) : null;
+const hub = github({ current: async () => githubToken, renew: async () => githubToken }, fake ? { send: fake.send } : undefined);
 const port = Number(args.get('port'));
 const as = args.get('as') ?? 'bea@client.test';
 const sites: OrgSite[] = [];
@@ -111,6 +118,9 @@ createServer(async (request, response) => {
   }
   if (path === '/__mock/orders') {
     return request.headers['x-api-key'] === DEMO_KEY_VALUE ? reply(OK, { rows: [{ order: '#1042', customer: 'Studio Nord', total: 480 }, { order: '#1043', customer: 'Atelier Sud', total: 125 }, { order: '#1044', customer: 'Casa Verde', total: 960 }] }) : reply(401, { error: 'bad key' });
+  }
+  if (path === '/__test/files' && fake) {
+    return reply(OK, fake.filesAt(fake.head()));
   }
   if (path === '/__test/session') {
     const person = PEOPLE.find((candidate) => candidate.email === url.searchParams.get('as'))!;

@@ -46,7 +46,7 @@ describe('webPort', () => {
     expect(previews).toEqual([`${ORIGIN}/about`]);
     expect(posted[0]).toEqual({ channel: CHANNEL, msg: Msg.Hello });
     expect(calls).toEqual(['POST /api/v1/site-edit/page']);
-    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live });
+    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live, i18n: null });
     expect(posted[1]).toEqual({ channel: CHANNEL, msg: Msg.Fields, fields: [{ id: 'f0', text: 'Hi', verdict: Verdict.Editable, note: '' }] });
   });
 

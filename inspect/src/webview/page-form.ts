@@ -8,7 +8,8 @@ export enum FormKind {
   Short = 'short',
   Long = 'long',
   Image = 'image',
-  Video = 'video'
+  Video = 'video',
+  Template = 'template'
 }
 
 export enum Patch {
@@ -16,7 +17,9 @@ export enum Patch {
   None = 'none'
 }
 
-export type FormItem = { field?: string; key: string; at: string; tag: string; section: string; label: string; kind: FormKind; value: string; locked: boolean; lockNote?: string; source?: string; patch: Patch; alt?: string; choices?: string[] };
+export type FormSibling = { locale: string; text: string; route: string; value: string };
+
+export type FormItem = { locale?: string; siblings?: FormSibling[]; field?: string; key: string; at: string; tag: string; section: string; label: string; kind: FormKind; value: string; locked: boolean; lockNote?: string; source?: string; patch: Patch; alt?: string; choices?: string[] };
 
 export type FormSection = { title: string; items: FormItem[] };
 

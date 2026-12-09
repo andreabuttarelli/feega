@@ -4,7 +4,8 @@
   import type { AgentPresent, Present } from '../../../packages/share-protocol/src/frame';
   import Byline from './Byline.svelte';
   import { LOCKED_TIP } from './content-outline';
-  import { FormKind, Patch, type FormItem, type FormSection } from './page-form';
+  import TemplateInput from '../../../packages/cms-ui/src/TemplateInput.svelte';
+  import { FormKind, Patch, type FormItem, type FormSection, type FormSibling } from './page-form';
   import { HISTORY_LABEL, agoOf, type Trail } from './page-trail';
 
   type Props = {
@@ -24,9 +25,10 @@
     now?: number;
     ontyping?: (item: FormItem, value: string) => void;
     onpicture?: (item: FormItem, src: string) => void;
+    onsibling?: (item: FormItem, sibling: FormSibling, value: string) => void;
   };
 
-  let { title, lead = 'Edit the text and pictures of this page. Changes save as a draft until you Publish.', sections, base, ready, uploads, onset, onsrc, onalt, onupload, trailOf = () => null, peers = [], agents = [], now = Date.now(), ontyping = () => undefined, onpicture = () => undefined }: Props = $props();
+  let { title, lead = 'Edit the text and pictures of this page. Changes save as a draft until you Publish.', sections, base, ready, uploads, onset, onsrc, onalt, onupload, trailOf = () => null, peers = [], agents = [], now = Date.now(), ontyping = () => undefined, onpicture = () => undefined, onsibling = () => undefined }: Props = $props();
 
   let drafts = $state<Record<string, string>>({});
   let choosing = $state<string | null>(null);
@@ -88,6 +90,7 @@
         <div class="pf-field" class:locked={item.locked} data-field-at={item.at}>
           <div class="head">
             <label for={`pf-${item.key}`}>{item.label}</label>
+            {#if item.locale}<span class="locale-tag" data-testid="field-locale">{item.locale}</span>{/if}
             {#if item.locked}<span class="lock" title={item.lockNote ?? LOCKED_TIP}><Lock size={10} />{item.lockNote ?? LOCKED_TIP}</span>{/if}
           </div>
           {#if trailOf(item)}
@@ -123,10 +126,20 @@
             {/if}
           {:else if item.kind === FormKind.Video}
             <input id={`pf-${item.key}`} class="input" type="text" disabled={item.locked} value={shown(item)} placeholder="Paste a video address" oninput={(e) => (drafts[item.key] = e.currentTarget.value)} onblur={(e) => (delete drafts[item.key], e.currentTarget.value !== item.value && onsrc(item, e.currentTarget.value))} onkeydown={(e) => keyed(item, e)} />
+          {:else if item.kind === FormKind.Template}
+            <TemplateInput value={item.value} oncommit={(value) => onset(item, value)} />
           {:else if item.kind === FormKind.Long}
             <textarea id={`pf-${item.key}`} class="input" rows="4" disabled={item.locked} value={shown(item)} oninput={(e) => typing(item, e.currentTarget.value)} onblur={(e) => finish(item, e.currentTarget.value)}></textarea>
           {:else}
             <input id={`pf-${item.key}`} class="input" type="text" disabled={item.locked} value={shown(item)} oninput={(e) => typing(item, e.currentTarget.value)} onblur={(e) => finish(item, e.currentTarget.value)} onkeydown={(e) => keyed(item, e)} />
+          {/if}
+          {#if item.siblings?.length}
+            <details class="siblings" data-testid="field-siblings">
+              <summary>Other languages ({item.siblings.length})</summary>
+              {#each item.siblings as sibling (sibling.locale)}
+                <label class="sibling"><span class="locale-tag">{sibling.locale}</span><input class="input" type="text" value={sibling.value} data-testid="sibling-input" data-locale={sibling.locale} onchange={(e) => onsibling(item, sibling, e.currentTarget.value)} /></label>
+              {/each}
+            </details>
           {/if}
         </div>
       {/each}
@@ -137,6 +150,35 @@
 </div>
 
 <style>
+  .locale-tag {
+    padding: 0 5px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+
+  .siblings {
+    margin-top: 6px;
+    font-size: 12px;
+  }
+
+  .siblings summary {
+    cursor: pointer;
+    color: color-mix(in srgb, currentColor 60%, transparent);
+  }
+
+  .sibling {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .sibling .input {
+    flex: 1;
+  }
+
   .trail {
     margin: 0 0 4px;
   }

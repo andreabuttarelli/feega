@@ -3,20 +3,23 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
     import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import type { Field } from '@feega/site-text/fields';
+  import type { I18n } from '@feega/site-text/i18n-fields';
+  import { Routing } from '@feega/site-text/i18n-library';
+  import type { FormSibling } from '../../../inspect/src/webview/page-form';
   import ChangedList from '../../../inspect/src/webview/ChangedList.svelte';
   import CollectionsBar from '../../../inspect/src/webview/CollectionsBar.svelte';
   import PageForm from '../../../inspect/src/webview/PageForm.svelte';
   import { CollectionKind, DataSection } from '../../../inspect/src/webview/cms';
   import type { FormItem } from '../../../inspect/src/webview/page-form';
   import { pageTitle } from '../../../inspect/src/webview/page-title';
-  import { changesOf, dotsOf, entriesOf, groupOf, itemsOf, publishedBy, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
+  import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
   import { Decision, Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
-  type PageState = { fields: Field[]; drafts: Drafts; preview: Preview };
+  type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null };
 
-  type Props = { port: SitePort; layout?: Layout; route?: string; pagesOpen?: boolean };
+  type Props = { port: SitePort; layout?: Layout; route?: string; pagesOpen?: boolean; oni18n?: (i18n: I18n | null) => void };
 
-  let { port, layout = Layout.Wide, route = '/', pagesOpen = true }: Props = $props();
+  let { port, layout = Layout.Wide, route = '/', pagesOpen = true, oni18n }: Props = $props();
 
   const POLL_MS = 2000;
   const MS_PER_MINUTE = 60_000;
@@ -49,7 +52,7 @@
   const page = $derived(states[here]);
   const fields = $derived(page?.fields ?? []);
   const drafts = $derived(page?.drafts ?? {});
-  const items = $derived(itemsOf(fields, drafts, remote.filter((one) => one.route === here)));
+  const items = $derived(itemsOf(fields, drafts, remote.filter((one) => one.route === here), remote));
   const everyField = $derived(Object.values(states).flatMap((state) => state.fields));
   const everyDraft = $derived(Object.assign({}, ...Object.values(states).map((state) => state.drafts)) as Drafts);
   const changes = $derived(changesOf(everyField, everyDraft, remote));
@@ -58,7 +61,8 @@
   const selection = $derived({ kind: CollectionKind.Pages as const, route: here });
   const waiting = $derived(scheduled.filter((one) => one.status === 'scheduled' || one.status === 'running' || one.status === 'failed'));
   const awaiting = $derived(remote.filter((one) => one.status === PENDING));
-  const idle = $derived(changes.length === 0 || phase === Phase.Sending);
+  const siblingPending = $derived(remote.some((one) => isPending(one) && one.status !== PENDING && !everyField.some((field) => field.text === one.original)));
+  const idle = $derived((changes.length === 0 && !siblingPending) || phase === Phase.Sending);
 
   async function load(next: string) {
     here = next;
@@ -66,8 +70,9 @@
     loading = true;
     if (!states[next]) {
       const loaded = await port.fields(next);
-      states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview };
+      states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null };
     }
+    oni18n?.(states[next].i18n);
     loading = false;
     await refresh();
   }
@@ -90,7 +95,7 @@
     for (const [key, state] of Object.entries(states)) {
       const done = publishedBy(state.fields, saved.filter((draft) => draft.route === key));
       if (done.length > 0) {
-        state.fields = state.fields.map((field) => ({ ...field, text: done.find((one) => one.id === field.id)?.text ?? field.text }));
+        state.fields = state.fields.map((field) => rebased(field, done.find((one) => one.id === field.id)?.text ?? (field.template ?? field.text)));
         done.forEach((one) => port.rebase(one.id, one.text));
         sent = new Set([...sent, key]);
       }
@@ -107,7 +112,7 @@
       if (after[field.id] === before[field.id] || document.activeElement?.closest(`[data-field-at="${field.id}"]`)) {
         continue;
       }
-      after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]);
+      field.template === undefined && (after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]));
     }
   }
 
@@ -132,14 +137,37 @@
     states[here].drafts = after;
     const touched = fields.filter((field) => after[field.id] !== before[field.id]);
     for (const field of touched) {
-      after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]);
+      field.template === undefined && (after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]));
     }
     phase = Phase.Idle;
     void keep(here, touched, after);
   }
 
   function typing(item: FormItem, value: string) {
-    groupOf(fields, item.key).forEach((field) => port.draft(field.id, value));
+    groupOf(fields, item.key).filter((field) => field.template === undefined).forEach((field) => port.draft(field.id, value));
+  }
+
+  async function editSibling(sibling: FormSibling, value: string) {
+    const done = await port.saveDraft(sibling.route, sibling.text, value);
+    message = done.ok ? '' : done.error;
+    await refresh();
+  }
+
+  export function pickLocale(code: string) {
+    const i18n = states[here]?.i18n;
+    const target = i18n?.locales.find((one) => one.locale === code);
+    if (!i18n || !target) {
+      return;
+    }
+    const cookie = i18n.routing.routing === Routing.Cookie || i18n.routing.routing === Routing.Subdomain;
+    if (!cookie) {
+      choose(target.route);
+      return;
+    }
+    const path = target.route.split('?')[0];
+    port.setCookie?.(i18n.routing.cookie ?? 'locale', code);
+    port.openPage(path);
+    void load(target.route);
   }
 
   async function discard() {
@@ -167,8 +195,8 @@
         continue;
       }
       sent = new Set([...sent, key]);
-      state.fields = state.fields.map((field) => (state.drafts[field.id] === undefined ? field : { ...field, text: state.drafts[field.id] }));
-      state.fields.forEach((field) => state.drafts[field.id] !== undefined && port.rebase(field.id, field.text));
+      state.fields = state.fields.map((field) => (state.drafts[field.id] === undefined ? field : rebased(field, state.drafts[field.id])));
+      state.fields.forEach((field) => state.drafts[field.id] !== undefined && field.template === undefined && port.rebase(field.id, field.text));
       state.drafts = {};
     }
     phase = Phase.Sent;
@@ -341,7 +369,7 @@
         {#if page?.preview === Preview.Unavailable}
           <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
         {/if}
-        <PageForm title={pageTitle(here)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} />
+        <PageForm title={pageTitle(here)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />
       {/if}
     </div>
     {#if changesOpen}

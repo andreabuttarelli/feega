@@ -50,12 +50,16 @@ export async function publishChanges({ db, hub, scope, editor, surface = Surface
   if (read.status !== Http.Ok) {
     return read;
   }
-  const originals = [...new Set(direct.map((change) => change.original))];
-  const fields = fieldsOf(originals, read.body.files as Source[]);
-  const texts = new Map(direct.map((change) => [change.original, change.text]));
-  const placed = fields.filter((field) => field.places.length > 0);
-  const drafts = Object.fromEntries(placed.map((field) => [field.id, texts.get(field.text)!]));
-  const edits = editsOf(placed, drafts);
+  const sources = read.body.files as Source[];
+  const routes = [...new Set(direct.map((change) => change.route))];
+  const placed = routes.flatMap((route) => {
+    const own = direct.filter((change) => change.route === route);
+    const texts = new Map(own.map((change) => [change.original, change.text]));
+    const fields = fieldsOf([...texts.keys()], sources, { route }).filter((field) => field.places.length > 0);
+
+    return [{ fields, drafts: Object.fromEntries(fields.map((field) => [field.id, texts.get(field.text)!])) }];
+  });
+  const edits = [...new Map(placed.flatMap(({ fields, drafts }) => editsOf(fields, drafts)).map((edit) => [`${edit.file}|${edit.key ?? edit.before}|${edit.occurrence}`, edit])).values()];
   if (edits.length === 0) {
     return answer(Http.Conflict, { ok: false, error: NOT_PUBLISHABLE, skipped: direct.length });
   }
@@ -64,7 +68,7 @@ export async function publishChanges({ db, hub, scope, editor, surface = Surface
   if (written.status !== Http.Ok) {
     return written;
   }
-  const published = direct.filter((change) => placed.some((field) => field.text === change.original));
+  const published = direct.filter((change) => placed.some(({ fields }) => fields.some((field) => field.text === change.original)));
   await settleDrafts(db, scope, editor.name, published);
   await markAs(db, scope, waiting, DraftStatus.Pending);
 

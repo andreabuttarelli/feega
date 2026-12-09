@@ -39,6 +39,7 @@ import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { agencyContent } from '../src/host/content/agency-content.ts';
+import { localeInfo, type LocaleAsk } from '../src/host/content/translations.ts';
 import { copyImage } from '../src/host/image-copy.ts';
 import { MediaAttribute, type Placement } from '../src/host/content/agency-types.ts';
 import type { BlockKind } from '../src/host/content/blocks.ts';
@@ -179,8 +180,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await reply({ kind: ToView.Settings, values: Object.fromEntries(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback])), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
     }
     if (m.kind === ToHost.ContentProbe) {
-      const ask = m as unknown as { id: number; at: string; instances: number };
-      await reply({ kind: ToView.ContentProbed, id: ask.id, probe: await agency.probe(ask.at, ask.instances) });
+      const ask = m as unknown as { id: number; at: string; instances: number; locale?: LocaleAsk };
+      await reply({ kind: ToView.ContentProbed, id: ask.id, probe: await agency.probe(ask.at, ask.instances, ask.locale) });
+    }
+    if (m.kind === ToHost.LocaleList) {
+      await reply({ kind: ToView.Locales, info: await localeInfo(appRoot, (m as unknown as { locale: LocaleAsk }).locale) });
     }
     if (m.kind === ToHost.ContentInsert || m.kind === ToHost.ContentMedia) {
       const ask = m as unknown as { at: string; block: BlockKind; placement: Placement; attribute: MediaAttribute; value: string };

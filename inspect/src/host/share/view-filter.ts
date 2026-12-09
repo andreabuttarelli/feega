@@ -109,6 +109,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.InviteDone]: Show.Nobody,
   [ToView.HandoffFacts]: Show.Nobody,
   [ToView.ContentProbed]: Show.Editors,
+  [ToView.Locales]: Show.Editors,
   [ToView.Library]: Show.Editors,
   [ToView.RevertNeeds]: Show.Editors,
   [ToView.ImageSaved]: Show.Editors,

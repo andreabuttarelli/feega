@@ -29,6 +29,12 @@
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { pageBridge, sourceText } from './page-bridge';
   import Properties from './Properties.svelte';
+  import { isContentTag } from '../host/content/editability';
+  import LocaleSwitch from '../../../packages/cms-ui/src/LocaleSwitch.svelte';
+  import { Routing } from '@feega/site-text/i18n-library';
+  import { switchTo } from '@feega/site-text/i18n-locale';
+  import { Origin } from '@feega/site-text/i18n-resolve';
+  import type { LocaleInfo, TranslationInfo } from '../host/content/translations';
   import { askOf as askOfTarget, multiAsksOf } from './multi-props';
   import BreakpointBar from './BreakpointBar.svelte';
   import SchemeToggle from './SchemeToggle.svelte';
@@ -786,13 +792,14 @@
       server = ServerState.Running;
       restarting = false;
       visited(routeOf(path, url));
+      askLocales();
       untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
       untrack(() => viewing === View.Page && syncView());
       untrack(selectPending);
     },
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
-    moved: (path) => (visited(routeOf(path, url)), bridge.tree()),
+    moved: (path) => (visited(routeOf(path, url)), askLocales(), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
     mounted: (status) => {
@@ -865,7 +872,7 @@
       }
       textPending = source;
       afterSave = kind ? () => insertBlock(source, kind, Placement.After) : null;
-      toHost({ kind: ToHost.Edit, ask: { at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex } });
+      toHost({ kind: ToHost.Edit, ask: { at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk() } });
     }
   });
 
@@ -1093,6 +1100,20 @@
     server = ServerState.Reloading;
     frame!.src = pageUrlOf(path, url);
   }
+
+  $effect(() => {
+    pickedAt;
+    changes.length;
+    const current = untrack(() => picked);
+    const at = pickedAt;
+    translation = null;
+    if (!current || !isContentTag(current.tag)) {
+      return;
+    }
+    void probe(sourceText(current.source), current.instances).then((found) => {
+      translation = pickedAt === at ? (found.translation ?? null) : translation;
+    });
+  });
 
   const pickedAt = $derived(picked ? `${sourceText(picked.source)}#${picked.instanceIndex}` : null);
   const hoverAt = $derived(hover ? `${sourceText(hover.source)}#${hover.instanceIndex}` : null);
@@ -1394,6 +1415,7 @@
     [ToView.InviteDone]: () => undefined,
     [ToView.HandoffFacts]: (m) => (handoffFacts = m.facts),
     [ToView.ContentSaved]: (m) => (m.ok ? m.note && showToast(m.note) : (showToast(m.reason ?? ''), restorePreview(m.id))),
+    [ToView.Locales]: (m) => (localeInfo = m.info),
     [ToView.ContentProbed]: (m) => (probes.get(m.id)?.(m.probe), probes.delete(m.id)),
     [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
@@ -1448,7 +1470,7 @@
     }
     const was = item.source ?? item.value;
 
-    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was } });
+    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was, locale: localeAsk() } });
   }
 
   function setSrc(item: FormItem, value: string) {
@@ -1485,12 +1507,40 @@
     flashTimer = setTimeout(() => (agentFlash = null), AGENT_FLASH_MS);
   }
 
+  const localeAsk = (origin = Origin.Page) => ({ lang: bridge.lang(), route, origin });
+
+  let localeInfo = $state<LocaleInfo | null>(null);
+  let translation = $state<TranslationInfo | null>(null);
+
+  function askLocales() {
+    toHost({ kind: ToHost.LocaleList, locale: localeAsk() });
+  }
+
+  function pickLocale(code: string) {
+    if (!localeInfo || !url) {
+      return;
+    }
+    const target = switchTo({ current: new URL(route, 'http://site.local').toString(), locale: code, locales: localeInfo.locales, defaultLocale: localeInfo.defaultLocale, route: localeInfo.route });
+    if (target.cookie) {
+      bridge.setCookie(target.cookie.name, target.cookie.value);
+      return;
+    }
+    const next = new URL(target.url);
+    localeInfo.route.routing === Routing.Subdomain ? showToast('This site switches language by domain. Open that domain to see it') : go(next.pathname + next.search);
+  }
+
+  function translate(value: string) {
+    if (picked) {
+      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, locale: localeAsk(Origin.Field) } });
+    }
+  }
+
   function probe(at: string, instances: number): Promise<Probe> {
     const id = ++probeId;
 
     return new Promise((resolve) => {
       probes.set(id, resolve);
-      toHost({ kind: ToHost.ContentProbe, id, at, instances });
+      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk() });
     });
   }
 
@@ -2448,6 +2498,7 @@
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}
+    {#if localeInfo}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
     {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
@@ -2681,7 +2732,7 @@
             </div>
           </div>
           {#if picked}
-            <Properties pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+            <Properties {translation} ontranslate={translate} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
           <div class="what" data-testid="selection">
@@ -2703,7 +2754,7 @@
           </div>
           {/if}
           {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} />{/if}
-          <Properties pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+          <Properties {translation} ontranslate={translate} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />

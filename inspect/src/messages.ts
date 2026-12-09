@@ -5,6 +5,7 @@ import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
+import type { LocaleAsk, LocaleInfo } from './host/content/translations';
 import type { BlockKind } from './host/content/blocks';
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
@@ -137,7 +138,7 @@ export enum Styling {
   Css = 'css'
 }
 
-export type EditAsk = LiveEditAsk & { css?: Record<string, string>; scope?: Scope; inner?: string; page?: PageTarget; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget };
+export type EditAsk = LiveEditAsk & { locale?: LocaleAsk; css?: Record<string, string>; scope?: Scope; inner?: string; page?: PageTarget; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget };
 
 export enum ServerState {
   Detecting = 'detecting',
@@ -337,6 +338,7 @@ export enum ToHost {
   DataRun = 'data-run',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
+  LocaleList = 'locale-list',
   ContentInsert = 'content-insert',
   ContentMedia = 'content-media',
   ContentUpload = 'content-upload',
@@ -563,6 +565,7 @@ export enum ToView {
   DataResult = 'data-result',
   DataWritten = 'data-written',
   ContentProbed = 'content-probed',
+  Locales = 'locales',
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
@@ -714,7 +717,8 @@ export type HostMessage =
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
-  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number }
+  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk }
+  | { kind: ToHost.LocaleList; locale: LocaleAsk }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
   | { kind: ToHost.ContentMedia; at: string; attribute: MediaAttribute; value: string }
   | { kind: ToHost.ContentUpload; at: string; name: string; data: string }
@@ -810,6 +814,7 @@ export type ViewMessage =
   | { kind: ToView.DataResult; result: DataResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }
+  | { kind: ToView.Locales; info: LocaleInfo | null }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
@@ -880,6 +885,7 @@ export const FOCUS_ZOOMED = 'feega:focus-zoomed';
 export const MOUNT_STATUS = 'feega:mount:status';
 export const MOUNT_PROPS = 'feega:mount:props';
 export const TEXT_EDIT = 'feega:text:edit';
+export const SET_COOKIE = 'feega:cookie:set';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';

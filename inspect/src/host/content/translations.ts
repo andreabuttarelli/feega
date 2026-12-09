@@ -1,0 +1,86 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { LiteralWritten } from '@feega/live-edit/literal-text';
+import { liveAtOf, reader } from '@feega/live-edit/live-ask';
+import type { ProjectFiles } from '@feega/site-text/i18n-files';
+import { messageFiles, localesOf } from '@feega/site-text/i18n-files';
+import { INLANG_SETTINGS } from '@feega/site-text/i18n-library';
+import { RULES, type Route } from '@feega/site-text/i18n-library';
+import { configPaths, detectLocale, routingOf, type PageContext } from '@feega/site-text/i18n-locale';
+import { Outcome, Origin, referenceOf, resolveReference, writeTranslation, type Found, type Resolution } from '@feega/site-text/i18n-resolve';
+import { hasTokens } from '@feega/site-text/i18n-template';
+import { filesIn } from '../wiring';
+import { spotAt } from './element-spot';
+
+export type LocaleAsk = PageContext & { origin?: Origin };
+
+export type TranslationInfo = { key: string; locale: string; file: string; value: string; locales: string[]; template: boolean };
+
+export type LocaleInfo = { locales: string[]; active: string | null; route: Route; defaultLocale: string | null };
+
+const ONLY_IN_FIELD = 'This text has placeholders. Edit it in the Translation field of the right bar';
+
+export async function projectFiles(root: string): Promise<ProjectFiles> {
+  const read = reader(root);
+  const paths = await filesIn(root);
+  const settings = await read(INLANG_SETTINGS);
+  const known = messageFiles({ paths, read: (path) => (path === INLANG_SETTINGS ? settings : null) }).map((file) => file.path);
+  const wanted = [...new Set([...configPaths(), ...known])].filter((path) => paths.includes(path));
+  const texts = new Map(await Promise.all(wanted.map(async (path) => [path, await read(path)] as const)));
+
+  return { paths, read: (path) => texts.get(path) ?? null };
+}
+
+async function dependenciesOf(root: string): Promise<string[]> {
+  try {
+    const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+
+    return Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
+  } catch {
+    return [];
+  }
+}
+
+export async function resolveAt(root: string, at: string, context: PageContext): Promise<Resolution> {
+  const read = reader(root);
+  const place = liveAtOf(at);
+  const spot = await spotAt(read, at);
+  const source = place ? await read(place.file) : null;
+  const reference = spot?.inner ? referenceOf(spot.inner, source ?? '') : null;
+  if (!reference) {
+    return { outcome: Outcome.NotTranslated };
+  }
+
+  return resolveReference(reference, { files: await projectFiles(root), context, dependencies: await dependenciesOf(root) });
+}
+
+export const infoOf = (found: Found): TranslationInfo => ({ key: found.key, locale: found.locale, file: found.file, value: found.value, locales: found.locales, template: hasTokens(found.value) });
+
+export async function translatedText(root: string, at: string, value: string, ask: LocaleAsk): Promise<LiteralWritten | null> {
+  const found = await resolveAt(root, at, ask);
+  if (found.outcome === Outcome.NotTranslated) {
+    return null;
+  }
+  if (found.outcome !== Outcome.Found) {
+    return { ok: false, reason: found.hint };
+  }
+  if (ask.origin !== Origin.Field && hasTokens(found.value)) {
+    return { ok: false, reason: ONLY_IN_FIELD };
+  }
+  const out = writeTranslation(found, value, await projectFiles(root));
+
+  return out.ok ? { ok: true, changes: out.change.before === out.change.after ? [] : [out.change] } : out;
+}
+
+export async function localeInfo(root: string, context: PageContext): Promise<LocaleInfo | null> {
+  const files = await projectFiles(root);
+  const locales = localesOf(messageFiles(files));
+  if (locales.length < 2) {
+    return null;
+  }
+  const dependencies = await dependenciesOf(root);
+  const used = RULES.filter((rule) => rule.packages.some((name) => dependencies.includes(name)));
+  const { route, defaultLocale } = routingOf(files, (used.length ? used : RULES).map((rule) => rule.library), locales);
+
+  return { locales, active: detectLocale(context, locales, files).locale, route, defaultLocale };
+}

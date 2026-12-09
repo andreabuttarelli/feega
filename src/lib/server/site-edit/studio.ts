@@ -1,4 +1,5 @@
 import { fieldsOf, type Field } from '@feega/site-text/fields';
+import { i18nOf, type I18n } from '@feega/site-text/i18n-fields';
 import { snapshotOf } from '@feega/site-text/service';
 import { segmentsOf } from '@feega/site-text/segments';
 import { isTextBearing } from '@feega/site-text/kinds';
@@ -14,7 +15,7 @@ export enum Preview {
 
 export type Pages = { ok: true; pages: string[] };
 
-export type PageFields = { ok: true; route: string; preview: Preview; fields: Field[] };
+export type PageFields = { ok: true; route: string; preview: Preview; fields: Field[]; i18n: I18n | null };
 
 export async function pagesOf(hub: SiteHub, site: Site, policy: HostPolicy, send?: Fetch): Promise<Pages> {
   const head = await hub.headOf(site.repo, site.branch);
@@ -33,10 +34,10 @@ async function fetchSitemap(origin: string, policy: HostPolicy, send?: Fetch): P
 export async function pageFields(hub: SiteHub, site: Site, route: string, texts: string[]): Promise<PageFields> {
   const { files } = await snapshotOf(githubRepoPort(hub, site));
   if (texts.length > 0) {
-    return { ok: true, route, preview: Preview.Live, fields: fieldsOf(texts, files) };
+    return { ok: true, route, preview: Preview.Live, fields: fieldsOf(texts, files, { route }), i18n: i18nOf(files, route) };
   }
   const own = files.filter((file) => routeOfPath(withinRoot(site.root, file.path)) === route);
   const fallback = own.flatMap((file) => segmentsOf(file.path, file.text).map((segment) => segment.text));
 
-  return { ok: true, route, preview: Preview.Unavailable, fields: fieldsOf(fallback, files) };
+  return { ok: true, route, preview: Preview.Unavailable, fields: fieldsOf(fallback, files, { route }), i18n: i18nOf(files, route) };
 }
