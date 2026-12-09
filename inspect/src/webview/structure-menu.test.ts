@@ -70,6 +70,18 @@ describe('the one menu table', () => {
   });
 });
 
+describe('menuFor variants', () => {
+  const variant: MenuItem = { id: 'variant:variant', label: 'Variant' };
+
+  it('puts the variant submenus first for one selected element', () => {
+    expect(menuFor(1, { show: false }, [variant])[0]).toEqual(variant);
+  });
+
+  it('leaves them out of a multi selection', () => {
+    expect(menuFor(2, { show: false }, [variant])).not.toContainEqual(variant);
+  });
+});
+
 describe('menuFor', () => {
   it('keeps the whole menu for one element', () => {
     expect(menuFor(1)).toEqual(MENU_ITEMS.filter((item) => !item.detach && !item.component));

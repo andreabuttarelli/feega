@@ -3,7 +3,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import { WrapTag } from '@feega/live-edit/wrap-node';
 import type { DetachState } from './detach';
 
-export type MenuItem = { id: string; label: string; heading?: boolean; shortcut?: string; items?: MenuItem[]; single?: boolean; disabled?: string; detach?: boolean; component?: boolean };
+export type MenuItem = { id: string; label: string; heading?: boolean; shortcut?: string; items?: MenuItem[]; single?: boolean; disabled?: string; detach?: boolean; component?: boolean; checked?: boolean };
 
 export const COPY_FOR_AGENT = 'copy-for-agent';
 export const DETACH_ID = 'detach';
@@ -58,8 +58,10 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: StructureOp.Delete, label: 'Delete', shortcut: '⌫' }
 ];
 
-export const menuFor = (selected: number, detach: DetachState = { show: false }): MenuItem[] =>
-  MENU_ITEMS.filter((item) => (!item.single || selected === 1) && (!item.detach || detach.show) && (!item.component || detach.show)).map((item) => (item.detach ? { ...item, disabled: detach.reason } : item));
+export const menuFor = (selected: number, detach: DetachState = { show: false }, variants: MenuItem[] = []): MenuItem[] => [
+  ...(selected === 1 ? variants : []),
+  ...MENU_ITEMS.filter((item) => (!item.single || selected === 1) && (!item.detach || detach.show) && (!item.component || detach.show)).map((item) => (item.detach ? { ...item, disabled: detach.reason } : item))
+];
 
 export const ADD_LOOP_ITEM: MenuItem = { id: StructureOp.AddItem, label: 'Add item' };
 

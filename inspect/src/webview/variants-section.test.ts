@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AxisOrigin, type VariantAxis } from '@feega/live-edit/variant-axes';
-import { Lock, Shape, rowsOf, shapeOf, writeOf } from './variants-section';
+import { Lock, rowsOf, writeOf } from './variants-section';
 
-const VARIANT: VariantAxis = { prop: 'variant', options: ['default', 'outline'], default: 'default', origin: AxisOrigin.Cva };
-const SIZE: VariantAxis = { prop: 'size', options: ['sm', 'lg'], default: null, origin: AxisOrigin.Union };
+const VARIANT: VariantAxis = { prop: 'variant', options: ['default', 'outline'], default: 'default', origin: AxisOrigin.Cva, classes: {} };
+const SIZE: VariantAxis = { prop: 'size', options: ['sm', 'lg'], default: null, origin: AxisOrigin.Union, classes: {} };
 
 describe('variants section rows', () => {
   it('shows the written value, else the default', () => {
@@ -41,13 +41,5 @@ describe('writing a variant', () => {
 
   it('writes any value when there is no default', () => {
     expect(writeOf(SIZE, 'sm')).toEqual({ set: { size: 'sm' }, remove: [] });
-  });
-});
-
-describe('control shape', () => {
-  it('uses segments for a few short options and a select otherwise', () => {
-    expect(shapeOf(['sm', 'md', 'lg'])).toBe(Shape.Segmented);
-    expect(shapeOf(['default', 'outline', 'secondary', 'ghost'])).toBe(Shape.Select);
-    expect(shapeOf(['extra-long-option', 'another-long-one'])).toBe(Shape.Select);
   });
 });

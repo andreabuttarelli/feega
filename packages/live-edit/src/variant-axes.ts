@@ -8,7 +8,7 @@ export enum AxisOrigin {
   Union = 'union'
 }
 
-export type VariantAxis = { prop: string; options: string[]; default: string | null; origin: AxisOrigin };
+export type VariantAxis = { prop: string; options: string[]; default: string | null; origin: AxisOrigin; classes: Record<string, string> };
 
 export type VariantModel = { axes: VariantAxis[]; editAt: LiveAt | null };
 
@@ -37,13 +37,21 @@ function defaultsOf(text: string, config: Entry[]): Record<string, string> {
   }));
 }
 
+function classesOf(text: string, options: Entry[]): Record<string, string> {
+  return Object.fromEntries(options.flatMap((option) => {
+    const value = literalOf(text.slice(option.start, option.end).trim())?.value;
+    return typeof value === 'string' ? [[option.key, value]] : [];
+  }));
+}
+
 function axesOfConfig(text: string, config: Entry[], origin: AxisOrigin): VariantAxis[] {
   const defaults = defaultsOf(text, config);
   const axes = objectOf(text, entry(config, 'variants')) ?? [];
   return axes.flatMap((axis) => {
-    const options = (objectOf(text, axis) ?? []).map((option) => option.key);
+    const entries = objectOf(text, axis) ?? [];
+    const options = entries.map((option) => option.key);
     const usable = options.length >= MIN_OPTIONS && !options.some((key) => BOOLEAN_KEYS.has(key));
-    return usable ? [{ prop: axis.key, options, default: defaults[axis.key] ?? null, origin }] : [];
+    return usable ? [{ prop: axis.key, options, default: defaults[axis.key] ?? null, origin, classes: classesOf(text, entries) }] : [];
   });
 }
 
@@ -79,7 +87,7 @@ function assignedDefault(text: string, prop: string): string | null {
 function fromUnions(text: string): VariantAxis[] {
   return [...text.matchAll(STRING_UNION)].flatMap((match) => {
     const options = [...match[2].matchAll(UNION_MEMBER)].map((m) => m[1] ?? m[2]);
-    return [{ prop: match[1], options, default: assignedDefault(text, match[1]), origin: AxisOrigin.Union }];
+    return [{ prop: match[1], options, default: assignedDefault(text, match[1]), origin: AxisOrigin.Union, classes: {} }];
   });
 }
 

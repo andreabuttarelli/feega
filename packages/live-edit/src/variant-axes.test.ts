@@ -32,8 +32,8 @@ describe('variants of a component', () => {
     const model = variantsIn('src/ui/button.tsx', BUTTON);
 
     expect(model.axes).toEqual([
-      { prop: 'variant', options: ['default', 'outline', 'ghost-dark'], default: 'default', origin: AxisOrigin.Cva },
-      { prop: 'size', options: ['default', 'sm', 'lg'], default: 'default', origin: AxisOrigin.Cva }
+      { prop: 'variant', options: ['default', 'outline', 'ghost-dark'], default: 'default', origin: AxisOrigin.Cva, classes: { default: 'bg-primary text-primary-foreground', outline: 'border bg-background' } },
+      { prop: 'size', options: ['default', 'sm', 'lg'], default: 'default', origin: AxisOrigin.Cva, classes: { default: 'h-9 px-4', sm: 'h-8', lg: 'h-10' } }
     ]);
   });
 
@@ -50,7 +50,7 @@ export const badge = tv({
 });
 `;
 
-    expect(variantsIn('src/Badge.tsx', text).axes).toEqual([{ prop: 'tone', options: ['info', 'warn'], default: 'info', origin: AxisOrigin.Tv }]);
+    expect(variantsIn('src/Badge.tsx', text).axes).toEqual([{ prop: 'tone', options: ['info', 'warn'], default: 'info', origin: AxisOrigin.Tv, classes: { info: 'a', warn: 'b' } }]);
   });
 
   it('has no default when the config declares none', () => {
@@ -80,7 +80,7 @@ export function Pill({ tone = 'warn', label }: Props) {
 }
 `;
 
-    expect(variantsIn('src/Pill.tsx', text).axes).toEqual([{ prop: 'tone', options: ['info', 'warn', 'danger'], default: 'warn', origin: AxisOrigin.Union }]);
+    expect(variantsIn('src/Pill.tsx', text).axes).toEqual([{ prop: 'tone', options: ['info', 'warn', 'danger'], default: 'warn', origin: AxisOrigin.Union, classes: {} }]);
   });
 
   it('reads unions of a svelte component', () => {
@@ -90,7 +90,7 @@ export function Pill({ tone = 'warn', label }: Props) {
 <button class={size}>{label}</button>
 `;
 
-    expect(variantsIn('src/Btn.svelte', text).axes).toEqual([{ prop: 'size', options: ['sm', 'md', 'lg'], default: 'md', origin: AxisOrigin.Union }]);
+    expect(variantsIn('src/Btn.svelte', text).axes).toEqual([{ prop: 'size', options: ['sm', 'md', 'lg'], default: 'md', origin: AxisOrigin.Union, classes: {} }]);
   });
 
   it('reads unions of a vue component with withDefaults', () => {
@@ -99,7 +99,7 @@ const props = withDefaults(defineProps<{ tone?: 'a' | 'b' }>(), { tone: 'b' });
 </script>
 `;
 
-    expect(variantsIn('src/Tag.vue', text).axes).toEqual([{ prop: 'tone', options: ['a', 'b'], default: 'b', origin: AxisOrigin.Union }]);
+    expect(variantsIn('src/Tag.vue', text).axes).toEqual([{ prop: 'tone', options: ['a', 'b'], default: 'b', origin: AxisOrigin.Union, classes: {} }]);
   });
 
   it('lets cva win over a union for the same prop', () => {

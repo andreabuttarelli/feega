@@ -16,7 +16,7 @@ const shot = async (name: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 const file = (path: string) => readFileSync(join(ROOT, path), 'utf8');
-const variants = page.locator('[data-testid=variants]');
+const variants = page.locator('[data-testid=component-block]');
 const motionSection = page.locator('[data-testid=motion-section]');
 
 await panel.pickAt('button');

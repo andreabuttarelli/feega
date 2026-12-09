@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { tick } from 'svelte';
   import { ADD_DRAG_TYPE } from './insert-drop';
@@ -116,9 +117,9 @@
 {#if sub && subSpot}
   <div class="menu" role="menu" tabindex="-1" data-testid={`${label}-submenu`} data-submenu={sub.item.id} bind:offsetWidth={subWidth} bind:offsetHeight={subHeight} style={`left:${subSpot.x}px;top:${subSpot.y}px`} onpointerdown={(e) => e.stopPropagation()}>
     {#each sub.item.items ?? [] as item (item.id)}
-      <button type="button" role="menuitem" data-op={item.id} draggable={draggable} onclick={() => (onpick(item.id), onclose())} ondragstart={(e) => drag(e, item)} ondragend={onclose}>
+      <button type="button" role="menuitem" data-op={item.id} aria-checked={item.checked} class:checked={item.checked} draggable={draggable} onclick={() => (onpick(item.id), onclose())} ondragstart={(e) => drag(e, item)} ondragend={onclose}>
         <span>{item.label}</span>
-        {#if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
+        {#if item.checked}<Check size={12} />{:else if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
       </button>
     {/each}
   </div>

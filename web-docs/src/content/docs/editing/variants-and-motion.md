@@ -11,16 +11,18 @@ Two sections of Properties write straight into your code.
 
 ## Variants
 
-Select a component instance whose component declares variants. The Variants section lists one row per variant prop.
+Select a component instance whose component declares variants. A Component block at the top of the Style tab shows the component name, a link to its file and one row per variant prop. You can also right-click the element in the preview or its row in Layers and pick from the Variant and Size submenus.
 
 Feega reads the options from:
 
 - `cva` and `tailwind-variants` (`tv`) configs, including `defaultVariants`.
 - String union props in TypeScript, Svelte and Vue, for example `size?: 'sm' | 'md'`.
 
-Short lists show as segments, longer ones as a select. The default is marked. The current value is the literal written on the instance.
+Up to four short options show as segments, longer lists as a dropdown with search. Size scales (`xs`, `sm`, `md`, `lg`, `xl`) show as compact S, M, L segments. The default is marked. The current value is the literal written on the instance.
 
-Choosing a value writes the prop on that instance. Choosing the default removes the prop. Edit variant styles opens the `cva` or `tv` definition.
+Hovering an option previews it on the canvas without writing. Moving away reverts it, and clicking commits. The preview swaps the option's classes from the `cva` or `tv` config, so it is approximate when `tailwind-merge` resolves conflicts, and unavailable for string union props.
+
+Choosing a value writes the prop on that instance. Choosing the default removes the prop. Edit styles opens the `cva` or `tv` definition.
 
 A row is locked when the instance sets the prop with an expression, or spreads props. Boolean variants and variants defined in another file are not listed.
 

@@ -1,5 +1,5 @@
 import { stampSources } from './framework-meta.js';
-import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview } from './runtime.js';
+import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewClasses, previewToken, settleToken, settlePreview } from './runtime.js';
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
@@ -17,6 +17,7 @@ const COOKIE_SECONDS = 31536000;
 export const READY = 'feega:source-map:ready';
 export const PREVIEW = 'feega:preview';
 export const PREVIEW_CLEAR = 'feega:preview:clear';
+export const PREVIEW_CLASSES = 'feega:preview:classes';
 export const PREVIEW_CLEAR_ALL = 'feega:preview:clear-all';
 export const PREVIEW_SETTLE = 'feega:preview:settle';
 export const PREVIEW_SETTLED = 'feega:preview:settled';
@@ -128,6 +129,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const handlers = {
     ...motion,
     [PREVIEW]: (request) => previewEdit(doc, request),
+    [PREVIEW_CLASSES]: (request) => previewClasses(doc, request),
     [PREVIEW_CLEAR]: (request) => clearPreview(doc, request.source, request.state),
     [PREVIEW_CLEAR_ALL]: () => clearPreviews(doc),
     [PREVIEW_SETTLE]: (request) => reply({ type: PREVIEW_SETTLED, source: request.source, unapplied: settlePreview(doc, request.source, request.state) }),

@@ -153,7 +153,9 @@
   import { BOTTOM_PANELS, BottomPanel, shownPanel } from './bottom-panel';
   import AnimationsSection from './AnimationsSection.svelte';
   import MotionSection from './MotionSection.svelte';
-  import VariantsSection from './VariantsSection.svelte';
+  import ComponentBlock from './ComponentBlock.svelte';
+  import { askOf as variantAskOf, classSwap, viewOf, writeMessage } from './variant-view';
+  import { variantItems, variantPicked } from './variant-menu';
   import { motionHeard, variantsHeard } from './variants-motion-state.svelte';
   import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
@@ -1739,6 +1741,35 @@
 
   let menu = $state<{ x: number; y: number; where: Where.Layers | Where.Preview } | null>(null);
 
+  const variantView = $derived(viewOf(picked));
+  const variantAsk = $derived(variantAskOf(picked));
+  const variantAsked = $derived(variantAsk ? JSON.stringify(variantAsk) : null);
+
+  $effect(() => {
+    if (variantAsked) {
+      toHost({ kind: ToHost.ReadVariants, ask: JSON.parse(variantAsked) });
+    }
+  });
+
+  function chooseVariant(prop: string, option: string) {
+    const message = picked ? writeMessage(picked, variantView, prop, option) : null;
+    if (message) {
+      toHost(message);
+    }
+  }
+
+  function previewVariant(prop: string, option: string | null) {
+    const axis = variantView.axes.find((a) => a.prop === prop);
+    const row = variantView.rows.find((r) => r.prop === prop);
+    if (!picked || !axis || !row) {
+      return;
+    }
+    const swap = option === null ? { from: '', to: null } : classSwap(axis, row.current, option);
+    if (swap) {
+      bridge.previewClasses(picked.source, picked.instanceIndex, swap.from, swap.to);
+    }
+  }
+
   async function onMenu(e: MouseEvent) {
     e.preventDefault();
     const hit = await hitAt(e);
@@ -2337,6 +2368,11 @@
   }
 
   function pickMenu(id: string) {
+    const variant = variantPicked(id);
+    if (variant) {
+      chooseVariant(variant.prop, variant.option);
+      return;
+    }
     if (runPluginItem(id, picked?.source ?? null)) {
       return;
     }
@@ -2740,7 +2776,7 @@
       {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
       {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
-      {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
+      {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked), variantItems(variantView.rows)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
       {#if pluginPopover}
         {@const open = pluginPopover}
         {@const tree = plugins.ui(open.plugin, open.popover)}
@@ -2859,6 +2895,7 @@
             <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
+          <ComponentBlock pick={picked} view={variantView} onpreview={previewVariant} onchoose={chooseVariant} />
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
             <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
@@ -2883,7 +2920,6 @@
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
-          <VariantsSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
           <MotionSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}

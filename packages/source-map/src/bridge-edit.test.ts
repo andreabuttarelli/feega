@@ -289,3 +289,46 @@ describe('a theme sent to the page', () => {
     expect(win.document.documentElement.classList.contains('dark')).toBe(false);
   });
 });
+
+describe('variant classes previewed in place', () => {
+  const swap = (send: (data: Record<string, unknown>) => void, to: string | null) => send({ type: 'feega:preview:classes', source: SOURCE, index: 0, from: 'a b', to });
+
+  it('replaces the current variant classes and keeps the others', () => {
+    const { send, h1 } = bridged();
+    h1.setAttribute('class', 'base a b');
+    swap(send, 'c d');
+
+    expect(h1.getAttribute('class')).toBe('base c d');
+  });
+
+  it('restores the original classes on leave', () => {
+    const { send, h1 } = bridged();
+    h1.setAttribute('class', 'base a b');
+    swap(send, 'c');
+    swap(send, 'e');
+    swap(send, null);
+
+    expect(h1.getAttribute('class')).toBe('base a b');
+  });
+
+  it('changes only the instance asked for', () => {
+    const { win, send, h1 } = bridged();
+    const twin = h1.cloneNode(true) as HTMLElement;
+    h1.after(twin);
+    h1.setAttribute('class', 'a b');
+    twin.setAttribute('class', 'a b');
+    send({ type: 'feega:preview:classes', source: SOURCE, index: 1, from: 'a b', to: 'z' });
+
+    expect([h1.className, twin.className, win.document.querySelectorAll('h1').length]).toEqual(['a b', 'z', 2]);
+  });
+
+  it('leaves classes alone on leave when the page re-rendered them', () => {
+    const { send, h1 } = bridged();
+    h1.setAttribute('class', 'a b');
+    swap(send, 'c');
+    h1.setAttribute('class', 'fresh');
+    swap(send, null);
+
+    expect(h1.getAttribute('class')).toBe('fresh');
+  });
+});

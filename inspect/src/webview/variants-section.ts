@@ -24,13 +24,3 @@ export function rowsOf(axes: VariantAxis[], values: Record<string, string>, dyna
 }
 
 export const writeOf = (axis: VariantAxis, value: string): VariantWrite => (value === axis.default ? { set: {}, remove: [axis.prop] } : { set: { [axis.prop]: value }, remove: [] });
-
-export enum Shape {
-  Segmented = 'segmented',
-  Select = 'select'
-}
-
-const SEGMENTED_MAX_OPTIONS = 3;
-const SEGMENTED_MAX_CHARS = 18;
-
-export const shapeOf = (options: string[]): Shape => (options.length <= SEGMENTED_MAX_OPTIONS && options.join('').length <= SEGMENTED_MAX_CHARS ? Shape.Segmented : Shape.Select);

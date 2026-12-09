@@ -262,6 +262,30 @@ export function previewEdit(doc, { source, inner, text, src, style, state }) {
   render(doc);
 }
 
+const classPreviews = new WeakMap();
+const tokensOf = (text) => text.split(/\s+/).filter(Boolean);
+
+export function previewClasses(doc, { source, index, from, to }) {
+  const element = [...doc.querySelectorAll(`[${SOURCE_ATTR}]`)].filter((e) => e.getAttribute(SOURCE_ATTR) === source)[index];
+  if (!element) {
+    return;
+  }
+  const now = element.getAttribute('class') ?? '';
+  const held = classPreviews.get(element);
+  const original = held && held.applied === now ? held.original : now;
+  if (to === null) {
+    classPreviews.delete(element);
+    if (held && held.applied === now) {
+      element.setAttribute('class', original);
+    }
+    return;
+  }
+  const dropped = new Set(tokensOf(from));
+  const applied = [...tokensOf(original).filter((token) => !dropped.has(token)), ...tokensOf(to)].join(' ');
+  classPreviews.set(element, { original, applied });
+  element.setAttribute('class', applied);
+}
+
 const HIDDEN_STYLE_ID = 'feega-hidden';
 const hiddenSets = new WeakMap();
 
