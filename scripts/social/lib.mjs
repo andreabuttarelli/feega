@@ -36,6 +36,13 @@ export async function runCommand(page, title) {
   await page.keyboard.press('Enter');
 }
 
+export async function cleanChrome(page) {
+  await runCommand(page, 'View: Close Secondary Side Bar');
+  await page.waitForTimeout(400);
+  await runCommand(page, 'Notifications: Clear All Notifications');
+  await page.waitForTimeout(400);
+}
+
 export const webviewFrame = async (page, selector, ms = 90000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -55,7 +62,7 @@ export async function openReal(root, readySel = '[data-testid=top-bar], .tb-righ
   const wv = await webviewFrame(page, readySel, 150000);
   if (!wv) throw new Error('no webview');
   await page.waitForTimeout(3000);
-  await page.locator('.notifications-toasts .codicon-close, .notification-toast .codicon-notifications-clear').first().click({ timeout: 2000 }).catch(() => {});
+  await cleanChrome(page);
   const preview = () => page.frames().find((f) => /^https?:\/\/(127\.0\.0\.1|localhost)/.test(f.url()) && f !== wv);
   const frame = new Proxy({}, { get: (_, k) => { const f = preview(); const v = f[k]; return typeof v === 'function' ? v.bind(f) : v; } });
   const waitPreview = async (sel) => { for (let i = 0; i < 120 && !(preview() && await preview().locator(sel).count()); i++) await page.waitForTimeout(1000); await page.waitForTimeout(1200); };
