@@ -16,6 +16,7 @@ const EDIT_KIND_OF: Partial<Record<ToHost, EditKind>> = {
   [ToHost.AddImage]: EditKind.Image,
   [ToHost.ImageChoose]: EditKind.Image,
   [ToHost.ImageUpload]: EditKind.Image,
+  [ToHost.ImageReplace]: EditKind.Image,
   [ToHost.IconSwap]: EditKind.Image,
   [ToHost.IconMarkup]: EditKind.Image,
   [ToHost.IconGet]: EditKind.Image,
@@ -26,6 +27,7 @@ const EDIT_KIND_OF: Partial<Record<ToHost, EditKind>> = {
   [ToHost.SetMotion]: EditKind.Attribute,
   [ToHost.LibraryInsert]: EditKind.Template,
   [ToHost.ContentSet]: EditKind.Text,
+  [ToHost.FormMessageWrite]: EditKind.Text,
   [ToHost.ContentInsert]: EditKind.Structure,
   [ToHost.ContentMedia]: EditKind.Image,
   [ToHost.ContentUpload]: EditKind.Image
@@ -47,6 +49,7 @@ const ELEMENT_EDITS = new Set<ToHost>([
   ToHost.AddImage,
   ToHost.ImageChoose,
   ToHost.ImageUpload,
+  ToHost.ImageReplace,
   ToHost.IconSwap,
   ToHost.IconMarkup,
   ToHost.IconGet,

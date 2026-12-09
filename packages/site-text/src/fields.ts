@@ -2,8 +2,9 @@ import { flat } from './flat';
 import { LOCK_COPY, LockReason, mapTexts, Verdict, type Mapping, type Place, type Source } from './match';
 import type { Edit } from './apply';
 import { localize, type Sibling } from './i18n-fields';
+import { FORM_MESSAGE_SECTION, formMessagesOf } from './form-messages';
 
-export type Field = { id: string; text: string; verdict: Verdict; places: Place[]; note: string; key?: string; locale?: string; template?: string; siblings?: Sibling[] };
+export type Field = { id: string; text: string; verdict: Verdict; places: Place[]; note: string; key?: string; locale?: string; template?: string; siblings?: Sibling[]; section?: string; label?: string };
 
 const noteOf = (mapping: Mapping): string => {
   if (mapping.verdict === Verdict.Shared) {
@@ -31,6 +32,14 @@ export function fieldsOf(texts: string[], files: Source[], { route }: Options = 
 
 function plainFields(texts: string[], files: Source[]): Field[] {
   return mapTexts(files, texts).map((mapping, index) => ({ id: `f${index}`, text: mapping.text, verdict: mapping.verdict, places: placesOfMapping(mapping), note: noteOf(mapping) }));
+}
+
+export function formFieldsOf(files: Source[], shown: string[] = []): Field[] {
+  const known = new Set(shown.map(flat));
+  const first = new Map<string, ReturnType<typeof formMessagesOf>[number]>();
+  formMessagesOf(files).filter((message) => !known.has(message.text)).forEach((message) => first.has(message.text) || first.set(message.text, message));
+
+  return mapTexts(files, [...first.keys()]).map((mapping, index) => ({ id: `m${index}`, text: mapping.text, verdict: mapping.verdict, places: placesOfMapping(mapping), note: noteOf(mapping), section: FORM_MESSAGE_SECTION, label: first.get(mapping.text)!.label }));
 }
 
 export function editsOf(fields: Field[], drafts: Record<string, string>): Edit[] {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editsOf, fieldsOf } from './fields';
+import { editsOf, fieldsOf, formFieldsOf } from './fields';
 import { Verdict } from './match';
 
 const FILES = [
@@ -41,5 +41,28 @@ describe('editsOf', () => {
     const twice = fieldsOf(['Welcome', 'Welcome'], FILES);
 
     expect(editsOf(twice, { f0: 'Hi', f1: 'Hi' })).toHaveLength(2);
+  });
+});
+
+describe('formFieldsOf', () => {
+  const FORM = [{ path: 'src/schema.ts', text: `import { z } from 'zod';\nz.string().min(1, 'Name is required');\nz.string().email('Name is required');\nz.string().max(9, 'Too long');\n` }];
+
+  it('lists each form message once, in its own section', () => {
+    const fields = formFieldsOf(FORM);
+
+    expect(fields.map(({ text, verdict, section, label }) => ({ text, verdict, section, label }))).toEqual([
+      { text: 'Name is required', verdict: Verdict.Shared, section: 'Form messages', label: 'Validation message' },
+      { text: 'Too long', verdict: Verdict.Editable, section: 'Form messages', label: 'Validation message' }
+    ]);
+  });
+
+  it('skips a message the page already shows', () => {
+    expect(formFieldsOf(FORM, ['Too long']).map((field) => field.text)).toEqual(['Name is required']);
+  });
+
+  it('gives edits the same shape as page texts', () => {
+    const [field] = formFieldsOf(FORM, ['Name is required']);
+
+    expect(editsOf([field], { [field.id]: 'Too long!' })).toEqual([{ file: 'src/schema.ts', before: 'Too long', after: 'Too long!', occurrence: 0 }]);
   });
 });

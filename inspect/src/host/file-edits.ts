@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, relative } from 'node:path';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
 import { cssModuleRule } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
@@ -7,8 +7,10 @@ import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
+import { formMessageWritten } from './content/form-messages';
 import { cellWritten, translatedText } from './content/translations';
 import { seoWritten, type SeoAsk } from './content/seo';
+import type { Edit as TextEdit } from '@feega/site-text/apply';
 import type { CellWrite } from '@feega/site-text/i18n-table';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
@@ -43,6 +45,8 @@ import { addGo, type GoAsk } from '@feega/live-edit/go-action';
 import { linkWrite, type LinkEdit } from '@feega/live-edit/link-edit';
 import { attributeWrite } from '@feega/live-edit/attribute-edit';
 import { framerAt, framerWriteAt, type MotionField } from '@feega/live-edit/framer-motion';
+import { imagesDirOf } from './image-copy';
+import { imageReplace } from './image-replace';
 import { retag } from '@feega/live-edit/retag';
 import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import type { Proposal } from '@feega/plugin-api/protocol';
@@ -407,6 +411,25 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return at ? framerAt(reader(root), at) : null;
   }
 
+  async function imageWritten(rawAt: string, name: string, bytes: Uint8Array, appDir: string): Promise<Written> {
+    meta = { at: rawAt, prop: 'image', value: name, scope: '' };
+    const at = placed(rawAt);
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+    const world = { read: reader(root), exists: (path: string) => stat(join(root, path)).then(() => true, () => false), appDir: appDir ? `${appDir}/` : '', imagesDir: await imagesDirOf(root, appDir) };
+    const out = await imageReplace(world, at, name, bytes);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
+  async function formMessageEdited(all: TextEdit[]): Promise<Written> {
+    meta = { at: `${all[0]?.file}:1:1`, prop: 'form-message', value: all[0]?.after ?? '', scope: '' };
+    const out = await formMessageWritten(root, all);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
   async function cellEdited(ask: CellWrite): Promise<Written> {
     meta = { at: ask.row, prop: 'translation', value: ask.value, scope: ask.locale };
     const out = await cellWritten(root, ask);
@@ -686,6 +709,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     framer: (at: string) => inTurn(() => framerShown(at)),
     cell: (ask: CellWrite) => inTurn(() => cellEdited(ask)),
     seo: (ask: SeoAsk) => inTurn(() => seoEdited(ask)),
+    image: (at: string, name: string, bytes: Uint8Array, appDir: string) => inTurn(() => imageWritten(at, name, bytes, appDir)),
+    formMessage: (all: TextEdit[]) => inTurn(() => formMessageEdited(all)),
     retag: (at: string, to: string) => inTurn(() => retagWritten(at, to)),
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),
     applyProps: (ask: ApplyAsk) => inTurn(() => propsWritten(ask)),

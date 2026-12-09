@@ -7,6 +7,7 @@ import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { agencyContent } from './content/agency-content';
+import { formMessagesIn } from './content/form-messages';
 import { localeInfo, translationTable } from './content/translations';
 import { seoRead } from './content/seo';
 import { MediaAttribute } from './content/agency-types';
@@ -450,6 +451,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return;
     }
     await agencyNow().media(at, MediaAttribute.Src, copied.url).then((out) => edited(out, null));
+  }
+
+  async function imageReplaced(at: string, name?: string, data?: string) {
+    const image = name !== undefined && data !== undefined ? { name, bytes: Buffer.from(data, 'base64') } : await platform.pickImage?.();
+    if (image) {
+      await edits.image(at, image.name, image.bytes, running?.plan.appDir ?? '').then((out) => edited(out, null));
+    }
   }
 
   async function imageChosen() {
@@ -1314,6 +1322,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SkillHintNever]: neverSkillHint,
     [ToHost.ImageChoose]: imageChosen,
     [ToHost.ImageUpload]: (m) => imageSaved(m.name, Buffer.from(m.data, 'base64')),
+    [ToHost.ImageReplace]: (m) => imageReplaced(m.at, m.name, m.data),
     [ToHost.Wiring]: (m) => wiringShown(m.at, m.instance),
     [ToHost.Classes]: (m) => classesShown(m.at),
     [ToHost.Link]: (m) => edits.link(m.at, m.edit, m.instance).then((out) => edited(out, null)),
@@ -1378,6 +1387,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SeoUpload]: async (m) => {
       const copied = await copyImage(join(root, running?.plan.appDir ?? ''), m.name, Buffer.from(m.data, 'base64'));
       await post(copied.ok ? { kind: ToView.SeoImage, src: copied.url } : { kind: ToView.Edited, ok: false, reason: copied.reason });
+    },
+    [ToHost.FormMessages]: async () => post({ kind: ToView.FormMessages, items: await formMessagesIn(root) }),
+    [ToHost.FormMessageWrite]: async (m) => {
+      await edits.formMessage(m.edits).then((out) => edited(out, null));
+      await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
     },
     [ToHost.LocaleList]: async (m) => post({ kind: ToView.Locales, info: await localeInfo(root, m.locale) }),
     [ToHost.ContentInsert]: (m) => agencyNow().insert(m.at, m.block, m.placement).then((out) => edited(out, null)),

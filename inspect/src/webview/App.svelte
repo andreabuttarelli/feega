@@ -70,6 +70,8 @@
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, type CmsSelection, type PreviewChoice } from './cms';
   import { fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
+  import type { FormMessage } from '@feega/site-text/form-messages';
+  import { formMessageEdits, formMessageItems } from './form-message-items';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
   import { pageOfFile } from '../host/page-route';
@@ -628,7 +630,7 @@
     sectionsOf(
       role === Role.Client
         ? fieldItems(contentState?.fields ?? [], (file) => cmsAt.kind === CollectionKind.Pages && pageOfFile(file)?.route === cmsAt.route)
-        : overlayDrafts(formItems(outline, probed), contentState?.drafts ?? [])
+        : [...overlayDrafts(formItems(outline, probed), contentState?.drafts ?? []), ...formMessageItems(formMessages)]
     )
   );
   const finished = $derived(role === Role.Client && contentState !== null && sendState(contentState) === SendState.Sent);
@@ -1303,7 +1305,7 @@
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     editorMode = editorModeOf(prefs.editorMode);
     tab = tabsOfMode(editorMode)[0];
-    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }));
+    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.FormMessages }));
     componentProps.load(prefs.components);
     componentFolders = prefs.componentFolders ?? componentFolders;
     reopen(lastSessionOf(prefs.session));
@@ -1469,6 +1471,7 @@
     [ToView.Translations]: (m) => (translationsTable = m.table),
     [ToView.Seo]: (m) => m.route === seoRoute && (seo = m.seo),
     [ToView.SeoImage]: (m) => saveSeo({ image: m.src }),
+    [ToView.FormMessages]: (m) => (formMessages = m.items),
     [ToView.ContentProbed]: (m) => (probes.get(m.id)?.(m.probe), probes.delete(m.id)),
     [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
@@ -1490,7 +1493,7 @@
   function setEditorMode(next: EditorMode) {
     editorMode = next;
     tab = tabsOfMode(next)[0];
-    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), pickPageIfOpen());
+    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.FormMessages }), pickPageIfOpen());
     savePrefs();
   }
 
@@ -1518,6 +1521,10 @@
   }
 
   function setText(item: FormItem, value: string) {
+    const written = formMessageEdits(formMessages, item, value);
+    if (written.length) {
+      return toHost({ kind: ToHost.FormMessageWrite, edits: written });
+    }
     if (item.field) {
       return toHost({ kind: ToHost.ContentSet, id: item.field, value });
     }
@@ -1566,6 +1573,7 @@
   let hoverTranslation = $state<TranslationInfo | null>(null);
   let translationsTable = $state<TranslationTable | null>(null);
   let translationsOpen = $state(false);
+  let formMessages = $state<FormMessage[]>([]);
 
   function openTranslations() {
     translationsOpen = true;

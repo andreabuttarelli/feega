@@ -93,3 +93,21 @@ describe('site rows', () => {
     expect((await sitesOf(db, ['o']))[0].root).toBe('landing');
   });
 });
+
+describe('form messages of a page', () => {
+  const FORMS = { 'src/schema.ts': `import { z } from 'zod';\nexport const s = z.string().min(1, 'Name is required');\n`, 'src/routes/+page.svelte': '<h1>Contact us</h1>' };
+
+  it('come after the page texts, in their own section, and publish like any text', async () => {
+    const remote = fakeGithub(FORMS);
+    const { hub } = hubOf(remote);
+    const reply = await pageFields(hub, { ...SITE }, '/', ['Contact us']);
+
+    expect(reply.fields.map((field) => [field.text, field.section ?? 'Texts'])).toEqual([['Contact us', 'Texts'], ['Name is required', 'Form messages']]);
+
+    const message = reply.fields[1];
+    const written = await writeEdits(hub, SITE, [{ file: message.places[0].file, occurrence: message.places[0].occurrence, before: message.text, after: 'Tell us your name' }], { name: 'Bea', email: 'bea@x.test' });
+
+    expect(written.status).toBe(200);
+    expect(remote.filesAt(remote.head())['src/schema.ts']).toContain(`'Tell us your name'`);
+  });
+});

@@ -115,6 +115,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Translations]: Show.Editors,
   [ToView.Seo]: Show.Editors,
   [ToView.SeoImage]: Show.Editors,
+  [ToView.FormMessages]: Show.Editors,
   [ToView.Library]: Show.Editors,
   [ToView.RevertNeeds]: Show.Editors,
   [ToView.ImageSaved]: Show.Editors,
