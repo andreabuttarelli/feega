@@ -20,6 +20,7 @@ const SPECS: Record<Exclude<SeoKey, SeoKey.Title | SeoKey.Noindex>, Spec[]> = {
     { tag: 'meta', by: 'property', is: 'og:image', holds: 'content' },
     { tag: 'meta', by: 'name', is: 'twitter:image', holds: 'content' }
   ],
+  [SeoKey.Video]: [{ tag: 'meta', by: 'property', is: 'og:video', holds: 'content' }],
   [SeoKey.Canonical]: [{ tag: 'link', by: 'rel', is: 'canonical', holds: 'href' }]
 };
 
@@ -97,7 +98,7 @@ export function tagReader(dialect: Dialect) {
     if (title) {
       out[SeoKey.Title] = { value: flat(decodeEntities(title[1])), state: dialect.braces && title[1].includes('{') ? State.Dynamic : State.Literal, ...(dialect.braces && title[1].includes('{') && { expression: title[1].trim() }) };
     }
-    for (const key of [SeoKey.Description, SeoKey.Image, SeoKey.Canonical] as const) {
+    for (const key of [SeoKey.Description, SeoKey.Image, SeoKey.Video, SeoKey.Canonical] as const) {
       const read = SPECS[key].map((spec) => readSpec(text, region, spec)).find(Boolean);
       read && (out[key] = read);
     }
@@ -245,6 +246,7 @@ const SETTERS: Record<SeoKey, Setter> = {
   [SeoKey.Title]: setTitle,
   [SeoKey.Description]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.Description][0], value),
   [SeoKey.Image]: setImage,
+  [SeoKey.Video]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.Video][0], value),
   [SeoKey.Canonical]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.Canonical][0], value),
   [SeoKey.Noindex]: setNoindex
 };

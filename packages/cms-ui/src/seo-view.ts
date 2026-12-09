@@ -54,3 +54,52 @@ export function addressOf(src: string, base: string): string {
 export function cardOf(origin: string, base: string, title: string, description: string, image: string): Card {
   return { host: hostOf(origin).toUpperCase(), title: title || UNTITLED, description, image: addressOf(image, base) };
 }
+
+export enum Network {
+  Google = 'google',
+  X = 'x',
+  LinkedIn = 'linkedin',
+  Facebook = 'facebook',
+  Messages = 'messages',
+  Slack = 'slack'
+}
+
+export const NETWORKS = Object.values(Network);
+
+export const NETWORK_LABEL: Record<Network, string> = {
+  [Network.Google]: 'Google',
+  [Network.X]: 'X',
+  [Network.LinkedIn]: 'LinkedIn',
+  [Network.Facebook]: 'Facebook',
+  [Network.Messages]: 'WhatsApp, iMessage',
+  [Network.Slack]: 'Slack, Discord'
+};
+
+type Shape = { ratio: number; titleLimit: number; descriptionLimit: number; host: (host: string) => string };
+
+const LARGE_RATIO = 1.91;
+
+const SHAPES: Record<Exclude<Network, Network.Google>, Shape> = {
+  [Network.X]: { ratio: 2, titleLimit: 70, descriptionLimit: 125, host: (host) => `From ${host}` },
+  [Network.LinkedIn]: { ratio: LARGE_RATIO, titleLimit: 70, descriptionLimit: 0, host: (host) => host },
+  [Network.Facebook]: { ratio: LARGE_RATIO, titleLimit: 88, descriptionLimit: 110, host: (host) => host.toUpperCase() },
+  [Network.Messages]: { ratio: LARGE_RATIO, titleLimit: 80, descriptionLimit: 160, host: (host) => host },
+  [Network.Slack]: { ratio: LARGE_RATIO, titleLimit: 80, descriptionLimit: 300, host: (host) => host }
+};
+
+export type NetworkCard = { host: string; title: string; description: string; image: string; ratio: number; video: boolean };
+
+export type CardInput = { origin: string; base: string; title: string; description: string; image: string; video: string };
+
+export function networkCardOf(network: Exclude<Network, Network.Google>, input: CardInput): NetworkCard {
+  const shape = SHAPES[network];
+
+  return {
+    host: shape.host(hostOf(input.origin)),
+    title: cut(input.title || UNTITLED, shape.titleLimit),
+    description: shape.descriptionLimit ? cut(input.description, shape.descriptionLimit) : '',
+    image: addressOf(input.image, input.base),
+    ratio: shape.ratio,
+    video: input.video !== ''
+  };
+}

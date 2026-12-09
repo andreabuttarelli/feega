@@ -17,6 +17,8 @@ const PATHS: Partial<Record<SeoKey, Path[]>> = {
 
 const IMAGES: Path[] = [['openGraph', 'images'], ['twitter', 'images']];
 
+const VIDEOS: Path[] = [['openGraph', 'videos']];
+
 function metadataOpen(text: string): number | null {
   const found = METADATA.exec(text);
 
@@ -49,9 +51,9 @@ function titleOf(text: string, root: Literal): Reading {
   return inner ? valueAt(text, inner, [DEFAULT]) : valueAt(text, root, [SeoKey.Title]);
 }
 
-function imageOf(text: string, root: Literal): Reading {
+function mediaOf(text: string, root: Literal, name: string): Reading {
   const open = literalOfProp(text, root, 'openGraph');
-  const prop = open && propOf(open, 'images');
+  const prop = open && propOf(open, name);
   if (!prop) {
     return { value: '', state: State.Absent };
   }
@@ -104,7 +106,8 @@ function read(text: string): Readings {
   out[SeoKey.Title] = titleOf(text, root);
   out[SeoKey.Description] = valueAt(text, root, PATHS[SeoKey.Description]![0]);
   out[SeoKey.Canonical] = valueAt(text, root, PATHS[SeoKey.Canonical]![0]);
-  out[SeoKey.Image] = imageOf(text, root);
+  out[SeoKey.Image] = mediaOf(text, root, 'images');
+  out[SeoKey.Video] = mediaOf(text, root, 'videos');
   out[SeoKey.Noindex] = robotsOf(text, root);
 
   return out;
@@ -175,9 +178,9 @@ function setTitle(text: string, open: number, value: string, unit: string): stri
   return value ? setText(text, open, [SeoKey.Title], value, unit) : null;
 }
 
-function setImage(text: string, open: number, value: string, unit: string): string | null {
+const setMedia = (paths: Path[]) => (text: string, open: number, value: string, unit: string): string | null => {
   let current: string | null = text;
-  for (const path of IMAGES) {
+  for (const path of paths) {
     if (current === null) {
       return null;
     }
@@ -185,7 +188,7 @@ function setImage(text: string, open: number, value: string, unit: string): stri
     const parent = literalOfProp(current, root, path[0]);
     const prop = parent && propOf(parent, path[1]);
     const raw = prop ? rawOf(current, prop).trim() : '';
-    if (prop && raw.startsWith('[')) {
+    if (prop && value && raw.startsWith('[')) {
       const now: string = current;
       const inside: number = prop.valueStart + now.slice(prop.valueStart).indexOf('[') + 1;
       const first: string = now.slice(inside).trimStart();
@@ -205,7 +208,7 @@ function setImage(text: string, open: number, value: string, unit: string): stri
   }
 
   return current;
-}
+};
 
 function setRobots(text: string, open: number, value: string, unit: string): string | null {
   const root = literalAt(text, open)!;
@@ -235,7 +238,8 @@ const SETTERS: Record<SeoKey, Setter> = {
   [SeoKey.Title]: setTitle,
   [SeoKey.Description]: (text, open, value, unit) => setText(text, open, PATHS[SeoKey.Description]![0], value, unit),
   [SeoKey.Canonical]: (text, open, value, unit) => setText(text, open, PATHS[SeoKey.Canonical]![0], value, unit),
-  [SeoKey.Image]: setImage,
+  [SeoKey.Image]: setMedia(IMAGES),
+  [SeoKey.Video]: setMedia(VIDEOS),
   [SeoKey.Noindex]: setRobots
 };
 

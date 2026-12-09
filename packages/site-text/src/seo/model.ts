@@ -2,6 +2,7 @@ export enum SeoKey {
   Title = 'title',
   Description = 'description',
   Image = 'image',
+  Video = 'video',
   Canonical = 'canonical',
   Noindex = 'noindex'
 }

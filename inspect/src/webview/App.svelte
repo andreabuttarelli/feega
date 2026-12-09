@@ -145,6 +145,7 @@
   import TabComments from '@lucide/svelte/icons/message-square';
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
+  import TabSeo from '@lucide/svelte/icons/search';
   import MotionPanel from './MotionPanel.svelte';
   import LogsPanel from './LogsPanel.svelte';
   import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
@@ -668,7 +669,7 @@
   }
 
   let seo = $state<Seo | null>(null);
-  const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : picked || several ? null : shownRoute);
+  const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : shownRoute);
 
   $effect(() => {
     seoRoute !== null && toHost({ kind: ToHost.SeoRead, route: seoRoute, locale: localeAsk() });
@@ -1550,7 +1551,7 @@
       return;
     }
     found.siblings = found.siblings.map((other) => (other.locale === sibling.locale ? { ...other, value } : other));
-    toHost({ kind: ToHost.TranslationWrite, cell: { row: item.row, locale: sibling.locale, value }, locale: localeAsk() });
+    writeCell(item.row, sibling.locale, value);
   }
 
   function setSrc(item: FormItem, value: string) {
@@ -2609,9 +2610,11 @@
     </form>
     {/if}
     {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
+    <div class="tb-optional">
     {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
+    </div>
     {#if isViewOnly(account)}<span class="zoom" data-testid="view-only">View only</span>{/if}
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     {/if}
@@ -2823,6 +2826,7 @@
         {#if !hides(Part.Agent)}<Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />{TAB_LABEL[Tab.Ai]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
+        {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
@@ -2875,7 +2879,6 @@
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
           <p class="empty">{emptyText(previewState)}</p>
-          {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}
         {/if}
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
@@ -2888,6 +2891,9 @@
       {/each}
       <Tabs.Content value={Tab.Tokens}>
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
+      </Tabs.Content>
+      <Tabs.Content value={Tab.Seo}>
+        {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         {#if agentPanel}
@@ -3182,6 +3188,19 @@
     min-width: auto;
   }
 
+  .tb-optional {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+  }
+
+  @container toolbar (max-width: 1100px) {
+    .tb-optional {
+      display: none;
+    }
+  }
+
   .tb-right {
     flex: 1 1 0;
     justify-content: flex-end;
@@ -3245,7 +3264,7 @@
     flex: 1 1 360px;
     align-items: center;
     gap: var(--ui-space-2);
-    min-width: 200px;
+    min-width: 96px;
     height: var(--topbar-control-h);
     padding: 0 var(--ui-space-2);
     border-radius: var(--ui-radius-full);
