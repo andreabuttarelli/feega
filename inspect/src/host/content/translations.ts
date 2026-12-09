@@ -9,6 +9,7 @@ import { RULES, type Route } from '@feega/site-text/i18n-library';
 import { configPaths, detectLocale, routingOf, type PageContext } from '@feega/site-text/i18n-locale';
 import { Outcome, Origin, referenceOf, resolveReference, writeTranslation, type Found, type Resolution } from '@feega/site-text/i18n-resolve';
 import { hasTokens } from '@feega/site-text/i18n-template';
+import { tableOf, writeCell, type CellWrite, type Table } from '@feega/site-text/i18n-table';
 import { filesIn } from '../wiring';
 import { spotAt } from './element-spot';
 
@@ -83,4 +84,17 @@ export async function localeInfo(root: string, context: PageContext): Promise<Lo
   const { route, defaultLocale } = routingOf(files, (used.length ? used : RULES).map((rule) => rule.library), locales);
 
   return { locales, active: detectLocale(context, locales, files).locale, route, defaultLocale };
+}
+
+export async function translationTable(root: string, context: PageContext): Promise<Table> {
+  const info = await localeInfo(root, context);
+
+  return tableOf(await projectFiles(root), info?.defaultLocale ?? null);
+}
+
+export async function cellWritten(root: string, ask: CellWrite): Promise<LiteralWritten> {
+  const files = await projectFiles(root);
+  const out = writeCell(files, tableOf(files, null), ask);
+
+  return out.ok ? { ok: true, changes: out.change.before === out.change.after ? [] : [out.change] } : out;
 }

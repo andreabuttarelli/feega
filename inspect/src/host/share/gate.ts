@@ -69,6 +69,8 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.ContentSubmit]: EDIT,
   [ToHost.ContentMake]: onElement(at),
   [ToHost.ContentProbe]: READ,
+  [ToHost.TranslationsList]: READ,
+  [ToHost.TranslationWrite]: EDIT,
   [ToHost.ContentInsert]: onElement(at),
   [ToHost.ContentMedia]: onElement(at),
   [ToHost.ContentUpload]: onElement(at)

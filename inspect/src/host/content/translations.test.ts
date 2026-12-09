@@ -8,7 +8,7 @@ import { Origin } from '@feega/site-text/i18n-resolve';
 import { fileEdits } from '../file-edits';
 import { agencyContent } from './agency-content';
 import { Editability } from './editability';
-import { localeInfo } from './translations';
+import { localeInfo, translationTable } from './translations';
 
 const FIXTURES = fileURLToPath(new URL('../../../test/fixtures/', import.meta.url));
 
@@ -94,5 +94,54 @@ describe('editing a translated text in the editor host', () => {
 
   it('hides the switcher for a single language', async () => {
     expect(await localeInfo(copied('sveltekit-css'), {})).toBeNull();
+  });
+});
+
+describe('the translations table in the editor host', () => {
+  it('lists the next-intl keys with every language and the file of each cell', async () => {
+    const root = copied('next-intl-app');
+    const table = await translationTable(root, { lang: 'it', route: '/it' });
+
+    expect(table.locales).toEqual(['en', 'it']);
+    expect(table.rows.find((row) => row.key === 'Hero.title')?.cells).toMatchObject({ en: { file: 'messages/en.json', value: 'Plan your launch' }, it: { file: 'messages/it.json', value: 'Pianifica il lancio' } });
+  });
+
+  it('lists the paraglide keys without the schema line', async () => {
+    const table = await translationTable(copied('sveltekit-paraglide'), { lang: 'en', route: '/' });
+
+    expect(table.rows.map((row) => row.key)).toEqual(['hero_title', 'hero_lead', 'cta_start', 'welcome_back', 'nav_pricing']);
+  });
+
+  it('writes a cell into the file of its language and into nothing else', async () => {
+    const root = copied('next-intl-app');
+    const english = readFileSync(join(root, 'messages/en.json'), 'utf8');
+    const row = (await translationTable(root, {})).rows.find((one) => one.key === 'Hero.cta')!.id;
+    const out = await fileEdits(root).cell({ row, locale: 'it', value: 'Comincia gratis' });
+
+    expect(out.ok).toBe(true);
+    expect(readFileSync(join(root, 'messages/it.json'), 'utf8')).toContain('"cta": "Comincia gratis"');
+    expect(readFileSync(join(root, 'messages/en.json'), 'utf8')).toBe(english);
+  });
+
+  it('adds the key a language lacks and lets undo take it away again', async () => {
+    const root = copied('next-intl-app');
+    const italian = readFileSync(join(root, 'messages/it.json'), 'utf8');
+    writeFileSync(join(root, 'messages/it.json'), italian.replace(/,\n\s*"cta": "[^"]*"/, ''));
+    const trimmed = readFileSync(join(root, 'messages/it.json'), 'utf8');
+    const edits = fileEdits(root);
+    const row = (await translationTable(root, {})).rows.find((one) => one.key === 'Hero.cta')!;
+
+    expect(row.cells.it.value).toBeNull();
+    expect((await edits.cell({ row: row.id, locale: 'it', value: 'Inizia gratis' })).ok).toBe(true);
+    expect(readFileSync(join(root, 'messages/it.json'), 'utf8')).toContain('"cta": "Inizia gratis"');
+    await edits.undo();
+    expect(readFileSync(join(root, 'messages/it.json'), 'utf8')).toBe(trimmed);
+  });
+
+  it('refuses a cell that drops a placeholder', async () => {
+    const root = copied('next-intl-app');
+    const row = (await translationTable(root, {})).rows.find((one) => one.key === 'Footer.greeting')!.id;
+
+    expect(await fileEdits(root).cell({ row, locale: 'it', value: 'Ciao' })).toMatchObject({ ok: false });
   });
 });
