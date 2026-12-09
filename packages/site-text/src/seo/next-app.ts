@@ -186,12 +186,13 @@ function setImage(text: string, open: number, value: string, unit: string): stri
     const prop = parent && propOf(parent, path[1]);
     const raw = prop ? rawOf(current, prop).trim() : '';
     if (prop && raw.startsWith('[')) {
-      const inside = prop.valueStart + current.slice(prop.valueStart).indexOf('[') + 1;
-      const first = current.slice(inside).trimStart();
-      const at = inside + current.slice(inside).length - first.length;
-      const end = first.startsWith('{') ? closeOf(current, at) + 1 : at + first.search(/,|\]|$/);
-      const replaced = first.startsWith('{') ? setText(current.slice(0, end) + current.slice(end), at, ['url'], value, unit) : null;
-      current = first.startsWith('{') ? replaced : current.slice(0, at) + keep(current, quoteOf(current), value, current.slice(at, end)) + current.slice(end);
+      const now: string = current;
+      const inside: number = prop.valueStart + now.slice(prop.valueStart).indexOf('[') + 1;
+      const first: string = now.slice(inside).trimStart();
+      const at: number = inside + now.slice(inside).length - first.length;
+      const end: number = first.startsWith('{') ? closeOf(now, at) + 1 : at + first.search(/,|\]|$/);
+      const replaced: string | null = first.startsWith('{') ? setText(now, at, ['url'], value, unit) : null;
+      current = first.startsWith('{') ? replaced : now.slice(0, at) + keep(now, quoteOf(now), value, now.slice(at, end)) + now.slice(end);
       continue;
     }
     const source = value ? `[${quoted(value, quoteOf(current))}]` : '';

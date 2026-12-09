@@ -152,10 +152,11 @@ function setSeoKeys(text: string, key: SeoKey, value: string, unit: string): str
     if (current === null) {
       return null;
     }
-    const open = seoOpen(current)!;
-    const existing = propOf(literalAt(current, open)!, name);
+    const now: string = current;
+    const open: number = seoOpen(now)!;
+    const existing = propOf(literalAt(now, open)!, name);
     const skip = !existing && name === 'twitterImage' && !value;
-    current = skip ? current : setString(current, open, name, value, unit);
+    current = skip ? now : setString(now, open, name, value, unit);
   }
 
   return current;
