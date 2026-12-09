@@ -4,7 +4,9 @@ import { can, OrgAction } from '$lib/org-roles';
 import type { Studio } from './access';
 import { draftsOf, DraftKind, DraftStatus, markAs, saveDraft, type Change, type Draft } from './drafts';
 import { Http, type Reply } from './handlers';
+import { publishEntryDrafts } from './entry-handlers';
 import { Approval, publishChanges } from './publish';
+import { entryDraftsOf } from './entry-drafts';
 import { cancelSchedule, createSchedule, rescheduleSchedule, schedulesOf } from './schedules';
 import { realVault, type Vault } from './vault';
 import { existingProject, keyStates, namesUsedBy, projectOf, publishKeys } from './view-keys';
@@ -60,8 +62,17 @@ export async function putDraft(studio: Studio, body: Body): Promise<Reply> {
 
 export async function publish(studio: Studio, body: Body): Promise<Reply> {
   const drafts = await chosen(studio, body?.routes);
+  const entries = body?.routes === undefined ? await entryDraftsOf(studio.db, scopeOf(studio)) : [];
+  const texts = drafts.length > 0 || entries.length === 0 ? await publishChanges({ db: studio.db, hub: studio.hub, scope: scopeOf(studio), editor: studio.editor, surface: surfaceOf(body?.surface) }, drafts.map(changeOf)) : null;
+  if (entries.length === 0 || (texts && texts.status !== Http.Ok)) {
+    return texts!;
+  }
+  const files = await publishEntryDrafts(studio);
+  if (files.status !== Http.Ok) {
+    return files;
+  }
 
-  return publishChanges({ db: studio.db, hub: studio.hub, scope: scopeOf(studio), editor: studio.editor, surface: surfaceOf(body?.surface) }, drafts.map(changeOf));
+  return reply(Http.Ok, { ...texts?.body, ok: true, sha: files.body.sha ?? texts?.body.sha, published: Number(texts?.body.published ?? 0) + files.published });
 }
 
 export async function reviewPending(studio: Studio, body: Body): Promise<Reply> {

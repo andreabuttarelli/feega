@@ -32,7 +32,7 @@
   let link = $state('');
   let saved: Range | null = null;
   let root: HTMLElement;
-  let picker: HTMLInputElement;
+  let picker = $state<HTMLInputElement | null>(null);
 
   const doc = blocksOf(body);
   lead = doc.lead;
@@ -279,7 +279,7 @@
       <button type="button" data-testid="add-{one.kind}" onclick={() => addBlock(one.kind, one.source, one.level)}>{one.label}</button>
     {/each}
     {#if upload}
-      <button type="button" data-testid="add-image" onclick={() => picker.click()}>Image</button>
+      <button type="button" data-testid="add-image" onclick={() => picker?.click()}>Image</button>
       <input bind:this={picker} type="file" accept="image/*" hidden onchange={picked} />
     {:else}
       <button type="button" data-testid="add-image" onclick={addImageByUrl}>Image</button>

@@ -11,4 +11,5 @@ export interface CollectionsPort {
   create(collection: string, title: string): Promise<Created>;
   remove(path: string): Promise<Done>;
   upload?(file: File): Promise<string | null>;
+  watchPending?(handler: (count: number) => void): () => void;
 }
