@@ -9,7 +9,7 @@ Every page has a SEO panel. It reads the page's metadata from your code and writ
 
 ## Where it is
 
-- Design mode: with nothing selected, the right bar shows Page SEO.
+- Design mode: the SEO tab in the right bar shows Page SEO, with or without a selection.
 - CMS mode: the page form ends with a SEO section.
 - Studio: the page form has the same SEO section. Changes save as a draft and go live when you publish. Picture upload is not available there yet, so the social image takes an address.
 

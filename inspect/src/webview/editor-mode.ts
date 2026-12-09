@@ -13,7 +13,7 @@ export const EDITOR_MODE_LABEL: Record<EditorMode, string> = {
 };
 
 const TABS: Record<EditorMode, Tab[]> = {
-  [EditorMode.Design]: [Tab.Ai, Tab.Properties, Tab.Tokens, Tab.Changes],
+  [EditorMode.Design]: [Tab.Ai, Tab.Properties, Tab.Tokens, Tab.Seo, Tab.Changes],
   [EditorMode.Cms]: [Tab.Ai]
 };
 

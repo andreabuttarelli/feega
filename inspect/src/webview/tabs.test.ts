@@ -7,7 +7,7 @@ describe('right bar tabs', () => {
     expect(TAB_LABEL[DEFAULT_TAB]).toBe('Style');
   });
 
-  it.each([Tab.Ai, Tab.Tokens, Tab.Changes, Tab.Properties])('selecting an element leaves %s for Style', (open) => {
+  it.each([Tab.Ai, Tab.Tokens, Tab.Seo, Tab.Changes, Tab.Properties])('selecting an element leaves %s for Style', (open) => {
     expect(tabOnSelection(open, true)).toBe(Tab.Properties);
   });
 
