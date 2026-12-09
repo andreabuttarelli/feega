@@ -123,7 +123,7 @@ export function resolveText(inner: string, source: string, dom: string, where: W
     return resolved[0];
   }
   const known = resolved.find((one) => one.outcome !== Outcome.NotTranslated);
-  if (!known || known.outcome === Outcome.NotTranslated) {
+  if (!known) {
     return { outcome: Outcome.NotTranslated };
   }
   const text = collapse(dom);
