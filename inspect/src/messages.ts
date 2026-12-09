@@ -926,6 +926,7 @@ export const MOUNT_STATUS = 'feega:mount:status';
 export const MOUNT_PROPS = 'feega:mount:props';
 export const TEXT_EDIT = 'feega:text:edit';
 export const SET_COOKIE = 'feega:cookie:set';
+export const PAGE_STATE = 'feega:page-state';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';

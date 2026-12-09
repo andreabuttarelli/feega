@@ -32,4 +32,20 @@ describe('next loader', () => {
   it('adds nothing to a file with no component', () => {
     expect(feegaSourceLoader.call(loaderOf('/app/lib/math.ts'), 'export const a = 1;')).not.toContain('__feegaControls');
   });
+
+  describe('page states', () => {
+    const CLERK = `import { SignedIn } from '@clerk/nextjs';\nexport const A = () => <SignedIn><p>Hi</p></SignedIn>;\n`;
+
+    it('gates a client component of the app router', () => {
+      expect(feegaSourceLoader.call(loaderOf('/app/app/page.tsx'), `'use client';\n${CLERK}`)).toContain('__fgGate(__fgO_SignedIn');
+    });
+
+    it('leaves a server component of the app router alone', () => {
+      expect(feegaSourceLoader.call(loaderOf('/app/src/app/page.tsx'), CLERK)).not.toContain('__fgGate');
+    });
+
+    it('gates a page of the pages router, which always runs in the browser too', () => {
+      expect(feegaSourceLoader.call(loaderOf('/app/pages/index.tsx'), CLERK)).toContain('__fgGate(__fgO_SignedIn');
+    });
+  });
 });

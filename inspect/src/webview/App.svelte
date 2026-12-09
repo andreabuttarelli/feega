@@ -72,6 +72,8 @@
   import { fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
+  import PageStateSwitch from './PageStateSwitch.svelte';
+  import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
   import { pageOfFile } from '../host/page-route';
@@ -1597,6 +1599,22 @@
     toHost({ kind: ToHost.LocaleList, locale: localeAsk() });
   }
 
+  let pageState = $state(PageStateChoice.Default);
+  let routeBeforeVisit = '/';
+
+  function pickPageState(next: PageStateChoice) {
+    const leaving = wayOf(pageState) === Way.Visit;
+    const entering = wayOf(next) === Way.Visit;
+    routeBeforeVisit = entering && !leaving ? route : routeBeforeVisit;
+    pageState = next;
+    if (entering) {
+      go(NOT_FOUND_ROUTE);
+      return;
+    }
+    bridge.pageState(next);
+    leaving && go(routeBeforeVisit);
+  }
+
   function pickLocale(code: string) {
     if (!localeInfo || !url) {
       return;
@@ -2581,6 +2599,7 @@
     </form>
     {/if}
     {#if localeInfo}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
+    <PageStateSwitch active={pageState} onpick={pickPageState} />
     {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
