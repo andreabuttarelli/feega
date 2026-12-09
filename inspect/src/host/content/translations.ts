@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { LiteralWritten, ReadFile } from '@feega/live-edit/files';
+import type { LiteralWritten } from '@feega/live-edit/literal-text';
 import { liveAtOf, reader } from '@feega/live-edit/live-ask';
 import type { ProjectFiles } from '@feega/site-text/i18n-files';
 import { messageFiles, localesOf } from '@feega/site-text/i18n-files';
+import { INLANG_SETTINGS } from '@feega/site-text/i18n-library';
 import { RULES, type Route } from '@feega/site-text/i18n-library';
-import { detectLocale, routingOf, type PageContext } from '@feega/site-text/i18n-locale';
+import { configPaths, detectLocale, routingOf, type PageContext } from '@feega/site-text/i18n-locale';
 import { Outcome, Origin, referenceOf, resolveReference, writeTranslation, type Found, type Resolution } from '@feega/site-text/i18n-resolve';
 import { hasTokens } from '@feega/site-text/i18n-template';
 import { filesIn } from '../wiring';
@@ -19,10 +20,15 @@ export type LocaleInfo = { locales: string[]; active: string | null; route: Rout
 
 const ONLY_IN_FIELD = 'This text has placeholders. Edit it in the Translation field of the right bar';
 
-export function projectFiles(root: string): ProjectFiles {
+export async function projectFiles(root: string): Promise<ProjectFiles> {
   const read = reader(root);
+  const paths = await filesIn(root);
+  const settings = await read(INLANG_SETTINGS);
+  const known = messageFiles({ paths, read: (path) => (path === INLANG_SETTINGS ? settings : null) }).map((file) => file.path);
+  const wanted = [...new Set([...configPaths(), ...known])].filter((path) => paths.includes(path));
+  const texts = new Map(await Promise.all(wanted.map(async (path) => [path, await read(path)] as const)));
 
-  return { read, paths: () => filesIn(root) };
+  return { paths, read: (path) => texts.get(path) ?? null };
 }
 
 async function dependenciesOf(root: string): Promise<string[]> {
@@ -45,12 +51,12 @@ export async function resolveAt(root: string, at: string, context: PageContext):
     return { outcome: Outcome.NotTranslated };
   }
 
-  return resolveReference(reference, { files: projectFiles(root), context, dependencies: await dependenciesOf(root) });
+  return resolveReference(reference, { files: await projectFiles(root), context, dependencies: await dependenciesOf(root) });
 }
 
 export const infoOf = (found: Found): TranslationInfo => ({ key: found.key, locale: found.locale, file: found.file, value: found.value, locales: found.locales, template: hasTokens(found.value) });
 
-export async function translatedText(root: string, read: ReadFile, at: string, value: string, ask: LocaleAsk): Promise<LiteralWritten | null> {
+export async function translatedText(root: string, at: string, value: string, ask: LocaleAsk): Promise<LiteralWritten | null> {
   const found = await resolveAt(root, at, ask);
   if (found.outcome === Outcome.NotTranslated) {
     return null;
@@ -61,20 +67,20 @@ export async function translatedText(root: string, read: ReadFile, at: string, v
   if (ask.origin !== Origin.Field && hasTokens(found.value)) {
     return { ok: false, reason: ONLY_IN_FIELD };
   }
-  const out = await writeTranslation(found, value, { ...projectFiles(root), read });
+  const out = writeTranslation(found, value, await projectFiles(root));
 
   return out.ok ? { ok: true, changes: out.change.before === out.change.after ? [] : [out.change] } : out;
 }
 
 export async function localeInfo(root: string, context: PageContext): Promise<LocaleInfo | null> {
-  const files = projectFiles(root);
-  const locales = localesOf(await messageFiles(files));
+  const files = await projectFiles(root);
+  const locales = localesOf(messageFiles(files));
   if (locales.length < 2) {
     return null;
   }
   const dependencies = await dependenciesOf(root);
   const used = RULES.filter((rule) => rule.packages.some((name) => dependencies.includes(name)));
-  const { route, defaultLocale } = await routingOf(files, (used.length ? used : RULES).map((rule) => rule.library), locales);
+  const { route, defaultLocale } = routingOf(files, (used.length ? used : RULES).map((rule) => rule.library), locales);
 
-  return { locales, active: (await detectLocale(context, locales, files)).locale, route, defaultLocale };
+  return { locales, active: detectLocale(context, locales, files).locale, route, defaultLocale };
 }

@@ -2,6 +2,7 @@
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { selfAvatar } from '../../../inspect/src/webview/avatars';
+  import LocaleSwitch from './LocaleSwitch.svelte';
 
   type Props = {
     site?: string;
@@ -12,9 +13,12 @@
     ontogglepages?: () => void;
     ontogglepreview?: () => void;
     onsignout?: () => void;
+    locales?: string[];
+    locale?: string | null;
+    onlocale?: (locale: string) => void;
   };
 
-  let { site = '', home, email, pagesOpen = true, previewOpen = true, ontogglepages, ontogglepreview, onsignout }: Props = $props();
+  let { site = '', home, email, pagesOpen = true, previewOpen = true, ontogglepages, ontogglepreview, onsignout, locales = [], locale = null, onlocale }: Props = $props();
 
   const me = $derived(selfAvatar(email));
 </script>
@@ -35,6 +39,7 @@
     {#if site}<span class="site" data-testid="studio-site-name">{site}</span>{/if}
   </div>
   <div class="tb-right">
+    {#if onlocale}<LocaleSwitch {locales} active={locale} onpick={onlocale} />{/if}
     {#if onsignout}<button type="button" class="out" data-testid="sign-out" onclick={onsignout}>Sign out</button>{/if}
     <span class="avatar" style={`--peer:${me.colour}`} title={me.title} aria-label={me.title} data-testid="self-avatar">{me.initials}</span>
     {#if ontogglepreview}

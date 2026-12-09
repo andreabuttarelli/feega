@@ -6,7 +6,7 @@ import { messageFiles, localesOf, type ProjectFiles } from './i18n-files';
 import { Outcome, referenceOf, resolveReference, writeTranslation, type Found } from './i18n-resolve';
 import { PieceKind, hasTokens, piecesOf, rendersAs, sameTokens } from './i18n-template';
 
-const filesOf = (tree: Record<string, string>): ProjectFiles => ({ read: async (path) => tree[path] ?? null, paths: async () => Object.keys(tree) });
+const filesOf = (tree: Record<string, string>): ProjectFiles => ({ read: (path) => tree[path] ?? null, paths: Object.keys(tree) });
 
 const NESTED_EN = '{\n    "hero": {\n        "lead": "Plan your launch",\n        "cta": "Start"\n    },\n    "greeting": "Hello {name}",\n    "flat.key": "Flat"\n}\n';
 const NESTED_IT = '{\n    "hero": {\n        "lead": "Pianifica il lancio",\n        "cta": "Inizia"\n    },\n    "greeting": "Ciao {name}"\n}\n';
@@ -15,7 +15,7 @@ type Case = { name: string; library: Library; inner: string; source?: string; tr
 
 const CASES: Case[] = [
   { name: 'next-intl with a namespace', library: Library.NextIntl, inner: "{t('lead')}", source: "const t = useTranslations('hero');", tree: { 'messages/en.json': NESTED_EN, 'messages/it.json': NESTED_IT }, key: 'hero.lead', file: 'messages/it.json', value: 'Pianifica il lancio' },
-  { name: 'next-intl getTranslations', library: Library.NextIntl, inner: "{t('cta')}", source: "const t = await getTranslations('hero');", tree: { 'messages/en.json': NESTED_EN, 'messages/it.json': NESTED_IT }, key: 'hero.cta', file: 'messages/it.json', value: 'Inizia' },
+  { name: 'next-intl getTranslations', library: Library.NextIntl, inner: "{t('cta')}", source: "const t = getTranslations('hero');", tree: { 'messages/en.json': NESTED_EN, 'messages/it.json': NESTED_IT }, key: 'hero.cta', file: 'messages/it.json', value: 'Inizia' },
   { name: 'i18next with a namespace file', library: Library.I18next, inner: '{t("lead")}', source: "const { t } = useTranslation('hero');", tree: { 'public/locales/en/hero.json': '{"lead":"Plan"}', 'public/locales/it/hero.json': '{"lead":"Pianifica"}', 'public/locales/it/common.json': '{"lead":"Wrong"}' }, key: 'lead', file: 'public/locales/it/hero.json', value: 'Pianifica' },
   { name: 'i18next explicit ns:key', library: Library.I18next, inner: "{t('common:save')}", tree: { 'locales/en/common.json': '{"save":"Save"}', 'locales/it/common.json': '{"save":"Salva"}' }, key: 'save', file: 'locales/it/common.json', value: 'Salva' },
   { name: 'i18next Trans', library: Library.I18next, inner: '<Trans i18nKey="hero.lead" />', tree: { 'locales/en.json': NESTED_EN, 'locales/it.json': NESTED_IT }, key: 'hero.lead', file: 'locales/it.json', value: 'Pianifica il lancio' },
@@ -29,19 +29,19 @@ const CASES: Case[] = [
 ];
 
 describe('key resolution per library', () => {
-  it.each(CASES)('$name', async ({ library, inner, source = '', tree, key, file, value }) => {
+  it.each(CASES)('$name', ({ library, inner, source = '', tree, key, file, value }) => {
     const reference = referenceOf(inner, source);
-    const out = await resolveReference(reference!, { files: filesOf(tree), context: { lang: 'it' }, dependencies: [] });
+    const out = resolveReference(reference!, { files: filesOf(tree), context: { lang: 'it' }, dependencies: [] });
 
     expect(reference?.libraries).toContain(library);
     expect(out).toMatchObject({ outcome: Outcome.Found, key, file, value, locale: 'it' });
   });
 
-  it('follows the variable a next-intl namespace was bound to', async () => {
-    const source = "const hero = await getTranslations('Hero');\nconst footer = await getTranslations('Footer');";
+  it('follows the variable a next-intl namespace was bound to', () => {
+    const source = "const hero = getTranslations('Hero');\nconst footer = getTranslations('Footer');";
     const files = filesOf({ 'messages/en.json': '{"Hero":{"title":"A"},"Footer":{"title":"B"}}' });
 
-    expect(await resolveReference(referenceOf("{footer('title')}", source)!, { files, context: { lang: 'en' }, dependencies: [] })).toMatchObject({ key: 'Footer.title', value: 'B' });
+    expect(resolveReference(referenceOf("{footer('title')}", source)!, { files, context: { lang: 'en' }, dependencies: [] })).toMatchObject({ key: 'Footer.title', value: 'B' });
     expect(referenceOf("{format('title')}", source)).toBeNull();
   });
 
@@ -51,20 +51,20 @@ describe('key resolution per library', () => {
     expect(referenceOf('{title}', '')).toBeNull();
   });
 
-  it('says which file is missing the key', async () => {
-    const out = await resolveReference(referenceOf("{t('nope.here')}", '')!, { files: filesOf({ 'messages/en.json': NESTED_EN, 'messages/it.json': NESTED_IT }), context: { lang: 'it' }, dependencies: [] });
+  it('says which file is missing the key', () => {
+    const out = resolveReference(referenceOf("{t('nope.here')}", '')!, { files: filesOf({ 'messages/en.json': NESTED_EN, 'messages/it.json': NESTED_IT }), context: { lang: 'it' }, dependencies: [] });
 
     expect(out).toMatchObject({ outcome: Outcome.Missing, hint: 'Translation key nope.here not found in messages/it.json' });
   });
 
-  it('is not a translation when the project has no message files', async () => {
-    const out = await resolveReference(referenceOf("{t('a')}", '')!, { files: filesOf({ 'src/App.tsx': '' }), context: {}, dependencies: [] });
+  it('is not a translation when the project has no message files', () => {
+    const out = resolveReference(referenceOf("{t('a')}", '')!, { files: filesOf({ 'src/App.tsx': '' }), context: {}, dependencies: [] });
 
     expect(out.outcome).toBe(Outcome.NotTranslated);
   });
 
-  it('lists the locales from the files', async () => {
-    expect(localesOf(await messageFiles(filesOf({ 'messages/en.json': '{}', 'messages/pt-BR.json': '{}', 'messages/it.json': '{}', 'package.json': '{}' })))).toEqual(['en', 'it', 'pt-BR']);
+  it('lists the locales from the files', () => {
+    expect(localesOf(messageFiles(filesOf({ 'messages/en.json': '{}', 'messages/pt-BR.json': '{}', 'messages/it.json': '{}', 'package.json': '{}' })))).toEqual(['en', 'it', 'pt-BR']);
   });
 });
 
@@ -72,28 +72,28 @@ describe('locale detection', () => {
   const files = filesOf({ 'src/i18n/routing.ts': "export const routing = { locales: ['en', 'it'], defaultLocale: 'en' }" });
   const locales = ['en', 'it'];
 
-  it('prefers the url prefix', async () => {
-    expect(await detectLocale({ route: '/it/pricing', lang: 'en' }, locales, files)).toEqual({ locale: 'it', from: 'route' });
+  it('prefers the url prefix', () => {
+    expect(detectLocale({ route: '/it/pricing', lang: 'en' }, locales, files)).toEqual({ locale: 'it', from: 'route' });
   });
 
-  it('reads the query string', async () => {
-    expect(await detectLocale({ route: '/pricing?lng=it' }, locales, files)).toEqual({ locale: 'it', from: 'query' });
+  it('reads the query string', () => {
+    expect(detectLocale({ route: '/pricing?lng=it' }, locales, files)).toEqual({ locale: 'it', from: 'query' });
   });
 
-  it('reads html lang, matching a regional tag to its language', async () => {
-    expect(await detectLocale({ route: '/', lang: 'it-IT' }, locales, files)).toEqual({ locale: 'it', from: 'lang' });
+  it('reads html lang, matching a regional tag to its language', () => {
+    expect(detectLocale({ route: '/', lang: 'it-IT' }, locales, files)).toEqual({ locale: 'it', from: 'lang' });
   });
 
-  it('falls back to the library default locale', async () => {
-    expect(await detectLocale({ route: '/' }, locales, files)).toEqual({ locale: 'en', from: 'config' });
+  it('falls back to the library default locale', () => {
+    expect(detectLocale({ route: '/' }, locales, files)).toEqual({ locale: 'en', from: 'config' });
   });
 
-  it('uses the only locale there is', async () => {
-    expect(await detectLocale({}, ['de'], filesOf({}))).toEqual({ locale: 'de', from: 'only' });
+  it('uses the only locale there is', () => {
+    expect(detectLocale({}, ['de'], filesOf({}))).toEqual({ locale: 'de', from: 'only' });
   });
 
-  it('gives up when it cannot tell', async () => {
-    expect((await detectLocale({}, locales, filesOf({}))).locale).toBeNull();
+  it('gives up when it cannot tell', () => {
+    expect((detectLocale({}, locales, filesOf({}))).locale).toBeNull();
   });
 });
 
@@ -126,11 +126,11 @@ describe('writing JSON', () => {
     expect(entriesOf(NESTED_EN).map((entry) => entry.key)).toEqual(['hero.lead', 'hero.cta', 'greeting', 'flat.key']);
   });
 
-  it('writes through the resolution to the active locale file', async () => {
+  it('writes through the resolution to the active locale file', () => {
     const tree = { 'messages/en.json': NESTED_EN, 'messages/it.json': NESTED_IT };
     const files = filesOf(tree);
-    const found = (await resolveReference(referenceOf("{m.greeting({name})}", '')!, { files, context: { lang: 'it' }, dependencies: [] })) as Found;
-    const out = await writeTranslation(found, 'Salve {name}', files);
+    const found = (resolveReference(referenceOf("{m.greeting({name})}", '')!, { files, context: { lang: 'it' }, dependencies: [] })) as Found;
+    const out = writeTranslation(found, 'Salve {name}', files);
 
     expect(out).toEqual({ ok: true, change: { path: 'messages/it.json', before: NESTED_IT, after: NESTED_IT.replace('Ciao {name}', 'Salve {name}') } });
   });
@@ -153,11 +153,11 @@ describe('placeholder templates', () => {
     expect(sameTokens('Hello {name}', 'Ciao')).toBe(false);
   });
 
-  it('refuses a write that drops a token', async () => {
+  it('refuses a write that drops a token', () => {
     const files = filesOf({ 'messages/it.json': NESTED_IT, 'messages/en.json': NESTED_EN });
-    const found = (await resolveReference(referenceOf('{m.greeting()}', '')!, { files, context: { lang: 'it' }, dependencies: [] })) as Found;
+    const found = (resolveReference(referenceOf('{m.greeting()}', '')!, { files, context: { lang: 'it' }, dependencies: [] })) as Found;
 
-    expect(await writeTranslation(found, 'Ciao', files)).toEqual({ ok: false, reason: 'Keep the {placeholders} as they are' });
+    expect(writeTranslation(found, 'Ciao', files)).toEqual({ ok: false, reason: 'Keep the {placeholders} as they are' });
   });
 
   it('recognises rendered text as an instance of a template', () => {
@@ -193,14 +193,14 @@ describe('switching language', () => {
     expect(switchTo({ ...base, locale: 'en', route: { routing: Routing.Cookie, cookie: 'NEXT_LOCALE' } })).toEqual({ url: base.current, cookie: { name: 'NEXT_LOCALE', value: 'en' } });
   });
 
-  it('reads the strategy from the library config', async () => {
+  it('reads the strategy from the library config', () => {
     const never = filesOf({ 'src/i18n/routing.ts': "defineRouting({ localePrefix: 'never' })" });
     const asNeeded = filesOf({ 'src/i18n/routing.ts': "defineRouting({ defaultLocale: 'en', localePrefix: 'as-needed' })" });
     const dir = filesOf({ 'src/routes/[[lang]]/+page.svelte': '' });
 
-    expect((await routingOf(never, [Library.NextIntl], ['en', 'it'])).route).toEqual({ routing: Routing.Cookie, cookie: 'NEXT_LOCALE' });
-    expect(await routingOf(asNeeded, [Library.NextIntl], ['en', 'it'])).toEqual({ route: { routing: Routing.PrefixAsNeeded }, defaultLocale: 'en' });
-    expect((await routingOf(dir, [Library.Paraglide], ['en', 'it'])).route.routing).toBe(Routing.PrefixAsNeeded);
-    expect((await routingOf(filesOf({}), [Library.NextIntl], ['en', 'it'])).route.routing).toBe(Routing.Prefix);
+    expect((routingOf(never, [Library.NextIntl], ['en', 'it'])).route).toEqual({ routing: Routing.Cookie, cookie: 'NEXT_LOCALE' });
+    expect(routingOf(asNeeded, [Library.NextIntl], ['en', 'it'])).toEqual({ route: { routing: Routing.PrefixAsNeeded }, defaultLocale: 'en' });
+    expect((routingOf(dir, [Library.Paraglide], ['en', 'it'])).route.routing).toBe(Routing.PrefixAsNeeded);
+    expect((routingOf(filesOf({}), [Library.NextIntl], ['en', 'it'])).route.routing).toBe(Routing.Prefix);
   });
 });

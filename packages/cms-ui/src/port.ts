@@ -1,11 +1,12 @@
 import type { Field } from '@feega/site-text/fields';
+import type { I18n } from '@feega/site-text/i18n-fields';
 
 export enum Preview {
   Live = 'live',
   Unavailable = 'unavailable'
 }
 
-export type Loaded = { fields: Field[]; preview: Preview };
+export type Loaded = { fields: Field[]; preview: Preview; i18n?: I18n | null };
 
 export type Sent = { ok: true; sha: string } | { ok: false; error: string };
 
@@ -30,6 +31,7 @@ export interface SitePort {
   pages(): Promise<string[]>;
   fields(route: string): Promise<Loaded>;
   openPage(route: string): void;
+  setCookie?(name: string, value: string): void;
   draft(id: string, text: string): void;
   reset(id: string): void;
   rebase(id: string, text: string): void;

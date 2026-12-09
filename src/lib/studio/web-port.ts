@@ -82,13 +82,14 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       waiting = found.length > 0 ? (body.fields ?? []) : null;
       flush();
 
-      return { fields: body.fields ?? [], preview: body.preview };
+      return { fields: body.fields ?? [], preview: body.preview, i18n: body.i18n ?? null };
     },
     openPage(route) {
       current = route;
       expectTexts();
       show(`${origin}${route}`);
     },
+    setCookie: (name, value) => send({ msg: Msg.Cookie, name, value }),
     at: () => current,
     follow(route) {
       current = route;

@@ -219,7 +219,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${ask.at} is not a file:line:col inside the workspace` };
     }
     if (ask.prop === LiveProp.Text) {
-      const translated = ask.locale ? await translatedText(root, view, ask.at, ask.value ?? '', ask.locale) : null;
+      const translated = ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale) : null;
       const out = translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;

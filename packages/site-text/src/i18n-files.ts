@@ -1,8 +1,8 @@
 import { Library, INLANG_PATTERN_KEY, INLANG_SETTINGS, RULES, type Rule } from './i18n-library';
 
 export type ProjectFiles = {
-  read: (path: string) => Promise<string | null>;
-  paths: () => Promise<string[]>;
+  read: (path: string) => string | null;
+  paths: string[];
 };
 
 export type MessageFile = { path: string; locale: string; namespace: string | null; library: Library };
@@ -38,8 +38,9 @@ function inlangLayouts(settings: string | null): Layout[] {
 
 const layoutsOf = (rule: Rule): Layout[] => rule.layouts.map((pattern) => ({ library: rule.library, pattern }));
 
-export async function messageFiles(files: ProjectFiles): Promise<MessageFile[]> {
-  const [paths, settings] = await Promise.all([files.paths(), files.read(INLANG_SETTINGS)]);
+export function messageFiles(files: ProjectFiles): MessageFile[] {
+  const { paths } = files;
+  const settings = files.read(INLANG_SETTINGS);
   const layouts = [...RULES.flatMap(layoutsOf), ...inlangLayouts(settings)];
   const found = new Map<string, MessageFile>();
   for (const { library, pattern } of layouts) {

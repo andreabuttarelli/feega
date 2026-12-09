@@ -28,11 +28,12 @@ function fromLang(lang: string | undefined, locales: string[]): string | null {
 }
 
 const DEFAULT_PATTERNS = [/(?:defaultLocale|defaultLanguage|fallbackLng|baseLocale|sourceLanguageTag)\s*[:=]\s*['"]([\w-]+)['"]/];
-const DEFAULT_FILES = ['src/i18n/routing.ts', 'i18n/routing.ts', 'src/i18n/routing.js', 'i18n/routing.js', 'src/i18n/settings.ts', 'src/i18n/index.ts', 'src/i18n.ts', 'i18n.ts', 'next.config.js', 'next.config.mjs', 'nuxt.config.ts', 'nuxt.config.js', 'src/lib/i18n.ts', 'src/lib/i18n/index.ts', 'vite.config.ts', 'svelte.config.js'];
+const DEFAULT_FILES = ['src/routing.ts', 'routing.ts', 'src/i18n/routing.ts', 'i18n/routing.ts', 'src/i18n/routing.js', 'i18n/routing.js', 'src/i18n/settings.ts', 'src/i18n/index.ts', 'src/i18n.ts', 'i18n.ts', 'next.config.js', 'next.config.mjs', 'nuxt.config.ts', 'nuxt.config.js', 'src/lib/i18n.ts', 'src/lib/i18n/index.ts', 'vite.config.ts', 'svelte.config.js'];
 
-export async function defaultLocaleOf(files: ProjectFiles, locales: string[]): Promise<string | null> {
-  const settings = await files.read(INLANG_SETTINGS);
-  const sources = [settings, ...(await Promise.all(DEFAULT_FILES.map((path) => files.read(path))))];
+export const configPaths = (): string[] => [...new Set([INLANG_SETTINGS, ...DEFAULT_FILES, ...RULES.flatMap((rule) => rule.evidence.flatMap((evidence) => evidence.files))])];
+
+export function defaultLocaleOf(files: ProjectFiles, locales: string[]): string | null {
+  const sources = [files.read(INLANG_SETTINGS), ...DEFAULT_FILES.map((path) => files.read(path))];
   for (const text of sources) {
     for (const pattern of DEFAULT_PATTERNS) {
       const code = text?.match(pattern)?.[1];
@@ -48,8 +49,8 @@ export async function defaultLocaleOf(files: ProjectFiles, locales: string[]): P
 
 export type Detection = { locale: string | null; from: 'route' | 'query' | 'lang' | 'config' | 'only' | null };
 
-export async function detectLocale(context: PageContext, locales: string[], files: ProjectFiles): Promise<Detection> {
-  const steps: [Detection['from'], () => string | null | Promise<string | null>][] = [
+export function detectLocale(context: PageContext, locales: string[], files: ProjectFiles): Detection {
+  const steps: [Detection['from'], () => string | null][] = [
     ['route', () => fromRoute(context.route, locales)],
     ['query', () => fromQuery(context.route, locales)],
     ['lang', () => fromLang(context.lang, locales)],
@@ -57,7 +58,7 @@ export async function detectLocale(context: PageContext, locales: string[], file
     ['only', () => (locales.length === 1 ? locales[0] : null)]
   ];
   for (const [from, run] of steps) {
-    const locale = await run();
+    const locale = run();
     if (locale) {
       return { locale, from };
     }
@@ -68,20 +69,19 @@ export async function detectLocale(context: PageContext, locales: string[], file
 
 export type RoutingChoice = { route: Route; defaultLocale: string | null };
 
-export async function routingOf(files: ProjectFiles, libraries: Library[], locales: string[]): Promise<RoutingChoice> {
-  const defaultLocale = await defaultLocaleOf(files, locales);
+export function routingOf(files: ProjectFiles, libraries: Library[], locales: string[]): RoutingChoice {
+  const defaultLocale = defaultLocaleOf(files, locales);
   const rules = RULES.filter((rule) => libraries.includes(rule.library));
   for (const rule of rules) {
     for (const { files: candidates, pattern, route } of rule.evidence) {
       for (const path of candidates) {
-        if (pattern.test((await files.read(path)) ?? '')) {
+        if (pattern.test(files.read(path) ?? '')) {
           return { route, defaultLocale };
         }
       }
     }
   }
-  const paths = await files.paths();
-  const dir = ROUTE_DIRS.find(({ pattern }) => paths.some((path) => pattern.test(path)));
+  const dir = ROUTE_DIRS.find(({ pattern }) => files.paths.some((path) => pattern.test(path)));
 
   return { route: dir?.route ?? rules[0]?.fallback ?? { routing: Routing.Query, param: 'lang' }, defaultLocale };
 }

@@ -124,20 +124,20 @@ function expected(files: MessageFile[], locale: string): string {
 
 export type Where = { files: ProjectFiles; context: PageContext; dependencies: string[] };
 
-export async function resolveReference(reference: Reference, where: Where): Promise<Resolution> {
-  const all = await messageFiles(where.files);
+export function resolveReference(reference: Reference, where: Where): Resolution {
+  const all = messageFiles(where.files);
   const candidates = all.filter((file) => usable(file, reference));
   if (!candidates.length) {
     return { outcome: Outcome.NotTranslated };
   }
   const locales = localesOf(candidates);
-  const { locale } = await detectLocale(where.context, locales, where.files);
+  const { locale } = detectLocale(where.context, locales, where.files);
   if (!locale) {
     return { outcome: Outcome.NoLocale, key: reference.key, locales, hint: `Cannot tell which language this page shows. Pick a language to edit ${reference.key}` };
   }
   const preferred = [...candidates].sort((a, b) => Number(ruleOf(b.library)?.packages.some((name) => where.dependencies.includes(name))) - Number(ruleOf(a.library)?.packages.some((name) => where.dependencies.includes(name))));
   for (const file of preferred.filter((one) => one.locale === locale)) {
-    const text = await where.files.read(file.path);
+    const text = where.files.read(file.path);
     const { key } = addressOf(reference, file.library);
     const value = text === null ? null : valueOf(text, key);
     if (value !== null) {
@@ -159,7 +159,7 @@ const KEEP_TOKENS = 'Keep the {placeholders} as they are';
 const EMPTY = 'The text is empty';
 const GONE = 'The translation changed in the file. Reload and try again';
 
-export async function writeTranslation(found: Found, value: string, files: ProjectFiles): Promise<Written> {
+export function writeTranslation(found: Found, value: string, files: ProjectFiles): Written {
   if (!value.trim()) {
     return { ok: false, reason: EMPTY };
   }
@@ -168,7 +168,7 @@ export async function writeTranslation(found: Found, value: string, files: Proje
       return { ok: false, reason: KEEP_TOKENS };
     }
   }
-  const before = await files.read(found.file);
+  const before = files.read(found.file);
   const after = before === null ? null : setValue(before, found.key, value);
 
   return before === null || after === null ? { ok: false, reason: GONE } : { ok: true, change: { path: found.file, before, after } };

@@ -1470,7 +1470,7 @@
     }
     const was = item.source ?? item.value;
 
-    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was } });
+    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was, locale: localeAsk() } });
   }
 
   function setSrc(item: FormItem, value: string) {
