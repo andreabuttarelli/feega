@@ -140,6 +140,23 @@ describe('drafts', () => {
 });
 
 describe('publish', () => {
+  it('commits a page metadata draft together with the text drafts', async () => {
+    const remote = connect({ ...SITE, 'package.json': '{"devDependencies":{"@sveltejs/kit":"2.0.0"}}' });
+    await draft('Ship faster');
+    await draft('Plans and pricing', { original: '\u0001seo:title' });
+    await draft('\u0001cleared', { original: '\u0001seo:description' });
+
+    const reply = await call(publish, { method: 'POST', body: {} });
+    const body = await reply.json();
+    const page = remote.filesAt(body.sha)['src/routes/+page.svelte'];
+
+    expect(reply.status).toBe(200);
+    expect(page).toContain('<h1>Ship faster</h1>');
+    expect(page).toContain('<svelte:head>\n  <title>Plans and pricing</title>\n</svelte:head>');
+    expect(remote.messageAt(body.sha)).toContain('- /: SEO title');
+    expect(open()).toHaveLength(0);
+  });
+
   it('commits every draft in one commit through the team GitHub, then clears them', async () => {
     const remote = connect();
     await draft('Ship faster');

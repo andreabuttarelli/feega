@@ -2,6 +2,8 @@ import { CHANNEL, isMessage, Msg, type ToPage } from '@feega/site-overlay/messag
 import type { OverlayField } from '@feega/site-overlay/overlay';
 import type { Field } from '@feega/site-text/fields';
 import { Surface } from '@feega/site-text/service';
+import { seoOriginal, seoTextOf } from '@feega/site-text/seo/drafts';
+import { KEYS } from '@feega/site-text/seo/model';
 import type { Decision, Done, Loaded, Saved, Scheduled, Sent, SitePort, ViewItem, ViewRows } from '@feega/cms-ui/port';
 
 type Answer = { status: number; body: Record<string, any> };
@@ -82,7 +84,7 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       waiting = found.length > 0 ? (body.fields ?? []) : null;
       flush();
 
-      return { fields: body.fields ?? [], preview: body.preview, i18n: body.i18n ?? null };
+      return { fields: body.fields ?? [], preview: body.preview, i18n: body.i18n ?? null, seo: body.seo ?? null };
     },
     openPage(route) {
       current = route;
@@ -115,6 +117,16 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       return (await call(`${API}/drafts?${query()}`)).body.drafts ?? [];
     },
     saveDraft: (route, original, text) => settled(() => call(`${API}/drafts`, json({ origin, route, original, text }, 'PUT'))),
+    async saveSeo(route, changes): Promise<Done> {
+      for (const key of KEYS.filter((one) => changes[one] !== undefined)) {
+        const done = await settled(() => call(`${API}/drafts`, json({ origin, route, original: seoOriginal(key), text: seoTextOf(changes[key]!) }, 'PUT')));
+        if (!done.ok) {
+          return done;
+        }
+      }
+
+      return { ok: true };
+    },
     async publish(routes): Promise<Sent> {
       try {
         const { body } = await call(`${API}/publish`, json({ origin, routes, surface }));

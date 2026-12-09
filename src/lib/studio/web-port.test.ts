@@ -46,7 +46,7 @@ describe('webPort', () => {
     expect(previews).toEqual([`${ORIGIN}/about`]);
     expect(posted[0]).toEqual({ channel: CHANNEL, msg: Msg.Hello });
     expect(calls).toEqual(['POST /api/v1/site-edit/page']);
-    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live, i18n: null });
+    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live, i18n: null, seo: null });
     expect(posted[1]).toEqual({ channel: CHANNEL, msg: Msg.Fields, fields: [{ id: 'f0', text: 'Hi', verdict: Verdict.Editable, note: '' }] });
   });
 
@@ -106,6 +106,16 @@ describe('webPort', () => {
 
     expect(await port.saveDraft('/', 'Build faster', 'Ship faster')).toEqual({ ok: true });
     expect(calls).toEqual(['PUT /api/v1/site-edit/drafts']);
+  });
+
+  it('saves each page metadata change as a draft and stores a cleared value as text', async () => {
+    const { port, bodies } = setup({ '/api/v1/site-edit/drafts': { ok: true } });
+
+    expect(await port.saveSeo('/about', { title: 'About', image: '' })).toEqual({ ok: true });
+    expect(bodies).toEqual([
+      { origin: ORIGIN, route: '/about', original: '\u0001seo:title', text: 'About' },
+      { origin: ORIGIN, route: '/about', original: '\u0001seo:image', text: '\u0001cleared' }
+    ]);
   });
 
   it('lists the saved drafts of the team', async () => {

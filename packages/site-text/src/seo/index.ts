@@ -37,8 +37,9 @@ type Target = { rule: Rule; page: string };
 function targetOf(files: Source[], route: string): Target | null {
   const paths = files.map((file) => file.path);
   const dependencies = dependenciesOf(files);
+  const known = files.some((file) => file.path === MANIFEST);
   for (const rule of RULES) {
-    const page = rule.dependency === null || dependencies.includes(rule.dependency) ? rule.pageFor(route, paths) : null;
+    const page = rule.dependency === null || !known || dependencies.includes(rule.dependency) ? rule.pageFor(route, paths) : null;
     if (page) {
       return { rule, page };
     }

@@ -5,6 +5,9 @@
   import type { Field } from '@feega/site-text/fields';
   import type { I18n } from '@feega/site-text/i18n-fields';
   import { Routing } from '@feega/site-text/i18n-library';
+import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
+  import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
+  import SeoPanel from './SeoPanel.svelte';
   import type { FormSibling } from '../../../inspect/src/webview/page-form';
   import ChangedList from '../../../inspect/src/webview/ChangedList.svelte';
   import CollectionsBar from '../../../inspect/src/webview/CollectionsBar.svelte';
@@ -15,11 +18,11 @@
   import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
   import { Decision, Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
-  type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null };
+  type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null; seo: Seo | null };
 
-  type Props = { port: SitePort; layout?: Layout; route?: string; pagesOpen?: boolean; oni18n?: (i18n: I18n | null) => void };
+  type Props = { port: SitePort; site?: string; layout?: Layout; route?: string; pagesOpen?: boolean; oni18n?: (i18n: I18n | null) => void };
 
-  let { port, layout = Layout.Wide, route = '/', pagesOpen = true, oni18n }: Props = $props();
+  let { port, site = '', layout = Layout.Wide, route = '/', pagesOpen = true, oni18n }: Props = $props();
 
   const POLL_MS = 2000;
   const MS_PER_MINUTE = 60_000;
@@ -65,13 +68,21 @@
   const siblingPending = $derived(remote.some((one) => isPending(one) && one.status !== PENDING && !everyField.some((field) => field.text === one.original)));
   const idle = $derived((changes.length === 0 && !siblingPending) || phase === Phase.Sending);
 
+  const seoPending = $derived(seoChangesOf(remote.filter((draft) => draft.route === here && isSeoOriginal(draft.original))));
+
+  async function saveSeo(changes: SeoChanges) {
+    const done = await port.saveSeo(here, changes);
+    done.ok || (message = done.error);
+    await refresh();
+  }
+
   async function load(next: string) {
     here = next;
     viewOpen = null;
     loading = true;
     if (!states[next]) {
       const loaded = await port.fields(next);
-      states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null };
+      states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null, seo: loaded.seo ?? null };
     }
     oni18n?.(states[next].i18n);
     loading = false;
@@ -371,6 +382,7 @@
           <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
         {/if}
         <PageForm title={pageTitle(here, localeCodes)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />
+        <section class="seo-section" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={page?.seo ?? null} route={here} origin={site} base="" developer={reviewer} uploads={false} pending={seoPending} onsave={saveSeo} onupload={() => undefined} /></section>
       {/if}
     </div>
     {#if changesOpen}
@@ -380,6 +392,21 @@
 </div>
 
 <style>
+  .seo-section {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 18px 32px 48px;
+    border-top: 1px solid var(--ui-divider);
+    box-sizing: border-box;
+  }
+
+  .seo-section h3 {
+    margin: 0 0 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+  }
+
   .cms {
     display: grid;
     grid-template-columns: 232px minmax(0, 1fr);

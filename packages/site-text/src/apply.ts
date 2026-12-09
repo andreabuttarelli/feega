@@ -14,7 +14,8 @@ export enum Refusal {
   Unescapable = 'unescapable',
   Empty = 'empty',
   Overlap = 'overlap',
-  Placeholders = 'placeholders'
+  Placeholders = 'placeholders',
+  Seo = 'seo'
 }
 
 export type Applied = { ok: true; files: Source[] } | { ok: false; refusal: Refusal; edit: Edit };
@@ -26,7 +27,8 @@ export const REFUSAL_COPY: Record<Refusal, string> = {
   [Refusal.Unescapable]: 'This text cannot be written in that file',
   [Refusal.Empty]: 'The new text is empty',
   [Refusal.Overlap]: 'Two changes target the same text',
-  [Refusal.Placeholders]: 'The {placeholders} of the text must stay as they are'
+  [Refusal.Placeholders]: 'The {placeholders} of the text must stay as they are',
+  [Refusal.Seo]: 'The page metadata cannot be written in that file'
 };
 
 type Located = { edit: Edit; segment: Segment };

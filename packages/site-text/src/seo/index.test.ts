@@ -79,6 +79,12 @@ describe('the page metadata rule table', () => {
     expect(seoEdits(files, '/', { [SeoKey.Title]: 'Hi' })).toMatchObject({ ok: true, files: [{ text: expect.stringContaining('<title>Hi</title>') }] });
   });
 
+  it('still finds the page when the repo snapshot has no manifest', () => {
+    const files = [{ path: 'src/routes/+page.svelte', text: '<h1>Hi</h1>\n' }];
+
+    expect(seoOf(files, '/')).toMatchObject({ framework: Framework.SvelteKit });
+  });
+
   it('returns no file when nothing changes', () => {
     expect(seoEdits(NEXT, '/about', { [SeoKey.Title]: 'About' })).toEqual({ ok: true, files: [] });
   });

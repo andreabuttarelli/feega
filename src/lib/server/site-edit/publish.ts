@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { editsOf, fieldsOf } from '@feega/site-text/fields';
 import type { Source } from '@feega/site-text/match';
-import { Surface, type Editor } from '@feega/site-text/service';
+import { Surface, type Editor, type SeoPlan } from '@feega/site-text/service';
+import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 import { DraftKind, DraftStatus, markAs, settleDrafts, type Change } from './drafts';
 import { Http, readSources, writeEdits, type Reply } from './handlers';
 import type { SiteHub } from './repo-port';
@@ -51,24 +52,27 @@ export async function publishChanges({ db, hub, scope, editor, surface = Surface
     return read;
   }
   const sources = read.body.files as Source[];
-  const routes = [...new Set(direct.map((change) => change.route))];
+  const seoDirect = direct.filter((change) => isSeoOriginal(change.original));
+  const textDirect = direct.filter((change) => !isSeoOriginal(change.original));
+  const seo: SeoPlan[] = [...new Set(seoDirect.map((change) => change.route))].map((route) => ({ route, changes: seoChangesOf(seoDirect.filter((change) => change.route === route)), root: scope.root }));
+  const routes = [...new Set(textDirect.map((change) => change.route))];
   const placed = routes.flatMap((route) => {
-    const own = direct.filter((change) => change.route === route);
+    const own = textDirect.filter((change) => change.route === route);
     const texts = new Map(own.map((change) => [change.original, change.text]));
     const fields = fieldsOf([...texts.keys()], sources, { route }).filter((field) => field.places.length > 0);
 
     return [{ fields, drafts: Object.fromEntries(fields.map((field) => [field.id, texts.get(field.text)!])) }];
   });
   const edits = [...new Map(placed.flatMap(({ fields, drafts }) => editsOf(fields, drafts)).map((edit) => [`${edit.file}|${edit.key ?? edit.before}|${edit.occurrence}`, edit])).values()];
-  if (edits.length === 0) {
+  if (edits.length === 0 && seo.length === 0) {
     return answer(Http.Conflict, { ok: false, error: NOT_PUBLISHABLE, skipped: direct.length });
   }
 
-  const written = await writeEdits(hub, scope, edits, editor, surface);
+  const written = await writeEdits(hub, scope, edits, editor, surface, seo);
   if (written.status !== Http.Ok) {
     return written;
   }
-  const published = direct.filter((change) => placed.some(({ fields }) => fields.some((field) => field.text === change.original)));
+  const published = [...seoDirect, ...textDirect.filter((change) => placed.some(({ fields }) => fields.some((field) => field.text === change.original)))];
   await settleDrafts(db, scope, editor.name, published);
   await markAs(db, scope, waiting, DraftStatus.Pending);
 

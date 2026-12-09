@@ -1840,3 +1840,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## A site registered as feega.app is "not registered" at www.feega.app
 
 **Signal:** Studio refuses a site that is registered, or the frame never answers, when the page redirects between the apex and www. **Move:** every address goes through `originOfAddress` and every comparison through `sameSite` (`packages/site-text/src/address.ts`); never `===` two origins. A message to the framed page goes to `alternatesOf(origin)`, since a redirect changes the frame's origin.
+
+## Studio snapshots have no package.json
+
+**Signal:** page metadata works in the editor, but publishing from Studio says "No place to write this on the page". **Cause:** `isTextBearing` skips `package.json`, so a repo snapshot never holds the manifest and dependency based framework detection finds nothing. **Move:** `frameworkAt` only checks dependencies when a manifest is present; otherwise the first rule whose page pattern matches the route wins. Test: `still finds the page when the repo snapshot has no manifest`.
