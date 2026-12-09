@@ -1,0 +1,8 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "hero_title": "Progetta nel tuo codice",
+  "hero_lead": "Clicca un testo e cambialo dove vive",
+  "cta_start": "Inizia",
+  "welcome_back": "Bentornato, {name}",
+  "nav_pricing": "Prezzi"
+}

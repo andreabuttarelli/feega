@@ -1,0 +1,8 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "hero_title": "Design in your codebase",
+  "hero_lead": "Click any text and change it where it lives",
+  "cta_start": "Get started",
+  "welcome_back": "Welcome back, {name}",
+  "nav_pricing": "Pricing"
+}
