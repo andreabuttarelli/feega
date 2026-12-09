@@ -37,3 +37,5 @@ gh release upload <tag> images/*.png --clobber
 ```
 
 Append to the body, keeping the existing notes: `## In pictures`, then one `![alt](asset-url)` per image with a short alt. Check with `gh release view <tag>`.
+
+Before every capture, call `cleanChrome(page)` (or capture right after `openReal`): it closes the empty secondary side bar ("Drag a view here to display") and clears all notifications. Never ship a shot with a toast or that empty panel.
