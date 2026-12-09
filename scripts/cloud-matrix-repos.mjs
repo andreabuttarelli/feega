@@ -56,7 +56,15 @@ export const MATRIX_REPOS = [
   { repo: 'vuejs/vitepress', classes: [C.Vite8, C.Pnpm, C.Workspaces] },
   { repo: 't3-oss/create-t3-turbo', classes: [C.Pnpm, C.Workspaces, C.NodeVersion] },
   { repo: 'huntabyte/shadcn-svelte', classes: [C.Pnpm, C.Workspaces, C.NodeVersion, C.Huge] },
-  { repo: 'kentcdodds/kentcdodds.com', classes: [C.NodeVersion, C.Workspaces, C.Env, C.Huge] }
+  { repo: 'kentcdodds/kentcdodds.com', classes: [C.NodeVersion, C.Workspaces, C.Env, C.Huge] },
+  { repo: 'mantinedev/next-pages-template', classes: [C.Next, C.Yarn] },
+  { repo: 'mantinedev/vite-template', classes: [C.Yarn, C.Vite8] },
+  { repo: 'cruip/tailwind-landing-page-template', classes: [C.Next, C.Pnpm, C.Tailwind4] },
+  { repo: 'cruip/open-react-template', classes: [C.Next, C.Pnpm, C.Tailwind4] },
+  { repo: 'shadcn-ui/taxonomy', classes: [C.Next, C.Pnpm, C.Env] },
+  { repo: 'markteekman/accessible-astro-starter', classes: [C.Astro, C.Vite8] },
+  { repo: 'Charca/astro-blog-template', classes: [C.Astro] },
+  { repo: 'cworld1/astro-theme-pure', classes: [C.Astro, C.Pnpm, C.Sharp] }
 ];
 
 export const publicRepos = () => MATRIX_REPOS.filter((row) => !row.private);

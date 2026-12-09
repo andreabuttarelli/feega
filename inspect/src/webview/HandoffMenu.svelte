@@ -70,17 +70,6 @@
         <ol class="steps" data-testid="handoff-steps">
           {#each menu.steps as step}<li>{step}</li>{/each}
         </ol>
-        <svg class="diagram" viewBox="0 0 240 44" role="img" aria-label="Your site gets a script, your client edits, you get a commit" data-testid="handoff-diagram">
-          <rect x="1" y="8" width="62" height="28" rx="6" />
-          <text x="32" y="26" text-anchor="middle">Your site</text>
-          <circle class="dot" cx="32" cy="8" r="4" />
-          <path d="M66 22h26m-5-4 5 4-5 4" />
-          <rect x="95" y="8" width="62" height="28" rx="6" />
-          <text x="126" y="26" text-anchor="middle">Client edits</text>
-          <path d="M160 22h26m-5-4 5 4-5 4" />
-          <rect x="189" y="8" width="50" height="28" rx="6" />
-          <text x="214" y="26" text-anchor="middle">Commit</text>
-        </svg>
       {:else}
         <p class="note" data-testid="handoff-intro">{INTRO}</p>
       {/if}
@@ -298,24 +287,6 @@
     line-height: 1.45;
   }
 
-  .diagram {
-    width: 100%;
-    height: auto;
-    fill: none;
-    stroke: var(--ui-text-3);
-    stroke-width: 1.2;
-  }
-
-  .diagram text {
-    fill: var(--ui-text-2);
-    stroke: none;
-    font-size: 8px;
-  }
-
-  .diagram .dot {
-    fill: var(--ui-accent);
-    stroke: none;
-  }
 
   .choices {
     display: grid;
