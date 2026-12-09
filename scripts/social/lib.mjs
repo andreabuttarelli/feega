@@ -3,9 +3,9 @@ import { writeFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export const REPO = '/Users/andreabuttarelli/Documents/GitHub/dazero';
+export const REPO = process.env.FEEGA_REPO || '/Users/andreabuttarelli/Documents/GitHub/dazero';
 const CODE = '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
-export const W = 1440;
+export const W = Number(process.env.WIN_W || 1440);
 export const H = 1250;
 
 export async function launch(workspace) {
@@ -36,9 +36,18 @@ export async function runCommand(page, title) {
   await page.keyboard.press('Enter');
 }
 
-export async function cleanChrome(page) {
-  await runCommand(page, 'View: Close Secondary Side Bar');
-  await page.waitForTimeout(400);
+export async function cleanChrome(page, wv) {
+  if (wv) {
+    for (let i = 0; i < 4 && (await wv.locator('[role=status] [data-testid=close]').count()); i++) {
+      await wv.locator('[role=status] [data-testid=close]').first().click({ timeout: 2000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    }
+  }
+  const open = await page.locator('.part.auxiliarybar').evaluate((el) => el.getBoundingClientRect().width > 0).catch(() => false);
+  if (open) {
+    await runCommand(page, 'View: Toggle Secondary Side Bar Visibility');
+    await page.waitForTimeout(800);
+  }
   await runCommand(page, 'Notifications: Clear All Notifications');
   await page.waitForTimeout(400);
 }
@@ -62,11 +71,12 @@ export async function openReal(root, readySel = '[data-testid=top-bar], .tb-righ
   const wv = await webviewFrame(page, readySel, 150000);
   if (!wv) throw new Error('no webview');
   await page.waitForTimeout(3000);
-  await cleanChrome(page);
+  await cleanChrome(page, wv);
   const preview = () => page.frames().find((f) => /^https?:\/\/(127\.0\.0\.1|localhost)/.test(f.url()) && f !== wv);
   const frame = new Proxy({}, { get: (_, k) => { const f = preview(); const v = f[k]; return typeof v === 'function' ? v.bind(f) : v; } });
   const waitPreview = async (sel) => { for (let i = 0; i < 120 && !(preview() && await preview().locator(sel).count()); i++) await page.waitForTimeout(1000); await page.waitForTimeout(1200); };
-  return { app, page, wv, frame, preview, waitPreview, profile };
+  const tidy = () => cleanChrome(page, wv);
+  return { app, page, wv, frame, preview, waitPreview, profile, tidy };
 }
 
 export class Take {

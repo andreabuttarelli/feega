@@ -1,10 +1,10 @@
-import { openReal } from './lib.mjs';
+import { openReal, cleanChrome } from './lib.mjs';
 const OUT = '/private/tmp/social/out/full/';
 const p = await openReal('/private/tmp/social/ws/astro-blog', '[data-mode=cms]');
 const { page } = p;
 await page.waitForTimeout(1500);
 const wvx = (s) => p.wv.locator(s);
-const shot = async (n, clip) => { await page.waitForTimeout(500); await page.screenshot({ path: OUT + n + '.png', animations: 'disabled' }); };
+const shot = async (n, clip) => { await p.tidy(); await page.waitForTimeout(500); await page.screenshot({ path: OUT + n + '.png', animations: 'disabled' }); };
 await wvx('[data-mode=cms]').click();
 await wvx('[data-testid=collection-set]').first().click();
 await wvx('[data-testid=entry-row]').first().waitFor();
