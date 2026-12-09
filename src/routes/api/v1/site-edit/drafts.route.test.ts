@@ -139,6 +139,37 @@ describe('drafts', () => {
   });
 });
 
+describe('SEO fields only developers change', () => {
+  const canonical = '\u0001seo:canonical';
+  const noindex = '\u0001seo:noindex';
+
+  it('refuses a content editor a canonical or noindex draft but accepts title and description', async () => {
+    connect();
+
+    expect((await draft('https://acme.com/', { original: canonical })).status).toBe(403);
+    expect((await draft('true', { original: noindex })).status).toBe(403);
+    expect((await draft('Plans', { original: '\u0001seo:title' })).status).toBe(200);
+    expect((await draft('Our plans', { original: '\u0001seo:description' })).status).toBe(200);
+    expect(mocks.db.tables.site_drafts).toHaveLength(2);
+  });
+
+  it('accepts them from a developer', async () => {
+    connect();
+    as('dev');
+
+    expect((await draft('https://acme.com/', { original: canonical })).status).toBe(200);
+  });
+
+  it('refuses a content editor publishing a page that holds such a draft', async () => {
+    connect({ ...SITE, 'package.json': '{"devDependencies":{"@sveltejs/kit":"2.0.0"}}' });
+    as('dev');
+    await draft('https://acme.com/', { original: canonical });
+    as('bea');
+
+    expect((await call(publish, { method: 'POST', body: {} })).status).toBe(403);
+  });
+});
+
 describe('publish', () => {
   it('commits a page metadata draft together with the text drafts', async () => {
     const remote = connect({ ...SITE, 'package.json': '{"devDependencies":{"@sveltejs/kit":"2.0.0"}}' });

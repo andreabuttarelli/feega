@@ -1,4 +1,6 @@
 import type { Source } from '../match';
+import { localizedLocales } from '../i18n-fields';
+import { unprefixed } from '../routes';
 import { Outcome, referenceOf, resolveReference, writeTranslation, type Found } from '../i18n-resolve';
 import type { ProjectFiles } from '../i18n-files';
 import type { PageContext } from '../i18n-locale';
@@ -34,7 +36,8 @@ function dependenciesOf(files: Source[]): string[] {
 
 type Target = { rule: Rule; page: string };
 
-function targetOf(files: Source[], route: string): Target | null {
+function targetOf(files: Source[], asked: string): Target | null {
+  const route = unprefixed(asked, localizedLocales(files));
   const paths = files.map((file) => file.path);
   const dependencies = dependenciesOf(files);
   const known = files.some((file) => file.path === MANIFEST);

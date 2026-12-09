@@ -1,4 +1,5 @@
 import { KEYS, SeoKey, type Changes } from './model';
+import { developerOnly } from './index';
 
 const PREFIX = '\u0001seo:';
 
@@ -21,3 +22,11 @@ export function seoChangesOf(drafts: { original: string; text: string }[]): Chan
 
   return out;
 }
+
+export const seoKeyOf = (original: string): SeoKey | null => (isSeoOriginal(original) ? (KEYS.find((key) => seoOriginal(key) === original) ?? null) : null);
+
+export const isDeveloperDraft = (original: string): boolean => {
+  const key = seoKeyOf(original);
+
+  return key !== null && developerOnly(key);
+};
