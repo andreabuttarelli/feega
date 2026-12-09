@@ -174,7 +174,7 @@
 
 <style>
   :global(.review-trigger) {
-    height: 28px;
+    height: var(--topbar-control-h);
     flex: none;
     padding: 0 12px;
     border: 0;

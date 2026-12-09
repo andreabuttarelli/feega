@@ -3058,6 +3058,8 @@
 
   .toolbar {
     --toolbar-center-max: 880px;
+    --topbar-control-h: 28px;
+    --topbar-seg-pad: 2px;
     container: toolbar / inline-size;
     display: flex;
     align-items: center;
@@ -3104,8 +3106,8 @@
   .icon {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
     flex: none;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -3151,7 +3153,7 @@
     align-items: center;
     gap: var(--ui-space-2);
     min-width: 200px;
-    height: 28px;
+    height: var(--topbar-control-h);
     padding: 0 var(--ui-space-2);
     border-radius: var(--ui-radius-full);
     background: var(--ui-input);

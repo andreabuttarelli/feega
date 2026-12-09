@@ -50,6 +50,7 @@
 
 <style>
   .toolbar {
+    --topbar-control-h: 28px;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -77,8 +78,8 @@
   .icon {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
     flex: none;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -95,7 +96,8 @@
   }
 
   .out {
-    padding: 4px 8px;
+    height: var(--topbar-control-h);
+    padding: 0 8px;
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: none;
@@ -119,8 +121,8 @@
   .avatar {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
     margin-right: 4px;
     border-radius: 50%;
     background: var(--peer, var(--ui-input));
