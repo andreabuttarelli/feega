@@ -43,6 +43,7 @@ import { randomUUID } from 'node:crypto';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
 import { copyImage } from '../src/host/image-copy.ts';
+import { seoRead } from '../src/host/content/seo.ts';
 import { MediaAttribute, type Placement } from '../src/host/content/agency-types.ts';
 import type { BlockKind } from '../src/host/content/blocks.ts';
 import { contentHost } from '../src/host/content/content-host.ts';
@@ -198,6 +199,23 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await history();
       await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
       await reply({ kind: ToView.Translations, table: await translationTable(appRoot, ask.locale) });
+    }
+    if (m.kind === ToHost.SeoRead) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.SeoRead }>;
+      await reply({ kind: ToView.Seo, route: ask.route, seo: await seoRead(appRoot, ask.route, ask.locale) });
+    }
+    if (m.kind === ToHost.SeoWrite) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.SeoWrite }>;
+      const out = await edits.seo({ route: ask.route, changes: ask.changes, context: ask.locale });
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await reply({ kind: ToView.Seo, route: ask.route, seo: await seoRead(appRoot, ask.route, ask.locale) });
+    }
+    if (m.kind === ToHost.SeoUpload) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.SeoUpload }>;
+      const copiedImage = await copyImage(appRoot, ask.name, Buffer.from(ask.data, 'base64'));
+      await reply(copiedImage.ok ? { kind: ToView.SeoImage, src: copiedImage.url } : { kind: ToView.Edited, ok: false, reason: copiedImage.reason });
     }
     if (m.kind === ToHost.ContentInsert || m.kind === ToHost.ContentMedia) {
       const ask = m as unknown as { at: string; block: BlockKind; placement: Placement; attribute: MediaAttribute; value: string };

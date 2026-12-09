@@ -30,7 +30,7 @@
 
   <div class="body" class:preview={preview && previewOpen}>
     <section class="panel">
-      {#if port}<CmsSite bind:this={cms} {port} {layout} {route} {pagesOpen} oni18n={(value) => (i18n = value)} />{:else if notice}<p class="notice" data-testid="studio-notice">{notice}</p>{:else}<p class="notice">Loading</p>{/if}
+      {#if port}<CmsSite bind:this={cms} {port} {site} {layout} {route} {pagesOpen} oni18n={(value) => (i18n = value)} />{:else if notice}<p class="notice" data-testid="studio-notice">{notice}</p>{:else}<p class="notice">Loading</p>{/if}
     </section>
     {#if preview && previewOpen}
       <section class="preview" data-testid="preview">{@render preview()}</section>

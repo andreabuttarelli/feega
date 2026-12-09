@@ -32,7 +32,7 @@ export async function projectFiles(root: string): Promise<ProjectFiles> {
   return { paths, read: (path) => texts.get(path) ?? null };
 }
 
-async function dependenciesOf(root: string): Promise<string[]> {
+export async function dependenciesOf(root: string): Promise<string[]> {
   try {
     const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 

@@ -8,6 +8,7 @@ import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { agencyContent } from './content/agency-content';
 import { localeInfo, translationTable } from './content/translations';
+import { seoRead } from './content/seo';
 import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
 import { teamMode } from './content/team-mode';
@@ -1368,6 +1369,15 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.TranslationWrite]: async (m) => {
       await edits.cell(m.cell).then((out) => edited(out, null));
       await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
+    },
+    [ToHost.SeoRead]: async (m) => post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) }),
+    [ToHost.SeoWrite]: async (m) => {
+      await edits.seo({ route: m.route, changes: m.changes, context: m.locale }).then((out) => edited(out, null));
+      await post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) });
+    },
+    [ToHost.SeoUpload]: async (m) => {
+      const copied = await copyImage(join(root, running?.plan.appDir ?? ''), m.name, Buffer.from(m.data, 'base64'));
+      await post(copied.ok ? { kind: ToView.SeoImage, src: copied.url } : { kind: ToView.Edited, ok: false, reason: copied.reason });
     },
     [ToHost.LocaleList]: async (m) => post({ kind: ToView.Locales, info: await localeInfo(root, m.locale) }),
     [ToHost.ContentInsert]: (m) => agencyNow().insert(m.at, m.block, m.placement).then((out) => edited(out, null)),

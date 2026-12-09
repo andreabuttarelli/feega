@@ -7,6 +7,7 @@ import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-m
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
 import type { LocaleAsk, LocaleInfo } from './host/content/translations';
 import type { CellWrite, Table as TranslationTable } from '@feega/site-text/i18n-table';
+import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
 import type { BlockKind } from './host/content/blocks';
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
@@ -347,6 +348,9 @@ export enum ToHost {
   LocaleList = 'locale-list',
   TranslationsList = 'translations-list',
   TranslationWrite = 'translation-write',
+  SeoRead = 'seo-read',
+  SeoWrite = 'seo-write',
+  SeoUpload = 'seo-upload',
   ContentInsert = 'content-insert',
   ContentMedia = 'content-media',
   ContentUpload = 'content-upload',
@@ -577,6 +581,8 @@ export enum ToView {
   ContentProbed = 'content-probed',
   Locales = 'locales',
   Translations = 'translations',
+  Seo = 'seo',
+  SeoImage = 'seo-image',
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
@@ -735,6 +741,9 @@ export type HostMessage =
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
   | { kind: ToHost.TranslationsList; locale: LocaleAsk }
   | { kind: ToHost.TranslationWrite; cell: CellWrite; locale: LocaleAsk }
+  | { kind: ToHost.SeoRead; route: string; locale: LocaleAsk }
+  | { kind: ToHost.SeoWrite; route: string; changes: SeoChanges; locale: LocaleAsk }
+  | { kind: ToHost.SeoUpload; name: string; data: string }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
   | { kind: ToHost.ContentMedia; at: string; attribute: MediaAttribute; value: string }
   | { kind: ToHost.ContentUpload; at: string; name: string; data: string }
@@ -832,6 +841,8 @@ export type ViewMessage =
   | { kind: ToView.ContentProbed; id: number; probe: Probe }
   | { kind: ToView.Locales; info: LocaleInfo | null }
   | { kind: ToView.Translations; table: TranslationTable }
+  | { kind: ToView.Seo; route: string; seo: Seo | null }
+  | { kind: ToView.SeoImage; src: string }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }

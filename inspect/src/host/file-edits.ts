@@ -8,6 +8,7 @@ import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-ed
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
 import { cellWritten, translatedText } from './content/translations';
+import { seoWritten, type SeoAsk } from './content/seo';
 import type { CellWrite } from '@feega/site-text/i18n-table';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
@@ -413,6 +414,13 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok ? writtenAll(out.changes, '') : out;
   }
 
+  async function seoEdited(ask: SeoAsk): Promise<Written> {
+    meta = { at: ask.route, prop: 'seo', value: Object.keys(ask.changes).join(', '), scope: '' };
+    const out = await seoWritten(root, ask);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
   async function retagWritten(rawAt: string, to: string): Promise<Written> {
     meta = { at: rawAt, prop: 'tag', value: to, scope: '' };
     const at = placed(rawAt);
@@ -677,6 +685,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     setMotion: (at: string, field: MotionField, value: string) => inTurn(() => motionSet(at, field, value)),
     framer: (at: string) => inTurn(() => framerShown(at)),
     cell: (ask: CellWrite) => inTurn(() => cellEdited(ask)),
+    seo: (ask: SeoAsk) => inTurn(() => seoEdited(ask)),
     retag: (at: string, to: string) => inTurn(() => retagWritten(at, to)),
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),
     applyProps: (ask: ApplyAsk) => inTurn(() => propsWritten(ask)),

@@ -1,12 +1,13 @@
 import type { Field } from '@feega/site-text/fields';
 import type { I18n } from '@feega/site-text/i18n-fields';
+import type { Changes, Seo } from '@feega/site-text/seo/index';
 
 export enum Preview {
   Live = 'live',
   Unavailable = 'unavailable'
 }
 
-export type Loaded = { fields: Field[]; preview: Preview; i18n?: I18n | null };
+export type Loaded = { fields: Field[]; preview: Preview; i18n?: I18n | null; seo?: Seo | null };
 
 export type Sent = { ok: true; sha: string } | { ok: false; error: string };
 
@@ -40,6 +41,7 @@ export interface SitePort {
   onPage(handler: (route: string) => void): Unsubscribe;
   drafts(): Promise<Saved[]>;
   saveDraft(route: string, original: string, text: string): Promise<Done>;
+  saveSeo(route: string, changes: Changes): Promise<Done>;
   publish(routes?: string[]): Promise<Sent>;
   reviewer(): Promise<boolean>;
   review(decision: Decision): Promise<Done>;
