@@ -5,7 +5,7 @@
   import Byline from './Byline.svelte';
   import { LOCKED_TIP } from './content-outline';
   import TemplateInput from '../../../packages/cms-ui/src/TemplateInput.svelte';
-  import { FormKind, Patch, type FormItem, type FormSection, type FormSibling } from './page-form';
+  import { FormKind, Patch, type FormItem, type FormSection, type Sibling } from './page-form';
   import { HISTORY_LABEL, agoOf, type Trail } from './page-trail';
 
   type Props = {
@@ -25,7 +25,7 @@
     now?: number;
     ontyping?: (item: FormItem, value: string) => void;
     onpicture?: (item: FormItem, src: string) => void;
-    onsibling?: (item: FormItem, sibling: FormSibling, value: string) => void;
+    onsibling?: (item: FormItem, sibling: Sibling, value: string) => void;
   };
 
   let { title, lead = 'Edit the text and pictures of this page. Changes save as a draft until you Publish.', sections, base, ready, uploads, onset, onsrc, onalt, onupload, trailOf = () => null, peers = [], agents = [], now = Date.now(), ontyping = () => undefined, onpicture = () => undefined, onsibling = () => undefined }: Props = $props();

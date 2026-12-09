@@ -7,6 +7,7 @@ import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
+import { formatWritten } from './content/formats';
 import { cellWritten, translatedText } from './content/translations';
 import { seoWritten, type SeoAsk } from './content/seo';
 import type { CellWrite } from '@feega/site-text/i18n-table';
@@ -222,7 +223,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${ask.at} is not a file:line:col inside the workspace` };
     }
     if (ask.prop === LiveProp.Text) {
-      const translated = ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale) : null;
+      const formatted = ask.format ? await formatWritten(root, ask.at, ask.format) : null;
+      const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale) : null);
       const out = translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;

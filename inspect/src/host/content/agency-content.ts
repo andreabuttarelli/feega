@@ -11,6 +11,7 @@ import { spotAt } from './element-spot';
 import { FieldType, refusalFor } from './field-types';
 import { projectImages } from './project-images';
 import { Outcome } from '@feega/site-text/i18n-resolve';
+import { formatProbe } from './formats';
 import { infoOf, resolveAt, type LocaleAsk } from './translations';
 
 type Pipeline = {
@@ -60,7 +61,7 @@ export function agencyContent({ root, edits }: Deps) {
     if (found.outcome !== Outcome.Found) {
       return { hint: found.hint };
     }
-    const info = infoOf(found);
+    const info = await infoOf(root, found);
 
     return info.template ? { translation: info, hint: TEMPLATE_HINT } : { translation: info, editability: Editability.Text, text: info.value, tag: spot.tag };
   }
@@ -71,7 +72,7 @@ export function agencyContent({ root, edits }: Deps) {
       return { at, editability: Editability.None, hint: null, tag: '' };
     }
     const editability = editabilityOf(spot, instances);
-    const code = editability === Editability.CodeText && instances <= 1 ? await translated(at, spot, context) : null;
+    const code = editability === Editability.CodeText && instances <= 1 ? ((await translated(at, spot, context)) ?? formatProbe(spot, context)) : null;
     if (code) {
       return { at, editability, hint: HINT[editability], tag: spot.tag, ...code };
     }

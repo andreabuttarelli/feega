@@ -1,5 +1,6 @@
 const HOME = 'Home';
 const DYNAMIC = /^\[.*\]$/;
+const LOCALE_PARAM = /^\[{1,2}(?:locale|lang)\]{1,2}$/;
 const HTML_EXTENSION = /\.html$/;
 
 const words = (segment: string) => {
@@ -13,7 +14,7 @@ const sameLocale = (a: string, b: string) => a.toLowerCase().replace('_', '-') =
 export function withoutLocale(route: string, locales: string[] = []): string {
   const [path, ...query] = route.split('?');
   const [first, ...rest] = path.split('/').filter(Boolean);
-  if (!first || !locales.some((locale) => sameLocale(locale, first))) {
+  if (!first || !(LOCALE_PARAM.test(first) || locales.some((locale) => sameLocale(locale, first)))) {
     return route;
   }
   const bare = `/${rest.join('/')}`;

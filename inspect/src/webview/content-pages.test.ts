@@ -29,3 +29,28 @@ describe('pageEntries', () => {
     expect(pageEntries([row('/')], ['/#top', 'https://x.example/a', '/logo.png', '/feed.xml'], '/').map((p) => p.route)).toEqual(['/']);
   });
 });
+
+describe('pageEntries on a site with languages', () => {
+  const locales = ['en', 'it'];
+  const home = row('/[locale]', { dynamic: true, examples: [{ path: '/en' }] });
+  const about = row('/[locale]/about', { dynamic: true, examples: [{ path: '/en/about' }] });
+
+  it('lists a page once, named without its language', () => {
+    const entries = pageEntries([home, about], ['/en', '/it', '/it/about'], '/it', locales);
+
+    expect(entries.map((p) => [p.route, p.title])).toEqual([['/', 'Home'], ['/about', 'About']]);
+  });
+
+  it('opens each page in the language being viewed', () => {
+    expect(pageEntries([home, about], ['/en', '/it'], '/it', locales).map((p) => p.open)).toEqual(['/it', '/it/about']);
+    expect(pageEntries([home, about], ['/en', '/it'], '/en/about', locales).map((p) => p.open)).toEqual(['/en', '/en/about']);
+  });
+
+  it('marks the page being viewed whatever its language', () => {
+    expect(pageEntries([home, about], [], '/it/about', locales).map((p) => p.current)).toEqual([false, true]);
+  });
+
+  it('leaves a site without languages as it was', () => {
+    expect(pageEntries([row('/'), row('/about')], [], '/about').map((p) => [p.route, p.open])).toEqual([['/', '/'], ['/about', '/about']]);
+  });
+});
