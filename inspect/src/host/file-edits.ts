@@ -41,6 +41,7 @@ import { svgMarkup } from '@feega/live-edit/svg-markup';
 import { addGo, type GoAsk } from '@feega/live-edit/go-action';
 import { linkWrite, type LinkEdit } from '@feega/live-edit/link-edit';
 import { attributeWrite } from '@feega/live-edit/attribute-edit';
+import { framerAt, framerWriteAt, type MotionField } from '@feega/live-edit/framer-motion';
 import { retag } from '@feega/live-edit/retag';
 import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import type { Proposal } from '@feega/plugin-api/protocol';
@@ -390,6 +391,21 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok ? writtenAll([out.change], '') : out;
   }
 
+  async function motionSet(rawAt: string, field: MotionField, value: string): Promise<Written> {
+    meta = { at: rawAt, prop: field, value, scope: '' };
+    const at = placed(rawAt);
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+    const out = await framerWriteAt(reader(root), at, field, value);
+    return out.ok ? writtenAll([out.change], '') : out;
+  }
+
+  async function framerShown(rawAt: string) {
+    const at = placed(rawAt);
+    return at ? framerAt(reader(root), at) : null;
+  }
+
   async function cellEdited(ask: CellWrite): Promise<Written> {
     meta = { at: ask.row, prop: 'translation', value: ask.value, scope: ask.locale };
     const out = await cellWritten(root, ask);
@@ -658,6 +674,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     loadFont: (family: string) => inTurn(() => fontLoaded(family)),
     link: (at: string, edit: LinkEdit, instance?: number) => inTurn(() => linkWritten(at, edit, instance)),
     attribute: (at: string, name: string, value: string) => inTurn(() => attributeWritten(at, name, value)),
+    setMotion: (at: string, field: MotionField, value: string) => inTurn(() => motionSet(at, field, value)),
+    framer: (at: string) => inTurn(() => framerShown(at)),
     cell: (ask: CellWrite) => inTurn(() => cellEdited(ask)),
     retag: (at: string, to: string) => inTurn(() => retagWritten(at, to)),
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),

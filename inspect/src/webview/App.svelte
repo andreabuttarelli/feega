@@ -143,6 +143,9 @@
   import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
   import { BOTTOM_PANELS, BottomPanel, shownPanel } from './bottom-panel';
   import AnimationsSection from './AnimationsSection.svelte';
+  import MotionSection from './MotionSection.svelte';
+  import VariantsSection from './VariantsSection.svelte';
+  import { motionHeard, variantsHeard } from './variants-motion-state.svelte';
   import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
@@ -1324,6 +1327,8 @@
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
     [ToView.Preview]: (m) => (held = heldOf(m)),
     [ToView.PropsPreview]: (m) => (held = heldOf(m)),
+    [ToView.Variants]: variantsHeard,
+    [ToView.MotionProps]: motionHeard,
     [ToView.UsageProps]: (m) => {
       if (mount && focus?.source.file === m.component) {
         mount = withUsage($state.snapshot(mount), m);
@@ -2435,6 +2440,7 @@
     seek: (time) => bridge.motionSeek(time),
     play: (playing) => bridge.motionPlay(playing),
     replay: () => bridge.motionReplay(),
+    hover: (source) => bridge.motionHover(source),
     ease: (id, offset, easing) => bridge.motionEase(id, offset, easing),
     scan: () => toHost({ kind: ToHost.MotionScan }),
     trigger: () => {
@@ -2808,6 +2814,8 @@
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
+          <VariantsSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
+          <MotionSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
           <p class="empty">{emptyText(previewState)}</p>

@@ -57,6 +57,8 @@ import type { AgentPresent, Point, Present, VisitorRole } from '../../packages/s
 import type { ViewState } from '../../packages/share-protocol/src/view';
 import { EDITOR_SOCKET_PATH } from '../../packages/share-protocol/src/visitor';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
+import type { FramerMotion, MotionField } from '@feega/live-edit/framer-motion';
+import type { VariantAxis } from '@feega/live-edit/variant-axes';
 import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
@@ -309,6 +311,9 @@ export enum ToHost {
   Retag = 'retag',
   ApplyProps = 'apply-props',
   ReadProps = 'read-props',
+  ReadVariants = 'read-variants',
+  ReadMotion = 'read-motion',
+  SetMotion = 'set-motion',
   Go = 'go',
   Selected = 'selected',
   Context = 'context',
@@ -534,6 +539,8 @@ export enum ToView {
   Preview = 'preview',
   PropsPreview = 'props-preview',
   UsageProps = 'usage-props',
+  Variants = 'variants',
+  MotionProps = 'motion-props',
   Peers = 'peers',
   AgentPresence = 'agent-presence',
   CloudState = 'cloud-state',
@@ -692,6 +699,9 @@ export type HostMessage =
   | { kind: ToHost.Retag; at: string; to: string }
   | { kind: ToHost.ApplyProps; ask: ApplyAsk; gate?: Gate }
   | { kind: ToHost.ReadProps; ask: ReadAsk }
+  | { kind: ToHost.ReadVariants; ask: ReadAsk }
+  | { kind: ToHost.ReadMotion; at: string }
+  | { kind: ToHost.SetMotion; at: string; field: MotionField; value: string }
   | { kind: ToHost.Go; at: string; ask: GoAsk }
   | { kind: ToHost.Selected; at: Source | null }
   | { kind: ToHost.Context; text: string | null }
@@ -836,6 +846,8 @@ export type ViewMessage =
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
+  | { kind: ToView.Variants; usage: string; axes: VariantAxis[]; editAt: Source | null; values: Record<string, string>; dynamic: string[]; spread: boolean }
+  | { kind: ToView.MotionProps; at: string; framer: FramerMotion | null }
   | { kind: ToView.PropsPreview; ask: ApplyAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.Peers; peers: Present[] }
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
@@ -911,6 +923,7 @@ export const MOTION_SEEK = 'feega:motion:seek';
 export const MOTION_PLAY = 'feega:motion:play';
 export const MOTION_REPLAY = 'feega:motion:replay';
 export const MOTION_CATCH = 'feega:motion:catch';
+export const MOTION_HOVER = 'feega:motion:hover';
 export const MOTION_EASE = 'feega:motion:ease';
 
 export type LiveStop = { offset: number; props: Record<string, string> };

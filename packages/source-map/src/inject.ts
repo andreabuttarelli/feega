@@ -17,6 +17,31 @@ const require = createRequire(import.meta.url);
 
 const HOST_TAG = /^[a-z][\w-]*$/;
 
+const MOTION_IMPORT = /import\s+([^;'"]+?)\s+from\s*['"](?:motion(?:\/[\w-]+)?|framer-motion(?:\/[\w-]+)?)['"]/g;
+const MOTION_EXPORTS = new Set(['motion', 'm']);
+const NAMESPACE_IMPORT = /\*\s+as\s+([\w$]+)/;
+const NAMED_IMPORTS = /\{([^}]*)\}/;
+
+function motionNames(code: string): Set<string> {
+  const names = new Set<string>();
+  for (const [, clause] of code.matchAll(MOTION_IMPORT)) {
+    const namespace = NAMESPACE_IMPORT.exec(clause)?.[1];
+    namespace && names.add(namespace);
+    for (const entry of NAMED_IMPORTS.exec(clause)?.[1].split(',') ?? []) {
+      const [imported, local] = entry.trim().split(/\s+as\s+/);
+      MOTION_EXPORTS.has(imported) && names.add(local ?? imported);
+    }
+  }
+  return names;
+}
+
+type Named = AstNode & { name?: string; end: number };
+
+const isMotionTag = (name: AstNode, motion: Set<string>): boolean => {
+  const member = name as AstNode & { object: Named; property: Named };
+  return name.type === 'JSXMemberExpression' && member.object.type === 'JSXIdentifier' && motion.has(member.object.name ?? '') && HOST_TAG.test(member.property.name ?? '');
+};
+
 const NOT_STAMPED = new Set(['html', 'head', 'meta', 'link', 'title', 'base', 'script', 'style']);
 
 const FINDERS: Record<string, Finder> = {
@@ -61,6 +86,7 @@ function extensionOf(file: string): string {
 function jsxTags(code: string, plugins: ('jsx' | 'typescript')[]): Tag[] {
   const ast = parseJs(code, { sourceType: 'module', plugins, errorRecovery: true });
   const icons = iconImports(code);
+  const motion = motionNames(code);
   const tags: Tag[] = [];
 
   walk(ast.program as unknown as AstNode, (node) => {
@@ -68,8 +94,13 @@ function jsxTags(code: string, plugins: ('jsx' | 'typescript')[]): Tag[] {
       return;
     }
 
-    const name = node.name as AstNode & { name?: string; end: number };
+    const name = node.name as Named;
     const icon = icons.get(name.name ?? '');
+    if (isMotionTag(name, motion)) {
+      const at = (node.loc as { start: { line: number; column: number } }).start;
+      tags.push({ nameEnd: name.end, line: at.line, col: at.column + 1 });
+      return;
+    }
     if (name.type !== 'JSXIdentifier' || !(HOST_TAG.test(name.name ?? '') || icon)) {
       return;
     }

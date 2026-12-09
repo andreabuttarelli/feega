@@ -13,6 +13,8 @@ import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { readProps } from '@feega/live-edit/read-props';
+import { readVariants } from '@feega/live-edit/read-variants';
+import type { MotionField } from '@feega/live-edit/framer-motion';
 import { diffOf } from '../src/host/diff-preview.ts';
 import { Gate, type ApplyAsk, type ReadAsk } from '../src/messages.ts';
 import { classIndex, classesAt, classOf } from '../src/host/classes.ts';
@@ -287,6 +289,26 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const out = usage && inside(appRoot, usage.file) ? await readProps(reader(appRoot), { component: ask.component, usage, which: ask.which }) : null;
       await reply({ kind: ToView.UsageProps, component: ask.component, values: out?.ok ? out.values : {}, dynamic: out?.ok ? out.dynamic : [], spread: out?.ok ? out.spread : false });
     }
+    const shownVariants = async (ask: ReadAsk) => {
+      const usage = liveAtOf(ask.usage);
+      const out = usage && inside(appRoot, usage.file) ? await readVariants(reader(appRoot), { component: ask.component, usage, which: ask.which }) : null;
+      out?.ok && (await reply({ kind: ToView.Variants, usage: ask.usage, axes: out.axes, editAt: out.editAt, values: out.values, dynamic: out.dynamic, spread: out.spread }));
+    };
+    const shownMotion = async (at: string) => reply({ kind: ToView.MotionProps, at, framer: await edits.framer(at) });
+    if (m.kind === ToHost.ReadVariants) {
+      await shownVariants((m as unknown as { ask: ReadAsk }).ask);
+    }
+    if (m.kind === ToHost.ReadMotion) {
+      await shownMotion((m as unknown as { at: string }).at);
+    }
+    if (m.kind === ToHost.SetMotion) {
+      const { at, field, value } = m as unknown as { at: string; field: MotionField; value: string };
+      const out = await edits.setMotion(at, field, value);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '' } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await shownMotion(at);
+    }
     if (m.kind === ToHost.ApplyProps) {
       const { ask, gate } = m as unknown as { ask: ApplyAsk; gate?: Gate };
       const plan = await edits.propsPlan(ask);
@@ -297,6 +319,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         saves.push(out);
         await history();
         await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '', note: out.note } : { kind: ToView.Edited, ok: false, reason: out.reason });
+        await shownVariants(ask);
       }
     }
     if (m.kind === ToHost.FontReplace || m.kind === ToHost.FontLoad) {
