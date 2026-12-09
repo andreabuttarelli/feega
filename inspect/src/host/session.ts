@@ -9,6 +9,7 @@ import { GIT_MISSING, gitPanel } from './git-panel';
 import { agencyContent } from './content/agency-content';
 import { localeInfo, translationTable } from './content/translations';
 import { seoRead } from './content/seo';
+import { auditedPaths } from '../audit';
 import { collectionsHost } from './collections/collections-host';
 import { EntryOp } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
@@ -1373,6 +1374,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       await edits.cell(m.cell).then((out) => edited(out, null));
       await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
     },
+    [ToHost.AuditPaths]: async () => post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) }),
     [ToHost.SeoRead]: async (m) => post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) }),
     [ToHost.SeoWrite]: async (m) => {
       await edits.seo({ route: m.route, changes: m.changes, context: m.locale }).then((out) => edited(out, null));
