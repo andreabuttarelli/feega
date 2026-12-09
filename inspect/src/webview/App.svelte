@@ -31,6 +31,9 @@
   import Properties from './Properties.svelte';
   import { isContentTag } from '../host/content/editability';
   import LocaleSwitch from '../../../packages/cms-ui/src/LocaleSwitch.svelte';
+  import TranslationsPanel from './TranslationsPanel.svelte';
+  import TranslationBadge from './TranslationBadge.svelte';
+  import type { Table as TranslationTable } from '@feega/site-text/i18n-table';
   import { Routing } from '@feega/site-text/i18n-library';
   import { switchTo } from '@feega/site-text/i18n-locale';
   import { Origin } from '@feega/site-text/i18n-resolve';
@@ -778,9 +781,10 @@
 
   const bridge = pageBridge(() => frame, {
     ready: (path, restored) => {
-      if (restored) {
+      if (restored && !quietReload) {
         showToast('Page reloaded · scroll and selection kept');
       }
+      quietReload = false;
       bridged = true;
       everBridged = true;
       phase = null;
@@ -1115,6 +1119,20 @@
     });
   });
 
+  $effect(() => {
+    hoverAt;
+    changes.length;
+    const current = untrack(() => hover);
+    const at = hoverAt;
+    hoverTranslation = null;
+    if (!current || !isContentTag(current.tag) || at === pickedAt) {
+      return;
+    }
+    void probe(sourceText(current.source), current.instances).then((found) => {
+      hoverTranslation = hoverAt === at ? (found.translation ?? null) : hoverTranslation;
+    });
+  });
+
   const pickedAt = $derived(picked ? `${sourceText(picked.source)}#${picked.instanceIndex}` : null);
   const hoverAt = $derived(hover ? `${sourceText(hover.source)}#${hover.instanceIndex}` : null);
   $effect(() => {
@@ -1315,6 +1333,7 @@
       const unsavedText = textPending;
       textPending = null;
       if (!m.ok) {
+        reloadAfterCell = false;
         if (unsavedText) {
           bridge.restoreText(unsavedText);
         }
@@ -1329,6 +1348,10 @@
       held = null;
       problem = null;
       remoteWrite = null;
+      if (reloadAfterCell) {
+        reloadAfterCell = false;
+        reloadPreview();
+      }
       const follow = afterSave;
       afterSave = null;
       follow?.();
@@ -1416,6 +1439,7 @@
     [ToView.HandoffFacts]: (m) => (handoffFacts = m.facts),
     [ToView.ContentSaved]: (m) => (m.ok ? m.note && showToast(m.note) : (showToast(m.reason ?? ''), restorePreview(m.id))),
     [ToView.Locales]: (m) => (localeInfo = m.info),
+    [ToView.Translations]: (m) => (translationsTable = m.table),
     [ToView.ContentProbed]: (m) => (probes.get(m.id)?.(m.probe), probes.delete(m.id)),
     [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
@@ -1511,6 +1535,27 @@
 
   let localeInfo = $state<LocaleInfo | null>(null);
   let translation = $state<TranslationInfo | null>(null);
+  let hoverTranslation = $state<TranslationInfo | null>(null);
+  let translationsTable = $state<TranslationTable | null>(null);
+  let translationsOpen = $state(false);
+
+  function openTranslations() {
+    translationsOpen = true;
+    toHost({ kind: ToHost.TranslationsList, locale: localeAsk() });
+  }
+
+  let quietReload = false;
+  let reloadAfterCell = false;
+
+  function writeCell(row: string, locale: string, value: string) {
+    reloadAfterCell = true;
+    toHost({ kind: ToHost.TranslationWrite, cell: { row, locale, value }, locale: localeAsk() });
+  }
+
+  function reloadPreview() {
+    quietReload = true;
+    go(route);
+  }
 
   function askLocales() {
     toHost({ kind: ToHost.LocaleList, locale: localeAsk() });
@@ -2550,6 +2595,7 @@
     {#if phone && sheet === Sheet.Open}
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
+    {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
@@ -2564,7 +2610,7 @@
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} />
         {:else if mode === Mode.Design && bridged && !editing}
           <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
-            {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}></div>{/if}
+            {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}>{#if hoverTranslation}<div class="tags"><TranslationBadge name={hoverTranslation.key} /></div>{/if}</div>{/if}
             {#if addSpot}
               <div class="drop-line box" data-testid="add-outline" style={`left:${addSpot.outline.x * fit.scale - 1}px;top:${addSpot.outline.y * fit.scale - 1}px;width:${Math.max(2, addSpot.outline.w * fit.scale)}px;height:${Math.max(2, addSpot.outline.h * fit.scale)}px`}></div>
               {#if addSpot.place !== AddPlace.Child}<div class="drop-line" data-testid="add-line" style={`left:${addSpot.line.x * fit.scale - 1}px;top:${addSpot.line.y * fit.scale - 1}px;width:${Math.max(2, addSpot.line.w * fit.scale)}px;height:${Math.max(2, addSpot.line.h * fit.scale)}px`}></div>{/if}
@@ -2574,7 +2620,7 @@
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
-          {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}>{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}</div>{/if}
+          {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           {#each pins as pin (pin.id)}
             {@const rect = pinRects[pin.id]}
             {#if rect}
@@ -2732,7 +2778,7 @@
             </div>
           </div>
           {#if picked}
-            <Properties {translation} ontranslate={translate} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+            <Properties {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
           <div class="what" data-testid="selection">
@@ -2754,7 +2800,7 @@
           </div>
           {/if}
           {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} />{/if}
-          <Properties {translation} ontranslate={translate} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+          <Properties {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
@@ -3337,10 +3383,22 @@
     background: rgb(255 159 10 / 0.35);
   }
 
-  .picked .label {
+  .tags {
     position: absolute;
     top: -18px;
     left: -2px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 18px;
+  }
+
+  .hover .tags {
+    left: -1px;
+  }
+
+  .picked .label {
+    line-height: 18px;
     max-width: 320px;
     padding: 0 4px;
     border-radius: var(--ui-radius-xs);

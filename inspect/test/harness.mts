@@ -7,7 +7,7 @@ import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
-import { ServerState, ToHost, ToView, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
+import { ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -39,7 +39,7 @@ import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { agencyContent } from '../src/host/content/agency-content.ts';
-import { localeInfo, type LocaleAsk } from '../src/host/content/translations.ts';
+import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
 import { copyImage } from '../src/host/image-copy.ts';
 import { MediaAttribute, type Placement } from '../src/host/content/agency-types.ts';
 import type { BlockKind } from '../src/host/content/blocks.ts';
@@ -185,6 +185,17 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.LocaleList) {
       await reply({ kind: ToView.Locales, info: await localeInfo(appRoot, (m as unknown as { locale: LocaleAsk }).locale) });
+    }
+    if (m.kind === ToHost.TranslationsList) {
+      await reply({ kind: ToView.Translations, table: await translationTable(appRoot, (m as unknown as { locale: LocaleAsk }).locale) });
+    }
+    if (m.kind === ToHost.TranslationWrite) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.TranslationWrite }>;
+      const out = await edits.cell(ask.cell);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await reply({ kind: ToView.Translations, table: await translationTable(appRoot, ask.locale) });
     }
     if (m.kind === ToHost.ContentInsert || m.kind === ToHost.ContentMedia) {
       const ask = m as unknown as { at: string; block: BlockKind; placement: Placement; attribute: MediaAttribute; value: string };

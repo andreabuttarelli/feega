@@ -7,7 +7,8 @@ import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
-import { translatedText } from './content/translations';
+import { cellWritten, translatedText } from './content/translations';
+import type { CellWrite } from '@feega/site-text/i18n-table';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
 import { detachComponent, type Which } from '@feega/live-edit/detach-component';
@@ -389,6 +390,13 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok ? writtenAll([out.change], '') : out;
   }
 
+  async function cellEdited(ask: CellWrite): Promise<Written> {
+    meta = { at: ask.row, prop: 'translation', value: ask.value, scope: ask.locale };
+    const out = await cellWritten(root, ask);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
   async function retagWritten(rawAt: string, to: string): Promise<Written> {
     meta = { at: rawAt, prop: 'tag', value: to, scope: '' };
     const at = placed(rawAt);
@@ -650,6 +658,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     loadFont: (family: string) => inTurn(() => fontLoaded(family)),
     link: (at: string, edit: LinkEdit, instance?: number) => inTurn(() => linkWritten(at, edit, instance)),
     attribute: (at: string, name: string, value: string) => inTurn(() => attributeWritten(at, name, value)),
+    cell: (ask: CellWrite) => inTurn(() => cellEdited(ask)),
     retag: (at: string, to: string) => inTurn(() => retagWritten(at, to)),
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),
     applyProps: (ask: ApplyAsk) => inTurn(() => propsWritten(ask)),

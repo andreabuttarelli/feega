@@ -1,4 +1,4 @@
-type Member = { key: string; start: number; end: number; isString: boolean; isObject: boolean };
+type Member = { key: string; at: number; start: number; end: number; isString: boolean; isObject: boolean };
 
 const WHITESPACE = /\s/;
 const QUOTE = '"';
@@ -54,11 +54,12 @@ function membersOf(text: string, open: number): Member[] {
   const out: Member[] = [];
   let at = skipSpace(text, open + 1);
   while (at < text.length && text[at] === QUOTE) {
+    const keyAt = at;
     const keyEnd = stringEnd(text, at);
     const key = JSON.parse(text.slice(at, keyEnd)) as string;
     const start = skipSpace(text, skipSpace(text, keyEnd) + 1);
     const end = valueEnd(text, start);
-    out.push({ key, start, end, isString: text[start] === QUOTE, isObject: text[start] === '{' });
+    out.push({ key, at: keyAt, start, end, isString: text[start] === QUOTE, isObject: text[start] === '{' });
     at = skipSpace(text, end);
     at = text[at] === ',' ? skipSpace(text, at + 1) : at;
   }
@@ -133,4 +134,64 @@ export function entriesOf(text: string): Entry[] {
   }
 
   return out;
+}
+
+const DEFAULT_UNIT = '  ';
+const NEWLINE = '\n';
+
+function unitOf(text: string): string {
+  return /\n([ \t]+)"/.exec(text)?.[1] ?? DEFAULT_UNIT;
+}
+
+function lineIndent(text: string, at: number): string {
+  const lineStart = text.lastIndexOf(NEWLINE, at - 1) + 1;
+
+  return /^[ \t]*/.exec(text.slice(lineStart, at))![0];
+}
+
+function memberText(path: string[], value: string, indent: string, unit: string, nest: boolean): string {
+  const [head, ...rest] = nest ? path : [path.join('.')];
+  if (!rest.length) {
+    return `${JSON.stringify(head)}: ${JSON.stringify(value)}`;
+  }
+
+  return `${JSON.stringify(head)}: {${NEWLINE}${indent}${unit}${memberText(rest, value, indent + unit, unit, nest)}${NEWLINE}${indent}}`;
+}
+
+export const isNested = (text: string): boolean => /:\s*\{/.test(text.slice(text.indexOf('{') + 1));
+
+function insertAt(text: string, open: number, key: string, value: string, nest: boolean): string | null {
+  const members = membersOf(text, open);
+  for (const member of members) {
+    if (member.isObject && key.startsWith(`${member.key}.`)) {
+      const inside = insertAt(text, member.start, key.slice(member.key.length + 1), value, nest);
+      if (inside) {
+        return inside;
+      }
+    }
+  }
+  const unit = unitOf(text);
+  const last = members.at(-1);
+  const close = valueEnd(text, open) - 1;
+  const path = key.split('.');
+  if (!last) {
+    const indent = lineIndent(text, open) + unit;
+    const body = memberText(path, value, indent, unit, nest);
+
+    return `${text.slice(0, open + 1)}${NEWLINE}${indent}${body}${NEWLINE}${lineIndent(text, open)}${text.slice(close)}`;
+  }
+  const multiline = text.slice(open + 1, last.at).includes(NEWLINE);
+  const indent = multiline ? lineIndent(text, last.at) : '';
+  const body = memberText(path, value, indent, unit, nest);
+
+  return `${text.slice(0, last.end)},${multiline ? NEWLINE + indent : ' '}${body}${text.slice(last.end)}`;
+}
+
+export function insertValue(text: string, key: string, value: string, nest = isNested(text)): string | null {
+  const root = rootOf(text);
+  if (root < 0) {
+    return null;
+  }
+
+  return insertAt(text, root, key, value, nest);
 }
