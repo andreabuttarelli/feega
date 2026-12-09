@@ -7,6 +7,8 @@ export const MOTION_PLAY = 'feega:motion:play';
 export const MOTION_REPLAY = 'feega:motion:replay';
 export const MOTION_CATCH = 'feega:motion:catch';
 export const MOTION_EASE = 'feega:motion:ease';
+export const MOTION_HOVER = 'feega:motion:hover';
+const HOVER_HOLD_MS = 1200;
 const OFFSET_EPSILON = 0.0001;
 
 const HELD_KEY = 'feega:motion:held';
@@ -132,6 +134,16 @@ export function motionBridge(win, send) {
     send(state());
   }
 
+  function hover(source) {
+    const element = doc.querySelector(`[${SOURCE_ATTR}=${JSON.stringify(source)}]`);
+    if (!element) {
+      return;
+    }
+    const init = { pointerType: 'mouse', isPrimary: true, bubbles: false };
+    element.dispatchEvent(new win.PointerEvent('pointerenter', init));
+    win.setTimeout(() => element.dispatchEvent(new win.PointerEvent('pointerleave', init)), HOVER_HOLD_MS);
+  }
+
   function replay() {
     try {
       win.sessionStorage.setItem(HELD_KEY, '1');
@@ -185,6 +197,7 @@ export function motionBridge(win, send) {
     [MOTION_PLAY]: (request) => play(request.playing),
     [MOTION_REPLAY]: replay,
     [MOTION_EASE]: ease,
+    [MOTION_HOVER]: (request) => hover(request.source),
     [MOTION_CATCH]: (request) => ((watched = request.source ?? null), catchNew())
   };
 }

@@ -13,6 +13,9 @@ export type Located = { ok: true; found: UsageTag } | { ok: false; reason: strin
 
 const IMPORT = /import\s+(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\}\s*)?from\s*(['"])([^'"]+)\3;?/g;
 
+const squashed = (name: string) => name.replace(/[-_]/g, '').toLowerCase();
+const sameName = (exported: string, file: string) => squashed(exported) === squashed(file);
+
 export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 export const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const baseOf = (file: string) => file.slice(file.lastIndexOf('/') + 1, file.lastIndexOf('.'));
@@ -27,9 +30,9 @@ export function bindingOf(source: string, name: string): Binding | null {
     if (m[1]) {
       return { local: m[1], named: false, statement: m[0], quote: m[3], specifier };
     }
-    const entry = m[2]?.split(',').map((s) => s.trim()).find((s) => s === name);
+    const entry = m[2]?.split(',').map((s) => s.trim()).find((s) => s === name || sameName(s, name));
     if (entry) {
-      return { local: name, named: true, statement: m[0], quote: m[3], specifier };
+      return { local: entry, named: true, statement: m[0], quote: m[3], specifier };
     }
   }
   return null;

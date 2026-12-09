@@ -97,6 +97,8 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Components]: Show.Everyone,
   [ToView.ComponentExamples]: Show.Everyone,
   [ToView.UsageProps]: Show.Everyone,
+  [ToView.Variants]: Show.Everyone,
+  [ToView.MotionProps]: Show.Everyone,
   [ToView.Reload]: Show.Everyone,
   [ToView.AgentPresence]: Show.Everyone,
   [ToView.AgentStep]: Show.Everyone,

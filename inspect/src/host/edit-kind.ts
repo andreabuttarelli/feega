@@ -23,6 +23,7 @@ const EDIT_KIND_OF: Partial<Record<ToHost, EditKind>> = {
   [ToHost.Attribute]: EditKind.Attribute,
   [ToHost.Retag]: EditKind.Attribute,
   [ToHost.ApplyProps]: EditKind.Attribute,
+  [ToHost.SetMotion]: EditKind.Attribute,
   [ToHost.LibraryInsert]: EditKind.Template,
   [ToHost.ContentSet]: EditKind.Text,
   [ToHost.ContentInsert]: EditKind.Structure,
@@ -53,6 +54,7 @@ const ELEMENT_EDITS = new Set<ToHost>([
   ToHost.Attribute,
   ToHost.Retag,
   ToHost.ApplyProps,
+  ToHost.SetMotion,
   ToHost.ContentInsert,
   ToHost.ContentMedia,
   ToHost.ContentUpload

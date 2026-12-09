@@ -21,6 +21,7 @@ import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 import { MATCHED_BY_TEXT } from './guess-refusal';
 import { contained, realInside } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
+import { readVariants } from '@feega/live-edit/read-variants';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
@@ -868,6 +869,19 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await post({ kind: ToView.UsageProps, component: ask.component, values: out?.ok ? out.values : {}, dynamic: out?.ok ? out.dynamic : [], spread: out?.ok ? out.spread : false });
   }
 
+  async function variantsShown(ask: ReadAsk) {
+    const usage = liveAtOf(ask.usage);
+    const out = usage && inside(root, usage.file) ? await readVariants(reader(root), { component: ask.component, usage, which: ask.which }) : null;
+    if (!out?.ok) {
+      return;
+    }
+    await post({ kind: ToView.Variants, usage: ask.usage, axes: out.axes, editAt: out.editAt, values: out.values, dynamic: out.dynamic, spread: out.spread });
+  }
+
+  async function motionShown(at: string) {
+    await post({ kind: ToView.MotionProps, at, framer: await edits.framer(at) });
+  }
+
   async function applyProps(ask: ApplyAsk, gate = Gate.Ask): Promise<Written | null> {
     if (gate === Gate.Ask && (await propsHeld(ask))) {
       return null;
@@ -1304,8 +1318,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Link]: (m) => edits.link(m.at, m.edit, m.instance).then((out) => edited(out, null)),
     [ToHost.Attribute]: (m) => edits.attribute(m.at, m.name, m.value).then((out) => edited(out, null)),
     [ToHost.Retag]: (m) => edits.retag(m.at, m.to).then((out) => edited(out, null)),
-    [ToHost.ApplyProps]: (m) => applyProps(m.ask, m.gate),
+    [ToHost.ApplyProps]: (m) => applyProps(m.ask, m.gate).then(async (out) => (out && (await variantsShown(m.ask)), out)),
     [ToHost.ReadProps]: (m) => usagePropsShown(m.ask),
+    [ToHost.ReadVariants]: (m) => variantsShown(m.ask),
+    [ToHost.ReadMotion]: (m) => motionShown(m.at),
+    [ToHost.SetMotion]: (m) => edits.setMotion(m.at, m.field, m.value).then((out) => edited(out, null)).then(() => motionShown(m.at)),
     [ToHost.Go]: (m) => edits.go(m.at, m.ask).then((out) => edited(out, null)),
     [ToHost.Selected]: (m) => (m.at && usage?.track(UsageKind.ElementSelected), void published?.then((bridge) => bridge?.touch()), sharing.hostSelected(m.at), syncSelection(m.at)),
     [ToHost.Context]: (m) => void (agentContext = m.text),
