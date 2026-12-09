@@ -7,6 +7,8 @@ sidebar:
 
 Every page has a SEO panel. It reads the page's metadata from your code and writes changes back to the same place, keeping the formatting of the file.
 
+<video src="/videos/seo-and-social-previews.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## Where it is
 
 - Design mode: the SEO tab in the right bar shows Page SEO, with or without a selection.

@@ -7,6 +7,8 @@ sidebar:
 
 In the editor, open **Handoff** in the top bar, right of **Share**. Press **Ask your agent to set it up**, or **Set it up myself** and fill **Where is your site online?** (prefilled when Feega finds it, otherwise paste the public URL). **Client emails** is optional: type none, one or several, separated by commas, spaces, semicolons or new lines. Press **Set up Studio** (no emails), **Hand off to client** (one) or **Hand off to N clients** and Feega does the rest. The **CMS** tab has an **Invite client** button too.
 
+<video src="/videos/handoff.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## Ask your agent
 
 ![The Handoff menu before setup](/handoff/ask-your-agent.png)

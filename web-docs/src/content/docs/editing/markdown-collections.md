@@ -7,6 +7,8 @@ sidebar:
 
 A collection is a folder of Markdown or MDX files, one file per entry: blog posts, changelog notes, docs. Feega finds them in your project and lists them under Collections in the CMS sidebar, below Pages. In Studio they appear in the same place.
 
+<video src="/videos/markdown-collections.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## What Feega finds
 
 | Tool | Where it looks | Fields come from |

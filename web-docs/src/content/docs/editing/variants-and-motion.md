@@ -7,6 +7,8 @@ sidebar:
 
 Two sections of Properties write straight into your code.
 
+<video src="/videos/variants-and-motion.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## Variants
 
 Select a component instance whose component declares variants. The Variants section lists one row per variant prop.
