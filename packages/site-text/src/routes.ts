@@ -4,6 +4,7 @@ type Rule = { pattern: RegExp; route: (match: RegExpMatchArray) => string };
 
 const MAX_ROUTES = 200;
 const DYNAMIC = /\[|\]/;
+const LOCALE_SEGMENT = /\/\[{1,2}(?:lang|locale)\]{1,2}(?=\/|$)/g;
 const GROUP = /\/\([^/)]+\)/g;
 const PAGE_FILE = '(?:tsx|jsx|js|ts)';
 
@@ -24,7 +25,8 @@ const RULES: Rule[] = [
 
 const byRoute = (a: string, b: string) => (a === '/' ? -1 : b === '/' ? 1 : a.localeCompare(b));
 
-export function routeOfPath(path: string): string | null {
+export function routeOfPath(raw: string): string | null {
+  const path = raw.replace(LOCALE_SEGMENT, '');
   const rule = isTextBearing(path) ? RULES.find(({ pattern }) => pattern.test(path)) : undefined;
   const route = rule && rule.route(path.match(rule.pattern)!);
 
@@ -51,4 +53,10 @@ export function sitemapRoutes(xml: string, origin: string): string[] {
 
 export function mergedRoutes(...lists: string[][]): string[] {
   return [...new Set(lists.flat())].sort(byRoute).slice(0, MAX_ROUTES);
+}
+
+export function unprefixed(route: string, locales: string[]): string {
+  const [first, ...rest] = route.split('/').filter(Boolean);
+
+  return first && locales.includes(first) ? `/${rest.join('/')}` : route;
 }
