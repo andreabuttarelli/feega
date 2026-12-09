@@ -99,19 +99,19 @@
   {#if !seo}
     <p class="empty" data-testid="seo-empty">This page has no source file to read metadata from.</p>
   {:else}
-    <div class="field">
+    <div class="seo-field">
       {@render head(SeoKey.Title)}
       <input id="seo-title" class="input" type="text" disabled={locked(SeoKey.Title)} value={valueOf(SeoKey.Title)} data-testid="seo-title" oninput={(e) => (drafts[SeoKey.Title] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Title, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Title, e)} />
       {@render counter(SeoKey.Title)}
     </div>
 
-    <div class="field">
+    <div class="seo-field">
       {@render head(SeoKey.Description)}
       <textarea id="seo-description" class="input" rows="3" disabled={locked(SeoKey.Description)} value={valueOf(SeoKey.Description)} data-testid="seo-description" oninput={(e) => (drafts[SeoKey.Description] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Description, e.currentTarget.value)}></textarea>
       {@render counter(SeoKey.Description)}
     </div>
 
-    <div class="field">
+    <div class="seo-field">
       {@render head(SeoKey.Image)}
       <div class="picture" class:over={dropping} role="group" aria-label="Social image" ondragover={(e) => uploads && !locked(SeoKey.Image) && (e.preventDefault(), (dropping = true))} ondragleave={() => (dropping = false)} ondrop={(e) => uploads && !locked(SeoKey.Image) && dropped(e)}>
         {#if picture}<img src={picture} alt="" data-testid="seo-picture" />{:else}<div class="blank"></div>{/if}
@@ -127,7 +127,7 @@
     </div>
 
     {#if visible(SeoKey.Canonical)}
-      <div class="field">
+      <div class="seo-field">
         {@render head(SeoKey.Canonical)}
         <input id="seo-canonical" class="input" type="text" placeholder="https://" disabled={locked(SeoKey.Canonical)} value={valueOf(SeoKey.Canonical)} data-testid="seo-canonical" oninput={(e) => (drafts[SeoKey.Canonical] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Canonical, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Canonical, e)} />
       </div>
@@ -170,7 +170,7 @@
     color: var(--ui-text);
   }
 
-  .field {
+  .seo-field {
     display: grid;
     gap: 6px;
   }

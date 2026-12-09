@@ -64,6 +64,8 @@
   import { overlayDrafts } from './team-overlay';
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
+  import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
+  import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, type CmsSelection, type PreviewChoice } from './cms';
@@ -652,6 +654,22 @@
       return;
     }
     field.input === Input.Image ? bridge.previewSrc(sourceFrom(field.at), field.value) : bridge.previewText(sourceFrom(field.at), field.value);
+  }
+
+  let seo = $state<Seo | null>(null);
+  const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : picked || several ? null : shownRoute);
+
+  $effect(() => {
+    seoRoute !== null && toHost({ kind: ToHost.SeoRead, route: seoRoute, locale: localeAsk() });
+  });
+
+  function saveSeo(changes: SeoChanges) {
+    seoRoute !== null && toHost({ kind: ToHost.SeoWrite, route: seoRoute, changes, locale: localeAsk() });
+  }
+
+  async function uploadSeoImage(file: File) {
+    const refusal = imageRefusal(file.name, file.size);
+    refusal ? showToast(refusal) : toHost({ kind: ToHost.SeoUpload, name: file.name, data: await readAsBase64(file) });
   }
 
   async function uploadImage(at: string, file: File) {
@@ -1444,6 +1462,8 @@
     [ToView.ContentSaved]: (m) => (m.ok ? m.note && showToast(m.note) : (showToast(m.reason ?? ''), restorePreview(m.id))),
     [ToView.Locales]: (m) => (localeInfo = m.info),
     [ToView.Translations]: (m) => (translationsTable = m.table),
+    [ToView.Seo]: (m) => m.route === seoRoute && (seo = m.seo),
+    [ToView.SeoImage]: (m) => saveSeo({ image: m.src }),
     [ToView.ContentProbed]: (m) => (probes.get(m.id)?.(m.probe), probes.delete(m.id)),
     [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
@@ -2811,6 +2831,7 @@
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
           <p class="empty">{emptyText(previewState)}</p>
+          {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}
         {/if}
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
@@ -2852,7 +2873,7 @@
             <DataEmpty onlink={(link) => external.link(link)} />
           {/if}
         {:else}
-          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route)} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} /></div>
+          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route)} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
         {/if}
       </div>
       {#if changesOpen}
@@ -3001,6 +3022,27 @@
   .cms-scroll {
     height: 100%;
     overflow-y: auto;
+  }
+
+  .seo-form {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 18px 32px 48px;
+    border-top: 1px solid var(--ui-divider);
+    box-sizing: border-box;
+  }
+
+  .seo-form h3,
+  .seo-bar h3 {
+    margin: 0 0 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+  }
+
+  .seo-bar {
+    padding: 16px 12px 24px;
+    border-top: 1px solid var(--ui-divider);
   }
 
   .cms-changes {
