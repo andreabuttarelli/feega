@@ -1,16 +1,6 @@
 {
   "name": "inspect-next-intl",
   "private": true,
-  "scripts": {
-    "dev": "next dev"
-  },
-  "dependencies": {
-    "next": "^15.5.0",
-    "next-intl": "^4.0.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
-  },
-  "devDependencies": {
-    "@types/react": "19.3.3"
-  }
+  "scripts": { "dev": "next dev" },
+  "dependencies": { "next": "^15.5.0", "next-intl": "^4.0.0", "react": "^19.1.0", "react-dom": "^19.1.0" }
 }
