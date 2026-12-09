@@ -37,7 +37,7 @@
     align-items: center;
     flex: none;
     gap: 4px;
-    height: 28px;
+    height: var(--topbar-control-h);
     padding: 0 8px;
     border: 0;
     border-radius: var(--ui-radius-sm);

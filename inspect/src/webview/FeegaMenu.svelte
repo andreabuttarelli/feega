@@ -174,7 +174,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 28px;
+    height: var(--topbar-control-h);
     padding: 0 6px;
     border: 0;
     border-radius: var(--ui-radius-sm);

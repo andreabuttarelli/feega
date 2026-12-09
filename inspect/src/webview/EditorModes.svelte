@@ -23,14 +23,13 @@
 
 <style>
   .modes {
-    --seg-h: 24px;
     display: flex;
     align-items: center;
     flex: none;
     gap: 2px;
-    height: 28px;
+    height: var(--topbar-control-h);
     box-sizing: border-box;
-    padding: 2px;
+    padding: var(--topbar-seg-pad);
     border-radius: var(--ui-radius-full);
     background: var(--ui-input);
   }
@@ -39,7 +38,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    height: var(--seg-h);
+    height: calc(var(--topbar-control-h) - 2 * var(--topbar-seg-pad));
     padding: 0 10px;
     border: 0;
     border-radius: var(--ui-radius-full);
