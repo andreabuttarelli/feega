@@ -29,6 +29,20 @@ describe('handoffFacts', () => {
     expect(await handoffFacts(ports())).toMatchObject({ site: 'https://client.com', studio: 'https://oh.feega.app/studio/client.com', role: 'admin' });
   });
 
+  it('lists every detected address with its source, and the plan the agent prompt needs', async () => {
+    const facts = await handoffFacts(ports({ files: files({ 'package.json': JSON.stringify({ homepage: 'https://client.com', dependencies: { astro: '1' } }), 'astro.config.mjs': "site: 'https://astro.com'", 'netlify.toml': '[build]' }) }));
+
+    expect(facts.sites).toEqual([
+      { origin: 'https://astro.com', source: 'astro.config.mjs' },
+      { origin: 'https://client.com', source: 'package.json' }
+    ]);
+    expect(facts).toMatchObject({ site: 'https://astro.com', framework: 'astro', headers: 'netlify-toml', feega: FEEGA });
+  });
+
+  it('a project with nothing detectable has no sites and no framework', async () => {
+    expect(await handoffFacts(ports({ files: files({}) }))).toMatchObject({ site: null, sites: [], framework: null, headers: null });
+  });
+
   it('signed out asks Feega nothing', async () => {
     const asked: string[] = [];
     const facts = await handoffFacts(ports({ signedIn: async () => false, studio: async () => (asked.push('studio'), null), role: async () => (asked.push('role'), null) }));

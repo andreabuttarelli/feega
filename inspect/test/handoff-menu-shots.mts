@@ -28,13 +28,17 @@ const shot = async (name: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}-${SUFFIX}.png`) });
 };
 const account = (state: AccountState) => panel.reply({ kind: ToView.Account, state, email: state === AccountState.SignedIn ? 'agency@example.com' : undefined });
-const facts = (studio: string | null, code: 'installed' | 'missing', role: string | null = 'admin', site: string | null = LIVE) => panel.reply({ kind: ToView.HandoffFacts, facts: { site, studio, role, code, keyNames: ['API_TOKEN'] } });
+const facts = (studio: string | null, code: 'installed' | 'missing', role: string | null = 'admin', site: string | null = LIVE) => panel.reply({ kind: ToView.HandoffFacts, facts: { site, sites: site ? [{ origin: site, source: 'package.json' }] : [], studio, role, code, keyNames: ['API_TOKEN'], framework: 'next', headers: 'vercel-json', feega: 'https://oh.feega.app' } });
 const open = async (studio: string | null, code: 'installed' | 'missing', role: string | null = 'admin', site: string | null = LIVE) => {
   await page.locator('[data-testid=handoff-button]').click();
   await page.locator('[data-testid=handoff-popover]').waitFor();
   await page.waitForTimeout(600);
   await facts(studio, code, role, site);
   await page.waitForTimeout(300);
+  if (await page.locator('[data-testid=handoff-manual]').count()) {
+    await page.locator('[data-testid=handoff-manual]').click();
+    await page.waitForTimeout(300);
+  }
 };
 const close = async () => {
   await page.keyboard.press('Escape');
