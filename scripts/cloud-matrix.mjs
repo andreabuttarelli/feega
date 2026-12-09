@@ -19,8 +19,7 @@ const MIN_STYLED_ELEMENTS = 2;
 const HOME_WAIT_MS = 15000;
 const MAX_CONTENT = 20000;
 const BROWSER_MARGIN = '8px';
-const LOG_TAIL = Number(process.env.LOG_TAIL ?? 2500);
-const APP_TEXT_CHARS = 300;
+const LOG_TAIL = 2500;
 const INJECT = process.env.INJECT ?? '';
 const INJECTED_STATUS = 502;
 const MEMORY = Boolean(process.env.MEMORY);
@@ -229,13 +228,13 @@ async function openOnce(context, origin, repo, tag) {
   }
   const settled = state === 'ready' ? await waitSettled(page, t0, repo) : { editorAt: null, appAt: null, measured: { editorInfo: null, appInfo: null } };
   const info = await page
-    .evaluate(() => ({ phase: window.feegaCloud?.phase?.(), timings: { ...window.feegaCloud?.timings }, log: [...document.querySelectorAll('*')].map((e) => e.shadowRoot?.getElementById('log')?.textContent).find((t) => t != null) ?? '' }))
+    .evaluate(() => ({ phase: window.feegaCloud?.phase?.(), log: [...document.querySelectorAll('*')].map((e) => e.shadowRoot?.getElementById('log')?.textContent).find((t) => t != null) ?? '' }))
     .catch((e) => ({ phase: null, log: String(e) }));
   await page.screenshot({ path: `${OUT}/${tag}.png` }).catch(() => undefined);
   await page.close();
   const { editorInfo, appInfo } = settled.measured;
 
-  return { state, readyAt, timings: info.timings, appText: (appInfo?.content ?? '').slice(0, APP_TEXT_CHARS), editorAt: settled.editorAt, appAt: settled.appAt, editor: editorOk(editorInfo), app: appOk(appInfo), styled: appStyled(appInfo), home: homeShown(repo, appInfo?.content), log: info.log.slice(-LOG_TAIL), errors: errors.slice(0, 5), failedRequests: failedRequests.slice(0, 8), badResponses: badResponses.slice(0, 8) };
+  return { state, readyAt, editorAt: settled.editorAt, appAt: settled.appAt, editor: editorOk(editorInfo), app: appOk(appInfo), styled: appStyled(appInfo), home: homeShown(repo, appInfo?.content), log: info.log.slice(-LOG_TAIL), errors: errors.slice(0, 5), failedRequests: failedRequests.slice(0, 8), badResponses: badResponses.slice(0, 8) };
 }
 
 const [repo, profile] = process.argv.slice(2);
