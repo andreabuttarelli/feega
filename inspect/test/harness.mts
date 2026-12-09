@@ -7,12 +7,14 @@ import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
-import { ServerState, ToHost, ToView, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
+import { ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { readProps } from '@feega/live-edit/read-props';
+import { readVariants } from '@feega/live-edit/read-variants';
+import type { MotionField } from '@feega/live-edit/framer-motion';
 import { diffOf } from '../src/host/diff-preview.ts';
 import { Gate, type ApplyAsk, type ReadAsk } from '../src/messages.ts';
 import { classIndex, classesAt, classOf } from '../src/host/classes.ts';
@@ -39,7 +41,10 @@ import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { agencyContent } from '../src/host/content/agency-content.ts';
+import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
 import { copyImage } from '../src/host/image-copy.ts';
+import { seoRead } from '../src/host/content/seo.ts';
+import { collectionsHost } from '../src/host/collections/collections-host.ts';
 import { MediaAttribute, type Placement } from '../src/host/content/agency-types.ts';
 import type { BlockKind } from '../src/host/content/blocks.ts';
 import { contentHost } from '../src/host/content/content-host.ts';
@@ -158,6 +163,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let audience = Audience.Agency;
   const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto });
   const agency = agencyContent({ root: appRoot, edits });
+  const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
 
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
@@ -179,8 +185,48 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await reply({ kind: ToView.Settings, values: Object.fromEntries(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback])), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
     }
     if (m.kind === ToHost.ContentProbe) {
-      const ask = m as unknown as { id: number; at: string; instances: number };
-      await reply({ kind: ToView.ContentProbed, id: ask.id, probe: await agency.probe(ask.at, ask.instances) });
+      const ask = m as unknown as { id: number; at: string; instances: number; locale?: LocaleAsk };
+      await reply({ kind: ToView.ContentProbed, id: ask.id, probe: await agency.probe(ask.at, ask.instances, ask.locale) });
+    }
+    if (m.kind === ToHost.LocaleList) {
+      await reply({ kind: ToView.Locales, info: await localeInfo(appRoot, (m as unknown as { locale: LocaleAsk }).locale) });
+    }
+    if (m.kind === ToHost.CollectionsList) {
+      await reply({ kind: ToView.Collections, collections: await collections.list() });
+    }
+    if (m.kind === ToHost.Entry) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.Entry }>;
+      const out = await collections.answer(ask.ask);
+      await reply({ kind: ToView.EntryReply, id: ask.id, ...out });
+      out.ok && ask.ask.op !== 'read' && ask.ask.op !== 'upload' && (await reply({ kind: ToView.Collections, collections: await collections.list() }));
+    }
+    if (m.kind === ToHost.TranslationsList) {
+      await reply({ kind: ToView.Translations, table: await translationTable(appRoot, (m as unknown as { locale: LocaleAsk }).locale) });
+    }
+    if (m.kind === ToHost.TranslationWrite) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.TranslationWrite }>;
+      const out = await edits.cell(ask.cell);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await reply({ kind: ToView.Translations, table: await translationTable(appRoot, ask.locale) });
+    }
+    if (m.kind === ToHost.SeoRead) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.SeoRead }>;
+      await reply({ kind: ToView.Seo, route: ask.route, seo: await seoRead(appRoot, ask.route, ask.locale) });
+    }
+    if (m.kind === ToHost.SeoWrite) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.SeoWrite }>;
+      const out = await edits.seo({ route: ask.route, changes: ask.changes, context: ask.locale });
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await reply({ kind: ToView.Seo, route: ask.route, seo: await seoRead(appRoot, ask.route, ask.locale) });
+    }
+    if (m.kind === ToHost.SeoUpload) {
+      const ask = m as unknown as Extract<HostMessage, { kind: ToHost.SeoUpload }>;
+      const copiedImage = await copyImage(appRoot, ask.name, Buffer.from(ask.data, 'base64'));
+      await reply(copiedImage.ok ? { kind: ToView.SeoImage, src: copiedImage.url } : { kind: ToView.Edited, ok: false, reason: copiedImage.reason });
     }
     if (m.kind === ToHost.ContentInsert || m.kind === ToHost.ContentMedia) {
       const ask = m as unknown as { at: string; block: BlockKind; placement: Placement; attribute: MediaAttribute; value: string };
@@ -272,6 +318,26 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const out = usage && inside(appRoot, usage.file) ? await readProps(reader(appRoot), { component: ask.component, usage, which: ask.which }) : null;
       await reply({ kind: ToView.UsageProps, component: ask.component, values: out?.ok ? out.values : {}, dynamic: out?.ok ? out.dynamic : [], spread: out?.ok ? out.spread : false });
     }
+    const shownVariants = async (ask: ReadAsk) => {
+      const usage = liveAtOf(ask.usage);
+      const out = usage && inside(appRoot, usage.file) ? await readVariants(reader(appRoot), { component: ask.component, usage, which: ask.which }) : null;
+      out?.ok && (await reply({ kind: ToView.Variants, usage: ask.usage, axes: out.axes, editAt: out.editAt, values: out.values, dynamic: out.dynamic, spread: out.spread }));
+    };
+    const shownMotion = async (at: string) => reply({ kind: ToView.MotionProps, at, framer: await edits.framer(at) });
+    if (m.kind === ToHost.ReadVariants) {
+      await shownVariants((m as unknown as { ask: ReadAsk }).ask);
+    }
+    if (m.kind === ToHost.ReadMotion) {
+      await shownMotion((m as unknown as { at: string }).at);
+    }
+    if (m.kind === ToHost.SetMotion) {
+      const { at, field, value } = m as unknown as { at: string; field: MotionField; value: string };
+      const out = await edits.setMotion(at, field, value);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '' } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await shownMotion(at);
+    }
     if (m.kind === ToHost.ApplyProps) {
       const { ask, gate } = m as unknown as { ask: ApplyAsk; gate?: Gate };
       const plan = await edits.propsPlan(ask);
@@ -282,6 +348,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         saves.push(out);
         await history();
         await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '', note: out.note } : { kind: ToView.Edited, ok: false, reason: out.reason });
+        await shownVariants(ask);
       }
     }
     if (m.kind === ToHost.FontReplace || m.kind === ToHost.FontLoad) {

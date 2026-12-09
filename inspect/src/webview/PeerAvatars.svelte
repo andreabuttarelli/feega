@@ -35,8 +35,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
     margin-left: -6px;
     padding: 0;
     border: 0;

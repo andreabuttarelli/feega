@@ -3,20 +3,28 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
     import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import type { Field } from '@feega/site-text/fields';
+  import type { I18n } from '@feega/site-text/i18n-fields';
+  import { Routing } from '@feega/site-text/i18n-library';
+import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
+  import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
+  import SeoPanel from './SeoPanel.svelte';
+  import type { Sibling } from '../../../inspect/src/webview/page-form';
   import ChangedList from '../../../inspect/src/webview/ChangedList.svelte';
   import CollectionsBar from '../../../inspect/src/webview/CollectionsBar.svelte';
+  import CollectionsView from './collections/CollectionsView.svelte';
+  import type { CollectionView } from '@feega/md-collections/types';
   import PageForm from '../../../inspect/src/webview/PageForm.svelte';
   import { CollectionKind, DataSection } from '../../../inspect/src/webview/cms';
   import type { FormItem } from '../../../inspect/src/webview/page-form';
   import { pageTitle } from '../../../inspect/src/webview/page-title';
-  import { changesOf, dotsOf, entriesOf, groupOf, itemsOf, publishedBy, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
+  import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
   import { Decision, Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
-  type PageState = { fields: Field[]; drafts: Drafts; preview: Preview };
+  type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null; seo: Seo | null };
 
-  type Props = { port: SitePort; layout?: Layout; route?: string; pagesOpen?: boolean };
+  type Props = { port: SitePort; site?: string; layout?: Layout; route?: string; pagesOpen?: boolean; oni18n?: (i18n: I18n | null) => void };
 
-  let { port, layout = Layout.Wide, route = '/', pagesOpen = true }: Props = $props();
+  let { port, site = '', layout = Layout.Wide, route = '/', pagesOpen = true, oni18n }: Props = $props();
 
   const POLL_MS = 2000;
   const MS_PER_MINUTE = 60_000;
@@ -27,6 +35,7 @@
   let routes = $state<string[]>([]);
   let here = $state('/');
   let states = $state<Record<string, PageState>>({});
+  const localeCodes = $derived(states[here]?.i18n?.locales.map((one) => one.locale) ?? []);
   let sent = $state<Set<string>>(new Set());
   let phase = $state<Phase>(Phase.Idle);
   let message = $state('');
@@ -43,13 +52,17 @@
   let viewOpen = $state<string | null>(null);
   let viewRows = $state<ViewRows | null>(null);
   let reviewer = $state(false);
+  let sets = $state<CollectionView[]>([]);
+  let openSet = $state<string | null>(null);
+  let entryChanges = $state(0);
+  const currentSet = $derived(sets.find((one) => one.id === openSet) ?? null);
   let root: HTMLElement;
   const busy = new Set<string>();
 
   const page = $derived(states[here]);
   const fields = $derived(page?.fields ?? []);
   const drafts = $derived(page?.drafts ?? {});
-  const items = $derived(itemsOf(fields, drafts, remote.filter((one) => one.route === here)));
+  const items = $derived(itemsOf(fields, drafts, remote.filter((one) => one.route === here), remote));
   const everyField = $derived(Object.values(states).flatMap((state) => state.fields));
   const everyDraft = $derived(Object.assign({}, ...Object.values(states).map((state) => state.drafts)) as Drafts);
   const changes = $derived(changesOf(everyField, everyDraft, remote));
@@ -58,22 +71,34 @@
   const selection = $derived({ kind: CollectionKind.Pages as const, route: here });
   const waiting = $derived(scheduled.filter((one) => one.status === 'scheduled' || one.status === 'running' || one.status === 'failed'));
   const awaiting = $derived(remote.filter((one) => one.status === PENDING));
-  const idle = $derived(changes.length === 0 || phase === Phase.Sending);
+  const siblingPending = $derived(remote.some((one) => isPending(one) && one.status !== PENDING && !everyField.some((field) => field.text === one.original)));
+  const idle = $derived((changes.length === 0 && !siblingPending && entryChanges === 0) || phase === Phase.Sending);
+
+  const seoPending = $derived(seoChangesOf(remote.filter((draft) => draft.route === here && isSeoOriginal(draft.original))));
+
+  async function saveSeo(changes: SeoChanges) {
+    const done = await port.saveSeo(here, changes);
+    done.ok || (message = done.error);
+    await refresh();
+  }
 
   async function load(next: string) {
     here = next;
     viewOpen = null;
+    openSet = null;
     loading = true;
     if (!states[next]) {
       const loaded = await port.fields(next);
-      states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview };
+      states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null, seo: loaded.seo ?? null };
     }
+    oni18n?.(states[next].i18n);
     loading = false;
     await refresh();
   }
 
   function choose(next: string) {
     drawer = false;
+    openSet = null;
     if (next === here && !viewOpen) {
       viewOpen = null;
       return;
@@ -90,7 +115,7 @@
     for (const [key, state] of Object.entries(states)) {
       const done = publishedBy(state.fields, saved.filter((draft) => draft.route === key));
       if (done.length > 0) {
-        state.fields = state.fields.map((field) => ({ ...field, text: done.find((one) => one.id === field.id)?.text ?? field.text }));
+        state.fields = state.fields.map((field) => rebased(field, done.find((one) => one.id === field.id)?.text ?? (field.template ?? field.text)));
         done.forEach((one) => port.rebase(one.id, one.text));
         sent = new Set([...sent, key]);
       }
@@ -107,7 +132,7 @@
       if (after[field.id] === before[field.id] || document.activeElement?.closest(`[data-field-at="${field.id}"]`)) {
         continue;
       }
-      after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]);
+      field.template === undefined && (after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]));
     }
   }
 
@@ -132,14 +157,40 @@
     states[here].drafts = after;
     const touched = fields.filter((field) => after[field.id] !== before[field.id]);
     for (const field of touched) {
-      after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]);
+      field.template === undefined && (after[field.id] === undefined ? port.reset(field.id) : port.draft(field.id, after[field.id]));
     }
     phase = Phase.Idle;
     void keep(here, touched, after);
   }
 
   function typing(item: FormItem, value: string) {
-    groupOf(fields, item.key).forEach((field) => port.draft(field.id, value));
+    groupOf(fields, item.key).filter((field) => field.template === undefined).forEach((field) => port.draft(field.id, value));
+  }
+
+  async function editSibling(sibling: Sibling, value: string) {
+    if (!('route' in sibling)) {
+      return;
+    }
+    const done = await port.saveDraft(sibling.route, sibling.text, value);
+    message = done.ok ? '' : done.error;
+    await refresh();
+  }
+
+  export function pickLocale(code: string) {
+    const i18n = states[here]?.i18n;
+    const target = i18n?.locales.find((one) => one.locale === code);
+    if (!i18n || !target) {
+      return;
+    }
+    const cookie = i18n.routing.routing === Routing.Cookie || i18n.routing.routing === Routing.Subdomain;
+    if (!cookie) {
+      choose(target.route);
+      return;
+    }
+    const path = target.route.split('?')[0];
+    port.setCookie?.(i18n.routing.cookie ?? 'locale', code);
+    port.openPage(path);
+    void load(target.route);
   }
 
   async function discard() {
@@ -167,10 +218,11 @@
         continue;
       }
       sent = new Set([...sent, key]);
-      state.fields = state.fields.map((field) => (state.drafts[field.id] === undefined ? field : { ...field, text: state.drafts[field.id] }));
-      state.fields.forEach((field) => state.drafts[field.id] !== undefined && port.rebase(field.id, field.text));
+      state.fields = state.fields.map((field) => (state.drafts[field.id] === undefined ? field : rebased(field, state.drafts[field.id])));
+      state.fields.forEach((field) => state.drafts[field.id] !== undefined && field.template === undefined && port.rebase(field.id, field.text));
       state.drafts = {};
     }
+    port.collections?.refresh();
     phase = Phase.Sent;
     message = reply.sha ? `Published · ${reply.sha.slice(0, 7)}` : PENDING_NOTE;
     await refresh();
@@ -213,6 +265,7 @@
   }
 
   async function openView(id: string) {
+    openSet = null;
     viewOpen = id;
     viewRows = null;
     viewRows = await port.readView(id);
@@ -242,11 +295,16 @@
     void port.pages().then((list) => (routes = list));
     void port.views().then((list) => (viewItems = list));
     void port.reviewer().then((can) => (reviewer = can));
+    const stopSets = port.collections?.watch((list) => (sets = list));
+    const stopPending = port.collections?.watchPending?.((count) => (entryChanges = count));
+    port.collections?.refresh();
     void load(route);
 
     return () => {
       stopPick();
       stopPage();
+      stopSets?.();
+      stopPending?.();
       clearInterval(poll);
     };
   });
@@ -255,10 +313,10 @@
 <div class="cms" data-layout={layout} data-pages={pagesOpen} data-testid="cms-site" bind:this={root} onfocusin={focused}>
   <aside class="pages" data-open={drawer}>
     {#if layout === Layout.Narrow}
-      <button type="button" class="drawer" aria-expanded={drawer} data-testid="pages-toggle" onclick={() => (drawer = !drawer)}>{viewOpen ? 'Data' : pageTitle(here)}<ChevronDown size={14} /></button>
+      <button type="button" class="drawer" aria-expanded={drawer} data-testid="pages-toggle" onclick={() => (drawer = !drawer)}>{viewOpen ? 'Data' : pageTitle(here, localeCodes)}<ChevronDown size={14} /></button>
     {/if}
     {#if layout === Layout.Wide || drawer}
-      <CollectionsBar pages={entriesOf(routes, here)} views={[]} {dots} {selection} data={DataSection.Hidden} onpage={choose} onview={() => undefined} onlink={() => undefined} />
+      <CollectionsBar pages={entriesOf(routes, here, localeCodes)} views={[]} {dots} selection={openSet ? { kind: CollectionKind.Entries, id: openSet } : selection} data={DataSection.Hidden} {sets} onset={(id) => ((openSet = id), (viewOpen = null), (drawer = false))} onpage={choose} onview={() => undefined} onlink={() => undefined} />
       {#if viewItems.length > 0}
         <ul class="views" data-testid="views">
           <li class="head">Data</li>
@@ -320,7 +378,9 @@
       {/if}
     </div>
     <div class="scroll">
-      {#if viewOpen}
+      {#if currentSet && port.collections}
+        <CollectionsView port={port.collections} collection={currentSet} previewBase={port.previewBase ?? null} />
+      {:else if viewOpen}
         <section class="data" data-testid="view-table">
           <h2>{viewRows?.title ?? 'Loading'}</h2>
           {#if viewRows?.error}
@@ -341,7 +401,8 @@
         {#if page?.preview === Preview.Unavailable}
           <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
         {/if}
-        <PageForm title={pageTitle(here)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} />
+        <PageForm title={pageTitle(here, localeCodes)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />
+        <section class="seo-section" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={page?.seo ?? null} route={here} origin={site} base="" developer={reviewer} uploads={false} pending={seoPending} onsave={saveSeo} onupload={() => undefined} /></section>
       {/if}
     </div>
     {#if changesOpen}
@@ -351,6 +412,21 @@
 </div>
 
 <style>
+  .seo-section {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 18px 32px 48px;
+    border-top: 1px solid var(--ui-divider);
+    box-sizing: border-box;
+  }
+
+  .seo-section h3 {
+    margin: 0 0 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+  }
+
   .cms {
     display: grid;
     grid-template-columns: 232px minmax(0, 1fr);

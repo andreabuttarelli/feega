@@ -2,6 +2,7 @@
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { selfAvatar } from '../../../inspect/src/webview/avatars';
+  import LocaleSwitch from './LocaleSwitch.svelte';
 
   type Props = {
     site?: string;
@@ -12,9 +13,12 @@
     ontogglepages?: () => void;
     ontogglepreview?: () => void;
     onsignout?: () => void;
+    locales?: string[];
+    locale?: string | null;
+    onlocale?: (locale: string) => void;
   };
 
-  let { site = '', home, email, pagesOpen = true, previewOpen = true, ontogglepages, ontogglepreview, onsignout }: Props = $props();
+  let { site = '', home, email, pagesOpen = true, previewOpen = true, ontogglepages, ontogglepreview, onsignout, locales = [], locale = null, onlocale }: Props = $props();
 
   const me = $derived(selfAvatar(email));
 </script>
@@ -35,6 +39,7 @@
     {#if site}<span class="site" data-testid="studio-site-name">{site}</span>{/if}
   </div>
   <div class="tb-right">
+    {#if onlocale}<LocaleSwitch {locales} active={locale} onpick={onlocale} />{/if}
     {#if onsignout}<button type="button" class="out" data-testid="sign-out" onclick={onsignout}>Sign out</button>{/if}
     <span class="avatar" style={`--peer:${me.colour}`} title={me.title} aria-label={me.title} data-testid="self-avatar">{me.initials}</span>
     {#if ontogglepreview}
@@ -45,6 +50,7 @@
 
 <style>
   .toolbar {
+    --topbar-control-h: 28px;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -72,8 +78,8 @@
   .icon {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
     flex: none;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -90,7 +96,8 @@
   }
 
   .out {
-    padding: 4px 8px;
+    height: var(--topbar-control-h);
+    padding: 0 8px;
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: none;
@@ -114,8 +121,8 @@
   .avatar {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
     margin-right: 4px;
     border-radius: 50%;
     background: var(--peer, var(--ui-input));

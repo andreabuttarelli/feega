@@ -108,3 +108,35 @@ describe('what typing patches in the preview', () => {
     expect(fieldItems(fields, () => true).map((i) => i.patch)).toEqual([Patch.Text, Patch.None]);
   });
 });
+
+describe('formItems with languages and formats', () => {
+  const outline = [item(1, 'h1', OutlineKind.Heading), item(2, 'p', OutlineKind.Text), item(3, 'p', OutlineKind.Text)];
+  const translation = { key: 'Hero.title', locale: 'it', file: 'messages/it.json', value: 'Pianifica il lancio', locales: ['en', 'it'], template: false, row: '|Hero.title', siblings: [{ locale: 'en', value: 'Plan your launch' }] };
+  const format = { description: 'price · EUR · it', kind: 'currency' as const, locale: null, currency: 'EUR', value: '1299', options: { style: 'currency', currency: 'EUR' } };
+
+  it('shows the active language of a translated text and the other languages under it', () => {
+    const [shown] = formItems(outline, { [key(1)]: probe(1, 'h1', { text: 'Pianifica il lancio', translation }) });
+
+    expect(shown).toMatchObject({ locale: 'it', row: '|Hero.title', value: 'Pianifica il lancio', locked: false, siblings: [{ locale: 'en', value: 'Plan your launch' }] });
+  });
+
+  it('opens a text with placeholders as a template the user can edit', () => {
+    const [shown] = formItems(outline, { [key(1)]: probe(1, 'h1', { editability: Editability.CodeText, hint: 'placeholders', translation: { ...translation, template: true, value: 'Ciao {name}' } }) });
+
+    expect(shown).toMatchObject({ kind: FormKind.Template, value: 'Ciao {name}', locked: false, patch: Patch.Text });
+  });
+
+  it('shows a formatted value by what it is and edits the literal under it', () => {
+    const [shown] = formItems(outline, { [key(2)]: probe(2, 'p', { text: '1299', format }) });
+
+    expect(shown).toMatchObject({ label: 'price · EUR · it', kind: FormKind.Short, value: '1299', locked: false, patch: Patch.Format });
+  });
+
+  it('keeps a text with no language and no format as before', () => {
+    const [shown] = formItems(outline, { [key(3)]: probe(3, 'p', { text: 'Plain' }) });
+
+    expect(shown.locale).toBeUndefined();
+    expect(shown.siblings).toBeUndefined();
+    expect(shown.patch).toBe(Patch.Text);
+  });
+});

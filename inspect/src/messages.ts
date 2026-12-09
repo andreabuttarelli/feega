@@ -5,7 +5,12 @@ import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
+import type { LocaleAsk, LocaleInfo } from './host/content/translations';
+import type { FormatEdit } from '@feega/site-text/i18n-format';
+import type { CellWrite, Table as TranslationTable } from '@feega/site-text/i18n-table';
+import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
 import type { BlockKind } from './host/content/blocks';
+import type { CollectionView, EntryAsk, EntryReply } from '../../packages/md-collections/src/types';
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
@@ -55,6 +60,8 @@ import type { AgentPresent, Point, Present, VisitorRole } from '../../packages/s
 import type { ViewState } from '../../packages/share-protocol/src/view';
 import { EDITOR_SOCKET_PATH } from '../../packages/share-protocol/src/visitor';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
+import type { FramerMotion, MotionField } from '@feega/live-edit/framer-motion';
+import type { VariantAxis } from '@feega/live-edit/variant-axes';
 import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
@@ -137,7 +144,7 @@ export enum Styling {
   Css = 'css'
 }
 
-export type EditAsk = LiveEditAsk & { css?: Record<string, string>; scope?: Scope; inner?: string; page?: PageTarget; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget };
+export type EditAsk = LiveEditAsk & { locale?: LocaleAsk; format?: FormatEdit; css?: Record<string, string>; scope?: Scope; inner?: string; page?: PageTarget; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget };
 
 export enum ServerState {
   Detecting = 'detecting',
@@ -307,6 +314,9 @@ export enum ToHost {
   Retag = 'retag',
   ApplyProps = 'apply-props',
   ReadProps = 'read-props',
+  ReadVariants = 'read-variants',
+  ReadMotion = 'read-motion',
+  SetMotion = 'set-motion',
   Go = 'go',
   Selected = 'selected',
   Context = 'context',
@@ -337,6 +347,14 @@ export enum ToHost {
   DataRun = 'data-run',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
+  LocaleList = 'locale-list',
+  TranslationsList = 'translations-list',
+  TranslationWrite = 'translation-write',
+  SeoRead = 'seo-read',
+  SeoWrite = 'seo-write',
+  SeoUpload = 'seo-upload',
+  CollectionsList = 'collections-list',
+  Entry = 'entry',
   ContentInsert = 'content-insert',
   ContentMedia = 'content-media',
   ContentUpload = 'content-upload',
@@ -529,6 +547,8 @@ export enum ToView {
   Preview = 'preview',
   PropsPreview = 'props-preview',
   UsageProps = 'usage-props',
+  Variants = 'variants',
+  MotionProps = 'motion-props',
   Peers = 'peers',
   AgentPresence = 'agent-presence',
   CloudState = 'cloud-state',
@@ -563,6 +583,12 @@ export enum ToView {
   DataResult = 'data-result',
   DataWritten = 'data-written',
   ContentProbed = 'content-probed',
+  Locales = 'locales',
+  Translations = 'translations',
+  Seo = 'seo',
+  SeoImage = 'seo-image',
+  Collections = 'collections',
+  EntryReply = 'entry-reply',
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
@@ -685,6 +711,9 @@ export type HostMessage =
   | { kind: ToHost.Retag; at: string; to: string }
   | { kind: ToHost.ApplyProps; ask: ApplyAsk; gate?: Gate }
   | { kind: ToHost.ReadProps; ask: ReadAsk }
+  | { kind: ToHost.ReadVariants; ask: ReadAsk }
+  | { kind: ToHost.ReadMotion; at: string }
+  | { kind: ToHost.SetMotion; at: string; field: MotionField; value: string }
   | { kind: ToHost.Go; at: string; ask: GoAsk }
   | { kind: ToHost.Selected; at: Source | null }
   | { kind: ToHost.Context; text: string | null }
@@ -714,7 +743,15 @@ export type HostMessage =
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
-  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number }
+  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk }
+  | { kind: ToHost.LocaleList; locale: LocaleAsk }
+  | { kind: ToHost.TranslationsList; locale: LocaleAsk }
+  | { kind: ToHost.TranslationWrite; cell: CellWrite; locale: LocaleAsk }
+  | { kind: ToHost.SeoRead; route: string; locale: LocaleAsk }
+  | { kind: ToHost.SeoWrite; route: string; changes: SeoChanges; locale: LocaleAsk }
+  | { kind: ToHost.SeoUpload; name: string; data: string }
+  | { kind: ToHost.CollectionsList }
+  | { kind: ToHost.Entry; id: number; ask: EntryAsk }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
   | { kind: ToHost.ContentMedia; at: string; attribute: MediaAttribute; value: string }
   | { kind: ToHost.ContentUpload; at: string; name: string; data: string }
@@ -810,6 +847,12 @@ export type ViewMessage =
   | { kind: ToView.DataResult; result: DataResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }
+  | { kind: ToView.Locales; info: LocaleInfo | null }
+  | { kind: ToView.Translations; table: TranslationTable }
+  | { kind: ToView.Seo; route: string; seo: Seo | null }
+  | { kind: ToView.SeoImage; src: string }
+  | { kind: ToView.Collections; collections: CollectionView[] }
+  | ({ kind: ToView.EntryReply; id: number } & EntryReply)
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
@@ -824,6 +867,8 @@ export type ViewMessage =
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
+  | { kind: ToView.Variants; usage: string; axes: VariantAxis[]; editAt: Source | null; values: Record<string, string>; dynamic: string[]; spread: boolean }
+  | { kind: ToView.MotionProps; at: string; framer: FramerMotion | null }
   | { kind: ToView.PropsPreview; ask: ApplyAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.Peers; peers: Present[] }
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
@@ -880,6 +925,7 @@ export const FOCUS_ZOOMED = 'feega:focus-zoomed';
 export const MOUNT_STATUS = 'feega:mount:status';
 export const MOUNT_PROPS = 'feega:mount:props';
 export const TEXT_EDIT = 'feega:text:edit';
+export const SET_COOKIE = 'feega:cookie:set';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
@@ -898,6 +944,7 @@ export const MOTION_SEEK = 'feega:motion:seek';
 export const MOTION_PLAY = 'feega:motion:play';
 export const MOTION_REPLAY = 'feega:motion:replay';
 export const MOTION_CATCH = 'feega:motion:catch';
+export const MOTION_HOVER = 'feega:motion:hover';
 export const MOTION_EASE = 'feega:motion:ease';
 
 export type LiveStop = { offset: number; props: Record<string, string> };

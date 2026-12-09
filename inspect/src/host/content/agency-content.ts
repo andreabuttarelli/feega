@@ -10,6 +10,9 @@ import { Editability, HINT, editabilityOf } from './editability';
 import { spotAt } from './element-spot';
 import { FieldType, refusalFor } from './field-types';
 import { projectImages } from './project-images';
+import { Outcome } from '@feega/site-text/i18n-resolve';
+import { formatProbe } from './formats';
+import { infoOf, resolveAt, type LocaleAsk } from './translations';
 
 type Pipeline = {
   structure: (ask: StructureAsk) => Promise<Written>;
@@ -18,6 +21,7 @@ type Pipeline = {
 
 type Deps = { root: string; edits: Pipeline };
 
+const TEMPLATE_HINT = 'This text has placeholders. Edit it in the Translation field of the right bar';
 const NOT_THERE = 'This part of the page changed in the code';
 const NOT_MEDIA = 'This is not an image or a video';
 const ALT_MAX = 200;
@@ -49,12 +53,29 @@ function refusalOf(tag: string, attribute: MediaAttribute, value: string): strin
 export function agencyContent({ root, edits }: Deps) {
   const read = reader(root);
 
-  async function probe(at: string, instances: number): Promise<Probe> {
+  async function translated(at: string, spot: NonNullable<Awaited<ReturnType<typeof spotAt>>>, context: LocaleAsk): Promise<Partial<Probe> | null> {
+    const found = await resolveAt(root, at, context);
+    if (found.outcome === Outcome.NotTranslated) {
+      return null;
+    }
+    if (found.outcome !== Outcome.Found) {
+      return { hint: found.hint };
+    }
+    const info = await infoOf(root, found);
+
+    return info.template ? { translation: info, hint: TEMPLATE_HINT } : { translation: info, editability: Editability.Text, text: info.value, tag: spot.tag };
+  }
+
+  async function probe(at: string, instances: number, context: LocaleAsk = {}): Promise<Probe> {
     const spot = await spotAt(read, at);
     if (!spot) {
       return { at, editability: Editability.None, hint: null, tag: '' };
     }
     const editability = editabilityOf(spot, instances);
+    const code = editability === Editability.CodeText && instances <= 1 ? ((await translated(at, spot, context)) ?? formatProbe(spot, context)) : null;
+    if (code) {
+      return { at, editability, hint: HINT[editability], tag: spot.tag, ...code };
+    }
     const media = editability === Editability.Media;
 
     return { at, editability, hint: HINT[editability], tag: spot.tag, ...(editability === Editability.Text && spot.text !== null && { text: spot.text }), ...(media && { src: spot.attributes.src, alt: spot.attributes.alt ?? '', choices: await projectImages(root) }) };

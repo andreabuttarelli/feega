@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CollectionKind, canTogglePreview, collectionOf, pagesMatching, previewOf, selectionAfterViews, togglePreview, type CmsSelection } from './cms';
+import { CollectionKind, canTogglePreview, collectionOf, pagesMatching, previewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection } from './cms';
 
 const page: CmsSelection = { kind: CollectionKind.Pages, route: '/about.html' };
 const view: CmsSelection = { kind: CollectionKind.Data, id: 'waitlist' };
@@ -75,5 +75,19 @@ describe('right toggle', () => {
     const choice = { [CollectionKind.Pages]: false };
 
     expect(togglePreview(view, choice)).toBe(choice);
+  });
+
+  it('keeps a collection of entries selected when the data views change', () => {
+    const entries = { kind: CollectionKind.Entries as const, id: 'src/content/blog' };
+
+    expect(selectionAfterViews(entries, [], '/')).toEqual(entries);
+    expect(canTogglePreview(entries)).toBe(false);
+    expect(previewOf(entries, {})).toBe(false);
+  });
+
+  it('knows which changed files can alter a collection', () => {
+    expect(touchesEntries('src/content/blog/a.md')).toBe(true);
+    expect(touchesEntries('src/content.config.ts')).toBe(true);
+    expect(touchesEntries('src/pages/index.astro')).toBe(false);
   });
 });

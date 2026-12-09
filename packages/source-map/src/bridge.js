@@ -13,6 +13,7 @@ import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, sta
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
+const COOKIE_SECONDS = 31536000;
 export const READY = 'feega:source-map:ready';
 export const PREVIEW = 'feega:preview';
 export const PREVIEW_CLEAR = 'feega:preview:clear';
@@ -34,6 +35,7 @@ export const PALETTE = 'feega:palette';
 export const PALETTE_RESULT = 'feega:palette:result';
 export const MODE = 'feega:mode';
 export const TEXT_EDIT = 'feega:text:edit';
+export const SET_COOKIE = 'feega:cookie:set';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
@@ -159,6 +161,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
     [TEXT_RESTORE]: (request) => restoreText(doc, unsaved, request.source),
+    [SET_COOKIE]: (request) => {
+      writeCookie(doc, request.name, request.value);
+      win.location.reload();
+    },
     [INSPECT]: (request) => {
       stampSources(doc);
       const target = targetOf(doc, request);
@@ -166,7 +172,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       const tagged = target?.closest(`[${SOURCE_ATTR}]`);
       const outside = nested && (!tagged || tagged.hasAttribute(GHOST_ATTR) || tagged === doc.body || tagged === doc.documentElement);
       const inspected = target && !outside ? inspectElement(target, { maxHtml: request.maxHtml, twin }) : null;
-      reply({ type: INSPECT_RESULT, id: request.id, result: inspected && { ...inspected, states: tagged ? statesOf(tagged) : [] } });
+      reply({ type: INSPECT_RESULT, id: request.id, lang: doc.documentElement.lang, result: inspected && { ...inspected, states: tagged ? statesOf(tagged) : [] } });
     }
   };
 
@@ -198,7 +204,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     reportRoutes(win);
     refreshLinks();
   }
-  toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored });
+  toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
 }
 
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -331,6 +337,15 @@ function placeCaret(win, element, { x, y }) {
   const selection = win.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+function writeCookie(doc, name, value) {
+  const key = encodeURIComponent(name);
+  const base = `${key}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_SECONDS}`;
+  doc.cookie = `${base}; SameSite=None; Secure`;
+  if (!doc.cookie.includes(`${key}=`)) {
+    doc.cookie = `${base}; SameSite=Lax`;
+  }
 }
 
 function revealSource(win, request) {

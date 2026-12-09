@@ -65,7 +65,7 @@ export function fakeGithub(initial: Record<string, string>, { push = true }: { p
     if (method === 'POST' && path === '/git/trees') {
       const merged = { ...[...trees.entries()].find(([id]) => id === body.base_tree)![1] };
       for (const entry of body.tree) {
-        merged[entry.path] = blobs.get(entry.sha)!;
+        entry.sha === null ? delete merged[entry.path] : (merged[entry.path] = blobs.get(entry.sha)!);
       }
       const tree = sha(`tree:${JSON.stringify(merged)}`);
       trees.set(tree, merged);

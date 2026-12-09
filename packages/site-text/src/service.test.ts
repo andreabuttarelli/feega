@@ -81,3 +81,25 @@ describe('commitEdits', () => {
     expect(state.commits).toHaveLength(0);
   });
 });
+
+describe('commitEdits with page metadata', () => {
+  const HEAD = '<html><head><title>Old</title></head><body><p>Hello</p></body></html>';
+
+  it('commits text and metadata edits together', async () => {
+    const { port, state } = memoryPort({ 'index.html': HEAD });
+
+    const out = await commitEdits(port, [{ ...EDIT, file: 'index.html' }], undefined, Surface.Studio, [{ route: '/', changes: { title: 'New' } }]);
+
+    expect(out).toMatchObject({ ok: true, changed: ['index.html'] });
+    expect(state.commits).toHaveLength(1);
+    expect(state.commits[0].files['index.html']).toBe('<html><head><title>New</title></head><body><p>Hi</p></body></html>');
+    expect(state.commits[0].message).toContain('- /: SEO title');
+  });
+
+  it('refuses when the page has nowhere to write the metadata', async () => {
+    const { port, state } = memoryPort({ 'index.html': '<p>Hello</p>' });
+
+    expect(await commitEdits(port, [], undefined, Surface.Studio, [{ route: '/', changes: { title: 'New' } }])).toMatchObject({ ok: false, refusal: Refusal.Seo });
+    expect(state.commits).toHaveLength(0);
+  });
+});

@@ -1,5 +1,5 @@
 import { REFUSAL_COPY, type Edit } from '@feega/site-text/apply';
-import { commitEdits, snapshotOf, Surface, type Editor } from '@feega/site-text/service';
+import { commitEdits, snapshotOf, Surface, type Editor, type SeoPlan } from '@feega/site-text/service';
 import { GitHubStatus } from '$lib/server/cloud-vm/github';
 import { githubRepoPort, type SiteHub } from './repo-port';
 import { policyOf } from './live-page';
@@ -10,6 +10,7 @@ export enum Http {
   BadRequest = 400,
   Unauthorized = 401,
   Forbidden = 403,
+  NotFound = 404,
   Conflict = 409,
   Unprocessable = 422,
   Unavailable = 503
@@ -49,6 +50,12 @@ async function allowed(hub: SiteHub | null, target: Target, need: Need): Promise
   return permissions[need] ? null : fail(Http.Forbidden, need === Need.Write ? READ_ONLY : NO_ACCESS);
 }
 
+export const readAccess = (hub: SiteHub | null, target: Target): Promise<Reply | null> => allowed(hub, target, Need.Read);
+
+export const writeAccess = (hub: SiteHub | null, target: Target): Promise<Reply | null> => allowed(hub, target, Need.Write);
+
+export const behindGuard = guarded;
+
 async function guarded(run: () => Promise<Reply>): Promise<Reply> {
   try {
     return await run();
@@ -70,14 +77,14 @@ export async function readSources(hub: SiteHub | null, target: Target): Promise<
   return guarded(async () => ({ status: Http.Ok, body: { ok: true, ...(await snapshotOf(githubRepoPort(hub!, target))) } }));
 }
 
-export async function writeEdits(hub: SiteHub | null, target: Target, edits: Edit[], editor: Editor, surface: Surface = Surface.Studio): Promise<Reply> {
+export async function writeEdits(hub: SiteHub | null, target: Target, edits: Edit[], editor: Editor, surface: Surface = Surface.Studio, seo: SeoPlan[] = []): Promise<Reply> {
   const denied = await allowed(hub, target, Need.Write);
   if (denied) {
     return denied;
   }
 
   return guarded(async () => {
-    const out = await commitEdits(githubRepoPort(hub!, target), edits, editor, surface);
+    const out = await commitEdits(githubRepoPort(hub!, target), edits, editor, surface, seo);
 
     return out.ok ? { status: Http.Ok, body: out } : fail(Http.Conflict, REFUSAL_COPY[out.refusal], { refusal: out.refusal, edit: out.edit });
   });

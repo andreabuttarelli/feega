@@ -8,6 +8,18 @@ type Deps = {
   post: (message: FromPage, origin: string) => void;
 };
 
+const COOKIE_SECONDS = 31536000;
+
+function setCookie(doc: Document, name: string, value: string) {
+  const key = encodeURIComponent(name);
+  const base = `${key}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_SECONDS}`;
+  doc.cookie = `${base}; SameSite=None; Secure`;
+  if (!doc.cookie.includes(`${key}=`)) {
+    doc.cookie = `${base}; SameSite=Lax`;
+  }
+  doc.location?.reload();
+}
+
 export function startRuntime({ doc, allowed, post }: Deps) {
   let origin: string | null = null;
   const tell = (message: Omit<FromPage, 'channel'>) => origin !== null && post({ channel: CHANNEL, ...message } as FromPage, origin);
@@ -30,7 +42,8 @@ export function startRuntime({ doc, allowed, post }: Deps) {
       [Msg.Draft]: () => data.msg === Msg.Draft && overlay.draft(data.id, data.text),
       [Msg.Reset]: () => data.msg === Msg.Reset && overlay.reset(data.id),
       [Msg.Rebase]: () => data.msg === Msg.Rebase && overlay.rebase(data.id, data.text),
-      [Msg.Focus]: () => data.msg === Msg.Focus && overlay.focus(data.id)
+      [Msg.Focus]: () => data.msg === Msg.Focus && overlay.focus(data.id),
+      [Msg.Cookie]: () => data.msg === Msg.Cookie && setCookie(doc, data.name, data.value)
     } as Partial<Record<Msg, () => unknown>>;
     handlers[data.msg]?.();
   }

@@ -46,7 +46,7 @@ describe('webPort', () => {
     expect(previews).toEqual([`${ORIGIN}/about`]);
     expect(posted[0]).toEqual({ channel: CHANNEL, msg: Msg.Hello });
     expect(calls).toEqual(['POST /api/v1/site-edit/page']);
-    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live });
+    expect(loaded).toEqual({ fields: [FIELD], preview: Preview.Live, i18n: null, seo: null });
     expect(posted[1]).toEqual({ channel: CHANNEL, msg: Msg.Fields, fields: [{ id: 'f0', text: 'Hi', verdict: Verdict.Editable, note: '' }] });
   });
 
@@ -108,6 +108,16 @@ describe('webPort', () => {
     expect(calls).toEqual(['PUT /api/v1/site-edit/drafts']);
   });
 
+  it('saves each page metadata change as a draft and stores a cleared value as text', async () => {
+    const { port, bodies } = setup({ '/api/v1/site-edit/drafts': { ok: true } });
+
+    expect(await port.saveSeo('/about', { title: 'About', image: '' })).toEqual({ ok: true });
+    expect(bodies).toEqual([
+      { origin: ORIGIN, route: '/about', original: '\u0001seo:title', text: 'About' },
+      { origin: ORIGIN, route: '/about', original: '\u0001seo:image', text: '\u0001cleared' }
+    ]);
+  });
+
   it('lists the saved drafts of the team', async () => {
     const draft = { route: '/', original: 'a', text: 'b', by: 'bea', at: 'now', status: 'draft' };
     const { port } = setup({ '/api/v1/site-edit/drafts': { ok: true, drafts: [draft] } });
@@ -160,5 +170,31 @@ describe('webPort', () => {
 
     expect(await port.views()).toEqual([{ id: 'orders', title: 'Orders', description: '' }]);
     expect(await port.readView('orders')).toEqual({ title: 'Orders', rows: [{ id: 1 }], total: 1, error: undefined });
+  });
+
+  it('lists collections to the watchers and counts the unpublished entry changes', async () => {
+    const { port } = setup({ '/api/v1/site-edit/collections': { collections: [{ id: 'blog', entries: [] }], pending: 2 } });
+    const lists: unknown[] = [];
+    const counts: number[] = [];
+    port.collections!.watch((list) => lists.push(list));
+    port.collections!.watchPending!((count) => counts.push(count));
+
+    port.collections!.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(lists).toEqual([[{ id: 'blog', entries: [] }]]);
+    expect(counts).toEqual([2]);
+  });
+
+  it('saves an entry as a draft and reports the pending count', async () => {
+    const { port, bodies, calls } = setup({ '/api/v1/site-edit/collections/entry': { ok: true, pending: 1 } });
+    const counts: number[] = [];
+    port.collections!.watchPending!((count) => counts.push(count));
+
+    expect(await port.collections!.save('blog/a.md', 'text')).toEqual({ ok: true });
+
+    expect(calls).toContain('PUT /api/v1/site-edit/collections/entry');
+    expect(bodies[0]).toMatchObject({ origin: ORIGIN, path: 'blog/a.md', text: 'text' });
+    expect(counts).toEqual([1]);
   });
 });

@@ -11,10 +11,11 @@ export enum Msg {
   Rebase = 'rebase',
   Focus = 'focus',
   Pick = 'pick',
-  Navigate = 'navigate'
+  Navigate = 'navigate',
+  Cookie = 'cookie'
 }
 
-export type ToPage = { channel: typeof CHANNEL } & ({ msg: Msg.Hello } | { msg: Msg.Fields; fields: OverlayField[] } | { msg: Msg.Draft; id: string; text: string } | { msg: Msg.Reset; id: string } | { msg: Msg.Rebase; id: string; text: string } | { msg: Msg.Focus; id: string });
+export type ToPage = { channel: typeof CHANNEL } & ({ msg: Msg.Hello } | { msg: Msg.Fields; fields: OverlayField[] } | { msg: Msg.Draft; id: string; text: string } | { msg: Msg.Reset; id: string } | { msg: Msg.Rebase; id: string; text: string } | { msg: Msg.Focus; id: string } | { msg: Msg.Cookie; name: string; value: string });
 
 export type FromPage = { channel: typeof CHANNEL } & ({ msg: Msg.Ready; route: string; texts: string[] } | { msg: Msg.Pick; id: string } | { msg: Msg.Navigate; route: string });
 

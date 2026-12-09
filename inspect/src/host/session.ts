@@ -7,6 +7,10 @@ import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { agencyContent } from './content/agency-content';
+import { localeInfo, translationTable } from './content/translations';
+import { seoRead } from './content/seo';
+import { collectionsHost } from './collections/collections-host';
+import { EntryOp } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
 import { teamMode } from './content/team-mode';
@@ -20,6 +24,7 @@ import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 import { MATCHED_BY_TEXT } from './guess-refusal';
 import { contained, realInside } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
+import { readVariants } from '@feega/live-edit/read-variants';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
@@ -661,6 +666,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
+  const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
   const agentFiles = contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
@@ -865,6 +871,19 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     const usage = liveAtOf(ask.usage);
     const out = usage && inside(root, usage.file) ? await readProps(reader(root), { component: ask.component, usage, which: ask.which }) : null;
     await post({ kind: ToView.UsageProps, component: ask.component, values: out?.ok ? out.values : {}, dynamic: out?.ok ? out.dynamic : [], spread: out?.ok ? out.spread : false });
+  }
+
+  async function variantsShown(ask: ReadAsk) {
+    const usage = liveAtOf(ask.usage);
+    const out = usage && inside(root, usage.file) ? await readVariants(reader(root), { component: ask.component, usage, which: ask.which }) : null;
+    if (!out?.ok) {
+      return;
+    }
+    await post({ kind: ToView.Variants, usage: ask.usage, axes: out.axes, editAt: out.editAt, values: out.values, dynamic: out.dynamic, spread: out.spread });
+  }
+
+  async function motionShown(at: string) {
+    await post({ kind: ToView.MotionProps, at, framer: await edits.framer(at) });
   }
 
   async function applyProps(ask: ApplyAsk, gate = Gate.Ask): Promise<Written | null> {
@@ -1303,8 +1322,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Link]: (m) => edits.link(m.at, m.edit, m.instance).then((out) => edited(out, null)),
     [ToHost.Attribute]: (m) => edits.attribute(m.at, m.name, m.value).then((out) => edited(out, null)),
     [ToHost.Retag]: (m) => edits.retag(m.at, m.to).then((out) => edited(out, null)),
-    [ToHost.ApplyProps]: (m) => applyProps(m.ask, m.gate),
+    [ToHost.ApplyProps]: (m) => applyProps(m.ask, m.gate).then(async (out) => (out && (await variantsShown(m.ask)), out)),
     [ToHost.ReadProps]: (m) => usagePropsShown(m.ask),
+    [ToHost.ReadVariants]: (m) => variantsShown(m.ask),
+    [ToHost.ReadMotion]: (m) => motionShown(m.at),
+    [ToHost.SetMotion]: (m) => edits.setMotion(m.at, m.field, m.value).then((out) => edited(out, null)).then(() => motionShown(m.at)),
     [ToHost.Go]: (m) => edits.go(m.at, m.ask).then((out) => edited(out, null)),
     [ToHost.Selected]: (m) => (m.at && usage?.track(UsageKind.ElementSelected), void published?.then((bridge) => bridge?.touch()), sharing.hostSelected(m.at), syncSelection(m.at)),
     [ToHost.Context]: (m) => void (agentContext = m.text),
@@ -1345,7 +1367,28 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
-    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances) }),
+    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale) }),
+    [ToHost.TranslationsList]: async (m) => post({ kind: ToView.Translations, table: await translationTable(root, m.locale) }),
+    [ToHost.TranslationWrite]: async (m) => {
+      await edits.cell(m.cell).then((out) => edited(out, null));
+      await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
+    },
+    [ToHost.SeoRead]: async (m) => post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) }),
+    [ToHost.SeoWrite]: async (m) => {
+      await edits.seo({ route: m.route, changes: m.changes, context: m.locale }).then((out) => edited(out, null));
+      await post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) });
+    },
+    [ToHost.SeoUpload]: async (m) => {
+      const copied = await copyImage(join(root, running?.plan.appDir ?? ''), m.name, Buffer.from(m.data, 'base64'));
+      await post(copied.ok ? { kind: ToView.SeoImage, src: copied.url } : { kind: ToView.Edited, ok: false, reason: copied.reason });
+    },
+    [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
+    [ToHost.Entry]: async (m) => {
+      const reply = await collectionsNow.answer(m.ask);
+      await post({ kind: ToView.EntryReply, id: m.id, ...reply });
+      reply.ok && m.ask.op !== EntryOp.Read && m.ask.op !== EntryOp.Upload && (await post({ kind: ToView.Collections, collections: await collectionsNow.list() }));
+    },
+    [ToHost.LocaleList]: async (m) => post({ kind: ToView.Locales, info: await localeInfo(root, m.locale) }),
     [ToHost.ContentInsert]: (m) => agencyNow().insert(m.at, m.block, m.placement).then((out) => edited(out, null)),
     [ToHost.ContentUpload]: (m) => contentUploaded(m.at, m.name, Buffer.from(m.data, 'base64')),
     [ToHost.ContentMedia]: (m) => agencyNow().media(m.at, m.attribute, m.value).then((out) => edited(out, null)),

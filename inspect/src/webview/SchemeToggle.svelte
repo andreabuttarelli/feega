@@ -47,7 +47,9 @@
   .segments {
     display: flex;
     align-items: center;
-    padding: 2px;
+    box-sizing: border-box;
+    height: var(--topbar-control-h);
+    padding: var(--topbar-seg-pad);
     border-radius: var(--ui-radius-sm);
     background: var(--ui-input);
   }
@@ -57,7 +59,7 @@
     display: grid;
     place-items: center;
     width: 24px;
-    height: 20px;
+    height: calc(var(--topbar-control-h) - 2 * var(--topbar-seg-pad));
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-xs);

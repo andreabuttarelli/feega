@@ -1836,3 +1836,11 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## Studio on a site inside a monorepo finds texts in the other apps, or none
 
 **Signal:** a text of the site shows as shared with another app of the repo, or as "Not found as plain text" though it is in the code (the repo has more than 800 text files, so the snapshot drops the site's). **Move:** register the site with `root` (`landing`): the snapshot, the routes and the commit only see files under it (`underRoot`, `withinRoot` in `repo-port.ts`). Tests, specs, `e2e`, `scripts` never count as sources. A site that builds its text in code (`lower(HERO)`) stays locked: the rendered text is not the literal.
+
+## A site registered as feega.app is "not registered" at www.feega.app
+
+**Signal:** Studio refuses a site that is registered, or the frame never answers, when the page redirects between the apex and www. **Move:** every address goes through `originOfAddress` and every comparison through `sameSite` (`packages/site-text/src/address.ts`); never `===` two origins. A message to the framed page goes to `alternatesOf(origin)`, since a redirect changes the frame's origin.
+
+## Studio snapshots have no package.json
+
+**Signal:** page metadata works in the editor, but publishing from Studio says "No place to write this on the page". **Cause:** `isTextBearing` skips `package.json`, so a repo snapshot never holds the manifest and dependency based framework detection finds nothing. **Move:** `frameworkAt` only checks dependencies when a manifest is present; otherwise the first rule whose page pattern matches the route wins. Test: `still finds the page when the repo snapshot has no manifest`.

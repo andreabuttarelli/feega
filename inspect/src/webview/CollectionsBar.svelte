@@ -16,12 +16,14 @@
   import { DATA_VIEWS_DOCS_URL, copyPrompt } from './data-views';
   import { CopyState } from './share-view';
   import { PageStatus } from '../host/content/page-status';
+  import Newspaper from '@lucide/svelte/icons/newspaper';
+  import type { CollectionView } from '../../../packages/md-collections/src/types';
 
   const ICON = { [Shape.Table]: Table2, [Shape.Cards]: LayoutGrid, [Shape.List]: List, [Shape.Number]: Hash, [Shape.Chart]: ChartColumn };
 
-  type Props = { pages: PageEntry[]; views: DataSummary[]; dots?: Record<string, PageStatus>; selection: CmsSelection; data?: DataSection; onpage: (route: string) => void; onview: (id: string) => void; onlink: (url: string) => void };
+  type Props = { pages: PageEntry[]; views: DataSummary[]; dots?: Record<string, PageStatus>; selection: CmsSelection; data?: DataSection; sets?: CollectionView[]; onset?: (id: string) => void; onpage: (route: string) => void; onview: (id: string) => void; onlink: (url: string) => void };
 
-  let { pages, views, dots = {}, selection, data = DataSection.Shown, onpage, onview, onlink }: Props = $props();
+  let { pages, views, dots = {}, selection, data = DataSection.Shown, sets = [], onset = () => undefined, onpage, onview, onlink }: Props = $props();
 
   let query = $state('');
   let copied = $state(CopyState.Idle);
@@ -29,6 +31,8 @@
   const groups = $derived(groupViews(views, query));
   const shownPages = $derived(pagesMatching(pages, query));
   const openView = $derived(selection.kind === CollectionKind.Data ? selection.id : null);
+  const shownSets = $derived(sets.filter((set) => !query.trim() || set.name.toLowerCase().includes(query.trim().toLowerCase())));
+  const openSet = $derived(selection.kind === CollectionKind.Entries ? selection.id : null);
   const openPage = $derived(selection.kind === CollectionKind.Pages ? selection.route : null);
   const DOT_TITLE: Record<PageStatus, string> = { [PageStatus.Draft]: 'Has changes that are not live', [PageStatus.Published]: 'Every change is live' };
   const copy = () => copyPrompt((text) => (navigator.clipboard?.writeText(text) ?? Promise.resolve()), (state) => (copied = state));
@@ -54,6 +58,23 @@
         {/each}
       </ul>
     </section>
+
+    {#if shownSets.length}
+      <section data-collection="entries">
+        <h3>Collections</h3>
+        <ul>
+          {#each shownSets as set (set.id)}
+            <li>
+              <button type="button" class:on={openSet === set.id} data-testid="collection-set" data-set={set.id} onclick={() => onset(set.id)}>
+                <Newspaper size={14} />
+                <span class="title">{set.name}</span>
+                <span class="n">{set.entries.length}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
     {#each groups as group (group.kind)}
       <section data-collection={group.kind}>
@@ -205,6 +226,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .n {
+    margin-left: auto;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
   }
 
   .none {

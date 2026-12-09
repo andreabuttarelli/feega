@@ -76,7 +76,7 @@
         <form onsubmit={submit} data-testid="handoff-form">
           <label>
             Live site address
-            <input type="url" placeholder="https://yoursite.com" value={site} oninput={(event) => (typed = event.currentTarget.value)} bind:this={siteInput} data-testid="handoff-site" />
+            <input type="text" inputmode="url" placeholder="yoursite.com" value={site} oninput={(event) => (typed = event.currentTarget.value)} bind:this={siteInput} data-testid="handoff-site" />
             <span class="help" data-testid="handoff-site-help">{menu.site ? 'Where this site is published.' : "We couldn't find it in your project. Paste the public URL."}</span>
           </label>
           <label>
@@ -120,7 +120,7 @@
 
 <style>
   :global(.handoff-trigger) {
-    height: 28px;
+    height: var(--topbar-control-h);
     flex: none;
     padding: 0 12px;
     border: 0;

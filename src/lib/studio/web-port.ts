@@ -2,6 +2,10 @@ import { CHANNEL, isMessage, Msg, type ToPage } from '@feega/site-overlay/messag
 import type { OverlayField } from '@feega/site-overlay/overlay';
 import type { Field } from '@feega/site-text/fields';
 import { Surface } from '@feega/site-text/service';
+import { seoOriginal, seoTextOf } from '@feega/site-text/seo/drafts';
+import { KEYS } from '@feega/site-text/seo/model';
+import type { CollectionsPort } from '@feega/cms-ui/collections/port';
+import type { CollectionView } from '@feega/md-collections/types';
 import type { Decision, Done, Loaded, Saved, Scheduled, Sent, SitePort, ViewItem, ViewRows } from '@feega/cms-ui/port';
 
 type Answer = { status: number; body: Record<string, any> };
@@ -70,9 +74,69 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
     });
   }
 
+  const listWatchers = new Set<(list: CollectionView[]) => void>();
+  const pendingWatchers = new Set<(count: number) => void>();
+  const pending = (count: number) => pendingWatchers.forEach((handler) => handler(count));
+
+  async function loadCollections() {
+    try {
+      const { body } = await call(`${API}/collections?${query()}`);
+      const list: CollectionView[] = body.collections ?? [];
+      listWatchers.forEach((handler) => handler(list));
+      pending(body.pending ?? 0);
+    } catch {
+      listWatchers.forEach((handler) => handler([]));
+    }
+  }
+
+  const collections: CollectionsPort = {
+    watch(handler) {
+      listWatchers.add(handler);
+
+      return () => listWatchers.delete(handler);
+    },
+    watchPending(handler) {
+      pendingWatchers.add(handler);
+
+      return () => pendingWatchers.delete(handler);
+    },
+    refresh: () => void loadCollections(),
+    async read(path) {
+      const { body } = await call(`${API}/collections/entry?${query({ path })}`);
+      if (!body.ok) {
+        throw new Error(body.error ?? UNREACHABLE);
+      }
+
+      return body.text;
+    },
+    async save(path, text) {
+      try {
+        const { body } = await call(`${API}/collections/entry`, json({ origin, path, text }, 'PUT'));
+        body.ok && typeof body.pending === 'number' && pending(body.pending);
+
+        return body.ok ? { ok: true } : { ok: false, error: body.error ?? UNREACHABLE };
+      } catch {
+        return { ok: false, error: UNREACHABLE };
+      }
+    },
+    async create(collection, title) {
+      try {
+        const { body } = await call(`${API}/collections`, json({ origin, collection, title }));
+        body.ok && typeof body.pending === 'number' && pending(body.pending);
+
+        return body.ok ? { ok: true, path: body.path, text: body.text } : { ok: false, error: body.error ?? UNREACHABLE };
+      } catch {
+        return { ok: false, error: UNREACHABLE };
+      }
+    },
+    remove: (path) => settled(() => call(`${API}/collections/entry`, json({ origin, path }, 'DELETE')))
+  };
+
   const subscribe = (pick: (data: Record<string, any>) => void) => listen((data) => isMessage(data) && pick(data as Record<string, any>));
 
   return {
+    collections,
+    previewBase: origin,
     async pages() {
       return (await call(`${API}/pages?${query()}`)).body.pages ?? [];
     },
@@ -82,13 +146,14 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       waiting = found.length > 0 ? (body.fields ?? []) : null;
       flush();
 
-      return { fields: body.fields ?? [], preview: body.preview };
+      return { fields: body.fields ?? [], preview: body.preview, i18n: body.i18n ?? null, seo: body.seo ?? null };
     },
     openPage(route) {
       current = route;
       expectTexts();
       show(`${origin}${route}`);
     },
+    setCookie: (name, value) => send({ msg: Msg.Cookie, name, value }),
     at: () => current,
     follow(route) {
       current = route;
@@ -114,6 +179,16 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       return (await call(`${API}/drafts?${query()}`)).body.drafts ?? [];
     },
     saveDraft: (route, original, text) => settled(() => call(`${API}/drafts`, json({ origin, route, original, text }, 'PUT'))),
+    async saveSeo(route, changes): Promise<Done> {
+      for (const key of KEYS.filter((one) => changes[one] !== undefined)) {
+        const done = await settled(() => call(`${API}/drafts`, json({ origin, route, original: seoOriginal(key), text: seoTextOf(changes[key]!) }, 'PUT')));
+        if (!done.ok) {
+          return done;
+        }
+      }
+
+      return { ok: true };
+    },
     async publish(routes): Promise<Sent> {
       try {
         const { body } = await call(`${API}/publish`, json({ origin, routes, surface }));

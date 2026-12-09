@@ -1,0 +1,11 @@
+{
+    "Hero": {
+        "title": "Pianifica il lancio",
+        "lead": "Un posto sereno per ogni attivita",
+        "cta": "Inizia gratis"
+    },
+    "Footer": {
+        "greeting": "Ciao {name}, bentornato",
+        "pricing": "Prezzi"
+    }
+}

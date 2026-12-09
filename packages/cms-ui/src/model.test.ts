@@ -24,6 +24,24 @@ describe('a field published but not yet live', () => {
   });
 });
 
+describe('itemsOf translations', () => {
+  const field = { id: 'f0', text: 'Hello Anna', template: 'Hello {name}', verdict: 'editable', places: [], note: '', locale: 'en', siblings: [{ locale: 'it', text: 'Ciao {name}', route: '/it' }] } as unknown as Field;
+
+  it('shows a templated message as a template with its locale and siblings', () => {
+    const [item] = itemsOf([field], {}, []);
+
+    expect(item.kind).toBe(FormKind.Template);
+    expect(item.value).toBe('Hello {name}');
+    expect(item.locale).toBe('en');
+    expect(item.siblings).toEqual([{ locale: 'it', text: 'Ciao {name}', route: '/it', value: 'Ciao {name}' }]);
+  });
+
+  it('keeps the template as the baseline of a draft', () => {
+    expect(setDraft([field], {}, 'f0', 'Hello {name}')).toEqual({});
+    expect(setDraft([field], {}, 'f0', 'Hi {name}')).toEqual({ f0: 'Hi {name}' });
+  });
+});
+
 describe('itemsOf', () => {
   it('turns fields into form items, long texts into areas and locked ones into locked items', () => {
     const items = itemsOf(FIELDS, { f0: 'Ship faster' });
@@ -68,6 +86,10 @@ describe('entriesOf', () => {
       { route: '/', title: 'Home', current: true, open: '/' },
       { route: '/about-us', title: 'About us', current: false, open: '/about-us' }
     ]);
+  });
+
+  it('names a locale route after its page, not its language', () => {
+    expect(entriesOf(['/it', '/it/pricing'], '/it', ['en', 'it']).map((entry) => entry.title)).toEqual(['Home', 'Pricing']);
   });
 });
 

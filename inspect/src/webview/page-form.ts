@@ -8,15 +8,23 @@ export enum FormKind {
   Short = 'short',
   Long = 'long',
   Image = 'image',
-  Video = 'video'
+  Video = 'video',
+  Template = 'template'
 }
 
 export enum Patch {
   Text = 'text',
+  Format = 'format',
   None = 'none'
 }
 
-export type FormItem = { field?: string; key: string; at: string; tag: string; section: string; label: string; kind: FormKind; value: string; locked: boolean; lockNote?: string; source?: string; patch: Patch; alt?: string; choices?: string[] };
+export type FormSibling = { locale: string; text: string; route: string; value: string };
+
+export type OtherLanguage = { locale: string; value: string };
+
+export type Sibling = FormSibling | OtherLanguage;
+
+export type FormItem = { locale?: string; siblings?: Sibling[]; row?: string; field?: string; key: string; at: string; tag: string; section: string; label: string; kind: FormKind; value: string; locked: boolean; lockNote?: string; source?: string; patch: Patch; alt?: string; choices?: string[] };
 
 export type FormSection = { title: string; items: FormItem[] };
 
@@ -55,10 +63,13 @@ export function formItems(outline: OutlineItem[], probes: Record<string, Probe>)
       continue;
     }
     const look = LOOK[each.tag] ?? FALLBACK;
-    const value = MEDIA.has(look.kind) ? (found.src ?? '') : (found.text ?? '');
-    const locked = found.editability !== Editability.Text && found.editability !== Editability.Media;
+    const { translation, format } = found;
+    const template = translation?.template === true;
+    const kind = template ? FormKind.Template : format ? FormKind.Short : look.kind;
+    const value = template ? translation!.value : MEDIA.has(look.kind) ? (found.src ?? '') : (found.text ?? '');
+    const locked = !template && found.editability !== Editability.Text && found.editability !== Editability.Media;
 
-    items.push({ key: outlineKey(each), at: found.at, tag: each.tag, section, label: look.label, kind: look.kind, value, locked, patch: locked ? Patch.None : Patch.Text, ...(found.alt !== undefined && { alt: found.alt }), ...(found.choices && { choices: found.choices }) });
+    items.push({ key: outlineKey(each), at: found.at, tag: each.tag, section, label: format?.description ?? look.label, kind, value, locked, patch: locked ? Patch.None : format ? Patch.Format : Patch.Text, ...(translation && { locale: translation.locale, row: translation.row, ...(translation.siblings.length && { siblings: translation.siblings }) }), ...(found.alt !== undefined && { alt: found.alt }), ...(found.choices && { choices: found.choices }) });
   }
 
   return items;

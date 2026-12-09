@@ -29,6 +29,17 @@
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { pageBridge, sourceText } from './page-bridge';
   import Properties from './Properties.svelte';
+  import { isContentTag } from '../host/content/editability';
+  import LocaleSwitch from '../../../packages/cms-ui/src/LocaleSwitch.svelte';
+  import TranslationsPanel from './TranslationsPanel.svelte';
+  import TranslationBadge from './TranslationBadge.svelte';
+  import type { Table as TranslationTable } from '@feega/site-text/i18n-table';
+  import { Routing } from '@feega/site-text/i18n-library';
+  import { switchTo } from '@feega/site-text/i18n-locale';
+  import { Origin } from '@feega/site-text/i18n-resolve';
+  import type { LocaleInfo, TranslationInfo } from '../host/content/translations';
+  import type { FormatInfo } from '../host/content/formats';
+  import type { FormatEdit } from '@feega/site-text/i18n-format';
   import { askOf as askOfTarget, multiAsksOf } from './multi-props';
   import BreakpointBar from './BreakpointBar.svelte';
   import SchemeToggle from './SchemeToggle.svelte';
@@ -51,15 +62,20 @@
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
   import ContentEditor from './ContentEditor.svelte';
+  import CollectionsView from '@feega/cms-ui/collections/CollectionsView.svelte';
+  import { entriesPort } from './entries-port';
+  import type { CollectionView } from '../../../packages/md-collections/src/types';
   import ScheduleBox from './ScheduleBox.svelte';
   import { overlayDrafts } from './team-overlay';
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
+  import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
+  import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
-  import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, type CmsSelection, type PreviewChoice } from './cms';
-  import { fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
-  import { pageTitle } from './page-title';
+  import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
+  import { FormKind, Patch, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
+  import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
   import { pageOfFile } from '../host/page-route';
   import { imageRefusal } from '../host/image-rules';
@@ -129,11 +145,15 @@
   import TabComments from '@lucide/svelte/icons/message-square';
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
+  import TabSeo from '@lucide/svelte/icons/search';
   import MotionPanel from './MotionPanel.svelte';
   import LogsPanel from './LogsPanel.svelte';
   import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
   import { BOTTOM_PANELS, BottomPanel, shownPanel } from './bottom-panel';
   import AnimationsSection from './AnimationsSection.svelte';
+  import MotionSection from './MotionSection.svelte';
+  import VariantsSection from './VariantsSection.svelte';
+  import { motionHeard, variantsHeard } from './variants-motion-state.svelte';
   import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
@@ -226,6 +246,10 @@
   let start = $state('');
   let route = $state('/');
   let address = $state('/');
+  let localeInfo = $state<LocaleInfo | null>(null);
+  const localeCodes = $derived(localeInfo?.locales ?? []);
+  const shownRoute = $derived(withoutLocale(route, localeCodes));
+  const goTyped = (path: string) => go(withLocaleOf(path, route, localeCodes));
   let attachAddress = $state('');
   let styling = $state(Styling.Tailwind);
   let breakpoints = $state<Breakpoints>(DEFAULT_BREAKPOINTS);
@@ -378,7 +402,7 @@
   let manual = $state<Record<string, string[]>>({});
   const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
   const pages = $derived(withErrorPage(listedPages, route));
-  const pageBar = $derived(pageBarOf(listedPages, route));
+  const pageBar = $derived(pageBarOf(listedPages, shownRoute));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let sessionEnded = $state(false);
   onSessionEnded(() => (sessionEnded = true));
@@ -586,10 +610,13 @@
   const look = $derived(looksOf(editorMode, role));
   const hides = (part: Part) => look.hidden.includes(part);
   const cms = $derived(editorMode === EditorMode.Cms);
-  const contentPages = $derived(pageEntries(listedPages, linked, route));
+  const contentPages = $derived(pageEntries(listedPages, linked, route, localeCodes));
   const tagAt = $derived(new Map(outline.map((item) => [outlineKey(item), item.tag])));
-  const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route) }) })));
+  const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route, localeCodes) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route, localeCodes) }) })));
   let cmsAt = $state<CmsSelection>({ kind: CollectionKind.Pages, route: '/' });
+  let collectionSets = $state<CollectionView[]>([]);
+  const mdEntries = entriesPort({ send: (message) => toHost(message), encode: (file) => readAsBase64(file), refusal: (file) => imageRefusal(file.name, file.size) });
+  const openSet = $derived(cmsAt.kind === CollectionKind.Entries ? collectionSets.find((set) => set.id === cmsAt.id) : undefined);
   let previewChoice = $state<PreviewChoice>({});
   let cmsLeftClosed = $state(false);
   let inviteOpen = $state(false);
@@ -639,6 +666,22 @@
       return;
     }
     field.input === Input.Image ? bridge.previewSrc(sourceFrom(field.at), field.value) : bridge.previewText(sourceFrom(field.at), field.value);
+  }
+
+  let seo = $state<Seo | null>(null);
+  const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : shownRoute);
+
+  $effect(() => {
+    seoRoute !== null && toHost({ kind: ToHost.SeoRead, route: seoRoute, locale: localeAsk() });
+  });
+
+  function saveSeo(changes: SeoChanges) {
+    seoRoute !== null && toHost({ kind: ToHost.SeoWrite, route: seoRoute, changes, locale: localeAsk() });
+  }
+
+  async function uploadSeoImage(file: File) {
+    const refusal = imageRefusal(file.name, file.size);
+    refusal ? showToast(refusal) : toHost({ kind: ToHost.SeoUpload, name: file.name, data: await readAsBase64(file) });
   }
 
   async function uploadImage(at: string, file: File) {
@@ -772,9 +815,10 @@
 
   const bridge = pageBridge(() => frame, {
     ready: (path, restored) => {
-      if (restored) {
+      if (restored && !quietReload) {
         showToast('Page reloaded · scroll and selection kept');
       }
+      quietReload = false;
       bridged = true;
       everBridged = true;
       phase = null;
@@ -786,13 +830,14 @@
       server = ServerState.Running;
       restarting = false;
       visited(routeOf(path, url));
+      askLocales();
       untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
       untrack(() => viewing === View.Page && syncView());
       untrack(selectPending);
     },
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
-    moved: (path) => (visited(routeOf(path, url)), bridge.tree()),
+    moved: (path) => (visited(routeOf(path, url)), askLocales(), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
     mounted: (status) => {
@@ -865,7 +910,7 @@
       }
       textPending = source;
       afterSave = kind ? () => insertBlock(source, kind, Placement.After) : null;
-      toHost({ kind: ToHost.Edit, ask: { at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex } });
+      toHost({ kind: ToHost.Edit, ask: { at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk() } });
     }
   });
 
@@ -1020,7 +1065,7 @@
 
   function visited(path: string) {
     route = path;
-    address = path;
+    address = withoutLocale(path, localeCodes);
     history.visited(path);
     seen = seenRoutes(seen, path);
     navTick++;
@@ -1093,6 +1138,38 @@
     server = ServerState.Reloading;
     frame!.src = pageUrlOf(path, url);
   }
+
+  $effect(() => {
+    pickedAt;
+    changes.length;
+    const current = untrack(() => picked);
+    const at = pickedAt;
+    translation = null;
+    format = null;
+    formatHint = null;
+    if (!current || !isContentTag(current.tag)) {
+      return;
+    }
+    void probe(sourceText(current.source), current.instances).then((found) => {
+      translation = pickedAt === at ? (found.translation ?? null) : translation;
+      format = pickedAt === at ? (found.format ?? null) : format;
+      formatHint = pickedAt === at ? (found.formatHint ?? null) : formatHint;
+    });
+  });
+
+  $effect(() => {
+    hoverAt;
+    changes.length;
+    const current = untrack(() => hover);
+    const at = hoverAt;
+    hoverTranslation = null;
+    if (!current || !isContentTag(current.tag) || at === pickedAt) {
+      return;
+    }
+    void probe(sourceText(current.source), current.instances).then((found) => {
+      hoverTranslation = hoverAt === at ? (found.translation ?? null) : hoverTranslation;
+    });
+  });
 
   const pickedAt = $derived(picked ? `${sourceText(picked.source)}#${picked.instanceIndex}` : null);
   const hoverAt = $derived(hover ? `${sourceText(hover.source)}#${hover.instanceIndex}` : null);
@@ -1239,7 +1316,7 @@
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     editorMode = editorModeOf(prefs.editorMode);
     tab = tabsOfMode(editorMode)[0];
-    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }));
+    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }));
     componentProps.load(prefs.components);
     componentFolders = prefs.componentFolders ?? componentFolders;
     reopen(lastSessionOf(prefs.session));
@@ -1281,6 +1358,8 @@
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
     [ToView.Preview]: (m) => (held = heldOf(m)),
     [ToView.PropsPreview]: (m) => (held = heldOf(m)),
+    [ToView.Variants]: variantsHeard,
+    [ToView.MotionProps]: motionHeard,
     [ToView.UsageProps]: (m) => {
       if (mount && focus?.source.file === m.component) {
         mount = withUsage($state.snapshot(mount), m);
@@ -1294,6 +1373,7 @@
       const unsavedText = textPending;
       textPending = null;
       if (!m.ok) {
+        reloadAfterCell = false;
         if (unsavedText) {
           bridge.restoreText(unsavedText);
         }
@@ -1308,6 +1388,10 @@
       held = null;
       problem = null;
       remoteWrite = null;
+      if (reloadAfterCell) {
+        reloadAfterCell = false;
+        reloadPreview();
+      }
       const follow = afterSave;
       afterSave = null;
       follow?.();
@@ -1353,7 +1437,7 @@
     [ToView.Routes]: (m) => (projectRoutes = m.routes),
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
+    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
     [ToView.Support]: (m) => (support = m.done),
@@ -1386,6 +1470,8 @@
     [ToView.Classes]: (m) => (classesState.view = m.view),
     [ToView.ContentState]: (m) => (contentState = m.state),
     [ToView.DataList]: (m) => takeViews(m.views),
+    [ToView.Collections]: (m) => ((collectionSets = m.collections), mdEntries.listed(m.collections)),
+    [ToView.EntryReply]: (m) => mdEntries.answered(m.id, m),
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
     [ToView.InvitePrepared]: () => undefined,
@@ -1394,6 +1480,10 @@
     [ToView.InviteDone]: () => undefined,
     [ToView.HandoffFacts]: (m) => (handoffFacts = m.facts),
     [ToView.ContentSaved]: (m) => (m.ok ? m.note && showToast(m.note) : (showToast(m.reason ?? ''), restorePreview(m.id))),
+    [ToView.Locales]: (m) => (localeInfo = m.info),
+    [ToView.Translations]: (m) => (translationsTable = m.table),
+    [ToView.Seo]: (m) => m.route === seoRoute && (seo = m.seo),
+    [ToView.SeoImage]: (m) => saveSeo({ image: m.src }),
     [ToView.ContentProbed]: (m) => (probes.get(m.id)?.(m.probe), probes.delete(m.id)),
     [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
@@ -1415,7 +1505,7 @@
   function setEditorMode(next: EditorMode) {
     editorMode = next;
     tab = tabsOfMode(next)[0];
-    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), pickPageIfOpen());
+    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), pickPageIfOpen());
     savePrefs();
   }
 
@@ -1425,7 +1515,7 @@
     dataViews = views;
     const kept = views.some((v) => v.id === dataOpen) ? dataOpen : null;
     dataOpen = kept;
-    cmsAt = selectionAfterViews(cmsAt, views.map((v) => v.id), route);
+    cmsAt = selectionAfterViews(cmsAt, views.map((v) => v.id), shownRoute);
     dataOpen && !dataResults[dataOpen] && toHost({ kind: ToHost.DataRun, id: dataOpen });
   }
 
@@ -1434,21 +1524,34 @@
   }
 
   function pickPageIfOpen() {
-    cmsAt.kind === CollectionKind.Pages && (cmsAt = { kind: CollectionKind.Pages, route });
+    cmsAt.kind === CollectionKind.Pages && (cmsAt = { kind: CollectionKind.Pages, route: shownRoute });
   }
 
   function pickPage(path: string) {
     cmsAt = { kind: CollectionKind.Pages, route: path };
-    openPage(path);
+    openPage(withLocaleOf(path, route, localeCodes));
   }
 
   function setText(item: FormItem, value: string) {
     if (item.field) {
       return toHost({ kind: ToHost.ContentSet, id: item.field, value });
     }
+    if (item.patch === Patch.Format) {
+      return toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, format: { value }, locale: localeAsk() } });
+    }
     const was = item.source ?? item.value;
+    const origin = item.kind === FormKind.Template ? Origin.Field : Origin.Page;
 
-    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was } });
+    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was, locale: localeAsk(origin) } });
+  }
+
+  function setSibling(item: FormItem, sibling: Sibling, value: string) {
+    const found = item.row ? probed[item.key]?.translation : null;
+    if (!item.row || !found) {
+      return;
+    }
+    found.siblings = found.siblings.map((other) => (other.locale === sibling.locale ? { ...other, value } : other));
+    writeCell(item.row, sibling.locale, value);
   }
 
   function setSrc(item: FormItem, value: string) {
@@ -1485,12 +1588,69 @@
     flashTimer = setTimeout(() => (agentFlash = null), AGENT_FLASH_MS);
   }
 
+  const localeAsk = (origin = Origin.Page) => ({ lang: bridge.lang(), route, origin });
+
+  let translation = $state<TranslationInfo | null>(null);
+  let format = $state<FormatInfo | null>(null);
+  let formatHint = $state<string | null>(null);
+
+  function changeFormat(edit: FormatEdit) {
+    if (picked) {
+      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value: '', format: edit, locale: localeAsk() } });
+    }
+  }
+
+  let hoverTranslation = $state<TranslationInfo | null>(null);
+  let translationsTable = $state<TranslationTable | null>(null);
+  let translationsOpen = $state(false);
+
+  function openTranslations() {
+    translationsOpen = true;
+    toHost({ kind: ToHost.TranslationsList, locale: localeAsk() });
+  }
+
+  let quietReload = false;
+  let reloadAfterCell = false;
+
+  function writeCell(row: string, locale: string, value: string) {
+    reloadAfterCell = true;
+    toHost({ kind: ToHost.TranslationWrite, cell: { row, locale, value }, locale: localeAsk() });
+  }
+
+  function reloadPreview() {
+    quietReload = true;
+    go(route);
+  }
+
+  function askLocales() {
+    toHost({ kind: ToHost.LocaleList, locale: localeAsk() });
+  }
+
+  function pickLocale(code: string) {
+    if (!localeInfo || !url) {
+      return;
+    }
+    const target = switchTo({ current: new URL(route, 'http://site.local').toString(), locale: code, locales: localeInfo.locales, defaultLocale: localeInfo.defaultLocale, route: localeInfo.route });
+    if (target.cookie) {
+      bridge.setCookie(target.cookie.name, target.cookie.value);
+      return;
+    }
+    const next = new URL(target.url);
+    localeInfo.route.routing === Routing.Subdomain ? showToast('This site switches language by domain. Open that domain to see it') : go(next.pathname + next.search);
+  }
+
+  function translate(value: string) {
+    if (picked) {
+      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, locale: localeAsk(Origin.Field) } });
+    }
+  }
+
   function probe(at: string, instances: number): Promise<Probe> {
     const id = ++probeId;
 
     return new Promise((resolve) => {
       probes.set(id, resolve);
-      toHost({ kind: ToHost.ContentProbe, id, at, instances });
+      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk() });
     });
   }
 
@@ -2337,6 +2497,7 @@
     seek: (time) => bridge.motionSeek(time),
     play: (playing) => bridge.motionPlay(playing),
     replay: () => bridge.motionReplay(),
+    hover: (source) => bridge.motionHover(source),
     ease: (id, offset, easing) => bridge.motionEase(id, offset, easing),
     scan: () => toHost({ kind: ToHost.MotionScan }),
     trigger: () => {
@@ -2442,15 +2603,18 @@
     {/if}
     {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     {#if !hides(Part.Address)}
-    <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
+    <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
-      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
+      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}
+    {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
+    <div class="tb-optional">
     {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
+    </div>
     {#if isViewOnly(account)}<span class="zoom" data-testid="view-only">View only</span>{/if}
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     {/if}
@@ -2464,7 +2628,7 @@
   </header>
   <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
     {#if cms}
-      <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
+      <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">
@@ -2499,6 +2663,7 @@
     {#if phone && sheet === Sheet.Open}
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
+    {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
@@ -2513,7 +2678,7 @@
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} />
         {:else if mode === Mode.Design && bridged && !editing}
           <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
-            {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}></div>{/if}
+            {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}>{#if hoverTranslation}<div class="tags"><TranslationBadge name={hoverTranslation.key} /></div>{/if}</div>{/if}
             {#if addSpot}
               <div class="drop-line box" data-testid="add-outline" style={`left:${addSpot.outline.x * fit.scale - 1}px;top:${addSpot.outline.y * fit.scale - 1}px;width:${Math.max(2, addSpot.outline.w * fit.scale)}px;height:${Math.max(2, addSpot.outline.h * fit.scale)}px`}></div>
               {#if addSpot.place !== AddPlace.Child}<div class="drop-line" data-testid="add-line" style={`left:${addSpot.line.x * fit.scale - 1}px;top:${addSpot.line.y * fit.scale - 1}px;width:${Math.max(2, addSpot.line.w * fit.scale)}px;height:${Math.max(2, addSpot.line.h * fit.scale)}px`}></div>{/if}
@@ -2523,7 +2688,7 @@
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
-          {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}>{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}</div>{/if}
+          {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           {#each pins as pin (pin.id)}
             {@const rect = pinRects[pin.id]}
             {#if rect}
@@ -2661,6 +2826,7 @@
         {#if !hides(Part.Agent)}<Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />{TAB_LABEL[Tab.Ai]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
+        {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
@@ -2681,7 +2847,7 @@
             </div>
           </div>
           {#if picked}
-            <Properties pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+            <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
           <div class="what" data-testid="selection">
@@ -2703,11 +2869,13 @@
           </div>
           {/if}
           {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} />{/if}
-          <Properties pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+          <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
+          <VariantsSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
+          <MotionSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
           <p class="empty">{emptyText(previewState)}</p>
@@ -2724,6 +2892,9 @@
       <Tabs.Content value={Tab.Tokens}>
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
       </Tabs.Content>
+      <Tabs.Content value={Tab.Seo}>
+        {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
+      </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         {#if agentPanel}
           <CloudAgentPanel agent={cloudAgentView} {phone} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onpause={(on) => toHost({ kind: ToHost.AgentPause, on })} ondisconnect={() => external.link(ACCOUNT_URL)} onlocal={() => external.link(LOCAL_AGENT_URL)} onreview={() => (tab = Tab.Changes)} onfix={() => external.link(ACCOUNT_URL)} />
@@ -2737,6 +2908,7 @@
     <div class="cms-main" data-testid="cms-main">
       <div class="cms-bar">
         <span class="spacer"></span>
+        {#if localeInfo}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
         {#if role !== Role.Client}<button type="button" class="chip" data-testid="invite-client" onclick={() => (inviteOpen = true)}>Invite client</button>{/if}
         <button type="button" class="chip" class:on={changesOpen} aria-expanded={changesOpen} data-testid="changes-toggle" onclick={() => (changesOpen = !changesOpen)}>Changes{#if changeCount}<span class="chip-count">{changeCount}</span>{/if}</button>
         {#if contentState?.team}<ScheduleBox disabled={(contentState?.changed.length ?? 0) === 0} onschedule={(runAt) => toHost({ kind: ToHost.ContentSchedule, runAt })} />{/if}
@@ -2751,13 +2923,19 @@
           {:else}
             <DataEmpty onlink={(link) => external.link(link)} />
           {/if}
+        {:else if cmsAt.kind === CollectionKind.Entries}
+          {#if openSet}
+            <CollectionsView port={mdEntries.port} collection={openSet} previewBase={url} />
+          {:else}
+            <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
+          {/if}
         {:else}
-          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route)} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} /></div>
+          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
         {/if}
       </div>
       {#if changesOpen}
         <div class="cms-changes" data-testid="cms-changes">
-          <ContentSide entries={draftEntries} content={contentState} history={historyNow} scope={cmsAt.kind === CollectionKind.Pages ? pageTitle(cmsAt.route) : ''} {peers} agents={cloudAgent.feed.present} {role} finish={null} finishReady={false} {finished} onundo={(id) => toHost({ kind: ToHost.Revert, id })} onfinish={finishContent} onagent={() => (setEditorMode(EditorMode.Design), (tab = Tab.Ai))} onpublishundo={(commit) => toHost({ kind: ToHost.ContentUndo, commit })} onapprove={(branch) => toHost({ kind: ToHost.ContentApprove, branch })} onreject={(branch) => toHost({ kind: ToHost.ContentReject, branch })} onpolicy={(policy) => toHost({ kind: ToHost.ContentPolicy, policy, deploy: customDeploy })} ondeploy={(deploy) => toHost({ kind: ToHost.ContentPolicy, policy: contentState?.policy, deploy: deploy === contentState?.base ? undefined : deploy })} />
+          <ContentSide entries={draftEntries} content={contentState} history={historyNow} scope={cmsAt.kind === CollectionKind.Pages ? pageTitle(cmsAt.route, localeCodes) : ''} {peers} agents={cloudAgent.feed.present} {role} finish={null} finishReady={false} {finished} onundo={(id) => toHost({ kind: ToHost.Revert, id })} onfinish={finishContent} onagent={() => (setEditorMode(EditorMode.Design), (tab = Tab.Ai))} onpublishundo={(commit) => toHost({ kind: ToHost.ContentUndo, commit })} onapprove={(branch) => toHost({ kind: ToHost.ContentApprove, branch })} onreject={(branch) => toHost({ kind: ToHost.ContentReject, branch })} onpolicy={(policy) => toHost({ kind: ToHost.ContentPolicy, policy, deploy: customDeploy })} ondeploy={(deploy) => toHost({ kind: ToHost.ContentPolicy, policy: contentState?.policy, deploy: deploy === contentState?.base ? undefined : deploy })} />
         </div>
       {/if}
       {#if showPreview}<span class="preview-edge" role="separator" aria-orientation="vertical" aria-label="Resize preview" title="Drag to resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (previewSizing = { x: e.clientX, width: previewPx }))} onpointermove={(e) => previewSizing && (previewWidth = previewSizing.width - (e.clientX - previewSizing.x))} onpointerup={() => (previewSizing = null)}></span>{/if}
@@ -2903,6 +3081,27 @@
     overflow-y: auto;
   }
 
+  .seo-form {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 18px 32px 48px;
+    border-top: 1px solid var(--ui-divider);
+    box-sizing: border-box;
+  }
+
+  .seo-form h3,
+  .seo-bar h3 {
+    margin: 0 0 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+  }
+
+  .seo-bar {
+    padding: 16px 12px 24px;
+    border-top: 1px solid var(--ui-divider);
+  }
+
   .cms-changes {
     position: absolute;
     top: 44px;
@@ -2957,7 +3156,9 @@
   }
 
   .toolbar {
-    --toolbar-center-max: 480px;
+    --toolbar-center-max: 880px;
+    --topbar-control-h: 28px;
+    --topbar-seg-pad: 2px;
     container: toolbar / inline-size;
     display: flex;
     align-items: center;
@@ -2987,6 +3188,19 @@
     min-width: auto;
   }
 
+  .tb-optional {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+  }
+
+  @container toolbar (max-width: 1100px) {
+    .tb-optional {
+      display: none;
+    }
+  }
+
   .tb-right {
     flex: 1 1 0;
     justify-content: flex-end;
@@ -3004,8 +3218,8 @@
   .icon {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
     flex: none;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -3047,11 +3261,11 @@
 
   .address {
     display: flex;
-    flex: 1;
+    flex: 1 1 360px;
     align-items: center;
     gap: var(--ui-space-2);
-    min-width: 48px;
-    height: 28px;
+    min-width: 96px;
+    height: var(--topbar-control-h);
     padding: 0 var(--ui-space-2);
     border-radius: var(--ui-radius-full);
     background: var(--ui-input);
@@ -3286,10 +3500,22 @@
     background: rgb(255 159 10 / 0.35);
   }
 
-  .picked .label {
+  .tags {
     position: absolute;
     top: -18px;
     left: -2px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 18px;
+  }
+
+  .hover .tags {
+    left: -1px;
+  }
+
+  .picked .label {
+    line-height: 18px;
     max-width: 320px;
     padding: 0 4px;
     border-radius: var(--ui-radius-xs);

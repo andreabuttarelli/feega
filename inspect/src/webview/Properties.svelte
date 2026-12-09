@@ -19,6 +19,13 @@
   import { tagNote } from './tag-note';
   import { isTextTag } from '@feega/live-edit/retag';
   import MissingFont from './MissingFont.svelte';
+  import Globe from '@lucide/svelte/icons/globe';
+  import TemplateInput from '../../../packages/cms-ui/src/TemplateInput.svelte';
+  import TranslationBadge from './TranslationBadge.svelte';
+  import FormatSection from './FormatSection.svelte';
+  import type { FormatEdit } from '@feega/site-text/i18n-format';
+  import type { FormatInfo } from '../host/content/formats';
+  import type { TranslationInfo } from '../host/content/translations';
   import { missingIn } from './missing-font';
   import { UI_ICON_SVG, UiIcon } from './ui-icons';
   import ScanLine from '@lucide/svelte/icons/square-dashed';
@@ -48,9 +55,9 @@
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import { overrideTitle, rowOverrides } from './responsive';
 
-  type Props = { pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[] };
+  type Props = { format?: FormatInfo | null; formatHint?: string | null; onformat?: (edit: FormatEdit) => void; translation?: TranslationInfo | null; ontranslate?: (value: string) => void; onopentranslations?: () => void; pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[] };
 
-  let { pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [] }: Props = $props();
+  let { format = null, formatHint = null, onformat, translation = null, ontranslate, onopentranslations, pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [] }: Props = $props();
 
   const missingHere = $derived(missingIn(pick.styles['font-family'] ?? '', palette.missing));
   const presentFonts = $derived(palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name)));
@@ -286,6 +293,15 @@
 {/snippet}
 
 <div class="properties" data-testid="properties">
+  {#if (format || formatHint) && onformat}<FormatSection {format} hint={formatHint} onedit={onformat} />{/if}
+  {#if translation}
+    <section class="translation" data-section="translation" data-testid="translation">
+      <div class="translation-head"><span class="label">Translation</span><TranslationBadge name={translation.key} /><span class="where" data-testid="translation-where">{translation.locale} · {translation.file} · {translation.key}</span></div>
+      <TemplateInput value={translation.value} oncommit={(value) => ontranslate?.(value)} />
+      {#if translation.template}<p class="muted">Placeholders stay as they are. Edit the text around them.</p>{/if}
+      {#if onopentranslations}<button type="button" class="open-translations" data-testid="open-translations" onclick={onopentranslations}><Globe size={13} />Open translations<span class="meta">{translation.locales.length} languages</span></button>{/if}
+    </section>
+  {/if}
   {#if onstate && !pick.page && role !== Role.Head}
     <StateSwitch tag={pick.tag} state={elementState} authored={pick.states ?? []} {onstate} />
   {/if}
@@ -486,6 +502,51 @@
 </div>
 
 <style>
+  .translation {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ui-divider, #333);
+  }
+
+  .translation-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .open-translations {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .open-translations:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .open-translations .meta {
+    margin-left: auto;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .translation .where {
+    color: var(--ui-text-2, #999);
+    font-size: 11px;
+    word-break: break-all;
+  }
+
   .override-dot.inline {
     display: inline-block;
     width: 6px;

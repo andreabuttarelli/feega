@@ -1,11 +1,14 @@
 import type { Field } from '@feega/site-text/fields';
+import type { I18n } from '@feega/site-text/i18n-fields';
+import type { Changes, Seo } from '@feega/site-text/seo/index';
+import type { CollectionsPort } from './collections/port';
 
 export enum Preview {
   Live = 'live',
   Unavailable = 'unavailable'
 }
 
-export type Loaded = { fields: Field[]; preview: Preview };
+export type Loaded = { fields: Field[]; preview: Preview; i18n?: I18n | null; seo?: Seo | null };
 
 export type Sent = { ok: true; sha: string } | { ok: false; error: string };
 
@@ -30,6 +33,7 @@ export interface SitePort {
   pages(): Promise<string[]>;
   fields(route: string): Promise<Loaded>;
   openPage(route: string): void;
+  setCookie?(name: string, value: string): void;
   draft(id: string, text: string): void;
   reset(id: string): void;
   rebase(id: string, text: string): void;
@@ -38,6 +42,7 @@ export interface SitePort {
   onPage(handler: (route: string) => void): Unsubscribe;
   drafts(): Promise<Saved[]>;
   saveDraft(route: string, original: string, text: string): Promise<Done>;
+  saveSeo(route: string, changes: Changes): Promise<Done>;
   publish(routes?: string[]): Promise<Sent>;
   reviewer(): Promise<boolean>;
   review(decision: Decision): Promise<Done>;
@@ -46,6 +51,8 @@ export interface SitePort {
   changeSchedule(id: string, runAt?: string): Promise<Done>;
   views(): Promise<ViewItem[]>;
   readView(id: string): Promise<ViewRows>;
+  collections?: CollectionsPort;
+  previewBase?: string;
 }
 
 export enum Layout {

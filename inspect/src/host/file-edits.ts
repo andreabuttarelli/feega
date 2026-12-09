@@ -7,6 +7,10 @@ import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
+import { formatWritten } from './content/formats';
+import { cellWritten, translatedText } from './content/translations';
+import { seoWritten, type SeoAsk } from './content/seo';
+import type { CellWrite } from '@feega/site-text/i18n-table';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
 import { detachComponent, type Which } from '@feega/live-edit/detach-component';
@@ -39,6 +43,7 @@ import { svgMarkup } from '@feega/live-edit/svg-markup';
 import { addGo, type GoAsk } from '@feega/live-edit/go-action';
 import { linkWrite, type LinkEdit } from '@feega/live-edit/link-edit';
 import { attributeWrite } from '@feega/live-edit/attribute-edit';
+import { framerAt, framerWriteAt, type MotionField } from '@feega/live-edit/framer-motion';
 import { retag } from '@feega/live-edit/retag';
 import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import type { Proposal } from '@feega/plugin-api/protocol';
@@ -218,7 +223,9 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${ask.at} is not a file:line:col inside the workspace` };
     }
     if (ask.prop === LiveProp.Text) {
-      const out = (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
+      const formatted = ask.format ? await formatWritten(root, ask.at, ask.format) : null;
+      const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale) : null);
+      const out = translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;
       }
@@ -385,6 +392,35 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     const out = await attributeWrite(reader(root), at, name, value);
     return out.ok ? writtenAll([out.change], '') : out;
+  }
+
+  async function motionSet(rawAt: string, field: MotionField, value: string): Promise<Written> {
+    meta = { at: rawAt, prop: field, value, scope: '' };
+    const at = placed(rawAt);
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+    const out = await framerWriteAt(reader(root), at, field, value);
+    return out.ok ? writtenAll([out.change], '') : out;
+  }
+
+  async function framerShown(rawAt: string) {
+    const at = placed(rawAt);
+    return at ? framerAt(reader(root), at) : null;
+  }
+
+  async function cellEdited(ask: CellWrite): Promise<Written> {
+    meta = { at: ask.row, prop: 'translation', value: ask.value, scope: ask.locale };
+    const out = await cellWritten(root, ask);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
+  async function seoEdited(ask: SeoAsk): Promise<Written> {
+    meta = { at: ask.route, prop: 'seo', value: Object.keys(ask.changes).join(', '), scope: '' };
+    const out = await seoWritten(root, ask);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
   }
 
   async function retagWritten(rawAt: string, to: string): Promise<Written> {
@@ -648,6 +684,10 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     loadFont: (family: string) => inTurn(() => fontLoaded(family)),
     link: (at: string, edit: LinkEdit, instance?: number) => inTurn(() => linkWritten(at, edit, instance)),
     attribute: (at: string, name: string, value: string) => inTurn(() => attributeWritten(at, name, value)),
+    setMotion: (at: string, field: MotionField, value: string) => inTurn(() => motionSet(at, field, value)),
+    framer: (at: string) => inTurn(() => framerShown(at)),
+    cell: (ask: CellWrite) => inTurn(() => cellEdited(ask)),
+    seo: (ask: SeoAsk) => inTurn(() => seoEdited(ask)),
     retag: (at: string, to: string) => inTurn(() => retagWritten(at, to)),
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),
     applyProps: (ask: ApplyAsk) => inTurn(() => propsWritten(ask)),

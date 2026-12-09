@@ -139,7 +139,55 @@ describe('drafts', () => {
   });
 });
 
+describe('SEO fields only developers change', () => {
+  const canonical = '\u0001seo:canonical';
+  const noindex = '\u0001seo:noindex';
+
+  it('refuses a content editor a canonical or noindex draft but accepts title and description', async () => {
+    connect();
+
+    expect((await draft('https://acme.com/', { original: canonical })).status).toBe(403);
+    expect((await draft('true', { original: noindex })).status).toBe(403);
+    expect((await draft('Plans', { original: '\u0001seo:title' })).status).toBe(200);
+    expect((await draft('Our plans', { original: '\u0001seo:description' })).status).toBe(200);
+    expect(mocks.db.tables.site_drafts).toHaveLength(2);
+  });
+
+  it('accepts them from a developer', async () => {
+    connect();
+    as('dev');
+
+    expect((await draft('https://acme.com/', { original: canonical })).status).toBe(200);
+  });
+
+  it('refuses a content editor publishing a page that holds such a draft', async () => {
+    connect({ ...SITE, 'package.json': '{"devDependencies":{"@sveltejs/kit":"2.0.0"}}' });
+    as('dev');
+    await draft('https://acme.com/', { original: canonical });
+    as('bea');
+
+    expect((await call(publish, { method: 'POST', body: {} })).status).toBe(403);
+  });
+});
+
 describe('publish', () => {
+  it('commits a page metadata draft together with the text drafts', async () => {
+    const remote = connect({ ...SITE, 'package.json': '{"devDependencies":{"@sveltejs/kit":"2.0.0"}}' });
+    await draft('Ship faster');
+    await draft('Plans and pricing', { original: '\u0001seo:title' });
+    await draft('\u0001cleared', { original: '\u0001seo:description' });
+
+    const reply = await call(publish, { method: 'POST', body: {} });
+    const body = await reply.json();
+    const page = remote.filesAt(body.sha)['src/routes/+page.svelte'];
+
+    expect(reply.status).toBe(200);
+    expect(page).toContain('<h1>Ship faster</h1>');
+    expect(page).toContain('<svelte:head>\n  <title>Plans and pricing</title>\n</svelte:head>');
+    expect(remote.messageAt(body.sha)).toContain('- /: SEO title');
+    expect(open()).toHaveLength(0);
+  });
+
   it('commits every draft in one commit through the team GitHub, then clears them', async () => {
     const remote = connect();
     await draft('Ship faster');
