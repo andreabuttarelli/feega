@@ -1,8 +1,9 @@
 <script lang="ts">
   import ImageUp from '@lucide/svelte/icons/image-up';
   import Lock from '@lucide/svelte/icons/lock';
+  import Play from '@lucide/svelte/icons/play';
   import { developerOnly, Origin, SeoKey, type Changes, type Seo, type SeoField } from '@feega/site-text/seo/index';
-  import { addressOf, cardOf, Hint, hintOf, resultOf } from './seo-view';
+  import { addressOf, Hint, hintOf, Network, NETWORKS, NETWORK_LABEL, networkCardOf, resultOf } from './seo-view';
 
   type Props = {
     seo: Seo | null;
@@ -22,6 +23,7 @@
     [SeoKey.Title]: 'Title',
     [SeoKey.Description]: 'Description',
     [SeoKey.Image]: 'Social image',
+    [SeoKey.Video]: 'Social video',
     [SeoKey.Canonical]: 'Canonical address',
     [SeoKey.Noindex]: 'Hide from search engines'
   };
@@ -37,6 +39,7 @@
   let drafts = $state<Changes>({});
   let dropping = $state(false);
   let picker = $state<HTMLInputElement | null>(null);
+  let network = $state(Network.Google);
   let shownPicture = $state<{ from: string; src: string } | null>(null);
 
   $effect(() => {
@@ -50,7 +53,7 @@
   const visible = (key: SeoKey) => developer || !developerOnly(key);
   const picture = $derived(shownPicture && shownPicture.from === valueOf(SeoKey.Image) ? shownPicture.src : addressOf(valueOf(SeoKey.Image), base));
   const result = $derived(resultOf(origin, route, valueOf(SeoKey.Title), valueOf(SeoKey.Description)));
-  const card = $derived(cardOf(origin, base, valueOf(SeoKey.Title), valueOf(SeoKey.Description), picture));
+  const card = $derived(network === Network.Google ? null : networkCardOf(network, { origin, base, title: valueOf(SeoKey.Title), description: valueOf(SeoKey.Description), image: picture, video: valueOf(SeoKey.Video) }));
 
   function finish(key: SeoKey, value: string) {
     delete drafts[key];
@@ -126,6 +129,11 @@
       <input id="seo-image" class="input" type="text" placeholder="/og.png or a full address" disabled={locked(SeoKey.Image)} value={valueOf(SeoKey.Image)} data-testid="seo-image" oninput={(e) => (drafts[SeoKey.Image] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Image, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Image, e)} />
     </div>
 
+    <div class="seo-field">
+      {@render head(SeoKey.Video)}
+      <input id="seo-video" class="input" type="text" placeholder="/intro.mp4 or a full address" disabled={locked(SeoKey.Video)} value={valueOf(SeoKey.Video)} data-testid="seo-video" oninput={(e) => (drafts[SeoKey.Video] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Video, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Video, e)} />
+    </div>
+
     {#if visible(SeoKey.Canonical)}
       <div class="seo-field">
         {@render head(SeoKey.Canonical)}
@@ -142,22 +150,31 @@
     {/if}
 
     <div class="previews">
-      <h4>Search result</h4>
-      <div class="google" data-testid="seo-google">
-        <span class="crumb">{result.crumb}</span>
-        <span class="g-title">{result.title}</span>
-        <span class="g-desc">{result.description || 'No description. Search engines will pick text from the page.'}</span>
+      <div class="networks" role="tablist" aria-label="Preview as" data-testid="seo-networks">
+        {#each NETWORKS as one (one)}
+          <button type="button" role="tab" aria-selected={network === one} class:on={network === one} data-testid="seo-network" data-network={one} onclick={() => (network = one)}>{NETWORK_LABEL[one]}</button>
+        {/each}
       </div>
 
-      <h4>Social card</h4>
-      <div class="card" data-testid="seo-card">
-        {#if card.image}<img src={card.image} alt="" />{:else}<div class="card-blank">No image</div>{/if}
-        <div class="card-text">
-          <span class="c-host">{card.host}</span>
-          <span class="c-title">{card.title}</span>
-          <span class="c-desc">{card.description}</span>
+      {#if !card}
+        <div class="google" data-testid="seo-google">
+          <span class="crumb">{result.crumb}</span>
+          <span class="g-title">{result.title}</span>
+          <span class="g-desc">{result.description || 'No description. Search engines will pick text from the page.'}</span>
         </div>
-      </div>
+      {:else}
+        <div class="card" data-network={network} data-testid="seo-card">
+          <div class="media" style={`aspect-ratio: ${card.ratio} / 1`}>
+            {#if card.image}<img src={card.image} alt="" />{:else}<div class="card-blank">{card.video ? '' : 'No image'}</div>{/if}
+            {#if card.video}<span class="play" data-testid="seo-video-badge"><Play size={18} fill="currentColor" /></span>{/if}
+          </div>
+          <div class="card-text">
+            <span class="c-host">{card.host}</span>
+            <span class="c-title">{card.title}</span>
+            {#if card.description}<span class="c-desc">{card.description}</span>{/if}
+          </div>
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
@@ -309,11 +326,26 @@
     border-top: 1px solid var(--ui-divider);
   }
 
-  h4 {
-    margin: 4px 0 0;
+  .networks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .networks button {
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 9999px;
+    background: none;
     color: var(--ui-text-3);
+    font: inherit;
     font-size: var(--ui-text-sm);
-    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .networks button.on {
+    background: var(--ui-hover, rgba(127, 127, 127, 0.18));
+    color: var(--ui-text);
   }
 
   .google {
@@ -343,18 +375,24 @@
   }
 
   .card {
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-lg);
+    border: 1px solid #dadde1;
     background: #fff;
     font-family: Arial, sans-serif;
   }
 
-  .card img,
+  .media {
+    position: relative;
+    width: 100%;
+  }
+
+  .media img,
   .card-blank {
     display: block;
     width: 100%;
-    aspect-ratio: 1.91 / 1;
+    height: 100%;
     object-fit: cover;
     background: #e9ebee;
   }
@@ -366,11 +404,23 @@
     font-size: 12px;
   }
 
+  .play {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+  }
+
   .card-text {
     display: grid;
     gap: 2px;
     padding: 10px 12px;
-    border-top: 1px solid #dadde1;
   }
 
   .c-host {
@@ -387,6 +437,79 @@
   .c-desc {
     color: #606770;
     font-size: 13px;
+  }
+
+  .card[data-network='x'] {
+    border-radius: 16px;
+  }
+
+  .card[data-network='x'] .card-text {
+    order: 1;
+  }
+
+  .card[data-network='x'] .c-host {
+    order: 3;
+  }
+
+  .card[data-network='x'] .c-title {
+    order: 1;
+    font-weight: 400;
+    font-size: 14px;
+  }
+
+  .card[data-network='x'] .c-desc {
+    order: 2;
+    font-size: 13px;
+  }
+
+  .card[data-network='linkedin'] {
+    border-radius: 2px;
+  }
+
+  .card[data-network='linkedin'] .card-text {
+    background: #edf3f8;
+  }
+
+  .card[data-network='linkedin'] .c-host {
+    order: 2;
+  }
+
+  .card[data-network='facebook'] .card-text {
+    background: #f2f3f5;
+    border-top: 1px solid #dadde1;
+  }
+
+  .card[data-network='messages'] {
+    border: 0;
+    border-radius: 14px;
+    background: #e9f7e4;
+  }
+
+  .card[data-network='messages'] .card-text {
+    background: #f0f2f5;
+  }
+
+  .card[data-network='slack'] {
+    border: 0;
+    border-left: 4px solid #dddddd;
+    border-radius: 4px;
+    padding: 2px 0 2px 10px;
+    flex-direction: column-reverse;
+  }
+
+  .card[data-network='slack'] .media {
+    max-width: 280px;
+    margin: 6px 0;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .card[data-network='slack'] .card-text {
+    padding: 0;
+  }
+
+  .card[data-network='slack'] .c-title {
+    color: #1264a3;
   }
 
   .empty {

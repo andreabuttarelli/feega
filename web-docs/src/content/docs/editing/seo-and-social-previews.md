@@ -10,6 +10,7 @@ Every page has a SEO panel. It reads the page's metadata from your code and writ
 ## Where it is
 
 - Design mode: the SEO tab in the right bar shows Page SEO, with or without a selection.
+- Social video: an og:video address, written as openGraph.videos, ogVideo or an og:video tag. The previews switch between Google, X, LinkedIn, Facebook, WhatsApp and iMessage, and Slack and Discord.
 - CMS mode: the page form ends with a SEO section.
 - Studio: the page form has the same SEO section. Changes save as a draft and go live when you publish. Picture upload is not available there yet, so the social image takes an address.
 
