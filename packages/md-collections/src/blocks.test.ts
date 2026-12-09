@@ -109,6 +109,15 @@ describe('editing a block', () => {
     expect(textOf(withKind(heading, BlockKind.Paragraph))).toContain('Intro with');
   });
 
+  it('converts between paragraph, list and quote', () => {
+    const quote = withKind(blocks()[1], BlockKind.Quote);
+    const list = withKind(quote, BlockKind.List);
+
+    expect(quote.source).toBe('> Intro with **bold** and a [link](https://x.dev).\n> Second line of the same paragraph.');
+    expect(list.source).toBe('- Intro with **bold** and a [link](https://x.dev).\n- Second line of the same paragraph.');
+    expect(withKind(list, BlockKind.Paragraph).source).toBe('Intro with **bold** and a [link](https://x.dev).\nSecond line of the same paragraph.');
+  });
+
   it('only the edited block changes in the joined text', () => {
     const doc = blocksOf(POST);
     doc.blocks[0] = withText(doc.blocks[0], 'Other');

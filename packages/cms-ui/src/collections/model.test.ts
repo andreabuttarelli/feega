@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { FieldType, Tool, type Collection, type Entry } from '@feega/md-collections/types';
+import { Order, applyField, draftControl, fieldsFor, previewPath, shown, valueOf } from './model';
+
+const BLOG: Collection = {
+  id: 'blog',
+  name: 'blog',
+  tool: Tool.Astro,
+  dir: 'src/content/blog',
+  schema: true,
+  route: '/blog/{slug}',
+  fields: [
+    { key: 'title', type: FieldType.Text, required: true },
+    { key: 'pubDate', type: FieldType.Date, required: true },
+    { key: 'tags', type: FieldType.Tags, required: false }
+  ]
+};
+
+const entry = (slug: string, title: string, date: string, draft: boolean | null = false): Entry => ({ path: `blog/${slug}.md`, slug, title, date, draft });
+
+const ENTRIES = [entry('a', 'Alpha', '2024-01-01'), entry('b', 'Beta', '2024-03-01', true), entry('c', 'Gamma post', '2024-02-01')];
+
+describe('shown', () => {
+  it('sorts newest first, oldest first or by title', () => {
+    expect(shown(ENTRIES, '', Order.Newest).map((e) => e.slug)).toEqual(['b', 'c', 'a']);
+    expect(shown(ENTRIES, '', Order.Oldest).map((e) => e.slug)).toEqual(['a', 'c', 'b']);
+    expect(shown(ENTRIES, '', Order.Title).map((e) => e.slug)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('searches title and slug without case', () => {
+    expect(shown(ENTRIES, 'GAMMA', Order.Newest).map((e) => e.slug)).toEqual(['c']);
+    expect(shown(ENTRIES, 'b', Order.Title).map((e) => e.slug)).toEqual(['b']);
+  });
+});
+
+describe('previewPath', () => {
+  it('fills the route with the slug', () => {
+    expect(previewPath('/blog/{slug}', 'hello')).toBe('/blog/hello');
+  });
+
+  it('is unknown without a route', () => {
+    expect(previewPath(null, 'hello')).toBeNull();
+  });
+});
+
+describe('fieldsFor', () => {
+  const text = '---\ntitle: A\npubDate: 2024-01-01\nextra: yes\nmeta:\n  a: 1\n---\n';
+
+  it('lists schema fields, then the keys the file has beyond them, and skips nested maps', () => {
+    expect(fieldsFor(BLOG, text).map((f) => f.key)).toEqual(['title', 'pubDate', 'tags', 'extra']);
+  });
+});
+
+describe('values', () => {
+  const text = '---\ntitle: A\ntags: [x]\n---\n\nBody\n';
+
+  it('reads and writes a field in place', () => {
+    expect(valueOf(text, 'title')).toBe('A');
+    expect(applyField(text, 'title', 'B')).toBe(text.replace('title: A', 'title: B'));
+  });
+
+  it('writes tags from a comma list', () => {
+    expect(applyField(text, 'tags', ['x', 'y'])).toContain('tags: [x, y]');
+  });
+});
+
+describe('draftControl', () => {
+  it('uses draft when the schema or file has it', () => {
+    const withDraft = { ...BLOG, fields: [...BLOG.fields, { key: 'draft', type: FieldType.Boolean, required: false }] };
+
+    expect(draftControl(withDraft, '---\ntitle: A\n---\n')).toEqual({ key: 'draft', inverted: false, on: false });
+    expect(draftControl(BLOG, '---\ntitle: A\ndraft: true\n---\n')).toEqual({ key: 'draft', inverted: false, on: true });
+  });
+
+  it('reads published as the inverse', () => {
+    expect(draftControl(BLOG, '---\npublished: false\n---\n')).toEqual({ key: 'published', inverted: true, on: true });
+  });
+
+  it('is absent when nothing can say draft', () => {
+    expect(draftControl(BLOG, '---\ntitle: A\n---\n')).toBeNull();
+  });
+});

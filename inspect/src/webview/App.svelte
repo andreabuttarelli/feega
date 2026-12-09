@@ -60,6 +60,9 @@
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
   import ContentEditor from './ContentEditor.svelte';
+  import CollectionsView from '@feega/cms-ui/collections/CollectionsView.svelte';
+  import { entriesPort } from './entries-port';
+  import type { CollectionView } from '../../../packages/md-collections/src/types';
   import ScheduleBox from './ScheduleBox.svelte';
   import { overlayDrafts } from './team-overlay';
   import ContentSide from './ContentSide.svelte';
@@ -68,7 +71,7 @@
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
-  import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, type CmsSelection, type PreviewChoice } from './cms';
+  import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
@@ -608,6 +611,9 @@
   const tagAt = $derived(new Map(outline.map((item) => [outlineKey(item), item.tag])));
   const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route) }) })));
   let cmsAt = $state<CmsSelection>({ kind: CollectionKind.Pages, route: '/' });
+  let collectionSets = $state<CollectionView[]>([]);
+  const mdEntries = entriesPort({ send: (message) => toHost(message), encode: (file) => readAsBase64(file), refusal: (file) => imageRefusal(file.name, file.size) });
+  const openSet = $derived(cmsAt.kind === CollectionKind.Entries ? collectionSets.find((set) => set.id === cmsAt.id) : undefined);
   let previewChoice = $state<PreviewChoice>({});
   let cmsLeftClosed = $state(false);
   let inviteOpen = $state(false);
@@ -1303,7 +1309,7 @@
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     editorMode = editorModeOf(prefs.editorMode);
     tab = tabsOfMode(editorMode)[0];
-    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }));
+    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }));
     componentProps.load(prefs.components);
     componentFolders = prefs.componentFolders ?? componentFolders;
     reopen(lastSessionOf(prefs.session));
@@ -1424,7 +1430,7 @@
     [ToView.Routes]: (m) => (projectRoutes = m.routes),
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
+    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
     [ToView.Support]: (m) => (support = m.done),
@@ -1457,6 +1463,8 @@
     [ToView.Classes]: (m) => (classesState.view = m.view),
     [ToView.ContentState]: (m) => (contentState = m.state),
     [ToView.DataList]: (m) => takeViews(m.views),
+    [ToView.Collections]: (m) => ((collectionSets = m.collections), mdEntries.listed(m.collections)),
+    [ToView.EntryReply]: (m) => mdEntries.answered(m.id, m),
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
     [ToView.InvitePrepared]: () => undefined,
@@ -1490,7 +1498,7 @@
   function setEditorMode(next: EditorMode) {
     editorMode = next;
     tab = tabsOfMode(next)[0];
-    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), pickPageIfOpen());
+    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), pickPageIfOpen());
     savePrefs();
   }
 
@@ -2589,7 +2597,7 @@
   </header>
   <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
     {#if cms}
-      <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
+      <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">
@@ -2879,6 +2887,12 @@
             <p class="data-hint" data-testid="data-pick">Loading…</p>
           {:else}
             <DataEmpty onlink={(link) => external.link(link)} />
+          {/if}
+        {:else if cmsAt.kind === CollectionKind.Entries}
+          {#if openSet}
+            <CollectionsView port={mdEntries.port} collection={openSet} previewBase={url} />
+          {:else}
+            <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
           {/if}
         {:else}
           <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route)} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>

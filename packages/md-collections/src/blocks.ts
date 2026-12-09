@@ -26,7 +26,6 @@ const COMMENT_OPEN = /^<!--/;
 const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/;
 const LINK_DEFINITION = /^\[[^\]]+\]:\s/;
 const INDENTED = /^[ \t]+\S/;
-const MARKER = /^(#{1,6})[ \t]+/;
 const QUOTE_MARKER = /^[ \t]{0,3}>[ \t]?/;
 
 const isBlank = (line: string): boolean => line.trim() === '';
@@ -208,15 +207,28 @@ export function withText(block: Block, text: string): Block {
   return { ...block, source: text };
 }
 
-const FLAT_KINDS = new Set([BlockKind.Paragraph, BlockKind.Heading]);
+const CONVERTIBLE = new Set([BlockKind.Paragraph, BlockKind.Heading, BlockKind.List, BlockKind.Quote]);
+const LIST_MARKER = /^[ \t]*([-*+]|\d+[.)])[ \t]+/;
+
+const plainLines = (block: Block): string[] => {
+  const text = block.kind === BlockKind.Heading ? textOf(block) : block.kind === BlockKind.Quote ? textOf(block) : block.source;
+
+  return text.split('\n').map((line) => (block.kind === BlockKind.List ? line.replace(LIST_MARKER, '') : line));
+};
 
 export function withKind(block: Block, kind: BlockKind, level = 2): Block {
-  if (!FLAT_KINDS.has(block.kind) || !FLAT_KINDS.has(kind)) {
+  if (!CONVERTIBLE.has(block.kind) || !CONVERTIBLE.has(kind)) {
     return block;
   }
-  const text = block.kind === BlockKind.Heading ? textOf(block) : block.source.replace(MARKER, '');
+  const lines = plainLines(block);
+  const sources: Partial<Record<BlockKind, string>> = {
+    [BlockKind.Paragraph]: lines.join('\n'),
+    [BlockKind.Heading]: `${'#'.repeat(level)} ${lines.join(' ')}`,
+    [BlockKind.List]: lines.map((line) => `- ${line}`).join('\n'),
+    [BlockKind.Quote]: lines.map((line) => `> ${line}`).join('\n')
+  };
 
-  return kind === BlockKind.Heading ? { ...block, kind, level, source: `${'#'.repeat(level)} ${text}` } : { kind, source: text, gap: block.gap };
+  return kind === BlockKind.Heading ? { kind, level, source: sources[kind]!, gap: block.gap } : { kind, source: sources[kind]!, gap: block.gap };
 }
 
 export const isEditable = (block: Block): boolean => block.kind !== BlockKind.Locked && block.kind !== BlockKind.Rule && block.kind !== BlockKind.Code;

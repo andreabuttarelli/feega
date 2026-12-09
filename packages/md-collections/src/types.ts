@@ -53,3 +53,22 @@ export type ProjectFiles = {
 };
 
 export const isOpaque = (value: Value | undefined): value is Opaque => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export type CollectionView = Collection & { entries: Entry[] };
+
+export enum EntryOp {
+  Read = 'read',
+  Write = 'write',
+  Create = 'create',
+  Remove = 'remove',
+  Upload = 'upload'
+}
+
+export type EntryAsk =
+  | { op: EntryOp.Read; path: string }
+  | { op: EntryOp.Write; path: string; text: string }
+  | { op: EntryOp.Create; collection: string; title: string }
+  | { op: EntryOp.Remove; path: string }
+  | { op: EntryOp.Upload; name: string; data: string };
+
+export type EntryReply = { ok: true; text?: string; path?: string; url?: string } | { ok: false; reason: string };
