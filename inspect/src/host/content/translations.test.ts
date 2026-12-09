@@ -39,6 +39,13 @@ describe('editing a translated text in the editor host', () => {
     expect(probe).toMatchObject({ editability: Editability.Text, text: 'Pianifica il lancio', translation: { key: 'Hero.title', locale: 'it', file: 'messages/it.json', locales: ['en', 'it'] } });
   });
 
+  it('lists the same key in the other languages and the row to write them with', async () => {
+    const root = copied('next-intl-app');
+    const probe = await probeOf(root).probe(at(root, NEXT_PAGE, '<h1>'), 1, { lang: 'it', route: '/it' });
+
+    expect(probe.translation).toMatchObject({ row: '|Hero.title', siblings: [{ locale: 'en', value: 'Plan your launch' }] });
+  });
+
   it('writes the edit into the message file of the page language and nothing else', async () => {
     const root = copied('next-intl-app');
     const before = readFileSync(join(root, 'messages/it.json'), 'utf8');

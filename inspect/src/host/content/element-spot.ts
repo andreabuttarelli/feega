@@ -4,7 +4,7 @@ import { liveAtOf } from '@feega/live-edit/live-ask';
 import { Delimiter, attributesOf, tagNameAt } from '@feega/live-edit/open-tag';
 import { Write } from './field-types';
 
-export type Spot = { tag: string; attributes: Record<string, string>; expressions: string[]; inner: string | null; text: string | null };
+export type Spot = { tag: string; attributes: Record<string, string>; expressions: string[]; inner: string | null; innerStart: number; text: string | null };
 
 const NOT_PLAIN = /[<{}]/;
 const SPACES = /\s+/g;
@@ -25,7 +25,7 @@ export async function spotAt(read: ReadFile, source: string): Promise<Spot | nul
   const close = VOID.has(tag) ? -1 : file.indexOf(`</${tag}`, end);
   const inner = close < 0 ? null : file.slice(end + 1, close);
 
-  return { tag, attributes, expressions, inner, text: inner === null || NOT_PLAIN.test(inner) ? null : inner.replace(SPACES, ' ').trim() };
+  return { tag, attributes, expressions, inner, innerStart: end + 1, text: inner === null || NOT_PLAIN.test(inner) ? null : inner.replace(SPACES, ' ').trim() };
 }
 
 const READS: Record<Write, (spot: Spot) => string | null> = {

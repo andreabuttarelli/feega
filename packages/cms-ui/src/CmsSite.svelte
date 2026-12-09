@@ -8,7 +8,7 @@
 import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import SeoPanel from './SeoPanel.svelte';
-  import type { FormSibling } from '../../../inspect/src/webview/page-form';
+  import type { Sibling } from '../../../inspect/src/webview/page-form';
   import ChangedList from '../../../inspect/src/webview/ChangedList.svelte';
   import CollectionsBar from '../../../inspect/src/webview/CollectionsBar.svelte';
   import CollectionsView from './collections/CollectionsView.svelte';
@@ -167,7 +167,10 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     groupOf(fields, item.key).filter((field) => field.template === undefined).forEach((field) => port.draft(field.id, value));
   }
 
-  async function editSibling(sibling: FormSibling, value: string) {
+  async function editSibling(sibling: Sibling, value: string) {
+    if (!('route' in sibling)) {
+      return;
+    }
     const done = await port.saveDraft(sibling.route, sibling.text, value);
     message = done.ok ? '' : done.error;
     await refresh();

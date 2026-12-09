@@ -26,7 +26,11 @@ describe('a locale segment is not a page', () => {
     ['/it/pricing', 'Pricing'],
     ['/pt-br/our-team', 'Our team'],
     ['/pricing', 'Pricing'],
-    ['/italy', 'Italy']
+    ['/italy', 'Italy'],
+    ['/[locale]', 'Home'],
+    ['/[locale]/about', 'About'],
+    ['/[lang]/blog/[slug]', 'Blog page'],
+    ['/[[lang]]/pricing', 'Pricing']
   ];
 
   it.each(cases)('names %s %s', (route, title) => {

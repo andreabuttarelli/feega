@@ -15,7 +15,9 @@ import { spotAt } from './element-spot';
 
 export type LocaleAsk = PageContext & { origin?: Origin };
 
-export type TranslationInfo = { key: string; locale: string; file: string; value: string; locales: string[]; template: boolean };
+export type OtherLanguage = { locale: string; value: string };
+
+export type TranslationInfo = { key: string; locale: string; file: string; value: string; locales: string[]; template: boolean; row: string; siblings: OtherLanguage[] };
 
 export type LocaleInfo = { locales: string[]; active: string | null; route: Route; defaultLocale: string | null };
 
@@ -55,7 +57,12 @@ export async function resolveAt(root: string, at: string, context: PageContext):
   return resolveReference(reference, { files: await projectFiles(root), context, dependencies: await dependenciesOf(root) });
 }
 
-export const infoOf = (found: Found): TranslationInfo => ({ key: found.key, locale: found.locale, file: found.file, value: found.value, locales: found.locales, template: hasTokens(found.value) });
+export async function infoOf(root: string, found: Found): Promise<TranslationInfo> {
+  const row = tableOf(await projectFiles(root), null).rows.find((one) => one.cells[found.locale]?.file === found.file && one.cells[found.locale]?.key === found.key);
+  const siblings = Object.entries(row?.cells ?? {}).flatMap(([locale, cell]) => (locale !== found.locale && cell.value ? [{ locale, value: cell.value }] : []));
+
+  return { key: found.key, locale: found.locale, file: found.file, value: found.value, locales: found.locales, template: hasTokens(found.value), row: row?.id ?? '', siblings };
+}
 
 export async function translatedText(root: string, at: string, value: string, ask: LocaleAsk): Promise<LiteralWritten | null> {
   const found = await resolveAt(root, at, ask);
