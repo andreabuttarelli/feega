@@ -1844,3 +1844,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## Studio snapshots have no package.json
 
 **Signal:** page metadata works in the editor, but publishing from Studio says "No place to write this on the page". **Cause:** `isTextBearing` skips `package.json`, so a repo snapshot never holds the manifest and dependency based framework detection finds nothing. **Move:** `frameworkAt` only checks dependencies when a manifest is present; otherwise the first rule whose page pattern matches the route wins. Test: `still finds the page when the repo snapshot has no manifest`.
+
+## A new module of the bridge never reaches the page
+
+**Signal:** a bridge command does nothing in the real editor while its unit test passes; `curl <preview>/__feega/<module>.js` answers 200 with the app's HTML. **Cause:** the proxy serves only the files in `inspect/src/host/bridge-files.json`; anything else falls back to the app's index, the module import fails and the whole bridge stays dead. **Move:** list every new `packages/source-map/src/*.js` the bridge imports in that file (`bridge-files.test.ts` checks it), then rebuild `npx` and exercise the command in the editor.

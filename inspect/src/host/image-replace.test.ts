@@ -28,6 +28,13 @@ describe('imageReplace', () => {
     expect(out.ok && out.changes[0]).toMatchObject({ before: '', encoding: 'base64' });
   });
 
+  it('rescales the explicit height of an imported image to the new aspect', async () => {
+    const source = NEXT.replace('<Image src={hero} alt="Hero" />', '<Image src={hero} alt="Hero" width={800} height={600} />');
+    const out = await imageReplace(world({ 'src/Hero.tsx': source }), { file: 'src/Hero.tsx', line: 4, col: 24 }, 'team.png', PNG);
+
+    expect(out.ok && out.changes[1].after).toContain('width={800} height={400}');
+  });
+
   it('never overwrites a file that exists', async () => {
     const out = await imageReplace(world({ 'src/Hero.tsx': NEXT, 'src/team.png': 'x' }), { file: 'src/Hero.tsx', line: 4, col: 24 }, 'team.png', PNG);
     expect(out.ok && out.changes[0].path).toBe('src/team-2.png');

@@ -46,6 +46,13 @@ async function freeName(world: ImageWorld, folder: string, file: string): Promis
 
 const added = (path: string, bytes: Uint8Array): FileChange => ({ path, before: '', after: Buffer.from(bytes).toString('base64'), encoding: 'base64' });
 
+function withAspect(change: FileChange, at: LiveAt, bytes: Uint8Array): FileChange {
+  const size = imageSize(bytes);
+  const kept = size ? aspectKept(change.after, offsetOf(change.after, at), size) : null;
+
+  return kept === null ? change : { ...change, after: kept };
+}
+
 async function intoImport(world: ImageWorld, at: LiveAt, name: string, bytes: Uint8Array, original: string): Promise<ImageReplaced> {
   const folder = folderOf(world, at.file, original);
   if (folder === null) {
@@ -54,7 +61,8 @@ async function intoImport(world: ImageWorld, at: LiveAt, name: string, bytes: Ui
   const chosen = await freeName(world, folder, name);
   const specifier = `${posixDir(original)}/${chosen}`;
   const text = await importedImageWrite(world.read, at, specifier);
-  return text.ok ? { ok: true, changes: [added(join(folder, chosen), bytes), text.change] } : text;
+
+  return text.ok ? { ok: true, changes: [added(join(folder, chosen), bytes), withAspect(text.change, at, bytes)] } : text;
 }
 
 async function intoPublic(world: ImageWorld, at: LiveAt, name: string, bytes: Uint8Array): Promise<ImageReplaced> {
@@ -63,10 +71,8 @@ async function intoPublic(world: ImageWorld, at: LiveAt, name: string, bytes: Ui
   if (!written.ok) {
     return written;
   }
-  const size = imageSize(bytes);
-  const after = written.change.after;
-  const kept = size ? aspectKept(after, offsetOf(after, at), size) : null;
-  return { ok: true, changes: [added(join(world.imagesDir, chosen), bytes), { ...written.change, after: kept ?? after }] };
+
+  return { ok: true, changes: [added(join(world.imagesDir, chosen), bytes), withAspect(written.change, at, bytes)] };
 }
 
 export async function imageReplace(world: ImageWorld, at: LiveAt, name: string, bytes: Uint8Array): Promise<ImageReplaced> {

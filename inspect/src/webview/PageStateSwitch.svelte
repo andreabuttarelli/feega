@@ -11,7 +11,7 @@
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger class="state-pill" class:forced={active !== PageStateChoice.Default} title="Show the page in a state" aria-label="Page state" data-testid="page-state">
+  <DropdownMenu.Trigger class={active === PageStateChoice.Default ? 'state-pill' : 'state-pill forced'} title="Show the page in a state" aria-label="Page state" data-testid="page-state">
     <ToggleLeft size={14} /><span data-testid="page-state-current">{labelOf(active)}</span><ChevronDown size={12} />
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
