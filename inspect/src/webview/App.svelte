@@ -1159,7 +1159,7 @@
     if (!current || !isContentTag(current.tag)) {
       return;
     }
-    void probe(sourceText(current.source), current.instances).then((found) => {
+    void probe(sourceText(current.source), current.instances, current.rendered).then((found) => {
       translation = pickedAt === at ? (found.translation ?? null) : translation;
       format = pickedAt === at ? (found.format ?? null) : format;
       formatHint = pickedAt === at ? (found.formatHint ?? null) : formatHint;
@@ -1175,7 +1175,7 @@
     if (!current || !isContentTag(current.tag) || at === pickedAt) {
       return;
     }
-    void probe(sourceText(current.source), current.instances).then((found) => {
+    void probe(sourceText(current.source), current.instances, current.rendered).then((found) => {
       hoverTranslation = hoverAt === at ? (found.translation ?? null) : hoverTranslation;
     });
   });
@@ -1650,16 +1650,16 @@
 
   function translate(value: string) {
     if (picked) {
-      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, locale: localeAsk(Origin.Field) } });
+      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, locale: localeAsk(Origin.Field) } });
     }
   }
 
-  function probe(at: string, instances: number): Promise<Probe> {
+  function probe(at: string, instances: number, rendered?: string): Promise<Probe> {
     const id = ++probeId;
 
     return new Promise((resolve) => {
       probes.set(id, resolve);
-      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk() });
+      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk(), rendered });
     });
   }
 

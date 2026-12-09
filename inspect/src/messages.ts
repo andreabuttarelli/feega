@@ -125,6 +125,7 @@ export type Pick = {
   classCount: number;
   ancestors: { source: Source; name: string }[];
   inner?: string;
+  rendered?: string;
   page?: PageTarget;
   attributes?: { name: string; value: string }[];
   variables?: { name: string; value: string }[];
@@ -743,7 +744,7 @@ export type HostMessage =
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
-  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk }
+  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
   | { kind: ToHost.TranslationsList; locale: LocaleAsk }
   | { kind: ToHost.TranslationWrite; cell: CellWrite; locale: LocaleAsk }

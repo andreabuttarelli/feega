@@ -7,6 +7,7 @@ import { messageFiles, localesOf } from '@feega/site-text/i18n-files';
 import { INLANG_SETTINGS } from '@feega/site-text/i18n-library';
 import { RULES, type Route } from '@feega/site-text/i18n-library';
 import { configPaths, detectLocale, routingOf, type PageContext } from '@feega/site-text/i18n-locale';
+import { resolveText, valueAround } from '@feega/site-text/i18n-record';
 import { Outcome, Origin, referenceOf, resolveReference, writeTranslation, type Found, type Resolution } from '@feega/site-text/i18n-resolve';
 import { hasTokens } from '@feega/site-text/i18n-template';
 import { tableOf, writeCell, type CellWrite, type Table } from '@feega/site-text/i18n-table';
@@ -22,6 +23,7 @@ export type TranslationInfo = { key: string; locale: string; file: string; value
 export type LocaleInfo = { locales: string[]; active: string | null; route: Route; defaultLocale: string | null };
 
 const ONLY_IN_FIELD = 'This text has placeholders. Edit it in the Translation field of the right bar';
+const COMPUTED_PART = 'Only the translated part can change here. The rest is set by the developer';
 
 export async function projectFiles(root: string): Promise<ProjectFiles> {
   const read = reader(root);
@@ -44,17 +46,18 @@ export async function dependenciesOf(root: string): Promise<string[]> {
   }
 }
 
-export async function resolveAt(root: string, at: string, context: PageContext): Promise<Resolution> {
+export async function resolveAt(root: string, at: string, context: PageContext, rendered = ''): Promise<Resolution> {
   const read = reader(root);
   const place = liveAtOf(at);
   const spot = await spotAt(read, at);
   const source = place ? await read(place.file) : null;
-  const reference = spot?.inner ? referenceOf(spot.inner, source ?? '') : null;
-  if (!reference) {
+  if (!spot?.inner) {
     return { outcome: Outcome.NotTranslated };
   }
+  const where = { files: await projectFiles(root), context, dependencies: await dependenciesOf(root) };
+  const reference = referenceOf(spot.inner, source ?? '');
 
-  return resolveReference(reference, { files: await projectFiles(root), context, dependencies: await dependenciesOf(root) });
+  return reference ? resolveReference(reference, where) : resolveText(spot.inner, source ?? '', rendered, where);
 }
 
 export async function infoOf(root: string, found: Found): Promise<TranslationInfo> {
@@ -64,8 +67,8 @@ export async function infoOf(root: string, found: Found): Promise<TranslationInf
   return { key: found.key, locale: found.locale, file: found.file, value: found.value, locales: found.locales, template: hasTokens(found.value), row: row?.id ?? '', siblings };
 }
 
-export async function translatedText(root: string, at: string, value: string, ask: LocaleAsk): Promise<LiteralWritten | null> {
-  const found = await resolveAt(root, at, ask);
+export async function translatedText(root: string, at: string, value: string, ask: LocaleAsk, was?: string): Promise<LiteralWritten | null> {
+  const found = await resolveAt(root, at, ask, was);
   if (found.outcome === Outcome.NotTranslated) {
     return null;
   }
@@ -75,7 +78,11 @@ export async function translatedText(root: string, at: string, value: string, as
   if (ask.origin !== Origin.Field && hasTokens(found.value)) {
     return { ok: false, reason: ONLY_IN_FIELD };
   }
-  const out = writeTranslation(found, value, await projectFiles(root));
+  const around = ask.origin === Origin.Field || was === undefined || hasTokens(found.value) ? value : valueAround(was, found.value, value);
+  if (around === null) {
+    return { ok: false, reason: COMPUTED_PART };
+  }
+  const out = writeTranslation(found, around, await projectFiles(root));
 
   return out.ok ? { ok: true, changes: out.change.before === out.change.after ? [] : [out.change] } : out;
 }

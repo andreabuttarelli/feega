@@ -224,7 +224,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     if (ask.prop === LiveProp.Text) {
       const formatted = ask.format ? await formatWritten(root, ask.at, ask.format) : null;
-      const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale) : null);
+      const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale, ask.was) : null);
       const out = translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;
