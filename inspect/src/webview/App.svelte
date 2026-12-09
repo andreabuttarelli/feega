@@ -68,7 +68,7 @@
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, type CmsSelection, type PreviewChoice } from './cms';
   import { fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
-  import { pageTitle } from './page-title';
+  import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
   import { pageOfFile } from '../host/page-route';
   import { imageRefusal } from '../host/image-rules';
@@ -235,6 +235,10 @@
   let start = $state('');
   let route = $state('/');
   let address = $state('/');
+  let localeInfo = $state<LocaleInfo | null>(null);
+  const localeCodes = $derived(localeInfo?.locales ?? []);
+  const shownRoute = $derived(withoutLocale(route, localeCodes));
+  const goTyped = (path: string) => go(withLocaleOf(path, route, localeCodes));
   let attachAddress = $state('');
   let styling = $state(Styling.Tailwind);
   let breakpoints = $state<Breakpoints>(DEFAULT_BREAKPOINTS);
@@ -387,7 +391,7 @@
   let manual = $state<Record<string, string[]>>({});
   const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
   const pages = $derived(withErrorPage(listedPages, route));
-  const pageBar = $derived(pageBarOf(listedPages, route));
+  const pageBar = $derived(pageBarOf(listedPages, shownRoute));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let sessionEnded = $state(false);
   onSessionEnded(() => (sessionEnded = true));
@@ -1031,7 +1035,7 @@
 
   function visited(path: string) {
     route = path;
-    address = path;
+    address = withoutLocale(path, localeCodes);
     history.visited(path);
     seen = seenRoutes(seen, path);
     navTick++;
@@ -1533,7 +1537,6 @@
 
   const localeAsk = (origin = Origin.Page) => ({ lang: bridge.lang(), route, origin });
 
-  let localeInfo = $state<LocaleInfo | null>(null);
   let translation = $state<TranslationInfo | null>(null);
   let hoverTranslation = $state<TranslationInfo | null>(null);
   let translationsTable = $state<TranslationTable | null>(null);
@@ -2537,9 +2540,9 @@
     {/if}
     {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     {#if !hides(Part.Address)}
-    <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
+    <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
-      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
+      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}
@@ -3054,7 +3057,7 @@
   }
 
   .toolbar {
-    --toolbar-center-max: 480px;
+    --toolbar-center-max: 880px;
     container: toolbar / inline-size;
     display: flex;
     align-items: center;
@@ -3144,10 +3147,10 @@
 
   .address {
     display: flex;
-    flex: 1;
+    flex: 1 1 360px;
     align-items: center;
     gap: var(--ui-space-2);
-    min-width: 48px;
+    min-width: 200px;
     height: 28px;
     padding: 0 var(--ui-space-2);
     border-radius: var(--ui-radius-full);

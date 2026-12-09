@@ -21,8 +21,9 @@ const heading = () => frame.locator(HEADING).first().innerText();
 const row = (key: string) => page.locator(`[data-testid=translations-row][data-key="${key}"]`);
 
 await wait(4000);
-await page.locator('[data-testid=locale-select]').waitFor({ timeout: 60000 });
-await page.locator('[data-testid=locale-select]').selectOption('it');
+await page.locator('[data-testid=locale-switch]').waitFor({ timeout: 60000 });
+await page.locator('[data-testid=locale-switch]').click();
+await page.locator('[data-testid=locale-item][data-locale=it]').click();
 await wait(5000);
 
 const box = (await frame.locator(HEADING).first().boundingBox())!;
