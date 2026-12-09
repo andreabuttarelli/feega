@@ -85,12 +85,14 @@ export enum Outcome {
   NotTranslated = 'not-translated',
   Found = 'found',
   Missing = 'missing',
+  Ambiguous = 'ambiguous',
   NoLocale = 'no-locale'
 }
 
 export type Found = { outcome: Outcome.Found; key: string; locale: string; file: string; value: string; locales: string[]; editable: boolean; library: Library };
 export type Unresolved = { outcome: Outcome.Missing | Outcome.NoLocale; hint: string; key: string; locales: string[] };
-export type Resolution = Found | Unresolved | { outcome: Outcome.NotTranslated };
+export type Ambiguous = { outcome: Outcome.Ambiguous; hint: string; keys: string[]; locales: string[] };
+export type Resolution = Found | Unresolved | Ambiguous | { outcome: Outcome.NotTranslated };
 
 type Address = { key: string; namespace: string | null };
 

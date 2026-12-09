@@ -1367,7 +1367,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
-    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale) }),
+    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale, m.rendered) }),
     [ToHost.TranslationsList]: async (m) => post({ kind: ToView.Translations, table: await translationTable(root, m.locale) }),
     [ToHost.TranslationWrite]: async (m) => {
       await edits.cell(m.cell).then((out) => edited(out, null));

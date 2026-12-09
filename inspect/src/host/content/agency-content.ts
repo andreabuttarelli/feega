@@ -21,6 +21,8 @@ type Pipeline = {
 
 type Deps = { root: string; edits: Pipeline };
 
+const PARTIAL_HINT = 'Only the translated part can change. The rest is set by the developer';
+const collapsed = (text: string) => text.replace(/\s+/g, ' ').trim();
 const TEMPLATE_HINT = 'This text has placeholders. Edit it in the Translation field of the right bar';
 const NOT_THERE = 'This part of the page changed in the code';
 const NOT_MEDIA = 'This is not an image or a video';
@@ -53,8 +55,8 @@ function refusalOf(tag: string, attribute: MediaAttribute, value: string): strin
 export function agencyContent({ root, edits }: Deps) {
   const read = reader(root);
 
-  async function translated(at: string, spot: NonNullable<Awaited<ReturnType<typeof spotAt>>>, context: LocaleAsk): Promise<Partial<Probe> | null> {
-    const found = await resolveAt(root, at, context);
+  async function translated(at: string, spot: NonNullable<Awaited<ReturnType<typeof spotAt>>>, context: LocaleAsk, rendered?: string): Promise<Partial<Probe> | null> {
+    const found = await resolveAt(root, at, context, rendered);
     if (found.outcome === Outcome.NotTranslated) {
       return null;
     }
@@ -63,16 +65,21 @@ export function agencyContent({ root, edits }: Deps) {
     }
     const info = await infoOf(root, found);
 
-    return info.template ? { translation: info, hint: TEMPLATE_HINT } : { translation: info, editability: Editability.Text, text: info.value, tag: spot.tag };
+    if (info.template) {
+      return { translation: info, hint: TEMPLATE_HINT };
+    }
+    const around = rendered !== undefined && collapsed(rendered) !== collapsed(info.value);
+
+    return { translation: info, editability: Editability.Text, text: info.value, tag: spot.tag, ...(around && { hint: PARTIAL_HINT }) };
   }
 
-  async function probe(at: string, instances: number, context: LocaleAsk = {}): Promise<Probe> {
+  async function probe(at: string, instances: number, context: LocaleAsk = {}, rendered?: string): Promise<Probe> {
     const spot = await spotAt(read, at);
     if (!spot) {
       return { at, editability: Editability.None, hint: null, tag: '' };
     }
     const editability = editabilityOf(spot, instances);
-    const code = editability === Editability.CodeText && instances <= 1 ? ((await translated(at, spot, context)) ?? formatProbe(spot, context)) : null;
+    const code = editability === Editability.CodeText && instances <= 1 ? ((await translated(at, spot, context, rendered)) ?? formatProbe(spot, context)) : null;
     if (code) {
       return { at, editability, hint: HINT[editability], tag: spot.tag, ...code };
     }
