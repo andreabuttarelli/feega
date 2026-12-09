@@ -1,10 +1,10 @@
-import { Code, type HandoffFacts } from './handoff-types';
+import { Code, type HandoffFacts, type SiteGuess } from './handoff-types';
 import { planCode } from './invite/code-plan';
 import type { Files } from './invite/files';
 import { keyNamesOf } from './invite/project-facts';
-import { detectSite } from './invite/site-detect';
+import { detectSites } from './invite/site-detect';
 
-export { Code, type HandoffFacts };
+export { Code, type HandoffFacts, type SiteGuess };
 
 export type FactsPorts = {
   signedIn: () => Promise<boolean>;
@@ -16,18 +16,17 @@ export type FactsPorts = {
 
 const orNone = (ask: () => Promise<string | null>): Promise<string | null> => ask().catch(() => null);
 
-async function codeOf(files: Files, feega: string): Promise<Code> {
-  const plan = await planCode(files, feega).catch(() => null);
+type Plan = Awaited<ReturnType<typeof planCode>> | null;
 
-  return plan && plan.framework !== null && plan.edits.length === 0 && plan.problems.length === 0 ? Code.Installed : Code.Missing;
-}
+const codeOf = (plan: Plan): Code => (plan && plan.framework !== null && plan.edits.length === 0 && plan.problems.length === 0 ? Code.Installed : Code.Missing);
 
 export async function handoffFacts(ports: FactsPorts): Promise<HandoffFacts> {
-  const [site, code, keyNames] = await Promise.all([detectSite(ports.files), codeOf(ports.files, ports.feega), keyNamesOf(ports.files).catch(() => [])]);
+  const [sites, plan, keyNames] = await Promise.all([detectSites(ports.files), planCode(ports.files, ports.feega).catch(() => null), keyNamesOf(ports.files).catch(() => [])]);
+  const project = { site: sites[0]?.origin ?? null, sites, code: codeOf(plan), keyNames, framework: plan?.framework ?? null, headers: plan?.headers ?? null, feega: ports.feega };
   if (!(await ports.signedIn())) {
-    return { site, studio: null, role: null, code, keyNames };
+    return { ...project, studio: null, role: null };
   }
   const [studio, role] = await Promise.all([orNone(ports.studio), orNone(ports.role)]);
 
-  return { site, studio, role, code, keyNames };
+  return { ...project, studio, role };
 }
