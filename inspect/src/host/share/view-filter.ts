@@ -111,6 +111,8 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.ContentProbed]: Show.Editors,
   [ToView.Locales]: Show.Editors,
   [ToView.Translations]: Show.Editors,
+  [ToView.Seo]: Show.Editors,
+  [ToView.SeoImage]: Show.Editors,
   [ToView.Library]: Show.Editors,
   [ToView.RevertNeeds]: Show.Editors,
   [ToView.ImageSaved]: Show.Editors,
