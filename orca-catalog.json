@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-catalog.v2.schema.json",
+  "catalogVersion": 2,
+  "name": "Feega",
+  "owner": "andreabuttarelli",
+  "plugins": [
+    {
+      "id": "andreabuttarelli.feega-orca",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/andreabuttarelli/feega.git",
+        "ref": "main",
+        "path": "plugins/orca"
+      },
+      "ownerId": 49411143,
+      "description": "Click any element of your running app and edit it. Feega writes the change to your code.",
+      "releases": [
+        {
+          "version": "1.0.2",
+          "commit": "fa51cab992b94b5dab51b6794be763c2e12bdaf3",
+          "contentHash": "370d7ae7d1e31e206221d071a8e042db8c2988dd3d589efca13fff8ffa76fbba",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.291",
+          "name": "Feega",
+          "license": "MIT",
+          "repository": "https://github.com/andreabuttarelli/feega",
+          "homepage": "https://www.feega.app",
+          "updatedAt": "2026-12-10",
+          "changelog": "Start command runs in Windows PowerShell. Panel in Simplified Chinese."
+        }
+      ]
+    }
+  ]
+}
