@@ -2,7 +2,7 @@
   import { DropdownMenu } from 'bits-ui';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import Monitor from '@lucide/svelte/icons/monitor';
+  import SunMoon from '@lucide/svelte/icons/sun-moon';
   import Moon from '@lucide/svelte/icons/moon';
   import Palette from '@lucide/svelte/icons/palette';
   import Sun from '@lucide/svelte/icons/sun';
@@ -17,7 +17,7 @@
   const SEGMENTS: { scheme: Scheme; label: string; icon: Component }[] = [
     { scheme: Scheme.Light, label: 'Light theme', icon: Sun },
     { scheme: Scheme.Dark, label: 'Dark theme', icon: Moon },
-    { scheme: Scheme.Device, label: 'Match device', icon: Monitor }
+    { scheme: Scheme.Device, label: 'Match device', icon: SunMoon }
   ];
   const CUSTOM = { label: 'Custom theme', icon: Palette };
 
