@@ -2,6 +2,11 @@
   "ignoreCommand": "bash ../scripts/vercel-ignore.sh . ../src/lib/content/changelog",
   "headers": [
     {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": ".*\\.vercel\\.app" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
       "source": "/_app/immutable/(.*)",
       "headers": [
         {
@@ -38,6 +43,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors https://oh.feega.app"
         }
       ]
     }
@@ -79,6 +93,11 @@
     {
       "source": "/:page(ai-video-generator|ai-video-styles|claymation-ai|3d-animation-maker|ai-commercial-maker|paper-cutout-animation|80s-retro-video|anime-video-generator|spotify-canvas-maker|ai-video-upscaler|ai-node-editor|design-in-your-codebase)",
       "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/:page(lovable-alternative-for-claude-code|lovable-alternative-for-codex|lovable-alternative-for-cursor|framer-alternative-for-claude-code|framer-alternative-for-codex|framer-alternative-for-cursor)",
+      "destination": "/alternatives/:page",
       "statusCode": 301
     },
     {

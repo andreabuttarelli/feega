@@ -1,0 +1,30 @@
+{
+  "id": "feega.blobs",
+  "name": "Blobs",
+  "version": "1.0.0",
+  "permissions": [
+    "selection",
+    "edit.insert",
+    "edit.attributes"
+  ],
+  "contributions": {
+    "addMenu": [
+      {
+        "id": "add",
+        "title": "Blob"
+      }
+    ],
+    "rightBar": [
+      {
+        "id": "blob",
+        "title": "Blob",
+        "when": [
+          "owned"
+        ]
+      }
+    ]
+  },
+  "owns": [
+    "attribute:data-blob"
+  ]
+}

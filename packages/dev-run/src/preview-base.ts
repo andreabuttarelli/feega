@@ -4,12 +4,13 @@ const PORT_SLOT = '{port}';
 
 export enum PreviewBase {
   Launcher = 'launcher',
+  LauncherRouter = 'launcher-router',
   KitConfig = 'kit-config',
   None = 'none'
 }
 
 export const PREVIEW_BASE: Record<Framework, PreviewBase> = {
-  [Framework.Vite]: PreviewBase.Launcher,
+  [Framework.Vite]: PreviewBase.LauncherRouter,
   [Framework.SvelteKit]: PreviewBase.KitConfig,
   [Framework.ReactRouter]: PreviewBase.None,
   [Framework.Nuxt]: PreviewBase.None,
@@ -21,8 +22,10 @@ export const PREVIEW_BASE: Record<Framework, PreviewBase> = {
   [Framework.Generic]: PreviewBase.None
 };
 
+const LAUNCHER_BASED = new Set([PreviewBase.Launcher, PreviewBase.LauncherRouter]);
+
 export function previewBaseOf(framework: Framework, port: number, preview: string | undefined): string | null {
-  if (!preview || PREVIEW_BASE[framework] !== PreviewBase.Launcher) {
+  if (!preview || !LAUNCHER_BASED.has(PREVIEW_BASE[framework])) {
     return null;
   }
 

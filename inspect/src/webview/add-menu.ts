@@ -12,6 +12,7 @@ type Placement = { section: AddSection; label?: string };
 
 const PLACEMENTS: Record<string, Placement> = {
   'feega.object-3d': { section: AddSection.Graphics },
+  'feega.blobs': { section: AddSection.Graphics },
   'feega.mesh-gradient': { section: AddSection.Graphics },
   'feega.shadergradient': { section: AddSection.Graphics },
   'feega.gradient-presets': { section: AddSection.Graphics, label: 'Gradient presets' },

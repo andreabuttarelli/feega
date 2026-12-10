@@ -4,7 +4,7 @@
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import { git } from './git-state.svelte';
 
-  let { changes, onselect, onopen, ondiff, onrevert, onrevertall, onscm, onai }: { changes: ChangeRow[]; onselect: (source: Source) => void; onopen: (source: Source) => void; ondiff: (id: number) => void; onrevert: (id: number) => void; onrevertall: () => void; onscm: () => void; onai: () => void } = $props();
+  let { changes, asking = null, onselect, onopen, ondiff, onrevert, onrevertall, onscm, onai }: { changes: ChangeRow[]; asking?: number | null; onselect: (source: Source) => void; onopen: (source: Source) => void; ondiff: (id: number) => void; onrevert: (id: number) => void; onrevertall: () => void; onscm: () => void; onai: () => void } = $props();
 
   const AT = /^(.+):(\d+):(\d+)$/;
   const sourceOf = (at: string): Source | null => {
@@ -22,6 +22,12 @@
   $effect(() => {
     if (changes !== seen) {
       seen = changes;
+      reverting = null;
+    }
+  });
+
+  $effect(() => {
+    if (asking !== null) {
       reverting = null;
     }
   });

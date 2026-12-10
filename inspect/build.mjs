@@ -58,6 +58,7 @@ await esbuild({
 await Promise.all(BRIDGE_FILES.filter((f) => !BUNDLED_BRIDGE_FILES.includes(f)).map((f) => cp(`${SOURCE_MAP}${f}`, `${LAUNCHER}${f}`)));
 await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `${LAUNCHER}capture-lib.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true });
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
+await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`);
 await cp(here('launcher/next-preload.cjs'), `${LAUNCHER}next-preload.cjs`);
 await cp(here('launcher/astro.mjs'), `${LAUNCHER}astro.mjs`);
 await cp(here('launcher/nuxt-layer'), `${LAUNCHER}nuxt-layer`, { recursive: true });
@@ -90,3 +91,19 @@ await vite({
     }
   }
 });
+
+const HOME_DIR = here('dist/webview/home/');
+const HOME_ASSETS = [
+  ['../packages/desktop-ui/tokens.css', 'tokens.css'],
+  ['../desktop/src/renderer/fonts.css', 'fonts.css'],
+  ['../desktop/src/renderer/fonts', 'fonts'],
+  ['../desktop/src/renderer/style.css', 'style.css'],
+  ['src/webview/tab-bar.css', 'tab-bar.css'],
+  ['../packages/home-ui/web.css', 'web.css']
+];
+for (const entry of ['web', 'vscode']) {
+  await esbuild({ entryPoints: [here(`../packages/home-ui/src/${entry}.ts`)], outfile: `${HOME_DIR}${entry === 'web' ? 'home' : entry}.js`, bundle: true, platform: 'browser', format: 'iife', target: 'chrome111' });
+}
+for (const [from, to] of HOME_ASSETS) {
+  await cp(here(from), `${HOME_DIR}${to}`, { recursive: true });
+}

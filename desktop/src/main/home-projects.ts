@@ -1,3 +1,5 @@
+import { HomeAction, type HomeRow } from '../../../packages/home-ui/src/host';
+
 export type Presence = { userId: string; name: string; surface: 'local' | 'cloud'; device: string | null; since: string };
 
 export type AccountProject = {
@@ -15,13 +17,7 @@ export type AccountProject = {
 
 export type LocalRecent = { dir: string; name: string; framework: string; at: number; repo: string | null };
 
-export enum HomeAction {
-  OpenLocal = 'open-local',
-  OpenInBrowser = 'open-in-browser',
-  PushToGitHub = 'push-to-github'
-}
-
-export type HomeRow = { name: string; framework: string; dir: string | null; at: number; projectId: string | null; action: HomeAction; browserUrl: string | null; cloneUrl: string | null; lines: string[]; active: boolean };
+export { HomeAction, type HomeRow };
 
 type HomeAsk = { recents: LocalRecent[]; projects: AccountProject[] | null; now: number };
 

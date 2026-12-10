@@ -51,6 +51,15 @@ describe('the old video product URLs', () => {
   });
 });
 
+const ALTERNATIVE_AGENT_SLUGS = ['lovable', 'framer'].flatMap((tool) => ['claude-code', 'codex', 'cursor'].map((agent) => `${tool}-alternative-for-${agent}`));
+
+describe('the root alternative landings folded into /alternatives', () => {
+  it.each(ALTERNATIVE_AGENT_SLUGS)('/%s → /alternatives/%s, permanently, in one hop', (slug) => {
+    expect(redirect(`/${slug}`)).toEqual({ to: `/alternatives/${slug}`, status: PERMANENT });
+    expect(redirect(`/alternatives/${slug}`)).toBeUndefined();
+  });
+});
+
 const FOLDED_PLUGINS = ['lucide-icons', 'phosphor-icons', 'heroicons', 'brand-logos'];
 
 describe('the icon plugins folded into one page', () => {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { SOCKET_PATH } from '../messages';
 import { editorServer, SocketOrigin, type EditorServer } from './editor-server';
+import { CONTEXT_HEADER, enroll } from './share/visitor-registry';
 
 let server: EditorServer | null = null;
 
@@ -30,5 +31,103 @@ describe('the editor socket', () => {
     server = await editorServer('.', 0, SocketOrigin.Tunneled);
 
     expect(await opened(server.url)).toBe(true);
+  });
+
+  it('survives garbage frames and ignores binary ones', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    const received: unknown[] = [];
+    server.transport.receive((message) => received.push(message));
+    const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin: server.url.slice(0, -1) });
+    await new Promise((resolve) => socket.once('open', resolve));
+
+    socket.send('not json');
+    socket.send(Buffer.from('not json'));
+    socket.send(Buffer.from(JSON.stringify({ kind: 'revert' })));
+    socket.send(JSON.stringify({ kind: 'ready' }));
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(received).toEqual([{ kind: 'ready' }]);
+    socket.close();
+  });
+
+  describe('a socket tunneled for a visitor', () => {
+    const viewer = () => ({ userId: 'vera', name: 'Vera', role: 'viewer' as const });
+
+    let received: unknown[] = [];
+
+    async function connect(context?: string) {
+      if (!server) {
+        received = [];
+        server = await editorServer('.', 0, SocketOrigin.Own);
+        server.transport.receive((message) => received.push(message));
+      }
+      const headers = { origin: server.url.slice(0, -1), ...(context && { [CONTEXT_HEADER]: context }) };
+      const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { headers });
+      await new Promise((resolve) => socket.once('open', resolve));
+      const say = async (message: object) => (socket.send(JSON.stringify(message)), new Promise((resolve) => setTimeout(resolve, 60)));
+
+      return { socket, received, say };
+    }
+
+    it('hears what a viewer may say, signed by the viewer, and nothing that changes the project', async () => {
+      const { header } = enroll(viewer());
+      const { socket, received, say } = await connect(header);
+
+      await say({ kind: 'revert', id: 1 });
+      await say({ kind: 'plugin-install' });
+      await say({ kind: 'routes', by: { userId: 'someone-else', name: 'X' } });
+
+      expect(received).toEqual([{ kind: 'routes', by: { userId: 'vera', name: 'Vera' } }]);
+      socket.close();
+    });
+
+    it('follows the role the host gives later', async () => {
+      const visitor = viewer();
+      const { header } = enroll(visitor);
+      const { socket, received, say } = await connect(header);
+
+      visitor.role = 'editor';
+      await say({ kind: 'revert', id: 1 });
+
+      expect(received).toEqual([{ kind: 'revert', id: 1, by: { userId: 'vera', name: 'Vera' } }]);
+      socket.close();
+    });
+
+    it('hears nothing from a socket whose context nobody made', async () => {
+      const never = await connect('not-an-enrolled-context');
+      await never.say({ kind: 'routes' });
+
+      expect(received).toEqual([]);
+      never.socket.close();
+    });
+
+    it('frees what a visitor was editing when they leave, even if they were forgotten first', async () => {
+      const edit = { kind: 'edit', ask: { at: 'a.tsx:1:1', prop: 'color', value: 'red' } };
+      const ada = enroll({ userId: 'ada', name: 'Ada', role: 'editor' });
+      const bo = enroll({ userId: 'bo', name: 'Bo', role: 'editor' });
+      const first = await connect(ada.header);
+      const second = await connect(bo.header);
+
+      await first.say(edit);
+      await second.say(edit);
+      expect(received).toHaveLength(1);
+
+      ada.leave();
+      first.socket.close();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await second.say(edit);
+
+      expect(received).toHaveLength(2);
+      second.socket.close();
+    });
+
+    it('trusts a socket with no context, which is the host own page', async () => {
+      const { socket, received, say } = await connect();
+
+      await say({ kind: 'revert', id: 1 });
+
+      expect(received).toEqual([{ kind: 'revert', id: 1 }]);
+      socket.close();
+    });
   });
 });

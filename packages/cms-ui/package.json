@@ -1,0 +1,14 @@
+{
+  "name": "@feega/cms-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./CmsSite.svelte": "./src/CmsSite.svelte",
+    "./Studio.svelte": "./src/Studio.svelte",
+    "./StudioBar.svelte": "./src/StudioBar.svelte",
+    "./tokens.css": "./src/tokens.css",
+    "./collections/*.svelte": "./src/collections/*.svelte",
+    "./*": "./src/*.ts"
+  }
+}

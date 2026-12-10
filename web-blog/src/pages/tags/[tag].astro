@@ -2,7 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import PostList from '../../components/PostList.astro';
 import { allNewestFirst, tagSlug, type Entry } from '../../site';
-import { MIN_TAG_POSTS } from '../../../tags.mjs';
+import { unindexedTagPaths } from '../../../tags.mjs';
 
 export async function getStaticPaths() {
   const posts = await allNewestFirst();
@@ -16,7 +16,7 @@ export async function getStaticPaths() {
 const { tag, posts } = Astro.props as { tag: string; posts: Entry[] };
 ---
 
-<Base title={`#${tag}`} description={`Feega posts tagged ${tag}.`} noindex={posts.length < MIN_TAG_POSTS}>
+<Base title={`#${tag}`} description={`Feega posts tagged ${tag}.`} noindex={unindexedTagPaths().includes(`/tags/${tagSlug(tag)}/`)}>
   <header class="index-head">
     <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="/">blog</a><span aria-hidden="true">/</span><span>tags</span></nav>
     <h1 class="page-title">#{tag}</h1>

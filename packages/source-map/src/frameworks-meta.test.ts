@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
-import { ICON_ATTR, SOURCE_ATTR } from './runtime.js';
+import { GUESS_ATTR, ICON_ATTR, SOURCE_ATTR } from './runtime.js';
 import { mountOf, stampSources } from './framework-meta.js';
 
 const docOf = (html: string) => new JSDOM(`<body>${html}</body>`).window.document;
@@ -40,6 +40,23 @@ describe('stampSources', () => {
     (doc.querySelector('h1') as any).__vueParentComponent = { type: { __file: 'src/A.vue' } };
     stampSources(doc);
     expect(doc.querySelector('h1')!.getAttribute(SOURCE_ATTR)).toBe('src/A.vue:1:0');
+  });
+
+  it('marks a position read from a stack as a guess', () => {
+    const doc = docOf('<h1>a</h1>');
+    const stack = 'Error: react-stack-top-frame\n    at A (http://localhost:3000/src/A.tsx:9:11)';
+    (doc.querySelector('h1') as any).__reactFiber$x = { _debugStack: { stack } };
+    stampSources(doc);
+
+    expect(doc.querySelector('h1')!.hasAttribute(GUESS_ATTR)).toBe(true);
+  });
+
+  it('does not mark a position the compiler recorded', () => {
+    const doc = docOf('<h1>a</h1>');
+    (doc.querySelector('h1') as any).__reactFiber$x = { _debugSource: { fileName: '/app/A.tsx', lineNumber: 5, columnNumber: 7 } };
+    stampSources(doc);
+
+    expect(doc.querySelector('h1')!.hasAttribute(GUESS_ATTR)).toBe(false);
   });
 
   it('keeps existing tags', () => {

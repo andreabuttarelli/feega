@@ -4,6 +4,7 @@ import { elementRange, type ElementRange } from './element-range';
 import type { ReadFile } from './files';
 import { indentOf, type Structured } from './move-into';
 import { hiddenOut, lineSpan, parentOf, repeated, type Span } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 const INDENT_UNIT = '  ';
 const WRAPPER_TAILWIND = 'flex flex-col';
@@ -95,7 +96,7 @@ export async function wrapNode(read: ReadFile, at: LiveAt, style = AddStyle.Plai
   const { source, text, start } = found;
   const range = elementRange(text, start);
   if (!range) {
-    return { ok: false, reason: `${at.file}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}: ${UNTRACKED_ELEMENT}` };
   }
 
   return wrapped(source, at.file, range, wrapperOpen(at.file, style, tag), `</${tag}>`);
@@ -121,7 +122,7 @@ export async function wrapNodes(read: ReadFile, ats: LiveAt[], style = AddStyle.
   const text = hiddenOut(source);
   const ranges = ats.map((at) => elementRange(text, offsetOf(text, at)));
   if (ranges.some((range) => range === null)) {
-    return refused(`${file}: an element is not where the page says`);
+    return refused(`${file}: ${UNTRACKED_ELEMENT}`);
   }
 
   const items = ranges.filter((range): range is ElementRange => range !== null).sort((a, b) => a.start - b.start).filter((range, i, all) => i === 0 || range.start !== all[i - 1].start);

@@ -1,0 +1,18 @@
+import { chromium } from '/Users/andreabuttarelli/Documents/GitHub/dazero/node_modules/playwright/index.mjs';
+const OUT = '/private/tmp/social/out/full/';
+const browser = await chromium.launch({ channel: 'chrome' });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 1250 }, deviceScaleFactor: 2 });
+const page = await ctx.newPage();
+await page.goto('http://localhost:4821/');
+await page.locator('textarea, input[type=text]').nth(6).waitFor({ timeout: 30000 });
+await page.waitForTimeout(1500);
+const fields = page.locator('input[type=text], textarea');
+const edit = async (i, text) => { const f = fields.nth(i); await f.click(); await page.keyboard.press('Meta+a'); await page.keyboard.type(text, { delay: 20 }); };
+await edit(4, 'Roasted Monday, at your door Wednesday');
+await edit(6, 'Subscribe and save 10%');
+await page.waitForTimeout(1200);
+await page.screenshot({ path: OUT + 'studio-edit.png' });
+await page.getByRole('button', { name: 'Publish' }).first().click();
+await page.waitForTimeout(2500);
+await page.screenshot({ path: OUT + 'studio-published.png' });
+await browser.close();

@@ -141,6 +141,14 @@ describe('account nella sessione', () => {
     expect(teamLists(t.sent)).toEqual([[ACME]]);
   });
 
+  it('i team portano l\'indirizzo per gestirli, cosi la webview lo apre da se', async () => {
+    const t = setup([ACME]);
+    t.send({ kind: ToHost.Ready });
+    await t.until(() => teamLists(t.sent).length > 0);
+    const shown = t.sent.find((m) => m.kind === ToView.Teams) as Extract<ViewMessage, { kind: ToView.Teams }>;
+    expect(shown.manageUrl).toBe('https://oh.test/app/team');
+  });
+
   it('al ready senza account non mostra team', async () => {
     const t = setup([ACME]);
     t.send({ kind: ToHost.Ready });

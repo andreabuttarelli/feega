@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PREVIEW_MAX_BYTES, previewStoreOf, rebased } from './previews';
+import { PREVIEW_BASE_PLACEHOLDER } from '$lib/cloud/preview-placeholder';
 import { memoryBucket, uploaded as published } from './memory-bucket';
 
 const DAY_MS = 86_400_000;
@@ -58,5 +59,14 @@ describe('rebased', () => {
     expect(rebased('<script src="/a.js"></script><a href="//cdn/x">', 'text/html', '/p/1/')).toBe('<script src="/p/1/a.js"></script><a href="//cdn/x">');
     expect(rebased('b{background:url(/i.png)}', 'text/css', '/p/1/')).toBe('b{background:url(/p/1/i.png)}');
     expect(rebased('fetch("/api")', 'text/javascript', '/p/1/')).toBe('fetch("/api")');
+  });
+
+  it('swaps the build placeholder for the preview path in HTML, CSS, JS and JSON, without prefixing it twice', () => {
+    const at = PREVIEW_BASE_PLACEHOLDER;
+
+    expect(rebased(`<script src="${at}/_app/a.js"></script><link href="/b.css">`, 'text/html', '/p/1/')).toBe('<script src="/p/1/_app/a.js"></script><link href="/p/1/b.css">');
+    expect(rebased(`b{background:url(${at}/i.png)}`, 'text/css', '/p/1/')).toBe('b{background:url(/p/1/i.png)}');
+    expect(rebased(`import("${at}/_app/x.js");const base="${at}"`, 'text/javascript', '/p/1/')).toBe('import("/p/1/_app/x.js");const base="/p/1"');
+    expect(rebased(`{"base":"${at}"}`, 'application/json', '/p/1/')).toBe('{"base":"/p/1"}');
   });
 });

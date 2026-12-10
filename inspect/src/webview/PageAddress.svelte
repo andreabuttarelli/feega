@@ -70,10 +70,21 @@
     {/each}
   </div>
 {:else}
-  <input bind:this={input} bind:value={address} aria-label="Route" data-testid="address" spellcheck="false" onblur={() => (typing = false)} />
+  <input class="route" bind:this={input} bind:value={address} aria-label="Route" placeholder="Search or enter a path" data-testid="address" spellcheck="false" onblur={() => (typing = false)} />
 {/if}
 
 <style>
+  .route {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    outline: none;
+  }
+
   .path {
     display: flex;
     flex: 1;

@@ -24,7 +24,7 @@ const rig = (session: string | null = 's1', revisions: CloudRevisions = OPEN) =>
     sessionId: () => session,
     api: {
       comments: async (id, openOnly) => (calls.push(`list ${id} ${openOnly}`), guard(), stored),
-      addComment: async (id, draft: CommentDraft) => (calls.push(`add ${id} ${draft.body}`), guard(), stored.push(comment('c2')), comment('c2')),
+      addComment: async (id, draft: CommentDraft, as?: string) => (calls.push(`add ${id} ${draft.body}${as ? ` as ${as}` : ''}`), guard(), stored.push(comment('c2')), comment('c2')),
       revisions: async (id) => (calls.push(`revisions ${id}`), guard(), revisions),
       publishRevision: async (id, summary, changes) => (calls.push(`publish ${id} ${summary} ${changes.map((c) => `${c.file}|${c.prop}|${c.value}`).join(',')}`), guard(), { id: 'r1', number: 1 }),
       resolve: async (id, commentId, note) => (calls.push(`resolve ${id} ${commentId} ${note ?? ''}`.trim()), guard(), comment(commentId))
@@ -60,6 +60,15 @@ describe('comments host', () => {
 
     expect(calls).toEqual(['list s1 false', 'revisions s1']);
     expect(posted).toEqual([{ kind: ToView.Comments, enabled: true, comments: [comment('c1')], review: OPEN }]);
+  });
+
+  it('adds a comment as the visitor who wrote it and pushes the new list at once', async () => {
+    const { host, posted, calls } = rig();
+
+    await host.add(draft, { userId: 'vera', name: 'Vera' });
+
+    expect(calls).toEqual(['add s1 Bigger as vera', 'list s1 false', 'revisions s1']);
+    expect(posted).toEqual([{ kind: ToView.Comments, enabled: true, comments: [comment('c1'), comment('c2')], review: OPEN }]);
   });
 
   it('adds a comment, then shows the refreshed list', async () => {

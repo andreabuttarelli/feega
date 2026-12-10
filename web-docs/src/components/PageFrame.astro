@@ -1,6 +1,7 @@
 ---
 import Default from '@astrojs/starlight/components/PageFrame.astro';
 import SiteFooter from './theme/SiteFooter.astro';
+import Analytics from '@vercel/analytics/astro';
 ---
 
 <Default {...Astro.props}>
@@ -10,3 +11,4 @@ import SiteFooter from './theme/SiteFooter.astro';
   <slot />
 </Default>
 <SiteFooter />
+<Analytics />

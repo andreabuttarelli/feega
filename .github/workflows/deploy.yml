@@ -63,6 +63,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         if: steps.changed.outputs.deploy == 'true'
 
+      - name: Keep the Cloud package manager packs between runs
+        if: steps.changed.outputs.deploy == 'true' && matrix.project == 'feega'
+        uses: actions/cache@v4
+        with:
+          path: static/vendor
+          key: cloud-vendor-packs-${{ hashFiles('scripts/cloud-vendor-packs.ts') }}
+
       - name: Build and deploy
         if: steps.changed.outputs.deploy == 'true'
         env:

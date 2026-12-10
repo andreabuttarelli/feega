@@ -19,7 +19,7 @@ describe('npx feega plugin arguments', () => {
   });
 
   it('dev opens the editor on this folder with the plugin folder loaded', () => {
-    expect(argsOf(['plugin', 'dev', 'my-plugin', '--no-open'], cwd)).toEqual({ run: Run.Editor, dir: cwd, port: 0, browser: Browser.Stay, devPlugins: [resolve(cwd, 'my-plugin')] });
+    expect(argsOf(['plugin', 'dev', 'my-plugin', '--no-open'], cwd)).toEqual({ run: Run.Editor, dir: cwd, explicitDir: false, port: 0, browser: Browser.Stay, devPlugins: [resolve(cwd, 'my-plugin')] });
   });
 
   it.each([['plugin'], ['plugin', 'add'], ['plugin', 'remove'], ['plugin', 'dev'], ['plugin', 'publish', 'x']])('refuses %j', (...argv) => {

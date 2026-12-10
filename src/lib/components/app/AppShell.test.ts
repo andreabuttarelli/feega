@@ -12,11 +12,11 @@ const children = createRawSnippet(() => ({ render: () => '<p data-testid="page">
 const shell = (pathname: string, workspaces = WORKSPACES) => render(AppShell, { props: { profile: PROFILE, org: ORG, workspaces, pathname, children } }).body;
 
 describe('app shell', () => {
-  it('links Projects, Links, Team and Settings in one nav, the sidebar on a desktop and the bottom bar on a phone', () => {
+  it('links Projects, Links, Studios, Team, Settings and Download in one nav, the sidebar on a desktop and the bottom bar on a phone', () => {
     const nav = shell('/app').match(/<nav[^>]*data-testid="app-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
 
-    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/app', '/app/links', '/app/team', '/app/settings/profile']);
-    expect([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(['Projects', 'Links', 'Team', 'Settings']);
+    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/app', '/app/links', '/app/studios', '/app/team', '/app/settings/profile', 'https://www.feega.app/download']);
+    expect([...nav.matchAll(/<span class="nav-text[^"]*">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(['Projects', 'Links', 'Studios', 'Team', 'Settings', 'Download']);
   });
 
   it('marks only the current section', () => {
@@ -41,7 +41,27 @@ describe('app shell', () => {
     expect(body).toContain('Analytical');
   });
 
+  it('opens the team menu even with one team', () => {
+    const body = shell('/app', [WORKSPACES[0]]);
+
+    expect(body).toContain('data-testid="team-switcher"');
+    expect(body).not.toContain('data-testid="team-name"');
+  });
+
   it('shows the account', () => {
     expect(shell('/app')).toContain('data-testid="account-menu"');
+  });
+});
+
+describe('app shell account chip', () => {
+  const chip = (profile: { name: string; email: string; avatarUrl: string | null }) =>
+    render(AppShell, { props: { profile, org: ORG, workspaces: WORKSPACES, pathname: '/app', children } }).body.match(/data-testid="account-menu"[\s\S]*?<\/button>/)?.[0] ?? '';
+
+  it('shows the profile picture when there is one', () => {
+    expect(chip({ ...PROFILE, avatarUrl: 'https://s.co/a.webp' })).toContain('<img src="https://s.co/a.webp"');
+  });
+
+  it('falls back to the initial', () => {
+    expect(chip(PROFILE)).not.toContain('<img');
   });
 });

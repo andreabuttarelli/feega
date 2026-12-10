@@ -19,8 +19,15 @@ describe('viewOf', () => {
   });
 
   it('marks an item as a token or a raw value', () => {
-    const token = { ...item(0), token: { name: '--c', raw: '#fff', at: { file: 'a.css', line: 1, column: 0 } } };
+    const token = { ...item(0), token: { name: '--c', raw: '#fff', at: { file: 'a.css', line: 1, column: 0 }, modes: {} } };
 
     expect(viewOf([token, item(0)]).map((v) => v.token)).toEqual(['--c', undefined]);
+  });
+
+  it('sends the value a token has in each theme', () => {
+    const at = { file: 'a.css', line: 1, column: 0 };
+    const token = { ...item(0), token: { name: '--c', raw: '#fff', at, modes: { Light: { raw: '#fff', at }, Dark: { raw: '#000', at } } } };
+
+    expect(viewOf([token])[0].modes).toEqual({ Light: '#fff', Dark: '#000' });
   });
 });

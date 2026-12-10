@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { bodyOf, Http, openSessionCall, reject } from '$lib/server/cloud/access';
 import { paidSeats, planOf } from '$lib/server/cloud/plan';
-import { editorsInLive, Outcome, setMemberRole, type VisitorRole } from '$lib/server/cloud/sessions';
+import { editorsInLive, Outcome, removeMember, setMemberRole, type VisitorRole } from '$lib/server/cloud/sessions';
 
 const VISITOR_ROLES: readonly string[] = ['viewer', 'editor'];
 
@@ -31,6 +31,23 @@ export const POST: RequestHandler = async ({ request, params }) => {
   }
   if (outcome === Outcome.NotMember) {
     return reject('not_an_org_member', Http.NotFound);
+  }
+
+  return json({ ok: true }, { status: Http.Ok });
+};
+
+export const DELETE: RequestHandler = async ({ request, params }) => {
+  const opened = await openSessionCall(request, params.id);
+  if (opened instanceof Response) {
+    return opened;
+  }
+
+  const outcome = await removeMember(opened.call.supabase, opened.session, opened.call.user.id, params.userId, new Date());
+  if (outcome === Outcome.NotHost) {
+    return reject('host_only', Http.Forbidden);
+  }
+  if (outcome === Outcome.IsHost) {
+    return reject('cannot_remove_host', Http.BadRequest);
   }
 
   return json({ ok: true }, { status: Http.Ok });

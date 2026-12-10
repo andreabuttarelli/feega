@@ -21,11 +21,11 @@ export const priceLabel = (plan: CloudPlan): string => `${plan.currency}${plan.p
 export const priceUnit = (plan: CloudPlan): string => `/ ${plan.per} / month`;
 
 export const annualLine = (plan: CloudPlan): string =>
-  `or ${plan.currency}${plan.annualMonthly} a month billed annually, ${plan.currency}${plan.annualTotal} a year. Starts from the 2nd editor and you pay for every editor. Viewers are free and unlimited.`;
+  `or ${plan.currency}${plan.annualMonthly} a month billed annually, ${plan.currency}${plan.annualTotal} a year. Live share and collaboration need a seat for every editor. Viewers are free and unlimited.`;
 
 export const earlyLine = (): string => 'Early users: code EARLY, 40% off forever, €9 per editor a month, until 3 March 2027.';
 
-export const FREE_FOR = 'The editor, plus Feega Cloud for one editor.';
+export const FREE_FOR = 'The editor, plus Feega Cloud in the browser for one editor.';
 
 export const FREE_NOTE = 'No card.';
 
@@ -37,8 +37,6 @@ export const FREE_LINES = [
   'Every change written to your code, with a diff',
   'Edit in the browser with Feega Cloud',
   'Feega Cloud in the browser (beta, some apps)',
-  'Share Live links, anyone with the link, visitors sign in free',
-  'Comments',
   'Open source, Apache-2.0'
 ] as const;
 
@@ -46,6 +44,9 @@ export const TEAM_FOR = 'For teams that design in the same codebase.';
 
 export const TEAM_LINES = [
   'Everything in Free',
+  'Live links, anyone with the link, visitors sign in free',
+  'Real-time collaboration',
+  'Comments',
   'Collaborators-only links',
   'Team members and roles',
   'GitHub sync',
@@ -54,4 +55,4 @@ export const TEAM_LINES = [
 ] as const;
 
 export const freeAnswer = (): string =>
-  'Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no AI. Feega Cloud is free for one editor, with Live links and comments, and Cloud in the browser in beta. Team is €15 per editor a month, from the 2nd editor.';
+  'Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no AI. Feega Cloud in the browser is free for one editor, in beta. Live links, comments and real-time collaboration need Team, €15 per editor a month. Viewers are free.';

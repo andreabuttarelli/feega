@@ -8,6 +8,7 @@ import { Collection } from '../../../packages/library/src/collections';
 import { OnboardingOutcome, OnboardingStep, ToHost, type HostMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
+import { StartCause } from './start-cause';
 import { Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 import { HintSurface, nodeHintFs } from './skill-hint';
@@ -66,6 +67,7 @@ function setup(files: Record<string, string> = SVELTEKIT, extra: Record<string, 
     log: () => undefined,
     notify: () => undefined,
     warn: async () => false,
+    chooseScript: async () => null,
     library: async () => CATALOG,
     proFiles: async () => [{ path: 'ProItem.svelte', content: '<section></section>\n' }],
     account: memoryAccountStore(),
@@ -109,7 +111,7 @@ describe('onboarding in the usage stream', () => {
   });
 
   it('keeps the step ids the server accepts', () => {
-    expect(Object.values(OnboardingStep)).toEqual(['welcome', 'agent', 'local_agents', 'agents', 'sign_in', 'support']);
+    expect(Object.values(OnboardingStep)).toEqual(['welcome', 'agent', 'local_agents', 'agents', 'sign_in', 'profile', 'team', 'live_share', 'relay', 'support']);
   });
 });
 
@@ -189,18 +191,37 @@ describe('why a session never reaches the preview', () => {
   });
 
   it('reports framework_unsupported with the framework when no dev script runs it', async () => {
-    const t = setup({ 'package.json': JSON.stringify({ dependencies: { '@sveltejs/kit': '2' } }) });
+    const t = setup({ 'package.json': JSON.stringify({ scripts: { build: 'x' } }), 'astro.config.mjs': '' });
     await t.session.start();
     await t.session.stop();
 
-    expect(failure(t)).toEqual([{ event: 'framework_unsupported', error_class: 'no_script', framework: 'sveltekit' }]);
+    expect(failure(t)).toEqual([{ event: 'framework_unsupported', error_class: 'no_script', framework: 'astro' }]);
   });
 
   it('reports dev_server_failed with a coarse class when the port is taken', async () => {
-    const t = setup({ 'package.json': JSON.stringify({ scripts: { dev: 'node -e "console.error(\'EADDRINUSE\');process.exit(1)"' } }) }, { settings: () => ({ 'feegaInspect.devCommand': '' }), consentInstall: async () => true, launcher: mkdtempSync(join(tmpdir(), 'feega-launcher-')) });
+    const t = setup({ 'package.json': JSON.stringify({ scripts: { dev: 'node -e "console.error(\'EADDRINUSE\');process.exit(1)"' } }) }, { settings: () => ({ 'feegaInspect.devCommand': '' }), launcher: mkdtempSync(join(tmpdir(), 'feega-launcher-')) });
     await t.session.start();
     await t.session.stop();
 
     expect(failure(t)).toEqual([{ event: 'dev_server_failed', error_class: 'port_in_use', framework: 'generic' }]);
+  });
+
+  it('reports dev_server_failed when several apps are found and none is chosen', async () => {
+    const app = JSON.stringify({ scripts: { dev: 'next dev' }, dependencies: { next: '15' } });
+    const t = setup({ 'package.json': '{"private":true}', 'apps/docs/package.json': app, 'apps/web/package.json': app }, { chooseApp: async () => null });
+    await t.session.start();
+    await t.session.stop();
+
+    expect(failure(t)).toEqual([{ event: 'dev_server_failed', error_class: 'choose_app', framework: undefined }]);
+  });
+
+  it('reports dev_server_failed when the preview never loads or never connects', async () => {
+    const t = setup({ 'README.md': 'hi' });
+    await t.session.start();
+    await t.send({ kind: ToHost.PreviewStalled, cause: StartCause.PageNotLoaded });
+    await t.send({ kind: ToHost.PreviewStalled, cause: StartCause.NoBridge });
+    await t.session.stop();
+
+    expect(failure(t).map((f) => f.error_class)).toEqual(['no_package', 'page_not_loaded', 'no_bridge']);
   });
 });

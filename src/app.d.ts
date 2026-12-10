@@ -27,7 +27,10 @@ declare global {
        */
       sheet?: { path: string; data: Record<string, unknown> } | null;
     }
-    // interface Error {}
+    interface Error {
+      message: string;
+      errorId?: string;
+    }
     // interface Platform {}
   }
 }

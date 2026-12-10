@@ -29,6 +29,14 @@
     {
       "path": "/api/v1/cloud/digest/tick",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/v1/site-edit/schedules/run",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/v1/cloud/sandbox/reap",
+      "schedule": "*/5 * * * *"
     }
   ],
   "git": {

@@ -1,5 +1,6 @@
 @import './lib/styles/safe-area.css';
 @import './lib/styles/desktop-window.css';
+@import '../packages/desktop-ui/tokens.css';
 @property --ui-mode-solid {
   syntax: '<color>';
   inherits: true;
@@ -124,20 +125,8 @@
   --line-2:     #d2d2d7;
   --paper:      #ffffff;
   --paper-2:    #f9f9f9;
-  --paper-3:    #f4f4f4;   /* app-page canvas: a much lighter grey than the chrome, with a whisper of violet */
-  --accent:     #c485fe;
-  --accent-2:   rgb(236, 178, 237);
-  --accent-rgb:   196, 133, 254;
-  --accent-2-rgb: 236, 178, 237;
-  /* L'accento è un viola CHIARO: come testo su carta bianca sta a 2,58:1 e col bianco sopra
-     a 2,58:1 — sotto AA (4,5:1) in entrambi i casi. Due varianti DERIVATE da lui, così il
-     colore resta lo stesso viola e la correzione vive in un posto solo:
-       --accent-ink   → l'accento usato come TESTO. Si scurisce verso l'inchiostro in chiaro
-                        (5,3:1 su carta, 4,8:1 sul fondo della bolla) e si schiarisce in scuro
-                        (10,5:1), perché --ink cambia col tema e la mistura lo segue da sola.
-       --accent-solid → l'accento come FONDO PIENO sotto testo bianco (bolla utente, badge
-                        dei non letti). Scurito verso il nero, uguale nei due temi: il bianco
-                        sopra non cambia, quindi non deve cambiare nemmeno il fondo (~4,9:1). */
+  --paper-3:    #f4f4f4;
+  --accent:     var(--sx-accent);
   --accent-ink:   color-mix(in srgb, var(--accent) 60%, var(--ink));
   --accent-solid: color-mix(in srgb, var(--accent) 70%, #000);
   --pop:          #ff2d8f;
@@ -189,7 +178,6 @@
   --content-pad-top: 20px;
   --content-pad-bottom: 64px;
   --sidebar-w: 280px;
-  /* Soft gray chrome — barely a hint of accent-2 */
   --sidebar-bg: var(--paper);
   /* Same as the rest of the app borders */
   --sidebar-line: var(--line);
@@ -216,12 +204,12 @@
   --ui-accent-ink: #ffffff;
   --ui-accent-wash: color-mix(in srgb, var(--ui-accent) 10%, transparent);
   --ui-highlight: #0099ff;
-  --ui-highlight-component: #9747ff;
+  --ui-highlight-component: var(--sx-blue);
   --ui-syntax-comment: #7a8594;
   --ui-syntax-string: #1a7f37;
   --ui-syntax-tag: #c2255c;
   --ui-syntax-number: #b35900;
-  --ui-syntax-keyword: #7048e8;
+  --ui-syntax-keyword: var(--sx-blue);
   --ui-syntax-property: #0b6bcb;
   --ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ui-ok: #1f9d55;
@@ -324,7 +312,7 @@
   --ui-tooltip: var(--grey-12);
   --ui-tooltip-ink: var(--grey-0);
   --ui-type-frame: var(--ui-accent-text);
-  --ui-type-text: #7c4dce;
+  --ui-type-text: var(--sx-blue);
   --ui-type-media: #1f8a5b;
 }
 
@@ -350,7 +338,7 @@
   --ui-syntax-string: #8bd49c;
   --ui-syntax-tag: #ff8fa3;
   --ui-syntax-number: #f2b872;
-  --ui-syntax-keyword: #c3a1ff;
+  --ui-syntax-keyword: color-mix(in srgb, var(--sx-blue) 55%, #fff);
   --ui-syntax-property: #7cc4ff;
   --ink:        #ededed;
   --ink-soft:   #a1a1a6;
@@ -360,13 +348,8 @@
   --paper:      #000000;
   --paper-2:    #181818;
   --paper-3:    #232323;
-  --accent:     #c485fe;
-  --accent-2:   rgb(236, 178, 237);
-  --accent-rgb:   196, 133, 254;
-  --accent-2-rgb: 236, 178, 237;
   --dark:       #ededed;
   --invert-surface: var(--paper-3);  /* elevated dark box on the dark canvas (paper-2 == page bg, would vanish) */
-  /* Inverse of light: deep gray with a hint of violet */
   --sidebar-bg: var(--paper);
   --sidebar-line: var(--line);
   --ui-ok: #30a46c;
@@ -408,7 +391,7 @@
   --ui-shadow-float: 0 0 0 1px rgb(255 255 255 / 0.08), 0 12px 32px -8px rgb(0 0 0 / 0.7);
   --ui-tooltip: var(--grey-6);
   --ui-tooltip-ink: var(--grey-12);
-  --ui-type-text: #b48cff;
+  --ui-type-text: color-mix(in srgb, var(--sx-blue) 55%, #fff);
   --ui-type-media: #4cc38a;
 }
 
@@ -444,7 +427,6 @@
 
 .ui-app {
   --accent: var(--ui-accent);
-  --accent-rgb: 0, 153, 255;
   --accent-ink: color-mix(in srgb, var(--ui-accent) 70%, var(--ui-ink));
   --accent-solid: color-mix(in srgb, var(--ui-accent) 85%, #000);
 }
@@ -486,7 +468,7 @@ body {
   letter-spacing: -0.05em;
   line-height: 1.5;
 }
-::selection { background: rgba(var(--accent-rgb),0.16); }
+::selection { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 a { color: inherit; text-decoration: none; }
 button { font-family: var(--sans); cursor: pointer; }
 
@@ -526,8 +508,8 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 }
 .brand .dot {
   width: 7px; height: 7px;
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  box-shadow: 0 0 0 4px rgba(var(--accent-2-rgb),0.12);
+  background: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .brand .logo .mid { color: var(--accent); }
 
@@ -540,7 +522,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 }
 .nav-item svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; flex: 0 0 auto; }
 .nav-item:hover { background: var(--paper-2); color: var(--ink); }
-.nav-item.active { background: rgba(var(--accent-rgb),0.09); color: var(--accent); }
+.nav-item.active { background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); }
 .nav-item .badge {
   margin-left: auto; font-size: 11px; font-weight: 700;
   background: var(--accent); color: #fff;
@@ -574,7 +556,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 .account .menu-item.danger:hover { background: rgba(192, 57, 43, 0.08); }
 .avatar {
   width: 34px; height: 34px;
-  background: linear-gradient(135deg, #f7a8b8, #9d86ff);
+  background: linear-gradient(135deg, var(--sx-accent-soft), var(--sx-accent));
   color: #fff; font-weight: 600; font-size: 13px;
   display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
 }
@@ -620,8 +602,8 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
   position: relative; margin: 18px 30px 0;
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
   padding: 13px 44px 13px 16px;
-  background: color-mix(in srgb, var(--accent, #7c5cff) 5%, #fff);
-  border: 1px solid color-mix(in srgb, var(--accent, #7c5cff) 30%, #fff);
+  background: color-mix(in srgb, var(--accent) 5%, #fff);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff);
 }
 .setup-banner .sb-text { display: flex; flex-direction: column; gap: 2px; min-width: 220px; flex: 1; }
 .setup-banner .sb-text b { font-size: 14px; }
@@ -726,7 +708,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 .post-row:last-child { border-bottom: none; }
 .post-row .thumb { width: 52px; height: 52px; flex: 0 0 auto; }
 .t-ig  { background: linear-gradient(135deg, #f6c1d4, #f7a8b8); }
-.t-tk  { background: linear-gradient(135deg, #bfe3d6, #9d86ff); }
+.t-tk  { background: linear-gradient(135deg, #bfe3d6, #9fb4ff); }
 .t-fb  { background: linear-gradient(135deg, #cdd6ff, #9fb4ff); }
 .t-ig2 { background: linear-gradient(135deg, #ffe1b8, #f7b955); }
 .post-row .body { flex: 1; min-width: 0; }
@@ -817,7 +799,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 .hbar .top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 7px; font-weight: 500; }
 .hbar .top .v { color: var(--ink-faint); font-weight: 600; }
 .hbar .track { height: 9px; background: var(--paper-2); overflow: hidden; }
-.hbar .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.hbar .fill { height: 100%; background: var(--accent); }
 .toppost { display: flex; align-items: center; gap: 12px; padding: 13px 22px; border-bottom: 1px solid var(--line); }
 .toppost:last-child { border-bottom: none; }
 .toppost .rank { font-size: 13px; font-weight: 700; color: var(--ink-faint); width: 16px; }
@@ -845,7 +827,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 .seg button.on { background: var(--accent); color: #fff; }
 .input2 { border: 1px solid var(--line-2); padding: 11px 14px; font-family: var(--sans);
   font-size: 14px; outline: none; width: 100%; resize: vertical; transition: border-color .2s var(--ease); }
-.input2:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(var(--accent-rgb),0.1); }
+.input2:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent); }
 
 /* ---------------- Form grid ----------------
    Shared layout for multi-field forms inside a .panel. Every control is the SAME height
@@ -886,7 +868,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
   background-position: calc(100% - 17px) calc(50% + 1px), calc(100% - 12px) calc(50% + 1px);
   background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
 .fld input:focus, .fld select:focus, .fld textarea:focus {
-  border-color: var(--accent); box-shadow: 0 0 0 4px rgba(var(--accent-rgb),0.1);
+  border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .fld input::placeholder, .fld textarea::placeholder { color: var(--ink-faint); }
 /* Footer row of a form: hint on the left, actions right, same height as the controls. */
@@ -976,7 +958,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 .proj-card { background: var(--paper); border: 1px solid var(--line); padding: 22px;
   cursor: pointer; display: flex; flex-direction: column; gap: 16px;
   transition: transform .3s var(--ease), box-shadow .3s var(--ease), border-color .3s var(--ease); }
-.proj-card:hover { transform: translateY(-4px); box-shadow: 0 26px 54px -30px rgba(0,0,0,.24); border-color: rgba(var(--accent-rgb),.25); }
+.proj-card:hover { transform: translateY(-4px); box-shadow: 0 26px 54px -30px rgba(0,0,0,.24); border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
 .proj-card .top { display: flex; align-items: center; gap: 13px; }
 .proj-card .plogo { width: 46px; height: 46px; flex: 0 0 auto;
   display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 16px; }
@@ -992,7 +974,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 .ai-dot .d { width: 7px; height: 7px; background: var(--accent); animation: aipulse 1.6s var(--ease) infinite; }
 .ai-dot.idle { color: var(--ink-faint); }
 .ai-dot.idle .d { background: var(--ink-faint); animation: none; }
-@keyframes aipulse { 0%,100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb),.35); } 50% { box-shadow: 0 0 0 6px rgba(var(--accent-rgb),0); } }
+@keyframes aipulse { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
 .pstatus-pill { font-size: 12px; font-weight: 600; padding: 5px 11px; white-space: nowrap; }
 .ps-need { background: #fff3d6; color: #a3700a; }
 .ps-ok   { background: #d9f0e8; color: var(--accent); }
@@ -1011,7 +993,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
   transition: background .2s var(--ease); }
 .project-switch:hover { background: var(--paper-2); }
 .project-switch .pavatar { position: relative; overflow: hidden; width: 26px; height: 26px; flex: 0 0 auto;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: var(--accent);
   display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 11px; }
 /* Real logo/favicon over the accent initials; white tile keeps it legible. */
 .project-switch .pavatar img { position: absolute; inset: 0; width: 100%; height: 100%;
@@ -1035,9 +1017,9 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 .price-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; align-items:stretch; }
 .price-card { background:var(--paper); border:1px solid var(--line); padding:28px 26px; display:flex; flex-direction:column; position:relative;
   transition:border-color .25s var(--ease), box-shadow .25s var(--ease), transform .25s var(--ease); }
-.price-card.popular { border-color:var(--accent); box-shadow:0 24px 60px -34px rgba(var(--accent-rgb),.5); }
-.price-card.sel { border-color:var(--accent); box-shadow:0 0 0 3px rgba(var(--accent-rgb),.14); }
-.price-card .pop-tag { position:absolute; top:-11px; left:50%; transform:translateX(-50%); background:linear-gradient(120deg,var(--accent),var(--accent-2)); color:#fff; font-size:11px; font-weight:700; padding:5px 13px; letter-spacing:.02em; white-space:nowrap; }
+.price-card.popular { border-color:var(--accent); box-shadow:0 24px 60px -34px color-mix(in srgb, var(--accent) 50%, transparent); }
+.price-card.sel { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+.price-card .pop-tag { position:absolute; top:-11px; left:50%; transform:translateX(-50%); background:var(--accent); color:#fff; font-size:11px; font-weight:700; padding:5px 13px; letter-spacing:.02em; white-space:nowrap; }
 .price-card .tier { font-size:15px; font-weight:600; }
 .price-card .tagline { font-size:13px; color:var(--ink-faint); margin-top:4px; margin-bottom:14px; line-height:1.4; letter-spacing:0.012em; }
 .price-amt { margin:16px 0 2px; display:flex; align-items:baseline; gap:3px; }
@@ -1076,13 +1058,13 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 
 /* Primary buttons — accent bg, dark text */
 :root[data-theme="dark"] .btn-primary { background: var(--accent); color: #0a0a0a; }
-:root[data-theme="dark"] .btn-primary:hover { background: var(--accent-2); }
+:root[data-theme="dark"] .btn-primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
 
 /* Tabs */
 :root[data-theme="dark"] .tab.active { background: var(--accent); color: #0a0a0a; }
 
 /* Nav items */
-:root[data-theme="dark"] .nav-item.active { background: rgba(var(--accent-rgb), 0.12); }
+:root[data-theme="dark"] .nav-item.active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* Badges */
 :root[data-theme="dark"] .nav-item .badge { color: #0a0a0a; }
@@ -1101,10 +1083,10 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 
 /* Status badges — dark muted versions */
 :root[data-theme="dark"] .st-draft { background: rgba(163, 112, 10, 0.15); color: #fbbf24; }
-:root[data-theme="dark"] .st-sched { background: rgba(var(--accent-rgb), 0.12); color: var(--accent); }
+:root[data-theme="dark"] .st-sched { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 :root[data-theme="dark"] .st-pub { background: rgba(255,255,255,0.06); color: var(--ink-soft); }
 :root[data-theme="dark"] .ps-need { background: rgba(163, 112, 10, 0.15); color: #fbbf24; }
-:root[data-theme="dark"] .ps-ok { background: rgba(var(--accent-rgb), 0.12); color: var(--accent); }
+:root[data-theme="dark"] .ps-ok { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 :root[data-theme="dark"] .ps-act { background: rgba(192, 57, 43, 0.15); color: #f87171; }
 
 /* Project cards */
@@ -1140,9 +1122,9 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 /* Same overrides when user explicitly selects dark via toggle */
 :root[data-theme="dark"] .topbar { background: rgba(20, 18, 11, 0.8); }
 :root[data-theme="dark"] .btn-primary { background: var(--accent); color: #0a0a0a; }
-:root[data-theme="dark"] .btn-primary:hover { background: var(--accent-2); }
+:root[data-theme="dark"] .btn-primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
 :root[data-theme="dark"] .tab.active { background: var(--accent); color: #0a0a0a; }
-:root[data-theme="dark"] .nav-item.active { background: rgba(var(--accent-rgb), 0.12); }
+:root[data-theme="dark"] .nav-item.active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 :root[data-theme="dark"] .nav-item .badge { color: #0a0a0a; }
 :root[data-theme="dark"] .setup-banner { background: color-mix(in srgb, var(--accent) 8%, #111); border-color: color-mix(in srgb, var(--accent) 20%, #2a2a2a); }
 :root[data-theme="dark"] .setup-banner .sb-step.current { background: var(--accent); color: #0a0a0a; }
@@ -1150,7 +1132,7 @@ h1, h2 { font-family: var(--serif); font-weight: var(--heading-weight); letter-s
 :root[data-theme="dark"] .card { background: var(--paper-2); border-color: var(--line); }
 :root[data-theme="dark"] .card .media .badge2 { background: rgba(17,17,17,0.92); color: var(--ink); }
 :root[data-theme="dark"] .st-draft { background: rgba(163, 112, 10, 0.15); color: #fbbf24; }
-:root[data-theme="dark"] .st-sched { background: rgba(var(--accent-rgb), 0.12); color: var(--accent); }
+:root[data-theme="dark"] .st-sched { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 :root[data-theme="dark"] .st-pub { background: rgba(255,255,255,0.06); color: var(--ink-soft); }
 :root[data-theme="dark"] .trial-banner { background: rgba(163, 112, 10, 0.12); border-color: rgba(163, 112, 10, 0.25); color: #fbbf24; }
 :root[data-theme="dark"] .trial-banner b { color: #fbbf24; }

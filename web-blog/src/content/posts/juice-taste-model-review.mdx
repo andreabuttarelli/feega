@@ -1,0 +1,109 @@
+---
+title: "Juice: the design model that was trained on taste"
+description: Juice turns a prompt into a finished HTML page. What it is, how it works, where it shines and what to check before you rely on it.
+date: 2026-12-05
+cover: /covers/juice-taste-model-review.png
+coverAlt: "Cover: Juice, the model trained on taste. A product review"
+tags: [juice, ai, design-tools, review]
+---
+
+import Callout from '../../components/Callout.astro';
+
+Most AI design output has a look. Centred hero, soft gradient, three cards in a row, a font nobody chose. You recognise it from across the room.
+
+Juice is a product built around that complaint. It is a language model that its makers say was trained to behave and reason like a designer, and it turns a prompt into a finished page. We build design tools, so we spent an afternoon reading everything public about it and looking at what it produces.
+
+<figure>
+  <img src="/shots/juice-logo.svg" alt="The Juice logo: an orange citrus slice" width="96" height="96" loading="lazy" />
+  <figcaption>Juice logo, © Juice.</figcaption>
+</figure>
+
+<Callout icon="check" title="How we checked">
+Everything here comes from Juice's own pages and docs, read on 5 December 2026. We did not sign in, create an account or run a generation, so we have not tested the output ourselves. We found no independent press coverage, so the quality claims below are Juice's own.
+</Callout>
+
+## What Juice is
+
+Juice describes Juice-1 as "a new kind of LLM trained to behave and reason as a designer". Its manifesto is signed by Pietro Schirano. The argument is that large models trained on huge amounts of data collapse into the average of human work, and the average is not where good design lives. Juice calls its answer a design taste model, and says it saw very few designs during training.
+
+It is explicit about scope. The goal is not to replace the model you code with. It is to be an advisor when what you need is taste. The manifesto says Juice shines most as a design skill for other models, so an agent can call it when it needs a better look.
+
+## What you get
+
+Describe a design in a prompt and Juice returns one HTML file with real copy and its own images, made for the design and hosted for you. You can ask for a share link on a `designs.tryjuice.ai` address.
+
+That is the output format the docs describe. They do not mention a Figma export or a component library, so think of the result as a page, not a design file.
+
+<figure>
+  <img src="/shots/juice-home.webp" alt="The Juice app. A wall of generated pages: an investor relations site, an AI startup landing page, a robot arm product page and a 3D printing studio. A prompt box at the bottom offers Landing page, Web app, Mobile and Slides, with the juice-1 model and a three designs option." width="2880" height="1800" loading="lazy" />
+  <figcaption>The Juice research preview app. Screenshot of tryjuice.ai.</figcaption>
+</figure>
+
+The research preview app opens on a gallery, with tabs for Explore, Create and Favorites. The prompt box at the bottom lets you pick a type (landing page, web app, mobile or slides), a style and a number of designs. The prompts shown on the gallery are a useful read: some are one line ("a landing page for a boutique glasses shop in miami beach"), some are a full brief with fonts, hex colours and card radii.
+
+## How it works
+
+There are three ways in.
+
+- **The app.** You write a prompt, wait, and browse the results. Per the manifesto, its main purpose is to show what Juice can do. You can also copy code and use community designs as references.
+- **The API.** `POST /v1/generations` with a prompt starts a job. You poll it until it is completed, then fetch the HTML. The docs say a job usually takes a few minutes. You can attach up to 4 images, such as a logo or a screenshot, and up to 5 earlier generations as references, for example the previous screen of a flow. One request can ask for up to 4 designs.
+- **A plugin for your agent.** Juice ships an MCP server and a skill file for Claude, ChatGPT, Claude Code, Codex, Cursor and Antigravity. You sign in once in the browser and your agent calls Juice whenever it designs something visual, then builds from the result.
+
+<figure>
+  <img src="/shots/juice-platform.webp" alt="The Juice platform page. A heading reads The first taste model. Below it, a panel titled Connect to your agent shows five steps to add the Juice plugin to Claude." width="2880" height="1800" loading="lazy" />
+  <figcaption>The platform page, with the agent plugin steps. Screenshot of tryjuice.ai.</figcaption>
+</figure>
+
+The limits are published too. A prompt can run to 32,000 characters. An account can have 12 jobs pending or processing at once. A job runs for at most 60 minutes. Jobs and their images are kept until you delete them. Starting a generation needs a positive credit balance, and the docs mention auto-reload for it.
+
+## Slop Off: the benchmark
+
+Juice backs its claim with a benchmark of its own, Slop Off. It built a model that, it says, agrees with expert designers 82% of the time when telling great pages from weak ones, and uses it to score pages. Every page is one-shot, with no best-of-n and no skills. Juice is compared with Claude Opus 5.5, GPT-6.2 Astra, Gemini 4 Carbon and Muse Spark 1.3, and the chart plots Juice highest for pages free of slop.
+
+<figure>
+  <img src="/shots/juice-slop-off.webp" alt="The Slop Off page of Juice. A brief for an interior design company specializing in lighting, with Juice's page in dark red tones next to Claude Opus 5.5's dark page with gold serif type." width="2880" height="1800" loading="lazy" />
+  <figcaption>Slop Off puts the same brief through each model, side by side. Screenshot of tryjuice.ai.</figcaption>
+</figure>
+
+The page then lists a couple dozen briefs, from a lighting design studio to a hiking app, each shown for every model. Looking at them side by side is the most useful thing on the site, because you judge with your own eyes and not with a score.
+
+## What we liked
+
+- **A clear job.** It does one thing, the first design, and says it is not your daily model.
+- **Briefs with substance.** The gallery includes long, specific prompts, not only one-liners.
+- **Open about the plumbing.** Limits, error codes, retention and an OpenAPI file are public, and there is an `llms.txt`.
+- **The agent route.** Using it as a skill inside Claude Code or Codex fits how many people build now.
+- **Plain output.** One HTML file you can open, read and take apart.
+
+## What to watch
+
+- **The benchmark is Juice's.** Slop Off is internal and the judge is a model Juice built. It is interesting and transparent about the method, but it is not independent. Run your own brief and look.
+- **Starting point, not finished work.** A generated page is a first draft. Wiring it to a framework, a design system and real content is still your job.
+- **No public price.** The pages we could reach do not state prices or a free tier. Billing sits behind sign-in. Check before you plan around it.
+- **Early days.** It is a research preview, and we could not find a launch date or independent reviews. Expect change.
+- **Waiting.** Jobs run for minutes, not seconds. That suits a first draft, less so a quick tweak.
+
+## Where it fits next to Feega
+
+They solve different halves of the same path. Juice is for the beginning: a prompt in, a designed page out. Feega is for the part after, when the page is already running in your own codebase and you want to change a margin or a colour and see it land in the source file.
+
+If you generate a page with Juice and bring it into a project, Feega is how you would then fine-tune it by clicking. Neither replaces the other.
+
+## Sources
+
+Read on 5 December 2026.
+
+- [Juice, home and gallery](https://tryjuice.ai/)
+- [Juice manifesto](https://tryjuice.ai/manifesto)
+- [Slop Off benchmark](https://tryjuice.ai/slop-off)
+- [Juice platform](https://tryjuice.ai/platform)
+- [Docs overview](https://tryjuice.ai/platform/docs)
+- [Build with your agent](https://tryjuice.ai/platform/docs/agents)
+- [Errors and limits](https://tryjuice.ai/platform/docs/errors-and-limits)
+- [llms.txt](https://tryjuice.ai/llms.txt)
+
+## Read next
+
+- [Lovable vs Claude Design vs Feega](/posts/lovable-vs-claude-design-vs-feega/)
+- [Figma vs Penpot in 2026, plus a third option in code](/posts/figma-vs-penpot/)
+- [Why Feega is now one thing](/posts/design-in-your-codebase/)

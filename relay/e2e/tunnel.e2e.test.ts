@@ -5,10 +5,10 @@ import { shareClient, type ShareClient } from '../../inspect/src/host/share/clie
 import { shareHost, type ShareApi } from '../../inspect/src/host/share/share-host';
 import { SOCKET_PATH, ToHost, ToView } from '../../inspect/src/messages';
 import { MAX_VISITORS } from '../src/limits';
-import { BOOT_MS, WAIT_MS, HOUR_S, HTTP_FOUND, HTTP_OK, HTTP_UNAVAILABLE, LOOPBACK, WEB_ORIGIN, bootRelay, cookieOf, get, listening, localApp, localEditor, openVisitor, replyWhere, token, until, type Relay, type Visitor } from './rig';
+import { BOOT_MS, EDITOR_ECHO, WAIT_MS, HOUR_S, HTTP_FOUND, HTTP_OK, HTTP_UNAVAILABLE, LOOPBACK, WEB_ORIGIN, bootRelay, cookieOf, get, listening, localApp, localEditor, openVisitor, replyWhere, ticket, token, until, type Relay, type Visitor } from './rig';
 import type { Server } from 'node:http';
 
-const heard = (message: string, userId: string) => `editor-got:${JSON.stringify({ ...JSON.parse(message), by: { userId, name: 'Ada' } })}`;
+const heard = (message: string, userId: string) => JSON.stringify({ kind: ToView.Status, text: EDITOR_ECHO, heard: { ...JSON.parse(message), by: { userId, name: 'Ada' } } });
 
 describe('the real host client through the real relay', () => {
   let relay: Relay;
@@ -44,7 +44,7 @@ describe('the real host client through the real relay', () => {
     expect(bare.status).toBe(HTTP_FOUND);
     expect(bare.headers.location).toBe(`${WEB_ORIGIN}/s/${sid}?next=${encodeURIComponent('/hello?a=1')}`);
 
-    const signed = await token(sid, 'viewer');
+    const signed = await ticket(sid, 'viewer');
     const auth = await get(relay, sid, `/__feega/auth?token=${signed}&next=${encodeURIComponent('/hello')}`);
     expect(auth.status).toBe(HTTP_FOUND);
     expect(auth.headers.location).toBe('/hello');
@@ -56,7 +56,7 @@ describe('the real host client through the real relay', () => {
   });
 
   it('refuses a token signed for another session', async () => {
-    const wrong = await token(newSid(), 'viewer');
+    const wrong = await ticket(newSid(), 'viewer');
 
     const response = await get(relay, sid, `/__feega/auth?token=${wrong}`);
 
@@ -202,7 +202,9 @@ describe('a share started and stopped through the host and the sessions API', ()
   const sessionsApi = (closed: string[]): ShareApi => ({
     startSession: async () => ({ id: sid, url: `http://${sid}.localhost:${relay.port}`, hostToken: await token(sid, 'host', 'host-1', 'Host'), expiresAt: new Date(Date.now() + HOUR_S * 1000).toISOString() }),
     closeSession: async (id) => (closed.push(id), { snapshotUploadUrl: '' }),
-    setMember: async () => undefined
+    setMember: async () => undefined,
+    heartbeat: async () => ({ ok: true }),
+    profileName: async () => 'Host'
   });
 
   it('serves the link while shared and sends visitors to the session page once stopped', async () => {
@@ -212,8 +214,7 @@ describe('a share started and stopped through the host and the sessions API', ()
     const info = await share.start({
       dir: '/work/landing',
       editorUrl: `http://${LOOPBACK}:${(editor.address() as AddressInfo).port}`,
-      appUrl: `http://${LOOPBACK}:${(app.address() as AddressInfo).port}`,
-      visitorsCanEdit: false
+      appUrl: `http://${LOOPBACK}:${(app.address() as AddressInfo).port}`
     });
     const cookie = await cookieOf(info.id, 'viewer');
     expect((await get(relay, info.id, '/page', { cookie })).status).toBe(HTTP_OK);

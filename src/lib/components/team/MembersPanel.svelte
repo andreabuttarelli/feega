@@ -3,6 +3,7 @@
   import { enhance } from '$app/forms';
   import { Panel } from '$lib/components/ui/panel';
   import { Button } from '$lib/components/ui/button';
+  import Face from '$lib/components/app/Face.svelte';
   import { OrgRoleName, type OrgRole } from '$lib/org-roles';
   import type { TeamPageData } from '$lib/server/team/page';
 
@@ -34,6 +35,7 @@
   <ul class="members" data-testid="members">
     {#each data.members as member (member.userId)}
       <li data-testid="member-row" data-role={member.role}>
+        <Face name={member.name?.trim() || member.email} url={member.avatarUrl} />
         <div class="who">
           <span class="name">{member.name?.trim() || member.email}{#if isSelf(member.userId)}{' '}<em>{$_('app.team.members.you')}</em>{/if}</span>
           {#if member.name?.trim()}<span class="email">{member.email}</span>{/if}
@@ -103,7 +105,7 @@
 
   li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: var(--ui-space-3);
     padding: var(--ui-space-3) 0;

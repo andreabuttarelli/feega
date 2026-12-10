@@ -4,6 +4,7 @@ import type { TextWritten } from './literal-text';
 import { Delimiter, attributesOf, removeAttribute, tagNameAt, type Attribute } from './open-tag';
 import { setAttributes } from './set-attributes';
 import { styleAttr } from './style-attr';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 const EDITABLE = /^(data-[\w-]+|src|srcset|sizes|alt|title|aria-label|placeholder|poster)$/;
 const BOOKKEEPING = /^data-feega/;
@@ -41,7 +42,7 @@ export async function attributeWrite(read: ReadFile, at: LiveAt, name: string, v
   const text = await read(at.file);
   const start = text === null ? -1 : offsetOf(text, at);
   if (text === null || start < 0 || text[start] !== '<' || !tagNameAt(text, start)) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says`, at };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}`, at };
   }
   if (!named(attributesOf(text, start), name).every(isLiteral)) {
     return { ok: false, reason: `${name} comes from an expression: edit it where it is declared`, at };

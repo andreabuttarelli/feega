@@ -4,10 +4,11 @@ import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { install, withLegacyPeers } from './dev-server';
 import { DepsOutcome } from './deps';
+import { InstallPolicy } from './install-policy';
 
 const CONFLICT = 'npm error code ERESOLVE\nnpm error Could not resolve dependency';
 const LEGACY = '--legacy-peer-deps';
-const hooks = () => ({ log: () => {}, installing: () => {}, spawned: () => {}, declined: () => {}, signal: new AbortController().signal });
+const hooks = () => ({ log: () => {}, installing: () => {}, waiting: () => {}, install: InstallPolicy.Auto, spawned: () => {}, declined: () => {}, signal: new AbortController().signal });
 const savedPath = process.env.PATH;
 
 afterEach(() => {

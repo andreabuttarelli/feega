@@ -5,16 +5,20 @@ const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   onboardingPathFor: vi.fn(),
   stash: vi.fn(),
+  studio: vi.fn(),
   service: { current: null as unknown }
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/onboarding/onboarding', () => ({ onboardingPathFor: (...args: unknown[]) => mocks.onboardingPathFor(...args) }));
+vi.mock('$lib/server/org-access', () => ({ sendsToStudio: (...args: unknown[]) => mocks.studio(...args) }));
 vi.mock('$lib/server/cloud/return-path', () => ({ stashReturn: (...args: unknown[]) => mocks.stash(...args) }));
 
 vi.mock('$lib/server/cloud/visitor-db', async (original) => ({ ...(await original<object>()), visitorDb: () => mocks.service.current }));
 
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
+import { GUEST_MINTS_PER_MINUTE, resetGuestMints } from '$lib/server/cloud/guest-rate';
+import { LINK_GONE_MESSAGE } from '$lib/cloud/links';
 import { actions, load } from './+page.server';
 
 const SID = 'abcdefghij';
@@ -36,12 +40,13 @@ function sessionRow(over: Record<string, unknown> = {}) {
   };
 }
 
-function run(db: FakeDb | null, search = '', service: FakeDb | null = null) {
+function run(db: FakeDb | null, search = '', service: FakeDb | null = null, address = '198.51.100.1') {
   mocks.service.current ??= service ?? db;
   return (load as never as (event: unknown) => Promise<unknown>)({
     params: { id: SID },
     url: new URL(`https://oh.feega.app/s/${SID}${search}`),
     cookies: { get: () => undefined },
+    getClientAddress: () => address,
     locals: { safeGetSession: async () => ({ user: db ? { id: 'ada' } : null }), db: async () => db }
   });
 }
@@ -53,7 +58,9 @@ async function thrown(promise: Promise<unknown>) {
 beforeEach(() => {
   mocks.onboardingPathFor.mockReset().mockResolvedValue(null);
   mocks.stash.mockReset();
+  mocks.studio.mockReset().mockResolvedValue(false);
   mocks.service.current = null;
+  resetGuestMints();
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
@@ -62,11 +69,58 @@ beforeEach(() => {
 
 describe('/s/[id] load', () => {
   it('sends a signed-out visitor to login and remembers where to come back to', async () => {
-    const error = (await thrown(run(null, '?next=/pricing'))) as { location: string };
+    const error = (await thrown(run(null, '?next=/pricing', fakeDb({ share_sessions: [sessionRow({ visibility: 'link' })] })))) as { location: string };
 
     expect(isRedirect(error)).toBe(true);
     expect(error.location).toBe('/login');
     expect(mocks.stash).toHaveBeenCalledWith(expect.anything(), `/s/${SID}?next=/pricing`);
+  });
+
+  it('lets a signed-out visitor into a link session as a guest', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'link' })] });
+
+    const error = (await thrown(run(null, '?guest=1&next=/about', service))) as { status: number; location: string };
+
+    expect(error.status).toBe(303);
+    expect(error.location).toMatch(new RegExp(`^http://${SID}\\.localhost:8787/__feega/auth\\?token=[\\w.-]+&next=%2Fabout$`));
+    expect(mocks.stash).not.toHaveBeenCalled();
+  });
+
+  it('tells a signed-out visitor of a link that does not exist, instead of showing the login', async () => {
+    const error = await thrown(run(null, '', fakeDb()));
+
+    expect(isHttpError(error, 404)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe(LINK_GONE_MESSAGE);
+    expect(mocks.stash).not.toHaveBeenCalled();
+  });
+
+  it('shows a signed-out guest the ended link session read only, with a key to its snapshot', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'link', status: 'closed', closed_at: '2026-11-21T09:50:00Z', snapshot_path: 'org-1/abcdefghij.zip' })] });
+
+    const result = await run(null, '?guest=1', service);
+
+    expect(result).toMatchObject({ sid: SID, projectName: 'Landing', snapshot: true, comments: [], mayDecide: false, snapshotKey: expect.stringMatching(/^\d+-[0-9a-f]+$/) });
+  });
+
+  it('turns away a client that mints guest links in a flood, per link and address', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'link' })] });
+    const outcomes: number[] = [];
+
+    for (let i = 0; i < GUEST_MINTS_PER_MINUTE + 3; i++) {
+      outcomes.push(((await thrown(run(null, '?guest=1', service, '203.0.113.7'))) as { status: number }).status);
+    }
+
+    expect(outcomes.slice(0, GUEST_MINTS_PER_MINUTE)).toEqual(Array(GUEST_MINTS_PER_MINUTE).fill(303));
+    expect(outcomes.slice(GUEST_MINTS_PER_MINUTE)).toEqual([429, 429, 429]);
+    expect(((await thrown(run(null, '?guest=1', service, '203.0.113.8'))) as { status: number }).status).toBe(303);
+  });
+
+  it('sends a signed-out visitor to login when the session is collaborators only, even with guest=1', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'org' })] });
+
+    const error = (await thrown(run(null, '?guest=1', service))) as { location: string };
+
+    expect(error.location).toBe('/login');
   });
 
   it('detours through onboarding and comes back to the same session', async () => {
@@ -85,10 +139,11 @@ describe('/s/[id] load', () => {
     expect(error.location).toMatch(new RegExp(`^http://${SID}\\.localhost:8787/__feega/auth\\?token=[\\w.-]+&next=%2Fabout$`));
   });
 
-  it('is a 404 when the session is not visible to the user', async () => {
+  it('is a 404 that says the link does not exist or has ended, when the session is not visible to the user', async () => {
     const error = await thrown(run(fakeDb()));
 
     expect(isHttpError(error, 404)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe(LINK_GONE_MESSAGE);
   });
 
   it('is a 403 for a member the host removed', async () => {
@@ -100,7 +155,7 @@ describe('/s/[id] load', () => {
   it('returns the read-only page data for a closed session', async () => {
     const db = fakeDb({ share_sessions: [sessionRow({ status: 'closed', closed_at: '2026-11-21T09:50:00Z', snapshot_path: 'org-1/abcdefghij.zip' })] });
 
-    expect(await run(db)).toMatchObject({ sid: SID, projectName: 'Landing', snapshot: true, comments: [], revisions: [], status: 'open', mayDecide: true });
+    expect(await run(db)).toMatchObject({ sid: SID, projectName: 'Landing', snapshot: true, comments: [], revisions: [], status: 'open', mayDecide: true, snapshotKey: expect.any(String) });
   });
 
   it('shows a live session as host offline, read only, when the relay sends the visitor here', async () => {
@@ -212,5 +267,15 @@ describe('/s/[id] verdict action', () => {
     const result = (await decide(null, { revisionId: 'r1', verdict: 'approved' })) as { status: number };
 
     expect(result.status).toBe(401);
+  });
+});
+
+describe('a content editor opening a session link', () => {
+  it('lands in Studio, not on a refusal', async () => {
+    mocks.studio.mockResolvedValue(true);
+
+    const result = await thrown(run(fakeDb({ share_sessions: [sessionRow()] })));
+
+    expect(isRedirect(result) && result.location).toBe('/studio');
   });
 });

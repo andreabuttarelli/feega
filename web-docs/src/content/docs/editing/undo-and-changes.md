@@ -7,7 +7,9 @@ sidebar:
 
 Each edit is a step. Undo and redo walk the steps. The **Changes** tab lists every edit with its file and line.
 
-For each change you can select it in the page, open the source, show the diff, or **Revert** it. **Revert all** returns the files to how they were before your edits.
+For each change you can select it in the page, open the source, show the diff, or **Revert** it. When later edits sit on the one you revert, a dialog lists them (the first five, then "+N more"). **Revert this and the later edits** reverts them newest first as one step, and one redo brings them all back. **Cancel**, or Esc, changes nothing.
+
+**Revert all** returns the files to how they were before your edits.
 
 History is kept between sessions. Edits you make by hand in the same files are respected: undo does not overwrite them.
 

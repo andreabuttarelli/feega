@@ -1,4 +1,6 @@
-export type Pkg = { name?: string; version?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; exports?: Record<string, unknown> };
+import { commandFailure } from './step-failure';
+
+export type Pkg = { name?: string; version?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; exports?: Record<string, unknown>; scripts?: Record<string, string> };
 
 const SYNC_STEPS = [
   { pkg: '@sveltejs/kit', bin: 'svelte-kit', args: ['sync'] },
@@ -20,7 +22,9 @@ export const syncStepsOf = (pkg: Pkg) => SYNC_STEPS.filter((step) => step.pkg in
 
 type SyncStep = (typeof SYNC_STEPS)[number];
 
-export const syncFailureOf = ({ bin, args }: SyncStep, code: number) => (code === 0 ? null : new Error(`${bin} ${args.join(' ')} exited with ${code}, see the log`));
+export const syncFailureOf = ({ bin, args }: SyncStep, code: number, output: string) => commandFailure({ step: 'sync', command: `${bin} ${args.join(' ')}`, code, output });
+
+export const syncToleratedBy = (pkg: Pkg, { bin, args }: SyncStep) => new RegExp(`${bin} ${args.join(' ')}\\s*\\|\\|`).test(pkg.scripts?.prepare ?? '');
 
 export function esmEntryOf(pkg: Pkg): Pkg | null {
   const root = pkg.exports?.[ROOT] as Record<string, unknown> | undefined;

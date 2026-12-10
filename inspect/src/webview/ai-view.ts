@@ -1,7 +1,8 @@
-import { AgentId, AiState } from '../messages';
+import { AgentId, AiState, type ChatRow } from '../messages';
+import type { AcpAgent } from '../host/ai/acp-agents';
 import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-import type { ConfigCategory, ConfigView, ModeView } from '../host/ai/agent-session';
+import { ConfigCategory, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
 
 export enum Dot {
@@ -23,7 +24,43 @@ const STATUS: Record<AiState, Status> = {
 
 export const statusOf = (state: AiState): Status => STATUS[state];
 
-export const placeholderOf = (label: string | null): string => (label ? `Ask ${label} about this element…` : 'Choose an agent first');
+export const placeholderOf = (label: string | null): string => `Ask ${label ?? 'an agent'} about this element…`;
+
+const AGENT_PREFERENCE: string[] = ['claude', 'codex', 'opencode', 'gemini', 'cursor', 'copilot', 'kimi'];
+
+const preferenceRank = (id: string): number => {
+  const rank = AGENT_PREFERENCE.indexOf(id);
+  return rank === -1 ? AGENT_PREFERENCE.length : rank;
+};
+
+export const byPreference = (agents: AcpAgent[]): AcpAgent[] => [...agents].sort((a, b) => preferenceRank(a.id) - preferenceRank(b.id));
+
+export const defaultAgent = (agents: AcpAgent[], chats: ChatRow[]): string | null => {
+  const detected = byPreference(agents.filter((a) => a.installed));
+  const lastUsed = [...chats].sort((a, b) => b.updatedAt - a.updatedAt).find((chat) => detected.some((a) => a.id === chat.agent));
+  return lastUsed?.agent ?? detected[0]?.id ?? null;
+};
+
+export enum SendBlock {
+  NoAgent = 'no-agent',
+  Choose = 'choose',
+  Connecting = 'connecting'
+}
+
+export const BLOCK_MESSAGES: Record<SendBlock, string> = {
+  [SendBlock.NoAgent]: 'No coding agent found on this computer. Install one (Claude Code, Codex…) to chat',
+  [SendBlock.Choose]: 'Choose an agent to send this message.',
+  [SendBlock.Connecting]: 'Connecting to the agent. Your message is kept.'
+};
+
+type SendContext = { agent: string | null; detected: number; state: AiState };
+
+export const sendBlock = ({ agent, detected, state }: SendContext): SendBlock | null => {
+  if (agent === null) {
+    return detected > 0 ? SendBlock.Choose : SendBlock.NoAgent;
+  }
+  return state === AiState.Ready || state === AiState.Busy ? null : SendBlock.Connecting;
+};
 
 const LOGO_IDS: Record<string, AgentId> = { claude: AgentId.ClaudeCode, codex: AgentId.Codex, cursor: AgentId.Cursor, copilot: AgentId.Copilot, gemini: AgentId.Gemini };
 
@@ -37,13 +74,6 @@ export function markOf(id: string, label: string): AgentMark {
 export const isThinking = (busy: boolean, items: Item[]): boolean => {
   const last = items.at(-1);
   return busy && (last === undefined || last.kind === ItemKind.User || last.kind === ItemKind.Thought || last.kind === ItemKind.Tool);
-};
-
-const POLICY_SHORT: Record<Policy, string> = { ask: 'Ask', edits: 'Edits', all: 'All' };
-
-export const pickerLabel = (modes: ModeView[], mode: string | null, policy: Policy): string => {
-  const agentMode = modes.find((m) => m.id === mode)?.name;
-  return [agentMode, POLICY_SHORT[policy]].filter(Boolean).join(' · ');
 };
 
 export const isDanger = (policy: Policy): boolean => POLICY_ROWS.find((row) => row.id === policy)?.danger ?? false;
@@ -64,3 +94,47 @@ export const agoOf = (now: number, then: number): string => {
 export const pickerOf = (configs: ConfigView[], category: ConfigCategory): ConfigView | undefined => configs.find((c) => c.category === category);
 
 export const valueName = (option: ConfigView): string => option.values.find((v) => v.id === option.current)?.name ?? option.current;
+
+export enum MenuRowId {
+  Approvals = 'approvals',
+  Mode = 'mode',
+  Agent = 'agent'
+}
+
+export type MenuRow = { id: MenuRowId; label: string; value: string };
+
+type MenuContext = { modes: ModeView[]; mode: string | null; policy: Policy; agent: string | null };
+
+const MENU_ROWS: { id: MenuRowId; label: string; value: (context: MenuContext) => string | null }[] = [
+  { id: MenuRowId.Approvals, label: 'Approvals', value: ({ policy }) => POLICY_ROWS.find((row) => row.id === policy)?.name ?? policy },
+  { id: MenuRowId.Mode, label: 'Mode', value: ({ modes, mode }) => (modes.length ? (modes.find((m) => m.id === mode) ?? modes[0]).name : null) },
+  { id: MenuRowId.Agent, label: 'Agent', value: ({ agent }) => agent }
+];
+
+export const menuRows = (context: MenuContext): MenuRow[] =>
+  MENU_ROWS.flatMap(({ id, label, value }) => {
+    const shown = value(context);
+    return shown === null ? [] : [{ id, label, value: shown }];
+  });
+
+export type ChipPart = { text: string; muted: boolean };
+
+const CHIP_PARTS: { category: ConfigCategory; muted: boolean }[] = [
+  { category: ConfigCategory.Model, muted: false },
+  { category: ConfigCategory.Effort, muted: true }
+];
+
+export const modelChip = (configs: ConfigView[]): ChipPart[] =>
+  CHIP_PARTS.flatMap(({ category, muted }) => {
+    const option = pickerOf(configs, category);
+    return option ? [{ text: valueName(option), muted }] : [];
+  });
+
+export enum Sheet {
+  Root,
+  Approvals,
+  Mode,
+  Agent,
+  Models,
+  Effort
+}

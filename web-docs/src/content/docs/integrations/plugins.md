@@ -1,11 +1,11 @@
 ---
 title: Plugins
-description: Plugins ship with Feega Inspect, Mesh gradient, 3D object, Lucide icons, Brand logos, Gradient presets, Phosphor icons and Heroicons. Plugins run sandboxed and change your code only through the same edit engine as manual edits.
+description: Plugins ship with Feega Inspect, Mesh gradient, 3D object, Lucide icons, Brand logos, Gradient presets, Phosphor icons, Heroicons, ShaderGradient and Blobs. Plugins run sandboxed and change your code only through the same edit engine as manual edits.
 sidebar:
   order: 4
 ---
 
-Plugins add controls to Feega Inspect. Eight are built in and on by default: **Mesh gradient**,
+Plugins add controls to Feega Inspect. Nine are built in and on by default: **Blobs**, **Mesh gradient**,
 **3D object**, **Lucide icons**, **Brand logos**, **Gradient presets**, **Phosphor icons**,
 **Heroicons** and **ShaderGradient**. You can also install third-party plugins or load one from a folder while you build
 it: see [Write a plugin](/integrations/write-a-plugin/).
@@ -183,6 +183,21 @@ the others show "Icons need internet the first time." with a **Retry** button. T
 through Feega, not the panel.
 
 Heroicons are released under the MIT licence, Copyright Tailwind Labs, Inc.
+
+## Blobs
+
+Select an element, press **More elements** (**…**) at the end of the Add row and pick **Blob**. Feega adds one inline `<svg>` with a smooth closed path and its own gradient, inside the element (or after it when it cannot hold children). Each blob is a separate element: select, move and resize it like any other.
+
+Select a blob to get the **Blob** section in **Properties**, which appears only on an element made by this plugin:
+
+- **Shape**: **Shuffle** (a new random shape), **Points** (3 to 12) and **Irregularity**.
+- **Gradient**: **Linear** or **Radial**, two or three colours and the **Angle**.
+- **Animation**: **None**, **Morph** or **Drift**, and the **Speed**.
+- **Blur**: off by default.
+
+The settings are stored as `data-*` attributes on the `<svg>`, and the path is regenerated from them on every edit. Morph is a SMIL `<animate>` between seeded shapes with the same number of points. Drift is a CSS keyframe animation. A short rule, written once to your global stylesheet, turns both off for visitors who prefer reduced motion; without a global stylesheet, Feega refuses the animation and says so. Nothing runs as script in your app.
+
+The markup is the same in Svelte, Vue, Astro and plain HTML; in React files Feega writes the JSX attribute names (`stopColor`, `pointerEvents`) and an object for `style`. One undoable step.
 
 ## Safety
 

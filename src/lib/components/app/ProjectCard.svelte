@@ -3,14 +3,15 @@
   import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { sharePathOf } from '$lib/cloud/links';
-  import { PresenceKind, type ProjectCard } from '$lib/projects/card';
+  import { PresenceKind, SandboxPhase, type Presence, type ProjectCard } from '$lib/projects/card';
   import { CardAction, actionsOf } from '$lib/projects/card-actions';
-  import { desktopLinkOf, projectPathOf } from '$lib/projects/paths';
+  import { desktopLinkOf, envPathOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
   import { agoAt } from '../../../../packages/desktop-ui/src/ago';
   import { frameworkIconPath } from '../../../../packages/desktop-ui/src/framework-logo';
 
   const COPIED_MS = 1500;
+  const isLit = (presence: Presence) => presence.kind !== PresenceKind.Idle && (presence.kind !== PresenceKind.Sandbox || presence.phase === SandboxPhase.Running);
 
   let { project, now = new Date() }: { project: ProjectCard; now?: Date } = $props();
 
@@ -39,7 +40,11 @@
     <ul class="presence">
       {#each project.presence as presence, i (i)}
         <li data-kind={presence.kind}>
-          <span class="dot" class:idle={presence.kind === PresenceKind.Idle}></span>
+          {#if 'avatar' in presence && presence.avatar}
+            <img class="presence-face" src={presence.avatar} alt="" referrerpolicy="no-referrer" />
+          {:else}
+            <span class="dot" class:idle={!isLit(presence)}></span>
+          {/if}
           {presenceText(presence, now)}
         </li>
       {/each}
@@ -49,7 +54,7 @@
 
     <div class="actions">
       {#if actions.primary === CardAction.OpenBrowser}
-        <a class="action" href={browserHref} data-sveltekit-reload>{$_('app.projects.openBrowser')}</a>
+        <a class="action" href={browserHref} target="_blank" rel="noopener" data-sveltekit-reload>{$_('app.projects.openBrowser')}</a>
       {:else}
         <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
       {/if}
@@ -61,6 +66,8 @@
             {#each actions.overflow as action (action)}
               {#if action === CardAction.OpenDesktop}
                 <DropdownMenu.Item><a class="entry" href={desktopHref}>{$_('app.projects.openDesktop')}</a></DropdownMenu.Item>
+              {:else if action === CardAction.EnvVars}
+                <DropdownMenu.Item><a class="entry" href={envPathOf(project.id)}>{$_('app.projects.envVars')}</a></DropdownMenu.Item>
               {:else}
                 <DropdownMenu.Item onSelect={copyLive}><span class="entry">{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</span></DropdownMenu.Item>
               {/if}
@@ -150,6 +157,15 @@
     margin-right: 8px;
     border-radius: 50%;
     background: #3ecf6e;
+  }
+
+  .presence-face {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    border-radius: 50%;
+    object-fit: cover;
   }
 
   .dot.idle {

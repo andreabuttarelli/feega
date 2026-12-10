@@ -1,14 +1,17 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { exchange, registerClient, revoke, verifyAccess, MCP_SCOPE, type OAuthError } from './oauth';
+import { exchange, registerClient, revoke, verifyAccess, clientNameOf, MCP_SCOPE, SCOPE_LEVEL, type OAuthError } from './oauth';
 import type { OAuthStore } from './oauth-store';
 import type { McpPorts } from './ports';
+import { clientOf } from '../../../../inspect/src/sources';
 import { buildServer } from './tools';
 
 export type McpDeps = {
   store: OAuthStore;
   ports: McpPorts;
   orgIdsOf: (userId: string) => Promise<string[]>;
+  editOrgIdsOf: (userId: string) => Promise<string[]>;
   now: () => number;
+  sessions?: (source: string) => unknown;
 };
 
 const MS_PER_S = 1000;
@@ -104,6 +107,40 @@ function challenge(origin: string, token: string | null): Response {
   });
 }
 
+const INITIALIZE = 'initialize';
+
+type Call = { method?: string; params?: { clientInfo?: { name?: unknown } } } | null;
+
+async function opening(request: Request): Promise<Call> {
+  try {
+    const body = JSON.parse(await request.clone().text());
+    const calls: Call[] = Array.isArray(body) ? body : [body];
+
+    return calls.find((call) => call?.method === INITIALIZE) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function noteSession(request: Request, deps: McpDeps) {
+  if (!deps.sessions) {
+    return;
+  }
+
+  const call = await opening(request);
+  if (!call) {
+    return;
+  }
+
+  const name = call.params?.clientInfo?.name;
+
+  try {
+    await deps.sessions(clientOf(typeof name === 'string' ? name : undefined));
+  } catch {
+    return;
+  }
+}
+
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
   const origin = new URL(request.url).origin;
   const token = BEARER.exec(request.headers.get('authorization') ?? '')?.[1] ?? null;
@@ -116,7 +153,9 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
     return new Response(null, { status: Http.MethodNotAllowed, headers: { allow: 'POST' } });
   }
 
-  const caller = { userId: verified.userId, orgIds: await deps.orgIdsOf(verified.userId) };
+  await noteSession(request, deps);
+
+  const caller = { userId: verified.userId, orgIds: await deps.orgIdsOf(verified.userId), editOrgIds: await deps.editOrgIdsOf(verified.userId), client: await clientNameOf(deps.store, verified.clientId), grant: SCOPE_LEVEL[MCP_SCOPE] };
   const server = buildServer(deps.ports, caller);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);

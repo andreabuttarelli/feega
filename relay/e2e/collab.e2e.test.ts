@@ -46,7 +46,9 @@ describe('a host and two guests editing through the real relay and the real sess
     const api = {
       startSession: async () => ({ id: sid, url: `http://${sid}.localhost:${relay.port}`, hostToken: await token(sid, 'host', 'host-1', 'Host'), expiresAt: new Date(Date.now() + HOUR_S * 1000).toISOString() }),
       closeSession: async () => ({ snapshotUploadUrl: '' }),
-      setMember: async () => undefined
+      setMember: async () => undefined,
+      heartbeat: async () => ({ ok: true }),
+      profileName: async () => 'Host'
     };
     const { share } = cloudShare({ api: api as never, relayUrl: `ws://${LOOPBACK}:${relay.port}/host`, send: fetch, editorUrl: async () => editor.url });
     const platform = {
@@ -70,7 +72,7 @@ describe('a host and two guests editing through the real relay and the real sess
     panel = { socket, inbox: [] };
     socket.on('message', (data) => panel.inbox.push(String(data)));
     await new Promise<void>((resolve) => socket.on('open', () => resolve()));
-    send(panel, { kind: ToHost.ShareStart, name: 'Landing', canEdit: true });
+    send(panel, { kind: ToHost.ShareStart, name: 'Landing' });
     await until(() => heard(panel).find((m) => m.kind === ToView.Share && m.state === ShareState.Live));
 
     ada = await openVisitor(relay, sid, SOCKET_PATH, await cookieOf(sid, 'editor', 'ada', 'Ada'));
@@ -121,7 +123,8 @@ describe('a host and two guests editing through the real relay and the real sess
 
     const prompt = await until(() => heard(panel).find((m) => m.kind === ToView.Preview));
     expect(prompt).toMatchObject({ by: { name: 'Bo' } });
-    expect(heard(bo).find((m) => m.kind === ToView.Status)).toMatchObject({ text: 'Waiting for the host to approve this change' });
+    const waiting = await until(() => heard(bo).find((m) => m.kind === ToView.Status));
+    expect(waiting).toMatchObject({ text: 'Waiting for the host to approve this change' });
     expect(read(HERO_CSS)).toBe(before);
 
     send(panel, { kind: ToHost.Edit, ask: hero, gate: Gate.Apply });

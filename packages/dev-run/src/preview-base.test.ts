@@ -13,6 +13,10 @@ test('a Vite app is served under the preview path of its port', () => {
   assert.equal(previewBaseOf(Framework.Vite, 5173, PREVIEW), '/preview/5173/');
 });
 
+test('a Vite app also gets its router to follow the base', () => {
+  assert.equal(PREVIEW_BASE[Framework.Vite], PreviewBase.LauncherRouter);
+});
+
 test('a Vite app outside a browser VM keeps its own root', () => {
   assert.equal(previewBaseOf(Framework.Vite, 5173, undefined), null);
 });

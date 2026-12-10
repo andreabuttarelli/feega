@@ -2,6 +2,7 @@ import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
 import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import { hiddenOut, lineSpan, parentOf, repeated, spanOf, type Span } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type Structured = { ok: true; changes: { path: string; before: string; after: string }[]; note?: string; selected?: LiveAt } | { ok: false; reason: string; at?: LiveAt };
 
@@ -12,7 +13,7 @@ const SIBLING_SHEETS = ['.module.css', '.css'];
 const escaped = (token: string) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const indentOf = (line: string) => line.match(/^[ \t]*/)![0];
 
-function reindented(piece: string, indent: string): string {
+export function reindented(piece: string, indent: string): string {
   const lines = piece.replace(/\n$/, '').split('\n');
   const first = lines.find((l) => l.trim()) ?? '';
   const strip = indentOf(first).length;
@@ -64,7 +65,7 @@ export async function moveInto(read: ReadFile, from: LiveAt, to: LiveAt): Promis
   const moving = spanOf(text, offsetOf(text, from));
   const target = elementRange(text, offsetOf(text, to));
   if (!moving || !target) {
-    return { ok: false, reason: `${from.file}: the elements are not where the page says` };
+    return { ok: false, reason: `${from.file}: ${UNTRACKED_ELEMENT}` };
   }
   if (target.start >= moving.start && target.end <= moving.end) {
     return { ok: false, reason: 'an element cannot move into itself' };

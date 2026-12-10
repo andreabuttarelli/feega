@@ -13,4 +13,9 @@ describe('the tab count badge', () => {
   it('turns into a pill from two digits', () => {
     expect(tabCount(12)).toEqual({ text: '12', pill: true });
   });
+
+  it('caps the count and turns it into a pill', () => {
+    expect(tabCount(12, 9)).toEqual({ text: '9+', pill: true });
+    expect(tabCount(9, 9)).toEqual({ text: '9', pill: false });
+  });
 });

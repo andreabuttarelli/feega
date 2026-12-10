@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
 import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
+import { githubHost, type GithubMenu } from '../../../inspect/src/host/github-account';
 import { teamsHost } from '../../../inspect/src/host/teams-host';
 import type { Team } from '../../../inspect/src/host/teams';
 import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } from './deep-link';
@@ -104,6 +105,7 @@ app.whenReady().then(() => {
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
   let teams: Team[] = [];
+  let github: GithubMenu | null = null;
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -113,6 +115,7 @@ app.whenReady().then(() => {
     active: tabs.active(),
     email: account.email(),
     teams,
+    github,
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
     recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
@@ -213,6 +216,15 @@ app.whenReady().then(() => {
     openExternal: (url) => void shell.openExternal(url),
     reseen: () => void refreshProjects()
   });
+  const githubLine = githubHost({
+    api: teamsApi,
+    signedIn: async () => account.email() !== null,
+    shown: (menu) => {
+      github = menu;
+      publish();
+    },
+    openExternal: (url) => void shell.openExternal(url)
+  });
   const projectById = (id: string) => accountProjects?.find((candidate) => candidate.id === id);
 
   ipcMain.handle(Channel.GetState, state);
@@ -258,6 +270,7 @@ app.whenReady().then(() => {
     publish();
     void refreshProjects();
     void teamList.show();
+    void githubLine.show();
   });
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
   ipcMain.handle(Channel.SignOut, () => {
@@ -265,6 +278,7 @@ app.whenReady().then(() => {
     settings.unskip();
     void refreshProjects();
     void teamList.show();
+    void githubLine.show();
   });
   ipcMain.handle(Channel.Skip, () => {
     settings.skip();
@@ -393,6 +407,7 @@ app.whenReady().then(() => {
   window.webContents.once('did-finish-load', () => {
     void refreshProjects();
     void teamList.show();
+    void githubLine.show();
     void readLoginPath({ platform: process.platform, env: process.env, run: runShell })
       .then(checkRuntime)
       .then((ready) => ready && reopenLast());

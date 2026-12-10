@@ -1,0 +1,39 @@
+#bar {
+  padding: 0 14px;
+}
+
+.lead {
+  margin: 18px 0 0;
+  max-width: 34em;
+  font-size: var(--sx-fs-lead);
+  line-height: 1.4;
+  color: var(--sx-ink-2);
+}
+
+.card.open .row-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.card.open .row-actions .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .dash {
+    padding: 28px 16px 56px;
+  }
+
+  .dash-head {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 28px;
+  }
+
+  .lead {
+    font-size: var(--sx-fs-body);
+  }
+}

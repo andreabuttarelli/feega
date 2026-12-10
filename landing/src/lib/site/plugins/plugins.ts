@@ -43,4 +43,6 @@ export const ICON_PACKS: readonly PluginView[] = PLUGINS.filter((p) => ICON_PACK
 
 export const pluginPage = (id: string): boolean => !ICON_PACK_IDS.includes(id);
 
+export const NOINDEX_PLUGIN_PATHS: readonly string[] = PLUGINS.filter((p) => pluginPage(p.id)).map((p) => pluginPath(p.id));
+
 export const pluginHref = (id: string): string => (pluginPage(id) ? pluginPath(id) : `${ICONS_PATH}#${id}`);

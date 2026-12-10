@@ -4,7 +4,7 @@ import { actionsOf } from './server-look';
 
 describe('actionsOf in a server we can only launch', () => {
   it('keeps start, clear cache and the logs, and drops what needs a terminal or a file editor', () => {
-    expect(actionsOf(ServerState.Stopped, false, ServerReach.LaunchOnly)).toEqual([ServerAction.Start, ServerAction.ClearCache, ServerAction.ShowLogs]);
+    expect(actionsOf(ServerState.Stopped, false, ServerReach.LaunchOnly)).toEqual([ServerAction.Start, ServerAction.ClearCache, ServerAction.ReinstallDeps, ServerAction.ShowLogs]);
   });
 
   it('keeps every action where any server can be reached', () => {
@@ -14,7 +14,7 @@ describe('actionsOf in a server we can only launch', () => {
 
 describe('actionsOf', () => {
   it('a running server we started can restart, stop, reload, clear cache', () => {
-    expect(actionsOf(ServerState.Running, false)).toEqual([ServerAction.ReloadPage, ServerAction.Restart, ServerAction.ClearCache, ServerAction.Stop, ServerAction.ShowLogs, ServerAction.ChangeCommand, ServerAction.ChooseApp]);
+    expect(actionsOf(ServerState.Running, false)).toEqual([ServerAction.ReloadPage, ServerAction.Restart, ServerAction.ClearCache, ServerAction.ReinstallDeps, ServerAction.Stop, ServerAction.ShowLogs, ServerAction.ChangeCommand, ServerAction.ChooseApp]);
   });
 
   it('an attached server is never stopped by us and offers to restart under Feega', () => {

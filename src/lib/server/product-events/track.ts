@@ -12,7 +12,10 @@ export enum ProductEvent {
   PlanDowngraded = 'plan_downgraded',
   PlanCancelled = 'plan_cancelled',
   RevenueRecognized = 'revenue_recognized',
-  RevenueRefunded = 'revenue_refunded'
+  RevenueRefunded = 'revenue_refunded',
+  ProfileAnswered = 'profile_answered',
+  ProfileSkipped = 'profile_skipped',
+  ReferralQualified = 'referral_qualified'
 }
 
 export type Money = { amount: number; currency: string; plan: string | null };
@@ -29,11 +32,14 @@ export type ProductProps = {
   [ProductEvent.PlanCancelled]: Money;
   [ProductEvent.RevenueRecognized]: Money & { invoice_id: string };
   [ProductEvent.RevenueRefunded]: Money & { charge_id: string };
+  [ProductEvent.ProfileAnswered]: { role: string; audience: string };
+  [ProductEvent.ProfileSkipped]: Nothing;
+  [ProductEvent.ReferralQualified]: { inviter_id: string };
 };
 
 export type EventActor = { userId?: string | null; orgId?: string | null; anonymousId?: string | null };
 
-export type EventRow = { event: ProductEvent; user_id: string | null; org_id: string | null; anonymous_id: string | null; props: Json };
+export type EventRow = { event: ProductEvent; user_id: string | null; org_id: string | null; anonymous_id: string | null; props: NonNullable<Json> };
 
 export type EventSink = (row: EventRow) => Promise<{ error: unknown } | void>;
 
@@ -47,7 +53,7 @@ const dbSink: EventSink = async (row) => {
 };
 
 export async function track<E extends ProductEvent>(event: E, actor: EventActor, props: ProductProps[E], sink: EventSink = dbSink): Promise<void> {
-  const row: EventRow = { event, user_id: actor.userId ?? null, org_id: actor.orgId ?? null, anonymous_id: actor.anonymousId ?? null, props: props as Json };
+  const row: EventRow = { event, user_id: actor.userId ?? null, org_id: actor.orgId ?? null, anonymous_id: actor.anonymousId ?? null, props: props as NonNullable<Json> };
 
   capture(actor.userId, event, props, actor.orgId);
 

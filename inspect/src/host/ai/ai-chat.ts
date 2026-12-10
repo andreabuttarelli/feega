@@ -8,7 +8,7 @@ import type { Adapters } from './adapters';
 import { alertOf, type AlertSink } from './agent-alert';
 import { agentErrorClass, agentErrorText } from './agent-error';
 import { isPolicy, type Policy } from './permission-policy';
-import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent } from './agent-session';
+import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { answered, heard as transcribed, said, ItemKind, type Item } from './transcript';
 
@@ -23,6 +23,8 @@ export const MAX_LIVE = 4;
 
 export type ChatRecord = { id: string; agent: AcpId; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[] };
 
+export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
+
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
 type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void> };
@@ -35,10 +37,11 @@ export type AiChatDeps = {
   where: () => string;
   adapters: Adapters;
   post: (message: ViewMessage) => unknown;
-  write: (path: string, content: string, agent: string) => Promise<void>;
+  write: (path: string, content: string, agent: string) => Promise<unknown>;
   record: (path: string, before: string, after: string, agent: string) => Promise<void>;
   policy: { get: () => Policy; set: (policy: Policy) => void };
   store: ChatStore;
+  images: ImageStore;
   now: () => number;
   newId: () => string;
   created: (chats: number, live: number) => void;
@@ -278,27 +281,30 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
   }
 
-  async function send(text: string, context: string | null, images: string[] = []) {
+  async function send(text: string, context: string | null, images: Picture[] = []) {
     const chat = current();
     if (!chat) {
       failed(NOT_STARTED);
       return;
     }
     const { record } = chat;
+    const refs = await deps.images.save(images);
     const resumedFresh = !chat.live;
     if (!chat.live && !(await connect(chat))) {
       state(chat);
       return;
     }
-    record.items = said(record.items, text, context);
+    record.items = said(record.items, text, context, refs);
     record.title ||= titleOf(text);
     record.updatedAt = deps.now();
     chat.busy = true;
-    if (resumedFresh) {
+    refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: images[i]!.data }));
+    if (resumedFresh || refs.length) {
       snapshot(chat);
     }
     state(chat);
     persist();
+    await deps.images.trim(referenced());
     const session = chat.live!;
     chat.watch = turnWatch(deps.root());
     await chat.watch.begin();
@@ -378,6 +384,16 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
+  const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap((item) => (item.kind === ItemKind.User ? (item.images ?? []) : [])));
+
+  async function image(ref: ImageRef) {
+    const known = referenced().find((r) => r.hash === ref.hash);
+    const picture = known ? await deps.images.read(known) : null;
+    if (picture) {
+      post({ kind: ToView.AiImageData, ...known!, data: picture.data });
+    }
+  }
+
   async function remove(id: string) {
     const chat = chats.get(id);
     if (!chat || !(await deps.confirm(`Delete "${chat.record.title || 'this chat'}"?`, DELETE_ACTION))) {
@@ -386,6 +402,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.live?.close();
     chats.delete(id);
     persist();
+    await deps.images.release(referenced());
     if (active === id) {
       active = null;
       snapshot(undefined);
@@ -425,6 +442,7 @@ export function aiChat(deps: AiChatDeps) {
     setMode: async (id: string) => void (await current()?.live?.setMode(id)),
     start,
     send,
+    image,
     open,
     rename,
     remove,

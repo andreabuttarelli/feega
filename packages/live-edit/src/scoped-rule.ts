@@ -3,6 +3,7 @@ import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
 import type { Css } from './style-attr';
 import { ElementState, pseudoOf } from './element-state';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 const CLASS_LITERAL = /\sclass="([^"{}]*)"/;
 const CLASS_ANY = /\sclass=/;
@@ -35,7 +36,7 @@ function freeClass(source: string, base: string): string {
   return name;
 }
 
-const ruleText = (selector: string, all: Map<string, string>, indent = RULE_INDENT) => `${indent}${selector} {\n${[...all].map(([p, v]) => `${indent}${DECL_INDENT.slice(RULE_INDENT.length)}${p}: ${v};`).join('\n')}\n${indent}}`;
+const ruleText = (selector: string, all: Map<string, string>, indent = RULE_INDENT, nested = '\n') => `${indent}${selector} {\n${[...all].map(([p, v]) => `${indent}${DECL_INDENT.slice(RULE_INDENT.length)}${p}: ${v};`).join('\n')}${nested}${indent}}`;
 
 const MINIFIED_BODY = /^\S[^\n]*$/;
 
@@ -124,6 +125,32 @@ function selectorInMedia(body: string, selector: string, css: Map<string, string
   return body.slice(0, found.index!) + block + body.slice(close + 1);
 }
 
+type RuleHit = { index: number; length: number; lead: string; indent: string; own: string; nested: string };
+
+function nestedStart(inner: string): number {
+  let statement = 0;
+  for (let i = 0; i < inner.length; i++) {
+    if (inner[i] === ';') {
+      statement = i + 1;
+    }
+    if (inner[i] === '{') {
+      return statement;
+    }
+  }
+  return -1;
+}
+
+function ruleHits(body: string, selector: string): RuleHit[] {
+  const heads = body.matchAll(new RegExp(`(^|\\n)([ \\t]*)${escaped(selector)}\\s*\\{`, 'g'));
+  return [...heads].map((head) => {
+    const open = head.index! + head[0].length;
+    const close = closingBrace(body, open);
+    const inner = body.slice(open, close);
+    const cut = nestedStart(inner);
+    return { index: head.index!, length: close + 1 - head.index!, lead: head[1], indent: head[2], own: cut < 0 ? inner : inner.slice(0, cut), nested: cut < 0 ? '' : inner.slice(cut) };
+  });
+}
+
 export function selectorInBody(body: string, selector: string, css: Map<string, string>, viewport?: number, indent = RULE_INDENT, media?: string | null): string {
   if (typeof media === 'string') {
     return selectorInMedia(body, selector, css, media, indent);
@@ -131,16 +158,15 @@ export function selectorInBody(body: string, selector: string, css: Map<string, 
   if (media === null) {
     viewport = undefined;
   }
-  const rules = [...body.matchAll(new RegExp(`(^|\\n)([ \\t]*)${escaped(selector)}\\s*\\{([^}]*)\\}`, 'g'))];
-  const found = rules.filter((r) => appliesAt(mediaAt(body, r.index!), viewport)).pop();
-  const all = found ? declarationsOf(found[3]) : new Map<string, string>();
+  const found = ruleHits(body, selector).filter((r) => appliesAt(mediaAt(body, r.index), viewport)).pop();
+  const all = found ? declarationsOf(found.own) : new Map<string, string>();
   shorthanded(css, all).forEach((value, prop) => (value === REMOVED ? all.delete(prop) : all.set(prop, value)));
-  if (found && !all.size) {
-    return body.slice(0, found.index!) + body.slice(found.index! + found[0].length).replace(/^\n(?=\s*\n)/, '');
+  if (found && !all.size && !found.nested) {
+    return body.slice(0, found.index) + body.slice(found.index + found.length).replace(/^\n(?=\s*\n)/, '');
   }
   if (found) {
-    const text = MINIFIED_BODY.test(found[3]) ? inlineRule(selector, all, found[2]) : ruleText(selector, all, found[2]);
-    return body.slice(0, found.index!) + found[1] + text + body.slice(found.index! + found[0].length);
+    const text = MINIFIED_BODY.test(found.own) && !found.nested ? inlineRule(selector, all, found.indent) : ruleText(selector, all, found.indent, found.nested || undefined);
+    return body.slice(0, found.index) + found.lead + text + body.slice(found.index + found.length);
   }
   if (!all.size) {
     return body;
@@ -208,7 +234,7 @@ export async function scopedRule(read: ReadFile, at: LiveAt, css: Css, viewport?
   const start = text === null ? -1 : offsetOf(text, at);
   const end = start < 0 || text![start] !== '<' ? -1 : openTagEnd(text!, start);
   if (end < 0) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
 
   const source = text!;

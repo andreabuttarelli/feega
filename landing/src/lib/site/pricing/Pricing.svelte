@@ -9,7 +9,7 @@
 </script>
 
 <section class="pricing site-wide" id="pricing" aria-labelledby="pricing-title">
-  <h2 id="pricing-title" data-agent-id="pricing-title">Feega is free. Team starts from the 2nd editor.</h2>
+  <h2 id="pricing-title" data-agent-id="pricing-title">Feega is free. Live share is Team.</h2>
 
   <PriceGrid {plan} />
 

@@ -9,7 +9,7 @@ const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/;
 const MODULE_SCRIPT = /\b(?:module|context\s*=\s*["']module["'])/;
 const SETUP_SCRIPT = /\bsetup\b/;
 const SCRIPT_INDENT = '  ';
-const COMPONENT_EXTENSIONS = /\.(?:tsx|jsx)$/;
+const COMPONENT_EXTENSIONS = /\.(?:tsx|jsx|js|mjs)$/;
 
 const dirOf = (path: string) => path.split('/').slice(0, -1);
 

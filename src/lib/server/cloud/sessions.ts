@@ -1,5 +1,7 @@
+import { avatarOf, fullNameOf } from '$lib/profile/identity';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isEnded } from '$lib/cloud/links';
+import { SHARE_ROLE_CEILING, type OrgRole } from '$lib/org-roles';
 import { newSid } from './sid';
 
 export type VisitorRole = 'viewer' | 'editor';
@@ -32,6 +34,7 @@ export enum Outcome {
   Done = 'done',
   NotHost = 'not_host',
   NotMember = 'not_member',
+  IsHost = 'is_host',
   Ended = 'ended'
 }
 
@@ -142,15 +145,33 @@ export async function liveSessions(db: SupabaseClient, orgId: string, now: Date)
   return rows.map((row) => ({ row, hostName: names.get(row.host_user_id) ?? UNKNOWN_HOST }));
 }
 
-export async function namesOf(db: SupabaseClient, userIds: string[]): Promise<Map<string, string>> {
+export type Person = { name: string; avatar: string | null };
+
+type PersonRow = { id: string; name: string | null; email: string | null; first_name?: string | null; last_name?: string | null; avatar_url?: string | null; avatar_upload_url?: string | null };
+
+export async function peopleOf(db: SupabaseClient, userIds: string[]): Promise<Map<string, Person>> {
   if (!userIds.length) {
     return new Map();
   }
 
-  const { data } = await db.from('profiles').select('id, name, email').in('id', userIds);
-  const people = (data ?? []) as { id: string; name: string | null; email: string | null }[];
+  const { data } = await db.from('profiles').select('id, name, email, first_name, last_name, avatar_url, avatar_upload_url').in('id', userIds);
+  const rows = (data ?? []) as PersonRow[];
 
-  return new Map(people.map((person) => [person.id, person.name || person.email?.split('@')[0] || UNKNOWN_HOST]));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        name: fullNameOf({ firstName: row.first_name ?? null, lastName: row.last_name ?? null, name: row.name }) || row.email?.split('@')[0] || UNKNOWN_HOST,
+        avatar: avatarOf({ uploadedUrl: row.avatar_upload_url ?? null, providerUrl: row.avatar_url ?? null })
+      }
+    ])
+  );
+}
+
+export async function namesOf(db: SupabaseClient, userIds: string[]): Promise<Map<string, string>> {
+  const people = await peopleOf(db, userIds);
+
+  return new Map([...people].map(([id, person]) => [id, person.name]));
 }
 
 export async function isOrgMember(db: SupabaseClient, orgId: string, userId: string): Promise<boolean> {
@@ -163,6 +184,16 @@ export async function mayOpen(db: SupabaseClient, session: SessionRow, userId: s
   return session.visibility !== Visibility.Org || session.host_user_id === userId || isOrgMember(db, session.org_id, userId);
 }
 
+async function orgRoleIn(db: SupabaseClient, orgId: string, userId: string): Promise<OrgRole | null> {
+  const { data } = await db.from('orgs_members').select('role').eq('org_id', orgId).eq('user_id', userId).maybeSingle();
+
+  return (data as { role: OrgRole } | null)?.role ?? null;
+}
+
+function cappedByOrg(role: VisitorRole, orgRole: OrgRole | null): VisitorRole {
+  return orgRole && (SHARE_ROLE_CEILING[orgRole] ?? 'viewer') === 'viewer' ? 'viewer' : role;
+}
+
 export async function roleIn(db: SupabaseClient, session: SessionRow, userId: string): Promise<SessionRole | null> {
   if (session.host_user_id === userId) {
     return 'host';
@@ -173,17 +204,22 @@ export async function roleIn(db: SupabaseClient, session: SessionRow, userId: st
 
   const { data } = await db.from('share_members').select('role, removed_at').eq('session_id', session.id).eq('user_id', userId).maybeSingle();
   const member = data as { role: VisitorRole; removed_at: string | null } | null;
-  if (!member) {
-    return session.visitor_role;
+  if (member?.removed_at) {
+    return null;
   }
 
-  return member.removed_at ? null : member.role;
+  const orgRole = await orgRoleIn(db, session.org_id, userId);
+  if (member) {
+    return cappedByOrg(member.role, orgRole);
+  }
+
+  return orgRole ? cappedByOrg(session.visitor_role, orgRole) : 'viewer';
 }
 
-export async function joinSession(db: SupabaseClient, session: SessionRow, userId: string): Promise<void> {
+export async function joinSession(db: SupabaseClient, session: SessionRow, userId: string, role: VisitorRole): Promise<void> {
   const { error } = await db
     .from('share_members')
-    .upsert({ session_id: session.id, org_id: session.org_id, user_id: userId, role: session.visitor_role }, { ignoreDuplicates: true });
+    .upsert({ session_id: session.id, org_id: session.org_id, user_id: userId, role }, { ignoreDuplicates: true });
   if (error) {
     throw failure(error);
   }
@@ -194,15 +230,36 @@ export async function setMemberRole(db: SupabaseClient, session: SessionRow, hos
     return Outcome.NotHost;
   }
 
-  const { data: membership } = await db.from('orgs_members').select('user_id').eq('org_id', session.org_id).eq('user_id', targetId).maybeSingle();
-  if (!membership) {
+  const { data: existing } = await db.from('share_members').select('user_id').eq('session_id', session.id).eq('user_id', targetId).maybeSingle();
+  if (!existing && !(await isOrgMember(db, session.org_id, targetId))) {
     return Outcome.NotMember;
   }
 
-  const { data: existing } = await db.from('share_members').select('user_id').eq('session_id', session.id).eq('user_id', targetId).maybeSingle();
   const write = existing
     ? db.from('share_members').update({ role, removed_at: null }).eq('session_id', session.id).eq('user_id', targetId)
     : db.from('share_members').insert({ session_id: session.id, org_id: session.org_id, user_id: targetId, role });
+
+  const { error } = await write;
+  if (error) {
+    throw failure(error);
+  }
+
+  return Outcome.Done;
+}
+
+export async function removeMember(db: SupabaseClient, session: SessionRow, hostId: string, targetId: string, now: Date): Promise<Outcome> {
+  if (session.host_user_id !== hostId) {
+    return Outcome.NotHost;
+  }
+  if (targetId === hostId) {
+    return Outcome.IsHost;
+  }
+
+  const removedAt = now.toISOString();
+  const { data: existing } = await db.from('share_members').select('user_id').eq('session_id', session.id).eq('user_id', targetId).maybeSingle();
+  const write = existing
+    ? db.from('share_members').update({ removed_at: removedAt }).eq('session_id', session.id).eq('user_id', targetId)
+    : db.from('share_members').insert({ session_id: session.id, org_id: session.org_id, user_id: targetId, role: 'viewer', removed_at: removedAt });
 
   const { error } = await write;
   if (error) {

@@ -55,7 +55,7 @@ before it installs a plugin.
 | `project` | read facts about your project (TypeScript, public folder) |
 | `edit.style` | change the styles of elements in your code |
 | `edit.attributes` | change attributes of elements in your code |
-| `edit.insert` | add new elements and component files to your code |
+| `edit.insert` | add new elements, plain markup and component files to your code |
 | `edit.dependency` | add packages to your `package.json` |
 | `edit.asset` | add files to your project assets |
 | `file.pick` | ask you to pick a file from your computer |

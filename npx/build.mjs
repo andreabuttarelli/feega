@@ -2,11 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { versionToBuild } from './release-version.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const INSPECT_DIST = here('../inspect/dist/');
 const readJson = async (path) => JSON.parse(await readFile(here(path), 'utf8'));
-const { version } = await readJson('../inspect/package.json');
+const { version: repoVersion } = await readJson('../inspect/package.json');
+const version = await versionToBuild({ argv: process.argv, env: process.env, fallback: repoVersion });
 const { private: _, scripts: __, ...manifest } = await readJson('package.json');
 
 execFileSync(process.execPath, [here('../inspect/build.mjs')], { stdio: 'inherit' });

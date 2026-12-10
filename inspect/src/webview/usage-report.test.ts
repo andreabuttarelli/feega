@@ -43,12 +43,27 @@ describe('watchErrors', () => {
     const sent: HostMessage[] = [];
     watchErrors((m) => void sent.push(m), { addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] = fn) } as unknown as Window);
 
-    listeners.error({ error: new RangeError('x') });
-    listeners.unhandledrejection({ reason: new SyntaxError('y') });
+    const range = Object.assign(new RangeError('bad index 7'), { stack: 'RangeError' });
+    const syntax = Object.assign(new SyntaxError('y'), { stack: 'SyntaxError' });
+    listeners.error({ error: range, filename: 'http://host/assets/Panel.svelte?v=1' });
+    listeners.unhandledrejection({ reason: syntax });
 
     expect(sent).toEqual([
-      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'RangeError.other', area: 'webview' } },
-      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'SyntaxError.other', area: 'webview' } }
+      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'RangeError.other', error_hint: 'Panel.svelte: bad index #', area: 'webview' } },
+      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'SyntaxError.other', error_hint: 'y', area: 'webview' } }
     ]);
+  });
+
+  it('reports the same error once per session, however often it fires', () => {
+    const listeners: Record<string, (e: unknown) => void> = {};
+    const sent: HostMessage[] = [];
+    watchErrors((m) => void sent.push(m), { addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] = fn) } as unknown as Window);
+    const error = Object.assign(new TypeError('x is undefined'), { stack: 'TypeError' });
+
+    for (let i = 0; i < 2054; i++) {
+      listeners.error({ error });
+    }
+
+    expect(sent).toHaveLength(1);
   });
 });

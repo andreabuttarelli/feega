@@ -24,10 +24,10 @@ const ACTIONS: Record<ServerState, { own: ServerAction[]; attached: ServerAction
   [ServerState.Reloading]: { own: LOGS, attached: LOGS },
   [ServerState.Restarting]: { own: LOGS, attached: LOGS },
   [ServerState.Running]: {
-    own: [ServerAction.ReloadPage, ServerAction.Restart, ServerAction.ClearCache, ServerAction.Stop, ...OWN],
+    own: [ServerAction.ReloadPage, ServerAction.Restart, ServerAction.ClearCache, ServerAction.ReinstallDeps, ServerAction.Stop, ...OWN],
     attached: [ServerAction.ReloadPage, ServerAction.RestartUnderFeega, ...OWN]
   },
-  [ServerState.Stopped]: { own: [ServerAction.Start, ServerAction.ClearCache, ...OWN], attached: [ServerAction.Start, ...OWN] }
+  [ServerState.Stopped]: { own: [ServerAction.Start, ServerAction.ClearCache, ServerAction.ReinstallDeps, ...OWN], attached: [ServerAction.Start, ...OWN] }
 };
 
 const UNREACHABLE: Record<ServerReach, Set<ServerAction>> = {
@@ -40,10 +40,11 @@ export const actionsOf = (state: ServerState, attached: boolean, reach = ServerR
 
 export const ACTION_LABEL: Record<ServerAction, string> = {
   [ServerAction.Start]: 'Start with Feega',
-  [ServerAction.Restart]: 'Restart',
+  [ServerAction.Restart]: 'Restart app',
   [ServerAction.Stop]: 'Stop now',
   [ServerAction.ReloadPage]: 'Reload page',
   [ServerAction.ClearCache]: 'Clear cache & restart',
+  [ServerAction.ReinstallDeps]: 'Reinstall dependencies & restart',
   [ServerAction.ShowLogs]: 'Show logs',
   [ServerAction.ChangeCommand]: 'Change command…',
   [ServerAction.RestartUnderFeega]: 'Restart under Feega',

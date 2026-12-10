@@ -1,5 +1,5 @@
 import { stampSources } from './framework-meta.js';
-import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, settlePreview } from './runtime.js';
+import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview } from './runtime.js';
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
@@ -13,6 +13,7 @@ import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, sta
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
+const COOKIE_SECONDS = 31536000;
 export const READY = 'feega:source-map:ready';
 export const PREVIEW = 'feega:preview';
 export const PREVIEW_CLEAR = 'feega:preview:clear';
@@ -34,14 +35,19 @@ export const PALETTE = 'feega:palette';
 export const PALETTE_RESULT = 'feega:palette:result';
 export const MODE = 'feega:mode';
 export const TEXT_EDIT = 'feega:text:edit';
+export const SET_COOKIE = 'feega:cookie:set';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
+export const TEXT_SLASH = 'feega:text:slash';
+export const TEXT_REMOVE = 'feega:text:remove';
 export const TRACK = 'feega:track';
 export const TRACKED = 'feega:tracked';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
+export const TOKEN = 'feega:token';
+export const TOKEN_SETTLE = 'feega:token:settle';
 export const LINKS = 'feega:links';
 export const KEY = 'feega:key';
 
@@ -127,6 +133,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [PREVIEW_SETTLE]: (request) => reply({ type: PREVIEW_SETTLED, source: request.source, unapplied: settlePreview(doc, request.source, request.state) }),
     [FORCE]: (request) => forceState(doc, request.source, request.state),
     [THEME]: (request) => applyTheme(doc, request),
+    [TOKEN]: (request) => previewToken(doc, request.name, request.value),
+    [TOKEN_SETTLE]: (request) => settleToken(win, request),
     [MODE]: (request) => (mode = request.mode),
     [PALETTE]: () => reply({ type: PALETTE_RESULT, ...paletteOf(doc), missing: missingFontsOf(doc) }),
     [HIDE]: (request) => hidePreview(doc, request.source, request.hidden),
@@ -153,6 +161,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
     [TEXT_RESTORE]: (request) => restoreText(doc, unsaved, request.source),
+    [SET_COOKIE]: (request) => {
+      writeCookie(doc, request.name, request.value);
+      win.location.reload();
+    },
     [INSPECT]: (request) => {
       stampSources(doc);
       const target = targetOf(doc, request);
@@ -160,7 +172,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       const tagged = target?.closest(`[${SOURCE_ATTR}]`);
       const outside = nested && (!tagged || tagged.hasAttribute(GHOST_ATTR) || tagged === doc.body || tagged === doc.documentElement);
       const inspected = target && !outside ? inspectElement(target, { maxHtml: request.maxHtml, twin }) : null;
-      reply({ type: INSPECT_RESULT, id: request.id, result: inspected && { ...inspected, states: tagged ? statesOf(tagged) : [] } });
+      reply({ type: INSPECT_RESULT, id: request.id, lang: doc.documentElement.lang, result: inspected && { ...inspected, states: tagged ? statesOf(tagged) : [] } });
     }
   };
 
@@ -192,7 +204,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     reportRoutes(win);
     refreshLinks();
   }
-  toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored });
+  toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
 }
 
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -238,6 +250,11 @@ function restoreText(doc, unsaved, source) {
   }
 }
 
+const BLOCK_KEYS = {
+  '/': { type: TEXT_SLASH },
+  Backspace: { type: TEXT_REMOVE }
+};
+
 function editText(win, target, request, reply, unsaved) {
   const element = target?.closest(`[${SOURCE_ATTR}]`);
   if (!element) {
@@ -249,36 +266,67 @@ function editText(win, target, request, reply, unsaved) {
   const wasHtml = element.innerHTML;
   element.setAttribute('contenteditable', EDITABLE);
   element.focus?.();
-  placeCaret(win, element, request);
+  request.select ? selectAll(win, element) : placeCaret(win, element, request);
 
-  const finish = (commit) => {
+  const release = () => {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
     element.removeAttribute('contenteditable');
-    if (!commit) {
-      element.innerHTML = wasHtml;
-      reply({ type: TEXT_CANCEL });
-      return;
-    }
-    unsaved.set(element.getAttribute(SOURCE_ATTR), wasHtml);
-    reply({ type: TEXT_DONE, source: element.getAttribute(SOURCE_ATTR), text: element.textContent, was });
   };
 
+  const finish = (extra = {}) => {
+    release();
+    unsaved.set(element.getAttribute(SOURCE_ATTR), wasHtml);
+    reply({ type: TEXT_DONE, source: element.getAttribute(SOURCE_ATTR), text: element.textContent, was, ...extra });
+  };
+
+  const asksBlock = (e) => request.blocks && BLOCK_KEYS[e.key] && !element.textContent;
+
   const onKey = (e) => {
-    if (e.key === 'Escape') {
+    if (asksBlock(e)) {
       e.preventDefault();
-      finish(false);
+      release();
+      reply({ ...BLOCK_KEYS[e.key], source: element.getAttribute(SOURCE_ATTR) });
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (request.blocks && e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
-      finish(true);
+      return;
+    }
+    if (request.blocks && e.key === 'Enter') {
+      e.preventDefault();
+      finish({ next: caretAtEnd(win, element) });
+      return;
+    }
+    if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+      e.preventDefault();
+      finish();
     }
   };
-  const onBlur = () => finish(true);
+  const onBlur = () => finish();
 
   element.addEventListener('keydown', onKey);
   element.addEventListener('blur', onBlur);
+}
+
+function caretAtEnd(win, element) {
+  const selection = win.getSelection();
+  if (!selection?.rangeCount || !selection.isCollapsed || !element.contains(selection.focusNode)) {
+    return false;
+  }
+  const after = win.document.createRange();
+  after.selectNodeContents(element);
+  after.setStart(selection.focusNode, selection.focusOffset);
+
+  return after.toString() === '';
+}
+
+function selectAll(win, element) {
+  const range = win.document.createRange();
+  range.selectNodeContents(element);
+  const selection = win.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 function placeCaret(win, element, { x, y }) {
@@ -289,6 +337,15 @@ function placeCaret(win, element, { x, y }) {
   const selection = win.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+function writeCookie(doc, name, value) {
+  const key = encodeURIComponent(name);
+  const base = `${key}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_SECONDS}`;
+  doc.cookie = `${base}; SameSite=None; Secure`;
+  if (!doc.cookie.includes(`${key}=`)) {
+    doc.cookie = `${base}; SameSite=Lax`;
+  }
 }
 
 function revealSource(win, request) {

@@ -18,8 +18,12 @@ describe('panel content security policy', () => {
     expect(policy).not.toMatch(/jsdelivr|unpkg/);
   });
 
-  it('loads no remote image', () => {
-    expect(directive('img-src')).toBe("img-src 'self' data:");
+  it('shows images from the local preview and from remote https origins', () => {
+    expect(directive('img-src')).toBe("img-src 'self' data: http://localhost:* http://127.0.0.1:* https:");
+  });
+
+  it('plays media from the local preview and from remote https origins', () => {
+    expect(directive('media-src')).toBe("media-src 'self' http://localhost:* http://127.0.0.1:* https:");
   });
 
   it('frames the pro previews and local apps, nothing else', () => {

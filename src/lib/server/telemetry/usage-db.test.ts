@@ -34,6 +34,43 @@ describe('usage sink', () => {
     expect(insert.mock.calls[0][0][0]).toMatchObject({ framework: 'next', edit_kind: 'text', signed_in: true });
   });
 
+  it('drops only the error hint, keeping every event, while the column is not there yet', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: 'PGRST204' } }).mockResolvedValueOnce({ error: null });
+
+    await makeSink(insert)([row({ event: 'error_webview', error_class: 'TypeError.other', error_hint: 'a.ts: boom' }), row({ event: 'element_selected' })]);
+
+    const retried = insert.mock.calls[1][0];
+    expect(retried.map((r: UsageRow) => r.event)).toEqual(['error_webview', 'element_selected']);
+    expect(retried[0]).toMatchObject({ error_class: 'TypeError.other' });
+    expect(retried[0]).not.toHaveProperty('error_hint');
+  });
+
+  it('drops only the host, keeping every event, while the column is not there yet', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: '42703' } }).mockResolvedValueOnce({ error: null });
+
+    await makeSink(insert)([row({ event: 'opened', host: 'kiro' }), row({ event: 'element_selected', host: 'kiro' })]);
+
+    const retried = insert.mock.calls[1][0];
+    expect(retried.map((r: UsageRow) => r.event)).toEqual(['opened', 'element_selected']);
+    expect(retried.every((r: UsageRow) => !('host' in r))).toBe(true);
+  });
+
+  it('drops only the mcp session while the event kind is not accepted yet', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: '23503' } }).mockResolvedValueOnce({ error: null });
+
+    await makeSink(insert)([row({ event: 'mcp_session', agent: 'claude_ai' }), row({ event: 'mcp_tool_call' })]);
+
+    expect(insert.mock.calls[1][0].map((r: UsageRow) => r.event)).toEqual(['mcp_tool_call']);
+  });
+
+  it('drops the mcp launch while the event kind is not accepted yet', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: '23503' } }).mockResolvedValueOnce({ error: null });
+
+    await makeSink(insert)([row({ event: 'mcp_opened' }), row({ event: 'mcp_tool_call' })]);
+
+    expect(insert.mock.calls[1][0].map((r: UsageRow) => r.event)).toEqual(['mcp_tool_call']);
+  });
+
   it('retries without the funnel columns and new events when the table lacks them', async () => {
     const insert = vi.fn().mockResolvedValueOnce({ error: { code: 'PGRST204' } }).mockResolvedValueOnce({ error: null });
 
@@ -81,5 +118,18 @@ describe('usage sink', () => {
     const insert = vi.fn().mockResolvedValue({ error: { code: '500' } });
 
     await expect(makeSink(insert)([row()])).rejects.toMatchObject({ code: '500' });
+  });
+
+  it('retries without the project and device columns and keeps every event', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: 'PGRST204' } }).mockResolvedValueOnce({ error: null });
+    const added = { repo_name: 'feega/app', repo_hash: 'a'.repeat(64), device_id: 'b'.repeat(32), browser: 'chrome', node_major: 22, size_bucket: '<50' };
+
+    await makeSink(insert)([row({ event: 'project_detected', styling: 'tailwind', ...added } as Partial<UsageRow>), row({ event: 'opened', ...added } as Partial<UsageRow>)]);
+
+    const retried = insert.mock.calls[1][0];
+    expect(retried.map((r: UsageRow) => r.event)).toEqual(['project_detected', 'opened']);
+    Object.keys(added).forEach((column) => expect(retried[0]).not.toHaveProperty(column));
+    expect(retried[0]).toHaveProperty('styling', 'tailwind');
+    expect(retried[0]).toHaveProperty('framework', 'next');
   });
 });

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GitAction, GitAfter, GitFix, GitHost, GitScope, GitState, ToView, type GitView, type ViewMessage } from '../messages';
-import { GIT_MISSING, gitPanel, type GitRun } from './git-panel';
+import { GIT_DISABLED, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
 import { nodeGit } from './node-git';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -379,6 +379,13 @@ describe('git panel with a stubbed command', () => {
     await p.refresh();
 
     expect(view().state).toBe(GitState.NoGit);
+  });
+
+  it('reports a switched-off panel, so the editor shows no git at all', async () => {
+    const { p, view } = panel('/x', [], async () => ({ code: GIT_DISABLED, out: '', err: '' }));
+    await p.refresh();
+
+    expect(view().state).toBe(GitState.Off);
   });
 
   it('sends the user to sign in from a terminal when git cannot authenticate', async () => {

@@ -65,7 +65,7 @@ export async function shellOf(db: Db, user: User, chosenOrgId: string | null): P
   const { creditBalance, projects } = await reads;
 
   return {
-    profile: { name: profile.name, email: profile.email, avatarUrl: profile.avatarUrl },
+    profile: { name: profile.displayName, email: profile.email, avatarUrl: profile.picture },
     org: { id: membership.org.id, name: membership.org.name, slug: membership.org.slug, role: membership.role },
     workspaces: memberships.map((m) => ({ id: m.org.id, name: m.org.name })),
     creditBalance,

@@ -25,6 +25,10 @@ Prefer the browser? Run `npx feega` in your app folder (Node 20 or newer).
 
 ![Written to your code](images/3-result.png)
 
+## Share live
+
+Click **Share** to get a link. Teammates open it in the browser with nothing to install. They are viewers by default and you make a signed-in person an editor. Their edits land in your source as diffs in Changes, which you can review and undo. Viewers are free. Live share and editing together are part of Feega Cloud. See the [docs](https://docs.feega.app/editing/collaborate-live/).
+
 ## Features
 
 - Click to select, breadcrumb to walk parents and siblings

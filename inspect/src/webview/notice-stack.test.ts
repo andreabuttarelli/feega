@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NoticeKind, closeNotice, openNotices, peekOf, type NoticeState } from './notice-stack';
 
 const WHATS_NEW = { version: '0.3.0', highlights: ['a'], url: 'https://x' };
-const BOTH: NoticeState = { whatsNew: null, update: '0.4.0', askEmail: true, closed: new Set() };
+const BOTH: NoticeState = { whatsNew: null, update: '0.4.0', askEmail: true, devStop: null, closed: new Set() };
 
 describe('notice stack', () => {
   it('lists the version notice first and the email ask behind it', () => {
@@ -14,7 +14,13 @@ describe('notice stack', () => {
   });
 
   it('skips notices with nothing to say', () => {
-    expect(openNotices({ whatsNew: null, update: null, askEmail: false, closed: new Set() })).toEqual([]);
+    expect(openNotices({ whatsNew: null, update: null, askEmail: false, devStop: null, closed: new Set() })).toEqual([]);
+  });
+
+  it('puts a stopped dev server in front of everything', () => {
+    const devStop = { headline: 'Dev server stopped', detail: 'x', output: '', action: null };
+
+    expect(openNotices({ ...BOTH, devStop })).toEqual([NoticeKind.DevServer, NoticeKind.Update, NoticeKind.Email]);
   });
 
   it('drops a closed notice and reveals the next', () => {

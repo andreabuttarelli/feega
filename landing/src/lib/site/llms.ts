@@ -3,9 +3,11 @@ import { DOWNLOAD_META, HOME_META, PLUGINS_META, PRICING_META } from './seo';
 import { ICONS_PATH, PLUGINS, PLUGINS_PATH, pluginPage, pluginPath } from './plugins/plugins';
 import { COFFEE_URL, DOWNLOAD_PATH, EDITORS, EXTENSION_PUBLISHED, GITHUB_URL, SITE_URL } from './links';
 import { PRICING_PATH, SITE_PATHS } from './paths';
+import { AGENCIES_META, AGENCIES_PATH } from './agencies';
+import { HEADLESS_META, HEADLESS_PATH } from './headless';
+import { CLAUDE_CODE_COMMAND, MCP_CLIENT_CONFIG, MCP_URL, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../../packages/connect/src/connect';
 import { LEGAL_DOCS } from './legal';
 import { ALTERNATIVES, ALTERNATIVES_INDEX, ALTERNATIVES_PATH, alternativePath } from './alternatives';
-import { ALT_LANDINGS, ALT_LANDING_PATHS, altLandingPath } from './alt-landings';
 import { plainText } from './text';
 import type { Crumb } from './structured-data';
 import { HUBS } from './topics';
@@ -16,13 +18,29 @@ import { CATEGORY_SLUGS, COLLECTION_HUBS, HUB_FRAMEWORKS, NOINDEX_IDS, TEMPLATES
 import type { Category } from './templates/template';
 import { topicPath } from './topics/topic';
 
-const SUMMARY = 'Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. No AI inside, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud is free for one editor.';
+const SUMMARY = 'Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. No AI inside, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud: the browser editor is free for one editor, and live share and collaboration are part of Team.';
 
 const SURFACES = [
   '- VS Code extension: the same editor inside VS Code, and inside VS Code-based editors Cursor, Windsurf and VSCodium. VS Code installs from the Visual Studio Marketplace; Cursor, Windsurf and VSCodium install from Open VSX. macOS, Windows and Linux.',
   '- Terminal: `npx feega` in the app folder opens the same editor in your browser, no IDE needed. It finds the app, starts its dev server and opens the editor.',
   '- Desktop app: macOS, Windows (beta) and Linux, at https://www.feega.app/download. A standalone app, one tab per folder, no editor needed. It updates itself. The macOS build is signed and notarized.',
-  '- Feega Cloud: free for one editor (Live links from your computer, comments, and Cloud links that edit in the browser, in beta, for some apps only). Team is €15 per editor a month (€12 a month billed annually, €144 a year), from the 2nd editor, viewers free and unlimited. It adds collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.'
+  '- Feega Cloud: the browser editor is free for one editor (Cloud links that edit in the browser, in beta, for some apps only). Live share and collaboration need Team: €15 per editor a month (€12 a month billed annually, €144 a year), viewers free and unlimited. It adds Live links from your computer, real-time collaboration, comments, collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.'
+].join('\n');
+
+const LIVE_SHARE = [
+  '- Share the app you are editing with a link: teammates open it in the browser, with nothing to install.',
+  '- People who open the link are viewers by default. The host makes a signed-in person an editor; guests always stay viewers. Viewers are free and unlimited.',
+  '- Starting a live link and editing together are part of Feega Cloud, with a seat for every editor who shares.',
+  '- A teammate\'s edit lands in the host\'s source files as a diff in Changes, which the host can review and undo.'
+].join('\n');
+
+const SET_UP = [
+  'Do the step for the client you run. The user signs in through OAuth in the browser the first time the agent uses Feega. There is no token to create or paste, so never ask for one.',
+  `- Claude Code, one command: \`${CLAUDE_CODE_COMMAND}\``,
+  `- Claude Code plugin: run \`${PLUGIN_MARKETPLACE_COMMAND}\` then \`${PLUGIN_INSTALL_COMMAND}\``,
+  `- Claude.ai and the Claude apps: open ${claudeConnectorLink()} and confirm. Or go to Settings, Connectors, Add custom connector, and enter ${MCP_URL}`,
+  `- Any other MCP client that supports remote HTTP servers: add this server.\n\n\`\`\`json\n${MCP_CLIENT_CONFIG}\n\`\`\``,
+  '- The local visual editor: run `npx feega` in the app folder. It finds the app, starts its dev server and opens the editor in the browser.'
 ].join('\n');
 
 const HOW_IT_WORKS = [
@@ -49,6 +67,8 @@ export const PAGE_TITLES: Record<string, string> = {
   '/': HOME_META.title,
   [PRICING_PATH]: PRICING_META.title,
   [DOWNLOAD_PATH]: DOWNLOAD_META.title,
+  [AGENCIES_PATH]: AGENCIES_META.title,
+  [HEADLESS_PATH]: HEADLESS_META.title,
   [PLUGINS_PATH]: PLUGINS_META.title,
   [ICONS_PATH]: 'Icon and logo plugins',
   ...Object.fromEntries(PLUGINS.filter((p) => pluginPage(p.id)).map((p) => [pluginPath(p.id), `${p.name} plugin`])),
@@ -57,7 +77,6 @@ export const PAGE_TITLES: Record<string, string> = {
   ...TEMPLATE_TITLES,
   ...Object.fromEntries(HUBS.map((h) => [h.path, h.title])),
   ...Object.fromEntries(HUBS.flatMap((h) => Object.entries(h.topics).map(([slug, t]) => [topicPath(h, slug), t.title]))),
-  ...Object.fromEntries(ALT_LANDINGS.map((v) => [altLandingPath(v.slug), v.title])),
   ...Object.fromEntries(Object.entries(ALTERNATIVES).map(([slug, a]) => [alternativePath(slug), a.title])),
   ...Object.fromEntries(Object.entries(LEGAL_DOCS).map(([slug, d]) => [`/${slug}`, d.title]))
 };
@@ -68,9 +87,7 @@ const prefixesOf = (path: string) => path.split('/').filter(Boolean).map((_, i, 
 
 export const trailOf = (path: string): Crumb[] => prefixesOf(path).flatMap((p) => (PAGE_TITLES[p] ? [{ name: PAGE_TITLES[p], path: p }] : []));
 
-const OTHER_PATHS = SITE_PATHS.filter((p) => !TEMPLATE_PATHS.includes(p) && !ALT_LANDING_PATHS.includes(p));
-
-const quickAlternatives = () => ALT_LANDINGS.map((v) => `- [${v.title}](${SITE_URL}${altLandingPath(v.slug)}): ${v.meta.description}`).join('\n');
+const OTHER_PATHS = SITE_PATHS.filter((p) => !TEMPLATE_PATHS.includes(p));
 
 const TEMPLATES_SUMMARY = `${TEMPLATES.length} free website sections, UI components and app screens, each in Svelte, React, Vue, Astro and HTML with --feega-* tokens, light and dark.`;
 
@@ -93,8 +110,12 @@ export const llmsTxt = () =>
   [
     '# Feega',
     `> ${SUMMARY}`,
+    '## Set up Feega for your agent',
+    SET_UP,
     '## Where it runs',
     SURFACES,
+    '## Live share and collaboration',
+    LIVE_SHARE,
     '## How it works',
     HOW_IT_WORKS,
     '## What it writes to your code',
@@ -102,8 +123,6 @@ export const llmsTxt = () =>
     '## Templates',
     templatesIndex(),
     templatesList(),
-    '## Alternatives (quick)',
-    quickAlternatives(),
     '## Pages',
     OTHER_PATHS.map(link).join('\n'),
     '## Install',
@@ -121,8 +140,12 @@ export const llmsFullTxt = () =>
   [
     '# Feega',
     `> ${SUMMARY}`,
+    '## Set up Feega for your agent',
+    SET_UP,
     '## Where it runs',
     SURFACES,
+    '## Live share and collaboration',
+    LIVE_SHARE,
     '## How it works',
     HOW_IT_WORKS,
     '## What it writes to your code',
@@ -134,8 +157,6 @@ export const llmsFullTxt = () =>
     templatesIndex(),
     '### All templates',
     templatesList(),
-    '## Alternatives (quick)',
-    quickAlternatives(),
     '## Pages',
     OTHER_PATHS.map(link).join('\n')
   ].join('\n\n') + '\n';

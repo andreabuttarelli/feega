@@ -55,7 +55,7 @@ describe('feega mcp tools', () => {
     const { tools } = await client.listTools();
 
     expect(tools.map((t) => t.name).sort()).toEqual(['feega_changes', 'feega_comments', 'feega_context', 'feega_editors', 'feega_resolve', 'feega_review', 'feega_review_link', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_share', 'feega_snapshot', 'feega_stop']);
-    expect(tools.find((t) => t.name === 'feega_share')!.inputSchema.properties).toHaveProperty('visitorsCanEdit');
+    expect(tools.find((t) => t.name === 'feega_share')!.inputSchema.properties).not.toHaveProperty('visitorsCanEdit');
     expect(tools.find((t) => t.name === 'feega_snapshot')!.inputSchema.required).toEqual(['sessionId', 'name']);
   });
 
@@ -67,16 +67,17 @@ describe('feega mcp tools', () => {
 
     expect(jsonOf(result)).toEqual({ url: 'https://s1.s.feega.app', id: 's1', expiresAt: '2026-11-21T22:00:00Z' });
     expect(log).toEqual(['ensure /work/shop']);
-    expect(started).toEqual([{ dir: '/work/shop', editorUrl: 'http://127.0.0.1:4100/', appUrl: 'http://127.0.0.1:5180/', visitorsCanEdit: false, visibility: 'link' }]);
+    expect(started).toEqual([{ dir: '/work/shop', editorUrl: 'http://127.0.0.1:4100/', appUrl: 'http://127.0.0.1:5180/', visibility: 'link' }]);
   });
 
-  it('shares a given folder and lets visitors edit when asked', async () => {
+  it('shares a given folder', async () => {
     const { connect: ready, started } = rig();
     const client = await ready;
 
-    await call(client, 'feega_share', { dir: '/work/other', visitorsCanEdit: true });
+    await call(client, 'feega_share', { dir: '/work/other' });
 
-    expect(started[0]).toMatchObject({ dir: '/work/other', visitorsCanEdit: true });
+    expect(started[0]).toMatchObject({ dir: '/work/other' });
+    expect(started[0]).not.toHaveProperty('visitorsCanEdit');
   });
 
   it('shares with collaborators only when asked', async () => {

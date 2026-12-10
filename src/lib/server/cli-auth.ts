@@ -15,6 +15,8 @@ export interface ApiKeyInfo {
   scopes: string[];
 }
 
+export type Signed = { id: string; email?: string; email_confirmed_at?: string | null; created_at?: string };
+
 /**
  * Authenticate a CLI/API request via Bearer token.
  * Supports two token types:
@@ -24,7 +26,7 @@ export interface ApiKeyInfo {
  * Returns the Supabase client scoped to the user, or an error Response.
  */
 type Caller =
-  | { supabase: SupabaseClient; user: { id: string; email?: string }; apiKey?: ApiKeyInfo; error?: undefined }
+  | { supabase: SupabaseClient; user: Signed; apiKey?: ApiKeyInfo; error?: undefined }
   | { supabase?: undefined; user?: undefined; apiKey?: undefined; error: Response };
 
 export async function authenticate(request: Request): Promise<Caller> {
@@ -183,7 +185,7 @@ async function activeOrgIdOf(supabase: SupabaseClient, user: User): Promise<stri
 
 export type OrgCall = {
   supabase: SupabaseClient;
-  user: { id: string; email?: string };
+  user: Signed;
   orgId: string;
   apiKey?: ApiKeyInfo;
 };

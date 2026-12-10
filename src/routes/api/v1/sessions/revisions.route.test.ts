@@ -8,9 +8,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: async () => 0 }));
+const unauthorized = () => json({ error: 'Missing or invalid Authorization header' }, { status: 401 });
+
 vi.mock('$lib/server/cli-auth', () => ({
-  openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
+  openOrg: async () => (mocks.call ? { call: mocks.call } : { error: unauthorized() }),
+  authenticate: async () => (mocks.call ? { supabase: (mocks.call as { supabase: unknown }).supabase, user: (mocks.call as { user: unknown }).user } : { error: unauthorized() })
 }));
+vi.mock('$lib/server/cloud/visitor-db', () => ({ visitorDb: () => (mocks.call as { supabase: unknown }).supabase }));
 
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GET as LIST, POST as PUBLISH } from './[id]/revisions/+server';
@@ -72,7 +76,7 @@ describe('session revisions', () => {
 
   it('answers 402 seats_required to an editor of an unpaid team', async () => {
     const db = seedDb();
-    db.tables.orgs_members.push({ org_id: ORG, user_id: 'eve', role: 'member' });
+    db.tables.orgs_members.push({ org_id: ORG, user_id: 'eve', role: 'developer' });
     as('eve', db);
     delete mocks.env.CLOUD_ORG_IDS;
 
@@ -86,13 +90,21 @@ describe('session revisions', () => {
     delete mocks.env.CLOUD_ORG_IDS;
 
     const db = seedDb();
-    db.tables.orgs_members.push({ org_id: ORG, user_id: 'eve', role: 'member' });
+    db.tables.orgs_members.push({ org_id: ORG, user_id: 'eve', role: 'developer' });
 
     as('host-1', db);
     expect((await review()).status).toBe(200);
 
     as('ada', db);
     expect((await review()).status).toBe(200);
+  });
+
+  it('lists the rounds for a session member of another org', async () => {
+    const db = seedDb();
+    await db.from('share_members').insert({ session_id: SID, org_id: ORG, user_id: 'zed', role: 'viewer', removed_at: null });
+    mocks.call = { supabase: db, user: { id: 'zed' }, orgId: 'org-9' };
+
+    expect((await list()).status).toBe(200);
   });
 
   it('lets only the host publish a revision', async () => {

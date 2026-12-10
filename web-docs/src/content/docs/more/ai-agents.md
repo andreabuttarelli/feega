@@ -20,7 +20,7 @@ In Claude Code, install it as a plugin:
 /plugin install feega@feega
 ```
 
-The plugin also bundles the [Feega MCP server](/more/connect-your-agent-via-mcp/) and a `/feega` command that runs `npx feega` on the current repo.
+The plugin also connects Claude to the [Feega connector](/more/use-feega-from-claude/) at `https://oh.feega.app/mcp`, which asks you to sign in the first time, and adds a `/feega` command that runs `npx feega` on the current repo. For the local server that reads your selection without signing in, see [Connect your agent via MCP](/more/connect-your-agent-via-mcp/).
 
 The skill teaches your agent to:
 

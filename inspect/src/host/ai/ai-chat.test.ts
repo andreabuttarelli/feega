@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { AdapterState, AiState, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { aiChat, MAX_LIVE, type ChatRecord } from './ai-chat';
+import { imageStore } from './image-store';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
@@ -16,6 +17,10 @@ import type { Alert } from './agent-alert';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
+const IMAGE_CAP_BYTES = 200 * 1024 * 1024;
+const PNG = { mimeType: 'image/png', data: 'iVBORw0K' };
+const JPG = { mimeType: 'image/jpeg', data: '/9j/4AAQ' };
+const userOf = (items: { kind: ItemKind }[]) => items.find((i) => i.kind === ItemKind.User) as { images?: { hash: string; mimeType: string }[] } | undefined;
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -29,9 +34,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -79,12 +84,13 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing }
     created: (chats, live) => void created.push([chats, live]),
     configured: (category, value) => void configured.push([category, value]),
     alerts: { raise: async (alert) => void raised.push(alert), clear: (id) => void cleared.push(id) },
+    images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
     mcp: () => [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]
   });
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { chat, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root };
+  return { chat, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -133,14 +139,17 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
-  it('sends the screenshots with the message', async () => {
-    const t = setup({ flags: ['images'] });
+  it('sends the images with the message', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: ['images', `log=${log}`] });
 
     await t.chat.start(AcpId.OpenCode);
-    await t.chat.send('seen', null, ['iVBORw0K']);
+    await t.chat.send('seen', null, [PNG, JPG]);
     await done(t, 1);
 
-    expect(said(t)).toBe('image/png:iVBORw0K');
+    const sent = JSON.parse(readFileSync(log, 'utf8').trim());
+    expect(sent).toEqual([{ type: 'image', ...PNG }, { type: 'image', ...JPG }, { type: 'text', text: 'seen' }]);
+    expect(said(t)).toBe('Received 2 images (png, jpg)');
     t.chat.close();
   });
 
@@ -158,14 +167,87 @@ describe('what the agent can see', () => {
     refuses.chat.close();
   });
 
-  it('keeps the screenshots out of the saved chat', async () => {
+  it('saves the images as references, never as base64', async () => {
     const t = setup({ flags: ['images'] });
 
     await t.chat.start(AcpId.OpenCode);
-    await t.chat.send('hello', null, ['iVBORw0K']);
+    await t.chat.send('hello', null, [PNG, JPG]);
     await done(t, 1);
 
-    expect(JSON.stringify(t.saved())).not.toContain('iVBORw0K');
+    const refs = userOf(t.saved()[0]!.items)!.images!;
+    expect(refs.map((r) => r.mimeType)).toEqual(['image/png', 'image/jpeg']);
+    expect(refs.every((r) => /^[0-9a-f]{64}$/.test(r.hash))).toBe(true);
+    expect(JSON.stringify(t.saved())).not.toContain(PNG.data);
+    expect(JSON.stringify(t.saved())).not.toContain(JPG.data);
+    t.chat.close();
+  });
+
+  it('shows the thumbnails again after Feega is reopened', async () => {
+    const first = setup({ flags: ['images'] });
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('hello', null, [PNG]);
+    await done(first, 1);
+    first.chat.close();
+
+    const second = setup({ saved: first.saved(), imagesDir: first.imagesDir });
+    second.chat.list();
+    const [ref] = userOf(second.snapshot()!.items)!.images!;
+    await second.chat.image(ref!);
+
+    expect(second.sent.find((m) => m.kind === ToView.AiImageData)).toEqual({ kind: ToView.AiImageData, ...ref, data: PNG.data });
+  });
+
+  it('posts the data of new images so the thumbnails need no round trip', async () => {
+    const t = setup({ flags: ['images'] });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('hello', null, [PNG]);
+    await done(t, 1);
+
+    expect(t.sent.filter((m) => m.kind === ToView.AiImageData)).toMatchObject([{ mimeType: 'image/png', data: PNG.data }]);
+    t.chat.close();
+  });
+
+  it('stores an image sent twice once', async () => {
+    const t = setup({ flags: ['images'] });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('one', null, [PNG]);
+    await done(t, 1);
+    await t.chat.send('two', null, [PNG, PNG]);
+    await done(t, 2);
+
+    expect(t.imageFiles()).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('deletes the images no other chat uses when a chat is deleted', async () => {
+    const t = setup({ flags: ['images'] });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('one', null, [PNG]);
+    await done(t, 1);
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('two', null, [PNG, JPG]);
+    await done(t, 2);
+    expect(t.imageFiles()).toHaveLength(2);
+
+    await t.chat.remove('chat-2');
+    expect(t.imageFiles()).toHaveLength(1);
+
+    await t.chat.remove('chat-1');
+    expect(t.imageFiles()).toEqual([]);
+    t.chat.close();
+  });
+
+  it('serves nothing for an image no chat references', async () => {
+    const t = setup({ flags: ['images'] });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('one', null, [PNG]);
+    await done(t, 1);
+
+    await t.chat.image({ hash: 'f'.repeat(64), mimeType: 'image/png' });
+
+    expect(t.sent.filter((m) => m.kind === ToView.AiImageData && m.hash === 'f'.repeat(64))).toEqual([]);
     t.chat.close();
   });
 });

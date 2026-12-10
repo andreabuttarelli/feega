@@ -194,7 +194,7 @@
   }
 
   .name.component {
-    color: #a78bfa;
+    color: var(--ui-accent);
   }
 
   .toggles {

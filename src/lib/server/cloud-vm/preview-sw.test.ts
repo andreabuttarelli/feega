@@ -87,12 +87,31 @@ describe('the Cloud VM service worker', () => {
 
   it.each([
     ['already under the preview prefix', { url: '/preview/5173/x.png', referrer: '/preview/5173/' }],
-    ['from the web app itself', { url: '/app/cloud', referrer: '/' }],
-    ['from an unknown frame', { url: '/x.png', clientId: 'studio' }],
     ['a navigation', { url: '/about', mode: 'navigate', referrer: '/preview/5173/' }]
   ])('leaves a request %s to Vivari', (_, request) => {
     const event = workerOf().dispatch(request);
 
     expect(event.answered || event.stopped).toBe(false);
+  });
+
+  it.each([
+    ['a page of the web app', { url: '/app/settings/profile', mode: 'navigate', referrer: '/app' }],
+    ['the login page', { url: '/login', mode: 'navigate' }],
+    ['an API call', { url: '/api/v1/me/bootstrap', referrer: '/app' }],
+    ['a script of the web app', { url: '/_app/immutable/chunks/a.js', referrer: '/app/settings/profile' }],
+    ['a dev module of the web app', { url: '/src/lib/x.ts', referrer: '/app/p/ada--site' }],
+    ['a module imported by a web app module', { url: '/src/routes/app/settings/profile/+page.ts', referrer: '/.svelte-kit/generated/client/app.js' }]
+  ])('does not intercept %s, so a reloading dev server cannot make it fail', (_, request) => {
+    const event = workerOf().dispatch(request);
+
+    expect(event.stopped).toBe(true);
+    expect(event.answered).toBe(false);
+  });
+
+  it('still lets a preview page ask for its own /app route', () => {
+    const worker = workerOf();
+    const event = worker.dispatch({ url: '/app/routes/home.tsx', referrer: '/preview/5173/' });
+
+    expect(event.answered && event.stopped).toBe(true);
   });
 });

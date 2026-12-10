@@ -4,7 +4,7 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
-const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12);
+const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? '').slice(0, 12);
 const releaseName = `${pkg.version}+${commit || 'dev'}`;
 const VERSION_POLL_MS = 60_000;
 

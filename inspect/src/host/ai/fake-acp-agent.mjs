@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, methods, ndJsonStream, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
@@ -102,7 +102,10 @@ const handlers = {
     return 'end_turn';
   },
   seen: async (cx) => {
-    await cx.client.notify(methods.client.session.update, chunk(imagesOf(cx.params.prompt)));
+    if (PROMPT_LOG) {
+      appendFileSync(PROMPT_LOG, `${JSON.stringify(cx.params.prompt)}\n`);
+    }
+    await cx.client.notify(methods.client.session.update, chunk(receivedImages(cx.params.prompt)));
     return 'end_turn';
   },
   plan: async (cx) => {
@@ -111,16 +114,55 @@ const handlers = {
   }
 };
 
-const imagesOf = (prompt) => prompt.filter((block) => block.type === 'image').map((block) => `${block.mimeType}:${block.data}`).join(',');
+const TYPE_NAMES = { 'image/jpeg': 'jpg' };
+
+const receivedImages = (prompt) => {
+  const images = prompt.filter((block) => block.type === 'image');
+  const types = images.map((block) => TYPE_NAMES[block.mimeType] ?? block.mimeType.split('/')[1]);
+  return `Received ${images.length} images (${types.join(', ')})`;
+};
 
 const textOf = (prompt) => prompt.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
 
 const CAN_LOAD = process.argv.includes('load');
+const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
 let mcpServers = [];
 const NEEDS_LOGIN = process.argv.includes('login');
 const AUTH_REQUIRED = -32000;
 let signedIn = !NEEDS_LOGIN;
+
+const flagValue = (name) => process.argv.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+
+const dieWith = (message) => {
+  process.stderr.write(`${message}\nat C:\\Users\\me\\agent.js:1:1\n`);
+  process.exit(1);
+};
+
+if (flagValue('crash')) {
+  dieWith(flagValue('crash'));
+}
+
+if (flagValue('envfile')) {
+  writeFileSync(flagValue('envfile'), JSON.stringify(process.env));
+}
+
+const rewriteOutput = (rewrite) => {
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => write(rewrite(Buffer.from(chunk).toString()), ...rest);
+};
+
+if (process.argv.includes('crlf')) {
+  rewriteOutput((text) => text.replace(/\n/g, '\r\n'));
+}
+
+if (process.argv.includes('noise')) {
+  rewriteOutput((text) => `Loaded cached credentials.\n${text}`);
+}
+
+if (flagValue('received')) {
+  process.stdin.on('data', (chunk) => appendFileSync(flagValue('received'), chunk));
+}
 
 const app = agent({ name: 'fake' })
   .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [] }))
@@ -159,6 +201,9 @@ const app = agent({ name: 'fake' })
     return { configOptions: configOptions() };
   })
   .onRequest(methods.agent.session.prompt, async (cx) => {
+    if (flagValue('die')) {
+      dieWith(flagValue('die'));
+    }
     const text = textOf(cx.params.prompt);
     const [name, arg] = text.split('\n').pop().split(' ');
     const stopReason = await (handlers[name] ?? handlers.hello)(cx, arg);

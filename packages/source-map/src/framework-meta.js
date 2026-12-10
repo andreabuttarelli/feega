@@ -1,4 +1,4 @@
-import { ICON_ATTR, SOURCE_ATTR } from './runtime.js';
+import { GUESS_ATTR, ICON_ATTR, SOURCE_ATTR } from './runtime.js';
 
 const REACT_FIBER_PREFIX = '__reactFiber$';
 const STACK_FRAME = /\(?((?:https?:\/\/[^/\s)]+)?[^\s()]*\.(?:[jt]sx?|svelte|vue)):(\d+):(\d+)\)?\s*$/;
@@ -130,13 +130,14 @@ function stackSource(stack) {
   return null;
 }
 
-function reactSource(element) {
-  const fiber = fiberOf(element);
-  const legacy = fiber?._debugSource;
-  if (legacy) {
-    return format(legacy.fileName, legacy.lineNumber, legacy.columnNumber);
-  }
-  return fiber?._debugStack ? stackSource(fiber._debugStack.stack) : null;
+function reactCompiledSource(element) {
+  const legacy = fiberOf(element)?._debugSource;
+  return legacy ? format(legacy.fileName, legacy.lineNumber, legacy.columnNumber) : null;
+}
+
+function reactStackSource(element) {
+  const stack = fiberOf(element)?._debugStack;
+  return stack ? stackSource(stack.stack) : null;
 }
 
 function vueSource(element) {
@@ -144,26 +145,28 @@ function vueSource(element) {
   return file ? format(file, 1, 0) : null;
 }
 
-const READERS = [svelteSource, reactSource, vueSource];
-
-export function sourceFromFramework(element) {
-  for (const read of READERS) {
-    const source = read(element);
-    if (source) {
-      return source;
-    }
-  }
-  return null;
-}
+const READERS = [
+  { read: svelteSource, exact: true },
+  { read: reactCompiledSource, exact: true },
+  { read: reactStackSource, exact: false },
+  { read: vueSource, exact: false }
+];
 
 export function stampSources(doc) {
   for (const element of doc.body.querySelectorAll(`*:not([${SOURCE_ATTR}])`)) {
     if (element.parentElement?.closest(`[${ICON_ATTR}]`)) {
       continue;
     }
-    const source = sourceFromFramework(element);
-    if (source) {
+    for (const { read, exact } of READERS) {
+      const source = read(element);
+      if (!source) {
+        continue;
+      }
       element.setAttribute(SOURCE_ATTR, source);
+      if (!exact) {
+        element.setAttribute(GUESS_ATTR, '');
+      }
+      break;
     }
   }
 }

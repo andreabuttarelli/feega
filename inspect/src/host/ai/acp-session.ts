@@ -1,3 +1,4 @@
+import { childEnvOf } from '../child-env';
 import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -5,11 +6,12 @@ import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermission
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
 import { autoAnswer } from './permission-policy';
 import { AgentEventKind, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
+import { promptBlocks } from './prompt-blocks';
+import { jsonLines } from './json-lines';
 
 const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
-const SCREENSHOT_MIME = 'image/png';
 const ALLOWS = new Set(['allow_once', 'allow_always']);
 
 const STATUSES: Record<string, ToolStatus> = {
@@ -49,10 +51,14 @@ const modelsOf = (models: SessionModels | null | undefined): ConfigView | null =
 
 const mcpOf = (servers: McpServerSpec[]) => servers.map(({ env, ...server }) => ({ ...server, env: Object.entries(env).map(([name, value]) => ({ name, value })) }));
 
+const OUTPUT_TAIL_CHARS = 2000;
+const CLOSE_GRACE_MS = 500;
+const CONNECTION_CLOSED = /connection closed/i;
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<AgentSession> => {
-  const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...process.env, ...launch.env }, stdio: ['pipe', 'pipe', 'ignore'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
+  const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...childEnvOf(process.env), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
   let asked = 0;
@@ -61,6 +67,40 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
   let configs: ConfigView[] = [];
   let models: ConfigView | null = null;
   let replaying = false;
+  let opened = false;
+  let closing = false;
+  let output = '';
+
+  const heard = (text: string) => {
+    output = `${output}${text}\n`.slice(-OUTPUT_TAIL_CHARS);
+  };
+
+  const firstLine = (): string => output.split(/\r?\n/).find((line) => line.trim() !== '')?.trim() ?? '';
+
+  const exitReason = (code: number | null): string => {
+    const detail = firstLine();
+    return detail ? `the agent exited (${code}): ${detail}` : `the agent exited (${code})`;
+  };
+
+  const closed = new Promise<string>((resolve) => {
+    child.on('error', (error) => resolve(messageOf(error)));
+    child.on('close', (code) => resolve(exitReason(code)));
+  });
+
+  const afterClose = (): Promise<string | null> => Promise.race([closed, new Promise<null>((resolve) => setTimeout(() => resolve(null), CLOSE_GRACE_MS))]);
+
+  const alive = <T>(work: Promise<T>): Promise<T> =>
+    Promise.race([
+      work.catch(async (error) => {
+        const reason = CONNECTION_CLOSED.test(messageOf(error)) ? await afterClose() : null;
+        throw reason === null ? error : new Error(reason);
+      }),
+      closed.then((reason) => {
+        throw new Error(reason);
+      })
+    ]);
+
+  child.stderr!.setEncoding('utf8').on('data', heard);
 
   const modeChanged = (current: string) => deps.emit({ kind: AgentEventKind.Modes, available, current });
 
@@ -134,12 +174,15 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       return {};
     });
 
-  const connection = app.connect(ndJsonStream(Writable.toWeb(child.stdin!), Readable.toWeb(child.stdout!) as ReadableStream<Uint8Array>));
+  const connection = app.connect(ndJsonStream(Writable.toWeb(child.stdin!), Readable.toWeb(child.stdout!.pipe(jsonLines(heard))) as ReadableStream<Uint8Array>));
 
-  child.on('error', (error) => deps.emit({ kind: AgentEventKind.Failed, reason: messageOf(error) }));
-  child.on('exit', (code) => deps.emit({ kind: AgentEventKind.Failed, reason: `the agent exited (${code})` }));
+  void closed.then((reason) => {
+    if (opened && !closing) {
+      deps.emit({ kind: AgentEventKind.Failed, reason });
+    }
+  });
 
-  const hello = await connection.agent.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } }, clientInfo: { name: CLIENT_NAME, version: '1' } });
+  const hello = await alive(connection.agent.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } }, clientInfo: { name: CLIENT_NAME, version: '1' } }));
 
   const takesImages = hello.agentCapabilities?.promptCapabilities?.image === true;
 
@@ -175,8 +218,8 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
-  const resumed = deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await loaded(deps.resume) : null;
-  const created = resumed ?? (await fresh());
+  const resumed = deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await alive(loaded(deps.resume)) : null;
+  const created = resumed ?? (await alive(fresh()));
   sessionId = created.sessionId;
   if (created.modes?.availableModes.length) {
     available = created.modes.availableModes.map((m) => ({ id: m.id, name: m.name, description: m.description ?? '' }));
@@ -216,17 +259,28 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     asking.delete(id);
   };
 
+  opened = true;
+
+  const reportFailure = async (error: unknown) => {
+    if (!CONNECTION_CLOSED.test(messageOf(error))) {
+      deps.emit({ kind: AgentEventKind.Failed, reason: messageOf(error) });
+      return;
+    }
+    if ((await afterClose()) === null) {
+      deps.emit({ kind: AgentEventKind.Failed, reason: messageOf(error) });
+    }
+  };
+
   return {
     id: sessionId,
     resumed: resumed !== null,
     images: takesImages,
     send: async (prompt, images = []) => {
       try {
-        const shots = takesImages ? images.map((data) => ({ type: 'image' as const, data, mimeType: SCREENSHOT_MIME })) : [];
-        const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: [...shots, { type: 'text', text: prompt }] });
+        const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: promptBlocks(prompt, images, takesImages) });
         deps.emit({ kind: AgentEventKind.Done, reason: done.stopReason });
       } catch (error) {
-        deps.emit({ kind: AgentEventKind.Failed, reason: messageOf(error) });
+        await reportFailure(error);
       }
     },
     cancel: async () => {
@@ -240,7 +294,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     },
     setConfig,
     close: () => {
-      child.removeAllListeners('exit');
+      closing = true;
       connection.close();
       child.kill();
     }

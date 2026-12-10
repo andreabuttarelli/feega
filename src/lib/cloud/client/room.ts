@@ -1,3 +1,6 @@
+import type { AskArgs, AskKind } from '../../../../packages/share-protocol/src/ask';
+import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
+import { avatarUrlOf } from '$lib/profile/identity';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 
 export enum RoomRole {
@@ -7,21 +10,24 @@ export enum RoomRole {
 
 enum Broadcast {
   Write = 'write',
-  Sync = 'sync'
+  Sync = 'sync',
+  Ask = 'ask',
+  Answer = 'answer'
 }
 
-export type RoomTicket = { id: string; channel: string; name: string; role: RoomRole; realtime: { url: string; key: string }; token: string };
+export type RoomTicket = { id: string; channel: string; name: string; avatar?: string; role: RoomRole; realtime: { url: string; key: string }; token: string };
 
-type Presence = { name?: string; role?: RoomRole; joinedAt?: number; selection?: string };
+type Presence = { name?: string; avatar?: string; role?: RoomRole; joinedAt?: number; selection?: string; view?: unknown };
 
-export type Peer = { userId: string; name: string; role: RoomRole; selection: string | undefined };
+export type Peer = { userId: string; name: string; avatar?: string; role: RoomRole; selection: string | undefined; view?: ViewState };
 
 export type FromRoom =
   | { kind: 'peers'; self: string; peers: Peer[] }
   | { kind: 'write'; from: string; path: string; content: string }
-  | { kind: 'sync'; from: string };
+  | { kind: 'sync'; from: string }
+  | { kind: 'ask'; id: string; ask: AskKind; args?: AskArgs };
 
-export type ToRoom = { kind: 'select'; selection: string | null } | { kind: 'write'; path: string; content: string } | { kind: 'sync' };
+export type ToRoom = { kind: 'select'; selection: string | null } | { kind: 'view'; view: ViewState } | { kind: 'write'; path: string; content: string } | { kind: 'sync' } | { kind: 'answer'; id: string; text: string | null; png: string | null; error?: string };
 
 export type RoomLink = { opened: Promise<void>; send: (message: ToRoom) => void; leave: () => void };
 
@@ -32,7 +38,7 @@ export function peersOf(state: Record<string, Presence[]>, self: string): Extrac
     .map(([userId, [presence]]) => ({ userId, presence }))
     .filter(({ presence }) => presence?.name)
     .sort((a, b) => (a.presence.joinedAt ?? 0) - (b.presence.joinedAt ?? 0));
-  const peers = members.map(({ userId, presence }) => ({ userId, name: presence.name as string, role: presence.role ?? RoomRole.Editor, selection: presence.selection }));
+  const peers = members.map(({ userId, presence }) => ({ userId, name: presence.name as string, avatar: avatarUrlOf(presence.avatar) ?? undefined, role: presence.role ?? RoomRole.Editor, selection: presence.selection, view: viewOf(presence.view) ?? undefined }));
 
   return { kind: 'peers', self, peers };
 }
@@ -41,7 +47,7 @@ export const roomMessageOf = (event: string, payload: Record<string, unknown>) =
 
 export function joinRoom(ticket: RoomTicket, deliver: (message: FromRoom) => void): RoomLink {
   const self = crypto.randomUUID();
-  const me: Presence = { name: ticket.name, role: ticket.role, joinedAt: Date.now() };
+  let me: Presence = { name: ticket.name, avatar: ticket.avatar, role: ticket.role, joinedAt: Date.now() };
   const client = createClient(ticket.realtime.url, ticket.realtime.key, { auth: { persistSession: false, autoRefreshToken: false } });
   void client.realtime.setAuth(ticket.token);
   const channel: RealtimeChannel = client.channel(ticket.channel, { config: { private: true, presence: { key: self }, broadcast: { self: false } } });
@@ -62,9 +68,11 @@ export function joinRoom(ticket: RoomTicket, deliver: (message: FromRoom) => voi
   );
 
   const outgoing: { [K in ToRoom['kind']]: (message: Extract<ToRoom, { kind: K }>) => void } = {
-    select: ({ selection }) => void channel.track({ ...me, selection: selection ?? undefined }),
+    select: ({ selection }) => void channel.track((me = { ...me, selection: selection ?? undefined })),
+    view: ({ view }) => void channel.track((me = { ...me, view })),
     write: ({ path, content }) => broadcast(Broadcast.Write, { path, content }),
-    sync: () => broadcast(Broadcast.Sync, {})
+    sync: () => broadcast(Broadcast.Sync, {}),
+    answer: ({ id, text, png, error }) => broadcast(Broadcast.Answer, { id, text, png, error })
   };
 
   return {

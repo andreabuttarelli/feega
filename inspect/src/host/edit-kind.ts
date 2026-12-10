@@ -23,7 +23,12 @@ const EDIT_KIND_OF: Partial<Record<ToHost, EditKind>> = {
   [ToHost.Attribute]: EditKind.Attribute,
   [ToHost.Retag]: EditKind.Attribute,
   [ToHost.ApplyProps]: EditKind.Attribute,
-  [ToHost.LibraryInsert]: EditKind.Template
+  [ToHost.SetMotion]: EditKind.Attribute,
+  [ToHost.LibraryInsert]: EditKind.Template,
+  [ToHost.ContentSet]: EditKind.Text,
+  [ToHost.ContentInsert]: EditKind.Structure,
+  [ToHost.ContentMedia]: EditKind.Image,
+  [ToHost.ContentUpload]: EditKind.Image
 };
 
 export function editKindOf(message: HostMessage): EditKind {
@@ -32,3 +37,27 @@ export function editKindOf(message: HostMessage): EditKind {
   }
   return EDIT_KIND_OF[message.kind] ?? EditKind.Other;
 }
+
+const ELEMENT_EDITS = new Set<ToHost>([
+  ToHost.Edit,
+  ToHost.EditMany,
+  ToHost.Move,
+  ToHost.Structure,
+  ToHost.StructureMany,
+  ToHost.AddImage,
+  ToHost.ImageChoose,
+  ToHost.ImageUpload,
+  ToHost.IconSwap,
+  ToHost.IconMarkup,
+  ToHost.IconGet,
+  ToHost.Link,
+  ToHost.Attribute,
+  ToHost.Retag,
+  ToHost.ApplyProps,
+  ToHost.SetMotion,
+  ToHost.ContentInsert,
+  ToHost.ContentMedia,
+  ToHost.ContentUpload
+]);
+
+export const editsElement = (message: HostMessage): boolean => ELEMENT_EDITS.has(message.kind);

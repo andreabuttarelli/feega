@@ -15,7 +15,7 @@ Claude Code:
 claude mcp add feega -- npx -y feega mcp
 ```
 
-The [Claude Code plugin](/more/ai-agents/) bundles this server: installing it adds `feega` without the command above.
+The [Claude Code plugin](/more/ai-agents/) bundles the remote [Feega connector](/more/use-feega-from-claude/) instead, not this local server. Run the command above if you want the local one too.
 
 Cursor, in `.cursor/mcp.json` of the project (or `~/.cursor/mcp.json` for every project):
 
@@ -40,6 +40,42 @@ args = ["-y", "feega", "mcp"]
 
 Start the agent from your project folder: Feega picks the editor that has that project open.
 
+## Use the remote server instead
+
+Feega also runs a remote MCP server at `https://oh.feega.app/mcp`, with OAuth sign-in in the browser, so there is no token to paste. It lists your projects and edits their repos, and works from the Claude apps too. See [Use Feega from Claude](/more/use-feega-from-claude/).
+
+Claude Code, one command:
+
+```bash
+claude mcp add --transport http feega https://oh.feega.app/mcp
+```
+
+Claude Code plugin:
+
+```
+/plugin marketplace add andreabuttarelli/feega
+/plugin install feega@feega
+```
+
+Any other client that supports remote HTTP servers, with this config:
+
+```json
+{
+  "mcpServers": {
+    "feega": {
+      "type": "http",
+      "url": "https://oh.feega.app/mcp"
+    }
+  }
+}
+```
+
+Or paste this into any agent and let it pick the right step:
+
+```
+set up feega — https://www.feega.app/llms.txt
+```
+
 ## Local tools
 
 They need no sign-in. Open Feega in the project first, with `npx feega` or the VS Code panel.
@@ -60,12 +96,12 @@ Feega listens on `127.0.0.1` only. Each editor writes its port and a random toke
 
 ## Cloud tools
 
-`feega_share`, `feega_snapshot`, `feega_comments`, `feega_review`, `feega_resolve` and `feega_stop` share the running editor as a live link, read the comments left on it and read the review. Sharing by link is free for a lone editor. A team with more than one editor needs a Feega Cloud subscription, and `feega_share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a plan, they point to the billing page.
+`feega_share`, `feega_snapshot`, `feega_comments`, `feega_review`, `feega_resolve` and `feega_stop` share the running editor as a live link, read the comments left on it and read the review. Live share is part of Feega Cloud: every editor who shares needs a seat, and viewers are free. `feega_share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription too. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a seat, they say Live share is part of Feega Cloud and point to the billing page.
 
 ## Review rounds
 
-A shared session is reviewed in rounds. In the Comments tab, write what changed and choose Publish new round: the round records the edits listed in the Changes tab. Each round starts awaiting review.
+A shared session is reviewed in rounds. In the Comments tab of the left bar, write what changed and choose Publish new round: the round records the edits listed in the Changes tab. Each round starts awaiting review.
 
 Reviewers open the session link after it ends. For each round they choose Approve or Request changes, with an optional note. The status of the session follows its latest round: changes requested if any reviewer asked for changes, approved if at least one approved and none asked, awaiting review otherwise. The host cannot decide on their own round.
 
-The Comments tab shows the status of the latest round and who decided. `feega_review` gives your agent the same: the status, the round, each verdict with its note and the comments still unresolved, so it can act on the feedback and then call `feega_resolve`. Review rounds follow the same plan rules as sharing.
+The Comments tab is the last one in the left bar, after Layers, Pages and Components. A badge on it counts the comments and replies you have not seen yet; it clears when you open the tab. The tab shows the status of the latest round and who decided. `feega_review` gives your agent the same: the status, the round, each verdict with its note and the comments still unresolved, so it can act on the feedback and then call `feega_resolve`. Review rounds follow the same plan rules as sharing.

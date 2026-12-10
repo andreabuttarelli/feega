@@ -9,7 +9,8 @@
   import { ImageSource, imageSaved, imageSource, readAsBase64 } from './image-file.svelte';
   import { toHost } from './host';
   import { ToHost } from '../messages';
-  import { hexOf } from './colour';
+  import { commitTyped, hexOf } from './colour';
+  import { FillScope, fillTitle } from './fill-titles';
   import { Section } from './controls';
   import ColorPicker from './ColorPicker.svelte';
   import ColourSwatch from './ColourSwatch.svelte';
@@ -42,16 +43,16 @@
     css: (fills: Fill[]) => Record<string, string>;
     guard?: (next: Fill[]) => string | null;
     onrefuse?: (reason: string) => void;
-    scope?: string;
+    scope?: FillScope;
     inline?: boolean;
-    header: Snippet<[Section, Snippet?, boolean?]>;
+    header: Snippet<[Section, Snippet?, boolean?, string?]>;
     row: Snippet<[string, Snippet, string?]>;
     onchange: (css: Record<string, string>) => void;
     onpreview: (css: Record<string, string>) => void;
     palette: Palette;
   };
 
-  let { parse, css, guard, onrefuse, scope = 'fill', inline = false, header, row, onchange, onpreview, palette }: Props = $props();
+  let { parse, css, guard, onrefuse, scope = FillScope.Background, inline = false, header, row, onchange, onpreview, palette }: Props = $props();
 
   let fills = $state<Fill[]>([]);
   $effect(() => {
@@ -118,7 +119,7 @@
   <button type="button" class="icon" title="Add fill" aria-label="Add fill" onclick={() => commit([newFill(FillKind.Solid), ...fills])}><Plus size={14} /></button>
 {/snippet}
 
-{@render header(Section.Fill, add, inline)}
+{@render header(Section.Fill, add, inline, fillTitle(scope))}
 {#each fills as fill, i (i)}
   {#snippet layer()}
     <div class="layer" class:off={!fill.visible} data-field="fill-layer">
@@ -176,7 +177,7 @@
         </Popover.Portal>
       </Popover.Root>
       {#if fill.kind === FillKind.Solid}
-        <input type="text" class="hex" value={hexOf(fill.colour)} aria-label="Fill hex" onchange={(e) => replace(i, { ...fill, colour: e.currentTarget.value })} />
+        <input type="text" class="hex" value={hexOf(fill.colour)} aria-label="Fill hex" onchange={(e) => commitTyped(e.currentTarget, (css) => replace(i, { ...fill, colour: css }))} />
       {:else}
         <span class="hex">{valueOf(fill)}</span>
       {/if}
@@ -219,6 +220,11 @@
     height: 16px;
     border-radius: var(--ui-radius-xs);
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  }
+
+  :global(.hex[aria-invalid]) {
+    outline: 1px solid var(--ui-danger, #e5484d);
+    outline-offset: -1px;
   }
 
   .hex {

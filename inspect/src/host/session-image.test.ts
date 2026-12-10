@@ -71,3 +71,24 @@ describe('an image chosen for a fill', () => {
     expect(existsSync(join(dir, 'public'))).toBe(false);
   });
 });
+
+describe('an image chosen for the agent chat', () => {
+  const picked = (sent: ViewMessage[]) => sent.find((m) => m.kind === ToView.AiImagePicked);
+
+  it('the host picker hands the bytes to the panel without saving them in the project', async () => {
+    const { dir, sent, send } = setup({ name: 'shot.png', bytes: new Uint8Array([1, 2, 3]) });
+
+    await send({ kind: ToHost.AiPickImage });
+
+    expect(picked(sent)).toEqual({ kind: ToView.AiImagePicked, name: 'shot.png', data: Buffer.from([1, 2, 3]).toString('base64') });
+    expect(existsSync(join(dir, 'public'))).toBe(false);
+  });
+
+  it('a cancelled picker says nothing', async () => {
+    const { sent, send } = setup(null);
+
+    await send({ kind: ToHost.AiPickImage });
+
+    expect(picked(sent)).toBeUndefined();
+  });
+});

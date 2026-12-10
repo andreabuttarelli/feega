@@ -10,6 +10,15 @@ self.Response = class extends Response {
 const PREVIEW_PATH = /^\/preview\/(\d+)\//;
 const PAGE_OWNED = /^\/(app\/(cloud|p)|_app|\.vite-deps)\//;
 
+function fromPreview(request) {
+  const referrer = request.referrer;
+  return Boolean(referrer) && portOfReferrer(referrer) !== null;
+}
+
+function ownedByWebApp(event, url) {
+  return url.origin === self.location.origin && portOfPath(url.pathname) === null && !fromPreview(event.request);
+}
+
 self.vvPageOwnedReferrer = (pathname) => PAGE_OWNED.test(pathname);
 const framePorts = new Map();
 
@@ -50,6 +59,11 @@ function previewRouteOf(event, url) {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  if (!framePorts.has(event.clientId) && ownedByWebApp(event, url)) {
+    event.stopImmediatePropagation();
+    return;
+  }
+
   if (event.request.mode === 'navigate') {
     rememberFrame(event, url);
     return;

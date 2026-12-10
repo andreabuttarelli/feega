@@ -57,6 +57,7 @@
     }
   },
   "devDependencies": {
-    "@astrojs/compiler": "^2.13.1"
+    "@astrojs/compiler": "^2.13.1",
+    "@astrojs/compiler-rs": "^0.5.3"
   }
 }

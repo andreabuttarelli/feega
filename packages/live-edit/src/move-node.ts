@@ -1,6 +1,7 @@
 import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
 import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export enum Place {
   Before = 'before',
@@ -90,7 +91,7 @@ export async function moveNode(read: ReadFile, from: LiveAt, to: LiveAt, place: 
   const moving = spanOf(text, offsetOf(text, from));
   const target = spanOf(text, offsetOf(text, to));
   if (!moving || !target) {
-    return { ok: false, reason: `${from.file}: the elements are not where the page says` };
+    return { ok: false, reason: `${from.file}: ${UNTRACKED_ELEMENT}` };
   }
 
   const parent = parentOf(text, moving.start);

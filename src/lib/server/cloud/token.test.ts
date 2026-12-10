@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signToken, TokenCheck, verifyToken, type TokenClaims } from './token';
+import { Audience, signToken, TokenCheck, verifyToken, type TokenClaims } from './token';
 
 const SECRET = 'test-secret';
 const CLAIMS: TokenClaims = {
@@ -47,5 +47,14 @@ describe('cloud token', () => {
     const token = await signToken({ ...CLAIMS, role: 'admin' as never }, SECRET);
 
     expect(await verifyToken(token, SECRET, BEFORE_EXPIRY_MS)).toEqual({ check: TokenCheck.BadClaims });
+  });
+});
+
+describe('cloud token with a key id', () => {
+  it('names the key in the header and still verifies with its secret', async () => {
+    const token = await signToken({ ...CLAIMS, aud: Audience.Host, sx: 1_800_000_500 }, { kid: 'k2', secret: SECRET });
+
+    expect(JSON.parse(atob(token.split('.')[0]))).toEqual({ alg: 'HS256', typ: 'JWT', kid: 'k2' });
+    expect(await verifyToken(token, SECRET, BEFORE_EXPIRY_MS)).toEqual({ check: TokenCheck.Valid, claims: { ...CLAIMS, aud: Audience.Host, sx: 1_800_000_500 } });
   });
 });

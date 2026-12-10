@@ -121,6 +121,16 @@ export const SOURCES: readonly PluginSource[] = [
     latestVersion: '1.0.0',
     permissions: ['selection', 'source', 'project', 'edit.attributes', 'edit.insert', 'edit.dependency'],
     credit: { name: 'ShaderGradient', url: 'https://shadergradient.co', license: 'MIT' }
+  },
+  {
+    id: 'blobs',
+    manifestId: 'feega.blobs',
+    name: 'Blobs',
+    summary: 'Add smooth blob shapes as inline SVG and edit their shape, gradient and animation.',
+    author: 'Feega',
+    tier: 'free',
+    latestVersion: '1.0.0',
+    permissions: ['selection', 'edit.insert', 'edit.attributes']
   }
 ];
 
@@ -164,5 +174,10 @@ export const COPY: Readonly<Record<string, PluginCopy>> = {
     icon: PixelIcon.Shadergradient,
     description:
       'Select an element and add a ShaderGradient background, or select one that already holds a ShaderGradient and edit its type, colours, animation, grain, light and camera from the right bar. Feega adds the @shadergradient/react, @react-three/fiber and three packages to package.json when they are missing and writes a small component into your project. One undoable step you can review in Changes. ShaderGradient is released under the MIT licence. This plugin is a community plugin, not made or endorsed by ShaderGradient.'
+  },
+  blobs: {
+    icon: PixelIcon.Blobs,
+    description:
+      'Add a blob to the selected element: one inline SVG with a smooth closed path and its own gradient. Select it to change the shape (shuffle, points, irregularity), the gradient (linear or radial, two or three colours, angle), the animation (morph or drift, with a speed) and an optional blur, all from the right bar. The settings are stored as data attributes on the svg and the path is regenerated from them. Animation is plain CSS and SMIL, honours reduced motion and needs no script in your app. Works in Svelte, React, Vue, Astro and plain HTML. One undoable step.'
   }
 };

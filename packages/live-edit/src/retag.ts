@@ -2,6 +2,7 @@ import { offsetOf, type LiveAt } from './class-patch';
 import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export const TEXT_TAGS: readonly string[] = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'label', 'blockquote', 'strong', 'em', 'small'];
 
@@ -18,7 +19,7 @@ export async function retag(read: ReadFile, at: LiveAt, to: string): Promise<Tex
     return { ok: false, reason: `${at.file}:${at.line}: not a text tag that can become <${to}>`, at };
   }
   if (!text.startsWith(`</${range.tag}>`, range.closeStart)) {
-    return { ok: false, reason: `${at.file}:${at.line}: the closing tag is not where the page says`, at };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}`, at };
   }
   const closed = text.slice(0, range.closeStart) + `</${to}>` + text.slice(range.closeStart + range.tag.length + 3);
   const after = closed.slice(0, start + 1) + to + closed.slice(start + 1 + range.tag.length);

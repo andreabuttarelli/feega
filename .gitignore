@@ -116,3 +116,13 @@ perf-results/
 # Vivari VM workers, copied from node_modules at dev/build
 /static/assets/
 /static/cloud-vm/
+
+/static/vendor/pnpm-pack.bin
+/static/vendor/yarn-pack.bin
+/static/vendor/corepack-pack.bin
+/static/vendor/.packs-ref
+dist-tools/
+
+# site extension
+site-extension/dist-tools/
+site-extension/*.zip

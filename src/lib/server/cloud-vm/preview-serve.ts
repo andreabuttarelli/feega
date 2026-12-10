@@ -1,6 +1,6 @@
 import { extname } from 'node:path';
 import type { PreviewStore } from './previews';
-import { rebased } from './previews';
+import { REBASED_TYPES, rebased } from './previews';
 import { tokenExpiry } from './signed';
 
 enum Http {
@@ -10,7 +10,6 @@ enum Http {
   NotFound = 404
 }
 
-export const PREVIEW_COOKIE = 'feega_preview';
 const TOKEN_PARAM = 't';
 const INDEX = 'index.html';
 const HTML = 'text/html';
@@ -36,8 +35,6 @@ const TYPES: Record<string, string> = {
   '.txt': 'text/plain'
 };
 
-const REBASED_TYPES = new Set([HTML, TYPES['.css']]);
-
 const PREVIEW_HEADERS = {
   'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups allow-modals',
   'x-content-type-options': 'nosniff',
@@ -45,35 +42,35 @@ const PREVIEW_HEADERS = {
   'x-robots-tag': 'noindex'
 };
 
-export type PreviewAsk = { store: PreviewStore; secret: string; id: string; pathname: string; search: URLSearchParams; cookie: string | undefined };
+export type PreviewAsk = { store: PreviewStore; secret: string; id: string; pathname: string; search: URLSearchParams; now?: number };
 
 const answer = (status: Http, body: BodyInit | null, headers: Record<string, string> = {}) => new Response(body, { status, headers: { ...PREVIEW_HEADERS, ...headers } });
 
 const page = (status: Http, message: string) =>
   answer(status, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Feega preview</title><body style="font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0;background:#111;color:#eee"><p>${message}</p></body>`, { 'content-type': HTML });
 
-export const previewCookieOf = (id: string, token: string) => `${PREVIEW_COOKIE}=${token}; Path=/p/${id}; HttpOnly; Secure; SameSite=None`;
-
-export async function servePreview({ store, secret, id, pathname, search, cookie }: PreviewAsk): Promise<Response> {
+export async function servePreview({ store, secret, id, pathname, search, now = Date.now() }: PreviewAsk): Promise<Response> {
   if (!(await store.meta(id))) {
     return page(Http.NotFound, GONE);
   }
 
-  const root = `/p/${id}/`;
   const given = search.get(TOKEN_PARAM);
   if (given !== null) {
-    return tokenExpiry(id, given, secret) ? answer(Http.Found, null, { location: root, 'set-cookie': previewCookieOf(id, given) }) : page(Http.Forbidden, EXPIRED);
+    return tokenExpiry(id, given, secret, now) ? answer(Http.Found, null, { location: `/p/${id}/${given}/` }) : page(Http.Forbidden, EXPIRED);
   }
-  if (!tokenExpiry(id, cookie, secret)) {
+
+  const [token = '', ...rest] = pathname.slice(`/p/${id}`.length).split('/').filter((_, index) => index > 0);
+  if (!tokenExpiry(id, token, secret, now)) {
     return page(Http.Forbidden, EXPIRED);
   }
 
-  if (pathname === `/p/${id}`) {
+  const root = `/p/${id}/${token}/`;
+  const path = decodeURIComponent(rest.join('/'));
+  const asset = extname(path) !== '';
+  if (pathname === root.slice(0, -1)) {
     return answer(Http.Found, null, { location: root });
   }
 
-  const path = decodeURIComponent(pathname.slice(root.length));
-  const asset = extname(path) !== '';
   const file = (await store.file(id, path || INDEX)) ?? (asset ? null : await store.file(id, INDEX));
   if (!file) {
     return answer(Http.NotFound, 'not found', { 'content-type': TYPES['.txt'] });

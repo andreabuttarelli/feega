@@ -63,6 +63,14 @@ describe('usageSession', () => {
     expect(Object.keys(t.sent[0][0]).sort()).toEqual(['arch', 'device', 'editor', 'event', 'ext_version', 'install_id', 'os', 'session_id']);
   });
 
+  it('carries the real host app when the identity has one', async () => {
+    const t = setup(() => true, { identity: () => ({ ...identity, host: 'kiro' }) });
+    t.session.begin();
+    await t.session.end();
+
+    expect(t.sent[0].every((e) => e.host === 'kiro')).toBe(true);
+  });
+
   it('the interval flushes what is queued and the end sends only the rest', async () => {
     const t = setup();
     t.session.begin();
@@ -332,6 +340,60 @@ describe('nodeUsageEnabled', () => {
   it('the setting turns it off', () => {
     expect(nodeUsageEnabled({}, settings(false))).toBe(false);
   });
+
+  it.each(['0.3.0', '0.0.0'])('an unstamped %s build sends nothing', (version) => {
+    expect(nodeUsageEnabled({}, settings(true), version)).toBe(false);
+  });
+
+  it('an unstamped build sends when FEEGA_TELEMETRY=1', () => {
+    expect(nodeUsageEnabled({ FEEGA_TELEMETRY: '1' }, settings(true), '0.3.0')).toBe(true);
+  });
+
+  it('a stamped build sends', () => {
+    expect(nodeUsageEnabled({}, settings(true), '0.6.4')).toBe(true);
+  });
+});
+
+describe('webview error loop guard', () => {
+  const fail = (t: ReturnType<typeof setup>, hint: string) => t.session.track(UsageKind.ErrorWebview, { error_class: 'Error.other', error_hint: hint });
+  const errorsOf = (t: ReturnType<typeof setup>) => t.sent.flat().filter((e) => e.event === 'error_webview');
+
+  it('sends at most 20 per session', async () => {
+    const t = setup();
+    t.session.begin();
+    for (let i = 0; i < 100; i++) {
+      t.advance(61_000);
+      fail(t, `error ${i}`);
+    }
+    await t.session.end();
+
+    expect(errorsOf(t)).toHaveLength(20);
+  });
+
+  it('sends the same error once a minute', async () => {
+    const t = setup();
+    t.session.begin();
+    fail(t, 'boom');
+    t.advance(10_000);
+    fail(t, 'boom');
+    fail(t, 'other');
+    t.advance(60_000);
+    fail(t, 'boom');
+    await t.session.end();
+
+    expect(errorsOf(t).map((e) => e.error_hint)).toEqual(['boom', 'other', 'boom']);
+  });
+
+  it('leaves other events unlimited', async () => {
+    const t = setup();
+    t.session.begin();
+    for (let i = 0; i < 30; i++) {
+      t.session.track(UsageKind.CopyForAgent);
+    }
+    await t.session.end();
+
+    expect(t.sent.flat().filter((e) => e.event === 'copy_for_agent')).toHaveLength(30);
+  });
 });
 
 describe('automated runs never send usage', () => {
@@ -469,5 +531,84 @@ describe('internal installs', () => {
   it('FEEGA_INTERNAL=1 keeps a team machine out of the telemetry', () => {
     expect(nodeUsageEnabled({ FEEGA_INTERNAL: '1' }, { [SettingKey.Telemetry]: true } as never)).toBe(false);
     expect(nodeUsageEnabled({}, { [SettingKey.Telemetry]: true } as never)).toBe(true);
+  });
+});
+
+describe('usageSession device and project metadata', () => {
+  const dims = { node_major: 22, cpu_bucket: '5-8', ram_bucket: '<=16', host_version: '1.92.0' };
+  const meta = {
+    dims: { package_manager: 'pnpm', monorepo: false, typescript: true, size_bucket: '<200', component_bucket: '<50' },
+    repo: { host: 'github', visibility: 'private', name: 'feega/app', hash: 'a'.repeat(64) }
+  } as const;
+
+  it('puts the device id on every event', async () => {
+    const t = setup(() => true, { identity: () => ({ ...identity, deviceId: 'b'.repeat(32) }) });
+    t.session.begin();
+    t.session.edit();
+    await t.session.end();
+
+    expect(t.sent[0].every((e) => e.device_id === 'b'.repeat(32))).toBe(true);
+  });
+
+  it('adds the device dimensions to install and opened only', async () => {
+    const t = setup(() => true, { device: () => dims, identity: () => ({ ...identity, firstRun: true }) });
+    t.session.begin();
+    t.session.edit();
+    await t.session.end();
+
+    const byEvent = (name: string) => t.sent[0].find((e) => e.event === name)!;
+    expect(byEvent('install')).toMatchObject(dims);
+    expect(byEvent('opened')).toMatchObject(dims);
+    expect(byEvent('edit')).not.toHaveProperty('node_major');
+  });
+
+  it('adds the project metadata to project_detected only, waiting for it to load', async () => {
+    let resolve: (value: typeof meta) => void = () => undefined;
+    const project = () => new Promise<typeof meta>((done) => (resolve = done));
+    const t = setup(() => true, { project, facts: () => ({ framework: 'next', signedIn: false }) });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected, { styling: 'tailwind' });
+    t.session.edit();
+    const ended = t.session.end();
+    resolve(meta);
+    await ended;
+
+    const detected = t.sent[0].find((e) => e.event === 'project_detected')!;
+    expect(detected).toMatchObject({ package_manager: 'pnpm', typescript: true, size_bucket: '<200', repo_visibility: 'private', repo_host: 'github', repo_hash: 'a'.repeat(64) });
+    expect(detected).not.toHaveProperty('repo_name');
+    expect(t.sent[0].find((e) => e.event === 'edit')).not.toHaveProperty('package_manager');
+  });
+
+  it('sends the private repo name once the user is signed in', async () => {
+    const t = setup(() => true, { project: async () => meta, facts: () => ({ framework: 'next', signedIn: true }) });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected);
+    await t.session.end();
+
+    expect(t.sent[0].find((e) => e.event === 'project_detected')).toMatchObject({ repo_name: 'feega/app' });
+  });
+
+  it('never loads the project while telemetry is off', async () => {
+    let loads = 0;
+    const t = setup(() => false, { project: async () => (loads++, meta) });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected);
+    await t.session.end();
+
+    expect(loads).toBe(0);
+    expect(t.sent).toEqual([]);
+  });
+
+  it('still sends project_detected when the project cannot be read', async () => {
+    const t = setup(() => true, {
+      project: async () => {
+        throw new Error('no git');
+      }
+    });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected);
+    await t.session.end();
+
+    expect(t.sent[0].map((e) => e.event)).toContain('project_detected');
   });
 });

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { posix } from 'node:path';
+import { PREVIEW_BASE_PLACEHOLDER } from '$lib/cloud/preview-placeholder';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const PREVIEW_DAYS = [1, 7, 30];
@@ -134,12 +135,25 @@ export function previewStoreOf(bucket: Bucket) {
 
 export type PreviewStore = ReturnType<typeof previewStoreOf>;
 
-const ROOT_ATTR = /((?:src|href|action)=["'])\/(?!\/)/g;
-const ROOT_URL = /(url\(\s*["']?)\/(?!\/)/g;
-const REBASED: Record<string, RegExp[]> = { 'text/html': [ROOT_ATTR, ROOT_URL], 'text/css': [ROOT_URL] };
+const BUILT_BASE = PREVIEW_BASE_PLACEHOLDER.slice(1);
+const ROOT_ATTR = new RegExp(`((?:src|href|action)=["'])\\/(?!\\/|${BUILT_BASE})`, 'g');
+const ROOT_URL = new RegExp(`(url\\(\\s*["']?)\\/(?!\\/|${BUILT_BASE})`, 'g');
+
+type Rule = (text: string, base: string) => string;
+
+const rootPaths = (...rules: RegExp[]): Rule => (text, base) => rules.reduce((out, rule) => out.replace(rule, `$1${base}`), text);
+
+const builtBase: Rule = (text, base) => text.replaceAll(PREVIEW_BASE_PLACEHOLDER, base.replace(/\/$/, ''));
+
+const REBASED: Record<string, Rule[]> = {
+  'text/html': [rootPaths(ROOT_ATTR, ROOT_URL), builtBase],
+  'text/css': [rootPaths(ROOT_URL), builtBase],
+  'text/javascript': [builtBase],
+  'application/json': [builtBase]
+};
+
+export const REBASED_TYPES = new Set(Object.keys(REBASED));
 
 export function rebased(text: string, type: string, base: string): string {
-  const rules = REBASED[type] ?? [];
-
-  return rules.reduce((out, rule) => out.replace(rule, `$1${base}`), text);
+  return (REBASED[type] ?? []).reduce((out, rule) => rule(out, base), text);
 }

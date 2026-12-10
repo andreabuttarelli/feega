@@ -1,0 +1,7 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "services_title_it": "trans services in Italy",
+  "services_title_uk": "trans services in the UK",
+  "services_type_clinic": "Clinics",
+  "services_type_legal": "Legal support"
+}

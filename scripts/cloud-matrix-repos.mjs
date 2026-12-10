@@ -1,0 +1,62 @@
+export const MatrixClass = {
+  Vite8: 'vite8-rolldown',
+  OldVite: 'old-vite-esbuild',
+  Pnpm: 'pnpm',
+  Yarn: 'yarn',
+  Bun: 'bun',
+  Workspaces: 'workspaces',
+  Next: 'next',
+  ReactRouter: 'remix-react-router',
+  Astro: 'astro',
+  Nuxt: 'nuxt',
+  SvelteKit: 'sveltekit',
+  Tailwind4: 'tailwind4-oxide',
+  Sharp: 'sharp',
+  Qwik: 'qwik',
+  Gatsby: 'gatsby',
+  NodeVersion: 'node-version',
+  Network: 'network-download',
+  Env: 'env-database',
+  Lifecycle: 'lifecycle-scripts',
+  Huge: 'huge'
+};
+
+const C = MatrixClass;
+
+export const MATRIX_REPOS = [
+  { repo: 'andreabuttarelli/andreabuttarelli.com', classes: [C.SvelteKit], private: true },
+  { repo: 'andreabuttarelli/traidue.com', classes: [C.Huge], private: true },
+  { repo: 'sveltejs/realworld', classes: [C.SvelteKit] },
+  { repo: 'sveltejs/kit-template-default', classes: [C.SvelteKit, C.Vite8] },
+  { repo: 'mattjennings/sveltekit-blog-template', classes: [C.OldVite, C.SvelteKit] },
+  { repo: 'bradtraversy/react-crash-2024', classes: [C.OldVite] },
+  { repo: 'bradtraversy/vue-crash-2024', classes: [C.OldVite] },
+  { repo: 'Barata-Ribeiro/vite-vanilla-js-template', classes: [C.Vite8, C.Lifecycle] },
+  { repo: 'mdn/todo-react', classes: [C.Yarn, C.OldVite] },
+  { repo: 'withastro/blog-tutorial-demo', classes: [C.Astro] },
+  { repo: 'onwidget/astrowind', classes: [C.Astro, C.Vite8, C.Tailwind4, C.Sharp, C.NodeVersion] },
+  { repo: 'satnaing/astro-paper', classes: [C.Astro, C.Pnpm, C.Tailwind4, C.Sharp, C.NodeVersion] },
+  { repo: 'taunoha/nuxt3-boilerplate', classes: [C.Nuxt] },
+  { repo: 'nuxt-ui-templates/starter', classes: [C.Nuxt] },
+  { repo: 'nuxt-ui-templates/dashboard', classes: [C.Nuxt, C.Pnpm, C.Tailwind4] },
+  { repo: 'elk-zone/elk', classes: [C.Nuxt, C.Pnpm, C.Sharp, C.Huge] },
+  { repo: 'bradtraversy/property-pulse', classes: [C.Next, C.Env] },
+  { repo: 'steven-tey/precedent', classes: [C.Next, C.Env] },
+  { repo: 'ixartz/Next-js-Boilerplate', classes: [C.Next, C.Lifecycle] },
+  { repo: 'nextjs/saas-starter', classes: [C.Next, C.Pnpm, C.Tailwind4, C.Env] },
+  { repo: 'nextjs/nextgram', classes: [C.Next, C.Bun] },
+  { repo: 'timlrx/tailwind-nextjs-starter-blog', classes: [C.Next, C.Yarn, C.Tailwind4] },
+  { repo: 'vercel/ai-chatbot', classes: [C.Next, C.Pnpm, C.Env, C.Tailwind4] },
+  { repo: 'netlify/react-router-template', classes: [C.ReactRouter, C.Network] },
+  { repo: 'jacob-ebey/remix-shadcn', classes: [C.ReactRouter] },
+  { repo: 'remix-run/indie-stack', classes: [C.ReactRouter, C.Env, C.Lifecycle] },
+  { repo: 'arthelokyo/qwind', classes: [C.Qwik] },
+  { repo: 'gatsbyjs/gatsby-starter-blog', classes: [C.Gatsby, C.Sharp, C.Lifecycle] },
+  { repo: 'hngngn/shadcn-solid', classes: [C.Pnpm, C.Workspaces] },
+  { repo: 'vuejs/vitepress', classes: [C.Vite8, C.Pnpm, C.Workspaces] },
+  { repo: 't3-oss/create-t3-turbo', classes: [C.Pnpm, C.Workspaces, C.NodeVersion] },
+  { repo: 'huntabyte/shadcn-svelte', classes: [C.Pnpm, C.Workspaces, C.NodeVersion, C.Huge] },
+  { repo: 'kentcdodds/kentcdodds.com', classes: [C.NodeVersion, C.Workspaces, C.Env, C.Huge] }
+];
+
+export const publicRepos = () => MATRIX_REPOS.filter((row) => !row.private);

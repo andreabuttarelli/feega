@@ -107,7 +107,7 @@ try {
   await check('an unknown impact shows a diff first: Cancel writes nothing', async () => {
     const found = await settled('#lead', 'Impact unknown');
     assert.equal(found.tone, 'unknown');
-    assert.equal(found.text, 'Impact unknown');
+    assert.match(found.text, /^Impact unknown: /);
     const field = page.locator(PADDING);
     await field.waitFor({ timeout: LABEL_MS });
     await field.fill('20');

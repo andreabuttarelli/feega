@@ -4,5 +4,7 @@ export enum Kind {
   Colour = 'colour',
   Radius = 'radius',
   Spacing = 'spacing',
-  Shadow = 'shadow'
+  Shadow = 'shadow',
+  Size = 'size',
+  Other = 'other'
 }

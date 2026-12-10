@@ -55,6 +55,8 @@ const SVELTE: Syntax = { ...BRACED, interpolates: true };
 export const SYNTAX: Record<string, Syntax> = {
   '.tsx': BRACED,
   '.jsx': BRACED,
+  '.js': BRACED,
+  '.mjs': BRACED,
   '.svelte': SVELTE,
   '.astro': BRACED,
   '.vue': VUE

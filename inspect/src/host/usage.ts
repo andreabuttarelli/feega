@@ -6,6 +6,8 @@ import type { OnboardingStep } from '../messages';
 import { SettingKey, type Settings } from '../settings';
 import type { SupportItem } from '../support';
 import { APP_URL } from './sign-in';
+import type { DeviceDims } from './device-dims';
+import { projectFieldsOf, type ProjectMeta } from './project-meta';
 import type { RunContext } from './run-context';
 
 export const USAGE_URL = `${APP_URL}/api/v1/telemetry`;
@@ -13,6 +15,8 @@ export const USAGE_URL = `${APP_URL}/api/v1/telemetry`;
 const FLUSH_INTERVAL_MS = 3 * 60 * 1000;
 const RESUME_AFTER_MS = 30 * 60 * 1000;
 const SEND_TIMEOUT_MS = 5000;
+const WEBVIEW_ERRORS_PER_SESSION = 20;
+const SAME_ERROR_GAP_MS = 60 * 1000;
 const FLUSH_AT = 40;
 const MAX_BATCH = 50;
 const DIFF_SOURCE_REVERT = 'revert';
@@ -24,6 +28,7 @@ export enum UsageKind {
   Install = 'install',
   Opened = 'opened',
   SessionStart = 'session_start',
+  McpOpened = 'mcp_opened',
   PreviewReady = 'preview_ready',
   FirstEdit = 'first_edit',
   Edit = 'edit',
@@ -44,6 +49,7 @@ export enum UsageKind {
   SupportAction = 'support_action',
   ProjectDetected = 'project_detected',
   NoProject = 'no_project',
+  HomeScan = 'home_scan',
   FrameworkUnsupported = 'framework_unsupported',
   DevServerFailed = 'dev_server_failed',
   EditorOpened = 'editor_opened',
@@ -70,6 +76,7 @@ export enum UsageKind {
   ShareAction = 'share_action',
   CloudAction = 'cloud_action',
   McpToolCall = 'mcp_tool_call',
+  McpSession = 'mcp_session',
   ErrorHost = 'error_host',
   ErrorWebview = 'error_webview'
 }
@@ -96,6 +103,8 @@ export type UsageDims = Partial<{
   prop_count: number;
   tool: string;
   error_class: string;
+  found_bucket: string;
+  error_hint: string;
   action: string;
   ci: boolean;
   tty: boolean;
@@ -153,7 +162,7 @@ export enum Device {
   Cli = 'cli'
 }
 
-export type Identity = { installId: string; version: string; editor: Editor; os: string; arch: string; device: Device; firstRun?: boolean };
+export type Identity = { installId: string; deviceId?: string; version: string; editor: Editor; host?: string; os: string; arch: string; device: Device; firstRun?: boolean };
 
 export type UsageEvent = UsageDims & {
   event: UsageKind;
@@ -161,6 +170,7 @@ export type UsageEvent = UsageDims & {
   session_id: string;
   ext_version: string;
   editor: Editor;
+  host?: string;
   os: string;
   arch: string;
   device: Device;
@@ -169,11 +179,26 @@ export type UsageEvent = UsageDims & {
   edit_kind?: EditKind;
   framework?: string;
   signed_in?: boolean;
-};
+  device_id?: string;
+} & Partial<DeviceDims> &
+  Partial<Record<string, string | number | boolean>>;
 
 export type Send = (events: UsageEvent[]) => Promise<unknown>;
 
+export enum Lifecycle {
+  Editor = 'editor',
+  Agent = 'agent'
+}
+
+type LifecycleDef = { opens: UsageKind[]; closes: boolean };
+
+const LIFECYCLES: Record<Lifecycle, LifecycleDef> = {
+  [Lifecycle.Editor]: { opens: [UsageKind.Opened, UsageKind.SessionStart], closes: true },
+  [Lifecycle.Agent]: { opens: [UsageKind.McpOpened], closes: false }
+};
+
 export type UsageHost = {
+  lifecycle?: Lifecycle;
   identity: () => Identity;
   enabled: () => boolean;
   send?: Send;
@@ -183,6 +208,8 @@ export type UsageHost = {
   facts?: () => UsageFacts;
   firstEdit?: FirstEditFlag;
   context?: () => RunContext;
+  device?: () => DeviceDims;
+  project?: () => Promise<ProjectMeta | null>;
 };
 
 export type InstallStore = { get: () => string | undefined; set: (id: string) => PromiseLike<unknown> | unknown };
@@ -273,9 +300,13 @@ export const automated = (env: NodeJS.ProcessEnv): boolean => AUTOMATION_MARKERS
 
 export const optedOut = (env: NodeJS.ProcessEnv): boolean => env.FEEGA_TELEMETRY === '0' || env.DO_NOT_TRACK === '1' || env.FEEGA_INTERNAL === '1';
 
-export const nodeUsageEnabled = (env: NodeJS.ProcessEnv, settings: Settings): boolean => !optedOut(env) && !automated(env) && settings[SettingKey.Telemetry] !== false;
+const UNSTAMPED_VERSIONS = ['0.3.0', '0.0.0'];
 
-export function usageSession({ identity: identityOf, enabled, send = httpSend, now = Date.now, every = intervalEvery, newId = randomUUID, facts, firstEdit, context }: UsageHost) {
+const unstamped = (env: NodeJS.ProcessEnv, version: string): boolean => UNSTAMPED_VERSIONS.includes(version) && env.FEEGA_TELEMETRY !== '1';
+
+export const nodeUsageEnabled = (env: NodeJS.ProcessEnv, settings: Settings, version = ''): boolean => !optedOut(env) && !automated(env) && !unstamped(env, version) && settings[SettingKey.Telemetry] !== false;
+
+export function usageSession({ lifecycle = Lifecycle.Editor, identity: identityOf, enabled, send = httpSend, now = Date.now, every = intervalEvery, newId = randomUUID, facts, firstEdit, context, device, project: readProject }: UsageHost) {
   const sessionId = newId();
   let identity: Identity | null = null;
   let queue: UsageEvent[] = [];
@@ -290,12 +321,26 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
   let previewSent = false;
   let awayAt: number | null = null;
 
+  let project: ProjectMeta | null = null;
+  let loading: Promise<unknown> | null = null;
+
+  const loadProject = () => {
+    if (!readProject || loading) {
+      return;
+    }
+    loading = readProject()
+      .then((meta) => void (project = meta))
+      .catch(() => undefined);
+  };
+
   const withFacts = (e: UsageEvent): UsageEvent => {
     const known = facts?.();
+    const projectFields = e.event === UsageKind.ProjectDetected && project ? projectFieldsOf(project, known?.signedIn ?? false) : {};
+    const withProject = { ...e, ...projectFields };
     if (!known) {
-      return e;
+      return withProject;
     }
-    return { ...e, ...(known.framework ? { framework: known.framework } : {}), signed_in: known.signedIn };
+    return { ...withProject, ...(known.framework ? { framework: known.framework } : {}), signed_in: known.signedIn };
   };
 
   const firstRun = () => identity?.firstRun === true;
@@ -308,9 +353,11 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
       session_id: sessionId,
       ext_version: identity.version,
       editor: identity.editor,
+      ...(identity.host ? { host: identity.host } : {}),
       os: identity.os,
       arch: identity.arch,
       device: identity.device,
+      ...(identity.deviceId ? { device_id: identity.deviceId } : {}),
       ...extra
     };
   };
@@ -323,7 +370,11 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     if (queue.length === 0) {
       return;
     }
-    const batch = queue.splice(0).map(withFacts);
+    const pending = queue.splice(0);
+    if (loading) {
+      await loading;
+    }
+    const batch = pending.map(withFacts);
     try {
       await send(batch);
     } catch {
@@ -338,12 +389,13 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     state = 'running';
     startedAt = now();
     if (enabled()) {
-      const run = context?.() ?? {};
-      const opened = event(UsageKind.Opened, run);
+      const run = { ...context?.(), ...device?.() };
+      const [first, ...rest] = LIFECYCLES[lifecycle].opens;
+      const opened = event(first, run);
       if (firstRun()) {
         queue.push(event(UsageKind.Install, run));
       }
-      queue.push(opened, event(UsageKind.SessionStart));
+      queue.push(opened, ...rest.map((kind) => event(kind)));
     }
     stopTimer = every(FLUSH_INTERVAL_MS, () => void flush());
   }
@@ -393,8 +445,31 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     }
   }
 
+  const webviewErrorsAt = new Map<string, number>();
+  let webviewErrors = 0;
+
+  function webviewErrorAllowed(extra: UsageDims): boolean {
+    const key = `${extra.error_class}|${extra.error_hint}`;
+    const last = webviewErrorsAt.get(key);
+
+    if (webviewErrors >= WEBVIEW_ERRORS_PER_SESSION || (last !== undefined && now() - last < SAME_ERROR_GAP_MS)) {
+      return false;
+    }
+
+    webviewErrors++;
+    webviewErrorsAt.set(key, now());
+
+    return true;
+  }
+
   function track(kind: UsageKind, extra: UsageDims & { framework?: string } = {}) {
     if (state === 'running' && enabled()) {
+      if (kind === UsageKind.ErrorWebview && !webviewErrorAllowed(extra)) {
+        return;
+      }
+      if (kind === UsageKind.ProjectDetected) {
+        loadProject();
+      }
       queued(event(kind, extra));
     }
   }
@@ -419,7 +494,7 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     }
     state = 'ended';
     stopTimer?.();
-    if (enabled()) {
+    if (enabled() && LIFECYCLES[lifecycle].closes) {
       queue.push(event(UsageKind.SessionEnd, { duration_ms: now() - startedAt, edit_count: edits, diff_count: diffs, lines_added: linesAdded, lines_removed: linesRemoved, files_count: files.size }));
     }
     await flush();

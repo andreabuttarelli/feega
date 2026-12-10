@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PageTarget } from '@feega/live-edit/page-rule';
+import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 import { Scope } from '@feega/live-edit/scoped-rule';
 import { UNKNOWN_CAUSES, classOpen, impactOf, ImpactKind, nameOf, type ImpactAsk } from './impact';
 import { fileEdits } from './file-edits';
@@ -53,7 +54,7 @@ describe('impactOf in React', () => {
   });
 
   it('un elemento che il file non contiene e ignoto', async () => {
-    expect(await classify('react', { at: 'src/components/Card.tsx:99:1' })).toEqual({ kind: ImpactKind.Unknown, reason: 'the element is not where the page says' });
+    expect(await classify('react', { at: 'src/components/Card.tsx:99:1' })).toEqual({ kind: ImpactKind.Unknown, reason: UNTRACKED_ELEMENT });
   });
 
   it('lo scope classe non cambia la risposta di un file locale', async () => {

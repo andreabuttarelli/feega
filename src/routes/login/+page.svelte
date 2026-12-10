@@ -146,6 +146,11 @@
         <p class="sub invite-notice">You've been invited to a workspace. Sign in or create an account with the invited email to join.</p>
       {/if}
 
+      {#if data.guestHref}
+        <p class="sub" data-testid="guest-notice">Opening a shared link. You can view it as a guest, or sign in to edit.</p>
+        <p class="toggle"><a class="textlink" data-testid="guest-not-now" href={data.guestHref} data-sveltekit-reload>Not now</a></p>
+      {/if}
+
       {#if data.signInError}
         <p class="err" role="alert">{$_('login.error.' + data.signInError)}</p>
       {/if}

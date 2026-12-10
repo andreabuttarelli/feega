@@ -141,6 +141,30 @@ describe('handleUsage', () => {
     expect(rows[0]).toMatchObject({ ci: false, tty: true, container: false, launched_by: 'claude_code' });
   });
 
+  it('stores the host app and a new launcher', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'opened', host: 'kiro', launched_by: 'orca' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ host: 'kiro', launched_by: 'orca' });
+  });
+
+  it('stores an mcp session with its client', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'mcp_session', agent: 'claude_code', launched_by: 'warp' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ event: 'mcp_session', agent: 'claude_code' });
+  });
+
+  it('stores an mcp launch as its own kind', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'mcp_opened' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ event: 'mcp_opened' });
+  });
+
   it('stores a product event with its dimensions and no content', async () => {
     const { rows, sink } = recorder();
     const res = await handleUsage(
@@ -221,7 +245,9 @@ describe('handleUsage', () => {
     ['a prop name as a control kind', { event: 'focus_props_changed', control: 'variant' }],
     ['a negative prop count', { event: 'focus_props_changed', prop_count: -1 }],
     ['a free-text library category', { event: 'library_insert', library_category: 'my hero' }],
+    ['an error hint longer than 120 characters', { event: 'error_webview', error_hint: 'x'.repeat(121) }],
     ['a sentence as an error class', { event: 'error_host', error_class: 'Cannot read file /a/b' }],
+    ['a free-text host', { event: 'opened', host: 'Kiro at /Users/me' }],
     ['a free-text launcher', { event: 'opened', launched_by: '/Users/me/bin/tool' }],
     ['a string as the ci flag', { event: 'opened', ci: 'yes' }]
   ])('rejects %s', async (_name, over) => {
@@ -232,11 +258,80 @@ describe('handleUsage', () => {
     expect(rows).toEqual([]);
   });
 
+  it('records an anonymous error hint', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'error_webview', error_class: 'TypeError.other', error_hint: 'Panel.svelte: x is not a function' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ error_hint: 'Panel.svelte: x is not a function' });
+  });
+
   it('drops a batch from a client that declares CI', async () => {
     const { rows, sink } = recorder();
     const res = await handleUsage(post({ events: [event()] }, { 'x-feega-ci': '1' }), freshClient(), sink);
 
     expect(res.status).toBe(204);
     expect(rows).toEqual([]);
+  });
+
+  describe('project and device fields', () => {
+    const HASH = 'a'.repeat(64);
+    const CHROME_PHONE = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+
+    it('stores the project metadata of a public repo', async () => {
+      const { rows, sink } = recorder();
+      const meta = { repo_name: 'feega/app', repo_visibility: 'public', repo_host: 'github', framework_version: '5', package_manager: 'pnpm', monorepo: false, typescript: true, size_bucket: '<200', component_bucket: '<50' };
+      await handleUsage(post({ events: [event({ event: 'project_detected', framework: 'sveltekit', ...meta })] }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject(meta);
+    });
+
+    it('stores a hash for a private repo', async () => {
+      const { rows, sink } = recorder();
+      await handleUsage(post({ events: [event({ repo_hash: HASH, repo_visibility: 'private', repo_host: 'github' })] }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject({ repo_hash: HASH, repo_visibility: 'private' });
+    });
+
+    it.each([
+      ['a url as repo name', { repo_name: 'https://github.com/a/b' }],
+      ['a path as repo name', { repo_name: '/Users/me/app' }],
+      ['a short hash', { repo_hash: 'abc' }],
+      ['an unknown host', { repo_host: 'sourcehut' }],
+      ['a free text package manager', { package_manager: 'my private tool' }],
+      ['a version that is not a major', { framework_version: '5.2.1' }],
+      ['an arbitrary size', { size_bucket: '123456' }],
+      ['a raw device id', { device_id: '9F1C2A3B-aaaa-bbbb-cccc-1234567890ab' }]
+    ])('rejects %s', async (_name, over) => {
+      const { rows, sink } = recorder();
+      const res = await handleUsage(post({ events: [event(over)] }), freshClient(), sink);
+
+      expect(res.status).toBe(400);
+      expect(rows).toEqual([]);
+    });
+
+    it('stores the device id and the local device buckets', async () => {
+      const { rows, sink } = recorder();
+      const dims = { device_id: 'b'.repeat(32), node_major: 22, cpu_bucket: '5-8', ram_bucket: '<=16', host_version: '1.92.0' };
+      await handleUsage(post({ events: [event(dims)] }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject(dims);
+    });
+
+    it('parses the browser server side for web events and keeps no user agent', async () => {
+      const { rows, sink } = recorder();
+      await handleUsage(post({ events: [event({ device: 'web', viewport_bucket: '<640' })] }, { 'user-agent': CHROME_PHONE, 'sec-ch-ua-mobile': '?1' }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject({ browser: 'chrome', browser_major: 126, form_factor: 'mobile', viewport_bucket: '<640' });
+      expect(JSON.stringify(rows[0])).not.toContain('Mozilla');
+    });
+
+    it('ignores browser fields a client sends and skips them for desktop events', async () => {
+      const { rows, sink } = recorder();
+      await handleUsage(post({ events: [event({ browser: 'edge', form_factor: 'tablet' })] }, { 'user-agent': CHROME_PHONE }), freshClient(), sink);
+
+      expect(rows[0]).not.toHaveProperty('browser');
+      expect(rows[0]).not.toHaveProperty('form_factor');
+    });
   });
 });

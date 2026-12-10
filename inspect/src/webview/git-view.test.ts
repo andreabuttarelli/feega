@@ -6,6 +6,10 @@ const READY: GitView = { state: GitState.Ready, branch: 'main', upstream: 'origi
 const ui = (patch: Partial<GitView> = {}, scope = GitScope.Feega, message = 'msg', changes = 2) => gitUi({ ...READY, ...patch }, scope, message, changes);
 
 describe('gitUi', () => {
+  it('says nothing and offers nothing when the panel is switched off', () => {
+    expect(ui({ state: GitState.Off })).toMatchObject({ notice: null, attention: false, canCommit: false, canPush: false });
+  });
+
   it('explains a missing git program', () => {
     expect(ui({ state: GitState.NoGit })).toMatchObject({ notice: { text: expect.stringContaining('not installed'), fix: GitFix.None }, canCommit: false, canPush: false });
   });

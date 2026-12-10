@@ -18,4 +18,12 @@ describe('legal pages', () => {
       expect(doc.html).not.toContain('framerusercontent.com');
     }
   });
+
+  it('the privacy policy covers the Claude connector: data, use, storage, sharing, retention, contact', () => {
+    const { html } = LEGAL_DOCS.privacy;
+
+    for (const topic of ['Claude connector', 'OAuth', 'GitHub', 'not stored', '30 days', 'support@feega.app']) {
+      expect(html, topic).toContain(topic);
+    }
+  });
 });

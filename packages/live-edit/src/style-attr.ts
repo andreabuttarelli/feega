@@ -1,6 +1,7 @@
 import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
 import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type Css = Record<string, string>;
 
@@ -10,7 +11,7 @@ const JSX_ENTRY = /^\s*([A-Za-z]+|'--[\w-]+'):\s*'([^']*)'\s*$/;
 const CUSTOM = /^--/;
 const QUOTED = /^'(.*)'$/;
 const STYLE_ANY = /\sstyle=/;
-const JSX_FILE = /\.(t|j)sx$/;
+const JSX_FILE = /\.([tj]sx|m?js)$/;
 const REMOVED = '';
 
 const camel = (name: string) => (CUSTOM.test(name) ? `'${name}'` : name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()));
@@ -69,7 +70,7 @@ export async function styleAttr(read: ReadFile, at: LiveAt, css: Css): Promise<T
   const start = text === null ? -1 : offsetOf(text, at);
   const end = start < 0 || text![start] !== '<' ? -1 : openTagEnd(text!, start);
   if (end < 0) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
 
   const source = text!;

@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-The **Agent** tab, first in the right bar, next to Style, Design and Changes, is a chat with the coding agent already installed on your machine. Feega uses your own subscription and login: it adds no model, key or billing.
+The **Agent** tab, first in the right bar, next to Style, Tokens and Changes, is a chat with the coding agent already installed on your machine. Feega uses your own subscription and login: it adds no model, key or billing.
 
 It works in the VS Code extension and in `npx feega`.
 
@@ -44,7 +44,7 @@ Select an element in the preview, then write. The element is attached to your me
 
 ## Let the agent see the page
 
-When the agent accepts images, a **camera** button appears next to Send. It attaches a screenshot of the tab you are looking at: the page, or the component in the focus tab. Up to three screenshots go with the next message; remove one with its **×**.
+When the agent accepts images, a **camera** button appears next to Send. It attaches a screenshot of the tab you are looking at: the page, or the component in the focus tab. Screenshots count toward the image limit below.
 
 Feega also starts a small local server beside the agent, with two tools the agent can call on its own:
 
@@ -52,6 +52,12 @@ Feega also starts a small local server beside the agent, with two tools the agen
 - `feega_context` returns the same block the message box attaches: the selected elements with file, line and selector, plus the page, preview width, breakpoint, theme, state and focused component.
 
 The screenshot is drawn inside your page and goes from the editor to the agent on your machine; Feega does not upload it. Agents that do not accept images get no camera button. The same tools are available to any agent through [`npx feega mcp`](/more/connect-your-agent-via-mcp/).
+
+## Attach images
+
+When the agent accepts images, **+ > Add image** picks PNG, JPG, WebP or GIF files. You can also paste an image with Cmd/Ctrl+V or drop image files on the message box. Attached images show as thumbnails above the text; remove one with its **×**. A message carries up to 5 images of up to 5 MB each, screenshots included, and Feega says so when you go over.
+
+Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent, and stay there when you reopen the chat; click one to enlarge it. Feega keeps the files next to your saved chats, outside your project, once per image, and deletes them with the chat. The stored images are capped at 200 MB per project, oldest first. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
 
 ## What the agent can do
 

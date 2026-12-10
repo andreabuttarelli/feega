@@ -1,6 +1,8 @@
 import { HERO_HEADLINE } from './home';
 import { SITE_URL } from './links';
+import { NOINDEX_PLUGIN_PATHS } from './plugins/plugins';
 import { NOINDEX_PATHS } from './templates/paths';
+import { THANKS_PATH } from './download/path';
 
 export const HOME_META = {
   title: 'Feega: the visual editor for real apps',
@@ -16,7 +18,7 @@ export const OG = {
 
 export const PRICING_META = {
   title: 'Pricing: Feega is free, Team from €15 | Feega',
-  description: 'Feega is free, with Feega Cloud for one editor. Team is €15 per editor a month, or €12 billed annually, with GitHub sync, roles, sections and templates.'
+  description: 'Feega is free. Team is €15 per editor a month, or €12 billed annually, with live share, collaboration, GitHub sync, roles, sections and templates. Viewers are free.'
 } as const;
 
 export const PLUGINS_META = {
@@ -32,9 +34,14 @@ export const ICONS_META = {
 const ROBOTS_DEFAULT = 'max-image-preview:large';
 const ROBOTS_NOINDEX = `noindex, follow, ${ROBOTS_DEFAULT}`;
 
-export const robotsFor = (path: string): string => (NOINDEX_PATHS.includes(path) ? ROBOTS_NOINDEX : ROBOTS_DEFAULT);
+export const robotsFor = (path: string): string => ([...NOINDEX_PATHS, ...NOINDEX_PLUGIN_PATHS, THANKS_PATH].includes(path) ? ROBOTS_NOINDEX : ROBOTS_DEFAULT);
 
 export const DOWNLOAD_META = {
   title: 'Download Feega: free VS Code extension | Feega',
   description: 'Download Feega for VS Code, Cursor, Windsurf and VSCodium, or run npx feega. Free, open source, no account.'
+} as const;
+
+export const THANKS_META = {
+  title: 'Thanks for downloading Feega | Feega',
+  description: 'Your Feega download starts on its own. Open the app, open your project folder and connect your agent.'
 } as const;

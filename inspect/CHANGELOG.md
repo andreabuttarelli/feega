@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.6.6
+
+Share invites your team: your avatar and a + sit next to Share, and the Share menu explains live links, asks you to sign in when needed, and shows a QR code to open the app on your phone. A new onboarding presents live share and the relay with animated cursors and ends with a support step, and the desktop app has its own onboarding instead of the editor's. Claude sees the page you are on, your editor and whether you are in dark or light mode, and says when a screenshot is a headless render.
+
+## 0.6.5
+
+Feega Cloud opens more real repos: pick the app of a monorepo or its root, plain HTML folders, apps with native dependencies, and .env.example copied with the missing variables named. A dev server that cannot build says why in seconds instead of waiting, and a project whose app is down says so. Claude sees any page of a Cloud project, knows where you are and which projects are running. Cloud keeps only one base snapshot and removes leftovers on its own, project cards light up only while the sandbox runs, and test and development runs no longer count in stats.
+
+## 0.6.4
+
+Claude can work on your Feega Cloud projects through the Feega connector: it wakes the project, reads and edits files, and talks to you, while the editor shows each step live with undo. In Cloud, editors see the app's terminal, the Comments panel works without a separate sign-in, and the host keeps its credentials away from your app and its dependencies.
+
+## 0.6.3
+
+Feega Cloud sandboxes start faster on 2 vCPUs with Feega preinstalled, and a page that is still compiling shows a loader that retries on its own instead of an error. Opening a project again after a failed start replaces the leftover sandbox.
+
+## 0.6.2
+
+Feega Cloud now opens projects in a remote sandbox on every device, with the same install, framework detection and error messages as npx feega on your computer, including bun, broken lockfiles and apps that call their own APIs. The editor opens as soon as it is ready, failures say why, and sandboxes have per-account limits. Live share guests see when the host ends a session, ended sessions keep their styles, and shares started from an agent load for guests. Agent chat crashes report their real cause. Feega ships plugins for Cursor, Codex, Antigravity, Copilot, Kiro, OpenCode, Amp, Grok Build and Orca.
+
+## 0.6.1
+
+React apps with a plain stylesheet can be styled: Feega writes to the rule that defines the class, or adds one. Next.js apps written in .js and .jsx can be selected and edited. Text inside components such as a shadcn CardTitle is edited where it is used, and a dev server Feega did not start says so instead of editing the wrong line. Dev servers stop when Feega is killed. The Agent tab opens with a detected agent picked and the prompt at the bottom, with context, approvals and mode under +, and model and effort in one chip. Images can be attached by +, paste or drop, and stay in past messages. Feega Cloud opens projects on phones in a remote sandbox.
+
+## 0.6.0
+
+npx feega now always runs the latest version, installs missing dependencies on its own and finds your app in subfolders and monorepos. Run it where there is no project and it opens a Feega dashboard with your recent projects, Open project and New project; with a project found it asks whether to open it or the dashboard. The dashboard also opens in VS Code, Cursor and Windsurf from the activity bar, the folder menu and Feega: Open dashboard. Clear messages replace silent failures: an invalid package.json, an API without pages, a Python or static site, a missing dev script, a busy port, a crashed app. Selecting an element opens Style, and Design is now Tokens. Astro 7 apps can be selected and edited again. Esc keeps your text edit, rounded-full reads full, invalid colours are refused, shortcuts no longer fire while typing, and notices stack above the bottom bar. Live share is part of Feega Cloud, and the relay is hardened.
+
+## 0.5.9
+
+When the dev server stops, the editor says so and shows why, with the exit code and its last output. Feega restarts a server it started and reloads the preview, and after three stops in a minute it offers Restart. A server you started yourself gets a notice and a Let Feega start it button.
+
+## 0.5.8
+
+Share gives a Live link through the relay: anyone who signs in can edit, guests can watch with Not now, and "Only collaborators" needs Feega Cloud. Avatars next to Share show who is in the session, clicking one jumps to their page, component and selection, and guests can comment. The editor gets a thin bottom strip with Motion and a Logs panel for your dev server, a runtime indicator, a team switcher in the Feega menu, and update and font notices stacked in the left bar. Global colours, fonts, sizes, spacing, radii and shadows in Design are editable with the Style controls. Add an animation to any element, and reverting an edit that later edits depend on asks first. Profiles get a picture and a name, and GitHub connects once for the whole account. In /app, start a new project from a template in Feega Cloud and save it to GitHub later. Feega Cloud opens projects in their own tab with just the editor, can restart the app, warns before you lose unsaved work, repairs itself when an update leaves old data, and opens components, React Router and Vue apps at the right page. Client links work for SvelteKit apps on any adapter and need Feega Cloud. Claude can now read your selection, changes and a screenshot through the remote MCP.
+
 ## 0.5.7
 
 One web app at oh.feega.app/app with the desktop app's look: your team's projects, who is working on each and where (running on a computer, editing in Cloud, Live link viewers), your links, and your team. The desktop app lists your team's projects too, with Open in browser, Clone and feega:// links. Use Feega from Claude, also on your phone, with the remote MCP connector at oh.feega.app/mcp. In the Style panel Enter keeps the field focused, and the border-radius warning no longer shows when the radius applies. Cloud shows one tab bar. Search: template and plugin pages merged into stronger pages, and feega.app redirects to www.

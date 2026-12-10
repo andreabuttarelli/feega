@@ -29,7 +29,7 @@ Output goes to `release/`. The launcher (`npx/dist`) is copied into the app as `
 | Platform | Files |
 |---|---|
 | macOS | `Feega-mac-arm64.dmg`, `Feega-mac-arm64.zip`, `Feega-mac-x64.dmg`, `Feega-mac-x64.zip` |
-| Linux | `Feega-linux-x64.AppImage` |
+| Linux | `Feega-linux-x64.deb`, `Feega-linux-x64.AppImage` |
 | Windows | `Feega-win-x64.exe` |
 
 Packaging settings live in `electron-builder.config.cjs`.

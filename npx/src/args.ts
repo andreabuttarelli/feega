@@ -3,6 +3,7 @@ import { urlOf } from '../../inspect/src/host/attach-url';
 import { LinkMode } from '../../inspect/src/host/review-link';
 import { NPX_COMMAND } from './global-command';
 import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
+import { Entry } from './project-choice';
 
 export enum Run {
   Editor = 'editor',
@@ -13,8 +14,11 @@ export enum Run {
   Connect = 'connect',
   SignIn = 'sign-in',
   ReviewLink = 'review-link',
+  DeviceId = 'device-id',
   Error = 'error'
 }
+
+export const opensBrowser = (browser: Browser, interactive: boolean): boolean => browser === Browser.Open && interactive;
 
 export enum SignInMode {
   Browser = 'browser',
@@ -27,22 +31,29 @@ export enum Browser {
 }
 
 export type Args =
-  | { run: Run.Editor; dir: string; port: number; browser: Browser; url?: string; devPlugins?: string[] }
+  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; devPlugins?: string[] }
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
+  | { run: Run.DeviceId }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
   | { run: Run.ReviewLink; mode: LinkMode; dir: string }
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
   | { run: Run.Error; reason: string };
 
-const EDITOR_USAGE = `Usage: npx feega [dir] [--url <address>] [--port N] [--no-open]
+const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open]
 
 Opens the Feega editor on the web app in [dir] (default: this folder):
 starts its dev server, then a design panel in your browser. Edits are
 written to your source files.
 
+When a terminal finds a project and no [dir] is given, it asks whether to
+open the project or the Feega dashboard. [dir], --open and --yes skip the
+question; so does a run without a terminal.
+
+  --open       open the project without asking (also --yes, -y)
+  --dashboard  open the Feega dashboard without asking
   --url <addr> attach to a dev server that already runs (never starts
                or stops it), e.g. --url http://localhost:5173
   --port N     port of the editor (default: a free one)
@@ -96,17 +107,30 @@ session in ~/.config/feega/session.json, readable only by you.
 when the browser cannot reach this computer. It is also what sign-in
 falls back to when the browser does not answer in time.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE).replaceAll(NPX_COMMAND, command);
+const DEVICE_ID_USAGE = `
+
+Usage: npx feega device-id
+
+Prints the anonymous id of this computer that usage statistics carry: a
+salted hash, the same in the extension, npx feega and the desktop app.
+Give it to whoever keeps the internal devices list, so your own use is
+left out of the numbers.`;
+
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
+const DEVICE_ID_COMMAND = 'device-id';
 const SIGN_IN_COMMAND = 'sign-in';
 const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
 const LIVE_FLAG = '--live';
 const DEVICE_FLAG = '--device';
+const ENTRY_FLAGS: Record<string, Entry> = { '--open': Entry.Project, '--yes': Entry.Project, '-y': Entry.Project, '--dashboard': Entry.Dashboard };
 const NO_CODE = 'connect needs the code shown by Feega Cloud';
 
-const FLAGS: Record<string, Run.Help | Run.Version> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version };
+const FLAGS: Record<string, Run.Help | Run.Version | Run.DeviceId> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version, '--device-id': Run.DeviceId };
+
+export const INFO_FLAGS = Object.keys(FLAGS);
 
 function pluginRun(argv: string[], cwd: string): Args {
   const parsed = pluginArgsOf(argv);
@@ -140,13 +164,19 @@ function reviewRun(flags: string[], cwd: string): Args {
 
 export function argsOf(argv: string[], cwd: string): Args {
   let dir = cwd;
+  let explicitDir = false;
   let port = 0;
   let browser = Browser.Open;
   let url: string | undefined;
+  let entry: Entry | undefined;
   const rest = [...argv];
 
   if (rest[0] === MCP_COMMAND) {
     return { run: Run.Mcp };
+  }
+
+  if (rest[0] === DEVICE_ID_COMMAND) {
+    return { run: Run.DeviceId };
   }
 
   if (rest[0] === SIGN_IN_COMMAND) {
@@ -169,6 +199,10 @@ export function argsOf(argv: string[], cwd: string): Args {
     const arg = rest.shift()!;
     if (FLAGS[arg]) {
       return { run: FLAGS[arg] } as Args;
+    }
+    if (ENTRY_FLAGS[arg]) {
+      entry = ENTRY_FLAGS[arg];
+      continue;
     }
     if (arg === '--no-open') {
       browser = Browser.Stay;
@@ -193,7 +227,9 @@ export function argsOf(argv: string[], cwd: string): Args {
       return { run: Run.Error, reason: `unknown option ${arg}` };
     }
     dir = resolve(cwd, arg);
+    explicitDir = true;
   }
+  const chosen = entry ?? (explicitDir ? Entry.Project : undefined);
 
-  return { run: Run.Editor, dir, port, browser, ...(url && { url }) };
+  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }) };
 }

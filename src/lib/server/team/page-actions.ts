@@ -1,5 +1,5 @@
 import { fail, redirect, type ActionFailure, type RequestEvent } from '@sveltejs/kit';
-import { EDITOR_ROLES } from '$lib/org-roles';
+import { SEAT_ROLES } from '$lib/org-roles';
 import { DASHBOARD_PATH } from '$lib/app-routes';
 import { appOrigin } from '$lib/server/app-url';
 import { ensureProfile } from '$lib/server/repos/profiles';
@@ -48,7 +48,7 @@ async function neededEditors(ctx: TeamCtx, detail: Detail): Promise<number> {
     return given;
   }
   const members = await listMembers(ctx.db, ctx.orgId);
-  return members.filter((m) => EDITOR_ROLES.includes(m.role)).length + 1;
+  return members.filter((m) => SEAT_ROLES.includes(m.role)).length + 1;
 }
 
 async function failureOf(ctx: TeamCtx, op: TeamOp, result: Extract<TeamResult, { ok: false }>): Promise<ActionFailure<ActionFailed>> {
@@ -65,7 +65,7 @@ async function failureOf(ctx: TeamCtx, op: TeamOp, result: Extract<TeamResult, {
   return fail(status, { error: refusal, op, message });
 }
 
-async function contextOf(event: RequestEvent): Promise<TeamCtx> {
+export async function teamContext(event: RequestEvent): Promise<TeamCtx> {
   const { db, user } = await signedInUser(event);
   const { membership } = await currentTeam(db, user, event.cookies.get(ORG_COOKIE) ?? null);
   const profile = await ensureProfile(db, user);
@@ -84,7 +84,7 @@ async function contextOf(event: RequestEvent): Promise<TeamCtx> {
 export const runTeamAction =
   (build: Build) =>
   async (event: RequestEvent): Promise<ActionDone | ActionFailure<ActionFailed>> => {
-    const [ctx, form] = await Promise.all([contextOf(event), event.request.formData()]);
+    const [ctx, form] = await Promise.all([teamContext(event), event.request.formData()]);
     const request = build(form);
     const result = await runTeamOp(ctx, request);
 

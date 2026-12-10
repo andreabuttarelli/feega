@@ -15,7 +15,7 @@ async function relay(accept: boolean) {
   const server = createServer();
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (request, socket, head) => {
-    tokens.push(new URL(request.url ?? '', 'http://x').searchParams.get('token') ?? '');
+    tokens.push((request.headers.authorization ?? '').replace('Bearer ', '') || (new URL(request.url ?? '', 'http://x').searchParams.get('token') ?? ''));
     accept ? wss.handleUpgrade(request, socket, head, (peer) => peer.on('message', (data: Buffer) => void frames.push(decodeFrame(new Uint8Array(data))!))) : socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n');
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -24,12 +24,14 @@ async function relay(accept: boolean) {
 }
 
 function apiStub(over: Partial<ShareApi> = {}) {
-  const calls: { started: [string, VisitorRole, string][]; closed: string[]; members: [string, string, VisitorRole][]; beats: string[] } = { started: [], closed: [], members: [], beats: [] };
+  const calls: { started: [string, VisitorRole, string][]; closed: string[]; members: [string, string, VisitorRole][]; removed: [string, string][]; beats: string[] } = { started: [], closed: [], members: [], removed: [], beats: [] };
   const api: ShareApi = {
     startSession: async (name, role, visibility) => (calls.started.push([name, role, visibility]), { id: 'sess-1', url: 'https://abcdefghij.sessions.test', hostToken: 'host-jwt', expiresAt: '2026-11-22T00:00:00Z' }),
     closeSession: async (id) => (calls.closed.push(id), { snapshotUploadUrl: 'https://storage.test/upload?sig=1' }),
     setMember: async (id, userId, role) => (calls.members.push([id, userId, role]), {}),
+    removeMember: async (id, userId) => (calls.removed.push([id, userId]), {}),
     heartbeat: async (id) => (calls.beats.push(id), {}),
+    profileName: async () => 'Grace',
     ...over
   };
   return { api, calls };
@@ -42,9 +44,21 @@ describe('shareHost project link', () => {
     const started: unknown[][] = [];
     const host = shareHost({ api: { ...api, startSession: async (...args) => (started.push(args), api.startSession(...args)) }, relayUrl: url, send: fetch });
 
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false, teamProjectId: 'p1' });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', teamProjectId: 'p1' });
 
-    expect(started).toEqual([['a', 'viewer', 'link', 'p1']]);
+    expect(started).toEqual([['a', 'editor', 'link', 'p1', undefined]]);
+    await host.stop('sess-1');
+  });
+
+  it('sends the repo of the folder with the team project', async () => {
+    const { url } = await relay(true);
+    const { api } = apiStub();
+    const started: unknown[][] = [];
+    const host = shareHost({ api: { ...api, startSession: async (...args) => (started.push(args), api.startSession(...args)) }, relayUrl: url, send: fetch });
+
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', teamProjectId: 'p1', repo: 'acme/shop' });
+
+    expect(started).toEqual([['a', 'editor', 'link', 'p1', 'acme/shop']]);
     await host.stop('sess-1');
   });
 });
@@ -58,7 +72,7 @@ describe('shareHost heartbeat', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
 
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
     await settle(BEAT_MS * 4);
 
     expect(calls.beats.length).toBeGreaterThanOrEqual(3);
@@ -70,7 +84,7 @@ describe('shareHost heartbeat', () => {
     const { url } = await relay(true);
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
     await host.stop('sess-1');
     const count = calls.beats.length;
 
@@ -83,7 +97,7 @@ describe('shareHost heartbeat', () => {
     const { url } = await relay(true);
     const { api, calls } = apiStub({ heartbeat: async () => Promise.reject(new Error('offline')) });
     const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await settle(BEAT_MS * 3);
 
@@ -98,11 +112,22 @@ describe('shareHost', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    const info = await host.start({ dir: '/work/My App', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: true });
+    const info = await host.start({ dir: '/work/My App', editorUrl: 'http://127.0.0.1:1/' });
 
     expect(info).toEqual({ id: 'sess-1', url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z' });
     expect(calls.started).toEqual([['My App', VisitorRole.Editor, 'link']]);
     expect(tokens).toEqual(['host-jwt']);
+    await host.stop('sess-1');
+  });
+
+  it('connects with a short ticket from the server, keeping the long token for older servers', async () => {
+    const { url, tokens } = await relay(true);
+    const { api } = apiStub({ hostTicket: async (id) => ({ ticket: `ticket-for-${id}` }) });
+    const host = shareHost({ api, relayUrl: url, send: fetch });
+
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+    expect(tokens).toEqual(['ticket-for-sess-1']);
     await host.stop('sess-1');
   });
 
@@ -111,21 +136,18 @@ describe('shareHost', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    await host.start({ dir: '/work/app', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false, visibility: 'org' });
+    await host.start({ dir: '/work/app', editorUrl: 'http://127.0.0.1:1/', visibility: 'org' });
 
     expect(calls.started[0][2]).toBe('org');
     await host.stop('sess-1');
   });
 
-  it('shares read only unless visitors can edit', async () => {
+  it('reads both share rights from the Cloud plan', async () => {
     const { url } = await relay(true);
-    const { api, calls } = apiStub();
+    const { api } = apiStub({ cloudPlan: async () => ({ state: 'solo_free', editors: 1, seats: 0, shareLink: false, shareOrg: false }) });
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    await host.start({ dir: '/work/app', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
-
-    expect(calls.started[0][1]).toBe(VisitorRole.Viewer);
-    await host.stop('sess-1');
+    expect(await host.plan()).toEqual({ shareLink: false, shareOrg: false });
   });
 
   it('passes the plan error through without connecting', async () => {
@@ -133,7 +155,7 @@ describe('shareHost', () => {
     const { api } = apiStub({ startSession: async () => Promise.reject(new CloudError(CloudFailure.PlanRequired, 'Feega Cloud needs a paid plan', 402)) });
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false })).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
+    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' })).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
     expect(tokens).toEqual([]);
   });
 
@@ -142,7 +164,7 @@ describe('shareHost', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false })).rejects.toThrow(/401/);
+    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' })).rejects.toThrow(/401/);
     expect(calls.closed).toEqual(['sess-1']);
   });
 
@@ -161,7 +183,7 @@ describe('shareHost', () => {
     }) as typeof fetch;
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', appUrl: `http://127.0.0.1:${(app.address() as AddressInfo).port}/`, visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', appUrl: `http://127.0.0.1:${(app.address() as AddressInfo).port}/` });
 
     await host.stop('sess-1');
 
@@ -175,7 +197,7 @@ describe('shareHost', () => {
     const { url } = await relay(true);
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await host.stop('sess-1');
 
@@ -186,7 +208,7 @@ describe('shareHost', () => {
     const { url, frames } = await relay(true);
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await host.setRole('sess-1', 'ada', 'editor');
 
@@ -199,7 +221,7 @@ describe('shareHost', () => {
     const { url, frames } = await relay(true);
     const { api } = apiStub({ setMember: async () => Promise.reject(new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', 402)) });
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await expect(host.setRole('sess-1', 'ada', 'editor')).rejects.toMatchObject({ failure: CloudFailure.SeatsExhausted });
     await host.stop('sess-1');
@@ -207,11 +229,52 @@ describe('shareHost', () => {
     expect(frames.some((f) => f.type === FrameType.Role)).toBe(false);
   });
 
+  describe('removing a visitor', () => {
+    const USER = '5b0fa3d1-1d7e-4d3a-9d2f-0e3a8f6b7c11';
+
+    it('tells the tunnel and records it for good, so the link stays shut to them', async () => {
+      const { url, frames } = await relay(true);
+      const { api, calls } = apiStub();
+      const host = shareHost({ api, relayUrl: url, send: fetch });
+      await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+      host.kick('sess-1', USER);
+
+      await expect.poll(() => frames.filter((f) => f.type === FrameType.Kick).map((f) => jsonOf(f))).toEqual([{ userId: USER }]);
+      expect(calls.removed).toEqual([['sess-1', USER]]);
+      await host.stop('sess-1');
+    });
+
+    it('does not record a guest, who has no account to remove', async () => {
+      const { url } = await relay(true);
+      const { api, calls } = apiStub();
+      const host = shareHost({ api, relayUrl: url, send: fetch });
+      await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+      host.kick('sess-1', 'guest:1234');
+
+      expect(calls.removed).toEqual([]);
+      await host.stop('sess-1');
+    });
+
+    it('still removes them from the tunnel when the record cannot be saved, for instance on an older server', async () => {
+      const { url, frames } = await relay(true);
+      const { api } = apiStub({ removeMember: async () => Promise.reject(new CloudError(CloudFailure.Http, 'not found', 404)) });
+      const host = shareHost({ api, relayUrl: url, send: fetch });
+      await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+      host.kick('sess-1', USER);
+
+      await expect.poll(() => frames.some((f) => f.type === FrameType.Kick)).toBe(true);
+      await host.stop('sess-1');
+    });
+  });
+
   it('sends the close frame on stop so visitors land on the snapshot', async () => {
     const { url, frames } = await relay(true);
     const { api } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await host.stop('sess-1');
 

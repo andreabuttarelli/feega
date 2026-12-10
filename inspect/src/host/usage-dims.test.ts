@@ -25,6 +25,10 @@ describe('propCategoryOf', () => {
     expect(propCategoryOf(prop, css)).toBe(expected);
   });
 
+  it('keeps a webview error hint anonymous even when the view sent a raw one', () => {
+    expect(webviewDimsOf({ error_class: 'TypeError', error_hint: 'a.ts: failed at /Users/me/app/a.ts for me@x.com' })).toEqual({ error_class: 'TypeError', error_hint: 'a.ts: failed at <path> for <email>' });
+  });
+
   it('is class for a class edit and other only when nothing tells the category', () => {
     expect(propCategoryOf(LiveProp.Class, undefined)).toBe('class');
     expect(propCategoryOf(LiveProp.Class, { 'will-change': 'auto' })).toBe('other');

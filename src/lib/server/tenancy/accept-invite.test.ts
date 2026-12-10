@@ -28,6 +28,8 @@ function fakeDb({ invite, member }: { invite: Row | null; member?: Row | null })
       const self = () => chain;
       Object.assign(chain, {
         select: self,
+        neq: self,
+        is: self,
         eq: (column: string, value: unknown) => (lookups.push({ table, column, value }), chain),
         maybeSingle: async () => ({ data: table === 'orgs_invites' ? invite : (member ?? null), error: null }),
         single: async () => ({ data: { id: 'new' }, error: null }),
@@ -74,6 +76,14 @@ describe('accepting an invite', () => {
     expect(writes.find((w) => w.table === 'orgs_invites')).toMatchObject({ op: 'update', row: { accepted_at: NOW.toISOString() } });
   });
 
+  it('ties the account that accepted to the referral of that invite', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite() });
+
+    await accept(db);
+
+    expect(writes).toContainEqual({ op: 'update', table: 'referrals', row: { invitee_id: 'u9', accepted_at: NOW.toISOString() } });
+  });
+
   it('says invalid for a token that no row has, which is also what a revoked invite looks like', async () => {
     const { db, writes } = fakeDb({ invite: null });
 
@@ -103,9 +113,9 @@ describe('accepting an invite', () => {
   });
 
   it('lands an existing member in the team and says they were already in', async () => {
-    const { db, writes } = fakeDb({ invite: baseInvite({ accepted_at: '2026-12-02T00:00:00Z' }), member: { role: 'member' } });
+    const { db, writes } = fakeDb({ invite: baseInvite({ accepted_at: '2026-12-02T00:00:00Z' }), member: { role: 'developer' } });
 
-    expect(await accept(db)).toEqual({ outcome: 'accepted', orgId: 'o1', role: 'member', already: true });
+    expect(await accept(db)).toEqual({ outcome: 'accepted', orgId: 'o1', role: 'developer', already: true });
     expect(writes).toEqual([]);
   });
 

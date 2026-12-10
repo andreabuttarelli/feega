@@ -4,8 +4,13 @@ import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
 import { cssModuleRule } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import type { Structured } from '@feega/live-edit/move-into';
-import { inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
+import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
+import { callSiteText } from '@feega/live-edit/call-site-text';
+import { formatWritten } from './content/formats';
+import { cellWritten, translatedText } from './content/translations';
+import { seoWritten, type SeoAsk } from './content/seo';
+import type { CellWrite } from '@feega/site-text/i18n-table';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
 import { detachComponent, type Which } from '@feega/live-edit/detach-component';
@@ -39,6 +44,7 @@ import { svgMarkup } from '@feega/live-edit/svg-markup';
 import { addGo, type GoAsk } from '@feega/live-edit/go-action';
 import { linkWrite, type LinkEdit } from '@feega/live-edit/link-edit';
 import { attributeWrite } from '@feega/live-edit/attribute-edit';
+import { framerAt, framerWriteAt, type MotionField } from '@feega/live-edit/framer-motion';
 import { retag } from '@feega/live-edit/retag';
 import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import type { Proposal } from '@feega/plugin-api/protocol';
@@ -51,7 +57,7 @@ import { proposalChanges } from './proposal';
 import { filesIn } from './wiring';
 import { scanProject } from './project-scan';
 
-export type StructureAsk = { op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace }; wrap?: WrapTag };
+export type StructureAsk = { op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace; markup?: string }; wrap?: WrapTag };
 
 export type DetachAsk = { at: string; usage: string; which: Which };
 
@@ -87,6 +93,8 @@ const CSS_WRITERS: Record<string, CssWriter> = {
   vue: SCOPED,
   astro: SCOPED,
   jsx: MODULE,
+  js: MODULE,
+  mjs: MODULE,
   tsx: MODULE
 };
 
@@ -147,6 +155,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   let nextId = Math.max(0, ...log.map((c) => c.id));
   let meta: Omit<Change, 'id' | 'files' | 'time'> = { at: '', prop: '', value: '', scope: '' };
   let turn: Promise<unknown> = Promise.resolve();
+  const batchOf = new Map<Step, number>();
+  let nextBatch = 0;
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const next = turn.then(work, work);
@@ -164,7 +174,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: true, path: changes[0]?.path ?? '', written: token, note };
     }
     for (const change of moving) {
-      const full = inside(root, change.path);
+      const full = await containedFull(root, change.path);
       if (!full) {
         return { ok: false, reason: `${change.path} is outside the workspace` };
       }
@@ -182,6 +192,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     paths.set(step, change);
     return { ok: true, path: changes[0]?.path ?? '', written: token, note, touched: moving };
   }
+
+  const callers = async () => (await scanProject(root, Infinity)).sources.map((full) => relative(root, full));
 
   async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = reader(root)): Promise<Written> {
     meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? '') };
@@ -213,7 +225,9 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${ask.at} is not a file:line:col inside the workspace` };
     }
     if (ask.prop === LiveProp.Text) {
-      const out = await literalText(view, at, ask.value ?? '', ask.was, ask.instance);
+      const formatted = ask.format ? await formatWritten(root, ask.at, ask.format) : null;
+      const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale, ask.was) : null);
+      const out = translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;
       }
@@ -298,7 +312,9 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     const [kind] = edit.id.split(':');
     meta = { at: '', prop: kind, value: edit.value ?? Object.values(edit.parts ?? {}).join(' '), scope: DESIGN_SCOPE };
-    return writtenAll(planned.changes, '');
+    const wiring = await fontWiring(afterChanges(reader(root), planned.changes), edit.loads ?? '', edit.loads !== undefined);
+    const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
+    return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
 
   async function motionScanned() {
@@ -408,6 +424,35 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok ? writtenAll([out.change], '') : out;
   }
 
+  async function motionSet(rawAt: string, field: MotionField, value: string): Promise<Written> {
+    meta = { at: rawAt, prop: field, value, scope: '' };
+    const at = placed(rawAt);
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+    const out = await framerWriteAt(reader(root), at, field, value);
+    return out.ok ? writtenAll([out.change], '') : out;
+  }
+
+  async function framerShown(rawAt: string) {
+    const at = placed(rawAt);
+    return at ? framerAt(reader(root), at) : null;
+  }
+
+  async function cellEdited(ask: CellWrite): Promise<Written> {
+    meta = { at: ask.row, prop: 'translation', value: ask.value, scope: ask.locale };
+    const out = await cellWritten(root, ask);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
+  async function seoEdited(ask: SeoAsk): Promise<Written> {
+    meta = { at: ask.route, prop: 'seo', value: Object.keys(ask.changes).join(', '), scope: '' };
+    const out = await seoWritten(root, ask);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
   async function retagWritten(rawAt: string, to: string): Promise<Written> {
     meta = { at: rawAt, prop: 'tag', value: to, scope: '' };
     const at = placed(rawAt);
@@ -485,11 +530,37 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out;
   }
 
-  async function redoStep(): Promise<Written> {
+  async function redoOne(): Promise<Written> {
     const out = await replay(undone, steps, 'before', 'after', NOTHING_TO_REDO);
     const step = steps.at(-1);
     if (out.ok && step) {
       log.unshift(paths.get(step)!);
+    }
+    return out;
+  }
+
+  async function redoStep(): Promise<Written> {
+    const batch = batchOf.get(undone.at(-1)!);
+    let out = await redoOne();
+    while (out.ok && batch !== undefined && batchOf.get(undone.at(-1)!) === batch) {
+      out = await redoOne();
+    }
+    return out;
+  }
+
+  async function undoThroughStep(id: number): Promise<Written> {
+    const target = [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0];
+    if (!target) {
+      return { ok: false, reason: NOTHING_TO_UNDO };
+    }
+    const batch = ++nextBatch;
+    let out: Written = { ok: true, path: '', written: '' };
+    while (out.ok && steps.includes(target)) {
+      const step = steps.at(-1)!;
+      out = await undoStep();
+      if (out.ok) {
+        batchOf.set(step, batch);
+      }
     }
     return out;
   }
@@ -644,12 +715,21 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     loadFont: (family: string) => inTurn(() => fontLoaded(family)),
     link: (at: string, edit: LinkEdit, instance?: number) => inTurn(() => linkWritten(at, edit, instance)),
     attribute: (at: string, name: string, value: string) => inTurn(() => attributeWritten(at, name, value)),
+    setMotion: (at: string, field: MotionField, value: string) => inTurn(() => motionSet(at, field, value)),
+    framer: (at: string) => inTurn(() => framerShown(at)),
+    cell: (ask: CellWrite) => inTurn(() => cellEdited(ask)),
+    seo: (ask: SeoAsk) => inTurn(() => seoEdited(ask)),
     retag: (at: string, to: string) => inTurn(() => retagWritten(at, to)),
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),
     applyProps: (ask: ApplyAsk) => inTurn(() => propsWritten(ask)),
     go: (at: string, ask: GoAsk) => inTurn(() => goWritten(at, ask)),
     undo: () => inTurn(undoStep),
     redo: () => inTurn(redoStep),
+    undoThrough: (id: number) => inTurn(() => undoThroughStep(id)),
+    later: (id: number): Change[] => {
+      const at = log.findIndex((c) => c.id === id);
+      return at < 0 ? [] : log.slice(0, at).map((c) => ({ ...c }));
+    },
     history: (): Change[] => log.map((c) => ({ ...c })),
     canUndo: () => steps.length > 0,
     canRedo: () => undone.length > 0,

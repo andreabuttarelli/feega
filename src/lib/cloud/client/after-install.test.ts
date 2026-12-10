@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { withoutDenoDownload, peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
+import { withoutDenoDownload, peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, syncToleratedBy, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 
 const VITE_6_EXPORTS: Record<string, unknown> = { '.': { import: './dist/node/index.js', require: './index.cjs', 'module-sync': './dist/node/index.js' }, './client': { types: './client.d.ts' } };
 
@@ -35,12 +35,27 @@ test('a package not known to break in CJS keeps its require entry', () => {
 
 const SVELTE_SYNC = { pkg: '@sveltejs/kit', bin: 'svelte-kit', args: ['sync'] };
 
-test('a sync that fails stops the open with its own error, not a later dev server missing .svelte-kit', () => {
-  assert.equal(syncFailureOf(SVELTE_SYNC, 1)?.message, 'svelte-kit sync exited with 1, see the log');
+test('a sync that fails stops the open with its own error and the last lines it printed', () => {
+  const output = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'].join('\n');
+
+  const message = syncFailureOf(SVELTE_SYNC, 1, output)?.message;
+
+  assert.ok(message?.startsWith('svelte-kit sync exited with 1'));
+  assert.ok(message?.endsWith('twelve'));
+  assert.ok(!message?.includes('one\n'));
 });
 
 test('a sync that succeeds is no failure', () => {
-  assert.equal(syncFailureOf(SVELTE_SYNC, 0), null);
+  assert.equal(syncFailureOf(SVELTE_SYNC, 0, ''), null);
+});
+
+test('a failed sync the repo own prepare script tolerates does not stop the open', () => {
+  assert.equal(syncToleratedBy({ scripts: { prepare: 'svelte-kit sync || echo ""' } }, SVELTE_SYNC), true);
+});
+
+test('a failed sync stops the open when prepare does not tolerate it', () => {
+  assert.equal(syncToleratedBy({ scripts: { prepare: 'svelte-kit sync' } }, SVELTE_SYNC), false);
+  assert.equal(syncToleratedBy({}, SVELTE_SYNC), false);
 });
 
 const KIT_SYNC_UTILS = "import { import_peer } from '../../utils/import.js';\n\n/** @type {{ VERSION: string }} */\nconst { VERSION } = await import_peer('svelte/compiler');\n\nconst previous_contents = new Map();\n";

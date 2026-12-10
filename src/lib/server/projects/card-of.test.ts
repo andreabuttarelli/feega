@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PresenceKind } from '$lib/projects/card';
+import { PresenceKind, SandboxPhase } from '$lib/projects/card';
 import { cardOf } from './card-of';
 import type { ProjectEntry } from './list';
 import { Surface } from './store';
@@ -16,6 +16,7 @@ const entry = (over: Partial<ProjectEntry> = {}): ProjectEntry => ({
   presence: [],
   links: { live: 0, viewers: 0 },
   liveLinkId: null,
+  sandbox: null,
   ...over
 });
 
@@ -38,32 +39,49 @@ describe('cardOf', () => {
     const card = cardOf(
       entry({
         presence: [
-          { userId: 'a', name: 'Ada', surface: Surface.Local, device: 'MacBook', since: '2026-12-03T09:00:00Z' },
-          { userId: 'b', name: 'Bo', surface: Surface.Cloud, device: null, since: '2026-12-03T09:00:00Z' }
+          { userId: 'a', name: 'Ada', avatar: 'https://s.co/a.webp', surface: Surface.Local, device: 'MacBook', since: '2026-12-03T09:00:00Z' },
+          { userId: 'b', name: 'Bo', avatar: null, surface: Surface.Cloud, device: null, since: '2026-12-03T09:00:00Z' }
         ]
       })
     );
 
     expect(card.presence).toEqual([
-      { kind: PresenceKind.Local, who: 'Ada', device: 'MacBook' },
-      { kind: PresenceKind.Cloud, who: 'Bo' }
+      { kind: PresenceKind.Local, who: 'Ada', avatar: 'https://s.co/a.webp', device: 'MacBook' },
+      { kind: PresenceKind.Cloud, who: 'Bo', avatar: null }
     ]);
   });
 
-  it('adds a live line with the viewers when a link is live', () => {
-    const card = cardOf(entry({ links: { live: 1, viewers: 3 }, liveLinkId: 's1' }));
+  it('adds a running line with the viewers when the sandbox runs', () => {
+    const card = cardOf(entry({ sandbox: 'running', links: { live: 1, viewers: 3 }, liveLinkId: 's1' }));
 
-    expect(card.presence).toEqual([{ kind: PresenceKind.Live, viewers: 3 }]);
+    expect(card.presence).toEqual([{ kind: PresenceKind.Sandbox, phase: SandboxPhase.Running, viewers: 3 }]);
     expect(card.liveLinkId).toBe('s1');
   });
 
-  it('falls back to the last edit when nobody is on the project', () => {
-    const card = cardOf(entry({ lastEditedAt: '2026-12-03T08:00:00Z', lastEditedBy: { id: 'a', name: 'Ada' } }));
+  it.each([
+    ['creating', SandboxPhase.Starting],
+    ['installing', SandboxPhase.Starting],
+    ['starting', SandboxPhase.Starting],
+    ['warning', SandboxPhase.Running],
+    ['stopping', SandboxPhase.Paused],
+    ['stopped', SandboxPhase.Paused]
+  ])('shows a %s sandbox as %s', (sandbox, phase) => {
+    expect(cardOf(entry({ sandbox })).presence).toEqual([{ kind: PresenceKind.Sandbox, phase, viewers: 0 }]);
+  });
 
-    expect(card.presence).toEqual([{ kind: PresenceKind.Idle, who: 'Ada', at: '2026-12-03T08:00:00Z' }]);
+  it.each(['failed', 'deleted', null])('shows nothing for a %s sandbox, even with a share link', (sandbox) => {
+    const card = cardOf(entry({ sandbox, links: { live: 1, viewers: 0 }, liveLinkId: 's1' }));
+
+    expect(card.presence[0].kind).toBe(PresenceKind.Idle);
+  });
+
+  it('falls back to the last edit when nobody is on the project', () => {
+    const card = cardOf(entry({ lastEditedAt: '2026-12-03T08:00:00Z', lastEditedBy: { id: 'a', name: 'Ada', avatar: 'https://s.co/a.webp' } }));
+
+    expect(card.presence).toEqual([{ kind: PresenceKind.Idle, who: 'Ada', avatar: 'https://s.co/a.webp', at: '2026-12-03T08:00:00Z' }]);
   });
 
   it('shows not edited yet for a project never edited', () => {
-    expect(cardOf(entry()).presence).toEqual([{ kind: PresenceKind.Idle, who: null, at: null }]);
+    expect(cardOf(entry()).presence).toEqual([{ kind: PresenceKind.Idle, who: null, avatar: null, at: null }]);
   });
 });

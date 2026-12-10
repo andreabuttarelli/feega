@@ -1,0 +1,12 @@
+{
+  "name": "feega",
+  "interface": { "displayName": "Feega" },
+  "plugins": [
+    {
+      "name": "feega",
+      "source": { "source": "local", "path": "./plugins/feega" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Coding"
+    }
+  ]
+}

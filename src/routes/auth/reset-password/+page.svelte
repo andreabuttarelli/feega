@@ -115,7 +115,7 @@
   }
   input:focus {
     border-color: var(--ui-accent-text);
-    box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.12);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent);
   }
   input:disabled {
     opacity: 0.6;

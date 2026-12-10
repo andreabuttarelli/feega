@@ -61,4 +61,35 @@ describe('fileEdits design system', () => {
     expect(out.ok).toBe(false);
     expect(edits.canUndo()).toBe(false);
   });
+
+  it('edits the value of the theme shown and undoes it in one step', async () => {
+    const root = app();
+    const themed = '@theme {\n  --color-brand: #1d3557;\n}\n\n.dark {\n  --color-brand: #a8dadc;\n}\n';
+    writeFileSync(join(root, 'src/app.css'), themed);
+    const edits = fileEdits(root);
+    await edits.designApply({ id: 'colour:--color-brand', value: '#111111', mode: 'Dark' });
+
+    expect(file(root, 'app.css')).toBe(themed.replace('#a8dadc', '#111111'));
+    expect(edits.history()).toHaveLength(1);
+
+    await edits.undo();
+
+    expect(file(root, 'app.css')).toBe(themed);
+  });
+
+  it('loads a Google font and sets the token in the same undo step', async () => {
+    const root = app();
+    const stacked = '@theme {\n  --font-display: "Inter", sans-serif;\n}\n';
+    writeFileSync(join(root, 'src/app.css'), stacked);
+    const edits = fileEdits(root);
+    await edits.designApply({ id: 'font:--font-display', value: "'Playfair Display', sans-serif", loads: 'Playfair Display' });
+
+    expect(file(root, 'app.css')).toContain("--font-display: 'Playfair Display', sans-serif;");
+    expect(file(root, 'app.css')).toContain('family=Playfair+Display');
+    expect(edits.history()).toHaveLength(1);
+
+    await edits.undo();
+
+    expect(file(root, 'app.css')).toBe(stacked);
+  });
 });

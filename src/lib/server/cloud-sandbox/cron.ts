@@ -1,0 +1,37 @@
+import { json } from '@sveltejs/kit';
+import { cronAuthorized } from '$lib/server/cron-auth';
+import { sandboxDeps } from './deps';
+import { NotReady } from './ledger-db';
+import { reap, stopAll } from './reaper';
+import type { Deps } from './service';
+
+const UNAUTHORIZED = 401;
+
+enum Skipped {
+  NotConfigured = 'not_configured',
+  NotReady = 'not_ready'
+}
+
+async function guarded(request: Request, work: (deps: Deps) => Promise<object>): Promise<Response> {
+  if (!cronAuthorized(request)) {
+    return new Response('Unauthorized', { status: UNAUTHORIZED });
+  }
+
+  const deps = sandboxDeps();
+  if (!deps) {
+    return json({ skipped: Skipped.NotConfigured });
+  }
+
+  try {
+    return json(await work(deps));
+  } catch (error) {
+    if (error instanceof NotReady) {
+      return json({ skipped: Skipped.NotReady });
+    }
+    throw error;
+  }
+}
+
+export const reapHandler = (request: Request) => guarded(request, reap);
+
+export const stopAllHandler = (request: Request) => guarded(request, stopAll);

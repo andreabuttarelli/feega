@@ -17,6 +17,7 @@ export type SettingsSectionRow = {
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionRow[] = [
   { path: SettingsSection.Profile, labelKey: 'app.settings.profile.title', scope: SettingsScope.Account },
+  { path: SettingsSection.Github, labelKey: 'app.settings.github.title', subtitleKey: 'app.settings.github.subtitle', scope: SettingsScope.Account },
   { path: SettingsSection.Billing, labelKey: 'app.settings.billing.title', subtitleKey: 'app.settings.billing.subtitle', scope: SettingsScope.Workspace, gatesItself: true }
 ];
 

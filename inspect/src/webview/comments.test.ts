@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CloudComment, CloudRevisions } from '../host/cloud-api';
 import type { Pick } from '../messages';
-import { PIN_SLOT_PREFIX, draftOf, pinIdOf, pinSlot, pinsOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
+import { CommentsTab, PIN_SLOT_PREFIX, draftOf, seenAfter, unreadOf, pinIdOf, pinSlot, pinsOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
 
 const comment = (over: Partial<CloudComment>): CloudComment => ({ id: 'c1', sessionId: 's1', authorId: 'u1', authorName: 'Ada', body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2, parentId: null, createdAt: '2026-11-21T10:00:00Z', resolvedAt: null, resolvedBy: null, ...over });
 
@@ -97,5 +97,41 @@ describe('review lines', () => {
 
   it('lists who decided, with the note', () => {
     expect(verdictLines(round([{ reviewerId: 'u', reviewerName: 'Vera', verdict: 'changes_requested', note: 'Tighter', decidedAt: '2026-11-21T10:30:00Z' }]))).toEqual(['Vera: Changes requested - Tighter']);
+  });
+});
+
+describe('unread comments', () => {
+  const at = (id: string, createdAt: string) => comment({ id, createdAt });
+
+  it('counts the comments and replies newer than the last seen one', () => {
+    const all = [at('a', '2026-11-21T10:00:00Z'), at('b', '2026-11-21T11:00:00Z'), comment({ id: 'r', parentId: 'a', createdAt: '2026-11-21T12:00:00Z' })];
+
+    expect(unreadOf(all, '2026-11-21T10:00:00Z')).toBe(2);
+  });
+
+  it('counts nothing before a baseline exists', () => {
+    expect(unreadOf([at('a', '2026-11-21T10:00:00Z')], null)).toBe(0);
+  });
+
+  it('takes the comments already there as seen on the first load', () => {
+    expect(seenAfter(null, [at('a', '2026-11-21T10:00:00Z')], CommentsTab.Closed)).toBe('2026-11-21T10:00:00Z');
+  });
+
+  it('makes the first comment unread when there were none on the first load', () => {
+    const seen = seenAfter(null, [], CommentsTab.Closed);
+
+    expect(unreadOf([at('a', '2026-11-21T10:00:00Z')], seen)).toBe(1);
+  });
+
+  it('keeps the last seen while the tab is closed', () => {
+    expect(seenAfter('2026-11-21T10:00:00Z', [at('a', '2026-11-21T11:00:00Z')], CommentsTab.Closed)).toBe('2026-11-21T10:00:00Z');
+  });
+
+  it('catches up to the newest comment while the tab is open', () => {
+    expect(seenAfter('2026-11-21T10:00:00Z', [at('a', '2026-11-21T11:00:00Z')], CommentsTab.Open)).toBe('2026-11-21T11:00:00Z');
+  });
+
+  it('never moves the last seen back', () => {
+    expect(seenAfter('2026-11-21T12:00:00Z', [at('a', '2026-11-21T11:00:00Z')], CommentsTab.Open)).toBe('2026-11-21T12:00:00Z');
   });
 });

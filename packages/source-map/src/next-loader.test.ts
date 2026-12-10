@@ -15,6 +15,20 @@ describe('next loader', () => {
     expect(registry.__feegaControls).toEqual({ 'components/Card.tsx': { Card: controls, default: controls } });
   });
 
+  it('tags JSX in a .js page with its own line', () => {
+    const page = 'export default function Home() {\n  return (\n    <main>\n      <h1>Hi</h1>\n    </main>\n  );\n}\n';
+
+    const out = feegaSourceLoader.call(loaderOf('/app/src/pages/index.js'), page);
+
+    expect(out).toContain('<h1 data-feega-src="src/pages/index.js:4:7">');
+  });
+
+  it('leaves a dependency untouched', () => {
+    const dependency = 'export const a = () => <div>x</div>;\n';
+
+    expect(feegaSourceLoader.call(loaderOf('/app/node_modules/ui/index.js'), dependency)).toBe(dependency);
+  });
+
   it('adds nothing to a file with no component', () => {
     expect(feegaSourceLoader.call(loaderOf('/app/lib/math.ts'), 'export const a = 1;')).not.toContain('__feegaControls');
   });

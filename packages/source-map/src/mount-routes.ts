@@ -92,9 +92,13 @@ export function mountRoutes(server: ViteDevServer, { root, runtimeDir }: Routes)
     }
   }
 
-  server.middlewares.use(PROPS_ROUTE, (req, res, next) => void props(req, res).catch(next));
-  server.middlewares.use(ASTRO_ROUTE, (req, res, next) => void astro(req, res).catch(next));
-  server.middlewares.use(MOUNT_ROUTE, (req, res, next) => void mount(req, res).catch(next));
+  const baseOfServer = server.config.base.replace(/\/$/, '');
+  const prefixes = [...new Set(['', baseOfServer])];
+  for (const prefix of prefixes) {
+    server.middlewares.use(`${prefix}${PROPS_ROUTE}`, (req, res, next) => void props(req, res).catch(next));
+    server.middlewares.use(`${prefix}${ASTRO_ROUTE}`, (req, res, next) => void astro(req, res).catch(next));
+    server.middlewares.use(`${prefix}${MOUNT_ROUTE}`, (req, res, next) => void mount(req, res).catch(next));
+  }
 
   return {
     async moduleFor(id: string): Promise<string | null> {

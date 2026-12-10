@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +47,27 @@ const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | 
 const sessions: AgentSession[] = [];
 
 afterEach(() => sessions.splice(0).forEach((s) => s.close()));
+
+describe('the environment of the agent process', () => {
+  it('keeps the host share credentials out and leaves the rest', async () => {
+    const dump = join(mkdtempSync(join(tmpdir(), 'acp-env-')), 'env.json');
+    process.env.FEEGA_SHARE_HOST_TOKEN = 'host-secret';
+    process.env.DATABASE_URL = 'postgres://app';
+
+    try {
+      const { session } = await open(Policy.Ask, [`envfile=${dump}`]);
+      sessions.push(session);
+      await eventually(() => existsSync(dump));
+      const seen = JSON.parse(readFileSync(dump, 'utf8'));
+
+      expect(seen.DATABASE_URL).toBe('postgres://app');
+      expect(seen).not.toHaveProperty('FEEGA_SHARE_HOST_TOKEN');
+    } finally {
+      delete process.env.FEEGA_SHARE_HOST_TOKEN;
+      delete process.env.DATABASE_URL;
+    }
+  });
+});
 
 describe('the ACP session', () => {
   it('streams the reply text then reports the turn done', async () => {
@@ -311,22 +332,72 @@ describe('the ACP session', () => {
       expect(session.images).toBe(false);
     });
 
-    it('sends the screenshots as image blocks before the text', async () => {
-      const { events, session } = await open(Policy.Ask, ['images']);
+    const promptLog = () => join(mkdtempSync(join(tmpdir(), 'acp-log-')), 'prompts.jsonl');
+    const promptsIn = (log: string) => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+
+    it('sends the images as image blocks before the text', async () => {
+      const log = promptLog();
+      const { events, session } = await open(Policy.Ask, ['images', `log=${log}`]);
       sessions.push(session);
 
-      await session.send('seen', ['iVBORw0K', 'AAAA']);
+      await session.send('seen', [{ mimeType: 'image/png', data: 'iVBORw0K' }, { mimeType: 'image/jpeg', data: 'AAAA' }]);
 
-      expect(said(events)).toBe('image/png:iVBORw0K,image/png:AAAA');
+      expect(promptsIn(log)).toEqual([[{ type: 'image', data: 'iVBORw0K', mimeType: 'image/png' }, { type: 'image', data: 'AAAA', mimeType: 'image/jpeg' }, { type: 'text', text: 'seen' }]]);
+      expect(said(events)).toBe('Received 2 images (png, jpg)');
     });
 
-    it('drops the screenshots for an agent that cannot take them', async () => {
-      const { events, session } = await open();
+    it('drops the images for an agent that cannot take them', async () => {
+      const log = promptLog();
+      const { events, session } = await open(Policy.Ask, [`log=${log}`]);
       sessions.push(session);
 
-      await session.send('seen', ['iVBORw0K']);
+      await session.send('seen', [{ mimeType: 'image/png', data: 'iVBORw0K' }]);
 
-      expect(said(events)).toBe('');
+      expect(promptsIn(log)).toEqual([[{ type: 'text', text: 'seen' }]]);
+      expect(said(events)).toBe('Received 0 images ()');
     });
+  });
+});
+
+const failures = (events: AgentEvent[]) => events.flatMap((e) => (e.kind === AgentEventKind.Failed ? [e.reason] : []));
+
+describe('a misbehaving agent', () => {
+  it('answers a CRLF framed agent like any other', async () => {
+    const { events, session } = await open(Policy.Ask, ['crlf']);
+    sessions.push(session);
+
+    await session.send('hello');
+
+    expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+  });
+
+  it('never answers a banner line on stdout as if it were a bad message', async () => {
+    const record = join(mkdtempSync(join(tmpdir(), 'acp-')), 'received.txt');
+    const { events, session } = await open(Policy.Ask, ['noise', `received=${record}`]);
+    sessions.push(session);
+
+    await session.send('hello');
+
+    expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+    expect(readFileSync(record, 'utf8')).not.toContain('-32700');
+  });
+
+  it('reports the first stderr line when the agent dies on start', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const events: AgentEvent[] = [];
+    const deps = { cwd: dir, resume: null, preferred: {}, mcp: [], policy: () => Policy.Ask, emit: (e: AgentEvent) => events.push(e), files: { read: async () => '', write: async () => undefined } };
+
+    await expect(openAcpAgent({ command: process.execPath, args: [FAKE, 'crash=Unknown arguments: acp'] }, deps)).rejects.toThrow('the agent exited (1): Unknown arguments: acp');
+  });
+
+  it('reports a death mid session once, with its first stderr line', async () => {
+    const { events, session } = await open(Policy.Ask, ['die=Segmentation fault']);
+    sessions.push(session);
+
+    await session.send('hello');
+    await session.send('hello');
+    await eventually(() => failures(events).length > 0);
+
+    expect(failures(events)).toEqual(['the agent exited (1): Segmentation fault']);
   });
 });

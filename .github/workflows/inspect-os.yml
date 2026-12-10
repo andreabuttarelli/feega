@@ -71,7 +71,8 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           FULL: ${{ inputs.full }}
-        run: node scripts/ci-scope.mjs "$EVENT" "$BASE" "$HEAD" "$FULL"
+          TARGET: ${{ github.base_ref }}
+        run: node scripts/ci-scope.mjs "$EVENT" "$BASE" "$HEAD" "$FULL" "$TARGET"
 
   unit:
     needs: scope
@@ -113,9 +114,9 @@ jobs:
         working-directory: inspect/test/fixtures/${{ matrix.fixture }}
       - run: npx playwright install --with-deps chromium
       - run: node npx/test/editor.e2e.mjs
-        if: contains(fromJSON('["react-css","next-css","vue-css","sveltekit-css"]'), matrix.fixture)
+        if: contains(fromJSON('["react-css","next-css","next-js","vue-css","sveltekit-css"]'), matrix.fixture)
       - run: node npx/test/editing.e2e.mjs
-        if: contains(fromJSON('["react-css","next-css","vue-css","sveltekit-css"]'), matrix.fixture)
+        if: contains(fromJSON('["react-css","next-css","next-js","vue-css","sveltekit-css"]'), matrix.fixture)
       - run: node npx/test/frameworks.e2e.mjs
         if: contains(fromJSON('["vite-vanilla","astro-css","nuxt-css","react-router-css"]'), matrix.fixture)
       - run: node npx/test/mcp.e2e.mjs

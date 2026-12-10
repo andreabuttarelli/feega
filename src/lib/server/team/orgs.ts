@@ -1,6 +1,7 @@
 import type { Db } from '$lib/server/db/client';
 import { listMemberships, setActiveOrg, type OrgRole } from '$lib/server/repos/orgs';
 import { createFirstOrg } from '$lib/server/tenancy/bootstrap';
+import { MAX_TEAM_NAME } from '$lib/team/name';
 import { FreeOrgLimitReachedError } from '$lib/server/tenancy/free-org-limit';
 
 export enum SwitchOutcome {
@@ -37,10 +38,8 @@ export type CreateDeps = { createFirstOrg: typeof createFirstOrg };
 
 export const CREATE_DEPS: CreateDeps = { createFirstOrg };
 
-const MAX_ORG_NAME = 80;
-
 export async function createOrg(db: Db, deps: CreateDeps, input: { userId: string; name: string }): Promise<CreateResult> {
-  const name = input.name.trim().slice(0, MAX_ORG_NAME);
+  const name = input.name.trim().slice(0, MAX_TEAM_NAME);
   if (!name) {
     return { outcome: CreateOutcome.InvalidName };
   }

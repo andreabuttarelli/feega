@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { json, text } from '@sveltejs/kit';
-import { AccessError, Readability, github, installUrlOf } from './github';
+import { AccessError, GitHubStatus, Readability, github, installUrlOf } from './github';
 import type { GitHubApp } from './config';
 import type { PreviewStore } from './previews';
 import { bootFailure } from './boot-failure';
@@ -16,6 +16,7 @@ enum Verdict {
   Allowed = 'allowed',
   SignIn = 'sign-in',
   NoAccess = 'no-access',
+  NotVisible = 'not-visible',
   Unavailable = 'unavailable'
 }
 
@@ -54,11 +55,13 @@ export type CloudCall = {
   app: GitHubApp | null;
   login: string;
   avatar: string;
+  who?: () => Promise<{ name: string; avatar: string | null }>;
   hub: Hub | null;
   realtime: Realtime;
   sessionToken: string;
   gate: RoomGate;
   store: PreviewStore;
+  clientPreview: () => Promise<boolean>;
   send: typeof fetch;
   log: (entry: Record<string, unknown>) => void;
 };
@@ -72,6 +75,7 @@ const COMPUTER = 'computer';
 const MAX_NAME = 60;
 const NO_SIGN_IN = 'sign in with GitHub first';
 const BAD_REPO = 'repo must look like owner/name';
+const NEEDS_CLOUD = 'Client links need Feega Cloud. Subscribe in Team settings.';
 const TARBALL_TYPE = 'application/gzip';
 const COMMIT_HEADER = 'x-feega-commit';
 const PREVIEW_PATH = '/p/';
@@ -81,6 +85,7 @@ const NO_MINT = 'computers cannot join rooms here, set SUPABASE_JWT_SECRET';
 const REFUSALS: Record<Exclude<Verdict, Verdict.Allowed>, { status: Http; message: string }> = {
   [Verdict.SignIn]: { status: Http.Unauthorized, message: 'connect GitHub to join this session' },
   [Verdict.NoAccess]: { status: Http.Forbidden, message: 'your GitHub account cannot read this repo' },
+  [Verdict.NotVisible]: { status: Http.Unauthorized, message: 'Connect GitHub to open this repo' },
   [Verdict.Unavailable]: { status: Http.Unavailable, message: 'GitHub is not responding, retry' }
 };
 
@@ -131,15 +136,16 @@ export function failed(error: unknown): Response {
   return text(error instanceof Error ? error.message : String(error), { status: Http.BadGateway });
 }
 
-function me(call: CloudCall): Response {
+async function me(call: CloudCall): Promise<Response> {
+  const clientPreview = await call.clientPreview();
   if (!call.app) {
-    return json({ signIn: SignIn.Unavailable });
+    return json({ signIn: SignIn.Unavailable, clientPreview });
   }
   if (!call.hub) {
-    return json({ signIn: SignIn.SignedOut });
+    return json({ signIn: SignIn.SignedOut, clientPreview });
   }
 
-  return json({ signIn: SignIn.SignedIn, login: call.login, avatar: call.avatar, installUrl: installUrlFor(call) });
+  return json({ signIn: SignIn.SignedIn, login: call.login, avatar: call.avatar, installUrl: installUrlFor(call), clientPreview });
 }
 
 async function access(call: CloudCall): Promise<Response> {
@@ -166,7 +172,7 @@ async function branches(call: CloudCall, url: URL): Promise<Response> {
 async function publicTarball(call: CloudCall, repo: string, ref: string): Promise<ReadableStream<Uint8Array> | null> {
   const response = await call.send(`https://codeload.github.com/${repo}/tar.gz/${ref}`);
   if (!response.ok) {
-    throw new Error(`GitHub answered ${response.status} for ${repo}@${ref}`);
+    throw new GitHubStatus(response.status, `GitHub answered ${response.status} for ${repo}@${ref}`);
   }
 
   return response.body;
@@ -179,8 +185,16 @@ async function repo(call: CloudCall, url: URL): Promise<Response> {
   }
 
   const ref = refOf(url);
-  const [body, commit] = call.hub ? await Promise.all([call.hub.tarball(name, ref), call.hub.headOf(name, ref)]) : [await publicTarball(call, name, ref), ''];
-  return new Response(body, { headers: { 'content-type': TARBALL_TYPE, [COMMIT_HEADER]: commit } });
+  try {
+    const [body, commit] = call.hub ? await Promise.all([call.hub.tarball(name, ref), call.hub.headOf(name, ref)]) : [await publicTarball(call, name, ref), ''];
+    return new Response(body, { headers: { 'content-type': TARBALL_TYPE, [COMMIT_HEADER]: commit } });
+  } catch (error) {
+    if (error instanceof GitHubStatus && error.status === Http.NotFound) {
+      return refused(Verdict.NotVisible);
+    }
+
+    throw error;
+  }
 }
 
 async function pull(call: CloudCall, _url: URL, body: Record<string, unknown>): Promise<Response> {
@@ -215,7 +229,9 @@ const room = (call: CloudCall, url: URL) =>
     const channel = channelOf(repo, ref, call.secret);
     await call.gate.admit({ room: channel, userId: call.userId, until: Date.now() + ROOM_SEAT_MS });
 
-    return json({ id: roomIdOf(repo, ref), channel, name: call.login, role: RoomRole.Editor, realtime: call.realtime, token: call.sessionToken });
+    const person = await call.who?.();
+
+    return json({ id: roomIdOf(repo, ref), channel, name: person?.name || call.login, ...(person?.avatar && { avatar: person.avatar }), role: RoomRole.Editor, realtime: call.realtime, token: call.sessionToken });
   });
 
 async function computerRoom({ secret, realtime, gate, mint }: ComputerSeat, url: URL): Promise<Response> {
@@ -241,6 +257,9 @@ async function canPublish(call: CloudCall, repo: string): Promise<boolean> {
 }
 
 async function publishPreview(call: CloudCall, _url: URL, body: Record<string, unknown>): Promise<Response> {
+  if (!(await call.clientPreview())) {
+    return text(NEEDS_CLOUD, { status: Http.Forbidden });
+  }
   const { repo: name = '', days, sizes = {} } = body as { repo?: string; days: number; sizes?: Record<string, number> };
   if (!REPO.test(name)) {
     return text(BAD_REPO, { status: Http.BadRequest });
@@ -253,6 +272,10 @@ async function publishPreview(call: CloudCall, _url: URL, body: Record<string, u
 }
 
 async function finishPreview(call: CloudCall, url: URL, body: Record<string, unknown>): Promise<Response> {
+  if (!(await call.clientPreview())) {
+    return text(NEEDS_CLOUD, { status: Http.Forbidden });
+  }
+
   return asked(async () => {
     const { id, expiresAt } = await call.store.finish(String(body.id ?? ''), call.userId);
     return { id, expiresAt, url: `${url.origin}${PREVIEW_PATH}${id}?t=${previewTokenOf(id, expiresAt, call.secret)}` };

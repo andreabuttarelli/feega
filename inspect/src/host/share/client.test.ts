@@ -1,11 +1,14 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type Frame, type Present } from '../../../../packages/share-protocol/src/frame';
+import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type AgentPresent, type Frame, type Present } from '../../../../packages/share-protocol/src/frame';
 import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView } from '../../messages';
+import { AskKind, UNKNOWN_QUESTION } from '../../../../packages/share-protocol/src/ask';
 import { shareClient, type ShareClient } from './client';
+import { Standing, standingOf } from './visitor-registry';
+import type { HostAnswers } from './host-answers';
 
 const WAIT_MS = 3000;
 const ada = { userId: 'ada', name: 'Ada', role: 'editor' as const };
@@ -30,7 +33,7 @@ type Seen = { method?: string; url?: string; headers: IncomingMessage['headers']
 
 async function localServer(reply: (request: Seen, respond: (status: number, headers: Record<string, string | string[]>, body: string) => void) => void) {
   const seen: Seen[] = [];
-  const sockets: { socket: WebSocket; messages: string[]; origin?: string; protocol: string }[] = [];
+  const sockets: { socket: WebSocket; messages: string[]; origin?: string; protocol: string; context?: string | string[] }[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (c: Buffer) => chunks.push(c));
@@ -42,7 +45,7 @@ async function localServer(reply: (request: Seen, respond: (status: number, head
   });
   const wss = new WebSocketServer({ server, handleProtocols: (protocols) => [...protocols][0] ?? false });
   wss.on('connection', (socket, request) => {
-    const entry = { socket, messages: [] as string[], origin: request.headers.origin, protocol: socket.protocol };
+    const entry = { socket, messages: [] as string[], origin: request.headers.origin, protocol: socket.protocol, context: request.headers['x-feega-context'] };
     sockets.push(entry);
     socket.on('message', (data) => entry.messages.push(String(data)));
   });
@@ -50,17 +53,21 @@ async function localServer(reply: (request: Seen, respond: (status: number, head
   return { url: `http://127.0.0.1:${port}/`, seen, sockets, close: () => (wss.close(), server.closeAllConnections(), server.close()) };
 }
 
-async function fakeRelay() {
+async function fakeRelay(options: { olderRelay?: boolean } = {}) {
   const frames: Frame[] = [];
   let host: WebSocket | null = null;
   let connections = 0;
   let token = '';
+  const tokens: { token: string; via: 'header' | 'url' }[] = [];
   const server = createServer();
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({ server, verifyClient: ({ req }: { req: IncomingMessage }) => !options.olderRelay || new URL(req.url ?? '', 'http://x').searchParams.has('token') });
   wss.on('connection', (socket, request) => {
     connections += 1;
     host = socket;
-    token = new URL(request.url ?? '', 'http://x').searchParams.get('token') ?? '';
+    const bearer = (request.headers.authorization ?? '').replace('Bearer ', '');
+    const queried = new URL(request.url ?? '', 'http://x').searchParams.get('token') ?? '';
+    token = bearer || queried;
+    tokens.push({ token, via: bearer ? 'header' : 'url' });
     socket.on('message', (data: Buffer) => {
       const frame = decodeFrame(new Uint8Array(data));
       frame && frames.push(frame);
@@ -72,7 +79,7 @@ async function fakeRelay() {
     const at = frames.findIndex(match);
     return at >= 0 && frames.splice(at, 1)[0];
   }, 'a frame');
-  return { url: `ws://127.0.0.1:${port}/host`, frames, send, next, connections: () => connections, token: () => token, drop: (code = 1006) => host?.close(code === 1006 ? 1001 : code), close: () => (wss.close(), server.closeAllConnections(), server.close()) };
+  return { url: `ws://127.0.0.1:${port}/host`, frames, send, next, connections: () => connections, token: () => token, tokens, drop: (code = 1006) => host?.close(code === 1006 ? 1001 : code), close: () => (wss.close(), server.closeAllConnections(), server.close()) };
 }
 
 let cleanup: (() => void)[] = [];
@@ -80,11 +87,11 @@ afterEach(() => {
   cleanup.splice(0).reverse().forEach((fn) => fn());
 });
 
-async function rig(options: { visitorsCanEdit?: boolean; appUrl?: string | null; sleep?: (ms: number) => Promise<void>; onPresence?: (v: Present[]) => void; onEnded?: (why: string) => void } = {}) {
+async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void } = {}) {
   const editor = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>editor ${request.url}</h1>`));
   const app = await localServer((request, respond) => respond(200, { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }, `app ${request.method} ${request.url} ${request.body}`));
   const relay = await fakeRelay();
-  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), visitorOrigin: VISITOR_ORIGIN, sleep: options.sleep, onPresence: options.onPresence, onEnded: options.onEnded });
+  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers });
   cleanup.push(() => (client.close(), relay.close(), editor.close(), app.close()));
   await client.ready;
   return { editor, app, relay, client };
@@ -107,10 +114,46 @@ async function fetchVia(relay: Awaited<ReturnType<typeof fakeRelay>>, id: number
 }
 
 describe('shareClient', () => {
-  it('connects with the host token', async () => {
+  it('connects with the host token in a header, so it stays out of the URL', async () => {
     const { relay } = await rig();
 
-    expect(relay.token()).toBe('host-token');
+    expect(relay.tokens).toEqual([{ token: 'host-token', via: 'header' }]);
+  });
+
+  describe('host tickets', () => {
+    const connect = async (relay: Awaited<ReturnType<typeof fakeRelay>>, ticket?: () => Promise<string | null>) => {
+      const editor = await localServer((_request, respond) => respond(200, {}, ''));
+      const client = shareClient({ relayUrl: relay.url, hostToken: 'long-token', ticket, editorUrl: editor.url, visitorOrigin: VISITOR_ORIGIN, sleep: async () => undefined });
+      cleanup.push(() => (client.close(), relay.close(), editor.close()));
+      await client.ready;
+
+      return client;
+    };
+
+    it('asks for a fresh ticket on every connection and sends that instead of the long token', async () => {
+      const relay = await fakeRelay();
+      let issued = 0;
+      await connect(relay, async () => `ticket-${++issued}`);
+
+      relay.drop();
+
+      await waitFor(() => relay.tokens.length === 2, 'the second connection');
+      expect(relay.tokens).toEqual([{ token: 'ticket-1', via: 'header' }, { token: 'ticket-2', via: 'header' }]);
+    });
+
+    it('falls back to the long token when no ticket can be had, for instance on an older server', async () => {
+      const relay = await fakeRelay();
+      await connect(relay, async () => Promise.reject(new Error('404')));
+
+      expect(relay.tokens).toEqual([{ token: 'long-token', via: 'header' }]);
+    });
+
+    it('falls back to the URL when an older relay refuses the header, and then keeps working', async () => {
+      const relay = await fakeRelay({ olderRelay: true });
+      await connect(relay, async () => 'ticket-1');
+
+      expect(relay.tokens).toEqual([{ token: 'ticket-1', via: 'url' }]);
+    });
   });
 
   it('serves the editor page for a top level visit and the app for everything else', async () => {
@@ -183,6 +226,18 @@ describe('shareClient', () => {
     expect(local.origin).toBe(new URL(editor.url).origin);
   });
 
+  it('tells the editor server who is behind the socket', async () => {
+    const { relay, editor, app } = await rig();
+
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await relay.send(jsonFrame(4, FrameType.WsOpen, { path: '/echo', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+
+    const local = await waitFor(() => editor.sockets[0], 'local editor socket');
+    expect(standingOf(local.context)).toEqual({ standing: Standing.Visitor, visitor: expect.objectContaining({ userId: 'ada' }) });
+    const tunneled = await waitFor(() => app.sockets[0], 'local app socket');
+    expect(tunneled.context).toBeUndefined();
+  });
+
   it('rewrites the app address for the visitor and learns it', async () => {
     const { relay, editor } = await rig({ appUrl: null });
     await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
@@ -204,6 +259,16 @@ describe('shareClient', () => {
     expect(JSON.parse(textOf((await relay.next((f) => f.type === FrameType.WsText)).payload)!)).toEqual({ kind: ToView.Status, text: 'hi' });
   });
 
+  it('tells a visitor whose device the app runs on', async () => {
+    const { relay, editor } = await rig({ hostName: 'Grace' });
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    const local = await waitFor(() => editor.sockets[0], 'local editor socket');
+
+    local.socket.send(JSON.stringify({ kind: ToView.Account, state: 'signed-in', email: 'grace@x.com' }));
+
+    expect(JSON.parse(textOf((await relay.next((f) => f.type === FrameType.WsText)).payload)!).visitor.host).toBe('Grace');
+  });
+
   it('rejects an edit from a viewer, answers the viewer and keeps it from the editor', async () => {
     const { relay, editor } = await rig();
     await relay.send(jsonFrame(4, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(vera) }, protocols: [] }));
@@ -216,6 +281,24 @@ describe('shareClient', () => {
     expect(JSON.parse(textOf(answer.payload)!)).toEqual({ kind: ToView.Edited, ok: false, reason: 'viewers cannot edit' });
     await waitFor(() => local.messages.length > 0, 'ready');
     expect(local.messages.map((m) => JSON.parse(m).kind)).toEqual([ToHost.Ready]);
+  });
+
+  it('hands a viewer comment to the editor stamped with the viewer, and tells a guest comments are read only', async () => {
+    const { relay, editor } = await rig();
+    const guest = { userId: 'guest:9', name: 'Guest', role: 'viewer' as const, guest: true as const };
+    await relay.send(jsonFrame(4, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(vera) }, protocols: [] }));
+    await relay.send(jsonFrame(5, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(guest) }, protocols: [] }));
+    await waitFor(() => editor.sockets.length === 2, 'two local sockets');
+    const add = JSON.stringify({ kind: ToHost.CommentAdd, draft: { body: 'Tighter' }, by: { userId: 'host', name: 'Host' } });
+
+    await relay.send(textFrame(4, add));
+    await relay.send(textFrame(5, add));
+
+    await waitFor(() => editor.sockets[0].messages.length === 1, 'the viewer comment');
+    expect(JSON.parse(editor.sockets[0].messages[0])).toMatchObject({ kind: ToHost.CommentAdd, by: { userId: 'vera', name: 'Vera' } });
+    const refusal = await relay.next((f) => f.type === FrameType.WsText && f.streamId === 5);
+    expect(JSON.parse(textOf(refusal.payload)!)).toEqual({ kind: ToView.Edited, ok: false, reason: 'guests cannot comment' });
+    expect(editor.sockets[1].messages).toEqual([]);
   });
 
   it('drops host only messages without telling the visitor', async () => {
@@ -274,6 +357,22 @@ describe('shareClient', () => {
     expect(editor.sockets[0].messages).toEqual([]);
   });
 
+  it('shows the view a visitor is in, dropping local paths', async () => {
+    const { relay, editor, client } = await rig({});
+    await relay.send(jsonFrame(0, FrameType.Presence, { visitors: [{ ...ada }] }));
+    await relay.send(jsonFrame(5, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await waitFor(() => editor.sockets[0], 'local editor socket');
+    const view = { route: '/pricing', kind: 'component', component: { name: 'Card', file: 'src/Card.svelte' }, size: 'phone' };
+
+    await relay.send(textFrame(5, JSON.stringify({ kind: ToHost.View, at: view })));
+    await waitFor(() => client.visitors()[0]?.view, 'the view');
+    expect(client.visitors()[0].view).toEqual(view);
+
+    await relay.send(textFrame(5, JSON.stringify({ kind: ToHost.View, at: { ...view, component: { name: 'Card', file: '/Users/ada/Card.svelte' } } })));
+    await waitFor(() => !client.visitors()[0]?.view?.component, 'the path dropped');
+    expect(editor.sockets[0].messages).toEqual([]);
+  });
+
   it('forgets the pointer and selection when the visitor clears them or leaves', async () => {
     const seen: Present[][] = [];
     const { relay, editor, client } = await rig({ onPresence: (v) => seen.push(v) });
@@ -304,6 +403,38 @@ describe('shareClient', () => {
 
     await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
     expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada' } })]);
+  });
+
+  const HOST_ONLY_KINDS = [ToHost.Edit, ToHost.Revert, ToHost.ImageUpload, 'plugin-install', 'ai-send', 'git-push', 'external', 'share-role'];
+  const guest = { userId: 'guest:abc', name: 'Guest', role: 'viewer' as const };
+
+  it.each([
+    ['a viewer', vera],
+    ['a guest', guest]
+  ])('drops every editor message that %s sends as a binary frame', async (_who, visitor) => {
+    const { relay, editor } = await rig();
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(visitor) }, protocols: [] }));
+    await waitFor(() => editor.sockets[0], 'local editor socket');
+
+    for (const kind of HOST_ONLY_KINDS) {
+      await relay.send(bytesFrame(3, FrameType.WsBinary, new TextEncoder().encode(JSON.stringify({ kind, ask: { at: 'a.svelte:1:1' } }))));
+    }
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.Ready })));
+
+    await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
+    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: visitor.userId, name: visitor.name } })]);
+  });
+
+  it('drops a binary frame from an editor too, because the editor channel speaks text only', async () => {
+    const { relay, editor } = await rig();
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await waitFor(() => editor.sockets[0], 'local editor socket');
+
+    await relay.send(bytesFrame(3, FrameType.WsBinary, new TextEncoder().encode(JSON.stringify({ kind: ToHost.Revert }))));
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.Ready })));
+
+    await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
+    expect(editor.sockets[0].messages).toHaveLength(1);
   });
 
   it('tunnels an app websocket untouched, protocols included', async () => {
@@ -454,5 +585,54 @@ describe('shareClient', () => {
     const client = shareClient({ relayUrl: `ws://127.0.0.1:${port}/host`, hostToken: 'bad', editorUrl: 'http://127.0.0.1:1/', visitorOrigin: VISITOR_ORIGIN });
 
     await expect(client.ready).rejects.toThrow(/401/);
+  });
+
+  it('answers a question from the relay with what the editor knows', async () => {
+    const { relay } = await rig({ answers: async (kind) => ({ text: `answer to ${kind}`, png: null }) });
+
+    await relay.send(jsonFrame(9, FrameType.Ask, { kind: AskKind.Selection }));
+    const reply = await relay.next((f) => f.streamId === 9 && f.type === FrameType.Answer);
+
+    expect(jsonOf(reply)).toEqual({ text: 'answer to selection', png: null });
+  });
+
+  it('hands the path and content of a file question to the host', async () => {
+    const answers = vi.fn(async () => ({ text: 'written', png: null }));
+    const { relay } = await rig({ answers });
+
+    await relay.send(jsonFrame(8, FrameType.Ask, { kind: AskKind.WriteFile, args: { path: 'src/a.ts', content: 'x' } }));
+    const reply = await relay.next((f) => f.streamId === 8 && f.type === FrameType.Answer);
+
+    expect(answers).toHaveBeenCalledWith(AskKind.WriteFile, { path: 'src/a.ts', content: 'x' });
+    expect(jsonOf(reply)).toEqual({ text: 'written', png: null });
+  });
+
+  it('answers with nothing when the host cannot answer', async () => {
+    const { relay } = await rig();
+
+    await relay.send(jsonFrame(3, FrameType.Ask, { kind: AskKind.Screenshot }));
+    const reply = await relay.next((f) => f.streamId === 3 && f.type === FrameType.Answer);
+
+    expect(jsonOf(reply)).toEqual({ text: null, png: null });
+  });
+
+  it('says it does not know a question, so the agent is told to update the host', async () => {
+    const { relay } = await rig({ answers: async () => ({ text: 'x', png: null }) });
+
+    await relay.send(jsonFrame(4, FrameType.Ask, { kind: 'files' }));
+
+    const reply = await relay.next((f) => f.type === FrameType.Answer);
+    expect(reply.streamId).toBe(4);
+    expect(jsonOf(reply)).toEqual({ text: null, png: null, error: UNKNOWN_QUESTION });
+  });
+
+  it('shows the agents the relay says are connected', async () => {
+    const seen: AgentPresent[][] = [];
+    const { relay } = await rig({ onAgents: (agents) => seen.push(agents) });
+
+    await relay.send(jsonFrame(0, FrameType.Presence, { visitors: [], agents: [{ userId: 'u1', name: 'Claude' }] }));
+
+    await waitFor(() => seen.at(-1)?.length, 'the agent');
+    expect(seen.at(-1)).toEqual([{ userId: 'u1', name: 'Claude' }]);
   });
 });

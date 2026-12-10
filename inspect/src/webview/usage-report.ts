@@ -1,4 +1,5 @@
 import { ToHost, WebviewUsage, type HostMessage } from '../messages';
+import { errorOnce, hintOf } from '../error-hint';
 import { SIZES, type Size } from './sizes';
 
 const NON_ERROR = 'NonError';
@@ -55,7 +56,15 @@ export const breakpointOfSize = (size: Size): string => {
 };
 
 export function watchErrors(send: (message: HostMessage) => unknown, target: Pick<Window, 'addEventListener'> = window) {
-  const report = (reason: unknown) => send({ kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: errorClassOf(reason), area: 'webview' } });
-  target.addEventListener('error', (event) => report((event as ErrorEvent).error));
+  const fresh = errorOnce();
+  const report = (reason: unknown, filename?: string) => {
+    const error_class = errorClassOf(reason);
+    const error_hint = hintOf(reason, filename);
+    if (!fresh(error_class, error_hint)) {
+      return;
+    }
+    send({ kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class, ...(error_hint ? { error_hint } : {}), area: 'webview' } });
+  };
+  target.addEventListener('error', (event) => report((event as ErrorEvent).error, (event as ErrorEvent).filename));
   target.addEventListener('unhandledrejection', (event) => report((event as PromiseRejectionEvent).reason));
 }

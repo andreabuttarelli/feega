@@ -2,6 +2,7 @@ import { offsetOf, type LiveAt } from './class-patch';
 import { elementRange } from './element-range';
 import type { FileChange, ReadFile } from './files';
 import { ImportStyle, type IconLibrary } from './icon-library';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type SwapWritten = { ok: true; change: FileChange } | { ok: false; reason: string };
 
@@ -53,7 +54,7 @@ export async function swapIcon(read: ReadFile, at: LiveAt, name: string, library
   const source = await read(at.file);
   const start = source === null ? -1 : offsetOf(source, at);
   if (source === null || start < 0 || source[start] !== '<') {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
 
   if (library.style === ImportStyle.Attribute) {

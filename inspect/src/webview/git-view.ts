@@ -80,6 +80,9 @@ function behindNotice(view: GitView): GitNotice | null {
 const OFF: Omit<GitUi, 'notice' | 'attention'> = { header: '', summary: '', branchLine: '', files: [], primary: GitAfter.Stay, canCommit: false, canPush: false, showPush: false };
 
 export function gitUi(view: GitView, scope: GitScope, message: string, changes: number): GitUi {
+  if (view.state === GitState.Off) {
+    return { ...OFF, notice: null, attention: false };
+  }
   if (view.state === GitState.NoGit) {
     return { ...OFF, notice: { text: NO_GIT, fix: GitFix.None }, attention: false };
   }

@@ -1,19 +1,46 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { buildPlanOf, uploadOf } from './client-preview';
+import { PREVIEW_BUILD_ENV, PREVIEW_OUT_DIR, buildPlanOf, uploadOf } from './client-preview';
 
 const pkg = (deps: Record<string, string>) => ({ scripts: { build: 'x' }, devDependencies: deps });
 
-test('a Vite app builds into dist', () => {
-  assert.deepEqual(buildPlanOf(pkg({ vite: '5' }), {}), { command: ['npm', 'run', 'build'], outDir: 'dist' });
+test('a Vite app builds into dist with nothing to add', () => {
+  assert.deepEqual(buildPlanOf(pkg({ vite: '5' }), {}), { command: ['npm', 'run', 'build'], outDir: 'dist', env: {}, install: [], notices: [] });
 });
 
-test('a SvelteKit app with adapter-static builds into build', () => {
-  assert.equal(buildPlanOf(pkg({ '@sveltejs/kit': '2', '@sveltejs/adapter-static': '3', vite: '5' }), {}).outDir, 'build');
+test('a SvelteKit app builds statically whatever its adapter, without touching package.json', () => {
+  const plan = buildPlanOf(pkg({ '@sveltejs/kit': '^2.5.0', '@sveltejs/adapter-auto': '^3', vite: '5' }), {});
+
+  assert.equal(plan.error, undefined);
+  assert.equal(plan.outDir, PREVIEW_OUT_DIR);
+  assert.match(plan.env?.[PREVIEW_BUILD_ENV] as string, /^file:\/\/\/tmp\/feega-preview\/node_modules\/@sveltejs\/adapter-static\//);
+  assert.deepEqual(plan.install, [['install', '--prefix', '/tmp/feega-preview', '--legacy-peer-deps', '--no-audit', '--no-fund', '--ignore-scripts', '@sveltejs/adapter-static@^3.0.0']]);
 });
 
-test('a SvelteKit app without adapter-static is refused with a reason', () => {
-  assert.match(buildPlanOf(pkg({ '@sveltejs/kit': '2', vite: '5' }), {}).error as string, /adapter-static/);
+test('the static adapter matches the Kit major', () => {
+  assert.match(buildPlanOf(pkg({ '@sveltejs/kit': '^1.20.0' }), {}).install?.[0].at(-1) as string, /adapter-static@\^2/);
+  assert.match(buildPlanOf(pkg({ '@sveltejs/kit': 'latest' }), {}).install?.[0].at(-1) as string, /adapter-static@\^3/);
+});
+
+test('a SvelteKit preview lists what a static build cannot run', () => {
+  const files = {
+    'src/routes/+page.svelte': '',
+    'src/routes/blog/+page.server.ts': 'export const load = () => ({})',
+    'src/routes/login/+page.server.ts': 'export const actions = {}',
+    'src/routes/api/x/+server.ts': 'export const GET = () => new Response()',
+    'src/routes/+layout.server.js': 'export const load = () => ({})'
+  };
+
+  const { notices } = buildPlanOf(pkg({ '@sveltejs/kit': '2' }), files);
+
+  assert.equal(notices?.length, 1);
+  assert.match(notices?.[0] as string, /server load/);
+  assert.match(notices?.[0] as string, /form actions/);
+  assert.match(notices?.[0] as string, /API routes/);
+});
+
+test('a SvelteKit app with no server code has no notice', () => {
+  assert.deepEqual(buildPlanOf(pkg({ '@sveltejs/kit': '2' }), { 'src/routes/+page.svelte': '', 'src/routes/+page.ts': 'export const prerender = true' }).notices, []);
 });
 
 test('a Next app exports into out only with output export', () => {

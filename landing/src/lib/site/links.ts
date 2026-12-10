@@ -2,6 +2,7 @@ import { DISCORD_ICON, GITHUB_ICON, INSTAGRAM_ICON, X_ICON } from './social-icon
 
 export const SITE_URL = 'https://www.feega.app';
 export const APP_URL = 'https://oh.feega.app';
+export const SIGN_IN_URL = `${APP_URL}/login`;
 export const TEAM_URL = `${APP_URL}/app/team`;
 export const GITHUB_URL = 'https://github.com/andreabuttarelli/feega';
 export const DOCS_URL = 'https://docs.feega.app';
@@ -27,6 +28,10 @@ export const DESKTOP_WINDOWS = { href: `${DESKTOP_RELEASE_URL}/Feega-win-x64.exe
 export const DESKTOP_LINUX_FILE = 'Feega-linux-x64.AppImage';
 
 export const DESKTOP_LINUX = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_FILE}`, target: 'linux_appimage' } as const;
+
+export const DESKTOP_LINUX_DEB_FILE = 'Feega-linux-x64.deb';
+
+export const DESKTOP_LINUX_DEB = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_DEB_FILE}`, target: 'linux_deb' } as const;
 
 export const DOWNLOAD_PATH = '/download';
 
@@ -64,6 +69,37 @@ export const HEADER_LINKS = [
   { href: '/pricing', label: 'Pricing' },
   { href: DISCORD_URL, label: 'Community' }
 ] as const;
+
+export const LISTING_URLS = [
+  'https://www.npmjs.com/package/feega',
+  'https://www.npmjs.com/package/feega-source-map',
+  'https://www.npmjs.com/package/opencode-feega',
+  'https://github.com/andreabuttarelli/feega/tree/main/plugins/orca',
+  'https://github.com/andreabuttarelli/feega/tree/main/plugins/grok',
+  'https://github.com/andreabuttarelli/feega/tree/main/plugins/opencode',
+  'https://github.com/andreabuttarelli/feega/tree/main/plugins/amp'
+];
+
+export const TETA_LINKS = [
+  'https://www.linkedin.com/company/ondateta',
+  'https://www.instagram.com/teta.so',
+  'https://www.tiktok.com/@teta.so',
+  'https://github.com/ondateta',
+  'https://github.com/teta-gh/teta_widgets',
+  'https://www.producthunt.com/posts/teta-beta',
+  'https://www.producthunt.com/posts/teta-cms'
+];
+
+export const THETA_LINKS = ['https://github.com/buildwiththeta/buildwiththeta', 'https://github.com/buildwiththeta/cms-dart', 'https://www.producthunt.com/posts/build-with-theta'];
+
+export const PERSONAL_LINKS = [
+  'https://www.andreabuttarelli.com/',
+  'https://www.linkedin.com/in/andreabuttarelli/',
+  'https://github.com/andreabuttarelli',
+  'https://x.com/andreabttrll',
+  'https://www.instagram.com/andrea_buttarelli',
+  'https://www.threads.net/@andrea_buttarelli'
+];
 
 export const SOCIAL_LINKS = [
   { href: DISCORD_URL, label: 'Discord', icon: DISCORD_ICON },

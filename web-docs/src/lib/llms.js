@@ -4,7 +4,7 @@ const GITHUB = 'https://github.com/andreabuttarelli/feega';
 const SKILL_INSTALL = 'npx skills add andreabuttarelli/feega';
 const PLUGIN_INSTALL = '/plugin install feega --marketplace andreabuttarelli/feega';
 const SUMMARY =
-  'Feega is a free, open-source VS Code extension and `npx feega` to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your source as a diff. No AI, no tokens.';
+  'Feega is a free, open-source VS Code extension and `npx feega` to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your source as a diff. No AI, no tokens. Share the running app with a link and teammates open it in the browser; viewers are free, and editing together is part of Feega Cloud.';
 
 const SECTION_TITLES = {
   '': 'Overview',

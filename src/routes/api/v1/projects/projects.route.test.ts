@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
-const mocks = vi.hoisted(() => ({ call: null as unknown }));
+const mocks = vi.hoisted(() => ({ call: null as unknown, qualify: vi.fn(async () => {}) }));
+
+vi.mock('$lib/server/referrals/referrals', () => ({ qualifyReferral: mocks.qualify }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
 }));
 
+import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GET } from './+server';
 import { POST as seen } from './seen/+server';
@@ -20,6 +23,10 @@ function seed(over: Record<string, unknown[]> = {}): FakeDb {
   return fakeDb(
     {
       profiles: [{ id: 'ada', name: 'Ada', email: 'ada@acme.test' }],
+      orgs_members: [
+        { org_id: ORG, user_id: 'ada', role: 'developer' },
+        { org_id: 'org-2', user_id: 'ada', role: 'developer' }
+      ],
       team_projects: [{ id: PROJECT, org_id: ORG, name: 'shop', repo: 'acme/shop', created_by: 'ada', last_opened_at: new Date().toISOString() }],
       ...over
     },
@@ -42,6 +49,23 @@ beforeEach(() => {
 describe('POST /api/v1/projects/seen', () => {
   it('answers 401 without credentials', async () => {
     expect((await markSeen({ name: 'shop' })).status).toBe(401);
+  });
+
+  it('qualifies the referral of the account that opened the editor', async () => {
+    as('ada', seed());
+
+    await markSeen({ name: 'shop' });
+
+    expect(mocks.qualify).toHaveBeenCalledWith('ada');
+  });
+
+  it('qualifies nothing when the project is refused', async () => {
+    as('ada', seed());
+    mocks.qualify.mockClear();
+
+    await markSeen('not json');
+
+    expect(mocks.qualify).not.toHaveBeenCalled();
   });
 
   it('creates the project in the caller org and returns its id', async () => {
@@ -143,4 +167,18 @@ describe('GET /api/v1/projects', () => {
     expect(body.projects[0]).toMatchObject({ id: PROJECT, name: 'shop' });
     expect(body.projects[0].presence).toHaveLength(1);
   });
+});
+
+describe('the projects API per role, as the table says', () => {
+  for (const role of ORG_ROLES) {
+    it(`${role} ${can(role, OrgAction.View) ? 'lists, marks seen and beats presence' : 'gets 403 on all three'}`, async () => {
+      const db = seed({ orgs_members: [{ org_id: ORG, user_id: 'ada', role }] });
+      as('ada', db);
+      const expected = can(role, OrgAction.View);
+
+      expect((await GET({ request: new Request('https://oh.feega.app') } as never)).status === 403).toBe(!expected);
+      expect((await markSeen({ name: 'shop', repo: 'acme/shop' })).status === 403).toBe(!expected);
+      expect((await beat({ surface: 'cloud', edited: true })).status === 403).toBe(!expected);
+    });
+  }
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appOf, Framework, Manager, NodeLine, planFile, PlanRefusal, runPlan, textsWanted, type RepoFacts } from './run-plan';
+import { appChoicesIn, appOf, Framework, Manager, NodeLine, planFile, PlanRefusal, PortPolicy, runPlan, textsWanted, type RepoFacts } from './run-plan';
 
 const SANDBOX = { host: '0.0.0.0', port: 4174 };
 const LOOPBACK = { host: '127.0.0.1', port: 51234 };
@@ -77,7 +77,7 @@ const PLANS: { name: string; facts: RepoFacts; app?: string; want: object }[] = 
   {
     name: 'Create React App: only start, yarn classic, port and host through the environment',
     facts: repo({ 'package.json': { scripts: { start: 'react-scripts start', build: 'react-scripts build' }, dependencies: { 'react-scripts': '5' } } }, ['yarn.lock']),
-    want: { framework: Framework.Cra, manager: Manager.Yarn, install: ['npx', '-y', 'yarn@1', 'install', '--non-interactive', '--silent'], dev: ['npx', '-y', 'yarn@1', 'run', 'start'], env: expect.objectContaining({ PORT: '4174', HOST: '0.0.0.0', BROWSER: 'none' }) }
+    want: { framework: Framework.Cra, manager: Manager.Yarn, install: ['npx', '-y', 'yarn@1', 'install', '--non-interactive', '--silent', '--ignore-engines'], dev: ['npx', '-y', 'yarn@1', 'run', 'start'], env: expect.objectContaining({ PORT: '4174', HOST: '0.0.0.0', BROWSER: 'none' }) }
   },
   {
     name: 'Astro',
@@ -206,10 +206,68 @@ describe('runPlan refusals', () => {
     expect(runPlan(TWO_APPS, 'apps/missing', SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.NoPackage, apps: ['apps/docs', 'apps/web'] });
   });
 
-  it('Next with only next start: a production server needs a build, so no script runs', () => {
-    const facts = repo({ 'package.json': { scripts: { start: 'next start' }, dependencies: { next: '15' } } });
+});
 
-    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript, reason: expect.stringContaining('dev') });
+describe('a framework project with no dev script', () => {
+  const NPM_FLAGS = ['--', '--port', '4174', '--host', '0.0.0.0'];
+  const CASES: [string, Record<string, string>, string[], string[], string[]][] = [
+    ['vite', { vite: '6' }, [], ['npm', 'exec', '--', 'vite', ...VITE_FLAGS], []],
+    ['next', { next: '15' }, [], ['npm', 'exec', '--', 'next', 'dev', ...NEXT_FLAGS], []],
+    ['astro', { astro: '5' }, [], ['npm', 'exec', '--', 'astro', 'dev', ...PORT_HOST_FLAGS], []],
+    ['nuxt', { nuxt: '3' }, [], ['npm', 'exec', '--', 'nuxt', 'dev', ...PORT_HOST_FLAGS], []],
+    ['sveltekit', { '@sveltejs/kit': '2' }, [], ['npm', 'exec', '--', 'vite', 'dev', ...VITE_FLAGS], []]
+  ];
+
+  it.each(CASES)('runs the framework binary for %s', (_name, deps, _x, dev) => {
+    const facts = repo({ 'package.json': { scripts: { build: 'x' }, dependencies: deps } }, ['package-lock.json']);
+
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: true, dev });
+  });
+
+  it('uses the manager of the project', () => {
+    const facts = repo({ 'package.json': { dependencies: { next: '15' } } }, ['pnpm-lock.yaml']);
+
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: true, dev: ['pnpm', 'exec', 'next', 'dev', ...NEXT_FLAGS] });
+  });
+
+  it('does not guess when the framework is only a config file and not a dependency', () => {
+    const facts = repo({ 'package.json': { scripts: { build: 'x' } } }, ['vite.config.ts']);
+
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript });
+  });
+
+  it('keeps the script the project has', () => {
+    const facts = repo({ 'package.json': { scripts: { dev: 'vite --open' }, dependencies: { vite: '6' } } }, ['package-lock.json']);
+
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: true, dev: expect.arrayContaining(['run', 'dev']) });
+    expect(NPM_FLAGS).toContain('--port');
+  });
+});
+
+describe('a port the project sets in its dev script', () => {
+  it('is forced when the plan runs somewhere that needs its own port', () => {
+    const facts = repo({ 'package.json': { scripts: { dev: 'nuxt dev --port 3100' }, dependencies: { nuxt: '3' } } }, ['package-lock.json']);
+
+    expect(runPlan(facts, null, LOOPBACK)).toMatchObject({ ok: true, port: LOOPBACK.port });
+  });
+
+  it.each([
+    ['nuxt dev --port 3100', 3100],
+    ['nuxt dev --port=3100', 3100],
+    ['next dev -p 3100', 3100],
+    ['vite --host --port 3100 --open', 3100]
+  ])('%s keeps its port and gets no second one', (script, port) => {
+    const facts = repo({ 'package.json': { scripts: { dev: script }, dependencies: { nuxt: '3' } } }, ['package-lock.json']);
+
+    const plan = runPlan(facts, null, LOOPBACK, null, PortPolicy.Respect);
+
+    expect(plan).toMatchObject({ ok: true, port, dev: ['npm', 'run', 'dev'], env: expect.objectContaining({ PORT: String(port) }) });
+  });
+
+  it('still adds the port when the script sets none', () => {
+    const facts = repo({ 'package.json': { scripts: { dev: 'nuxt dev' }, dependencies: { nuxt: '3' } } }, ['package-lock.json']);
+
+    expect(runPlan(facts, null, LOOPBACK, null, PortPolicy.Respect)).toMatchObject({ ok: true, port: LOOPBACK.port, dev: expect.arrayContaining(['--port', String(LOOPBACK.port)]) });
   });
 });
 
@@ -226,6 +284,37 @@ describe('a package.json with no dev script', () => {
 
   it('ignores a picked script the package does not have', () => {
     expect(runPlan(facts, null, SANDBOX, 'missing')).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript });
+  });
+});
+
+describe('a root that holds no app of its own', () => {
+  const CONTAINER = repo(
+    {
+      'package.json': { name: 'bulletproof', scripts: { prepare: 'husky' } },
+      'apps/react-vite/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } },
+      'apps/nextjs-app/package.json': { scripts: { dev: 'next dev' }, dependencies: { next: '15' } }
+    },
+    ['package-lock.json']
+  );
+
+  it('asks which app of the folders below to run, instead of refusing for a missing root script', () => {
+    expect(runPlan(CONTAINER, null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.ChooseApp, apps: ['apps/nextjs-app', 'apps/react-vite'] });
+  });
+
+  it('runs the only app below, with no question', () => {
+    const one = repo({ 'package.json': { scripts: { prepare: 'husky' } }, 'templates/basic/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } } }, ['package-lock.json']);
+
+    expect(runPlan(one, null, SANDBOX)).toMatchObject({ ok: true, appDir: 'templates/basic', framework: Framework.Vite });
+  });
+
+  it('still plans the root when the root has a dev script of its own', () => {
+    const rooted = repo({ 'package.json': { scripts: { dev: 'node server.js' } }, 'examples/web/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } } }, ['package-lock.json']);
+
+    expect(runPlan(rooted, null, SANDBOX)).toMatchObject({ ok: true, appDir: '' });
+  });
+
+  it('still refuses with the scripts to pick from when nothing below is an app either', () => {
+    expect(runPlan(repo({ 'package.json': { scripts: { build: 'x' } } }), null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript });
   });
 });
 
@@ -288,5 +377,18 @@ describe('the files a plan reads', () => {
 
   it('reads the manifests and version files only', () => {
     expect(textsWanted(['package.json', 'pnpm-lock.yaml', 'apps/web/package.json', '.nvmrc', 'next.config.ts'])).toEqual(['package.json', 'apps/web/package.json', '.nvmrc']);
+  });
+});
+
+describe('appChoicesIn', () => {
+  it('lists each app folder with its framework, the way the host plans them', () => {
+    expect(appChoicesIn(TWO_APPS)).toEqual([
+      { dir: 'apps/docs', framework: Framework.Astro },
+      { dir: 'apps/web', framework: Framework.Next }
+    ]);
+  });
+
+  it('is empty when no folder holds an app', () => {
+    expect(appChoicesIn(repo({ 'package.json': { scripts: { prepare: 'x' } } }))).toEqual([]);
   });
 });

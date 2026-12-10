@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sep } from 'node:path';
 import { n } from './test-paths';
-import { appRootOf, appsUnder, chosenApp, hasDevScript } from './app-root';
+import { appListing, appRootOf, appSwitch, appsUnder, chosenApp, hasDevScript, isWebProject } from './app-root';
 
 const tree = (posixFiles: string[], scriptless: string[] = []) => {
   const files = posixFiles.map(n);
@@ -90,6 +90,20 @@ describe('the app a session opens', () => {
   it('no app is null', async () => {
     expect(await chosenApp(n('/repo'), n('/repo'), tree([]), never)).toBe(null);
   });
+
+  it('a folder of plain pages, with no package.json, is the app', async () => {
+    expect(await chosenApp(n('/site'), n('/site'), tree([n('/site/index.html')]), never)).toBe(n('/site'));
+  });
+
+  it('a folder with a single html page is the app too', async () => {
+    const fs = { ...tree([n('/site/tutorial.html')]), html: async () => true };
+
+    expect(await chosenApp(n('/site'), n('/site'), fs, never)).toBe(n('/site'));
+  });
+
+  it('a package.json app below wins over a plain page at the top', async () => {
+    expect(await chosenApp(n('/repo'), n('/repo'), tree([n('/repo/index.html'), n('/repo/web/package.json')]), never)).toBe(n('/repo/web'));
+  });
 });
 
 describe('a dev-like script', () => {
@@ -101,5 +115,48 @@ describe('a dev-like script', () => {
     ['not json', false]
   ])('%s -> %s', (manifest, expected) => {
     expect(hasDevScript(manifest)).toBe(expected);
+  });
+});
+
+describe('a web project manifest', () => {
+  it.each([
+    ['{"dependencies":{"next":"15"}}', true],
+    ['{"devDependencies":{"vite":"6"}}', true],
+    ['{"scripts":{"dev":"node server.js"}}', true],
+    ['{"scripts":{"build":"tsc"},"dependencies":{"lodash":"4"}}', false],
+    ['{"scripts":{"start":"node server.js"},"dependencies":{"express":"4"}}', false],
+    ['{"scripts":{"dev":"nodemon"},"dependencies":{"fastify":"5"}}', false],
+    ['{"scripts":{"dev":"node server.js"},"dependencies":{"express":"4","react":"18"}}', true],
+    ['not json', false]
+  ])('%s -> %s', (manifest, expected) => {
+    expect(isWebProject(manifest)).toBe(expected);
+  });
+});
+
+describe('apps three folders down', () => {
+  it('finds a project at depth 3 and none at depth 4', async () => {
+    const fs = tree([n('/repo/packages/sites/web/package.json'), n('/repo/a/b/c/d/package.json')]);
+
+    expect(await appsUnder(n('/repo'), fs.has, fs.dirs, fs.runs)).toEqual([n('/repo/packages/sites/web')]);
+  });
+});
+
+describe('the app folder the session works in', () => {
+  it('moves to the app the plan runs when the session started at the repo root', () => {
+    expect(appSwitch(null, 'apps/web')).toBe('apps/web');
+  });
+
+  it('stays when the session already works in that app', () => {
+    expect(appSwitch('apps/web', 'apps/web')).toBe(null);
+  });
+
+  it('stays at the root when the plan runs the root', () => {
+    expect(appSwitch(null, '')).toBe(null);
+  });
+});
+
+describe('the list printed when several apps are found', () => {
+  it('names the command that opens each one', () => {
+    expect(appListing(['apps/web', 'landing'])).toBe('  npx feega ./apps/web\n  npx feega ./landing');
   });
 });

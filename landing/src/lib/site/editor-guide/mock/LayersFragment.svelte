@@ -39,13 +39,13 @@
   }
 
   .glyph.component {
-    border-color: #b48cff;
+    border-color: var(--ui-accent);
     transform: rotate(45deg) scale(0.85);
     opacity: 1;
   }
 
   .comp {
-    color: #c8adff;
+    color: var(--ui-accent);
   }
 
   .on .comp {

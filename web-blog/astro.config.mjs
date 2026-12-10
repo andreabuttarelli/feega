@@ -3,9 +3,9 @@ import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { archivedPaths } from './archived-posts.mjs';
 import { withLastmod } from './lastmod.mjs';
-import { thinTagPaths } from './tags.mjs';
+import { unindexedTagPaths } from './tags.mjs';
 
-const NOT_LISTED = [...archivedPaths(), ...thinTagPaths()];
+const NOT_LISTED = [...archivedPaths(), ...unindexedTagPaths()];
 
 export default defineConfig({
   site: 'https://blog.feega.app',

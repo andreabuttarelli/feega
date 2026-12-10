@@ -1,0 +1,11 @@
+{
+    "Hero": {
+        "title": "Plan your launch",
+        "lead": "One calm place for every task",
+        "cta": "Start free"
+    },
+    "Footer": {
+        "greeting": "Hello {name}, welcome back",
+        "pricing": "Pricing"
+    }
+}

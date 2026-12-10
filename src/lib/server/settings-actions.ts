@@ -4,7 +4,6 @@ import { PLAN, topUpFor } from '$lib/credit-ladder';
 import { generateApiKey } from '$lib/server/cli-auth';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RequestEvent } from '@sveltejs/kit';
-import { readUploadImage } from '$lib/server/raster-image';
 import { orgBillingById } from '$lib/server/org-billing';
 import { portalLink } from '$lib/server/billing-links';
 import { billingGrantsReady } from '$lib/server/billing-readiness';
@@ -237,68 +236,4 @@ export async function revokeApiKey(event: Ev) {
   if (!revoked?.length) return fail(404, { apiKeyError: 'Key not found, or not yours to revoke' });
 
   return { apiKeyRevoked: true };
-}
-
-/** Update the signed-in user's display name (first + last → profiles.name). */
-export async function updateProfile({
-  request,
-  locals: { supabase, safeGetSession }
-}: Ev) {
-  const { user } = await safeGetSession();
-  if (!user) return fail(401, { error: 'unauthorized' });
-  const fd = await request.formData();
-  const firstName = String(fd.get('firstName') ?? '')
-    .trim()
-    .slice(0, 80);
-  const lastName = String(fd.get('lastName') ?? '')
-    .trim()
-    .slice(0, 80);
-  const fullName = [firstName, lastName].filter(Boolean).join(' ').slice(0, 160);
-  const { error } = await supabase
-    .from('profiles')
-    .update({ name: fullName || null })
-    .eq('id', user.id);
-  if (error) return fail(500, { error: error.message });
-  return { profileSaved: true };
-}
-
-/** Upload / replace the signed-in user's profile photo → profiles.avatar_url. */
-export async function uploadProfileAvatar({
-  request,
-  locals: { supabase, safeGetSession }
-}: Ev) {
-  const { user } = await safeGetSession();
-  if (!user) return fail(401, { error: 'unauthorized' });
-  const fd = await request.formData();
-  const file = fd.get('avatar');
-  if (!(file instanceof File) || file.size === 0) return fail(400, { error: 'no_file' });
-  const img = await readUploadImage(file, { maxOutBytes: 2_000_000 });
-  if (!img.ok) return fail(400, { error: img.error === 'too_large' ? 'too_large' : 'not_image' });
-
-  const ext = img.mime.includes('png') ? 'png' : 'jpg';
-  const path = `${user.id}/profile/avatar-${crypto.randomUUID()}.${ext}`;
-  const up = await supabase.storage
-    .from('media')
-    .upload(path, img.bytes, { contentType: img.mime, upsert: false });
-  if (up.error) return fail(500, { error: up.error.message });
-
-  const avatarUrl = supabase.storage.from('media').getPublicUrl(path).data.publicUrl;
-  const { error } = await supabase
-    .from('profiles')
-    .update({ avatar_url: avatarUrl })
-    .eq('id', user.id);
-  if (error) return fail(500, { error: error.message });
-  return { avatarUploaded: true };
-}
-
-/** Clear profiles.avatar_url (falls back to OAuth picture if any). */
-export async function removeProfileAvatar({ locals: { supabase, safeGetSession } }: Ev) {
-  const { user } = await safeGetSession();
-  if (!user) return fail(401, { error: 'unauthorized' });
-  const { error } = await supabase
-    .from('profiles')
-    .update({ avatar_url: null })
-    .eq('id', user.id);
-  if (error) return fail(500, { error: error.message });
-  return { avatarRemoved: true };
 }

@@ -1,23 +1,28 @@
 import { env, exports } from 'cloudflare:workers';
 import { decodeFrame, encodeFrame, jsonFrame, jsonOf, type Frame, type FrameType } from '../../packages/share-protocol/src/frame';
 import { newSid } from '../../packages/share-protocol/src/sid';
-import { signToken, type Claims } from '../../packages/share-protocol/src/token';
-import { VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
+import { Audience, signToken, type Claims } from '../../packages/share-protocol/src/token';
+import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
 
 export const SECRET = 'relay-test-secret';
+export const PREVIOUS_SECRET = 'relay-previous-secret';
 export const ORIGIN = 'localhost:8787';
 export const HOUR_S = 3600;
 
 export const nowS = () => Math.floor(Date.now() / 1000);
 export const freshSid = () => newSid();
 
-export const claimsFor = (sid: string, over: Partial<Claims> = {}): Claims => ({ sid, role: 'viewer', sub: 'user-1', org: 'org-1', exp: nowS() + HOUR_S, name: 'Ada', ...over });
+const AUDIENCES: Record<Claims['role'], Audience> = { host: Audience.Host, editor: Audience.Visitor, viewer: Audience.Visitor, agent: Audience.Agent };
+
+export const claimsFor = (sid: string, over: Partial<Claims> = {}): Claims => ({ sid, role: 'viewer', sub: 'user-1', org: 'org-1', exp: nowS() + HOUR_S, name: 'Ada', aud: AUDIENCES[over.role ?? 'viewer'], ...over });
 
 export const tokenFor = (sid: string, over: Partial<Claims> = {}) => signToken(claimsFor(sid, over), SECRET);
 
+export const ticketFor = (sid: string, over: Partial<Claims> = {}) => tokenFor(sid, { aud: Audience.Auth, ...over });
+
 export const visitorUrl = (sid: string, path = '/') => `http://${sid}.${ORIGIN}${path}`;
 
-export const cookieFor = async (sid: string, over: Partial<Claims> = {}) => `${VISIT_COOKIE}=${await tokenFor(sid, { role: 'viewer', ...over })}`;
+export const cookieFor = async (sid: string, over: Partial<Claims> = {}) => `${HOST_VISIT_COOKIE}=${await tokenFor(sid, { role: 'viewer', ...over })}`;
 
 export const visit = async (sid: string, path: string, over: Partial<Claims> = {}, init: RequestInit = {}) => {
   const headers = new Headers(init.headers);
@@ -63,9 +68,14 @@ function peerOf(socket: WebSocket): Peer {
   return { socket, frames, texts, closes, next, send: (frame) => socket.send(encodeFrame(frame)), sendJson: (streamId, type, value) => socket.send(encodeFrame(jsonFrame(streamId, type, value))) };
 }
 
-export async function connectHost(sid: string, over: Partial<Claims> = {}): Promise<Peer> {
+export enum Via {
+  Query = 'query',
+  Header = 'header'
+}
+
+export async function connectHost(sid: string, over: Partial<Claims> = {}, via = Via.Query): Promise<Peer> {
   const token = await tokenFor(sid, { role: 'host', ...over });
-  const response = await exports.default.fetch(`http://127.0.0.1:8787/host?token=${token}`, { headers: { Upgrade: 'websocket' } });
+  const response = await exports.default.fetch(via === Via.Query ? `http://127.0.0.1:8787/host?token=${token}` : 'http://127.0.0.1:8787/host', { headers: { Upgrade: 'websocket', ...(via === Via.Header && { authorization: `Bearer ${token}` }) } });
   if (response.status !== 101 || !response.webSocket) {
     throw new Error(`host refused: ${response.status}`);
   }

@@ -75,16 +75,15 @@ export function cloudTools({ api, share, editors, cwd }: CloudDeps): Record<stri
 
   return {
     feega_share: {
-      description: 'Share the running Feega editor of a project as a live link teammates can open in the browser and comment on. Starts the editor if none runs. Free for a lone editor. A team with more than one editor needs a Feega Cloud subscription.',
+      description: 'Share the running Feega editor of a project as a live link teammates can open in the browser and comment on. Starts the editor if none runs. Live share is part of Feega Cloud: every editor needs a seat, viewers are free.',
       input: {
         dir: z.string().optional().describe('Project folder; defaults to the current folder'),
         url: z.string().optional().describe('Address of an editor that already runs; skips starting one'),
-        visitorsCanEdit: z.boolean().optional().describe('Let visitors edit the design, not only view and comment'),
         visibility: z.enum(['link', 'org']).optional().describe('link: anyone with the link who signs in to Feega. org: only members of the team, needs a Feega Cloud team')
       },
-      run: async ({ dir = cwd, url, visitorsCanEdit = false, visibility = 'link' }: { dir?: string; url?: string; visitorsCanEdit?: boolean; visibility?: ShareVisibility }) => {
+      run: async ({ dir = cwd, url, visibility = 'link' }: { dir?: string; url?: string; visibility?: ShareVisibility }) => {
         const editor = url ? { url } : await editors.ensure(dir);
-        const info = await share.start({ dir, editorUrl: editor.url, ...(editor.appUrl ? { appUrl: editor.appUrl } : {}), visitorsCanEdit, visibility });
+        const info = await share.start({ dir, editorUrl: editor.url, ...(editor.appUrl ? { appUrl: editor.appUrl } : {}), visibility });
         shared.set(info.id, { dir, ownsEditor: url === undefined });
         return { url: info.url, id: info.id, expiresAt: info.expiresAt };
       }

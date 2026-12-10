@@ -2,6 +2,7 @@ import type { FileChange } from '@feega/live-edit/files';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { ElementState } from '@feega/live-edit/element-state';
 import { EditKind, type UsageDims } from './usage';
+import { anonymised } from '../error-hint';
 import { Styling, type EditAsk, type WebviewUsageDims } from '../messages';
 
 const OTHER = 'other';
@@ -132,5 +133,6 @@ export const webviewDimsOf = (dims: WebviewUsageDims = {}): UsageDims => ({
   ...(dims.control !== undefined && CONTROL_KINDS.includes(dims.control) ? { control: dims.control } : {}),
   ...countOf(dims.prop_count),
   ...(dims.error_class === undefined ? {} : { error_class: identifierOf(dims.error_class) }),
+  ...(dims.error_hint === undefined ? {} : { error_hint: anonymised(dims.error_hint) }),
   ...(dims.area === undefined ? {} : { area: 'webview' })
 });

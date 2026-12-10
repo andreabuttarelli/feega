@@ -1,3 +1,5 @@
+import blobsManifest from '@feega/plugin-blobs/manifest';
+import BlobsWorker from '@feega/plugin-blobs/worker?worker&inline';
 import brandManifest from '@feega/plugin-brand-logos/manifest';
 import BrandWorker from '@feega/plugin-brand-logos/worker?worker&inline';
 import gradientsManifest from '@feega/plugin-gradients/manifest';
@@ -19,6 +21,7 @@ import type { WorkerLike } from './worker-sandbox';
 export type BuiltIn = { manifest: unknown; worker: () => WorkerLike };
 
 export const BUILT_IN: BuiltIn[] = [
+  { manifest: blobsManifest, worker: () => new BlobsWorker() as unknown as WorkerLike },
   { manifest: meshManifest, worker: () => new MeshWorker() as unknown as WorkerLike },
   { manifest: objectManifest, worker: () => new ObjectWorker() as unknown as WorkerLike },
   { manifest: gradientManifest, worker: () => new GradientWorker() as unknown as WorkerLike },

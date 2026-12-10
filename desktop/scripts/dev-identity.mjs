@@ -16,9 +16,12 @@ if (process.platform === 'darwin' && existsSync(STOCK_BUNDLE) && !existsSync(BUN
 const PLIST = `${BUNDLE}/Contents/Info.plist`;
 const BUNDLE_ICON = `${BUNDLE}/Contents/Resources/electron.icns`;
 const APP_ICON = here('../build/icons/icon.icns');
-const NAME = 'Feega';
 const PLIST_BUDDY = '/usr/libexec/PlistBuddy';
-const KEYS = ['CFBundleName', 'CFBundleDisplayName'];
+const IDENTITY = {
+  CFBundleName: 'Feega',
+  CFBundleDisplayName: 'Feega',
+  CFBundleIdentifier: 'app.feega.desktop.dev'
+};
 
 const read = (key) => {
   try {
@@ -29,10 +32,10 @@ const read = (key) => {
 };
 
 if (process.platform === 'darwin' && existsSync(PLIST)) {
-  const stale = KEYS.filter((key) => read(key) !== NAME);
+  const stale = Object.entries(IDENTITY).filter(([key, value]) => read(key) !== value);
   const iconStale = !readFileSync(APP_ICON).equals(readFileSync(BUNDLE_ICON));
-  for (const key of stale) {
-    execFileSync(PLIST_BUDDY, ['-c', `Set :${key} ${NAME}`, PLIST]);
+  for (const [key, value] of stale) {
+    execFileSync(PLIST_BUDDY, ['-c', `Set :${key} ${value}`, PLIST]);
   }
   if (iconStale) {
     copyFileSync(APP_ICON, BUNDLE_ICON);

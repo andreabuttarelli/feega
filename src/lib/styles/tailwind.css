@@ -54,7 +54,6 @@
   --mobile-bar-shadow: 0 4px 18px rgb(0 0 0 / 0.1);
   --mobile-stack-gap: 8px;
   --page-gutter: 16px;
-  /* App shell sidebar — light tint toward brand accent-2 (see --sidebar-bg in app.css). */
   --sh-sidebar: var(--sidebar-bg);
   --sh-sidebar-foreground: var(--ui-text);
   --sh-sidebar-primary: var(--accent);

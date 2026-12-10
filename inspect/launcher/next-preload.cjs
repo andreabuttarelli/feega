@@ -4,8 +4,8 @@ const { join } = require('node:path');
 const LOADER = join(__dirname, 'next-loader.cjs');
 const CONFIG = /[\\/]next[\\/]dist[\\/]server[\\/]config\.js$/;
 const DEV_PHASE = 'phase-development-server';
-const MAPPED = ['*.jsx', '*.tsx'];
-const MAPPED_FILE = /\.(jsx|tsx)$/;
+const MAPPED = ['*.jsx', '*.tsx', '*.js', '*.mjs'];
+const MAPPED_FILE = /\.(jsx|tsx|js|mjs)$/;
 
 function withSource(config, dir) {
   const loader = { loader: LOADER, options: { root: dir } };
@@ -43,3 +43,4 @@ Module._load = function feegaLoad(request, parent, isMain) {
   };
   return new Proxy(out, { get: (target, key) => (key === 'default' ? wrapped : target[key]) });
 };
+module.exports = { withSource };

@@ -6,21 +6,38 @@
   import { AccountState, AdapterState, AgentId, OnboardingOutcome, OnboardingStep, ToHost, type AdapterRow } from '../messages';
   import type { SupportItem } from '../support';
   import { AGENT_LOGOS } from './agent-logos';
-  import { LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, SLIDES } from './onboarding-slides';
+  import { CLAUDE_CONNECTOR_LINK, CLAUDE_ROWS, LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, PEERS, SLIDES, slidesShown } from './onboarding-slides';
+  import { AUDIENCES, AUDIENCE_LABEL, OTHER_MAX_CHARS, Role, ROLES, ROLE_LABEL } from '../../../src/lib/onboarding/profile';
+  import { ROLE_LABEL as ORG_ROLE_LABEL } from '../../../src/lib/org-roles';
+  import type { InviteResult, ProfileView } from '../host/onboarding-profile';
   import { SNACKBAR_TEXT, copyFeedback, type Feedback } from './onboarding-copy';
   import Pixel from '@feega/pixel-icons/Pixel.svelte';
   import { Detection, overviewOf } from './onboarding-agents';
   import type { AcpAgent } from '../host/ai/acp-agents';
   import SupportList from './SupportList.svelte';
 
-  let { account, support, agents, local, adapters, onaccount, onsupport, oncopy, onlink, onstep, ondone }: { account: { state: AccountState; email?: string }; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
+  let { start = OnboardingStep.Welcome, account, profile = null, invited = null, support, agents, local, adapters, onaccount, onprofile = () => {}, onskipprofile = () => {}, oninvite = () => {}, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; profile?: ProfileView | null; invited?: InviteResult[] | null; onprofile?: (answer: { role: string; audience: string; other?: string }) => void; onskipprofile?: () => void; oninvite?: (invite: { emails: string; role: string }) => void; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
 
   const STATUS: Record<AdapterState, string> = { [AdapterState.Installing]: 'Downloading…', [AdapterState.Ready]: 'Ready', [AdapterState.Failed]: 'Could not download' };
 
   const MCP_KEY = 'mcp';
   const SKILL_KEY = 'skill';
 
-  let index = $state(0);
+  let asked = $state(false);
+  let role = $state('');
+  let audience = $state('');
+  let other = $state('');
+  let emails = $state('');
+  let inviteRole = $state('');
+
+  $effect(() => {
+    if (profile?.pending) {
+      asked = true;
+    }
+  });
+
+  const slides = $derived(slidesShown(asked));
+  let index = $state(SLIDES.findIndex((slide) => slide.step === start));
   let feedback = $state<Feedback>({ copied: null, snackbar: false });
   let faqOpen = $state(false);
   const feel = copyFeedback((next) => (feedback = next));
@@ -32,12 +49,27 @@
 
   let dialog = $state<HTMLDivElement | null>(null);
 
-  const slide = $derived(SLIDES[index]);
-  const last = $derived(index === SLIDES.length - 1);
+  const slide = $derived(slides[index]);
+  const last = $derived(index === slides.length - 1);
   const overview = $derived(overviewOf(local));
   const listing = $derived(slide.step === OnboardingStep.LocalAgents);
   const connecting = $derived(slide.step === OnboardingStep.Agents);
   const signing = $derived(slide.step === OnboardingStep.SignIn);
+  const together = $derived(slide.step === OnboardingStep.LiveShare);
+  const asking = $derived(slide.step === OnboardingStep.Profile);
+  const inviting = $derived(slide.step === OnboardingStep.Team);
+  const roleChoices = $derived(profile?.roles ?? []);
+  const ready = $derived(Boolean(role && audience));
+
+  function answer() {
+    onprofile({ role, audience, other: role === Role.Other ? other : undefined });
+    index += 1;
+  }
+
+  function skipQuestions() {
+    onskipprofile();
+    index += 1;
+  }
 
   function focusables() {
     return [...(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
@@ -82,7 +114,17 @@
     <button type="button" class="close" aria-label="Close" title="Close" data-testid="onboarding-close" onclick={() => ondone(OnboardingOutcome.Skipped)}><X size={14} /></button>
 
     <div class="body">
-      <div class="hero" data-testid="onboarding-icon"><Pixel icon={slide.icon} size={6} /></div>
+      <div class="hero" data-testid="onboarding-icon">
+        <Pixel icon={slide.icon} size={6} />
+        {#if together}
+          {#each PEERS as peer (peer.name)}
+            <span class="peer {peer.side}" data-testid="onboarding-peer" aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="M2 1.5 13.5 7 8 8.3 5.8 14z" /></svg>
+              <span class="tag">{peer.name}</span>
+            </span>
+          {/each}
+        {/if}
+      </div>
       <h2 id="onb-title">{slide.title}</h2>
       <p id="onb-body">{slide.body}</p>
       {#if slide.more}<p class="more">{slide.more}</p>{/if}
@@ -130,6 +172,22 @@
             </span>
           </li>
           <li>
+            <span class="text"><span class="label">Claude.ai</span><span class="detail">Add Feega as a connector</span></span>
+            <span class="actions">
+              <button type="button" class="action" data-testid="onboarding-claude-ai" onclick={() => onlink(CLAUDE_CONNECTOR_LINK)}>Add to Claude.ai</button>
+            </span>
+          </li>
+          {#each CLAUDE_ROWS as row (row.key)}
+            <li data-testid="onboarding-{row.key}">
+              <span class="text"><span class="label">{row.label}</span><span class="detail">{row.detail}</span></span>
+              <span class="actions">
+                <button type="button" class="action" class:copied={feedback.copied === row.key} data-testid="onboarding-{row.key}-copy" onclick={() => copy(row.key, row.text)}>
+                  {#if feedback.copied === row.key}<Check size={12} strokeWidth={3} />Copied{:else}Copy{/if}
+                </button>
+              </span>
+            </li>
+          {/each}
+          <li>
             <span class="text"><span class="label">MCP</span><span class="detail">Your agent reads your selection</span></span>
             <span class="actions">
               <button type="button" class="ghost" data-testid="onboarding-mcp-docs" onclick={() => onlink(MCP_DOCS_URL)}>docs</button>
@@ -162,6 +220,60 @@
         </div>
       {/if}
 
+      {#if asking}
+        <div class="ask" data-testid="onboarding-profile">
+          <p class="question">What do you do?</p>
+          <div class="cards">
+            {#each ROLES as option (option)}
+              <button type="button" class="choice" class:on={role === option} data-testid="onboarding-role-{option}" aria-pressed={role === option} onclick={() => (role = option)}>{ROLE_LABEL[option]}</button>
+            {/each}
+          </div>
+          {#if role === Role.Other}
+            <input class="field" maxlength={OTHER_MAX_CHARS} placeholder="What do you do? (optional)" bind:value={other} />
+          {/if}
+          <p class="question">Who do you build for?</p>
+          <div class="cards">
+            {#each AUDIENCES as option (option)}
+              <button type="button" class="choice" class:on={audience === option} data-testid="onboarding-audience-{option}" aria-pressed={audience === option} onclick={() => (audience = option)}>
+                {AUDIENCE_LABEL[option].title}<span class="sub">{AUDIENCE_LABEL[option].hint}</span>
+              </button>
+            {/each}
+          </div>
+          <button type="button" class="primary" data-primary data-testid="onboarding-profile-continue" disabled={!ready} onclick={answer}>Continue</button>
+          <button type="button" class="ghost" data-testid="onboarding-profile-skip" onclick={skipQuestions}>skip</button>
+        </div>
+      {/if}
+
+      {#if inviting}
+        <div class="ask" data-testid="onboarding-team">
+          {#if profile}
+            <div class="start" data-testid="onboarding-start" data-kind={profile.start.kind}>
+              <strong>{profile.start.title}</strong>
+              <span>{profile.start.body}</span>
+              <span class="start-links">
+                {#each profile.start.links as link (link.href)}
+                  <button type="button" class="link" onclick={() => onlink(link.href)}>{link.label}</button>
+                {/each}
+              </span>
+            </div>
+          {/if}
+          {#if profile?.canInvite}
+            <textarea class="field" rows="3" placeholder="ada@example.com, grace@example.com" data-testid="onboarding-emails" bind:value={emails}></textarea>
+            {#if roleChoices.length > 1}
+              <div class="cards">
+                {#each roleChoices as option (option)}
+                  <button type="button" class="choice" class:on={(inviteRole || roleChoices[0]) === option} aria-pressed={(inviteRole || roleChoices[0]) === option} onclick={() => (inviteRole = option)}>{ORG_ROLE_LABEL[option]}</button>
+                {/each}
+              </div>
+            {/if}
+            {#each invited ?? [] as result (result.email)}
+              <p class="hint" class:bad={!result.ok}>{result.email}: {result.ok ? 'invited' : (result.message ?? 'not invited')}</p>
+            {/each}
+            <button type="button" class="primary" data-primary data-testid="onboarding-invite" disabled={!emails.trim()} onclick={() => oninvite({ emails, role: inviteRole || roleChoices[0] })}>Send invites</button>
+          {/if}
+        </div>
+      {/if}
+
       {#if last}
         <div class="account">
           <SupportList done={support} onact={onsupport} />
@@ -173,7 +285,7 @@
     <footer>
       <button type="button" class="ghost" data-testid="onboarding-skip" onclick={() => ondone(OnboardingOutcome.Skipped)}>skip</button>
       <div class="dots" aria-hidden="true">
-        {#each SLIDES as _, at (at)}<span class="dot" class:on={at === index}></span>{/each}
+        {#each slides as _, at (at)}<span class="dot" class:on={at === index}></span>{/each}
       </div>
       <div class="steps">
         <button type="button" class="ghost" data-testid="onboarding-back" disabled={index === 0} onclick={() => (index -= 1)}>back</button>
@@ -241,9 +353,71 @@
   }
 
   .hero {
+    position: relative;
     display: flex;
     justify-content: center;
     margin-bottom: 8px;
+  }
+
+  .peer {
+    position: absolute;
+    top: 50%;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    pointer-events: none;
+  }
+
+  .peer svg {
+    width: 16px;
+    height: 16px;
+    fill: var(--peer);
+    stroke: #fff;
+    stroke-width: 1;
+  }
+
+  .tag {
+    margin-top: 12px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--peer);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .peer.left {
+    flex-direction: row-reverse;
+    --peer: var(--ui-orange, #ff5a00);
+    right: calc(50% + 48px);
+    animation: drift-left 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+  }
+
+  .peer.right {
+    --peer: var(--ui-accent, #0a5cff);
+    left: calc(50% + 40px);
+    animation: drift-right 2.7s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+  }
+
+  .peer.left svg {
+    transform: scaleX(-1);
+  }
+
+  @keyframes drift-left {
+    0% { transform: translate(-18px, -30px); }
+    45% { transform: translate(6px, -6px); }
+    100% { transform: translate(-4px, 14px); }
+  }
+
+  @keyframes drift-right {
+    0% { transform: translate(14px, 8px); }
+    55% { transform: translate(-6px, -24px); }
+    100% { transform: translate(20px, -10px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .peer { animation: none; }
   }
 
   h2 {
@@ -496,6 +670,87 @@
     }
   }
 
+  .ask {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    margin-top: 12px;
+  }
+  .question {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground, #9a9a9a);
+    text-align: left;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .choice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--vscode-input-background, #2a2a2a);
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .choice:hover {
+    background: var(--vscode-list-hoverBackground, #333);
+  }
+  .choice.on {
+    box-shadow: inset 0 0 0 2px var(--vscode-focusBorder, #ff5100);
+  }
+  .sub {
+    font-size: 11px;
+    opacity: 0.6;
+  }
+  .field {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--vscode-input-background, #2a2a2a);
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    resize: vertical;
+  }
+  .start {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px;
+    border-radius: 8px;
+    background: var(--vscode-input-background, #2a2a2a);
+    font-size: 12px;
+    text-align: left;
+  }
+  .start-links {
+    display: flex;
+    gap: 12px;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--vscode-textLink-foreground, #ff8a3d);
+    font: inherit;
+    cursor: pointer;
+  }
+  .hint.bad {
+    color: var(--vscode-errorForeground, #e5484d);
+  }
   .account {
     display: flex;
     flex-direction: column;

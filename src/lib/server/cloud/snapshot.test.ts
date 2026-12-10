@@ -65,6 +65,18 @@ describe('zip reader', () => {
     expect(await readEntry(ARCHIVE, indexZip(ARCHIVE), '../etc/passwd')).toBeNull();
   });
 
+  it('does not inflate an entry past the size limit, however small it is stored', async () => {
+    const bomb = buildZip([
+      { name: 'bomb.bin', content: 'a'.repeat(200_000), deflate: true },
+      { name: 'ok.txt', content: 'fine', deflate: true }
+    ]);
+    const index = indexZip(bomb);
+
+    expect(await readEntry(bomb, index, 'bomb.bin', 1_000)).toBeNull();
+    expect((await readEntry(bomb, index, 'bomb.bin', 200_000))?.length).toBe(200_000);
+    expect(new TextDecoder().decode((await readEntry(bomb, index, 'ok.txt', 1_000))!)).toBe('fine');
+  });
+
   it('refuses bytes that are not a zip', () => {
     expect(() => indexZip(new Uint8Array(64))).toThrow('zip');
   });

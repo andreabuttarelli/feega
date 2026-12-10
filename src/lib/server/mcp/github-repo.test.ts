@@ -5,7 +5,8 @@ import { githubAppIdOf, githubAppRepo } from './github-repo';
 import { ToolRefusal } from './ports';
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
-const TARGET = { repo: 'acme/landing', branch: 'main' };
+const TARGET = { repo: 'acme/landing', branch: 'main', orgId: 'o1' };
+const SETTINGS_URL = 'https://oh.feega.app/app/settings/github';
 const NOW = 1_800_000_000_000;
 const INSTALL_URL = 'https://github.com/apps/feega/installations/new';
 
@@ -25,12 +26,17 @@ const send = (async (url: string, init: RequestInit = {}) => {
   return route ? route() : new Response('{}', { status: 404 });
 }) as typeof fetch;
 
-const repo = () => githubAppRepo({ appId: '123', privateKey, installUrl: INSTALL_URL, send, now: () => NOW });
+let installations: number[];
+
+const repoWith = (key: string) => githubAppRepo({ appId: '123', privateKey: key, installUrl: INSTALL_URL, settingsUrl: SETTINGS_URL, installationsOf: async () => installations, send, now: () => NOW });
+
+const repo = () => repoWith(privateKey);
 
 const b64 = (value: string) => Buffer.from(value).toString('base64');
 
 beforeEach(() => {
   calls = [];
+  installations = [77];
   routes = {
     'GET /repos/acme/landing/installation': answer(200, { id: 77 }),
     'POST /app/installations/77/access_tokens': answer(201, { token: 'inst-token' }),
@@ -87,6 +93,32 @@ describe('githubAppRepo', () => {
     expect(failure.message).toContain(INSTALL_URL);
   });
 
+  it('refuses an account that never connected GitHub, and points at the settings page', async () => {
+    installations = [];
+    const failure = await repo().edit(TARGET, { path: 'src/a.ts', content: 'x', message: 'm' }).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(ToolRefusal);
+    expect(failure.message).toContain(SETTINGS_URL);
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false);
+  });
+
+  it('refuses a repo whose installation is not one of the account installations', async () => {
+    installations = [5];
+    const failure = await repo().read(TARGET, 'src/a.ts').catch((error) => error);
+
+    expect(failure).toBeInstanceOf(ToolRefusal);
+    expect(failure.message).toContain('acme/landing');
+    expect(failure.message).toContain(SETTINGS_URL);
+    expect(calls.some((call) => call.path.startsWith('/app/installations'))).toBe(false);
+  });
+
+  it('asks the installations of the team that owns the project', async () => {
+    const asked: string[] = [];
+    await githubAppRepo({ appId: '123', privateKey, installUrl: INSTALL_URL, settingsUrl: SETTINGS_URL, installationsOf: async (orgId) => (asked.push(orgId), [77]), send, now: () => NOW }).read(TARGET, 'src/a.ts');
+
+    expect(asked).toEqual(['o1']);
+  });
+
   it('refuses when GitHub rejects the commit', async () => {
     routes['PUT /repos/acme/landing/contents/src/a.ts'] = answer(403, { message: 'Resource not accessible by integration' });
     const failure = await repo().edit(TARGET, { path: 'src/a.ts', content: 'x', message: 'm' }).catch((error) => error);
@@ -96,7 +128,7 @@ describe('githubAppRepo', () => {
   });
 
   it('refuses clearly when the app credentials are not configured', async () => {
-    const failure = await githubAppRepo({ appId: '', privateKey: '', installUrl: INSTALL_URL, send, now: () => NOW }).read(TARGET, 'a').catch((error) => error);
+    const failure = await githubAppRepo({ appId: '', privateKey: '', installUrl: INSTALL_URL, settingsUrl: SETTINGS_URL, installationsOf: async () => [77], send, now: () => NOW }).read(TARGET, 'a').catch((error) => error);
 
     expect(failure).toBeInstanceOf(ToolRefusal);
     expect(failure.message).toContain('not configured');
@@ -113,20 +145,20 @@ describe('githubAppRepo', () => {
 describe('GitHub App credentials', () => {
   it('signs with a PKCS#1 private key as downloaded from GitHub', async () => {
     const pkcs1 = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
-    await githubAppRepo({ appId: '123', privateKey: pkcs1, installUrl: INSTALL_URL, send, now: () => NOW }).read(TARGET, 'src/a.ts');
+    await repoWith(pkcs1).read(TARGET, 'src/a.ts');
 
     expect(decodeJwt(calls[0].auth.replace('Bearer ', '')).iss).toBe('123');
   });
 
   it('accepts a key with escaped newlines', async () => {
     const escaped = privateKey.replace(/\n/g, '\\n');
-    await githubAppRepo({ appId: '123', privateKey: escaped, installUrl: INSTALL_URL, send, now: () => NOW }).read(TARGET, 'src/a.ts');
+    await repoWith(escaped).read(TARGET, 'src/a.ts');
 
     expect(calls[0].auth).toMatch(/^Bearer /);
   });
 
   it('refuses with a clear message when the key is not a private key', async () => {
-    const failure = await githubAppRepo({ appId: '123', privateKey: 'not a key', installUrl: INSTALL_URL, send, now: () => NOW }).read(TARGET, 'src/a.ts').catch((error) => error);
+    const failure = await repoWith('not a key').read(TARGET, 'src/a.ts').catch((error) => error);
 
     expect(failure).toBeInstanceOf(ToolRefusal);
     expect(failure.message).toContain('private key');

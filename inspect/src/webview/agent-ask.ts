@@ -1,14 +1,52 @@
-import { AgentAsk, ToHost, type HostMessage } from '../messages';
+import { AgentAsk, ToHost, type AgentFileAsk, type ChangeRow, type HostMessage } from '../messages';
 
-type Ask = { id: number; ask: AgentAsk; selection: boolean };
+type Ask = { id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk };
 
-type AskDeps = { capture: (selection: boolean) => Promise<string | null>; context: () => string | null };
+export type FileReply = { text: string | null; error: string | null };
+
+type AskDeps = { capture: (selection: boolean) => Promise<string | null>; context: () => string | null; changes: () => ChangeRow[]; file: (ask: AgentAsk.Read | AgentAsk.Write, file: AgentFileAsk) => Promise<FileReply> };
 
 type Answer = Extract<HostMessage, { kind: ToHost.AgentAnswer }>;
 
-export async function answerAsk({ id, ask, selection }: Ask, deps: AskDeps): Promise<Answer> {
-  if (ask === AgentAsk.Screenshot) {
-    return { kind: ToHost.AgentAnswer, id, png: await deps.capture(selection), text: null };
-  }
-  return { kind: ToHost.AgentAnswer, id, png: null, text: deps.context() };
+const NO_FILE = 'The question names no file.';
+
+const rowsText = (rows: ChangeRow[]) => (rows.length ? JSON.stringify(rows) : null);
+
+export async function answerAsk({ id, ask, selection, file }: Ask, deps: AskDeps): Promise<Answer> {
+  const answer = (png: string | null, text: string | null, error?: string): Answer => (error ? { kind: ToHost.AgentAnswer, id, png, text, error } : { kind: ToHost.AgentAnswer, id, png, text });
+  const filed = async (op: AgentAsk.Read | AgentAsk.Write): Promise<Answer> => {
+    if (!file) {
+      return answer(null, null, NO_FILE);
+    }
+    const reply = await deps.file(op, file);
+
+    return answer(null, reply.text, reply.error ?? undefined);
+  };
+  const answers: Record<AgentAsk, () => Promise<Answer> | Answer> = {
+    [AgentAsk.Screenshot]: async () => answer(await deps.capture(selection), null),
+    [AgentAsk.Context]: () => answer(null, deps.context()),
+    [AgentAsk.Changes]: () => answer(null, rowsText(deps.changes())),
+    [AgentAsk.Read]: () => filed(AgentAsk.Read),
+    [AgentAsk.Write]: () => filed(AgentAsk.Write)
+  };
+
+  return answers[ask]();
+}
+
+export function fileAsker(post: (message: HostMessage) => unknown) {
+  const waiting = new Map<number, (reply: FileReply) => void>();
+  let next = 0;
+
+  return {
+    ask: (ask: AgentAsk.Read | AgentAsk.Write, file: AgentFileAsk): Promise<FileReply> =>
+      new Promise((resolve) => {
+        const id = ++next;
+        waiting.set(id, resolve);
+        post({ kind: ToHost.AgentFile, id, ask, file });
+      }),
+    answer: ({ id, text, error }: FileReply & { id: number }) => {
+      waiting.get(id)?.({ text, error });
+      waiting.delete(id);
+    }
+  };
 }

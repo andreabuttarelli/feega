@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { SOURCE_IDS } from '../../../../inspect/src/sources';
+import { deviceOf } from './device';
 
 export const MAX_EVENTS = 50;
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -6,6 +8,7 @@ const QUOTA_PER_WINDOW = 30;
 const WINDOW_MS = 60_000;
 const MAX_TRACKED_CLIENTS = 5_000;
 const MAX_TEXT = 64;
+const MAX_HINT = 120;
 const MAX_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_EDITS = 1_000_000;
 
@@ -14,12 +17,12 @@ const BAD_REQUEST = 400;
 const PAYLOAD_TOO_LARGE = 413;
 const TOO_MANY_REQUESTS = 429;
 
-export const PRODUCT_EVENTS = ['project_detected', 'no_project', 'framework_unsupported', 'dev_server_failed', 'editor_opened', 'element_selected', 'edit_reverted', 'breakpoint_switch', 'state_switch', 'copy_for_agent', 'focus_opened', 'focus_props_changed', 'focus_variants_shown', 'ai_agent_chosen', 'ai_session_started', 'ai_chat_created', 'ai_message_sent', 'ai_first_response', 'ai_tool_call', 'ai_permission', 'ai_cancel', 'ai_config_changed', 'ai_session_error', 'ai_session_ended', 'sign_in_prompted', 'share_action', 'cloud_action', 'mcp_tool_call', 'error_host', 'error_webview'] as const;
+export const PRODUCT_EVENTS = ['project_detected', 'no_project', 'home_scan', 'framework_unsupported', 'dev_server_failed', 'editor_opened', 'element_selected', 'edit_reverted', 'breakpoint_switch', 'state_switch', 'copy_for_agent', 'focus_opened', 'focus_props_changed', 'focus_variants_shown', 'ai_agent_chosen', 'ai_session_started', 'ai_chat_created', 'ai_message_sent', 'ai_first_response', 'ai_tool_call', 'ai_permission', 'ai_cancel', 'ai_config_changed', 'ai_session_error', 'ai_session_ended', 'sign_in_prompted', 'share_action', 'cloud_action', 'mcp_tool_call', 'mcp_session', 'mcp_opened', 'error_host', 'error_webview'] as const;
 const EVENTS = ['install', 'opened', 'session_start', 'preview_ready', 'first_edit', 'edit', 'session_end', 'sign_in', 'sign_out', 'session_resume', 'onboarding_started', 'onboarding_step', 'onboarding_finished', 'onboarding_skipped', 'setup_applied', 'setup_failed', 'skill_hint_shown', 'skill_installed', 'library_insert', 'plugin_installed', 'support_action', ...PRODUCT_EVENTS] as const;
 const FRAMEWORKS = ['sveltekit', 'nuxt', 'astro', 'react-router', 'next', 'gatsby', 'angular', 'cra', 'vite', 'generic'] as const;
 const EDIT_KINDS = ['text', 'style', 'image', 'attribute', 'structure', 'template', 'other'] as const;
 const EDITORS = ['vscode', 'cursor', 'windsurf', 'vscodium', 'other', 'npx', 'desktop'] as const;
-const STEPS = ['welcome', 'agent', 'local_agents', 'agents', 'sign_in', 'support'] as const;
+const STEPS = ['welcome', 'agent', 'local_agents', 'agents', 'sign_in', 'profile', 'team', 'live_share', 'relay', 'support'] as const;
 const SUPPORT_ITEMS = ['star', 'follow_x', 'discord', 'coffee', 'share'] as const;
 const TIERS = ['free', 'pro'] as const;
 const STYLINGS = ['tailwind', 'css_modules', 'scss', 'styled_components', 'plain_css', 'inline', 'other'] as const;
@@ -38,7 +41,21 @@ const FOCUS_MODES = ['mount', 'snapshot'] as const;
 const CONTROL_KINDS = ['select', 'toggle', 'text', 'number', 'children'] as const;
 const LIBRARY_CATEGORIES = ['section', 'component', 'app'] as const;
 const DEVICES = ['desktop', 'web', 'cli'] as const;
-const LAUNCHERS = ['claude_code', 'cursor', 'codex', 'gemini', 'vscode', 'terminal'] as const;
+const WEB_DEVICE = 'web';
+const REPO_VISIBILITIES = ['public', 'private', 'unknown'] as const;
+const REPO_HOSTS = ['github', 'gitlab', 'bitbucket', 'other', 'none'] as const;
+const PACKAGE_MANAGERS = ['npm', 'pnpm', 'yarn', 'bun', 'other'] as const;
+const SIZE_BUCKETS = ['<50', '<200', '<1000', '1000+'] as const;
+const CPU_BUCKETS = ['1-2', '3-4', '5-8', '9-16', '17+'] as const;
+const RAM_BUCKETS = ['<=4', '<=8', '<=16', '<=32', '32+'] as const;
+const VIEWPORT_BUCKETS = ['<640', '<1024', '<1440', '1440+'] as const;
+const REPO_NAME = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const BRANCH_NAME = /^[A-Za-z0-9_./-]{1,100}$/;
+const HASH_64 = /^[0-9a-f]{64}$/;
+const HASH_32 = /^[0-9a-f]{32}$/;
+const MAJOR = /^\d{1,3}$/;
+const HOST_VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+const MAX_NODE_MAJOR = 99;
 
 const CI_HEADER = 'x-feega-ci';
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -72,11 +89,13 @@ const productFields = {
   library_item: identifier.optional(),
   tool: identifier.optional(),
   error_class: identifier.optional(),
+  found_bucket: z.string().regex(/^\d+(-\d+|\+)?$/).optional(),
+  error_hint: z.string().min(1).max(MAX_HINT).optional(),
   action: identifier.optional(),
   ci: z.boolean().optional(),
   tty: z.boolean().optional(),
   container: z.boolean().optional(),
-  launched_by: z.enum(LAUNCHERS).optional(),
+  launched_by: z.enum(SOURCE_IDS).optional(),
   lines_added: count.optional(),
   lines_removed: count.optional(),
   files_count: count.optional(),
@@ -89,6 +108,31 @@ const productFields = {
 };
 
 export const PRODUCT_COLUMNS = Object.keys(productFields);
+
+const projectFields = {
+  repo_name: z.string().regex(REPO_NAME).optional(),
+  repo_hash: z.string().regex(HASH_64).optional(),
+  repo_visibility: z.enum(REPO_VISIBILITIES).optional(),
+  repo_host: z.enum(REPO_HOSTS).optional(),
+  repo_default_branch: z.string().regex(BRANCH_NAME).optional(),
+  framework_version: z.string().regex(MAJOR).optional(),
+  package_manager: z.enum(PACKAGE_MANAGERS).optional(),
+  monorepo: z.boolean().optional(),
+  typescript: z.boolean().optional(),
+  size_bucket: z.enum(SIZE_BUCKETS).optional(),
+  component_bucket: z.enum(SIZE_BUCKETS).optional(),
+  device_id: z.string().regex(HASH_32).optional(),
+  node_major: z.number().int().min(0).max(MAX_NODE_MAJOR).optional(),
+  cpu_bucket: z.enum(CPU_BUCKETS).optional(),
+  ram_bucket: z.enum(RAM_BUCKETS).optional(),
+  host_version: z.string().regex(HOST_VERSION).optional(),
+  viewport_bucket: z.enum(VIEWPORT_BUCKETS).optional(),
+  host: z.enum(SOURCE_IDS).optional()
+};
+
+const SERVER_DEVICE_COLUMNS = ['browser', 'browser_major', 'form_factor'];
+
+export const PROJECT_COLUMNS = [...Object.keys(projectFields), ...SERVER_DEVICE_COLUMNS];
 
 const eventSchema = z.object({
   event: z.enum(EVENTS),
@@ -107,7 +151,8 @@ const eventSchema = z.object({
   step: z.enum(STEPS).optional(),
   tier: z.enum(TIERS).optional(),
   item: z.enum(SUPPORT_ITEMS).optional(),
-  ...productFields
+  ...productFields,
+  ...projectFields
 });
 
 const batchSchema = z.object({ events: z.array(eventSchema).min(1).max(MAX_EVENTS) });
@@ -195,7 +240,7 @@ export async function handleUsage(request: Request, client: string, sink: UsageS
   }
 
   const location = locationOf(request.headers);
-  const rows: UsageRow[] = parsed.data.events.map((e) => ({ ...e, edit_count: e.edit_count ?? null, duration_ms: e.duration_ms ?? null, framework: e.framework ?? null, edit_kind: e.edit_kind ?? null, signed_in: e.signed_in ?? null, step: e.step ?? null, tier: e.tier ?? null, ...location }));
+  const rows: UsageRow[] = parsed.data.events.map((e) => ({ ...e, ...(e.device === WEB_DEVICE ? deviceOf(request.headers) : {}), edit_count: e.edit_count ?? null, duration_ms: e.duration_ms ?? null, framework: e.framework ?? null, edit_kind: e.edit_kind ?? null, signed_in: e.signed_in ?? null, step: e.step ?? null, tier: e.tier ?? null, ...location }));
 
   try {
     await sink(rows);

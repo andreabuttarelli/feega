@@ -19,6 +19,10 @@ export enum AgentEventKind {
   Failed = 'failed'
 }
 
+export type Picture = { mimeType: string; data: string };
+
+export type ImageRef = { hash: string; mimeType: string };
+
 export type DiffView = { path: string; before: string | null; after: string };
 
 export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[] };
@@ -51,7 +55,7 @@ export type AgentSession = {
   id: string;
   resumed: boolean;
   images: boolean;
-  send: (prompt: string, images?: string[]) => Promise<void>;
+  send: (prompt: string, images?: Picture[]) => Promise<void>;
   cancel: () => Promise<void>;
   answer: (id: string, optionId: string | null) => void;
   setMode: (id: string) => Promise<void>;

@@ -74,16 +74,16 @@ describe('planStateOf', () => {
 
 describe('PLAN_RULES', () => {
   const owner = 'owner';
-  const member = 'member';
+  const member = 'developer';
 
   it.each([
     [PlanState.SoloFree, CloudAction.UseCloud, owner, true],
-    [PlanState.SoloFree, CloudAction.ShareLink, owner, true],
+    [PlanState.SoloFree, CloudAction.ShareLink, owner, false],
     [PlanState.SoloFree, CloudAction.ShareOrg, owner, false],
     [PlanState.SoloFree, CloudAction.AddEditor, owner, false],
     [PlanState.TeamUnpaid, CloudAction.UseCloud, owner, true],
     [PlanState.TeamUnpaid, CloudAction.UseCloud, member, false],
-    [PlanState.TeamUnpaid, CloudAction.ShareLink, owner, true],
+    [PlanState.TeamUnpaid, CloudAction.ShareLink, owner, false],
     [PlanState.TeamUnpaid, CloudAction.ShareLink, member, false],
     [PlanState.TeamUnpaid, CloudAction.ShareOrg, owner, false],
     [PlanState.TeamUnpaid, CloudAction.AddEditor, owner, false],
@@ -92,6 +92,10 @@ describe('PLAN_RULES', () => {
     [PlanState.TeamPaid, CloudAction.ShareOrg, member, true],
     [PlanState.TeamPaid, CloudAction.AddEditor, owner, true],
     [PlanState.TeamPaid, CloudAction.AddEditor, member, false],
+    [PlanState.SoloFree, CloudAction.ClientPreview, owner, false],
+    [PlanState.TeamUnpaid, CloudAction.ClientPreview, owner, false],
+    [PlanState.TeamPaid, CloudAction.ClientPreview, member, true],
+    [PlanState.Bypass, CloudAction.ClientPreview, member, true],
     [PlanState.Bypass, CloudAction.UseCloud, member, true],
     [PlanState.Bypass, CloudAction.ShareOrg, member, true],
     [PlanState.Bypass, CloudAction.AddEditor, member, true]
@@ -109,15 +113,27 @@ describe('PLAN_RULES', () => {
 
 describe('refusalFor', () => {
   it('is nothing when the action is allowed', () => {
-    expect(refusalFor({ state: PlanState.SoloFree, editors: 1, seats: 0 }, CloudAction.ShareLink, 'owner')).toBeNull();
+    expect(refusalFor({ state: PlanState.TeamPaid, editors: 2, seats: 2 }, CloudAction.ShareLink, 'developer')).toBeNull();
+  });
+
+  it.each([
+    ['a solo free user', { state: PlanState.SoloFree, editors: 1, seats: 0 }, 'owner'],
+    ['the owner of an unpaid team', { state: PlanState.TeamUnpaid, editors: 2, seats: 0 }, 'owner'],
+    ['a member of an unpaid team', { state: PlanState.TeamUnpaid, editors: 2, seats: 0 }, 'developer']
+  ])('asks for seats when %s shares a live link', (_name, plan, role) => {
+    expect(refusalFor(plan, CloudAction.ShareLink, role as 'owner')).toBe(PlanRefusal.SeatsRequired);
   });
 
   it('asks for a team plan when org sharing is not allowed', () => {
     expect(refusalFor({ state: PlanState.SoloFree, editors: 1, seats: 0 }, CloudAction.ShareOrg, 'owner')).toBe(PlanRefusal.TeamRequired);
   });
 
+  it('asks for Feega Cloud when a client preview is not allowed', () => {
+    expect(refusalFor({ state: PlanState.SoloFree, editors: 1, seats: 0 }, CloudAction.ClientPreview, 'owner')).toBe(PlanRefusal.CloudRequired);
+  });
+
   it('asks for seats when an unpaid team uses Cloud', () => {
-    expect(refusalFor({ state: PlanState.TeamUnpaid, editors: 3, seats: 0 }, CloudAction.UseCloud, 'member')).toBe(PlanRefusal.SeatsRequired);
+    expect(refusalFor({ state: PlanState.TeamUnpaid, editors: 3, seats: 0 }, CloudAction.UseCloud, 'developer')).toBe(PlanRefusal.SeatsRequired);
   });
 });
 
@@ -136,7 +152,7 @@ describe('planOf', () => {
   });
 
   it('is an unpaid team from the second editor on', async () => {
-    const plan = await planOf(teamDb('owner', 'member'), ORG);
+    const plan = await planOf(teamDb('owner', 'developer'), ORG);
 
     expect(plan).toEqual({ state: PlanState.TeamUnpaid, editors: 2, seats: 0 });
   });
@@ -158,7 +174,7 @@ describe('planOf', () => {
   });
 
   it('lowers to solo free when the extra editors leave an unsubscribed org', async () => {
-    const db = teamDb('owner', 'member');
+    const db = teamDb('owner', 'developer');
     expect((await planOf(db, ORG)).state).toBe(PlanState.TeamUnpaid);
 
     db.tables.orgs_members = members('owner');
@@ -169,7 +185,7 @@ describe('planOf', () => {
   it('is bypass for a listed org with unlimited seats', async () => {
     mocks.env.CLOUD_ORG_IDS = ORG;
 
-    const plan = await planOf(teamDb('owner', 'member', 'member'), ORG);
+    const plan = await planOf(teamDb('owner', 'developer', 'developer'), ORG);
 
     expect(plan.state).toBe(PlanState.Bypass);
     expect(paidSeats(plan)).toBe(Infinity);

@@ -5,7 +5,10 @@ import { bearerOf } from './mcp/auth';
 
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
 const RELAY_URL_VAR = 'FEEGA_RELAY_URL';
+const SHARE_TOKEN_VAR = 'FEEGA_SHARE_HOST_TOKEN';
 
-export const cloudApiOf = (env: NodeJS.ProcessEnv, store: AccountStore) => cloudApi({ base: env[WEB_URL_VAR], token: () => bearerOf({ env, store }) });
+export const callerTokenOf = async (env: NodeJS.ProcessEnv, store: AccountStore) => (await bearerOf({ env, store })) ?? env[SHARE_TOKEN_VAR] ?? null;
+
+export const cloudApiOf = (env: NodeJS.ProcessEnv, store: AccountStore) => cloudApi({ base: env[WEB_URL_VAR], token: () => callerTokenOf(env, store) });
 
 export const relayUrlOf = (env: NodeJS.ProcessEnv) => env[RELAY_URL_VAR] ?? RELAY_URL;

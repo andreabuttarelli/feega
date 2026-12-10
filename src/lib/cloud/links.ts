@@ -1,5 +1,7 @@
 import type { LinkKind } from './link-kind';
 
+export const LINK_GONE_MESSAGE = "This link doesn't exist or has ended";
+
 export enum LinkRelation {
   Hosted = 'hosted',
   Opened = 'opened'

@@ -1,14 +1,10 @@
-import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { ALTERNATIVES, alternativePath } from '../alternatives';
-import { llmsFullTxt, llmsTxt, trailOf } from '../llms';
+import { llmsFullTxt, llmsTxt } from '../llms';
 import { SITE_PATHS } from '../paths';
 import { allSitemapsXml } from '../sitemap';
-import { altLandingJsonLd } from '../structured-data';
 import { SITE_URL } from '../links';
-import { lower } from '../lower';
-import AltLanding from './AltLanding.svelte';
-import { ALT_LANDINGS, ALT_LANDING_PATHS, altLandingPath, landingFor, wordsOf } from './index';
+import { ALT_LANDINGS, landingFor, wordsOf } from './index';
 import { Agent, Tool } from './variant';
 
 const MAX_META_TITLE = 60;
@@ -74,51 +70,31 @@ describe('cross links', () => {
   });
 });
 
-describe('rendering', () => {
-  it.each(ALT_LANDINGS.map((v) => [v.slug, v] as const))('%s renders its copy and the way to the full comparison', (_, v) => {
-    const { body } = render(AltLanding, { props: { variant: v } });
-    expect(body.toLowerCase()).toContain(v.differentiators[0].heading.toLowerCase());
-    expect(body).toContain(v.strip[0].feega);
-    expect(body).toContain(`href="${alternativePath(v.slug)}"`);
-    expect(body).toContain(lower(v.faq[0].q));
-  });
-
-  it('writes the page, application and FAQ structured data', () => {
-    const [v] = ALT_LANDINGS;
-    const json = altLandingJsonLd({ name: v.title, description: v.meta.description, path: altLandingPath(v.slug), faq: v.faq });
-    for (const type of ['"WebPage"', '"SoftwareApplication"', '"FAQPage"']) {
-      expect(json).toContain(type);
-    }
-    expect(json).toContain(`${SITE_URL}${altLandingPath(v.slug)}`);
-  });
-});
-
-describe('discovery', () => {
-  it('lists every landing in the sitemap with its check date', () => {
-    for (const path of ALT_LANDING_PATHS) {
-      expect(SITE_PATHS).toContain(path);
-      expect(allSitemapsXml()).toContain(`<loc>${SITE_URL}${path}</loc><lastmod>2026-11-22</lastmod>`);
+describe('merged into the alternatives articles', () => {
+  it.each(ALT_LANDINGS.map((v) => [v.slug, v] as const))('%s keeps every FAQ question on the article', (slug, v) => {
+    const asked = ALTERNATIVES[slug].questions.map((q) => q.q);
+    for (const faq of v.faq) {
+      expect(asked).toContain(faq.q);
     }
   });
 
-  it('adds an Alternatives (quick) section to llms.txt with every landing', () => {
-    const text = llmsTxt();
-    expect(text).toContain('## Alternatives (quick)');
-    for (const v of ALT_LANDINGS) {
-      expect(text).toContain(`[${v.title}](${SITE_URL}${altLandingPath(v.slug)})`);
+  it.each(ALT_LANDINGS.map((v) => [v.slug, v] as const))('%s keeps its differentiators as a section', (slug, v) => {
+    const html = ALTERNATIVES[slug].sections.map((s) => s.html).join(' ');
+    for (const d of v.differentiators) {
+      expect(html).toContain(d.heading);
     }
   });
 
-  it('lists each landing once in llms-full.txt', () => {
-    const text = llmsFullTxt();
-    for (const path of ALT_LANDING_PATHS) {
-      expect(text.split(`${SITE_URL}${path})`)).toHaveLength(2);
-    }
+  it.each(ALT_LANDINGS.map((v) => [v.slug, v] as const))('%s has no second page at the root', (slug) => {
+    const root = `/${slug}`;
+    expect(SITE_PATHS).not.toContain(root);
+    expect(allSitemapsXml()).not.toContain(`<loc>${SITE_URL}${root}</loc>`);
+    expect(llmsTxt()).not.toContain(`${SITE_URL}${root})`);
+    expect(llmsFullTxt()).not.toContain(`${SITE_URL}${root})`);
   });
 
-  it('gives each landing a breadcrumb', () => {
-    for (const v of ALT_LANDINGS) {
-      expect(trailOf(altLandingPath(v.slug)).map((c) => c.name)).toEqual([v.title]);
-    }
+  it.each(ALT_LANDINGS.map((v) => [v.slug, v] as const))('%s is listed once under alternatives', (slug) => {
+    expect(SITE_PATHS).toContain(alternativePath(slug));
+    expect(allSitemapsXml().split(`<loc>${SITE_URL}${alternativePath(slug)}</loc>`)).toHaveLength(2);
   });
 });

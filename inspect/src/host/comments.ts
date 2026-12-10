@@ -1,4 +1,4 @@
-import { ToView, type ChangeRow, type ViewMessage } from '../messages';
+import { ToView, type Author, type ChangeRow, type ViewMessage } from '../messages';
 import type { CloudApi, CloudComment, CloudRevisions, CommentDraft, RevisionChange } from './cloud-api';
 
 export type CommentsCloud = {
@@ -50,7 +50,7 @@ export function commentsHost(cloud: CommentsCloud | undefined, post: (message: V
 
   return {
     show,
-    add: (draft: CommentDraft) => change((api, session) => api.addComment(session, draft)),
+    add: (draft: CommentDraft, by?: Author) => change((api, session) => api.addComment(session, draft, by?.userId)),
     resolve: (id: string) => change((api, session) => api.resolve(session, id)),
     publish: (summary: string) => change((api, session) => api.publishRevision(session, summary, revisionChangesOf(changes())))
   };

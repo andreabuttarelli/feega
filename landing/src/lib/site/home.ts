@@ -5,6 +5,8 @@ const VIDEO_BASE = 'https://klnswzhhgrqvbfjzioul.supabase.co/storage/v1/object/p
 
 export const HERO_HEADLINE = 'Design in your codebase';
 
+export const HERO_HINT = { before: 'Built with Claude Code or Cursor? Run', command: 'npx feega', after: 'in your project' };
+
 export const CANVAS_VIDEO = `${VIDEO_BASE}/feega-canvas-hero.MP4`;
 
 export const AGENT_LOGOS = [
@@ -55,7 +57,7 @@ export const FAQ = [
   },
   {
     q: "What is Feega Cloud?",
-    a: "Share Live links, which run your app from your computer for every supported app, and comment. Cloud links edit in the browser, in beta, for some apps only. Free for one editor. Team adds collaborators-only links, roles, GitHub sync, sections and templates, at €15 per editor a month."
+    a: "Cloud links edit in the browser, in beta, for some apps only, free for one editor. Team adds Live links, which run your app from your computer for every supported app, real-time collaboration, comments, collaborators-only links, roles, GitHub sync, sections and templates, at €15 per editor a month. Viewers are free."
   },
   {
     q: "Who owns my work, and is it used to train AI?",

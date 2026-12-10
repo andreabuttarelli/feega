@@ -27,7 +27,8 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup(installed: string[] = ['/bin/opencode'], confirmed = true) {
+function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = []) {
+  const imagesDir = join(mkdtempSync(join(tmpdir(), 'feega-chat-images-')), 'images');
   const dir = mkdtempSync(join(tmpdir(), 'feega-session-ai-'));
   mkdirSync(join(dir, 'src'));
   writeFileSync(join(dir, 'package.json'), '{}');
@@ -40,7 +41,7 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true) {
   const launched: Launch[] = [];
   const present = new Set<AcpId>();
   const adapters = { ready: (id: AcpId) => present.has(id), install: async (id: AcpId) => void (installs.push(id), present.add(id)), launch: () => ADAPTER_LAUNCH };
-  const open: OpenAgent = (launch, deps) => (launched.push(launch), openAcpAgent({ command: process.execPath, args: [FAKE] }, deps));
+  const open: OpenAgent = (launch, deps) => (launched.push(launch), openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps));
   const platform = {
     version: '1',
     launcher: '/ext/dist/launcher',
@@ -53,12 +54,13 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true) {
     confirm: async (question: string) => (asked.push(question), confirmed),
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
+    chatImagesDir: imagesDir,
     ai: { env: () => env, open, adapters }
   } as unknown as Platform;
   const session = inspectSession(platform, dir);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
   const states = () => sent.flatMap((m) => (m.kind === ToView.AiState ? [m.state] : []));
-  return { dir, installs, launched, session, send: (m: HostMessage) => handle(m), sent, events, states, asked, read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)), changes: () => (sent.flatMap((m) => (m.kind === ToView.History ? [m.changes] : [])).at(-1) ?? []) };
+  return { dir, imagesDir, installs, launched, session, send: (m: HostMessage) => handle(m), sent, events, states, asked, read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)), changes: () => (sent.flatMap((m) => (m.kind === ToView.History ? [m.changes] : [])).at(-1) ?? []) };
 }
 
 describe('the AI panel in the session', () => {
@@ -80,6 +82,24 @@ describe('the AI panel in the session', () => {
 
     expect(events().filter((e) => e.kind === AgentEventKind.Text).map((e) => (e.kind === AgentEventKind.Text ? e.text : '')).join('')).toBe('Hello');
     expect(states()).toEqual([AiState.Starting, AiState.Ready, AiState.Busy, AiState.Ready]);
+    await session.stop();
+  });
+
+  it('keeps an attached image beside the chats and serves it to the panel', async () => {
+    const { send, sent, dir, imagesDir, session } = setup(['/bin/opencode'], true, ['images']);
+    const picture = { mimeType: 'image/png', data: 'iVBORw0K' };
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await send({ kind: ToHost.AiSend, text: 'seen', context: null, images: [picture] });
+    await eventually(() => sent.some((m) => m.kind === ToView.AiImageData));
+    const posted = sent.find((m) => m.kind === ToView.AiImageData);
+    sent.length = 0;
+    await send({ kind: ToHost.AiImageGet, image: { hash: (posted as { hash: string }).hash, mimeType: 'image/png' } });
+    await eventually(() => sent.some((m) => m.kind === ToView.AiImageData));
+
+    expect(sent.find((m) => m.kind === ToView.AiImageData)).toEqual(posted);
+    expect(existsSync(join(imagesDir, `${(posted as { hash: string }).hash}.png`))).toBe(true);
+    expect(existsSync(join(dir, 'images'))).toBe(false);
     await session.stop();
   });
 

@@ -6,6 +6,7 @@ import { ADD_ITEMS, type MenuItem } from './structure-menu';
 const entry = (plugin: string, e: Contribution) => ({ plugin, entry: e, owns: [] });
 
 const BUILT_IN = [
+  entry('feega.blobs', { id: 'add', title: 'Blob' }),
   entry('feega.mesh-gradient', { id: 'insert', title: 'Mesh gradient' }),
   entry('feega.object-3d', { id: 'shape:cube', title: 'Cube', category: '3D object' }),
   entry('feega.shadergradient', { id: 'insert', title: 'ShaderGradient' }),
@@ -20,7 +21,7 @@ const labels = (items: MenuItem[]) => items.map((item) => (item.heading ? `# ${i
 
 describe('moreMenu', () => {
   it('groups the built-in plugins into Graphics and Icons & logos, with consistent names', () => {
-    expect(labels(moreMenu([], BUILT_IN))).toEqual(['# Graphics', '3D object', 'Mesh gradient', 'ShaderGradient', 'Gradient presets', '# Icons & logos', 'Lucide icons', 'Phosphor icons', 'Heroicons', 'Brand logos']);
+    expect(labels(moreMenu([], BUILT_IN))).toEqual(['# Graphics', '3D object', 'Blob', 'Mesh gradient', 'ShaderGradient', 'Gradient presets', '# Icons & logos', 'Lucide icons', 'Phosphor icons', 'Heroicons', 'Brand logos']);
   });
 
   it('repeats none of the toolbar elements and has no Library item', () => {
@@ -45,6 +46,6 @@ describe('moreMenu', () => {
   });
 
   it('drops a section that has no items', () => {
-    expect(labels(moreMenu([], [BUILT_IN[0]]))).toEqual(['# Graphics', 'Mesh gradient']);
+    expect(labels(moreMenu([], [BUILT_IN[1]]))).toEqual(['# Graphics', 'Mesh gradient']);
   });
 });

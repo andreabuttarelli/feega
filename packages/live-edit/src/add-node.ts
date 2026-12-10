@@ -3,6 +3,7 @@ import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import { indentOf, placed, type Structured } from './move-into';
 import { hiddenOut, parentOf, repeated } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export enum AddKind {
   Text = 'text',
@@ -25,7 +26,7 @@ export enum AddPlace {
   After = 'after'
 }
 
-export type AddRequest = { kind: AddKind; style: AddStyle; src?: string; place?: AddPlace };
+export type AddRequest = { kind: AddKind; style: AddStyle; src?: string; place?: AddPlace; markup?: string };
 
 type Recipe = { tag: string; text: string; attrs: string; tailwind: string; css: Record<string, string> };
 
@@ -39,7 +40,7 @@ const RECIPES: Record<AddKind, Recipe> = {
 };
 
 export const CONTAINER_TAGS = new Set(['div', 'section', 'main', 'header', 'footer', 'nav', 'article', 'aside', 'ul', 'ol', 'form']);
-const JSX_FILE = /\.(t|j)sx$/;
+const JSX_FILE = /\.([tj]sx|m?js)$/;
 
 export const classAttribute = (file: string, value: string) => ` ${JSX_FILE.test(file) ? 'className' : 'class'}="${value}"`;
 
@@ -59,7 +60,7 @@ export function lineCol(text: string, offset: number): { line: number; col: numb
   return { line: lines.length, col: lines[lines.length - 1].length + 1 };
 }
 
-export const addNode = (read: ReadFile, at: LiveAt, req: AddRequest): Promise<Structured> => addMarkup(read, at, markupOf(req, at.file), req.place);
+export const addNode = (read: ReadFile, at: LiveAt, req: AddRequest): Promise<Structured> => addMarkup(read, at, req.markup ?? markupOf(req, at.file), req.place);
 
 export async function addMarkup(read: ReadFile, at: LiveAt, markup: string, requested?: AddPlace): Promise<Structured> {
   const source = await read(at.file);
@@ -70,7 +71,7 @@ export async function addMarkup(read: ReadFile, at: LiveAt, markup: string, requ
   const text = hiddenOut(source);
   const selected = elementRange(text, offsetOf(text, at));
   if (!selected) {
-    return { ok: false, reason: `${at.file}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}: ${UNTRACKED_ELEMENT}` };
   }
 
   const why = repeated(text, parentOf(text, selected.start), selected.start);

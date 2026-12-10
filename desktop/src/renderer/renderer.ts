@@ -1,4 +1,7 @@
-import { LOGO_PATHS, type Logo } from '../../../packages/desktop-ui/src/logos';
+import { FolderEntry } from '../../../packages/home-ui/src/host';
+import { art, badge, dashboardView as homeDashboard, emptyDraft, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
+import { applyChrome } from '../../../packages/home-ui/src/chrome';
+import { desktopHost } from './home-host';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
 import { fittedHeight, previewSize } from '../../../packages/library/src/live-preview';
@@ -6,17 +9,15 @@ import { libraryListings } from '../../../packages/library/src/page-model';
 import { MARKETPLACE_PLUGINS, Shelf, componentItems, type MarketItem } from '../main/marketplace';
 import { platformRow } from '../main/platform';
 import { DETAIL_SECTIONS, DEVICE_WIDTH, Device, DetailKind, DetailSection, PreviewTheme, UseState, findItem, marketKey, previewSrc, useStateOf } from '../main/market-detail';
-import { PIXELS, pixelSvg } from './pixel';
-import { frameworkIconPath } from '../../../packages/desktop-ui/src/framework-logo';
-import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
-import { TEMPLATES, TEMPLATE_LABELS, Template } from '../../../cli/lib/scaffold/templates';
+import type { Stack } from '../../../cli/lib/scaffold/stacks';
+import type { Template } from '../../../cli/lib/scaffold/templates';
 import { Step } from '../../../cli/lib/scaffold/step';
-import { el, pill, run, type View } from './dom';
-import { ago, mark } from './brand';
+import { githubRowOf } from '../../../inspect/src/webview/github-view';
+import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
+import { mark } from './brand';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
 import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webview/views';
-import { HomeAction, type HomeRow } from '../main/home-projects';
 import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
@@ -25,6 +26,7 @@ import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
 
 type Bridge = {
+  platform: string;
   state: () => Promise<ShellState>;
   signIn: () => Promise<void>;
   cancelSignIn: () => Promise<void>;
@@ -67,6 +69,7 @@ type Bridge = {
 };
 
 const bridge = (window as unknown as { feega: Bridge }).feega;
+document.documentElement.dataset.platform = bridge.platform;
 const bar = document.getElementById('bar') as HTMLElement;
 const main = document.getElementById('main') as HTMLElement;
 
@@ -82,10 +85,6 @@ const FRIENDLY: [RegExp, string][] = [
   [/EADDRINUSE/i, 'a port needed by the dev server is already in use.'],
   [/not found|ENOENT/i, 'something the dev server needs was not found.']
 ];
-
-const HOME_PREFIX = /^(\/(Users|home)\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/;
-
-const tidyPath = (dir: string) => dir.replace(HOME_PREFIX, '~');
 
 const explain = (tab: TabInfo) => {
   const text = [tab.message, ...tab.log].join('\n');
@@ -165,7 +164,7 @@ const accountChip = (state: ShellState) => {
 
 const menuRow = (label: string, on: () => void, hint = '') => el('button', { class: 'row', on }, el('span', { text: label }), el('span', { class: 'hint', text: hint }));
 
-const shortcuts = () => platformRow(document.documentElement.dataset.platform ?? '').shortcuts;
+const shortcuts = () => platformRow(bridge.platform).shortcuts;
 
 const UPDATE_HINTS: Record<UpdateState, string> = {
   [UpdateState.Idle]: '',
@@ -222,9 +221,11 @@ const accountMenu = (state: ShellState) => {
   const label = state.email ?? 'guest · not signed in';
   const who = el('div', { class: 'who' }, el('span', { class: `avatar${state.email ? '' : ' guest'}`, text: (state.email ?? 'guest')[0] }), el('span', { class: 'label', text: label }));
   const account = state.email ? menuRow('account settings', run(() => bridge.openLink(Link.Account)), '↗') : el('button', { class: 'pill primary small signin', text: 'sign in', on: run(() => bridge.signIn()) });
+  const githubRow = state.email ? githubRowOf(state.github) : null;
   const rows = [
     who,
     account,
+    ...(githubRow ? [menuRow(githubRow, run(() => bridge.openLink(Link.Github)), '↗')] : []),
     menuRow('settings', () => bridge.openSettings(), shortcuts().settings),
     menuRow('check for updates', run(() => bridge.checkUpdates()), updateHint(state)),
     menuRow('docs', run(() => bridge.openLink(Link.Docs)), '↗'),
@@ -298,6 +299,14 @@ const teamGroup = (state: ShellState) => {
   return [group('Team', settingRow('team', 'the team your projects and sharing belong to.', current), settingRow('manage team', 'invite people, set roles and see the plan in the web app.', pill('manage', 'outline small', run(() => bridge.manageTeam()))))];
 };
 
+const githubGroup = (state: ShellState) => {
+  const row = state.email ? githubRowOf(state.github) : null;
+  if (!row) {
+    return [];
+  }
+  return [group('GitHub', settingRow('account', 'connect once, and Cloud, the editor and MCP all use it.', el('span', { class: 'desc', text: row })), settingRow('manage github', 'connect, refresh or disconnect in the web app.', pill('open', 'outline small', run(() => bridge.openLink(Link.Github)))))];
+};
+
 const settingsPanel = (state: ShellState) => {
   const { editorPort, reopenOnLaunch, automaticUpdates, cloud } = state.preferences;
   const app = group(
@@ -309,7 +318,7 @@ const settingsPanel = (state: ShellState) => {
     settingRow('onboarding', 'walk through the welcome steps again.', pill('show again', 'outline small', run(() => bridge.replayOnboarding())))
   );
   const editor = groupedSettings().map(({ group: name, rows }) => group(name, ...rows.map((row) => settingRow(row.label, row.hint, editorControl(row, state.editor[row.key])))));
-  return el('div', { class: 'groups' }, ...teamGroup(state), app, ...editor);
+  return el('div', { class: 'groups' }, ...teamGroup(state), ...githubGroup(state), app, ...editor);
 };
 
 const settingsView = (state: ShellState): View => ({
@@ -334,83 +343,7 @@ const renderBar = (state: ShellState) => {
   renderNotice(state.update);
 };
 
-const art = (name: string, size: number, extra = '') => el('span', { class: `art ${extra}`.trim(), html: pixelSvg(PIXELS[name], size) });
-
-const badge = (framework: string) => {
-  const path = frameworkIconPath(framework);
-  const icon = path ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg>` : '';
-  return el('span', { class: 'badge', html: `${icon}<span>${framework}</span>` });
-};
-
 const PROJECT_REFRESH_MS = 60_000;
-const PUSH_NOTE = 'Push to GitHub to open in browser';
-
-const presenceBlock = (row: HomeRow) => el('div', { class: `presence${row.active ? ' on' : ''}` }, ...row.lines.map((line) => el('div', { class: 'presence-line', text: line })));
-
-const rowActions = (row: HomeRow) => {
-  if (row.action === HomeAction.PushToGitHub) {
-    return [el('span', { class: 'note', text: PUSH_NOTE })];
-  }
-  const id = row.projectId ?? '';
-  return [el('button', { class: 'row-action', text: 'Open in browser', on: run(() => bridge.openInBrowser(id)) }), el('button', { class: 'row-action', text: 'Clone', on: run(() => bridge.cloneProject(id)) })];
-};
-
-const localCard = (row: HomeRow) =>
-  el(
-    'button',
-    { class: 'card', on: run(() => bridge.openDir(row.dir ?? '')) },
-    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: tidyPath(row.dir ?? '') }), presenceBlock(row)),
-    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
-  );
-
-const accountCard = (row: HomeRow) =>
-  el(
-    'div',
-    { class: 'card account' },
-    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: 'not on this computer' }), presenceBlock(row), el('div', { class: 'row-actions' }, ...rowActions(row))),
-    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
-  );
-
-const homeCard = (row: HomeRow, index: number) => {
-  const card = row.dir ? localCard(row) : accountCard(row);
-  card.style.setProperty('animation-delay', `${(index + 1) * STAGGER_MS}ms`);
-  return card;
-};
-
-const OPEN_HINT = 'open a web app folder. feega starts its dev server and opens the editor.';
-const OPEN_HINT_SHORT = 'pick a web app on your machine';
-
-const openCard = (alone: boolean) =>
-  el(
-    'button',
-    { class: `card open${alone ? ' wide' : ''}`, on: run(() => bridge.pickFolder()) },
-    art('folder', alone ? 10 : 6),
-    el('div', {}, el('div', { class: 'name', text: 'open folder' }), el('div', { class: 'hint', text: alone ? OPEN_HINT : OPEN_HINT_SHORT }))
-  );
-
-const NEW_PROJECT_LOGOS: Logo[] = ['Next', 'Nuxt', 'Svelte', 'Astro', 'React', 'Vue'];
-
-const logoRow = () => el('span', { class: 'logos', html: NEW_PROJECT_LOGOS.map((logo) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${LOGO_PATHS[logo]}"/></svg>`).join('') });
-
-const newProjectCard = (alone: boolean) =>
-  el(
-    'button',
-    { class: `card open new${alone ? ' wide' : ''}`, on: () => showRoute(Route.NewProject) },
-    logoRow(),
-    el('div', {}, el('div', { class: 'name', text: 'new project' }), el('div', { class: 'hint', text: 'pick a framework and a template. feega sets it up and opens the editor.' }))
-  );
-
-const dashboardView = (state: ShellState): View => ({
-  key: 'dashboard',
-  build: () =>
-    el(
-      'div',
-      { class: 'dash' },
-      el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'projects' })), el('div', { class: 'actions' }, pill('open folder', 'outline', run(() => bridge.pickFolder())), pill('new project', 'primary', () => showRoute(Route.NewProject)))),
-      el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(state.home.length === 0), openCard(state.home.length === 0)), ...state.home.map(homeCard))
-    )
-});
-
 let shelf = Shelf.Plugins;
 let collection: CollectionChoice = ANY_COLLECTION;
 
@@ -609,27 +542,7 @@ const STEP_TEXT: Record<Step, string> = {
   [Step.Done]: 'opening the editor'
 };
 
-type Draft = { stack: Stack; template: Template; name: string; parent: string };
-
-const draft: Draft = { stack: Stack.ReactVite, template: Template.Landing, name: '', parent: '' };
-
-const logoSvg = (logo: Logo) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${LOGO_PATHS[logo]}"/></svg>`;
-
-const STACK_LOGO: Record<Stack, Logo> = {
-  [Stack.ReactVite]: 'React',
-  [Stack.Next]: 'Next',
-  [Stack.SvelteKit]: 'Svelte',
-  [Stack.VueVite]: 'Vue',
-  [Stack.Astro]: 'Astro',
-  [Stack.Nuxt]: 'Nuxt'
-};
-
-const choiceRow = <T extends string>(options: [T, string][], current: T, choose: (value: T) => void, logos: Partial<Record<T, Logo>> = {}) =>
-  el('div', { class: 'choices' }, ...options.map(([value, label]) => {
-    const logo = logos[value];
-    const html = logo ? `${logoSvg(logo)}<span>${label}</span>` : `<span>${label}</span>`;
-    return el('button', { class: `choice${value === current ? ' on' : ''}`, html, on: () => choose(value) });
-  }));
+const draft = emptyDraft();
 
 const rerender = () => {
   shownKey = '';
@@ -638,45 +551,15 @@ const rerender = () => {
   }
 };
 
-const FRAMEWORK_BADGE: Record<Stack, string> = {
-  [Stack.ReactVite]: 'react',
-  [Stack.Next]: 'next',
-  [Stack.SvelteKit]: 'sveltekit',
-  [Stack.VueVite]: 'vue',
-  [Stack.Astro]: 'astro',
-  [Stack.Nuxt]: 'nuxt'
-};
+const homeHost = desktopHost(bridge, bridge.platform);
+applyChrome(document.documentElement.style, homeHost);
+const homeNav = { newProject: () => showRoute(Route.NewProject), home: () => showRoute(Route.Home) };
+const homeOptions = { kicker: 'feega desktop', lead: null, folder: FolderEntry.Native };
+const homeModel = (state: ShellState) => ({ rows: state.home, documents: state.documents });
 
-const templateHint = (template: Template) => (TEMPLATES[template].length ? `${TEMPLATES[template].length} library sections` : 'an empty page');
+const dashboardView = (state: ShellState): View => homeDashboard(homeModel(state), homeHost, homeNav, homeOptions);
 
-const newProjectView = (state: ShellState): View => ({
-  key: 'new-project',
-  build: () => {
-    draft.parent = draft.parent || state.documents;
-    const name = el('input', { class: 'text-input' }) as HTMLInputElement;
-    name.placeholder = 'my-site';
-    name.value = draft.name;
-    name.addEventListener('input', () => (draft.name = name.value));
-    name.addEventListener('keydown', (event) => event.stopPropagation());
-    const create = () => {
-      if (!draft.name.trim()) {
-        name.focus();
-        return;
-      }
-      void bridge.createProject({ parent: draft.parent, name: draft.name, stack: draft.stack, template: draft.template }).then(() => showRoute(Route.Home));
-    };
-    const frameworks = choiceRow(Object.values(Stack).map((stack): [Stack, string] => [stack, STACKS[stack].label]), draft.stack, (stack) => ((draft.stack = stack), rerender()), STACK_LOGO);
-    const templates = choiceRow(Object.values(Template).map((template): [Template, string] => [template, TEMPLATE_LABELS[template]]), draft.template, (template) => ((draft.template = template), rerender()));
-    const folder = el('button', { class: 'pill outline small', text: tidyPath(draft.parent), title: draft.parent, on: run(async () => ((draft.parent = (await bridge.pickParent()) ?? draft.parent), rerender())) });
-    return el(
-      'div',
-      { class: 'dash' },
-      el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'new project' })), pill('cancel', 'outline', () => showRoute(Route.Home))),
-      el('div', { class: 'panel form' }, el('div', { class: 'field' }, el('div', { class: 'title', text: 'framework' }), frameworks), el('div', { class: 'field' }, el('div', { class: 'title', text: 'template' }), templates, el('div', { class: 'desc', text: templateHint(draft.template) })), el('div', { class: 'field' }, el('div', { class: 'title', text: 'name' }), name), el('div', { class: 'field' }, el('div', { class: 'title', text: 'folder' }), folder), el('div', { class: 'actions' }, pill('create project', 'primary', create)))
-    );
-  },
-  patch: () => undefined
-});
+const newProjectView = (state: ShellState): View => homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender);
 
 const creatingView = (state: ShellState): View => ({
   key: 'creating',

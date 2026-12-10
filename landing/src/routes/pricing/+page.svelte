@@ -20,7 +20,7 @@
 <div class="raised">
 <main class="page site-wide">
   <h1>pricing</h1>
-  <p class="lead">Feega is free, with Feega Cloud for one editor. Team is €15 per editor a month, from the 2nd editor.</p>
+  <p class="lead">Feega is free. Live share and collaboration are part of Team, €15 per editor a month, and viewers are free.</p>
 
   <PriceGrid plan={PLAN} details="show" />
 

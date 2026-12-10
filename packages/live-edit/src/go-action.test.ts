@@ -16,6 +16,12 @@ describe('addGo for React', () => {
     expect(after(out)).toBe(`<button className="x" onClick={() => (window.location.href = '/pricing')}>Go</button>`);
   });
 
+  it('adds the handler in a .js page', async () => {
+    const out = await addGo(readers({ ...files, 'A.js': `<button>Go</button>` }), at('A.js'), { go: Go.Page, target: '/pricing' });
+
+    expect(after(out)).toBe(`<button onClick={() => (window.location.href = '/pricing')}>Go</button>`);
+  });
+
   it('opens a url in a new tab', async () => {
     const out = await addGo(readers({ ...files, 'A.tsx': `<button>Go</button>` }), at('A.tsx'), { go: Go.Url, target: 'https://feega.app' });
 

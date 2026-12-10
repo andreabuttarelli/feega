@@ -11,6 +11,7 @@
   import { Notice } from '$lib/components/ui/notice';
   import { chooseWorkspace } from '$lib/dashboard/api';
   import { Joined } from '$lib/team/joined';
+  import { MAX_TEAM_NAME } from '$lib/team/name';
   import type { TeamPageData } from '$lib/server/team/page';
   import type { ActionDone, ActionFailed } from '$lib/server/team/page-actions';
   import PlanBanner from './PlanBanner.svelte';
@@ -95,7 +96,7 @@
         }}
       >
         <Field label={$_('app.team.name.label')} for="team-name" class="grow">
-          <Input id="team-name" name="name" value={data.org.name} maxlength={80} required disabled={renaming} />
+          <Input id="team-name" name="name" value={data.org.name} maxlength={MAX_TEAM_NAME} required disabled={renaming} />
         </Field>
         <Button type="submit" disabled={renaming}>{$_('app.team.name.save')}</Button>
       </form>

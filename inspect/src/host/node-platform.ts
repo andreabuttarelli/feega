@@ -11,7 +11,7 @@ import { SETTINGS_FILE_ENV, settingsWith, type SettingValue } from '../settings'
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { fileAccountStore, type AccountStore } from './account';
 import { machineAgents } from './agents';
-import { fileOnboardingStore, type OnboardingStore } from './onboarding';
+import { terminalOnboardingStore, type OnboardingStore } from './onboarding';
 import { fileSupportStore, type SupportStore } from './support';
 import { nodeGit } from './node-git';
 import { catalogFile } from './library';
@@ -21,10 +21,14 @@ import type { PluginsHost } from './plugins-session';
 import { HintSurface, nodeSkillHint } from './skill-hint';
 import { changelogFile, fileNoticeStore, npmLatest, subscribeAt, type NoticeHost } from './whats-new';
 import { CLOUD_BASE } from './cloud-api';
+import { deviceDimsOf, nodeMachine } from './device-dims';
+import { nodeDeviceId } from './device-id';
 import { Device, terminalEditor, fileFirstEdit, fileInstallStore, installOf, nodeUsageEnabled, type FirstEditFlag, type InstallStore } from './usage';
+import { hostOfEnv } from '../sources';
 
 const FEEGA_DIR = '.feega';
 const ADAPTERS_DIR = 'adapters';
+const CHAT_IMAGES_DIR = 'chat-images';
 const SETTINGS_FILE = 'settings.json';
 const STATE_FILE = 'state.json';
 const CACHE_DIR = 'feega';
@@ -83,7 +87,7 @@ const nodeNotices = (launcher: string, env: NodeJS.ProcessEnv): NoticeHost => {
   return { ...base, fetchLatest: npmLatest(), updateHow: NPX_UPDATE_HOW };
 };
 
-export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding = fileOnboardingStore(), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, projects, teams, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
+export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding = terminalOnboardingStore(env), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, projects, teams, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
   const dir = join(root, FEEGA_DIR);
   const settingsPath = env[SETTINGS_FILE_ENV] || join(dir, SETTINGS_FILE);
   const stateDir = stateDirFor(root, env);
@@ -186,7 +190,6 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     showDiff,
     confirm: async () => true,
     chooseApp: async (apps, workspace) => (print(`feega: ${workspace} holds several apps, run npx feega on one of:\n${apps.map((app) => `  ${join(workspace, app)}`).join('\n')}`), null),
-    consentInstall: async (app) => (print(`feega: dependencies for ${app} are not installed. Install them, then run feega again.`), false),
     chooseScript: async (scripts, app) => (print(`feega: ${app} has no dev script. Scripts:\n${scripts.map((script) => `  ${script}`).join('\n')}\nSet feegaInspect.devCommand in .feega/settings.json to the one that starts the app.`), null),
     openExternal,
     openSettings: async () => {
@@ -211,10 +214,12 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     skillHint: nodeSkillHint(HintSurface.Terminal),
     localBridge: publishLocal,
     adapterDir: join(cacheRoot(env), ADAPTERS_DIR),
+    chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     agents: () => machineAgents(),
     usage: {
-      identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), os: process.platform, arch: process.arch, device: Device.Cli }),
-      enabled: () => nodeUsageEnabled(env, settingsWith((row) => currentSettings()[row.key])),
+      identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), ...hostOfEnv(env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
+      device: () => deviceDimsOf(nodeMachine(), null),
+      enabled: () => nodeUsageEnabled(env, settingsWith((row) => currentSettings()[row.key]), version),
       firstEdit
     }
   };

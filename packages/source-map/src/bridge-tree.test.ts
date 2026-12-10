@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { installBridge } from './bridge.js';
-import { HTML_SOURCE, PAGE_SOURCE, inspectElement, treeOf } from './runtime.js';
+import { GUESS_ATTR, HTML_SOURCE, PAGE_SOURCE, inspectElement, treeOf } from './runtime.js';
 
 const textOf = (n: { source: { file: string; line: number; col: number } | null }) => (n.source ? `${n.source.file}:${n.source.line}:${n.source.col}` : null);
 
@@ -26,6 +26,15 @@ describe('ancestors', () => {
 });
 
 describe('layers tree', () => {
+  it('flags a node whose position was guessed', () => {
+    const win = new JSDOM(`<body><main data-feega-src="a.tsx:1:1" ${GUESS_ATTR}=""><p data-feega-src="a.tsx:2:1">x</p></main></body>`).window;
+    const [html] = treeOf(win.document);
+    const [main] = html.children[0].children;
+
+    expect(main.guessed).toBe(true);
+    expect(main.children[0].guessed).toBeUndefined();
+  });
+
   it('builds the mapped tree with names, folding repeated items into one node', () => {
     const win = new JSDOM(`<body><ul data-feega-src="a.svelte:1:1"><li data-feega-src="a.svelte:2:3">a</li><li data-feega-src="a.svelte:2:3">b</li><li data-feega-src="a.svelte:2:3">c</li></ul></body>`).window;
 

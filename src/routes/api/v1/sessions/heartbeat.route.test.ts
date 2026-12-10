@@ -19,7 +19,7 @@ function seed(over: Record<string, unknown> = {}): FakeDb {
   return fakeDb({
     orgs_members: [
       { org_id: ORG, user_id: 'host-1', role: 'owner' },
-      { org_id: ORG, user_id: 'ada', role: 'member' }
+      { org_id: ORG, user_id: 'ada', role: 'developer' }
     ],
     share_sessions: [{ id: SID, org_id: ORG, host_user_id: 'host-1', visitor_role: 'editor', visibility: 'link', status: 'live', expires_at: FUTURE, last_seen_at: null, ...over }]
   });
@@ -49,6 +49,14 @@ describe('POST /api/v1/sessions/:id/heartbeat', () => {
 
     expect(response.status).toBe(200);
     expect(new Date(db.tables.share_sessions[0].last_seen_at as string).getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('keeps a live link running for a host whose org is not subscribed', async () => {
+    const db = seed();
+    as('host-1', db);
+
+    expect((await beat()).status).toBe(200);
+    expect(db.tables.share_sessions[0].status).toBe('live');
   });
 
   it('refuses another user with 403 and leaves the session untouched', async () => {

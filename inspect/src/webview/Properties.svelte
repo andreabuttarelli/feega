@@ -19,6 +19,13 @@
   import { tagNote } from './tag-note';
   import { isTextTag } from '@feega/live-edit/retag';
   import MissingFont from './MissingFont.svelte';
+  import Globe from '@lucide/svelte/icons/globe';
+  import TemplateInput from '../../../packages/cms-ui/src/TemplateInput.svelte';
+  import TranslationBadge from './TranslationBadge.svelte';
+  import FormatSection from './FormatSection.svelte';
+  import type { FormatEdit } from '@feega/site-text/i18n-format';
+  import type { FormatInfo } from '../host/content/formats';
+  import type { TranslationInfo } from '../host/content/translations';
   import { missingIn } from './missing-font';
   import { UI_ICON_SVG, UiIcon } from './ui-icons';
   import ScanLine from '@lucide/svelte/icons/square-dashed';
@@ -26,7 +33,8 @@
   import { CSS_ROWS, SIZE_LIMITS, limitsSet, shownRows, Control, Group, ROWS, Section, SideMode, GROUP_MODES, type Hint, type NumberRow, type Row } from './controls';
   import { Role, roleOf, sectionsOf } from './roles';
   import { MULTI_SECTIONS, sharedValue } from './multi-props';
-  import { paintOf } from './colour';
+  import { commitTyped, paintOf } from './colour';
+  import { FillScope, fillTitle } from './fill-titles';
   import Field from './Field.svelte';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { scaleFor } from './snap';
@@ -47,9 +55,9 @@
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import { overrideTitle, rowOverrides } from './responsive';
 
-  type Props = { pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[] };
+  type Props = { format?: FormatInfo | null; formatHint?: string | null; onformat?: (edit: FormatEdit) => void; translation?: TranslationInfo | null; ontranslate?: (value: string) => void; onopentranslations?: () => void; pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[] };
 
-  let { pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [] }: Props = $props();
+  let { format = null, formatHint = null, onformat, translation = null, ontranslate, onopentranslations, pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [] }: Props = $props();
 
   const missingHere = $derived(missingIn(pick.styles['font-family'] ?? '', palette.missing));
   const presentFonts = $derived(palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name)));
@@ -177,14 +185,14 @@
   const keyOf = (row: NumberRow) => row.name.slice(row.name.lastIndexOf('-') + 1);
 </script>
 
-{#snippet header(section: Section, actions?: Snippet, inline = false)}
+{#snippet header(section: Section, actions?: Snippet, inline = false, title?: string)}
   {#if inline}
     <div class="head inline" class:differs={changed(section)} data-row={section}>
-      <span class="label title-inline">{section}</span>
+      <span class="label title-inline">{title ?? section}</span>
       <div class="control">{@render actions?.()}</div>
     </div>
   {:else}
-    <SectionHead title={section} open={!closed[section]} ontoggle={() => (closed[section] = !closed[section])} {actions} />
+    <SectionHead title={title ?? section} open={!closed[section]} ontoggle={() => (closed[section] = !closed[section])} {actions} />
   {/if}
 {/snippet}
 
@@ -197,7 +205,7 @@
 
 {#snippet field(r: NumberRow, prefix = r.label, iconSvg = '', compact = false, twin: NumberRow | null = null)}
   {#snippet glyph()}<Icon svg={iconSvg} />{/snippet}
-  <Field name={r.name} steps={scaleFor(r.name, scales)} override={overrideOf(r.name)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} {context} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
+  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} override={overrideOf(r.name)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} {context} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
 {/snippet}
 
 {#snippet segmented(r: Row, options: { value: string; label: string; icon: IconComponent }[])}
@@ -276,7 +284,7 @@
         {@const near = verdict.nearest}
         <button type="button" class="off-theme" data-off-theme title={`Off theme. Nearest: ${near.name} (${near.value}). Click to apply.`} aria-label={`Off theme, apply ${near.name}`} onclick={() => ((p) => (onpreview(r, p.css), onchange(r, p.css, p.token)))(tokenPick(near.name))}></button>
       {/if}
-      <input type="text" class="hex" value={paint} aria-label={`${r.label} hex`} onchange={(e) => onchange(r, e.currentTarget.value)} />
+      <input type="text" class="hex" value={paint} aria-label={`${r.label} hex`} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
     {:else}
       <span class="none">{mixed(name) ? 'Mixed' : 'None'}</span>
       <button type="button" class="icon" title={`Add ${r.label.toLowerCase()}`} aria-label={`Add ${r.label.toLowerCase()}`} onclick={() => onchange(r, DEFAULT_PAINT)}><Plus size={14} /></button>
@@ -285,6 +293,15 @@
 {/snippet}
 
 <div class="properties" data-testid="properties">
+  {#if (format || formatHint) && onformat}<FormatSection {format} hint={formatHint} onedit={onformat} />{/if}
+  {#if translation}
+    <section class="translation" data-section="translation" data-testid="translation">
+      <div class="translation-head"><span class="label">Translation</span><TranslationBadge name={translation.key} /><span class="where" data-testid="translation-where">{translation.locale} · {translation.file} · {translation.key}</span></div>
+      <TemplateInput value={translation.value} oncommit={(value) => ontranslate?.(value)} />
+      {#if translation.template}<p class="muted">Placeholders stay as they are. Edit the text around them.</p>{/if}
+      {#if onopentranslations}<button type="button" class="open-translations" data-testid="open-translations" onclick={onopentranslations}><Globe size={13} />Open translations<span class="meta">{translation.locales.length} languages</span></button>{/if}
+    </section>
+  {/if}
   {#if onstate && !pick.page && role !== Role.Head}
     <StateSwitch tag={pick.tag} state={elementState} authored={pick.states ?? []} {onstate} />
   {/if}
@@ -413,7 +430,7 @@
         {#if multi}
           {#snippet textColour()}{@render colourRow('color')}{/snippet}
           {@render row('Colour', textColour, 'color')}
-        {:else}<FillList scope="text-fill" inline parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
+        {:else}<FillList scope={FillScope.Text} inline parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
       {/if}
     </section>
   {/if}
@@ -422,7 +439,7 @@
     <section data-section={Section.Fill}>
       {#if multi}
         {#snippet background()}{@render colourRow('fill')}{/snippet}
-        {@render header(Section.Fill)}
+        {@render header(Section.Fill, undefined, false, fillTitle(FillScope.Background))}
         {@render row('Background', background, 'fill')}
       {:else}
         <FillList parse={fillsOf} css={sectionCss} {palette} {header} {row} onchange={writeFill} onpreview={previewFill} />
@@ -471,7 +488,7 @@
               {:else if r.control === Control.Colour}
                 {@render colourRow(r.name)}
               {:else}
-                <input type="text" class="hex" value={readOf(r.name)} aria-label={r.label} data-field={r.name} onchange={(e) => onchange(r, e.currentTarget.value)} />
+                <input type="text" class="hex" value={readOf(r.name)} aria-label={r.label} data-field={r.name} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
               {/if}
               {#if from}<span class="muted from">{from}</span>{/if}
               <button type="button" class="icon reset" title={`Reset ${r.label.toLowerCase()}`} aria-label={`Reset ${r.label.toLowerCase()}`} onclick={() => onchange(r, '')}>×</button>
@@ -485,6 +502,51 @@
 </div>
 
 <style>
+  .translation {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ui-divider, #333);
+  }
+
+  .translation-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .open-translations {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .open-translations:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .open-translations .meta {
+    margin-left: auto;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .translation .where {
+    color: var(--ui-text-2, #999);
+    font-size: 11px;
+    word-break: break-all;
+  }
+
   .override-dot.inline {
     display: inline-block;
     width: 6px;
@@ -846,6 +908,11 @@
     color: var(--ui-text);
     font: inherit;
     font-variant-numeric: tabular-nums;
+  }
+
+  :global(.hex[aria-invalid]) {
+    outline: 1px solid var(--ui-danger, #e5484d);
+    outline-offset: -1px;
   }
 
   .none {

@@ -1,7 +1,7 @@
 import type { PropControl, Variant } from './prop-controls';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, TEXT_RESTORE, TRACK, TRACKED, LEAVE, FORCE, THEME, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
+import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -12,7 +12,7 @@ export type ZoomRequest = { mode: 'fit' } | { mode: 'set' | 'by'; value: number 
 
 export type MountStatus = { status: 'ready' | 'error'; reason?: string; controls: PropControl[] | null; props: Record<string, unknown> };
 
-type Inspected = { source: Source; component: Source | null; html: string; rect: Pick['rect']; styles: Record<string, string>; inherited?: Record<string, string>; classes: string; rem: number; viewport: number; ownText: boolean; inlineText: boolean; elements: number; name: string; parentWidth: number; instances: number; instanceIndex: number; usage: Pick['usage']; classCount: number; ancestors: Pick['ancestors']; inner?: string; page?: Pick['page']; attributes?: Pick['attributes']; states?: string[] };
+type Inspected = { source: Source; component: Source | null; html: string; rect: Pick['rect']; styles: Record<string, string>; inherited?: Record<string, string>; classes: string; rem: number; viewport: number; ownText: boolean; inlineText: boolean; elements: number; name: string; parentWidth: number; instances: number; instanceIndex: number; usage: Pick['usage']; classCount: number; ancestors: Pick['ancestors']; inner?: string; rendered?: string; page?: Pick['page']; attributes?: Pick['attributes']; states?: string[] };
 
 export const CAPTURE_TIMEOUT_MS = 10000;
 
@@ -22,7 +22,7 @@ const PAGE_SELECTORS: Record<string, string> = { '(page):0:0': 'body', '(html):0
 const selectorOf = (source: Source) => PAGE_SELECTORS[sourceText(source)] ?? `[${SOURCE_ATTR}="${sourceText(source)}"]`;
 
 const pickOf = (r: Inspected | null): Pick | null =>
-  r ? { source: r.source, component: r.component, tag: r.html.match(TAG)?.[1] ?? '', rect: r.rect, styles: r.styles, inherited: r.inherited, classes: r.classes, rem: r.rem, viewport: r.viewport, ownText: r.ownText, inlineText: r.inlineText, elements: r.elements, name: r.name, parentWidth: r.parentWidth, instances: r.instances, instanceIndex: r.instanceIndex, usage: r.usage, classCount: r.classCount, ancestors: r.ancestors, inner: r.inner, page: r.page, attributes: r.attributes, variables: r.variables, states: r.states, markup: r.html.startsWith('<svg') ? r.html : undefined } : null;
+  r ? { source: r.source, component: r.component, tag: r.html.match(TAG)?.[1] ?? '', rect: r.rect, styles: r.styles, inherited: r.inherited, classes: r.classes, rem: r.rem, viewport: r.viewport, ownText: r.ownText, inlineText: r.inlineText, elements: r.elements, name: r.name, parentWidth: r.parentWidth, instances: r.instances, instanceIndex: r.instanceIndex, usage: r.usage, classCount: r.classCount, ancestors: r.ancestors, inner: r.inner, rendered: r.rendered, page: r.page, attributes: r.attributes, variables: r.variables, states: r.states, markup: r.html.startsWith('<svg') ? r.html : undefined } : null;
 
 export const sourceText = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
@@ -34,8 +34,10 @@ export type PageEvents = {
   tree: (tree: LayerNode[]) => void;
   palette: (palette: Palette) => void;
   settled: (source: string, unapplied: string[]) => void;
-  text: (source: string, text: string, was: string) => void;
+  text: (source: string, text: string, was: string, next?: boolean) => void;
   textEnded: () => void;
+  slash?: (source: string) => void;
+  removed?: (source: string) => void;
   tracked: (slot: string, rect: Pick['rect'] | null) => void;
   focused: (count: number, mode: FocusMode, reason?: string, detail?: string, dark?: boolean) => void;
   zoomed: (zoom: number) => void;
@@ -54,6 +56,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   const drawing = new Map<number, (png: string | null) => void>();
   let next = 0;
   let inFocus = false;
+  let lang = '';
 
   window.addEventListener('message', (event) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
@@ -65,6 +68,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     }
     const data = event.data;
     if (data?.type === BRIDGE_READY) {
+      lang = data.lang ?? lang;
       data.focus ? on.focusReady() : on.ready(data.path ?? '/', Boolean(data.restored));
       return;
     }
@@ -120,7 +124,15 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     if (data?.type === TEXT_DONE) {
-      on.text(data.source, data.text, data.was);
+      on.text(data.source, data.text, data.was, data.next === true);
+      return;
+    }
+    if (data?.type === TEXT_SLASH) {
+      on.slash?.(data.source);
+      return;
+    }
+    if (data?.type === TEXT_REMOVE) {
+      on.removed?.(data.source);
       return;
     }
     if (data?.type === TEXT_CANCEL) {
@@ -135,6 +147,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     if (event.data?.type !== INSPECT_RESULT) {
       return;
     }
+    lang = event.data.lang ?? lang;
     waiting.get(event.data.id)?.(pickOf(event.data.result));
     waiting.delete(event.data.id);
   });
@@ -168,10 +181,15 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     capture,
     at: (x: number, y: number) => inspect({ x, y }),
     move: (from: Source, move: Move) => inspect({ from: sourceText(from), move }),
+    find: (selector: string) => inspect({ selector }),
     again: (source: Source, index?: number) => inspect({ selector: selectorOf(source), index }),
     preview: (source: Source, style: Record<string, string>, inner?: string, state?: ElementState) => send({ type: PREVIEW, source: sourceText(source), inner, style, state }),
+    previewText: (source: Source, text: string) => send({ type: PREVIEW, source: sourceText(source), text }),
+    previewSrc: (source: Source, src: string) => send({ type: PREVIEW, source: sourceText(source), src }),
     clear: (source: Source, state?: ElementState) => send({ type: PREVIEW_CLEAR, source: sourceText(source), state }),
     clearAll: () => send({ type: PREVIEW_CLEAR_ALL }),
+    token: (name: string, value: string | null) => send({ type: TOKEN, name, value }),
+    settleToken: (name: string, value: string) => send({ type: TOKEN_SETTLE, name, value }),
     settle: (source: Source, state?: ElementState) => send({ type: PREVIEW_SETTLE, source: sourceText(source), state }),
     force: (source: Source | null, state: ElementState) => send({ type: FORCE, source: source ? sourceText(source) : '', state }),
     theme: (themes: Apply[], active: Apply[]) => send({ type: THEME, themes, active: active[0] ?? null, also: active.slice(1) }),
@@ -194,7 +212,11 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     motionCatch: (source: string | null) => send({ type: MOTION_CATCH, source }, Target.Page),
     motionEase: (id: string, offset: number | null, easing: string) => send({ type: MOTION_EASE, id, offset, easing }, Target.Page),
     motionReplay: () => send({ type: MOTION_REPLAY }, Target.Page),
+    motionHover: (source: string) => send({ type: MOTION_HOVER, source }, Target.Page),
+    lang: () => lang,
+    setCookie: (name: string, value: string) => send({ type: SET_COOKIE, name, value }, Target.Page),
     restoreText: (source: string) => send({ type: TEXT_RESTORE, source }),
-    editText: (x: number, y: number) => send({ type: TEXT_EDIT, x, y })
+    editText: (x: number, y: number, blocks = false) => send({ type: TEXT_EDIT, x, y, blocks }),
+    editBlock: (source: Source) => send({ type: TEXT_EDIT, selector: selectorOf(source), blocks: true, select: true })
   };
 }

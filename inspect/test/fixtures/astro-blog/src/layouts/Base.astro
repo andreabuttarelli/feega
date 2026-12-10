@@ -1,0 +1,15 @@
+---
+const { title } = Astro.props;
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{title}</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 20px; line-height: 1.6; }
+      a { color: #0a84ff; }
+      aside.note { border-left: 3px solid #ff9f0a; padding: 4px 14px; background: #fff7e8; }
+    </style>
+  </head>
+  <body><slot /></body>
+</html>

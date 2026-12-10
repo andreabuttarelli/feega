@@ -1,48 +1,55 @@
+import { fail } from '@sveltejs/kit';
+import { dbOAuthStore } from '$lib/server/mcp/oauth-db';
+import { connectedAppsOf, revokeConnectedApp } from '$lib/server/mcp/connected-apps';
 import type { SettingsActions, SettingsEvent } from '../event';
-import {
-  updateProfile,
-  uploadProfileAvatar,
-  removeProfileAvatar
-} from '$lib/server/settings-actions';
+import type { Db } from '$lib/server/db/client';
+import { removeProfileAvatar, updateProfile, uploadProfileAvatar } from '../profile-actions';
+import { ensureProfile } from '$lib/server/repos/profiles';
 import { deleteAccountAction } from '$lib/server/account/account-server';
 
-function splitName(full: string | null | undefined): { firstName: string; lastName: string } {
+type Names = { firstName: string; lastName: string };
+
+function splitName(full: string | null | undefined): Names {
   const parts = (full ?? '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { firstName: '', lastName: '' };
-  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
-  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+
+  return { firstName: parts[0] ?? '', lastName: parts.slice(1).join(' ') };
 }
 
+const chosenNames = (profile: { firstName: string | null; lastName: string | null; name: string | null }): Names =>
+  profile.firstName || profile.lastName ? { firstName: profile.firstName ?? '', lastName: profile.lastName ?? '' } : splitName(profile.name);
+
 export const load = async ({ locals }: SettingsEvent) => {
-  const { supabase, safeGetSession } = locals;
-  const { user } = await safeGetSession();
-  if (!user) return { firstName: '', lastName: '', email: null, avatarUrl: null, hasCustomAvatar: false };
+  const { user } = await locals.safeGetSession();
+  if (!user) {
+    return { firstName: '', lastName: '', email: null, avatarUrl: null, hasCustomAvatar: false, connectedApps: [] };
+  }
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('name, email, avatar_url')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  const rawOauth = meta.avatar_url ?? meta.picture ?? meta.avatar;
-  const oauthAvatar =
-    typeof rawOauth === 'string' && /^https?:\/\//.test(rawOauth) ? rawOauth : null;
-
-  const customAvatar =
-    typeof profile?.avatar_url === 'string' && profile.avatar_url ? profile.avatar_url : null;
-  const { firstName, lastName } = splitName(profile?.name);
+  const profile = await ensureProfile(locals.supabase as Db, user);
 
   return {
-    firstName,
-    lastName,
-    email: profile?.email ?? user.email ?? null,
-    avatarUrl: customAvatar || oauthAvatar,
-    hasCustomAvatar: !!customAvatar
+    ...chosenNames(profile),
+    email: profile.email,
+    avatarUrl: profile.picture,
+    hasCustomAvatar: profile.uploadedAvatarUrl !== null,
+    connectedApps: await connectedAppsOf(dbOAuthStore, user.id)
   };
 };
 
+const UNAUTHORIZED = 401;
+
+async function revokeApp({ locals, request }: Parameters<NonNullable<SettingsActions[string]>>[0]) {
+  const { user } = await locals.safeGetSession();
+  if (!user) {
+    return fail(UNAUTHORIZED, { error: 'unauthorized' });
+  }
+
+  await revokeConnectedApp(dbOAuthStore, user.id, String((await request.formData()).get('clientId') ?? ''));
+
+  return { appRevoked: true };
+}
+
 export const actions: SettingsActions = {
+  revokeApp,
   updateProfile,
   uploadProfileAvatar,
   removeProfileAvatar,

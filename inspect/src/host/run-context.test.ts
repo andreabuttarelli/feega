@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { LaunchedBy, runContextOf, type Probes } from './run-context';
+import { runContextOf, type Probes } from './run-context';
 
 const probes = (over: Partial<Probes> = {}): Probes => ({ tty: true, exists: () => false, read: () => '', ...over });
 
 describe('launched_by', () => {
-  const CASES: [Record<string, string>, LaunchedBy][] = [
-    [{ CLAUDECODE: '1' }, LaunchedBy.ClaudeCode],
-    [{ CLAUDECODE: '1', TERM_PROGRAM: 'vscode' }, LaunchedBy.ClaudeCode],
-    [{ CURSOR_TRACE_ID: 'abc', TERM_PROGRAM: 'vscode' }, LaunchedBy.Cursor],
-    [{ CURSOR_AGENT: '1' }, LaunchedBy.Cursor],
-    [{ CODEX_SANDBOX: 'seatbelt' }, LaunchedBy.Codex],
-    [{ CODEX_HOME: '/x' }, LaunchedBy.Codex],
-    [{ GEMINI_CLI: '1' }, LaunchedBy.Gemini],
-    [{ TERM_PROGRAM: 'vscode' }, LaunchedBy.VsCode],
-    [{ TERM_PROGRAM: 'iTerm.app' }, LaunchedBy.Terminal],
-    [{}, LaunchedBy.Terminal]
+  const CASES: [Record<string, string>, string][] = [
+    [{ CLAUDECODE: '1' }, 'claude_code'],
+    [{ CLAUDECODE: '1', TERM_PROGRAM: 'vscode' }, 'claude_code'],
+    [{ CURSOR_TRACE_ID: 'abc', TERM_PROGRAM: 'vscode' }, 'cursor'],
+    [{ CURSOR_AGENT: '1' }, 'cursor'],
+    [{ CODEX_SANDBOX: 'seatbelt' }, 'codex'],
+    [{ CODEX_HOME: '/x' }, 'codex'],
+    [{ GEMINI_CLI: '1' }, 'gemini'],
+    [{ TERM_PROGRAM: 'vscode' }, 'vscode'],
+    [{ TERM_PROGRAM: 'iTerm.app' }, 'terminal'],
+    [{}, 'terminal'],
+    [{ FEEGA_SOURCE: 'orca', CLAUDECODE: '1' }, 'orca'],
+    [{ CONDUCTOR_PORT: '55000' }, 'conductor']
   ];
 
   it.each(CASES)('reads %j as %s', (env, expected) => {

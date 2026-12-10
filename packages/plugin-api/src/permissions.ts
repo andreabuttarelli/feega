@@ -17,6 +17,7 @@ export const CALL_PERMISSION: Record<Call, Permission | null> = {
 export const OP_PERMISSION: Record<OpKind, Permission> = {
   [OpKind.Style]: Permission.EditStyle,
   [OpKind.Attributes]: Permission.EditAttributes,
+  [OpKind.Markup]: Permission.EditInsert,
   [OpKind.Insert]: Permission.EditInsert,
   [OpKind.Dependency]: Permission.EditDependency,
   [OpKind.Asset]: Permission.EditAsset

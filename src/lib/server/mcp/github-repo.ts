@@ -5,7 +5,7 @@ import { ToolRefusal, type FileEdit, type RepoPort, type RepoTarget } from './po
 type Send = typeof fetch;
 type Payload = any;
 
-type Options = { appId: string; privateKey: string; installUrl: string; send?: Send; now?: () => number };
+type Options = { appId: string; privateKey: string; installUrl: string; settingsUrl: string; installationsOf: (orgId: string) => Promise<number[]>; send?: Send; now?: () => number };
 
 const API = 'https://api.github.com';
 const RS256 = 'RS256';
@@ -34,7 +34,7 @@ function pkcs8Of(pem: string): string {
 
 const encodedPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
-export function githubAppRepo({ appId, privateKey, installUrl, send = fetch, now = Date.now }: Options): RepoPort {
+export function githubAppRepo({ appId, privateKey, installUrl, settingsUrl, installationsOf, send = fetch, now = Date.now }: Options): RepoPort {
   async function appJwt(): Promise<string> {
     if (!appId || !privateKey) {
       throw new ToolRefusal('The Feega GitHub App is not configured on this server.');
@@ -61,6 +61,11 @@ export function githubAppRepo({ appId, privateKey, installUrl, send = fetch, now
     }
 
     const { id } = await found.json();
+    const connected = await installationsOf(target.orgId);
+    if (!connected.includes(id)) {
+      throw new ToolRefusal(`Your team's GitHub connection does not cover ${target.repo}. An admin connects or refreshes GitHub in the team settings: ${settingsUrl}`);
+    }
+
     const minted = await call('POST', `/app/installations/${id}/access_tokens`, jwt);
     if (!minted.ok) {
       throw new ToolRefusal(`GitHub would not give Feega access to ${target.repo} (${minted.status}).`);

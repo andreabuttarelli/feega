@@ -19,7 +19,7 @@ export async function serveMcp({ cli, version, cwd, env, share }: McpRun): Promi
   const api = cloudApi({ base: env[WEB_URL_VAR], token: () => bearerOf({ env, store }) });
   const local = localTools({ registry: editorRegistry(), send: fetch, cwd, git: execGit, cloud: cloudUrlOf(env) });
   const usage = mcpUsage({ cwd, env, version });
-  const server = mcpServer({ api, share, editors: childEditors(cli), cwd }, version, local, usage.called);
+  const server = mcpServer({ api, share, editors: childEditors(cli), cwd }, version, local, usage.called, usage.connected);
   process.stdin.once('close', () => void usage.end());
 
   await server.connect(new StdioServerTransport());

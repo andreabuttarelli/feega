@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import '$lib/i18n';
 import ProjectCardView from './ProjectCard.svelte';
-import { PresenceKind, type ProjectCard } from '$lib/projects/card';
+import { PresenceKind, SandboxPhase, type ProjectCard } from '$lib/projects/card';
 
 const CARD: ProjectCard = {
   id: 'p1',
@@ -27,16 +27,27 @@ describe('project card', () => {
     expect(body).toContain('main');
   });
 
+  it('shows the picture of the person on a presence line', () => {
+    const body = draw({ presence: [{ kind: PresenceKind.Cloud, who: 'Ada', avatar: 'https://s.co/a.webp' }] });
+
+    expect(body).toMatch(/<img class="presence-face[^"]*" src="https:\/\/s\.co\/a\.webp"/);
+  });
+
   it('shows one line per presence', () => {
     const body = draw({
       presence: [
-        { kind: PresenceKind.Local, who: 'Andrea', device: 'MacBook' },
-        { kind: PresenceKind.Live, viewers: 2 }
+        { kind: PresenceKind.Local, who: 'Andrea', avatar: null, device: 'MacBook' },
+        { kind: PresenceKind.Sandbox, phase: SandboxPhase.Running, viewers: 2 }
       ]
     });
 
     expect(body).toContain('Andrea · running on MacBook');
-    expect(body).toContain('Live link · 2 viewing');
+    expect(body).toContain('Running · 2 viewing');
+  });
+
+  it('lights the dot only while the sandbox runs', () => {
+    expect(draw({ presence: [{ kind: PresenceKind.Sandbox, phase: SandboxPhase.Paused, viewers: 0 }] })).toMatch(/class="dot[^"]*\bidle\b/);
+    expect(draw({ presence: [{ kind: PresenceKind.Sandbox, phase: SandboxPhase.Running, viewers: 1 }] })).not.toMatch(/class="dot[^"]*\bidle\b/);
   });
 
   it('opens a project with a repo in the browser', () => {
@@ -45,6 +56,10 @@ describe('project card', () => {
 
   it('opens the browser editor with a full page load, which the VM isolation needs', () => {
     expect(draw({})).toMatch(/<a[^>]*href="\/app\/p\/ada--site\?ref=main"[^>]*data-sveltekit-reload/);
+  });
+
+  it('opens the browser editor in a new tab, detached from the dashboard', () => {
+    expect(draw({})).toMatch(/<a[^>]*href="\/app\/p\/ada--site\?ref=main"[^>]*target="_blank"[^>]*rel="noopener"/);
   });
 
   it('asks to push a project with no repo, and offers no browser link', () => {

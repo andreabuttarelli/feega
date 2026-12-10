@@ -1,23 +1,28 @@
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
+import { activityWindow } from './activity-window';
+import { serviceRpc } from './service-rpc';
+import type { ActivityRow, InsightsSource } from './stats-insights';
+import { pagedInsights } from './stats-insights-paged';
+import { sqlInsights } from './stats-sql';
 import type { ActiveRow, AgentRow, DiffRaw, EditDimRow, EditorUseRow, EngagementRow, ErrorRow, FeatureRow, FrameworkRow, FunnelRow, OnboardingRow, RetentionRaw, SignupRow, StatsSource, SurfaceRow, WeeklyRow } from './stats';
 
 const STATS_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/admin/stats-db.ts'));
 
-type Rpc = (fn: string, args?: Record<string, string>) => PromiseLike<{ data: unknown; error: unknown }>;
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 100;
+const SEMVER = '^\\d+\\.\\d+\\.\\d+';
 
-async function call<T>(fn: string, args?: Record<string, string>): Promise<T> {
-  if (!STATS_USE) {
-    throw new Error('admin stats service role use not declared');
-  }
+type Page = PromiseLike<{ data: ActivityRow[] | null; error: unknown }>;
+type Table = {
+  select: (columns: string) => {
+    filter: (column: string, operator: string, value: string) => {
+      gte: (column: string, value: string) => { order: (column: string) => { range: (from: number, to: number) => Page } };
+    };
+  };
+};
 
-  const db = createServiceRoleDb(STATS_USE) as unknown as { rpc: Rpc };
-  const { data, error } = await db.rpc(fn, args);
-  if (error || data === null) {
-    throw error ?? new Error(`${fn} returned nothing`);
-  }
-  return data as T;
-}
+const call = serviceRpc(STATS_USE);
 
 export const statsDb: StatsSource = {
   weekly: () => call<WeeklyRow[]>('admin_usage_weekly_active'),
@@ -39,3 +44,36 @@ export const statsDb: StatsSource = {
   editDims: () => call<EditDimRow[]>('admin_usage_edit_dims'),
   engagement: () => call<EngagementRow[]>('admin_usage_weekly_engagement')
 };
+
+async function activity(since: string): Promise<ActivityRow[]> {
+  if (!STATS_USE) {
+    throw new Error('admin stats service role use not declared');
+  }
+
+  const db = createServiceRoleDb(STATS_USE) as unknown as { from: (table: string) => Table };
+  const rows: ActivityRow[] = [];
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await db
+      .from('usage_events')
+      .select('install_id, created_at, country')
+      .filter('ext_version', 'match', SEMVER)
+      .gte('created_at', since)
+      .order('created_at')
+      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+    if (error || data === null) {
+      throw error ?? new Error('usage_events returned nothing');
+    }
+
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) {
+      break;
+    }
+  }
+
+  return rows;
+}
+
+export const insightsPaged: InsightsSource = pagedInsights(activityWindow(activity));
+
+export const insightsSql: InsightsSource = sqlInsights(call);

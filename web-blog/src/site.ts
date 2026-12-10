@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { getCollection, type CollectionEntry } from 'astro:content';
 
 export const SITE_TITLE = 'Feega blog';
-export const SITE_DESCRIPTION = 'Notes from building Feega, the free, open-source VS Code extension to design in your codebase.';
+export const SITE_DESCRIPTION = 'Notes from building Feega, the free open-source editor to design in your codebase: visual edits land in source, live collab, AI agents.';
+export const TAGS_DESCRIPTION = 'Browse the Feega blog by topic: visual editing in code, design systems, frameworks, real-time collaboration and building with AI agents.';
 
 const OG_IMAGE_FILE = resolve(process.cwd(), '../landing/static/og.png');
 const VERSION_LENGTH = 8;

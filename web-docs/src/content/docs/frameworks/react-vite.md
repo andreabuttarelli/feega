@@ -8,7 +8,7 @@ sidebar:
 ## Supported
 
 - Selection with file, line and column, and all property sections.
-- Styling: CSS modules next to the component (imported if missing), or Tailwind. See [CSS modules](/styling/css-modules/) and [Tailwind](/styling/tailwind/).
+- Styling: CSS modules next to the component (imported if missing), plain global classes (`className="cta"` writes the `.cta` rule in the stylesheet that defines it, or adds one to a stylesheet the component or the entry imports), or Tailwind. See [CSS modules](/styling/css-modules/) and [Tailwind](/styling/tailwind/).
 - Sibling reorder writes a clean swap in JSX.
 
 ## Limits

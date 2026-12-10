@@ -1,4 +1,4 @@
-import { AgentEventKind, type AgentEvent, type OptionView, type PlanEntryView, type ToolView } from './agent-session';
+import { AgentEventKind, type AgentEvent, type ImageRef, type OptionView, type PlanEntryView, type ToolView } from './agent-session';
 
 export enum ItemKind {
   User = 'user',
@@ -12,7 +12,7 @@ export enum ItemKind {
 }
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context: string | null }
+  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[] }
   | { kind: ItemKind.Agent; text: string }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Tool; tool: ToolView }
@@ -31,7 +31,7 @@ const grown = (items: Item[], kind: ItemKind.Agent | ItemKind.Thought, text: str
 
 const replaced = (items: Item[], same: (item: Item) => boolean, next: Item): Item[] => (items.some(same) ? items.map((item) => (same(item) ? next : item)) : [...items, next]);
 
-export const said = (items: Item[], text: string, context: string | null): Item[] => [...items, { kind: ItemKind.User, text, context }];
+export const said = (items: Item[], text: string, context: string | null, images: ImageRef[] = []): Item[] => [...items, { kind: ItemKind.User, text, context, images }];
 
 export const heard = (items: Item[], event: AgentEvent): Item[] => {
   switch (event.kind) {

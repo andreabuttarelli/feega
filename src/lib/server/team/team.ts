@@ -12,8 +12,10 @@ import {
   revokeInvite,
   type Invite
 } from '$lib/server/repos/invites';
+import { recordInvite } from '$lib/server/referrals/referrals';
 import { isBypassOrg } from '$lib/server/cloud/plan';
 import { BILLING_ONLY_DETAIL, editorSeatsLeft, editorsUsed, needsSeat, PAST_DUE_DETAIL, seatLimitDetail, SeatPlan } from '$lib/server/team/seats';
+import { MAX_TEAM_NAME } from '$lib/team/name';
 import { INVITE_PARAM } from '$lib/server/tenancy/landing';
 import { editorSeatGate, SeatGate, seatStatus, syncedOrLogged, type SeatStatus } from '$lib/server/team/seat-billing';
 
@@ -59,7 +61,7 @@ export type TeamRequest =
 
 export type TeamResult = { ok: true; data: Record<string, unknown> } | { ok: false; refusal: TeamRefusal; detail?: Record<string, unknown> };
 
-export type TeamMember = { userId: string; email: string; name: string | null; role: OrgRole };
+export type TeamMember = { userId: string; email: string; name: string | null; avatarUrl: string | null; role: OrgRole };
 
 export type Team = { orgId: string; role: OrgRole; members: TeamMember[]; invites: Invite[]; linkActive: boolean; seats: SeatStatus | null };
 
@@ -79,7 +81,6 @@ const OP_ACTION: Record<TeamOp, OrgAction> = {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UNIQUE_VIOLATION = '23505';
 const LINK_ROLE = OrgRoleName.Viewer;
-export const MAX_TEAM_NAME = 80;
 
 const done = (data: Record<string, unknown> = {}): TeamResult => ({ ok: true, data });
 const refused = (refusal: TeamRefusal): TeamResult => ({ ok: false, refusal });
@@ -162,6 +163,7 @@ async function invite(ctx: TeamCtx, actor: OrgRole, input: { email: string; role
   try {
     const { invite: created, token } = await createInvite(ctx.writer, { orgId: ctx.orgId, email, role: input.role, invitedBy: ctx.userId });
     await track(ProductEvent.TeamInviteSent, { userId: ctx.userId, orgId: ctx.orgId }, { role: input.role, via: 'email' });
+    await recordInvite(ctx.writer, { inviterId: ctx.userId, orgId: ctx.orgId, email, inviteId: created.id });
     return done({ invite_id: created.id, email, ...(await sendInvite(ctx, email, input.role, token)) });
   } catch (e) {
     if ((e as { code?: string } | null)?.code === UNIQUE_VIOLATION) {

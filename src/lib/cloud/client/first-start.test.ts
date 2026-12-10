@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstStart, startupFailureIn } from './first-start';
+import { devServerUp, firstStart, startupFailureIn } from './first-start';
 
 const never = new Promise<number>(() => undefined);
 
@@ -41,5 +41,28 @@ describe('the first seconds of a started editor', () => {
     };
 
     await expect(firstStart({ exit: never, logText: () => log, windowMs: 3000, pollMs: 500, now, sleep: slowSleep })).rejects.toThrow('failed to load config from /app/vite.config.ts');
+  });
+});
+
+describe('the dev server coming up', () => {
+  const STARTED = 'feega: started the dev server (vite); app on http://127.0.0.1:32769/';
+
+  it('is reported once the log says it started', async () => {
+    const { now, sleep } = clock();
+
+    await expect(devServerUp({ exit: never, logText: () => STARTED, windowMs: 60_000, pollMs: 500, now, sleep })).resolves.toBeUndefined();
+    expect(now()).toBeLessThan(60_000);
+  });
+
+  it('is a failure carrying the log when it never starts', async () => {
+    const { now, sleep } = clock();
+
+    await expect(devServerUp({ exit: never, logText: () => 'feega: starting its dev server…\nstuck here', windowMs: 60_000, pollMs: 500, now, sleep })).rejects.toThrow(/did not start.*stuck here/s);
+  });
+
+  it('is left to the exit watcher when the process exits', async () => {
+    const { now, sleep } = clock();
+
+    await expect(devServerUp({ exit: Promise.resolve(1), logText: () => 'crash line', windowMs: 60_000, pollMs: 500, now, sleep })).rejects.toThrow(/exited with code 1.*crash line/s);
   });
 });

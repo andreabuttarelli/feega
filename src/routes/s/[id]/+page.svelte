@@ -2,12 +2,12 @@
   import { enhance } from '$app/forms';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from '$lib/components/app/Wordmark.svelte';
-  import { LINK_KIND_EXPLAINER, LINK_KIND_NAME, LinkKind } from '$lib/cloud/link-kind';
 
   let { data } = $props();
 
   const STATUS_LABEL: Record<string, string> = { open: 'Awaiting review', changes_requested: 'Changes requested', approved: 'Approved' };
 
+  const snapshotRoot = $derived(`/s/${data.sid}/snapshot/${data.snapshotKey ? `k/${data.snapshotKey}/` : ''}`);
   const endedOn = $derived(new Date(data.endedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
 </script>
 
@@ -21,7 +21,6 @@
     <a class="lockup" href="/" aria-label="feega"><FeegaMark size={24} /><Wordmark /></a>
     <div class="title">
       <h1>{data.projectName}</h1>
-      <p data-testid="link-kind" title={LINK_KIND_EXPLAINER[LinkKind.Live]}>{LINK_KIND_NAME[LinkKind.Live]}: {LINK_KIND_EXPLAINER[LinkKind.Live]}</p>
       {#if data.hostOffline}
         <p data-testid="host-offline">Host offline. Read only. <a href="/s/{data.sid}">Try again</a></p>
       {:else}
@@ -33,7 +32,7 @@
   <div class="body">
     <section class="snapshot">
       {#if data.snapshot}
-        <iframe title="Snapshot of {data.projectName}" src="/s/{data.sid}/snapshot/index.html" sandbox=""></iframe>
+        <iframe title="Snapshot of {data.projectName}" src="{snapshotRoot}index.html" sandbox=""></iframe>
       {:else}
         <p class="empty">{data.hostOffline ? 'No snapshot yet. The host has to come back online.' : 'No snapshot was saved for this session.'}</p>
       {/if}

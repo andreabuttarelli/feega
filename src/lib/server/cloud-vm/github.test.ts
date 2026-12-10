@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import type { Grant } from './grant-cookie';
-import { AccessError, Readability, authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
+import { AccessError, Readability, RepoRefusal, RepoRefused, authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: any };
 type Answer = [string, unknown | ((call: Call) => unknown)];
@@ -227,4 +227,52 @@ test('canRead: a network error is unavailable', async () => {
   };
 
   assert.equal(await github(fixed('t'), { send }).canRead('ada/site'), Readability.Unavailable);
+});
+
+test('the account is the GitHub user id with the ids of the installations the user can reach', async () => {
+  const { send } = recorder([
+    ['/user/installations?', { total_count: 2, installations: [{ id: 7 }, { id: 9 }] }],
+    ['/user', { id: 42, login: 'ada', avatar_url: 'a' }]
+  ]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).account(), { githubUserId: 42, login: 'ada', avatar: 'a', installationIds: [7, 9] });
+});
+
+test('createRepo makes a private auto-initialised repo in the user account', async () => {
+  const { calls, send } = recorder([['POST https://api.github.com/user/repos', Response.json({ full_name: 'ada/shop', default_branch: 'main' }, { status: 201 })]]);
+
+  const made = await github(fixed('gho_1'), { send }).createRepo('shop');
+
+  assert.deepEqual(made, { repo: 'ada/shop', branch: 'main' });
+  assert.deepEqual(calls[0].body, { name: 'shop', private: true, auto_init: true });
+});
+
+const REPO_REFUSALS: [string, Response, RepoRefusal][] = [
+  ['a taken name', new Response('{}', { status: 422 }), RepoRefusal.NameTaken],
+  ['an app without the permission', new Response('{"message":"Resource not accessible by integration"}', { status: 403 }), RepoRefusal.NoPermission],
+  ['a token that cannot create repos', new Response('{"message":"Resource not accessible by integration"}', { status: 404 }), RepoRefusal.NoPermission]
+];
+
+for (const [name, response, refusal] of REPO_REFUSALS) {
+  test(`createRepo: ${name} is ${refusal}`, async () => {
+    const { send } = recorder([['POST https://api.github.com/user/repos', response.clone()]]);
+
+    await assert.rejects(github(fixed('t'), { send }).createRepo('shop'), (error) => error instanceof RepoRefused && error.refusal === refusal);
+  });
+}
+
+test('startHistory replaces the auto commit with one root commit', async () => {
+  const { calls, send } = recorder([
+    ['POST https://api.github.com/repos/ada/shop/git/blobs', (call: { body: { content: string } }) => ({ sha: `blob-${call.body.content}` })],
+    ['POST https://api.github.com/repos/ada/shop/git/trees', { sha: 't1' }],
+    ['POST https://api.github.com/repos/ada/shop/git/commits', { sha: 'c1' }],
+    ['PATCH https://api.github.com/repos/ada/shop/git/refs/heads/main', {}]
+  ]);
+
+  await github(fixed('gho_1'), { send }).startHistory({ repo: 'ada/shop', branch: 'main', files: { 'a.txt': 'x' }, message: 'Initial commit' });
+
+  const body = (path: string) => calls.find((c) => c.url.endsWith(path))?.body;
+  assert.deepEqual(body('/git/trees'), { tree: [{ path: 'a.txt', mode: '100644', type: 'blob', sha: 'blob-x' }] });
+  assert.deepEqual(body('/git/commits'), { message: 'Initial commit', tree: 't1', parents: [] });
+  assert.deepEqual(body('/git/refs/heads/main'), { sha: 'c1', force: true });
 });

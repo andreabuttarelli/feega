@@ -2,6 +2,7 @@ import { GitAction, GitAfter, GitFix, GitHost, GitScope, GitState, ToView, type 
 import { GitFailure, commitMessage, failureOf, fixFor, fixPrompt, hostOf, parseStatus, splitFiles, type EditedRow, type GitFailed, type GitStatus } from './git-status';
 
 export const GIT_MISSING = -1;
+export const GIT_DISABLED = -2;
 
 export type GitOut = { code: number; out: string; err: string };
 
@@ -62,6 +63,9 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
   async function snapshot(): Promise<Snapshot> {
     const none = { branch: null, upstream: null, ahead: 0, behind: 0, paths: [] };
     const prefix = await run(['rev-parse', '--show-prefix']);
+    if (prefix.code === GIT_DISABLED) {
+      return { view: empty(GitState.Off), status: none };
+    }
     if (prefix.code === GIT_MISSING) {
       return { view: empty(GitState.NoGit), status: none };
     }

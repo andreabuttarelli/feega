@@ -4,6 +4,7 @@ import {sequence} from '@sveltejs/kit/hooks';
 import { json, redirect, text } from '@sveltejs/kit';
 import * as Sentry from '@sentry/sveltekit';
 import { busyAnswer } from '$lib/db-busy';
+import { newErrorId } from '$lib/error-copy';
 import type { CookieOptions } from '@supabase/ssr';
 import { createServerClient } from '$lib/server/db/connect';
 import { outlivesTurn } from '$lib/server/session-life';
@@ -28,6 +29,7 @@ const SESSION_COOKIE_NAME = `sb-${new URL(publicEnv.PUBLIC_SUPABASE_URL).hostnam
 const SESSION_COOKIE_PREFIX = `${SESSION_COOKIE_NAME}.`;
 const BASE64_COOKIE_PREFIX = 'base64-';
 const BASE64_URL = /^[A-Za-z0-9_-]*$/;
+const INTERNAL_ERROR = 'Internal Error';
 
 // '/' con o senza slash finale: la homepage che non esiste più.
 export function isRootPath(pathname: string): boolean {
@@ -195,8 +197,9 @@ export const handle: Handle = sequence(cors, hostRedirect, marketingRedirect, cs
   return doResolve();
 });
 export const handleError = Sentry.handleErrorWithSentry((({ error, event, status }) => {
-  console.error('unhandled server error', { route: event.route.id, url: event.url.pathname + event.url.search, status, error });
-  return busyAnswer(error);
+  const errorId = newErrorId();
+  console.error('unhandled server error', { errorId, route: event.route.id, url: event.url.pathname + event.url.search, status, error });
+  return { message: busyAnswer(error)?.message ?? INTERNAL_ERROR, errorId };
 }) satisfies HandleServerError);
 
 async function themePrefFor(event: RequestEvent): Promise<ThemePref> {

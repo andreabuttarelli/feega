@@ -4,6 +4,7 @@ export enum SettingKey {
   Telemetry = 'feegaInspect.telemetry',
   Styling = 'feegaInspect.styling',
   DevCommand = 'feegaInspect.devCommand',
+  AutoInstall = 'feegaInspect.autoInstall',
   DefaultSize = 'feegaInspect.defaultSize',
   KeepServerAlive = 'feegaInspect.keepServerAlive',
   SyncSelection = 'feegaInspect.syncSelection',
@@ -62,6 +63,7 @@ export const SETTINGS: SettingRow[] = [
     ]
   },
   { key: SettingKey.DevCommand, group: SettingGroup.DevServer, label: 'Dev server command', hint: 'Empty: detected from package.json.', fallback: '' },
+  { key: SettingKey.AutoInstall, group: SettingGroup.DevServer, label: 'Install dependencies automatically', hint: 'When node_modules is missing, Feega installs with your package manager before starting the dev server. The FEEGA_NO_INSTALL=1 environment variable turns it off too.', fallback: true },
   {
     key: SettingKey.DefaultSize, group: SettingGroup.General,
     label: 'Default device',

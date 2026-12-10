@@ -48,7 +48,7 @@ export const IMPACT_VIEW: { [K in ImpactKind]: Row<K> } = {
   [ImpactKind.Unknown]: {
     icon: ImpactIcon.Alert,
     tone: Tone.Unknown,
-    label: () => 'Impact unknown',
+    label: (impact) => `Impact unknown: ${impact.reason}`,
     files: NO_FILES,
     hint: (impact) => impact.reason
   }

@@ -2,9 +2,9 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, request, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
-import { signToken, type Claims } from '../../packages/share-protocol/src/token';
-import { VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
-import { SOCKET_PATH } from '../../inspect/src/messages';
+import { Audience, signToken, type Claims } from '../../packages/share-protocol/src/token';
+import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
+import { SOCKET_PATH, ToView } from '../../inspect/src/messages';
 
 export const SECRET = 'e2e-secret';
 export const WEB_ORIGIN = 'http://web.test';
@@ -12,6 +12,7 @@ export const LOOPBACK = '127.0.0.1';
 export const HOUR_S = 3600;
 export const BOOT_MS = 60_000;
 export const WAIT_MS = 5000;
+export const EDITOR_ECHO = 'editor-got';
 export const HTTP_OK = 200;
 export const HTTP_FOUND = 302;
 export const HTTP_UNAVAILABLE = 503;
@@ -32,7 +33,7 @@ export const listening = (server: Server) => new Promise<number>((resolve) => se
 export function localEditor() {
   const server = createServer((_req, res) => res.end('editor'));
   const sockets = new WebSocketServer({ server, path: SOCKET_PATH });
-  sockets.on('connection', (socket) => socket.on('message', (data, isBinary) => socket.send(isBinary ? data : `editor-got:${data}`)));
+  sockets.on('connection', (socket) => socket.on('message', (data, isBinary) => socket.send(isBinary ? data : JSON.stringify({ kind: ToView.Status, text: EDITOR_ECHO, heard: JSON.parse(String(data)) }))));
   return server;
 }
 
@@ -63,7 +64,11 @@ export async function bootRelay(): Promise<Relay> {
   return { port, stop: () => child.kill('SIGTERM') };
 }
 
-export const token = (sid: string, role: Claims['role'], sub = 'user-1', name = 'Ada') => signToken({ sid, role, sub, org: 'org-1', exp: nowS() + HOUR_S, name }, SECRET);
+const AUDIENCES: Record<Claims['role'], Audience> = { host: Audience.Host, editor: Audience.Visitor, viewer: Audience.Visitor, agent: Audience.Agent };
+
+export const token = (sid: string, role: Claims['role'], sub = 'user-1', name = 'Ada', aud = AUDIENCES[role]) => signToken({ sid, role, sub, org: 'org-1', exp: nowS() + HOUR_S, name, aud }, SECRET);
+
+export const ticket = (sid: string, role: Claims['role']) => token(sid, role, 'user-1', 'Ada', Audience.Auth);
 
 export type Reply = { status: number; headers: IncomingMessage['headers']; body: string };
 
@@ -79,7 +84,7 @@ export function get(relay: Relay, sid: string, path: string, headers: Record<str
   });
 }
 
-export const cookieOf = async (sid: string, role: Claims['role'], sub?: string, name?: string) => `${VISIT_COOKIE}=${await token(sid, role, sub, name)}`;
+export const cookieOf = async (sid: string, role: Claims['role'], sub?: string, name?: string) => `${HOST_VISIT_COOKIE}=${await token(sid, role, sub, name)}`;
 
 export type Visitor = { socket: WebSocket; inbox: string[] };
 

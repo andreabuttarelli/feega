@@ -49,7 +49,7 @@ describe('impactView', () => {
   });
 
   it('un impatto ignoto avvisa e spiega perche', () => {
-    expect(impactView(unknown, 1)).toMatchObject({ label: 'Impact unknown', tone: Tone.Unknown, icon: ImpactIcon.Alert, hint: 'a CSS variable can reach other elements' });
+    expect(impactView(unknown, 1)).toMatchObject({ label: 'Impact unknown: a CSS variable can reach other elements', tone: Tone.Unknown, icon: ImpactIcon.Alert, hint: 'a CSS variable can reach other elements' });
   });
 
   it('prima della risposta dell host mostra che sta controllando', () => {

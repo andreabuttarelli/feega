@@ -4,6 +4,7 @@ import { Scope } from '@feega/live-edit/scoped-rule';
 import { ImpactKind, type ClassInfo, type Impact, type ImpactAsk, type UsageSite } from '../messages';
 import { isEntry, isPage } from './entry-files';
 import type { UsageIndex } from './usages';
+import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 
 export { ImpactKind, type Impact, type ImpactAsk };
 
@@ -27,7 +28,7 @@ export function classOpen(open: string): boolean {
 }
 
 export const UNKNOWN_CAUSES: { reason: string; hits: (facts: Facts) => boolean }[] = [
-  { reason: 'the element is not where the page says', hits: (f) => f.open === null },
+  { reason: UNTRACKED_ELEMENT, hits: (f) => f.open === null },
   { reason: 'the rule lands in a global stylesheet', hits: (f) => f.ask.page !== undefined || Boolean(f.writes?.some((path) => SHEET.test(path) && !MODULE_SHEET.test(path))) },
   { reason: 'a CSS variable can reach other elements', hits: (f) => CSS_VARIABLE.test(f.ask.value ?? '') },
   { reason: 'the class comes from props or a function', hits: (f) => f.open !== null && classOpen(f.open) }

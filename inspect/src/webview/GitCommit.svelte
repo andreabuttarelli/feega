@@ -103,7 +103,7 @@
   </div>
 {/snippet}
 
-{#if ui && git.view}
+{#if ui && git.view && git.view.state !== GitState.Off}
   <section class="git" data-testid="git-commit">
     <div class="bar">
       <span class="mark" data-testid="git-mark" data-host={git.view.host} aria-hidden="true">

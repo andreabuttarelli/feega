@@ -1,0 +1,45 @@
+name: Vendor packs
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/cloud-vendor-packs.ts
+      - scripts/cloud-vendor-packs.test.ts
+      - .github/workflows/vendor-packs.yml
+      - .github/workflows/deploy.yml
+
+permissions:
+  contents: read
+
+jobs:
+  packs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Restore the packs
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: static/vendor
+          key: cloud-vendor-packs-${{ hashFiles('scripts/cloud-vendor-packs.ts') }}
+
+      - name: Build the packs
+        run: node scripts/cloud-vendor-packs.ts | tee packs.log
+
+      - name: A warm cache must not rebuild
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: grep -q 'up to date' packs.log
+
+      - name: Every pack exists and is not empty
+        run: |
+          for pack in pnpm yarn corepack; do
+            test -s "static/vendor/$pack-pack.bin"
+          done
+          ls -l static/vendor >> "$GITHUB_STEP_SUMMARY"

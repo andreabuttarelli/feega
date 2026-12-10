@@ -72,7 +72,7 @@
   @media (max-width: 767px) {
     .cc {
       left: 16px;
-      bottom: calc(72px + env(safe-area-inset-bottom));
+      bottom: var(--bottom-nav-clearance, calc(72px + env(safe-area-inset-bottom)));
     }
   }
   .cc-title {

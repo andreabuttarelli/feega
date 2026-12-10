@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { INSTALL_COMMAND } from './global-command';
+import type { Command, Exit } from './relaunch';
 
 const OPENERS: Partial<Record<NodeJS.Platform, (url: string) => [string, string[]]>> = {
   darwin: (url) => ['open', [url]],
@@ -29,5 +30,21 @@ export function installGlobal(): Promise<boolean> {
 
   return new Promise((resolve) => {
     spawn(command, args, { stdio: 'inherit', shell: process.platform === 'win32' }).on('error', () => resolve(false)).on('close', (code) => resolve(code === 0));
+  });
+}
+
+export function runChild({ command, args, shell }: Command, env: NodeJS.ProcessEnv): Promise<Exit> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { stdio: 'inherit', env, shell });
+    const keepWaiting = () => undefined;
+    const forwardTerm = () => child.kill('SIGTERM');
+    process.on('SIGINT', keepWaiting);
+    process.on('SIGTERM', forwardTerm);
+    child.on('error', () => resolve('unstartable'));
+    child.on('close', (code, signal) => {
+      process.off('SIGINT', keepWaiting);
+      process.off('SIGTERM', forwardTerm);
+      resolve({ code, signal });
+    });
   });
 }

@@ -1,5 +1,6 @@
 import type { Settings } from '../../../inspect/src/settings';
 import type { HomeRow } from './home-projects';
+import type { GithubMenu } from '../../../inspect/src/host/github-account';
 import type { Team } from '../../../inspect/src/host/teams';
 
 export enum TabStatus {
@@ -41,10 +42,11 @@ export type NodeState = { status: NodeStatus; message: string };
 
 export type ProjectState = { name: string; step: string; line: string; error: string };
 
-export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; onboarded: boolean; editor: Settings };
+export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; onboarded: boolean; editor: Settings };
 
 export enum Link {
   Account = 'account',
+  Github = 'github',
   Docs = 'docs',
   Community = 'community',
   Node = 'node'

@@ -55,6 +55,7 @@ describe('projectsOf', () => {
   it('lists only presence inside the window, with who, where, device and since', async () => {
     const db = fakeDb({
       team_projects: [project('shop')],
+      profiles: [{ id: 'marco', name: 'Marco', email: 'm@x.test', avatar_upload_url: 'https://s.co/m.webp' }],
       project_presence: [
         presence('shop', 'marco', { user_name: 'Marco', device: 'MacBook', since: ago(120_000) }),
         presence('shop', 'ada', { surface: 'cloud', device: null, user_name: 'Ada' }),
@@ -65,8 +66,17 @@ describe('projectsOf', () => {
     const [entry] = await projectsOf(ORG, db, NOW);
 
     expect(entry.presence).toHaveLength(2);
-    expect(entry.presence).toContainEqual({ userId: 'marco', name: 'Marco', surface: 'local', device: 'MacBook', since: ago(120_000) });
-    expect(entry.presence).toContainEqual({ userId: 'ada', name: 'Ada', surface: 'cloud', device: null, since: ago(60_000) });
+    expect(entry.presence).toContainEqual({ userId: 'marco', name: 'Marco', avatar: 'https://s.co/m.webp', surface: 'local', device: 'MacBook', since: ago(120_000) });
+    expect(entry.presence).toContainEqual({ userId: 'ada', name: 'Ada', avatar: null, surface: 'cloud', device: null, since: ago(60_000) });
+  });
+
+  it('reports the sandbox state of each project, none when it has no row', async () => {
+    const db = fakeDb({ team_projects: [project('shop'), project('other')], cloud_sandboxes: [{ project_id: 'shop', org_id: ORG, state: 'stopped' }] });
+
+    const list = await projectsOf(ORG, db, NOW);
+
+    expect(list.find((entry) => entry.id === 'shop')?.sandbox).toBe('stopped');
+    expect(list.find((entry) => entry.id === 'other')?.sandbox).toBeNull();
   });
 
   it('counts live links and their joined viewers per project', async () => {
@@ -107,7 +117,7 @@ describe('projectsOf', () => {
     const list = await projectsOf(ORG, db, NOW);
 
     expect(list).toHaveLength(1);
-    expect(list[0].lastEditedBy).toEqual({ id: 'ada', name: 'Ada' });
+    expect(list[0].lastEditedBy).toEqual({ id: 'ada', name: 'Ada', avatar: null });
     expect(list[0].lastEditedAt).toBe(ago(HOUR));
   });
 });

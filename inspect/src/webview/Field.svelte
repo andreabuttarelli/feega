@@ -4,6 +4,7 @@
   import { heldValue, liveNumber, type Held } from './scrub';
   import type { Step } from '@feega/live-edit/theme-scales';
   import { Origin, Snap, check, settled, snap, ticksAround } from './snap';
+  import { fullRadiusText, typedFullRadius } from './radius-view';
   import { typedCommit } from './typed-commit';
   import { Unit, convert, cssOf, isKeyword, keywordOf, parseLength, stepOf, type UnitContext } from './units';
 
@@ -14,6 +15,7 @@
     px: Shared<number>;
     units?: Unit[];
     unit?: string;
+    start?: Unit | null;
     css?: string;
     context?: UnitContext;
     min?: number;
@@ -21,18 +23,19 @@
     title?: string;
     override?: string;
     steps?: Step[] | null;
+    radius?: boolean;
     onchange: (value: string) => void;
     onpreview?: (value: string) => void;
   };
 
-  let { name, prefix = '', icon, px, units, unit = '', css = '', context, min = -100000, max = 100000, title, override = '', steps = null, onchange, onpreview = () => undefined }: Props = $props();
+  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, override = '', steps = null, radius = false, onchange, onpreview = () => undefined }: Props = $props();
 
   const COARSE = 10;
   const DRAG_PX_PER_STEP = 2;
   const DECIMALS = 3;
   const TICK_HALF_WIDTH_PX = 40;
 
-  let picked = $state<Unit | null>(null);
+  let picked = $state<Unit | null>(untrack(() => start));
   let scrub = $state<{ x: number; start: number } | null>(null);
   let draft = $state<number | null>(null);
   let held = $state<Held | null>(null);
@@ -63,7 +66,8 @@
     }
     return convert({ value: px, unit: Unit.Px }, chosen, context).value;
   });
-  const text = $derived(shown === MIXED || isKeyword(chosen) ? '' : String(Number((shown as number).toFixed(DECIMALS))));
+  const fullText = $derived(radius && px !== MIXED && draft === null ? fullRadiusText(px) : null);
+  const text = $derived(fullText ?? (shown === MIXED || isKeyword(chosen) ? '' : String(Number((shown as number).toFixed(DECIMALS)))));
 
   const snappable = $derived(Boolean(steps?.length) && (!lengthy || chosen === Unit.Px));
   const modeOf = (bypass: boolean) => (bypass || !snappable ? Snap.Off : Snap.On);
@@ -85,6 +89,13 @@
   const hold = (v: number) => (held = { value: lengthy && context && chosen !== Unit.Px && !isKeyword(chosen) ? convert({ value: v, unit: chosen }, Unit.Px, context).value : v, since: Date.now() });
 
   function commitText(raw: string) {
+    const full = radius ? typedFullRadius(raw) : null;
+    if (full) {
+      if (!fullText) {
+        onchange(full);
+      }
+      return;
+    }
     if (lengthy) {
       const parsed = parseLength(raw, isKeyword(chosen) ? Unit.Px : chosen);
       if (!parsed) {
@@ -118,7 +129,7 @@
       return;
     }
     const dir = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
-    if (dir && shown !== MIXED) {
+    if (dir && shown !== MIXED && !fullText) {
       e.preventDefault();
       const next = clamp(Number(((shown as number) + dir * step * (e.shiftKey ? COARSE : 1)).toFixed(DECIMALS)));
       draft = next;
@@ -129,7 +140,7 @@
   }
 
   function grab(e: PointerEvent) {
-    if (shown === MIXED) {
+    if (shown === MIXED || fullText) {
       return;
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);

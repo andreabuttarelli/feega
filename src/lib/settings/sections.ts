@@ -1,5 +1,6 @@
 export enum SettingsSection {
   Profile = 'profile',
+  Github = 'github',
   Billing = 'billing'
 }
 

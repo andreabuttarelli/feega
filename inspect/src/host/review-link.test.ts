@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LinkMode, cloudUrlOf, envLiveOf, liveOf, reviewLinkOf, type Git } from './review-link';
+import { LinkMode, cloudUrlOf, liveOf, reviewLinkOf, type Git } from './review-link';
 
 const BASE = 'http://localhost:4700';
 
@@ -58,13 +58,6 @@ describe('the review link', () => {
 describe('the live room of a session', () => {
   it('is the room of a Cloud session', () => {
     expect(liveOf({ mode: 'cloud', repo: 'ada/site', ref: 'main', room: 'abc', cloud: 'https://c' })).toEqual({ repo: 'ada/site', ref: 'main', room: 'abc', cloud: 'https://c' });
-  });
-
-  it('is the room Feega Cloud started this editor in', () => {
-    const env = { FEEGA_CLOUD_REPO: 'ada/site', FEEGA_CLOUD_REF: 'main', FEEGA_CLOUD_ROOM: 'abc', FEEGA_CLOUD_URL: 'https://c' };
-
-    expect(envLiveOf(env)).toEqual({ repo: 'ada/site', ref: 'main', room: 'abc', cloud: 'https://c' });
-    expect(envLiveOf({})).toBeNull();
   });
 
   it('is nothing for a local editor or a room not named yet', () => {

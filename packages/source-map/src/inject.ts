@@ -17,10 +17,37 @@ const require = createRequire(import.meta.url);
 
 const HOST_TAG = /^[a-z][\w-]*$/;
 
+const MOTION_IMPORT = /import\s+([^;'"]+?)\s+from\s*['"](?:motion(?:\/[\w-]+)?|framer-motion(?:\/[\w-]+)?)['"]/g;
+const MOTION_EXPORTS = new Set(['motion', 'm']);
+const NAMESPACE_IMPORT = /\*\s+as\s+([\w$]+)/;
+const NAMED_IMPORTS = /\{([^}]*)\}/;
+
+function motionNames(code: string): Set<string> {
+  const names = new Set<string>();
+  for (const [, clause] of code.matchAll(MOTION_IMPORT)) {
+    const namespace = NAMESPACE_IMPORT.exec(clause)?.[1];
+    namespace && names.add(namespace);
+    for (const entry of NAMED_IMPORTS.exec(clause)?.[1].split(',') ?? []) {
+      const [imported, local] = entry.trim().split(/\s+as\s+/);
+      MOTION_EXPORTS.has(imported) && names.add(local ?? imported);
+    }
+  }
+  return names;
+}
+
+type Named = AstNode & { name?: string; end: number };
+
+const isMotionTag = (name: AstNode, motion: Set<string>): boolean => {
+  const member = name as AstNode & { object: Named; property: Named };
+  return name.type === 'JSXMemberExpression' && member.object.type === 'JSXIdentifier' && motion.has(member.object.name ?? '') && HOST_TAG.test(member.property.name ?? '');
+};
+
 const NOT_STAMPED = new Set(['html', 'head', 'meta', 'link', 'title', 'base', 'script', 'style']);
 
 const FINDERS: Record<string, Finder> = {
   '.jsx': (code) => jsxTags(code, ['jsx']),
+  '.js': (code) => jsxTags(code, ['jsx']),
+  '.mjs': (code) => jsxTags(code, ['jsx']),
   '.tsx': (code) => jsxTags(code, ['jsx', 'typescript']),
   '.svelte': svelteTags,
   '.vue': vueTags,
@@ -28,7 +55,9 @@ const FINDERS: Record<string, Finder> = {
   '.astro': astroTags
 };
 
-export const MAPPED_EXTENSIONS = Object.keys(FINDERS);
+const SCRIPT_EXTENSIONS = new Set(['.js', '.mjs']);
+
+export const MAPPED_EXTENSIONS = Object.keys(FINDERS).filter((ext) => !SCRIPT_EXTENSIONS.has(ext));
 
 export function injectSource(code: string, file: string): string | null {
   const finder = FINDERS[extensionOf(file)];
@@ -57,6 +86,7 @@ function extensionOf(file: string): string {
 function jsxTags(code: string, plugins: ('jsx' | 'typescript')[]): Tag[] {
   const ast = parseJs(code, { sourceType: 'module', plugins, errorRecovery: true });
   const icons = iconImports(code);
+  const motion = motionNames(code);
   const tags: Tag[] = [];
 
   walk(ast.program as unknown as AstNode, (node) => {
@@ -64,8 +94,13 @@ function jsxTags(code: string, plugins: ('jsx' | 'typescript')[]): Tag[] {
       return;
     }
 
-    const name = node.name as AstNode & { name?: string; end: number };
+    const name = node.name as Named;
     const icon = icons.get(name.name ?? '');
+    if (isMotionTag(name, motion)) {
+      const at = (node.loc as { start: { line: number; column: number } }).start;
+      tags.push({ nameEnd: name.end, line: at.line, col: at.column + 1 });
+      return;
+    }
     if (name.type !== 'JSXIdentifier' || !(HOST_TAG.test(name.name ?? '') || icon)) {
       return;
     }
@@ -116,43 +151,77 @@ function htmlTags(code: string): Tag[] {
   return tags;
 }
 
+type AstroElement = { name: string; start: number };
+
 type AstroNode = { type: string; name?: string; position?: { start: { offset: number } }; children?: AstroNode[] };
 
-type AstroCompiler = { parse: (src: string) => { ast: AstroNode } };
+type AstroParser = { module: string; elementsOf: (parsed: unknown, code: string) => AstroElement[] };
 
 const MODULE_NOT_FOUND = 'MODULE_NOT_FOUND';
 
-function astroCompiler(): AstroCompiler | null {
-  try {
-    return require('@astrojs/compiler/sync') as AstroCompiler;
-  } catch (error) {
-    if ((error as { code?: string }).code === MODULE_NOT_FOUND) {
-      return null;
-    }
+const ASTRO_PARSERS: AstroParser[] = [
+  { module: '@astrojs/compiler/sync', elementsOf: legacyElements },
+  { module: '@astrojs/compiler-rs', elementsOf: rustElements }
+];
 
-    throw error;
+function legacyElements(parsed: unknown, code: string): AstroElement[] {
+  const charOffsetOf = charOffsets(code);
+  const elements: AstroElement[] = [];
+  const visit = (node: AstroNode) => {
+    const byteStart = node.position?.start.offset;
+    if (node.type === 'element' && node.name && byteStart !== undefined) {
+      elements.push({ name: node.name, start: charOffsetOf(byteStart) });
+    }
+    node.children?.forEach(visit);
+  };
+  visit((parsed as { ast: AstroNode }).ast);
+  return elements;
+}
+
+type JsxElement = { type: 'JSXElement'; openingElement: { start: number; name: { type: string; name: string } } };
+
+function rustElements(parsed: unknown): AstroElement[] {
+  const elements: AstroElement[] = [];
+  const visit = (value: unknown) => {
+    if (!value || typeof value !== 'object') {
+      return;
+    }
+    const { type, openingElement } = value as Partial<JsxElement>;
+    if (type === 'JSXElement' && openingElement?.name.type === 'JSXIdentifier') {
+      elements.push({ name: openingElement.name.name, start: openingElement.start });
+    }
+    Object.values(value).forEach(visit);
+  };
+  visit((parsed as { ast: unknown }).ast);
+  return elements;
+}
+
+function loadAstroParser(): ((code: string) => AstroElement[]) | null {
+  for (const { module, elementsOf } of ASTRO_PARSERS) {
+    try {
+      const { parse } = require(module) as { parse: (src: string) => unknown };
+      return (code) => elementsOf(parse(code), code);
+    } catch (error) {
+      if ((error as { code?: string }).code !== MODULE_NOT_FOUND) {
+        throw error;
+      }
+    }
   }
+
+  return null;
 }
 
 function astroTags(code: string): Tag[] {
-  const compiler = astroCompiler();
-  if (!compiler) {
+  const elementsOf = loadAstroParser();
+  if (!elementsOf) {
     return [];
   }
 
   const lineStarts = lineStartsOf(code);
-  const charOffsetOf = charOffsets(code);
-  const tags: Tag[] = [];
-  const visit = (node: AstroNode) => {
-    const byteStart = node.position?.start.offset;
-    if (node.type === 'element' && node.name && byteStart !== undefined && !NOT_STAMPED.has(node.name)) {
-      const start = charOffsetOf(byteStart);
-      tags.push({ nameEnd: start + 1 + node.name.length, ...position(lineStarts, start) });
-    }
-    node.children?.forEach(visit);
-  };
-  visit(compiler.parse(code).ast);
-  return tags;
+
+  return elementsOf(code)
+    .filter(({ name }) => HOST_TAG.test(name) && !NOT_STAMPED.has(name))
+    .map(({ name, start }) => ({ nameEnd: start + 1 + name.length, ...position(lineStarts, start) }));
 }
 
 function charOffsets(code: string): (byteOffset: number) => number {

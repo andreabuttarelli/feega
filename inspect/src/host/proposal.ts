@@ -1,12 +1,16 @@
 import { addDependency } from '@feega/live-edit/add-dependency';
 import { addImport, importLine, relativeImport } from '@feega/live-edit/add-import';
 import { AddPlace, addMarkup } from '@feega/live-edit/add-node';
-import type { LiveAt } from '@feega/live-edit/class-patch';
+import { offsetOf, type LiveAt } from '@feega/live-edit/class-patch';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
+import { indentOf, reindented } from '@feega/live-edit/move-into';
+import { elementRange } from '@feega/live-edit/element-range';
+import { GLOBAL_SHEETS, globalSheetOf } from '@feega/live-edit/font-wiring';
 import { inside, liveAtOf } from '@feega/live-edit/live-ask';
 import { setAttributes } from '@feega/live-edit/set-attributes';
 import type { Css } from '@feega/live-edit/style-attr';
-import { OpKind, Place, type ComponentFile, type Op, type SupportFile } from '@feega/plugin-api/protocol';
+import { OpKind, Place, type ComponentFile, type Op, type SheetRule, type SupportFile } from '@feega/plugin-api/protocol';
+import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 
 export type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -16,10 +20,11 @@ type Handler<K extends OpKind> = (deps: ProposalDeps, op: Extract<Op, { kind: K 
 
 const PACKAGE_FILE = 'package.json';
 const BINARY = 'base64';
+const CONTENT_INDENT = '  ';
 
-const ORDER: OpKind[] = [OpKind.Style, OpKind.Attributes, OpKind.Dependency, OpKind.Asset, OpKind.Insert];
+const ORDER: OpKind[] = [OpKind.Style, OpKind.Attributes, OpKind.Dependency, OpKind.Asset, OpKind.Insert, OpKind.Markup];
 
-const PLACES: Record<Place, AddPlace> = { [Place.Auto]: AddPlace.Auto, [Place.Child]: AddPlace.Child, [Place.After]: AddPlace.After, [Place.Before]: AddPlace.Before };
+const PLACES: Record<Exclude<Place, Place.Content>, AddPlace> = { [Place.Auto]: AddPlace.Auto, [Place.Child]: AddPlace.Child, [Place.After]: AddPlace.After, [Place.Before]: AddPlace.Before };
 
 const refused = (reason: string): Changes => ({ ok: false, reason });
 
@@ -116,12 +121,49 @@ const insert: Handler<OpKind.Insert> = async (deps, op) => {
   return { ok: true, changes: [{ ...page, after: imported.after }, ...made] };
 };
 
+async function recontented(deps: ProposalDeps, at: LiveAt, markup: string): Promise<Changes> {
+  const before = await deps.read(at.file);
+  const range = before === null ? null : elementRange(before, offsetOf(before, at));
+  if (before === null || !range) {
+    return refused(`${at.file}: ${UNTRACKED_ELEMENT}`);
+  }
+  if (range.end === range.openEnd + 1) {
+    return refused(`<${range.tag}> cannot hold content`);
+  }
+  const own = indentOf(before.slice(before.lastIndexOf('\n', range.start - 1) + 1));
+  const inner = `\n${reindented(markup, own + CONTENT_INDENT)}\n${own}`;
+  return { ok: true, changes: [{ path: at.file, before, after: before.slice(0, range.openEnd + 1) + inner + before.slice(range.closeStart) }] };
+}
+
+async function sheetChange(deps: ProposalDeps, rule: SheetRule): Promise<Changes> {
+  const path = await globalSheetOf(deps.read, GLOBAL_SHEETS.map((sheet) => appPath(deps, sheet)));
+  if (!path) {
+    return refused('no global stylesheet found to hold the rules');
+  }
+  const before = (await deps.read(path)) ?? '';
+  return { ok: true, changes: before.includes(rule.marker) ? [] : [{ path, before, after: `${before}${before && !before.endsWith('\n\n') ? '\n' : ''}${rule.css}` }] };
+}
+
+const markup: Handler<OpKind.Markup> = async (deps, op) => {
+  const at = located(deps, op.at);
+  if (typeof at === 'string') {
+    return refused(at);
+  }
+  const placed = op.place === Place.Content ? await recontented(deps, at, op.markup) : await addMarkup(deps.read, at, op.markup, PLACES[op.place]);
+  if (!placed.ok || !op.sheet) {
+    return placed;
+  }
+  const sheet = await sheetChange(deps, op.sheet);
+  return sheet.ok ? { ok: true, changes: [...placed.changes, ...sheet.changes] } : sheet;
+};
+
 const HANDLERS: { [K in OpKind]: Handler<K> } = {
   [OpKind.Style]: style,
   [OpKind.Attributes]: attributes,
   [OpKind.Dependency]: dependency,
   [OpKind.Asset]: asset,
-  [OpKind.Insert]: insert
+  [OpKind.Insert]: insert,
+  [OpKind.Markup]: markup
 };
 
 const overlaid = (read: ReadFile, changes: FileChange[]): ReadFile => async (path) => {

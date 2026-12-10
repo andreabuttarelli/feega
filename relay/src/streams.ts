@@ -1,3 +1,4 @@
+import { PAGE_LOADING } from '../../packages/share-protocol/src/loading';
 import { SET_COOKIE_SEPARATOR, type ResHead } from '../../packages/share-protocol/src/frame';
 
 const HTTP_BAD_GATEWAY = 502;
@@ -23,7 +24,19 @@ export type Pending = {
   timeout: () => void;
 };
 
-export function pendingResponse(): { response: Promise<Response>; pending: Pending } {
+export enum Wanted {
+  Page = 'page',
+  Other = 'other'
+}
+
+const RETRY_FIRST_MS = 1000;
+const RETRY_CEILING_MS = 8000;
+
+const LOADING_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loading</title><body style="margin:0;display:grid;place-items:center;height:100vh;font:14px system-ui;background:#0b0b0c;color:#aaa">Loading the page\u2026<script>parent.postMessage('${PAGE_LOADING}','*');var n=Number(window.name.replace('feega-retry-',''))||0;window.name='feega-retry-'+(n+1);setTimeout(function(){location.reload()},Math.min(${RETRY_FIRST_MS}*Math.pow(2,n),${RETRY_CEILING_MS}))</script>`;
+
+const loadingPage = () => new Response(LOADING_PAGE, { status: HTTP_GATEWAY_TIMEOUT, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+
+export function pendingResponse(wanted: Wanted = Wanted.Other): { response: Promise<Response>; pending: Pending } {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();
   let started = false;
@@ -43,7 +56,7 @@ export function pendingResponse(): { response: Promise<Response>; pending: Pendi
       started ? writer.abort(message).catch(() => undefined) : settle(failure(HTTP_BAD_GATEWAY, message));
     },
     timeout: () => {
-      started || settle(failure(HTTP_GATEWAY_TIMEOUT, 'the host did not answer'));
+      started || settle(wanted === Wanted.Page ? loadingPage() : failure(HTTP_GATEWAY_TIMEOUT, 'the host did not answer'));
     }
   };
   return { response, pending };

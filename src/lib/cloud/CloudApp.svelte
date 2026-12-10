@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { browserStorage, clearedForBuild } from './client/stale-storage';
+  import { buildOf, editorBundle } from './client/editor-bundle';
   import '../../../desktop/src/renderer/fonts.css';
   import tokens from '../../../packages/desktop-ui/tokens.css?inline';
-  import tabBar from '../../../inspect/src/webview/tab-bar.css?inline';
   import desktop from '../../../desktop/src/renderer/style.css?inline';
   import cloud from './client/cloud.css?inline';
   import { mountShell } from './client/root';
@@ -15,6 +15,7 @@
   import { ACCESS_EVENT, BootView, bootViewOf, OPENING_EVENT, PHASE_EVENT, Screen } from './client/boot-view';
   import { replaceState } from '$app/navigation';
   import { deepLinkOf, projectAddressOf } from './client/deeplink';
+  import { draftInputOf, draftOfParams } from '$lib/projects/draft';
   import { CRASH_EVENT, type Explained } from './client/crash-screen';
   import { EXIT_EVENT, type DevExit } from './client/dev-exit';
   import { FAILURE_EVENT } from './client/boot-error';
@@ -27,17 +28,18 @@
   import BootStatus from './ui/BootStatus.svelte';
 
   type Link = { room?: string };
-  type Client = { open: (input: string, link?: Link) => void; retry: (input: string, link?: Link) => void; prefetch: (input: string) => void };
+  type Client = { setUser: (email: string) => void; open: (input: string, link?: Link) => void; retry: (input: string, link?: Link) => void; prefetch: (input: string) => void };
 
-  let { access, editors, teamBanner = null }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null } = $props();
+  let { access, editors, teamBanner = null, email = '' }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null; email?: string } = $props();
 
   const deep = typeof location === 'undefined' ? null : deepLinkOf(location.pathname, location.search);
+  const draft = typeof location === 'undefined' || deep ? null : draftOfParams(new URLSearchParams(location.search));
   const reloadHref = typeof location === 'undefined' ? '' : `${location.pathname}${location.search}`;
   const client = () => (window as unknown as { feegaCloud: Client }).feegaCloud;
 
   let isolated = $state(true);
   let host: HTMLElement | undefined = $state();
-  let screen = $state(deep ? Screen.Boot : Screen.Picker);
+  let screen = $state(deep || draft ? Screen.Boot : Screen.Picker);
   let account = $state<Account | null>(null);
   let repos = $state<Repo[] | null>(null);
   let installUrl = $state('');
@@ -45,7 +47,7 @@
   let chosen = $state<{ name: string; branch: string } | null>(null);
   let branches = $state<string[]>([]);
   let branch = $state('');
-  let opened = $state(deep?.repo ?? '');
+  let opened = $state(deep?.repo ?? draft?.name ?? '');
   let phase = $state('');
   let failure = $state('');
   let exit = $state<DevExit | null>(null);
@@ -88,7 +90,7 @@
   }
 
   function open(target: string, link?: Link) {
-    opened = repoOf(target).repo;
+    opened = draft?.name ?? repoOf(target).repo;
     phase = '';
     failure = '';
     exit = null;
@@ -97,7 +99,7 @@
     lastOpen = { target, link };
     screen = Screen.Boot;
     const { ref } = repoOf(target);
-    if (!deep) {
+    if (!deep && !draft) {
       replaceState(projectAddressOf(opened, ref), {});
     }
     const repo = opened;
@@ -141,11 +143,18 @@
     listeners.forEach(([name, listener]) => window.addEventListener(name, listener));
     refetchOnFocus(window, picking, () => void loadRepos());
 
-    mountShell(host as HTMLElement, shadowCss(tokens, tabBar, desktop, cloud), SHELL_MARKUP);
-    clientReady = clearedForBuild(browserStorage(), import.meta.env.VITE_CLOUD_ASSET_VERSION)
+    mountShell(host as HTMLElement, shadowCss(tokens, desktop, cloud), SHELL_MARKUP);
+    clientReady = editorBundle()
+      .then(({ hash }) => buildOf(import.meta.env.VITE_CLOUD_ASSET_VERSION, hash))
+      .catch(() => import.meta.env.VITE_CLOUD_ASSET_VERSION)
+      .then((build) => clearedForBuild(browserStorage(), build))
       .then(() => import('./client/app'))
+      .then(() => email && client().setUser(email))
       .then(() => import('./client/shell'));
     void loadAccount();
+    if (draft) {
+      open(draftInputOf(draft));
+    }
     if (deep) {
       open(deep.ref ? `${deep.repo}@${deep.ref}` : deep.repo, { room: deep.room });
     }

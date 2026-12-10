@@ -5,16 +5,24 @@
   import FolderIcon from '@lucide/svelte/icons/folder';
   import LinkIcon from '@lucide/svelte/icons/link-2';
   import UsersIcon from '@lucide/svelte/icons/users';
+  import GlobeIcon from '@lucide/svelte/icons/globe';
   import SettingsIcon from '@lucide/svelte/icons/settings';
+  import DownloadIcon from '@lucide/svelte/icons/download';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+  import CheckIcon from '@lucide/svelte/icons/check';
+  import PlusIcon from '@lucide/svelte/icons/plus';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from './Wordmark.svelte';
+  import Face from './Face.svelte';
+  import NewTeamDialog from './NewTeamDialog.svelte';
   import '$lib/app/desktop-look.css';
   import '../../../../packages/desktop-ui/tokens.css';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { signOutForm } from '$lib/auth/sign-out-form';
+  import { TOUR_REPLAY_PATH } from '$lib/onboarding/tour';
   import { activeNav, NAV_ITEMS, NavItem } from '$lib/app/nav';
   import { chooseWorkspace } from '$lib/dashboard/api';
+  import { teamMenu, TeamMenuKind } from '$lib/app/team-menu';
   import { DASHBOARD_PATH, DASHBOARD_SETTINGS_HOME, TEAM_PATH } from '$lib/settings/paths';
   import { dashboardSettingsHref } from '$lib/components/settings/platforms';
   import { SettingsSection } from '$lib/settings/sections';
@@ -27,15 +35,19 @@
   const ICONS: Record<NavItem, Component<{ size?: number }>> = {
     [NavItem.Projects]: FolderIcon,
     [NavItem.Links]: LinkIcon,
+    [NavItem.Studios]: GlobeIcon,
     [NavItem.Team]: UsersIcon,
-    [NavItem.Settings]: SettingsIcon
+    [NavItem.Settings]: SettingsIcon,
+    [NavItem.Download]: DownloadIcon
   };
 
   let switching = $state(false);
   let menuHost = $state<HTMLElement | null>(null);
+  let newTeamOpen = $state(false);
 
   const label = $derived(profile.name?.trim() || profile.email);
   const active = $derived(activeNav(pathname));
+  const teamEntries = $derived(teamMenu(workspaces, org.id));
 
   async function switchTeam(orgId: string) {
     if (orgId === org.id) {
@@ -52,35 +64,43 @@
 <div class="shell fd">
   <a class="brand" href={DASHBOARD_PATH} aria-label="feega"><FeegaMark size={20} /><Wordmark /></a>
 
-  {#if workspaces.length > 1}
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger class="team" data-testid="team-switcher" disabled={switching}>
-        <span class="team-name">{org.name}</span>
-        <ChevronsUpDownIcon size={14} />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
-        <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
-        {#each workspaces as workspace (workspace.id)}
-          <DropdownMenu.Item onSelect={() => switchTeam(workspace.id)}>{workspace.name}</DropdownMenu.Item>
-        {/each}
-      </DropdownMenu.Content>
-    </DropdownMenu.Root>
-  {:else}
-    <span class="team solo" data-testid="team-name"><span class="team-name">{org.name}</span></span>
-  {/if}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger class="team" data-testid="team-switcher" disabled={switching}>
+      <span class="team-face"><Face name={org.name} url={null} /></span>
+      <span class="team-name">{org.name}</span>
+      <ChevronsUpDownIcon size={14} />
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
+      <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
+      {#each teamEntries as entry, index (index)}
+        {#if entry.kind === TeamMenuKind.Team}
+          <DropdownMenu.Item class="team-entry" data-testid="team-option" onSelect={() => switchTeam(entry.id)}>
+            <span class="team-entry-name">{entry.name}</span>
+            {#if entry.current}<CheckIcon size={16} aria-label={$_('app.team.current')} />{/if}
+          </DropdownMenu.Item>
+        {:else if entry.kind === TeamMenuKind.Separator}
+          <DropdownMenu.Separator />
+        {:else if entry.kind === TeamMenuKind.New}
+          <DropdownMenu.Item data-testid="team-new" onSelect={() => (newTeamOpen = true)}><PlusIcon size={16} />{$_('app.team.menu.new')}</DropdownMenu.Item>
+        {:else}
+          <DropdownMenu.Item><a class="entry cased" href={entry.href}>{$_('app.team.menu.settings')}</a></DropdownMenu.Item>
+        {/if}
+      {/each}
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
 
   <nav class="nav" data-testid="app-nav" aria-label="Feega">
     {#each NAV_ITEMS as item (item.id)}
       {@const Icon = ICONS[item.id]}
       <a href={item.href} aria-current={item.id === active ? 'page' : undefined}>
         <Icon size={18} />
-        <span>{$_(item.labelKey)}</span>
+        <span class="nav-text">{$_(item.labelKey)}</span>
       </a>
     {/each}
   </nav>
 
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="account" data-testid="account-menu"><span class="avatar">{label[0]}</span><span class="account-name">{label}</span></DropdownMenu.Trigger>
+    <DropdownMenu.Trigger class="account" data-testid="account-menu"><Face name={label} url={profile.avatarUrl} /><span class="account-name">{label}</span></DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
       <DropdownMenu.Label>
         <span class="who">{profile.name?.trim() ?? ''}</span>
@@ -90,6 +110,7 @@
       <DropdownMenu.Item><a class="entry" href={DASHBOARD_SETTINGS_HOME}>{$_('app.account.settings')}</a></DropdownMenu.Item>
       <DropdownMenu.Item><a class="entry" href={TEAM_PATH}>{$_('app.account.team')}</a></DropdownMenu.Item>
       <DropdownMenu.Item><a class="entry" href={dashboardSettingsHref(SettingsSection.Billing)}>{$_('app.account.billing')}</a></DropdownMenu.Item>
+      <DropdownMenu.Item><a class="entry" href={TOUR_REPLAY_PATH} data-sveltekit-reload>{$_('app.account.tour')}</a></DropdownMenu.Item>
       <DropdownMenu.Item>
         <form method="POST" action="/auth/signout" use:signOutForm>
           <button type="submit" class="entry">{$_('app.account.signOut')}</button>
@@ -105,6 +126,8 @@
   </main>
 
   <div class="menu-host" bind:this={menuHost}></div>
+
+  <NewTeamDialog bind:open={newTeamOpen} host={menuHost} />
 </div>
 
 <style>
@@ -169,6 +192,10 @@
     outline-offset: 2px;
   }
 
+  .team-face {
+    display: none;
+  }
+
   .team-name {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -231,20 +258,6 @@
     color: #fff;
   }
 
-  .shell :global(.avatar) {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--sx-accent);
-    color: #000;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-  }
-
   .shell :global(.account-name) {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -255,6 +268,7 @@
     background: var(--fd-app);
     grid-area: main;
     min-width: 0;
+    overflow-x: hidden;
     overflow-y: auto;
   }
 
@@ -288,6 +302,14 @@
     background: var(--sx-pill);
   }
 
+  .entry.cased {
+    text-transform: none;
+  }
+
+  .shell :global(.team-entry) {
+    justify-content: space-between;
+  }
+
   .who,
   .email {
     display: block;
@@ -311,6 +333,10 @@
   }
 
   @media (max-width: 767px) {
+    :global(:root[data-shell='app']) {
+      --bottom-nav-clearance: calc(var(--sx-s4) + 64px + var(--sx-s2) + env(safe-area-inset-bottom));
+    }
+
     .shell {
       grid-template-columns: auto minmax(0, 1fr) auto;
       grid-template-rows: auto 1fr;
@@ -322,45 +348,109 @@
       padding-bottom: calc(56px + env(safe-area-inset-bottom));
     }
 
-    .brand,
+    .brand {
+      display: none;
+    }
+
+    .shell {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'team account'
+        'main main';
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
     .shell > :global(.team),
     .shell > :global(.account) {
+      position: sticky;
+      top: var(--sx-s3);
+      z-index: 20;
       align-self: center;
-      margin: var(--sx-s2) var(--sx-s2);
+      margin: var(--sx-s3) var(--sx-s4);
+      backdrop-filter: blur(20px) saturate(1.6);
+      -webkit-backdrop-filter: blur(20px) saturate(1.6);
+      box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
     }
 
     .shell > :global(.team) {
+      justify-self: start;
       justify-content: flex-start;
+      gap: 10px;
       min-width: 0;
+      max-width: 100%;
+      height: 44px;
+      padding: 0 14px 0 5px;
+      border: 1px solid rgb(255 255 255 / 0.08);
+      background: rgb(30 30 30 / 0.85);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .team-face {
+      display: flex;
+    }
+
+    .team-face :global(.face) {
+      width: 34px;
+      height: 34px;
+      font-size: 15px;
     }
 
     .shell > :global(.account) {
-      max-width: 40vw;
+      padding: 0;
+      height: auto;
+      border-radius: 50%;
+    }
+
+    .shell > :global(.account) :global(.face) {
+      width: 44px;
+      height: 44px;
+    }
+
+    .shell :global(.account-name) {
+      display: none;
     }
 
     .nav {
       position: fixed;
-      inset: auto 0 0 0;
+      inset: auto 0 calc(var(--sx-s4) + env(safe-area-inset-bottom)) 0;
       z-index: 20;
       flex-direction: row;
-      justify-content: space-around;
       gap: 0;
-      padding: var(--sx-s2) var(--sx-s2) calc(var(--sx-s2) + env(safe-area-inset-bottom));
-      background: var(--fd-card);
+      width: min(320px, calc(100% - 2 * var(--sx-s4)));
+      margin: 0 auto;
+      padding: 5px;
+      border: 1px solid rgb(255 255 255 / 0.14);
+      border-radius: 999px;
+      background: rgb(30 30 30 / 0.85);
+      backdrop-filter: blur(20px) saturate(1.6);
+      -webkit-backdrop-filter: blur(20px) saturate(1.6);
+      box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
     }
 
     .nav a {
       flex: 1;
-      flex-direction: column;
       justify-content: center;
-      gap: 2px;
-      height: auto;
-      padding: var(--sx-s2) 0;
-      font-size: 12px;
+      height: 52px;
+      padding: 0;
+      color: #fff;
+    }
+
+    .nav a[aria-current='page'] {
+      background: rgb(0 0 0 / 0.35);
+    }
+
+    .nav-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
     }
 
     .dash {
-      padding: var(--sx-s4) var(--sx-s4) var(--sx-s6);
+      padding: var(--sx-s4) var(--sx-s4) calc(96px + env(safe-area-inset-bottom));
     }
   }
 </style>

@@ -1,3 +1,5 @@
+import type { ViewState } from './view';
+
 export enum FrameType {
   ReqHead = 1,
   ReqBody = 2,
@@ -13,7 +15,9 @@ export enum FrameType {
   Presence = 12,
   Kick = 13,
   Role = 14,
-  Close = 15
+  Close = 15,
+  Ask = 16,
+  Answer = 17
 }
 
 export enum Payload {
@@ -38,7 +42,9 @@ export const FRAME_PAYLOADS: Record<FrameType, Payload> = {
   [FrameType.Presence]: Payload.Json,
   [FrameType.Kick]: Payload.Json,
   [FrameType.Role]: Payload.Json,
-  [FrameType.Close]: Payload.Empty
+  [FrameType.Close]: Payload.Empty,
+  [FrameType.Ask]: Payload.Json,
+  [FrameType.Answer]: Payload.Json
 };
 
 export type Frame = { streamId: number; type: FrameType; payload: Uint8Array };
@@ -50,12 +56,14 @@ export type ResHead = { status: number; headers: Headers };
 export type WsOpen = { path: string; headers: Headers; protocols: string[] };
 export type WsClose = { code: number; reason: string };
 export type ErrorBody = { message: string };
-export type Role = 'host' | 'editor' | 'viewer';
+export type Role = 'host' | 'editor' | 'viewer' | 'client';
 export type VisitorRole = Exclude<Role, 'host'>;
-export type VisitorInfo = { userId: string; name: string; role: VisitorRole };
+export type TokenRole = Role | 'agent';
+export type VisitorInfo = { userId: string; name: string; role: VisitorRole; avatar?: string; guest?: true };
 export type Point = { x: number; y: number };
-export type Present = VisitorInfo & { selection?: string; cursor?: Point };
-export type Presence = { visitors: Present[] };
+export type Present = VisitorInfo & { selection?: string; cursor?: Point; view?: ViewState };
+export type AgentPresent = { userId: string; name: string };
+export type Presence = { visitors: Present[]; agents?: AgentPresent[] };
 export type Kick = { userId: string };
 export type Roled = { userId: string; role: VisitorRole };
 

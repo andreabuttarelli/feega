@@ -57,6 +57,12 @@ describe('the chat transcript', () => {
   });
 
   it('adds what the user said with the context it carried', () => {
-    expect(said([], 'fix it', 'src/a.ts:1:1')).toEqual([{ kind: ItemKind.User, text: 'fix it', context: 'src/a.ts:1:1' }]);
+    expect(said([], 'fix it', 'src/a.ts:1:1')).toEqual([{ kind: ItemKind.User, text: 'fix it', context: 'src/a.ts:1:1', images: [] }]);
+  });
+
+  it('keeps references to the images the user attached, never their data', () => {
+    const images = [{ hash: 'a'.repeat(64), mimeType: 'image/png' }];
+
+    expect(said([], 'see', null, images)).toEqual([{ kind: ItemKind.User, text: 'see', context: null, images }]);
   });
 });

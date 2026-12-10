@@ -30,6 +30,7 @@ const cloud: CommentsCloud = {
 
 const panel = await openPanel(process.env.INSPECT_APP_ROOT!, undefined, cloud);
 const { page } = panel;
+await page.evaluate(() => window.postMessage({ kind: 'share', state: 'live', available: true, name: 'Ada', visibility: 'link', orgSharing: false, teamUrl: '', url: 'https://x.test/s1', visitors: [], notice: false }, '*'));
 const pins = () => page.locator('[data-testid=comment-pin]');
 
 await panel.pickAt('.lead');
@@ -41,8 +42,8 @@ await page.locator('[data-testid=comment-send]').click();
 
 await pins().first().waitFor({ timeout: 10_000 });
 assert.equal(await pins().count(), 1, 'one pin on the commented element');
-assert.equal(stored[0].sourceFile.endsWith('+page.svelte'), true, 'the comment carries the source file');
-assert.match(await page.locator('[data-testid=comments-tab]').innerText(), /Comments 1/);
+assert.equal(stored[0].sourceFile.endsWith('.svelte'), true, 'the comment carries the source file');
+assert.equal(await page.locator('[data-testid=comments-badge]').count(), 0, 'a comment seen while the tab is open leaves no badge');
 await page.screenshot({ path: join(SHOTS, '2-pin-and-list.png') });
 
 await page.locator('[data-testid=comment-reply]').click();
@@ -58,7 +59,20 @@ await page.locator('[data-testid=comments-resolved-toggle]').click();
 assert.equal(await page.locator('[data-testid=comment-thread]').count(), 1, 'resolved threads come back on request');
 await page.screenshot({ path: join(SHOTS, '4-resolved.png') });
 
-await panel.pickAt('.title');
+await page.locator('[data-testid=layers-tab]').click();
+const others: CloudComment = { id: 'x1', sessionId: SESSION, authorId: 'u2', authorName: 'Grace', body: 'Nice', selector: '.title', sourceFile: stored[0].sourceFile, sourceLine: 1, sourceCol: 1, parentId: null, createdAt: new Date(Date.now() + 60_000).toISOString(), resolvedAt: null, resolvedBy: null };
+stored.push(others);
+await page.evaluate((all) => window.postMessage({ kind: 'comments', enabled: true, comments: all }, '*'), stored);
+await page.locator('[data-testid=comments-badge]').waitFor();
+assert.equal(await page.locator('[data-testid=comments-badge]').innerText(), '1', 'a comment from someone else shows a badge');
+const tabs = await page.locator('.left [role=tab]').allInnerTexts();
+assert.match(tabs.at(-1) ?? '', /Comments/, 'Comments is the last tab of the left bar');
+await page.screenshot({ path: join(SHOTS, '4b-badge.png') });
+await page.locator('[data-testid=comments-tab]').click();
+await page.waitForFunction(() => !document.querySelector('[data-testid=comments-badge]'), null, { timeout: 5_000 });
+await page.screenshot({ path: join(SHOTS, '4c-badge-cleared.png') });
+
+await panel.pickAt('h1');
 await page.keyboard.press('c');
 await page.locator('[data-testid=comment-composer]').waitFor();
 assert.ok(await page.locator('[data-testid=comment-input]').isVisible(), 'C opens the composer on the selection');

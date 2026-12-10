@@ -8,7 +8,7 @@ import { siteUrl } from '$lib/seo';
 // anyone but the account owner. Override EMAIL_FROM entirely, or just EMAIL_DOMAIN to change only
 // the domain while keeping the default local-part and display name.
 const EMAIL_DOMAIN = env.EMAIL_DOMAIN || senderEmailDomain();
-const FROM = env.EMAIL_FROM || `feega <noreply@${EMAIL_DOMAIN}>`;
+export const defaultSender = () => env.EMAIL_FROM || `Feega <no-reply@${EMAIL_DOMAIN}>`;
 
 // Always send a plain-text part alongside the HTML: a missing text/plain alternative is a strong
 // spam signal, so this materially improves inbox placement (and degrades gracefully everywhere).
@@ -27,7 +27,7 @@ export async function sendEmail(opts: { to: string; subject: string; html: strin
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: opts.from ?? FROM, to: [opts.to], subject: opts.subject, html: opts.html, text: opts.text, ...(opts.replyTo ? { reply_to: opts.replyTo } : {}), ...(opts.headers ? { headers: opts.headers } : {}) }),
+    body: JSON.stringify({ from: opts.from ?? defaultSender(), to: [opts.to], subject: opts.subject, html: opts.html, text: opts.text, ...(opts.replyTo ? { reply_to: opts.replyTo } : {}), ...(opts.headers ? { headers: opts.headers } : {}) }),
     signal: AbortSignal.timeout(10_000)
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);

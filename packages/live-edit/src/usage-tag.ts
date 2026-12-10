@@ -1,6 +1,7 @@
 import { offsetOf, type LiveAt } from './class-patch';
 import type { ReadFile } from './files';
 import { hiddenOut, spanOf } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type Which = { index: number; count: number };
 
@@ -11,6 +12,9 @@ export type UsageTag = { page: string; hidden: string; binding: Binding; tagAt: 
 export type Located = { ok: true; found: UsageTag } | { ok: false; reason: string };
 
 const IMPORT = /import\s+(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\}\s*)?from\s*(['"])([^'"]+)\3;?/g;
+
+const squashed = (name: string) => name.replace(/[-_]/g, '').toLowerCase();
+const sameName = (exported: string, file: string) => squashed(exported) === squashed(file);
 
 export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 export const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -26,9 +30,9 @@ export function bindingOf(source: string, name: string): Binding | null {
     if (m[1]) {
       return { local: m[1], named: false, statement: m[0], quote: m[3], specifier };
     }
-    const entry = m[2]?.split(',').map((s) => s.trim()).find((s) => s === name);
+    const entry = m[2]?.split(',').map((s) => s.trim()).find((s) => s === name || sameName(s, name));
     if (entry) {
-      return { local: name, named: true, statement: m[0], quote: m[3], specifier };
+      return { local: entry, named: true, statement: m[0], quote: m[3], specifier };
     }
   }
   return null;
@@ -50,7 +54,7 @@ export async function locateUsage(read: ReadFile, component: string, usage: Live
   const hidden = hiddenOut(page);
   const parent = spanOf(hidden, offsetOf(hidden, usage));
   if (!parent) {
-    return refuse('the element is not where the page says');
+    return refuse(UNTRACKED_ELEMENT);
   }
 
   const tags = new RegExp(`<(?:${escaped(binding.local)}|${escaped(kebab(binding.local))})(?=[\\s/>])`, 'g');

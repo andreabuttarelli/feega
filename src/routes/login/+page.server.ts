@@ -13,6 +13,9 @@ import { RETURN_PARAM, returnPathOf } from '$lib/return-path';
 import { NATIVE_AUTH_BASE, isNativeShell } from '$lib/native-shell';
 import { appleSignInFlag, appleSignInShown } from '$lib/apple-sign-in/visibility';
 import { env } from '$env/dynamic/private';
+import { guestHrefOf } from '$lib/server/cloud/guest';
+import { peekReturn } from '$lib/server/cloud/return-path';
+import { visitorDb } from '$lib/server/cloud/visitor-db';
 import { env as publicEnv } from '$env/dynamic/public';
 import { DomainVerdict, signupVerdict } from '$lib/server/email-policy/domain-policy';
 import { TURNSTILE_FIELD, TurnstileOutcome, turnstileConfig, verifyTurnstile } from '$lib/server/email-policy/turnstile';
@@ -54,7 +57,9 @@ export const load: PageServerLoad = async ({ url, request, cookies, locals: { sa
   const inviteToken = inviteTokenIn(url.searchParams);
   const inviteError = inviteErrorIn(url);
   const signInError = signInErrorIn(url);
-  const page = { cliPort, cliState, inviteToken, inviteError, signInError, homeHref: null as string | null, returnTo: returnPathOf(url.searchParams.get(RETURN_PARAM)), preferSignup: preferSignup(url), appleSignIn: appleSignInHere(url, request), turnstileSiteKey: publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? '' };
+  const back = peekReturn(cookies);
+  const guestHref = back ? await guestHrefOf(visitorDb(), back) : null;
+  const page = { guestHref, cliPort, cliState, inviteToken, inviteError, signInError, homeHref: null as string | null, returnTo: returnPathOf(url.searchParams.get(RETURN_PARAM)), preferSignup: preferSignup(url), appleSignIn: appleSignInHere(url, request), turnstileSiteKey: publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? '' };
 
   const { session, user } = await safeGetSession();
   const client = session && user ? await db() : null;
@@ -94,12 +99,13 @@ async function routeAfterAuth(
     throw redirect(303, back);
   }
 
+  const invite = inviteTokenIn(data);
   const { user } = await locals.safeGetSession();
   const db = user ? await locals.db() : null;
   if (!user || !db) {
-    throw redirect(303, '/login');
+    throw redirect(303, invite ? `/login?${new URLSearchParams({ [INVITE_PARAM]: invite })}` : '/login');
   }
-  throw redirect(303, await landingPath(db, user, cookies, inviteTokenIn(data)));
+  throw redirect(303, await landingPath(db, user, cookies, invite));
 }
 
 export const actions: Actions = {

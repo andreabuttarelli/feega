@@ -124,3 +124,33 @@ Run: production build and `vite preview`, Chromium, cold, one cell at a time. `h
 | taunoha/nuxt3-boilerplate | app false, home false | app false, home false: same in both runs, the log shows `unifont` font fetches failing; Nuxt is not touched by this change |
 
 Not covered: React Router framework mode needs `basename` in its config as well as Vite `base`, so it stays `None`. Nuxt, Astro, Next, Gatsby, Angular and CRA are `None` in the table; a row changes to a mechanism only with a cell that proves it.
+
+
+## Run 2026-12-05: the first run of the 31-repo net
+
+Chromium only, `vite dev` on :5177, three runners at once on one machine (`scripts/cloud-matrix-all.mjs`, `T=240000`, `APP_WAIT=60000`). Branch `feat/cloud-robustness` with the rolldown seeding of #3059 and the failure classes. 20 of 31 public repos ran before the run was stopped; the other 11 did not run: ixartz/Next-js-Boilerplate, nextjs/saas-starter, nextjs/nextgram, timlrx/tailwind-nextjs-starter-blog, vercel/ai-chatbot, gatsbyjs/gatsby-starter-blog, hngngn/shadcn-solid, vuejs/vitepress, t3-oss/create-t3-turbo, huntabyte/shadcn-svelte, kentcdodds/kentcdodds.com. Timings are slower than the older runs because of the three runners; the short `APP_WAIT` can turn a slow dev server into "app blank".
+
+| repo | cold | warm | what the log says |
+|---|---|---|---|
+| sveltejs/realworld | pass 51s | pass 16s | |
+| sveltejs/kit-template-default | ready, app blank 56s | ready, app blank 20s | Vite 8 and SvelteKit 3: `failed to load config`, `TypeError: adapter is not a function` from `import adapter from '@sveltejs/adapter-auto'` in `vite.config.js` (the config bundled by rolldown runs, the default import is not the function). The sync failure was tolerated by `prepare`, the dev server then exited. Fixed in `vivari-core-1.3.10-feega.2` (a static import of a module with top-level await waits for it): 2026-12-05, cold 56s and warm 20s, styled app |
+| mattjennings/sveltekit-blog-template | pass 114s | pass 23s | |
+| bradtraversy/react-crash-2024 | pass 24s | fail timeout | warm open never reached a phase in 240 s, no error: the old WebKit-class stall, here on Chromium |
+| bradtraversy/vue-crash-2024 | pass 16s | pass 7s | |
+| Barata-Ribeiro/vite-vanilla-js-template | fail | not run | `npm error code EUNSUPPORTEDPROTOCOL Unsupported URL Type "catalog:"`: pnpm catalogs. Fixed after this cell by `pnpm-catalog.ts`; not re-run |
+| mdn/todo-react | fail | not run | `npm error code EINTEGRITY`: a package from the registry does not match its checksum, twice (after the repair too). Yarn repo with no `package-lock.json`, so npm trusts the packument integrity. Package not identified; suspect the VM's wasm aliases (esbuild, rollup) |
+| withastro/blog-tutorial-demo | pass 24s | pass 9s | |
+| onwidget/astrowind | pass 150s | pass 40s | before: rolldown fell back to `pnpm i`, dev server exited. Now the binding is seeded |
+| satnaing/astro-paper | pass 151s | pass 42s | Astro 7, Tailwind 4, sharp, pnpm lockfile: renders |
+| taunoha/nuxt3-boilerplate | ready, home missing 60s | ready, unstyled 26s | `unifont` font fetches fail as before |
+| nuxt-ui-templates/starter | fail timeout | not run | stuck at "installing dependencies" for 240 s (two attempts, one under contention) |
+| nuxt-ui-templates/dashboard | fail timeout | not run | same |
+| elk-zone/elk | fail timeout | not run | big install, still running at 240 s |
+| bradtraversy/property-pulse | ready, app blank 31s | ready, app blank 21s | `next-auth` no secret: env, as before |
+| steven-tey/precedent | ready, app blank 112s | ready, app blank 44s | `GET / 500`: Clerk keys, as before |
+| netlify/react-router-template | ready, app blank 39s | ready, app blank 16s | `Deno is a native binary and cannot run in the browser VM`: the Deno download is skipped now, the dev server still does not answer |
+| jacob-ebey/remix-shadcn | ready, app blank 98s | ready, app blank 31s | app blank, no error line |
+| remix-run/indie-stack | ready, app blank 188s | ready, app blank 51s | needs a database |
+| arthelokyo/qwind | ready, app blank 119s | ready, app blank 37s | `development mode is slower than production`: probably cut by the 60 s app wait |
+
+Against the 2026-12-02 run: astrowind went from a dead dev server to a styled app, the install failure of vite-vanilla-js-template is now named, and `steven-tey/precedent`, `property-pulse` and the Netlify template behave as before. New: kit-template-default (Vite 8 + SvelteKit 3) and todo-react (EINTEGRITY).

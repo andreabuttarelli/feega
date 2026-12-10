@@ -1,0 +1,32 @@
+{
+  "id": "fluid-text",
+  "name": "Fluid text",
+  "description": "A full-bleed headline that swirls under the cursor or finger like liquid, with colored dye that lives inside the letters only.",
+  "category": "section",
+  "tags": [
+    "text",
+    "fluid",
+    "webgl",
+    "interactive",
+    "hover"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        900
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "feega",
+  "preview": "https://www.feega.app/templates-shots/fluid-text-light.webp"
+}

@@ -7,7 +7,7 @@ import { formatCredits } from '$lib/components/credit-amount-format';
 
 let client: Stripe | null = null;
 
-function stripe(): Stripe {
+export function stripe(): Stripe {
   if (!client) {
     if (!env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY is not set');
     client = new Stripe(env.STRIPE_SECRET_KEY);

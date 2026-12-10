@@ -3,7 +3,8 @@ import { layerName } from './layer-names.js';
 export const SOURCE_ATTR = 'data-feega-src';
 export const ICON_ATTR = 'data-feega-icon';
 export const FORCE_ATTR = 'data-feega-force';
-const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR]);
+export const GUESS_ATTR = 'data-feega-guess';
+const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR]);
 
 const DEFAULT_MAX_HTML = 2000;
 const TEXT_NODE = 3;
@@ -143,6 +144,7 @@ function inspectTagged(tagged, maxHtml, twin) {
     rect: rectOf(tagged),
     classes: tagged.getAttribute('class') ?? '',
     text: tagged.children.length ? null : tagged.textContent,
+    rendered: tagged.textContent,
     name: nameOf(tagged),
     instances: instancesOf(onPage).length,
     instanceIndex: instancesOf(tagged).indexOf(tagged),
@@ -241,10 +243,14 @@ function render(doc) {
   sheetOf(doc).textContent = [...previewsOf(doc)].map(([source, css]) => ruleOf(source, css)).join('\n');
 }
 
-export function previewEdit(doc, { source, inner, text, style, state }) {
+export function previewEdit(doc, { source, inner, text, src, style, state }) {
   for (const element of sourcedIn(doc, source)) {
     if (typeof text === 'string') {
       element.textContent = text;
+    }
+    if (typeof src === 'string') {
+      element.removeAttribute('srcset');
+      element.setAttribute('src', src);
     }
   }
   const css = Object.fromEntries(Object.entries(style ?? {}).map(([name, value]) => [kebab(name), value]));
@@ -290,6 +296,43 @@ export function clearPreview(doc, source, state) {
   const own = (key) => key === keyOf(source, undefined, state) || (key.startsWith(`${source}${INNER_KEY}`) && inState(key));
   [...all.keys()].filter(own).forEach((key) => all.delete(key));
   render(doc);
+}
+
+const settling = new Map();
+
+function stopSettling(win, name) {
+  win.clearInterval(settling.get(name));
+  settling.delete(name);
+}
+
+export function previewToken(doc, name, value) {
+  stopSettling(doc.defaultView, name);
+  const root = doc.documentElement.style;
+  if (value === null) {
+    root.removeProperty(name);
+    return;
+  }
+  root.setProperty(name, value);
+}
+
+const SETTLE_EVERY_MS = 100;
+const SETTLE_TIMEOUT_MS = 8000;
+const squeezed = (text) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+
+export function settleToken(win, { name, value, every = SETTLE_EVERY_MS, timeout = SETTLE_TIMEOUT_MS }) {
+  const root = win.document.documentElement;
+  const startedAt = Date.now();
+  stopSettling(win, name);
+  const timer = win.setInterval(() => {
+    root.style.removeProperty(name);
+    const shown = squeezed(win.getComputedStyle(root).getPropertyValue(name)) === squeezed(value);
+    if (shown || Date.now() - startedAt >= timeout) {
+      stopSettling(win, name);
+      return;
+    }
+    root.style.setProperty(name, value);
+  }, every);
+  settling.set(name, timer);
 }
 
 export function clearPreviews(doc) {
@@ -418,6 +461,7 @@ function nodeOf(element, depth, budget) {
     direction: style.flexDirection || 'row',
     position: style.position || 'static',
     source: parseSource(element.getAttribute(SOURCE_ATTR)),
+    ...(element.hasAttribute(GUESS_ATTR) ? { guessed: true } : {}),
     component: Boolean(parent) && fileOf(parent) !== fileOf(element),
     count: 1,
     instance: budget.instances.get(element) ?? 0,

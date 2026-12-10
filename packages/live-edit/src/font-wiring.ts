@@ -20,6 +20,7 @@ const WEIGHTS = 'wght@300..800';
 
 const ENTRIES = ['src/routes/+layout.svelte', 'src/main.ts', 'src/main.js', 'src/main.tsx', 'src/main.jsx', 'app/layout.tsx', 'app/layout.jsx', 'src/app/layout.tsx', 'src/App.vue'];
 const CSS_IMPORT = /import\s+['"]([^'"]+\.css)['"]/;
+const CSS_IMPORTS = new RegExp(CSS_IMPORT.source, 'g');
 const ALIASES: Record<string, string> = { '$lib/': 'src/lib/', '@/': 'src/', '~/': 'src/' };
 
 function resolved(entry: string, spec: string): string {
@@ -36,6 +37,17 @@ function resolved(entry: string, spec: string): string {
     }
   }
   return parts.join('/');
+}
+
+export async function entrySheets(read: ReadFile): Promise<string[]> {
+  const sheets: string[] = [];
+  for (const entry of ENTRIES) {
+    const text = await read(entry);
+    for (const match of text?.matchAll(CSS_IMPORTS) ?? []) {
+      sheets.push(resolved(entry, match[1]));
+    }
+  }
+  return sheets;
 }
 
 export async function globalSheetOf(read: ReadFile, candidates = GLOBAL_SHEETS): Promise<string | null> {

@@ -4,6 +4,13 @@ import { selectorOf } from './agent-context';
 
 export const PIN_SLOT_PREFIX = 'pin:';
 
+export enum CommentsTab {
+  Open = 'open',
+  Closed = 'closed'
+}
+
+const NOTHING_SEEN = '';
+
 export type Thread = { root: CloudComment; replies: CloudComment[] };
 
 export type Pin = { id: string; number: number; source: Source; stack: number; replies: number };
@@ -66,4 +73,24 @@ export function reviewLine(review: CloudRevisions): string {
 
 export function verdictLines(review: CloudRevisions): string[] {
   return (review.revisions.at(-1)?.verdicts ?? []).map((v) => `${v.reviewerName}: ${STATUS_TEXT[v.verdict]}${v.note ? ` - ${v.note}` : ''}`);
+}
+
+const latestAt = (comments: CloudComment[]) => comments.reduce((latest, c) => (c.createdAt > latest ? c.createdAt : latest), NOTHING_SEEN);
+
+export function unreadOf(comments: CloudComment[], seenAt: string | null): number {
+  if (seenAt === null) {
+    return 0;
+  }
+
+  return comments.filter((c) => c.createdAt > seenAt).length;
+}
+
+export function seenAfter(seenAt: string | null, comments: CloudComment[], tab: CommentsTab): string | null {
+  if (seenAt !== null && tab === CommentsTab.Closed) {
+    return seenAt;
+  }
+
+  const latest = latestAt(comments);
+
+  return latest > (seenAt ?? NOTHING_SEEN) ? latest : (seenAt ?? NOTHING_SEEN);
 }

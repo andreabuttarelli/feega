@@ -1,9 +1,10 @@
 import { join } from 'node:path';
 import type { Catalog } from '../../../packages/library/src/catalog';
-import { planInit, type Files } from '../init';
-import { composeProject, projectName } from './compose';
+import type { Files } from '../init';
+import { projectName } from './compose';
+import { projectFiles } from './project-files';
 import { Step } from './step';
-import { STACKS, Stack } from './stacks';
+import type { Stack } from './stacks';
 import type { Template } from './templates';
 
 export type ScaffoldPorts = {
@@ -25,18 +26,13 @@ export async function scaffoldProject({ parent, stack, template, name, catalog }
   }
 
   progress(Step.Files);
-  const composed = await composeProject({ stack, template, name, catalog });
+  const composed = await projectFiles({ stack, template, name, catalog }, () => progress(Step.Plugin));
   if (!composed.ok) {
     return composed;
   }
 
   try {
-    const files = { ...composed.files };
-    if (STACKS[stack].plugin) {
-      progress(Step.Plugin);
-      Object.assign(files, planInit(files).edits);
-    }
-    await ports.write(dir, files);
+    await ports.write(dir, composed.files);
     progress(Step.Install);
     await ports.install(dir, (line) => progress(Step.Install, line));
   } catch (error) {

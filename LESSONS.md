@@ -4,6 +4,25 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### Un `node_modules` collegato a un altro worktree risolve `@feega/*` nel worktree sbagliato
+Segnale: `Failed to load url @feega/site-text/kinds` in un worktree nuovo, con il pacchetto che nel
+tuo albero esiste; `ls -la node_modules/@feega` mostra link relativi o assoluti verso un altro
+worktree. Mossa: `node_modules` reale nel worktree, con un link per ogni voce del principale tranne
+`@feega`, e `@feega/*` ricreato con link ai `packages/*` del worktree stesso.
+
+### `vitest` risolve `svelte` per il server: i test dei componenti stanno in un progetto a parte
+Segnale: `mount is not a function` o `lifecycle_outside_component` montando un componente in jsdom.
+Mossa: i test `*.dom.test.ts` girano nel progetto `vitest.dom.config.ts` (condizione `browser`,
+jsdom), registrato in `vitest.workspace.ts`; mettere la condizione `browser` nel progetto principale
+rompe i test di rendering server.
+
+### Un override d'ambiente per i timeout nasconde i timeout per tipo
+Segnale: il relay legge i tempi dalla tabella `AGENT_RULES`, ma un test con `ASK_TIMEOUT_MS` fisso
+passa lo stesso anche se tutti i tipi hanno lo stesso limite. Mossa: l'override è una scala
+(`ASK_TIMEOUT_SCALE`) che moltiplica il tempo di ogni tipo, così il test distingue uno screenshot da
+una selezione. E i test di `inspect/` si lanciano dalla radice del repo (`npx vitest run inspect/...`),
+non da `inspect/`: lì manca `src/test/no-live-supabase.ts`.
+
 ### `context.route` di Playwright non intercetta i salti di un redirect
 Segnale: una route che rimappa un'origine non scatta quando ci si arriva con un 302 (il ritorno da
 un provider OAuth), e la pagina finisce sull'origine originale. Mossa: nel fixture far arrivare la
@@ -1331,7 +1350,6 @@ Signal: a test of code under `packages/` hangs or ignores your edit in a worktre
 
 **Signal:** clicking the action in a dialog closes it and nothing happens; `pageerror` says `Cannot read properties of null (reading 'history')`, no network request, no notice. **Move:** the handler called `onclose()` and then read props derived from the dialog's own state (`session`, `doc`); closing unmounts the component and the props turn null. Read and compute everything first, close last (`insertThenClose`); capture what a later `await` needs before closing.
 
-
 ## A derived reruns on every tick although none of its inputs changed
 
 **Signal:** a `$derived` (or a template expression with a call) runs about once per camera tick while an `$effect` watching each of its inputs sees them change a handful of times. **Cause:** Svelte 5 (5.56 and 5.57) keeps a derived's write version when it recomputes to an equal value; once one input changed while its value did not, `is_dirty` finds that input newer on every later `MAYBE_DIRTY` mark and reruns it. Marks travel through deriveds: any derived that reads `view` (`tier`, `labelZoom`, `liveCode`) marked the whole card and frame graph on each tick. **Move:** a camera-driven value that feeds other state is plain `$state` written by `$effect` (it bumps only when the value changes), never a `$derived` of `view`. Not `$effect.pre`: it runs at its declaration, so a `const` declared further down the script is still in its TDZ and the component throws on mount. To find the source, hook `internal_set` in the prebundled Svelte chunk (`.vite-deps/deps/chunk-*.js`, restart the server) to record written sources, then walk `.reactions` from each to the rerunning derived. Guard: `a pan after a change that left the waiting count alone walks none of them` in `core-frames-camera.svelte.test.ts`.
@@ -1354,7 +1372,6 @@ Signal: a test of code under `packages/` hangs or ignores your edit in a worktre
 
 ## A service-role credential carries no role unless the request re-derives it
 **Signal:** a token row (`api_keys`) is checked for hash, revocation and expiry, then the request runs on the service-role client. RLS role rules (viewers read-only) do not apply, and a demotion or removal changes nothing for the token. **Move:** derive the effective scopes from the holder's current membership on every request (`scopesOfHolder`); never trust what was stored at mint time.
-
 
 ## A worktree sees the main checkout's workspace packages, and `vite dev` misses in-place edits
 
@@ -1542,3 +1559,288 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 - **Signal:** a new `Platform` port works in the VS Code host and in unit tests, but the `npx feega` editor shows nothing (no team section): `nodePlatform` builds the object field by field, so a port passed by `cli.ts` and not named in `NodeHost` never arrives.
 - **Move:** add the port to `NodeHost` and to the returned object, with a `node-platform.test.ts` case that reads it back, and look at the real `npx feega` editor signed in before calling it wired.
+
+## A worktree that symlinks the main repo's `node_modules` tests the main repo's packages
+
+- **Signal:** a new export of `packages/live-edit` is `undefined` in a webview test of the worktree, though the file is there: `node_modules/@feega/*` are relative symlinks, so a symlinked `node_modules` resolves them to the main checkout.
+- **Move:** make `node_modules` a real directory in the worktree, symlink each entry of the main one except `@feega`, and recreate `@feega/*` with the same relative links so they point inside the worktree.
+
+## A new `/app/...` page redirects to `/app` until it is in `REACHABLE_PATHS`
+
+- **Signal:** a new settings section has its route, API and tests green, but opening the URL signed in lands on the projects dashboard.
+- **Move:** add the path to `src/lib/app-routes.ts` and its test; open the page signed in before calling it wired.
+
+## A remote image in the editor webview is blocked by its `img-src` until the host is listed
+
+- **Signal:** a picture URL arrives in the right data (relay presence, tests green) but the editor draws initials: `panel-html.ts` allows only `cspSource data:` for images, and the browser drops the request without an error in the UI.
+- **Move:** list the host in `AVATAR_HOSTS` in `inspect/src/host/panel-html.ts` with its policy test, and open the editor with a real remote picture before calling it wired.
+
+## `schema-drift-check` blames `orgs_members.first_name` when a profiles column is not applied yet
+
+- **Signal:** "columns the code names that no migration adds" for a table that only appears as an embed, e.g. `orgs_members.first_name` from `profiles!inner(first_name)`, next to the real "migration not applied" for `profiles`.
+- **Move:** apply the migration and rerun: the embed probe passes once the column exists. Do not rename the embed.
+
+### Una tab Cloud non entra nella stanza senza GitHub collegato
+Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this session` anche su un repo pubblico, e `feegaCloud.room` resta vuoto, mentre `/app/p/...` si apre. L'account di test non ha una riga in `github_connections`. Mossa: per provare ciò che passa dalla stanza serve un account con GitHub collegato dall'utente; non si forgia un codice di stanza. Il lato server (entra, invia) e il lato pagina (iframe che risponde a `agent-ask`) si provano separatamente.
+
+## Cloud tab says "kernel worker failed to load" on a hand-started dev server
+
+**Signal:** `/cloud-vm/feega.json` and `/assets/kernel-worker-*.js` answer 404 in the vite log; the boot fails at "booting the VM". Cause: `vite dev` started directly skips `predev`. **Move:** `node npx/build.mjs && node scripts/cloud-vm-assets.mjs`, then restart the server.
+
+## Two browsers on a local relay: the Chrome extension cannot reach localhost and the host needs a signed-in account
+
+- **Signal:** the Chrome tool shows an error page for `localhost:<port>` while `curl` answers 200; the Share popover says "Sign in to Feega" under `npx feega` with `FEEGA_API_KEY` set.
+- **Move:** drive Playwright (`@playwright/test`) with one context per person. Run the host with `HOME` pointing at a temp dir holding `.config/feega/session.json` (`refresh_token` and `user.email`), `FEEGA_WEB_URL` at a stub answering `POST /api/v1/sessions`, `FEEGA_RELAY_URL` at your own `wrangler dev` relay. Visitors enter at `http://<sid>.localhost:<relay>/__feega/auth?token=<signed>&next=/`, one cookie per context.
+
+## Local two-browser run of comments: sign in with a magic link, no password
+
+- **Signal:** a second browser must sign in as the test account without a password.
+- **Move:** `admin.auth.admin.generateLink` for the test account, then `/auth/confirm?token_hash=...&type=magiclink&next=/s/<sid>` in a fresh Playwright context.
+
+## A client preview's module scripts answer 403: the sandboxed page sends no cookie
+
+- **Signal:** the link opens a blank page, CSS loads, every `type="module"` script and chunk of the built app is a 403 from `/p/<id>/`.
+- **Move:** the preview is served with `sandbox` and no `allow-same-origin`, so its origin is opaque and module fetches carry no credentials. The signed token therefore lives in the path, `/p/<id>/<token>/...`, and every document and asset is checked against it. Test the preview in a real browser, not only through `servePreview`.
+
+## `npm install` in the VM removes packages the VM added
+
+- **Signal:** a build after `npm install --no-save <pkg>` dies with `Cannot find module 'napi-wasm' from lightningcss`; the install log says `removed 1 package`.
+- **Move:** install build-only tools with `npm install --prefix /tmp/<dir>` and import them by file URL; never touch `/app/node_modules` after the first install.
+
+### Un plugin dell'editor che riscrive il suo stato a ogni evento sporca la cronologia
+Segnale: nel test e2e il bottone Undo «non fa niente», il file resta uguale e `canRedo` è falso. Causa: un campo
+(es. l'hex di un colore) emette `change` al blur quando si clicca Undo, il plugin riscrive lo stesso valore, e
+l'undo annulla quella scrittura vuota. Mossa: il plugin confronta con l'ultimo stato scritto e non propone
+niente se non cambia (test: `scrive niente se il controllo riceve il valore che ha già`). E ricostruire
+`inspect/dist` (`node inspect/build.mjs`) prima di ogni giro e2e: un dist vecchio fa sembrare vivo un bug già corretto.
+
+## Cloud: `vendor/pnpm-pack.bin` 404 e `svelte-kit sync exited with 1`
+
+Segnale: log con `[rolldown] Downloading @rolldown/binding-wasm32-wasi ... on WebContainer`, poi
+`pnpm: not available: vendor/pnpm-pack.bin is not served here`. Non è pnpm del repo: è rolldown (Vite 8)
+che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vendor di Vivari. Mossa:
+prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
+che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
+
+## A phone tab that dies after `ready` loops with no report: the trail was settled too early
+
+- **Signal:** `traidue.com` on a phone: the editor opens, the app never shows, the page reloads again and again, and no `crashed` report arrives. The trail of `crash-trail.ts` had been wiped 60 s after `ready`, but the dev server and the first load of the app (Vite dependency scan, `three`, `firebase`) run after that.
+- **Move:** the trail lives until the dev server answered plus a quiet window (`settleOnceAppRuns`), the stage after `ready` is `running the app`, and a hidden tab clears it (`clearWhenHidden`), because the OS killing a background tab is not a crash of ours. Memory on a real phone is not modelled by Playwright: confirm with Safari Web Inspector.
+
+## Admin stats slow on 15k rows: the cost is the round trips, not the data
+Signal: `/app/admin/stats/*` takes 2 to 3 s per load and per range change, while `usage_events` is 4 MB.
+Cause: three adapters paged 1000 rows at a time (about 15 requests per section, up to 29 on the overview) and
+aggregated in JS, and every range change reran everything, including the blocks that ignore the range.
+Move: count requests per load with a `fetch` wrapper before touching anything; aggregate in SQL functions
+behind a port with the paged path as fallback; cache per (page, range) and memoize the range-free sources
+(tests: `ttl-cache.test.ts`, `page-cache.test.ts`, `fallback.test.ts`, `stats-sql.test.ts`).
+
+## Cloud: un repo che non si apre è quasi sempre una classe, non un caso
+
+Segnale: un repo nuovo muore con una riga che non hai mai visto (`vendor/X is not served here`, `Downloading ...-wasm32-wasi`, `EUNSUPPORTEDPROTOCOL`). Mossa: prima cerca la riga in `FAILURES` (`src/lib/cloud/client/failure-class.ts`) e in `docs/cloud-robustness.md`; se la classe c'è, la difesa è una riga di tabella (`WASM_BINDINGS`, `UNUSABLE_DEPENDENCIES`, `OTHER_LOCKFILES` in `preflight.ts`), non una patch per repo. Il runtime Vivari chiede a runtime solo i path `vendor/` elencati in `vendor-assets.ts`: un tarball nuovo con un path non classificato fa fallire `vendor-assets.test.ts`.
+
+## Il cancello per il testo non protegge il canale binario
+
+Segnale: un visitatore viewer o ospite esegue azioni da host (installa un plugin, lancia l'AI, fa push) pur con
+`gate.ts` verde, oppure un frame spazzatura chiude `npx feega` con `SyntaxError`. Causa: `fromVisitor` in
+`share/client.ts` passava i frame `WsBinary` all'editor senza `guarded()`, e `editor-server.ts` faceva
+`JSON.parse(String(data))` su testo e binario insieme. Il test del cancello provava solo frame di testo. Mossa:
+il canale dell'editor parla solo testo, il binario si scarta alla fonte, il parse non lancia mai. Ogni
+nuovo ingresso verso un handler d'host si prova con testo, binario e spazzatura (test: `drops every editor
+message that a viewer sends as a binary frame`, `survives garbage frames and ignores binary ones`).
+
+## A new `ToView` kind merged onto a branch with a visitor allowlist is visible to nobody's tests until `view-filter.test.ts` runs
+Signal: after merging `dev`, `view-filter.test.ts` says the table does not list `agent-file`, and a visitor would have received a host-only reply. Move: every new `ToView` kind gets a row in `VIEW_RULES` (`Show.Nobody` for host-only replies) and a line in the test's `PRIVATE_TO_HOST` or `EDITORS_ONLY`, in the commit that adds the kind.
+
+## One path rule table, read by the server and by the host
+Signal: the GitHub path refused `package.json` and the live-session path did not, because each side kept its own table. Move: `packages/share-protocol/src/file-path.ts` holds the table and `guardedPath(value, Access)`; the server, `questionOf` (so the relay and the host) and `contained()` (on the realpath) all call it. A new protected path is one row there.
+
+## Sandbox
+
+### Il ponte Feega non trova `vite` sotto pnpm: un import runtime dentro `node_modules/.feega-inspect`
+Segnale: `Cannot find package 'vite' imported from …/node_modules/.feega-inspect/vite.js` su un progetto Astro con pnpm (astro-paper); il messaggio mostrato era «Dependencies aren't installed». Il launcher sta in una cartella che risolve solo i pacchetti di primo livello, e pnpm non rende `vite` di primo livello se non è una dipendenza diretta. Mossa: il bundle del plugin non importa `vite` a runtime (`workspaceRootOf` sostituisce `searchForWorkspaceRoot`), e un test fa il build e cerca `from "vite"`.
+
+### «ready» non diceva se l'app girava, e la sonda della porta non scattava mai
+Segnale: 18 repo su 33 «ready» con anteprima vuota. `share live` esce anche senza dev server, e `appProbe` leggeva la porta con `[0-9]*$` mentre l'URL del log finisce con `/`: la porta restava vuota e l'app risultava sempre su. Mossa: lo stage finale è `ready-no-app` se la sonda non dice `up`, e il test apre una porta vera per il caso su e una chiusa per il caso giù.
+
+### Il bootstrap in `sh -c` muore in silenzio sull'immagine Vercel Sandbox
+Segnale: la sandbox resta `installing`, `/vercel/app` non esiste, nessun errore. `/bin/sh` è dash e rifiuta `trap … ERR`; con `set -e` lo script esce alla prima riga e il comando detached non lascia traccia. Mossa: lanciare ogni script con `bash -c`, e provarlo in una sandbox vera prima di fidarsi dei test con il provider finto.
+
+### Un repo di prova il cui dev server risponde 500 non avvia la condivisione
+Segnale: l'editor risponde in sandbox ma il relay dà 503 "host offline". `share-session` rifiuta di partire se l'app non risponde. Mossa: per l'e2e scegliere un repo che si avvia senza segreti (non uno che richiede un `projectId` Sanity).
+
+## The web app and the relay deploy on their own, so a token change that one side needs breaks visitors after a minute
+Signal: after the web app started putting a 60 second ticket in the sign in link, a relay that had not been deployed yet stored that ticket as the cookie and every visitor was cut off a minute later. Move: ship the relay first (it accepts both forms until `LEGACY_CUTOFF_S` in `packages/share-protocol/src/transition.ts`), then set `RELAY_TICKETS=1` on the web app; the host client sends its token in a header and falls back to the URL on a 401, so an extension can be released before or after the relay.
+
+## A policy subquery that says `s.org_id = org_id` compares the session with itself
+Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = session_id and s.org_id = org_id))` lets a member of org A insert a row for org B's session. Inside the subquery a bare `org_id` and `session_id` resolve to `s`, so both conditions are always true. Move: qualify the outer row (`share_comments.org_id`) in every subquery of a policy; `src/lib/server/cloud/share-rls.test.ts` reads the last definition of each share policy and refuses the bare form.
+
+## Dopo un riposo di cinque minuti la condivisione al risveglio a volte fallisce
+Segnale: la sandbox si risveglia con lo stesso sid ma il log dell host finisce con `share failed` e lo stato resta `starting`; con uno stop esplicito subito prima il risveglio riesce. Mossa: l host riprova la condivisione (4 tentativi, 5 s) e stampa il motivo; leggere `/vercel/feega.log`.
+
+## A second Playwright context signed in with the same magic link is signed out
+Signal: the dialog says "You are signed out" in the second viewport of a screenshot script, with no request sent. Move: `generateLink` once per browser context, the `token_hash` is single use. Also keep scripts and logs in your own subfolder of the scratchpad, other agents overwrite shared names like `shoot.mjs` and `dev.log`.
+
+## `npx feega@0.5.9` is invisible to the process it starts
+
+Signal: a launcher that wants to skip its self-update when the user pinned a version finds nothing
+in the environment: npx sets `npm_command=exec` and `npm_lifecycle_script="feega"` whether or not
+a version was given, and `npm_config_package` only exists with `-p`. Move: the opt-out is
+`FEEGA_NO_UPDATE=1`, documented next to the pin; the table in `npx/src/relaunch.ts` only detects
+`-p feega@<version>`.
+
+## Element selection does nothing on a new Astro starter
+
+Signal: `npm create astro@latest` (Astro 7), click selects nothing, Layers shows `html > body`, the served HTML has `data-astro-source-file` but no `data-feega-src`. Astro's own `data-astro-source-file` is stripped by its dev toolbar on every Astro version: it is not the cause and cannot be used. Cause: Astro 7 has no `@astrojs/compiler`, only `@astrojs/compiler-rs`, and the tagger found no compiler and tagged nothing. Move: `ASTRO_PARSERS` in `packages/source-map/src/inject.ts` lists one row per compiler. `hasSourceInfo` also ignored the synthetic `(html)` and `(page)` layers, so the "no source info" notice never showed.
+
+## The editor ready line is a contract
+
+**Signal:** every `npx/test/*.e2e.mjs` fails with `the editor did not start`, and the desktop app or the MCP server never finds the editor. **Move:** the CLI must print `editor ready on <url>`. The desktop app (`cli-process.ts`), the MCP server (`mcp/editors.ts`) and the e2e tests parse it. It is built by `readyLine` in `npx/src/ready-line.ts`, pinned by `ready-line.test.ts`; change the friendly lines around it, never that one.
+
+## A launcher outlives a feega that got SIGKILL
+
+**Signal:** `ps` shows `node .../node_modules/.feega-inspect/launch.mjs <port> 127.0.0.1` with parent pid 1 after an agent killed `npx feega` hard (SIGTERM, then SIGKILL two seconds later); the port stays held and several pile up per session. **Move:** a SIGKILLed parent runs no handler, so `stopSpawned` and `stopGroup` never fire, and the child is `detached` into its own group. The child must watch its parent: `dieWithParent` in `inspect/launcher/die-with-parent.mjs` kills its own group when stdin (the pipe feega keeps open) ends or `process.ppid` changes. Test in `orphan-launcher.test.ts`: a fake parent spawns the watcher plus a worker, the test SIGKILLs the parent and asserts both pids are gone and the port refuses. Next and `--command` servers do not call it yet.
+## An edit lands on the wrong line, or is refused, on an attached server or a component library
+
+**Signal:** `card.tsx:32` refused for text typed in a page, or `App.tsx:54` for an `<h1>` on line 19, with `attaching to the dev server already running` in the log. **Cause:** text a component takes as `children` or `{...props}` is written at the call site, not in the component. On a server Feega did not start there is no transform, and React 19 `_debugStack` gives positions in compiled code. **Move:** `callSiteText` resolves children to the page that writes them; `stampSources` marks stack and Vue positions with `data-feega-guess`, and the host refuses edits while the page only has guesses. The refusal wording lives in `UNTRACKED_ELEMENT` (`packages/live-edit/src/refusal.ts`).
+## A framework fixture that only uses the happy styling path hides the refusal
+
+**Signal:** a user on a plain Vite + React app gets "className is not a CSS module class, not written" while the `react-css` matrix is green. **Cause:** the fixture styled every element through a CSS module, so the global-class path never ran, and the writer refused a class with no rule or a stylesheet imported only by the entry. **Move:** every styling path a docs page promises has an element in the fixture and a test on the real writer (`css-module.test.ts`).
+
+## A dependency that loads locally can crash on Vercel functions
+
+**Signal:** every route that imports `@vercel/sandbox` answers 500 on Vercel with `ERR_REQUIRE_ESM ... @workflow/serde ... from @vercel/drives/dist/drive.js`, while it works in local dev on any Node and in tests. **Move:** Vercel's function loader refuses `require()` of an ES-only module even on nodejs24.x. Keep `@vercel/sandbox` at 4.0.0 (5.x pulls `@vercel/drives`, pinned by `sdk-version.test.ts`), and prove a new server dependency on a `vercel deploy` preview with `vercel curl` before calling it shipped.
+
+## npm publishes through trusted publishing, not a token
+
+**Signal:** a release's `npm` job fails with 403 "Two-factor authentication or granular access token with bypass 2fa enabled is required", or an OIDC error. **Move:** `feega` and `feega-source-map` trust GitHub Actions on npmjs.com (repo andreabuttarelli/feega, workflows `vscode-release.yml` and `source-map-release.yml`). The publishing job needs `id-token: write` and npm 11.5 or later, and no `NODE_AUTH_TOKEN`. Renaming either workflow file breaks publishing until the trusted publisher on npmjs.com is updated.
+
+### Sandbox: "nav_wiki is not a function" è una rete chiusa, non un bug dell'app
+Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; la policy di rete deny-by-default li blocca e i messaggi compilano vuoti. Segnale: `X is not a function` su messaggi i18n in un sandbox, e `share failed` nel log. Mossa: leggi `/vercel/feega.log`, poi aggiungi l'host a `Host` in `cloud-sandbox/policy.ts`. Il boot ora scrive `failed:share:<ultima riga feega:>` in `.feega-stage` e lo stato lo espone come `failedStage`/`failedReason`.
+
+### A sandbox share refused with "The app does not answer" while the app was just slow
+**Signal:** `failed:share:feega: share failed: The app does not answer` and, a minute later, the app answers 200. A cold dev server (Paraglide, 42 s) misses the 5 s page check. **Move:** the check reads a port that accepts connections as `Warming`, and `Warming` shares; only a port nobody listens on is `Silent`. The row lives in `SHARES_WHEN`.
+
+### A bootstrap that installs on its own diverges from local
+**Signal:** `ERR_PNPM_BROKEN_LOCKFILE` in a sandbox for a repo that opens fine with `npx feega`. The bootstrap ran `--frozen-lockfile`; the host installs the way local does. **Move:** the bootstrap never installs the app; the host does, and diagnoses first. Every boot step goes to `/vercel/boot.log`, and a failure stores `failed:<step>:<last line>`. The wait for `share live` ends when the host pid is dead.
+
+### A guest stays on "Relaying" after the host stops sharing
+**Signal:** the editor freezes and the websocket reconnect loop logs `302`: the relay answered the upgrade of an ended session with a redirect, which a handshake cannot follow, and the webview retried on every close code. **Move:** the relay refuses the upgrade with `410` and closes visitors with `CloseCode.Closed`; `retryOf` in `packages/share-protocol/src/close.ts` is the one table of codes that stop the retry.
+
+### A share started through MCP gives guests an empty editor
+**Signal:** guests see "Waiting for the page to load…" and the host log shows no edits from them. `feega_share` runs in the MCP process while `npx/src/mcp/editors.ts` spawns the editor as a child, so a registry held in a module map is empty in the editor. **Move:** state the editor needs about a visitor travels in the context header; a module map is only an optimisation for the process that holds the share. A cross-process test imports the module twice with `vi.resetModules()`.
+
+### A sandboxed snapshot iframe loses its stylesheets
+**Signal:** `/s/<id>/snapshot/styles/0.css` answers 401 while `index.html` loads. `sandbox=""` gives the frame an opaque origin, so its subresources carry no cookies. **Move:** the page mints a ten minute key and the frame loads `/s/<id>/snapshot/k/<key>/index.html`; relative URLs keep the key. The iframe stays sandboxed.
+
+### A sandbox host allowlist breaks apps that call their own APIs
+**Signal:** `fetch failed` / 500 in a sandbox for an app that works locally (`sveltejs/realworld`): the dev server calls an external API the allowlist never listed. **Move:** the sandbox policy is `allow: { '*': [] }` with the token transform only on `api.github.com` and `codeload.github.com` and `subnets.deny` for private ranges; exceptions live in the tables of `policy.ts`, never a per-project host list.
+
+### A dead agent was reported as a protocol error and a crash
+**Signal:** `ai_session_error` pairs of `agent_protocol` then `agent_crashed` with no hint, mostly `gemini` on Windows. The request rejected with "ACP connection closed" (matches `ACP`) before the exit event, and stderr was ignored. **Move:** `openAcpAgent` keeps the stderr tail, waits for the close to name the exit (`the agent exited (1): <first line>`), and drops non-JSON stdout lines instead of answering them with a parse error. The `Crashed` row sits before `Protocol` in `agent-error.ts`.
+
+### A build's version came from a file the release never stamped
+**Signal:** `ext_version` 0.3.0 from `editor=desktop` and Cloud 0.0.0. The desktop release stamped `desktop/package.json` after the bundled CLI was built from `inspect/package.json`. **Move:** `versionToBuild` in `npx/release-version.mjs` takes `--version=` and refuses a tagged build whose version is not the tag.
+
+### A sandbox that opens "slowly" was waiting out a page compile
+**Signal:** `share live` 40 s or more after `editor ready`, or `share failed: The app does not answer`, on a heavy Vite or Next app; adding vCPUs changes nothing. The host asked the app for its first page twice (`replyOf` in `dev-server.ts`, `appStateOf` in `page-answers.ts`) with a 5 s wait each. **Move:** both wait 1.5 s and a listening app shares as `Warming`. Measure with a host built from the branch (`node npx/build.mjs`, `npm pack ./npx/dist`): the npm `latest` predates the fix. A page prewarm gains nothing, the host already requests the page.
+
+### Comments said "not signed in" in a Cloud sandbox while the logo menu showed an account
+**Signal:** red `not signed in to Feega` and a round-line blob in the Comments tab of a `feega.link` sandbox share. The account in the menu is the visitor's; the sandbox host holds no Feega login by design, so `cloudApi` had no bearer. **Move:** the host sends its share host token (`callerTokenOf` in `npx/src/cloud.ts`) and `openMemberCall` accepts it for its own session. A scoped class named like a global one (`.round` in `AiPanel.svelte`) restyles another panel: name classes by what they are.
+
+### The app, its install scripts and the AI agent could read the sandbox host token
+**Signal:** `printenv` in a dependency `postinstall`, the dev server or the agent showed `FEEGA_SHARE_HOST_TOKEN`: `dev-server.ts` and `acp-session.ts` passed `process.env` to every child. **Move:** `HOST_ONLY` in `inspect/src/host/child-env.ts` is the one table of names and prefixes that never reach a child; `childEnvOf` filters at the three spawn sites and `claimHostEnv` deletes them from the host after `hostModeOf` and returns the copy the host keeps. Residual: a same-user child can still read the start-up block through `/proc/<host pid>/environ`; closing it needs the token handed over by file or stdin, not env.
+
+### The GitHub token brokered into a sandbox worked for the whole GitHub API
+**Signal:** a network policy rule on `api.github.com` or `codeload.github.com` with `transform` and no `match`: code in the sandbox could read other private repos, open PRs or push through the git data API with the user token (a GitHub App user-to-server token, so every repo of every installation the user reaches). **Move:** `networkPolicyOf` takes a `Brokering` (token, repo, sha) and `BROKERED_PATH` is the one table of what the token may fetch: `GET` of that tarball only, on both hosts. Wake brokers nothing, and its `retarget` overwrites the policy the snapshot restored. Vercel rules run in order and `match` takes `method` and `path` (`exact`, `startsWith`, `regex`), so scope a transform instead of removing it.
+
+### An org viewer opened a sandbox share as an editor
+**Signal:** a `viewer` of the org reads terminal Logs or edits code in a `/s/<sid>` sandbox: `roleIn` handed `session.visitor_role` (`editor`) to every org member without a share row, and kept a stored `editor` row as is. **Move:** `SHARE_ROLE_CEILING` in `org-roles.ts` is the one table of the highest share role per org role, and `roleIn` applies it to both paths. A new org role needs a row there, and a missing row reads as `viewer`.
+
+### A token with no audience works until a date in the code, then every sandbox host is refused
+**Signal:** `LEGACY_CUTOFF_S` in `packages/share-protocol/src/transition.ts` (2026-12-26): after it `audienceOk` rejects a token with no `aud`, and the relay and the comments API refuse sandbox hosts that connected fine the day before. Nothing fails before the date. **Move:** every signing site names its audience (`hostToken` signs `Audience.Host`), and a test asserts the signed claims. `sandboxHostOf` binds the token to the session org, host user, live status and a route table (`HOST_METHODS`), and `closeRow` closes the share and the relay so a leaked token dies with the sandbox.
+
+### A woken sandbox showed Host offline for hours while the row said running
+**Signal:** a stopped project reopens, the page joins its share and the host never answers; `cloud_sandboxes` says `running` with the old `started_at` and the old share, and a newer share sits `live` beside it. The wake probe read the share-live line left in `feega.log` by the previous session, `statusOf` flipped `starting` to `running`, and the wake's own write (`move` from `starting`) then matched no row, so the new share and session were never recorded. **Move:** the wake probe also needs the host pid alive, and the wake records its share with `store.patch` (keeps the state) before it starts the host. Two checks on any "row stuck running" report: `cloud_sandbox_sessions` shows what the provider really billed, and the Supabase api log shows every PATCH on the row.
+
+### "The project is not open" on a screenshot while the sandbox was running
+**Signal:** `agent_actions` shows `feega_screenshot` refused with "The project is not open" at the same millisecond for three projects, and the project in use fine seconds before. Claude passed names of other projects (`fixture`, `anomalia-leads`) that have no live `share_sessions` row: `LivePort.ask` returns null for a project with no place, which is the right answer, worded as if it were about the project in use. **Move:** the refusal names the project (`traidue is not open. Call feega_open with project traidue`) so a wrong name is seen. Check `share_sessions` of the named project before suspecting routing.
+
+### A browser in the sandbox base image is invisible to every sandbox already running
+**Signal:** `feega_screenshot` with a route answers "No headless browser is installed here" on a sandbox that was fine yesterday. The browser lives in the base snapshot (`scripts/sandbox-base.ts`, `baseSetupScript`) and a project's own snapshot keeps the base it was made from. **Move:** rebuild the base, set the new `SANDBOX_BASE_SNAPSHOT_ID`, and expect old sandboxes to show the message until they are recreated.
+
+## Cloud sandbox
+
+### Gli snapshot si fatturano dopo la fine del test
+Segnale: lo storage snapshot Vercel arriva a 30 GB con 3 snapshot necessari; test (parity, sweep) e
+vecchie basi restano vivi 30 giorni. Mossa: i sandbox di progetto sono non persistenti (nessuno
+snapshot allo stop), il reaper cancella ogni snapshot tranne la base oltre un'ora, e ogni sandbox di
+prova si elimina con `deleteOrphanSnapshots`. Lo stato sta in `/app/admin/stats/sandboxes`.
+
+## A Svelte effect that reads a prop object re-runs on every new object
+
+**Signal:** a panel resets its draft, sort or open sheet each time the host re-posts the same view; or the page freezes (an `$effect` that reads and writes the same `$state` through a function that returns a fresh object each time). **Cause:** `result.id` inside `$effect` tracks `result`, and so does anything else the body reads from it, so a refresh with the same id still re-runs the effect. **Move:** read the id through a `$derived` (it only changes when the value does), wrap the body in `untrack`, and make a settling function return its input when nothing changed.
+## Inspect harness
+
+### Gli shots dell'harness girano con vite-node e un toast copre l'hover
+Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppure `add-handle` non compare mai dopo una modifica. Cause: gli enum richiedono `npx vite-node test/x.mts` (con `PANEL_PORT` libero e `FEEGA_TELEMETRY=0`); il toast "Saved" sta in basso a sinistra sulla pagina e intercetta il puntatore su quell'elemento. Mossa: passa sopra un elemento in alto, o chiudi il toast; e in Content `Enter` a fine testo apre un nuovo blocco, per salvare e basta usa `Escape`. Le pagine HTML piatte non compaiono tra le route: il sidebar le prende dai link della pagina.
+
+## Two radio groups share a label, so a role-only locator breaks
+
+- **Signal:** e2e fails with `strict mode violation: getByRole('radio', { name: 'Design' }) resolved to 2 elements` after a new mode switch lands.
+- **Move:** scope the locator to its `radiogroup` (`Mode` for Design/Navigate, `Editor mode` for Design/CMS).
+
+## Un ramo di revisione che contiene un cambio già pubblicato lo resuscita all'approvazione
+
+**Segnale:** dopo "Undo publish" di un cambio, "Approve" di un altro cambio dello stesso invio rimette il valore annullato; la lista "in attesa" mostra campi già pubblicati.
+**Mossa:** il commit del ramo di revisione contiene solo i cambi che aspettano, costruito in un worktree temporaneo dopo aver fuso il ramo di deploy; l'elenco in attesa confronta con `merge-base`, non con la punta del deploy. Test: `non riporta indietro un cambio pubblicato e poi annullato`.
+
+## A user waits on the preview and no event says why
+
+**Signal:** installs with `opened`, `session_end` and no `preview_ready`, `dev_server_failed`, `no_project` or `framework_unsupported`; sessions of 5-300 s. **Cause:** four exits with a screen but no event. (1) `PlanRefusal.ChooseApp` mapped to no `StartCause`, so a monorepo root with several apps run without a terminal (`npx feega` from an agent, a script, the desktop app) showed "Dev server stopped: choose one" and tracked nothing; the "Choose app…" button only prints to the terminal there. (2) The webview waited for the page forever ("Waiting for the page to load…"), (3) showed "no Feega source map" when the bridge never connected (a Node server or static folder), neither reported. `preview_ready` is the bridge connecting, not the dev server answering. **Move:** every stall is a row of `StartCause` (`start-cause.ts`) mapped in `START_FAILURES` (`session.ts`); the webview reports `ToHost.PreviewStalled` after `PREVIEW_STALL_MS` and its text lives in `preview-load.ts`. A new stall is a new `StartCause` plus its message row in `first-run.ts` or `preview-load.ts`. To reproduce with the published package, preload a script that wraps `fetch` for `/api/v1/telemetry` (`node --require ./preload.cjs <pkg>/cli.cjs <dir> --open --no-open`), not `NODE_OPTIONS`: Next 15 breaks on two `--require` entries (`Cannot find module 'a b'`) because Feega appends its own.
+
+## Workspace packages resolve to the checkout node_modules points at
+
+**Signal:** a test imports `@feega/<pkg>/...` and ignores your edit in `packages/<pkg>` in a worktree whose `node_modules` is a symlink to another checkout. **Move:** keep the new code in the layer that uses it (`inspect/src/host/guess-refusal.ts`), or install in the worktree; CI installs its own, so it only bites locally.
+
+
+## A new workspace package is invisible until it is linked and locked
+
+**Signal:** `Could not resolve "@feega/<new-pkg>/..."` in esbuild or vitest right after creating `packages/<new-pkg>`, in a worktree with a symlinked `node_modules`. **Move:** add the `node_modules/@feega/<new-pkg>` link entry and the `packages/<new-pkg>` entry to `package-lock.json` (so `npm ci` stays in sync) and symlink the package into the shared `node_modules/@feega/` locally; esbuild entries outside `npm ci` can use an `alias` to `packages/<new-pkg>/src`.
+
+## A text edited in a test repo no longer matches the built site
+
+**Signal:** the e2e fails on `h1[data-feega]` or the click-to-field step on a second run, while the first passed.
+**Move:** the built site is static and the sandbox repo moved on. Reset the sandbox branch to its baseline commit before each phase (`resetRepo` in `site-extension/test/e2e.mjs`).
+
+## A rebuilt tool still runs the old server code
+
+**Signal:** an e2e fails on behavior you just changed in `src/lib/server`, while the unit tests pass. **Move:** `site-extension/dist-tools/local-target.mjs` bundles the handlers; run `node site-extension/build.mjs` before every e2e.
+
+## Another person's publish leaves your fields on the old text
+
+**Signal:** after a teammate publishes, your next edit of the same field is refused as not publishable. **Move:** a publish keeps the draft row as `published`, and every open panel rebases the field to that text (`publishedBy` in `packages/cms-ui/src/model.ts`).
+
+## A local Supabase from the CLI cannot take the migrations as they are
+
+**Signal:** `db-migrate` stops at `relation "realtime.messages" does not exist`, then at `stripe.subscriptions`. **Move:** start the stack with `realtime` off and its own `project_id` and ports, create the `realtime.messages` and `topic()` stubs as `supabase_admin` and the `stripe` stub tables from `scripts/billing-rls-harness.mjs`, then run `db-migrate`. `scripts/invite-client-e2e.mjs` refuses any non-local database.
+
+## The editor webview breaks on a message kind its handler table lacks
+
+**Signal:** a new `ToView` kind makes every later handler silently stop in the browser, and the dialog waits forever. **Move:** `handlers` in `App.svelte` is a table over every `ToView` kind: add a row for each new kind, even when another component listens.
+
+## The invite dialog waits forever when a host call never answers
+
+**Signal:** "Invite client" stays on "Reading this project" with no error. **Move:** the form renders from local reads at once; the account call runs after it and posts `InviteAccountState`. Every account failure is a `Problem` in `invite-problems.ts` (one rule table: message and action); `invite-api.ts` types 404 on `/site-edit/*` as `NotAvailable` (production lacks those routes until Studio ships). A new host step that awaits the network goes through `within(stepMs, ...)` and a `Problem`.
+
+## Studio on a site inside a monorepo finds texts in the other apps, or none
+
+**Signal:** a text of the site shows as shared with another app of the repo, or as "Not found as plain text" though it is in the code (the repo has more than 800 text files, so the snapshot drops the site's). **Move:** register the site with `root` (`landing`): the snapshot, the routes and the commit only see files under it (`underRoot`, `withinRoot` in `repo-port.ts`). Tests, specs, `e2e`, `scripts` never count as sources. A site that builds its text in code (`lower(HERO)`) stays locked: the rendered text is not the literal.
+
+## A site registered as feega.app is "not registered" at www.feega.app
+
+**Signal:** Studio refuses a site that is registered, or the frame never answers, when the page redirects between the apex and www. **Move:** every address goes through `originOfAddress` and every comparison through `sameSite` (`packages/site-text/src/address.ts`); never `===` two origins. A message to the framed page goes to `alternatesOf(origin)`, since a redirect changes the frame's origin.
+
+## Studio snapshots have no package.json
+
+**Signal:** page metadata works in the editor, but publishing from Studio says "No place to write this on the page". **Cause:** `isTextBearing` skips `package.json`, so a repo snapshot never holds the manifest and dependency based framework detection finds nothing. **Move:** `frameworkAt` only checks dependencies when a manifest is present; otherwise the first rule whose page pattern matches the route wins. Test: `still finds the page when the repo snapshot has no manifest`.

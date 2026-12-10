@@ -1,131 +1,164 @@
 <script lang="ts">
-  import { HOME_PATH } from '$lib/home-path';
-  // L'UNICA pagina d'errore del progetto — e una basta.
-  //
-  // Perché una sola: per una URL che non matcha nessuna rotta, SvelteKit monta SOLO il layout
-  // radice e questo file (`respond_with_error` costruisce un branch di due nodi: 0 = root layout,
-  // 1 = root error). Un `src/routes/app/+error.svelte` non verrebbe quindi mai usato per un 404.
-  // Gli errori lanciati dentro /app arrivano comunque qui: il 404 "Brand not found" nasce in
-  // `app/[brand]/+layout.server.ts`, cioè proprio nel layout che disegna topbar e sidebar —
-  // renderlo dentro una shell che non ha caricato niente sarebbe peggio di una pagina intera.
-  //
-  // La destinazione dipende dalla SESSIONE, non dall'URL: `data.session` viene dal
-  // `+layout.server.ts` radice, che `respond_with_error` esegue anche in stato d'errore. Se per
-  // qualsiasi motivo non arriva, si va sulla home pubblica — mai un bottone che promette l'app
-  // e sbatte sul login.
+  import '../../packages/desktop-ui/tokens.css';
   import { page } from '$app/state';
-  import { _ } from 'svelte-i18n';
-  import { errorCopyFor } from '$lib/error-copy';
+  import { ErrorAction, errorId, errorView } from '$lib/error-copy';
+
+  const WALL_CELLS = Array.from({ length: 36 }, (_, i) => i);
 
   const status = $derived(page.status);
   const loggedIn = $derived(Boolean(page.data?.session));
-  const href = HOME_PATH;
-
-  // 404 → non c'è; 401/403 → non è tua; tutto il resto → si è rotto da noi.
-  // `$page.error.message` non si mostra MAI: è testo interno.
-  const copy = $derived(errorCopyFor(status));
+  const view = $derived(errorView(status, loggedIn));
+  const reference = $derived(errorId(status, page.error?.errorId));
 </script>
 
 <svelte:head>
-  <title>{$_(copy.title)} · feega</title>
+  <title>{view.title} · Feega</title>
   <meta name="robots" content="noindex" />
+  <meta name="color-scheme" content="dark" />
 </svelte:head>
 
 <main class="err-page">
-  <!-- Classi prefissate `err-`: app.css ha già `.card`, `.body` & co. come classi globali,
-       e Svelte scopa le PROPRIE regole ma non impedisce a quelle globali di applicarsi. -->
+  <div class="err-wall" aria-hidden="true">
+    {#each WALL_CELLS as cell (cell)}
+      <span>{status}</span>
+    {/each}
+  </div>
+
   <div class="err-card">
     <p class="err-code">{status}</p>
-    <h1>{$_(copy.title)}</h1>
-    <p class="err-body">{$_(copy.body)}</p>
+    <h1>{view.title}</h1>
+    <p class="err-body">{view.body}</p>
     <div class="err-acts">
-      <a class="btn btn-primary" {href}>{loggedIn ? $_('error.toApp') : $_('error.toHome')}</a>
-      {#if status >= 500}
-        <button class="btn btn-ghost" onclick={() => location.reload()}>{$_('error.retry')}</button>
-      {/if}
+      {#each view.actions as button, index (button.label)}
+        {#if button.action === ErrorAction.Retry}
+          <button class="err-btn" class:err-btn-primary={index === 0} onclick={() => location.reload()}>{button.label}</button>
+        {:else}
+          <a class="err-btn" class:err-btn-primary={index === 0} href={button.href}>{button.label}</a>
+        {/if}
+      {/each}
     </div>
+    {#if reference}
+      <p class="err-ref">ref {reference}</p>
+    {/if}
   </div>
 </main>
 
 <style>
   .err-page {
+    position: relative;
     min-height: 100dvh;
     display: grid;
     place-items: center;
+    overflow: hidden;
     padding: 40px 16px;
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    font-family: var(--sans);
+    background: var(--sx-bg);
+    color: var(--sx-ink);
+    font-family: var(--sx-font);
+  }
+  .err-wall {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(6, auto);
+    grid-auto-rows: 1fr;
+    justify-content: space-between;
+    align-content: space-between;
+    padding: 16px;
+    font-size: 44px;
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    color: var(--sx-grey-3);
+    opacity: 0.55;
+    pointer-events: none;
+    user-select: none;
+    mask-image: radial-gradient(ellipse at center, transparent 30%, #000 85%);
+  }
+  .err-wall span {
+    align-self: center;
   }
   .err-card {
+    position: relative;
     width: 100%;
-    max-width: 520px;
+    max-width: 560px;
     text-align: center;
   }
   .err-code {
-    font-family: var(--ui-mono);
-    font-size: var(--ui-type-caption);
+    margin-bottom: 12px;
+    font-family: var(--sx-mono);
+    font-size: 11px;
     letter-spacing: 0.08em;
-    color: var(--ui-text-tertiary);
-    margin-bottom: var(--ui-space-3);
+    color: var(--sx-ink-3);
   }
   h1 {
-    font-size: var(--ui-mega);
-    font-weight: var(--ui-mega-weight);
-    line-height: var(--ui-mega-leading);
-    letter-spacing: var(--ui-mega-tracking);
+    font-size: clamp(40px, 4.5vw, 72px);
+    font-weight: var(--sx-w-title);
+    line-height: 0.95;
+    letter-spacing: -0.04em;
     text-transform: lowercase;
     text-wrap: balance;
   }
   .err-body {
-    margin: var(--ui-space-4) auto 0;
+    margin: 16px auto 0;
     max-width: 36ch;
-    font-size: var(--ui-type-body);
-    line-height: var(--ui-leading);
-    color: var(--ui-text-secondary);
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--sx-ink-2);
     text-wrap: pretty;
   }
   .err-acts {
-    margin-top: var(--ui-space-6);
+    margin-top: 24px;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--ui-space-2);
+    gap: 8px;
     justify-content: center;
   }
-  .err-acts .btn {
+  .err-btn {
     display: inline-flex;
     align-items: center;
-    height: var(--ui-row-lg);
-    padding: 0 var(--ui-space-3);
+    justify-content: center;
+    height: 38px;
+    padding: 0 18px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 999px;
+    background: var(--sx-pill);
+    color: var(--sx-ink);
     font: inherit;
-    font-size: var(--ui-type-body);
-    font-weight: var(--ui-weight-medium);
+    font-size: 14px;
     text-decoration: none;
     cursor: pointer;
-    transition: background var(--ui-dur-fast) var(--ui-ease);
   }
-  .err-acts .btn:focus-visible {
-    outline: none;
-    box-shadow: var(--ui-ring);
+  .err-btn:hover {
+    background: var(--sx-hover);
   }
-  .err-acts .btn-primary {
-    background: var(--ui-accent-solid);
-    color: var(--ui-on-accent);
-    border-radius: var(--ui-radius-sm);
+  .err-btn:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
-  .err-acts .btn-ghost {
-    background: var(--ui-input);
-    color: var(--ui-text);
-    border-radius: var(--ui-radius-sm);
+  .err-btn-primary {
+    background: var(--sx-accent);
+    color: var(--sx-bg);
   }
-  .err-acts .btn-ghost:hover {
-    background: var(--ui-input-hover);
+  .err-btn-primary:hover {
+    background: var(--sx-accent-soft);
   }
-  @media (pointer: coarse) {
-    .err-acts .btn {
-      height: 44px;
+  .err-ref {
+    margin-top: 24px;
+    font-family: var(--sx-mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--sx-ink-3);
+  }
+  @media (max-width: 1199px) {
+    .err-wall {
+      font-size: 28px;
+    }
+  }
+  @media (max-width: 480px) {
+    .err-wall {
+      grid-template-columns: repeat(3, auto);
+    }
+    .err-btn {
+      flex: 1 1 100%;
     }
   }
 </style>

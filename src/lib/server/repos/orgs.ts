@@ -1,3 +1,4 @@
+import { avatarOf, fullNameOf } from '$lib/profile/identity';
 import type { Db } from '$lib/server/db/client';
 import type { Database } from '$lib/database.types';
 
@@ -93,10 +94,10 @@ export async function memberRole(
 export async function listMembers(
   db: Db,
   orgId: string
-): Promise<{ userId: string; role: OrgRole; email: string; name: string | null }[]> {
+): Promise<{ userId: string; role: OrgRole; email: string; name: string | null; avatarUrl: string | null }[]> {
   const { data, error } = await db
     .from('orgs_members')
-    .select('user_id, role, profiles!inner(email, name)')
+    .select('user_id, role, profiles!inner(email, name, first_name, last_name, avatar_url, avatar_upload_url)')
     .eq('org_id', orgId);
 
   if (error) {
@@ -104,12 +105,13 @@ export async function listMembers(
   }
 
   return (data ?? []).map((row) => {
-    const profile = row.profiles as { email: string; name: string | null };
+    const profile = row.profiles as { email: string; name: string | null; first_name: string | null; last_name: string | null; avatar_url: string | null; avatar_upload_url: string | null };
     return {
       userId: row.user_id,
       role: row.role as OrgRole,
       email: profile.email,
-      name: profile.name
+      name: fullNameOf({ firstName: profile.first_name, lastName: profile.last_name, name: profile.name }),
+      avatarUrl: avatarOf({ uploadedUrl: profile.avatar_upload_url, providerUrl: profile.avatar_url })
     };
   });
 }

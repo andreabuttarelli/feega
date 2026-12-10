@@ -74,22 +74,6 @@ const BY_MODE: Record<LinkMode, (ask: Ask) => Promise<ReviewLink> | ReviewLink> 
 
 const CLOUD_MODE = 'cloud';
 
-const VM_ROOM = { repo: 'FEEGA_CLOUD_REPO', ref: 'FEEGA_CLOUD_REF', room: 'FEEGA_CLOUD_ROOM' };
-
-export function envLiveOf(env: NodeJS.ProcessEnv): LiveRoom | null {
-  const [repo, ref, room] = [env[VM_ROOM.repo], env[VM_ROOM.ref], env[VM_ROOM.room]];
-  if (!repo || !ref || !room) {
-    return null;
-  }
-
-  return { repo, ref, room, cloud: cloudUrlOf(env) };
-}
-
-export async function hereLinkOf(git: Git, cwd: string, env: NodeJS.ProcessEnv): Promise<ReviewLink> {
-  const live = envLiveOf(env);
-  return reviewLinkOf({ git, cwd, base: cloudUrlOf(env), mode: live ? LinkMode.Live : LinkMode.Branch, live });
-}
-
 export function liveOf(info: Record<string, unknown>): LiveRoom | null {
   const { mode, repo, ref, room, cloud } = info;
   if (mode !== CLOUD_MODE || typeof repo !== 'string' || typeof ref !== 'string' || typeof room !== 'string' || !room) {

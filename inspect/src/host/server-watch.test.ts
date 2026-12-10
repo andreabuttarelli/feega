@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ServerState, ToView } from '../messages';
+import { ServerAction, ServerState, ToView } from '../messages';
 import { Step } from './restart-watch';
 import { refusedReason, shownFor } from './server-watch';
 
@@ -18,19 +18,36 @@ describe('refusedReason', () => {
 });
 
 describe('shownFor', () => {
+  const own = { info: undefined, output: '', exit: null, upstream: 'http://127.0.0.1:5173/', attached: false };
+
   it('a restart shows the restarting state', () => {
-    expect(shownFor(Step.Restarting, undefined, '')).toEqual([{ kind: ToView.Server, state: ServerState.Restarting, reason: undefined, info: undefined }]);
+    expect(shownFor(Step.Restarting, own)).toEqual([{ kind: ToView.Server, state: ServerState.Restarting, reason: undefined, info: undefined }]);
   });
 
-  it('the end of a restart reloads the page', () => {
-    expect(shownFor(Step.Reload, undefined, '').at(-1)).toEqual({ kind: ToView.Reload });
+  it('the end of a restart clears the notice and reloads the page', () => {
+    expect(shownFor(Step.Reload, own).slice(-2)).toEqual([{ kind: ToView.DevStopped, stop: null }, { kind: ToView.Reload }]);
   });
 
   it('nothing happening shows nothing', () => {
-    expect(shownFor(Step.None, undefined, '')).toEqual([]);
+    expect(shownFor(Step.None, own)).toEqual([]);
   });
 
-  it('giving up shows the server as stopped with the last error', () => {
-    expect(shownFor(Step.GiveUp, undefined, 'boom')[0]).toMatchObject({ state: ServerState.Stopped, reason: 'boom' });
+  it('a dead process says why it died and that Feega restarts it', () => {
+    const shown = shownFor(Step.Respawn, { ...own, exit: { code: 1, signal: null }, output: 'Error: boom' });
+
+    expect(shown).toContainEqual({ kind: ToView.DevStopped, stop: expect.objectContaining({ detail: 'The dev server exited with code 1. Feega is restarting it.', output: 'Error: boom', action: null }) });
+  });
+
+  it('giving up shows the server as stopped with a Restart action', () => {
+    const shown = shownFor(Step.GiveUp, { ...own, exit: { code: 1, signal: null }, output: 'boom' });
+
+    expect(shown[0]).toMatchObject({ state: ServerState.Stopped, reason: 'boom' });
+    expect(shown).toContainEqual({ kind: ToView.DevStopped, stop: expect.objectContaining({ output: 'boom', action: { kind: ServerAction.Start, label: 'Restart' } }) });
+  });
+
+  it('a server Feega only attached to that goes quiet is unreachable, not restarting', () => {
+    const shown = shownFor(Step.Restarting, { ...own, attached: true });
+
+    expect(shown).toContainEqual({ kind: ToView.DevStopped, stop: expect.objectContaining({ detail: expect.stringContaining('Nothing answers on http://127.0.0.1:5173/'), action: expect.objectContaining({ kind: ServerAction.RestartUnderFeega }) }) });
   });
 });

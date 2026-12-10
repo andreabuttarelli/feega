@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "feega": {
-      "command": "npx",
-      "args": ["-y", "feega", "mcp"]
+      "type": "http",
+      "url": "https://oh.feega.app/mcp"
     }
   }
 }

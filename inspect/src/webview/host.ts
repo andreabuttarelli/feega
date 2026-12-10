@@ -1,6 +1,8 @@
 import { SOCKET_PATH, type HostMessage, type ViewMessage } from '../messages';
 import { plain } from './plain';
 import { HostKind } from './views';
+import { activityAnnouncer } from './activity';
+import { reconnectingLink } from './socket-link';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 
 declare const acquireVsCodeApi: undefined | (() => { postMessage: (message: HostMessage) => void });
@@ -17,23 +19,19 @@ function postMessageLink(post: (message: HostMessage) => void): Link {
   };
 }
 
+const endedHandlers: (() => void)[] = [];
+
 function socketLink(): Link {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-  const socket = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
-  const queued: string[] = [];
-  socket.addEventListener('open', () => queued.splice(0).forEach((text) => socket.send(text)));
-  socket.addEventListener('close', () => document.body.setAttribute('data-host', 'closed'));
-  return {
-    send: (message) => {
-      const text = JSON.stringify(message);
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(text);
-        return;
-      }
-      queued.push(text);
-    },
-    listen: (handle) => socket.addEventListener('message', (event) => handle(JSON.parse(String(event.data)) as ViewMessage))
-  };
+
+  return reconnectingLink<HostMessage, ViewMessage>({
+    connect: () => new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`),
+    after: (run, ms) => void setTimeout(run, ms),
+    onState: (state) => {
+      document.body.setAttribute('data-host', state);
+      state === 'ended' && endedHandlers.forEach((handle) => handle());
+    }
+  });
 }
 
 export const inVscode = typeof acquireVsCodeApi === 'function';
@@ -48,6 +46,8 @@ export const inCloud = !inVscode && embedderOf(window) !== null;
 
 export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostKind.Desktop : HostKind.Browser;
 
+export const onSessionEnded = (handle: () => void) => void endedHandlers.push(handle);
+
 function linkOf(): Link {
   if (!inVscode) {
     const embedder = embedderOf(window);
@@ -59,6 +59,8 @@ function linkOf(): Link {
 
 const link = linkOf();
 
-export const toHost = (message: HostMessage) => link.send(message);
+const announce = activityAnnouncer({ post: (signal) => window.parent !== window && window.parent.postMessage({ feega: signal }, '*'), now: Date.now });
+
+export const toHost = (message: HostMessage) => (announce(message), link.send(message));
 
 export const fromHost = (handle: (message: ViewMessage) => void) => link.listen(handle);

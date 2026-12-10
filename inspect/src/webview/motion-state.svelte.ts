@@ -13,9 +13,9 @@ export const motion = $state<{ open: boolean; model: MotionModel; live: MotionSt
   focus: null
 });
 
-export type MotionDriver = { read: (source?: string | null) => void; seek: (time: number) => void; play: (playing: boolean) => void; replay: () => void; trigger: () => void; ease: (id: string, offset: number | null, easing: string) => void; edit: (edit: MotionEdit) => void; scan: () => void; add: (at: string) => void };
+export type MotionDriver = { read: (source?: string | null) => void; seek: (time: number) => void; play: (playing: boolean) => void; replay: () => void; trigger: () => void; hover: (source: string) => void; ease: (id: string, offset: number | null, easing: string) => void; edit: (edit: MotionEdit) => void; scan: () => void; add: (at: string) => void };
 
-const NO_DRIVER: MotionDriver = { read: () => undefined, seek: () => undefined, play: () => undefined, replay: () => undefined, trigger: () => undefined, ease: () => undefined, edit: () => undefined, scan: () => undefined, add: () => undefined };
+const NO_DRIVER: MotionDriver = { read: () => undefined, seek: () => undefined, play: () => undefined, replay: () => undefined, trigger: () => undefined, hover: () => undefined, ease: () => undefined, edit: () => undefined, scan: () => undefined, add: () => undefined };
 
 export let driver: MotionDriver = NO_DRIVER;
 

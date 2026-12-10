@@ -2,6 +2,7 @@ import type { User } from '@supabase/supabase-js';
 import type { Db } from '$lib/server/db/client';
 import type { Database } from '$lib/database.types';
 import { isGithubProvider } from '$lib/onboarding/provider-name';
+import { avatarOf, avatarUrlOf, displayNameOf } from '$lib/profile/identity';
 
 /**
  * IL PROFILO È LA PERSONA, E IL SUO ID È QUELLO DI AUTH.
@@ -17,16 +18,21 @@ export type Profile = {
   id: string;
   email: string;
   name: string | null;
+  firstName: string | null;
+  lastName: string | null;
   avatarUrl: string | null;
+  uploadedAvatarUrl: string | null;
+  displayName: string;
+  picture: string | null;
   termsAcceptedAt: string | null;
   termsVersion: string | null;
 };
 
-const PROFILE_COLUMNS = 'id, email, name, avatar_url, terms_accepted_at, terms_version';
+const PROFILE_COLUMNS = 'id, email, name, first_name, last_name, avatar_url, avatar_upload_url, terms_accepted_at, terms_version';
 
 type ProfileColumns = Pick<
   ProfileRow,
-  'id' | 'email' | 'name' | 'avatar_url' | 'terms_accepted_at' | 'terms_version'
+  'id' | 'email' | 'name' | 'first_name' | 'last_name' | 'avatar_url' | 'avatar_upload_url' | 'terms_accepted_at' | 'terms_version'
 >;
 
 function toProfile(row: ProfileColumns): Profile {
@@ -34,7 +40,12 @@ function toProfile(row: ProfileColumns): Profile {
     id: row.id,
     email: row.email,
     name: row.name,
+    firstName: row.first_name,
+    lastName: row.last_name,
     avatarUrl: row.avatar_url,
+    uploadedAvatarUrl: row.avatar_upload_url,
+    displayName: displayNameOf({ firstName: row.first_name, lastName: row.last_name, name: row.name, email: row.email }),
+    picture: avatarOf({ uploadedUrl: row.avatar_upload_url, providerUrl: row.avatar_url }),
     termsAcceptedAt: row.terms_accepted_at,
     termsVersion: row.terms_version
   };
@@ -65,7 +76,12 @@ export function profileFromAuthUser(user: User): Profile {
     id: user.id,
     email: user.email,
     name: isGithubProvider(user) ? null : firstString(metadata, NAME_KEYS),
-    avatarUrl: firstString(metadata, AVATAR_KEYS),
+    firstName: null,
+    lastName: null,
+    avatarUrl: avatarUrlOf(firstString(metadata, AVATAR_KEYS)),
+    uploadedAvatarUrl: null,
+    displayName: '',
+    picture: null,
     termsAcceptedAt: null,
     termsVersion: null
   };
@@ -136,6 +152,28 @@ export async function recordTermsAcceptance(db: Db, userId: string, version: str
 
 export async function saveName(db: Db, userId: string, name: string): Promise<void> {
   const { error } = await db.from('profiles').update({ name, updated_at: new Date().toISOString() }).eq('id', userId);
+
+  if (error) {
+    throw error;
+  }
+}
+
+export type NameParts = { firstName: string; lastName: string };
+
+export async function saveNameParts(db: Db, userId: string, parts: NameParts): Promise<void> {
+  const full = [parts.firstName, parts.lastName].filter(Boolean).join(' ');
+  const { error } = await db
+    .from('profiles')
+    .update({ first_name: parts.firstName || null, last_name: parts.lastName || null, name: full || null, updated_at: new Date().toISOString() })
+    .eq('id', userId);
+
+  if (error) {
+    throw error;
+  }
+}
+
+export async function saveUploadedAvatar(db: Db, userId: string, url: string | null): Promise<void> {
+  const { error } = await db.from('profiles').update({ avatar_upload_url: url, updated_at: new Date().toISOString() }).eq('id', userId);
 
   if (error) {
     throw error;

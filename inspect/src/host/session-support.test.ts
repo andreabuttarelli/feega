@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { OpensIn, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { SUPPORT_ITEMS, SupportItem } from '../support';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
@@ -81,5 +81,13 @@ describe('support in the session', () => {
     expect(t.copied).toEqual([SHARE.text]);
     expect(t.opened).toEqual([]);
     expect(await t.support.read()).toEqual([SupportItem.Share]);
+  });
+  it('does not open or copy on the host when the webview already did', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.Support, item: SupportItem.Star, by: OpensIn.Webview });
+    await t.send({ kind: ToHost.Support, item: SupportItem.Share, by: OpensIn.Webview });
+    expect(t.opened).toEqual([]);
+    expect(t.copied).toEqual([]);
+    expect(t.supportViews().at(-1)?.done).toEqual(expect.arrayContaining([SupportItem.Star, SupportItem.Share]));
   });
 });

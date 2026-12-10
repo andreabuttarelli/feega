@@ -2,6 +2,7 @@ import { CLASS_RULE, LiveProp, Side, activeIndex, familyRule, utilityOf, variant
 import type { FileChange, ReadFile } from './files';
 import { ElementState, variantOfState } from './element-state';
 import { classSlot, hasInterpolatedClass, safeIn } from './computed-class';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type LiveAt = { file: string; line: number; col: number };
 
@@ -88,7 +89,7 @@ async function classPatch(read: ReadFile, at: LiveAt, change: LiveChange, rule: 
   const start = text === null ? -1 : offsetOf(text, at);
   const end = start < 0 || text![start] !== '<' ? -1 : openTagEnd(text!, start);
   if (end < 0) {
-    return { files: [], skipped: [`${label(at)}: the element is not where the page says`] };
+    return { files: [], skipped: [`${label(at)}: ${UNTRACKED_ELEMENT}`] };
   }
 
   const source = text!;

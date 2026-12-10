@@ -18,3 +18,9 @@ export function takeReturn(cookies: Cookies): string | null {
 
   return value.startsWith(RETURN_PREFIX) ? value : null;
 }
+
+export function peekReturn(cookies: Cookies): string | null {
+  const value = cookies.get(RETURN_COOKIE);
+
+  return value?.startsWith(RETURN_PREFIX) ? value : null;
+}

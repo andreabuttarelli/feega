@@ -9,6 +9,11 @@
   "headers": [
     {
       "source": "/(.*)",
+      "has": [{ "type": "host", "value": ".*\\.vercel\\.app" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/(.*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -22,12 +27,17 @@
   },
   "redirects": [
     {
+      "source": "/install/",
+      "destination": "/getting-started/install/",
+      "permanent": true
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/sitemap-index.xml",
       "permanent": true
     },
     {
-      "source": "/getting-started/:path((?!what-is-feega|install|quick-start|desktop|library|new-project).*)",
+      "source": "/getting-started/:path((?!what-is-feega|install|quick-start|desktop|library|new-project|move-from-lovable).*)",
       "destination": "/getting-started/what-is-feega/",
       "permanent": true
     },
@@ -52,7 +62,7 @@
       "permanent": true
     },
     {
-      "source": "/integrations/:path((?!inspect|plugins|shadergradient|source-map|telemetry|write-a-plugin).*)",
+      "source": "/integrations/:path((?!antigravity|codex-plugin|conductor|cursor-plugin|github-copilot|goose|inspect|kiro|open-vsx-editors|orca|plugins|shadergradient|source-map|t3-code|telemetry|warp|write-a-plugin|zed).*)",
       "destination": "/",
       "permanent": true
     },

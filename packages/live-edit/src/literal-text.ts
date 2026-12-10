@@ -2,6 +2,7 @@ import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
 import { dataReason, dataSource, stringLiteral, type StringLiteral } from './data-source';
 import type { FileChange, ReadFile } from './files';
 import { loopLiteral } from './loop-field';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type TextWritten = { ok: true; change: FileChange } | { ok: false; reason: string; at?: LiveAt };
 
@@ -20,7 +21,7 @@ const WRAPPED = /^\s*(\{\{[^{}]*\}\}|\{[^{}]*\})\s*$/;
 const PIECE = /\{\{[\s\S]*?\}\}|\{[^{}]*\}|<[^>]*>/g;
 const ANY_EXPRESSION = /\{[^}]*\}/;
 const MARKUP_CHARACTER = /[<{}]/;
-const JSX_FILE = /\.(t|j)sx$/;
+const JSX_FILE = /\.([tj]sx|m?js)$/;
 const LINE_BREAK = '\u0000';
 const LINE_BREAK_MARKUP = '<br />';
 const SPACE = ' ';
@@ -167,7 +168,7 @@ export async function literalText(read: ReadFile, at: LiveAt, value: string, was
   const tag = end < 0 ? null : source!.slice(start).match(TAG_NAME)?.[1];
   const close = tag ? source!.indexOf(`</${tag}>`, end) : -1;
   if (close < 0) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
   if (MARKUP_CHARACTER.test(value)) {
     return { ok: false, reason: 'The text has characters that would be read as markup: not written.' };

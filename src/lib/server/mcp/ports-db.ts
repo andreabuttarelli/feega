@@ -1,13 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { OrgAction, rolesThatCan, SEAT_ROLES } from '$lib/org-roles';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import { projectsOf, type ProjectEntry } from '$lib/server/projects/list';
-import { presenceOfEntry, projectInfoOf } from './entry-ports';
-import { ToolRefusal, type LivePort, type Presence, type ProjectInfo, type ProjectsPort } from './ports';
+import { listingOf, presenceOfEntry, projectInfoOf } from './entry-ports';
+import { placesOf, type PresenceRow, type SessionRow } from './places';
+import { isOrgRole } from '$lib/org-roles';
+import { planOf, SANDBOX_ALLOWANCE } from '$lib/server/cloud/plan';
+import type { Account, Allowance } from '$lib/server/cloud-sandbox/abuse';
+import type { CloudFacts } from './cloud-port';
+import type { Caller, Place, Presence, ProjectInfo, ProjectsPort } from './ports';
 
 const PORTS_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/mcp/ports-db.ts'));
-const UNKNOWN_NAME = 'Someone';
-const HOST_HIDES = 'The session is open, but its host does not share this with remote clients yet.';
 
 type Rows = Record<string, any>[];
 type Failure = { message: string } | null;
@@ -50,19 +54,14 @@ async function rowsOf(filter: Filter): Promise<Rows> {
   return data ?? [];
 }
 
-async function namesOf(userIds: string[]): Promise<Map<string, string>> {
-  const unique = [...new Set(userIds.filter(Boolean))];
-  if (!unique.length) {
-    return new Map();
-  }
+export async function dbOrgIds(userId: string): Promise<string[]> {
+  const rows = await rowsOf(from('orgs_members').select('org_id').eq('user_id', userId).in('role', [...rolesThatCan(OrgAction.View)]));
 
-  const people = await rowsOf(from('profiles').select('id, name, email').in('id', unique));
-
-  return new Map(people.map((p) => [p.id, p.name || p.email?.split('@')[0] || UNKNOWN_NAME]));
+  return rows.map((row) => row.org_id);
 }
 
-export async function dbOrgIds(userId: string): Promise<string[]> {
-  const rows = await rowsOf(from('orgs_members').select('org_id').eq('user_id', userId));
+export async function dbEditOrgIds(userId: string): Promise<string[]> {
+  const rows = await rowsOf(from('orgs_members').select('org_id').eq('user_id', userId).in('role', [...SEAT_ROLES]));
 
   return rows.map((row) => row.org_id);
 }
@@ -77,7 +76,7 @@ async function projectsOfOrgs(orgIds: string[]): Promise<{ orgId: string; entry:
 const byRecentEdit = (a: ProjectInfo, b: ProjectInfo) => (b.lastEditedAt ?? '').localeCompare(a.lastEditedAt ?? '');
 
 export const dbProjects: ProjectsPort = {
-  list: async (orgIds) => (await projectsOfOrgs(orgIds)).map(({ orgId, entry }) => projectInfoOf(orgId, entry)).sort(byRecentEdit),
+  list: async (orgIds) => (await projectsOfOrgs(orgIds)).map(({ orgId, entry }) => listingOf(orgId, entry)).sort(byRecentEdit),
 
   find: async (orgIds, ref) => {
     const all = await projectsOfOrgs(orgIds);
@@ -95,27 +94,43 @@ export const dbProjects: ProjectsPort = {
   }
 };
 
-export const dbLive: LivePort = {
-  sessionOf: async (project) => {
-    const [session] = await rowsOf(
-      from('share_sessions').select('id, host_user_id').eq('team_project_id', project.id).eq('status', 'live').gte('expires_at', new Date().toISOString()).order('started_at', { ascending: false }).limit(1)
-    );
-    if (!session) {
-      return null;
-    }
-
-    return { id: session.id, hostName: (await namesOf([session.host_user_id])).get(session.host_user_id) ?? UNKNOWN_NAME };
-  },
-
-  selection: async () => {
-    throw new ToolRefusal(HOST_HIDES);
-  },
-
-  changes: async () => {
-    throw new ToolRefusal(HOST_HIDES);
-  },
-
-  screenshot: async () => {
-    throw new ToolRefusal(HOST_HIDES);
+export async function dbCloudFacts(project: ProjectInfo, { userId }: Caller): Promise<CloudFacts | null> {
+  const [member] = await rowsOf(from('orgs_members').select('role').eq('org_id', project.orgId).eq('user_id', userId).limit(1));
+  if (!member || !isOrgRole(member.role)) {
+    return null;
   }
-};
+
+  return { role: member.role, plan: await planOf(serviceDb(), project.orgId) };
+}
+
+export async function placesIn(db: unknown, project: ProjectInfo): Promise<Place[]> {
+  const table = (name: string) => (db as { from: (name: string) => Query }).from(name);
+  const now = new Date();
+  const [sessions, presence] = await Promise.all([
+    rowsOf(table('share_sessions').select('id, last_seen_at').eq('team_project_id', project.id).eq('org_id', project.orgId).eq('status', 'live').gte('expires_at', now.toISOString())),
+    rowsOf(table('project_presence').select('surface, last_seen_at').eq('project_id', project.id).eq('org_id', project.orgId))
+  ]);
+
+  return placesOf({ sessions: sessions as SessionRow[], presence: presence as PresenceRow[] }, now);
+}
+
+export const dbPlaces = (project: ProjectInfo): Promise<Place[]> => placesIn({ from }, project);
+
+export async function dbAccountOf(userId: string): Promise<Account> {
+  const { data, error } = await serviceDb().auth.admin.getUserById(userId);
+  if (error || !data.user) {
+    throw new Error(`mcp: no account for the caller (${error?.message ?? 'not found'})`);
+  }
+
+  return { emailConfirmed: Boolean(data.user.email_confirmed_at), createdAtMs: Date.parse(data.user.created_at) || Date.now() };
+}
+
+export async function dbAllowanceOf(orgId: string): Promise<Allowance> {
+  return SANDBOX_ALLOWANCE[(await planOf(serviceDb(), orgId)).state];
+}
+
+export async function dbProjectName(projectId: string): Promise<string> {
+  const [row] = await rowsOf(from('team_projects').select('name').eq('id', projectId).limit(1));
+
+  return row?.name ?? projectId;
+}

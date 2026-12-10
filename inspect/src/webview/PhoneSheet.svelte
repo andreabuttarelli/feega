@@ -17,9 +17,9 @@
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import X from '@lucide/svelte/icons/x';
   import type { Component } from 'svelte';
-  import { Mode, ToView, type ViewMessage } from '../messages';
+  import { Mode } from '../messages';
   import { Scheme } from './focus';
-  import ReviewLink from './ReviewLink.svelte';
+  import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import { Sheet, sheetAfterDrag } from './phone';
   import { Size, type Fit } from './sizes';
 
@@ -33,7 +33,7 @@
     canForward: boolean;
     canUndo: boolean;
     canRedo: boolean;
-    review: Extract<ViewMessage, { kind: ToView.ReviewLink }> | null;
+    sharing: SharePopoverProps;
     onclose: () => void;
     ongo: (path: string) => void;
     onback: () => void;
@@ -44,11 +44,10 @@
     onsize: (size: Size) => void;
     onwidth: (width: number) => void;
     onscheme: (scheme: Scheme) => void;
-    onreview: () => void;
     onbrowser: () => void;
   };
 
-  let { route, mode, size, fit, scheme, canBack, canForward, canUndo, canRedo, review, onclose, ongo, onback, onforward, onmode, onundo, onredo, onsize, onwidth, onscheme, onreview, onbrowser }: Props = $props();
+  let { route, mode, size, fit, scheme, canBack, canForward, canUndo, canRedo, sharing, onclose, ongo, onback, onforward, onmode, onundo, onredo, onsize, onwidth, onscheme, onbrowser }: Props = $props();
 
   type Segment<T> = { value: T; label: string; icon: Component };
 
@@ -170,8 +169,8 @@
     <section>
       <div class="group">
         <div class="row action review">
-          <Link size={18} /><span class="label">share review link</span>
-          <ReviewLink answer={review} onask={onreview} />
+          <Link size={18} /><span class="label">share live link</span>
+          <SharePopover {...sharing} />
         </div>
         <button type="button" class="row action" onclick={onbrowser}><ExternalLink size={18} /><span class="label">open in browser</span></button>
       </div>

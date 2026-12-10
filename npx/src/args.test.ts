@@ -1,15 +1,27 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
-import { Browser, Run, SignInMode, argsOf, usageOf } from './args';
+import { Browser, Run, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Entry } from './project-choice';
+
+describe('whether the browser opens by itself', () => {
+  it('opens in a terminal a person is using', () => {
+    expect(opensBrowser(Browser.Open, true)).toBe(true);
+  });
+
+  it('stays closed without a terminal, or with --no-open', () => {
+    expect(opensBrowser(Browser.Open, false)).toBe(false);
+    expect(opensBrowser(Browser.Stay, true)).toBe(false);
+  });
+});
 
 describe('npx feega arguments', () => {
   it('no argument opens the current folder on a free port in the browser', () => {
-    expect(argsOf([], resolve('/work'))).toEqual({ run: Run.Editor, dir: resolve('/work'), port: 0, browser: Browser.Open });
+    expect(argsOf([], resolve('/work'))).toEqual({ run: Run.Editor, dir: resolve('/work'), explicitDir: false, port: 0, browser: Browser.Open });
   });
 
   it('a folder, a port and --no-open', () => {
-    expect(argsOf(['landing', '--port', '4100', '--no-open'], resolve('/work'))).toEqual({ run: Run.Editor, dir: resolve('/work', 'landing'), port: 4100, browser: Browser.Stay });
+    expect(argsOf(['landing', '--port', '4100', '--no-open'], resolve('/work'))).toEqual({ run: Run.Editor, dir: resolve('/work', 'landing'), explicitDir: true, port: 4100, browser: Browser.Stay, entry: Entry.Project });
   });
 
   it('--port=N and an absolute folder', () => {
@@ -17,8 +29,27 @@ describe('npx feega arguments', () => {
   });
 
   it('--url takes the address of a running dev server, as a folder may follow', () => {
-    expect(argsOf(['--url', 'localhost:5173', 'web'], resolve('/work'))).toEqual({ run: Run.Editor, dir: resolve('/work', 'web'), port: 0, browser: Browser.Open, url: 'http://localhost:5173' });
+    expect(argsOf(['--url', 'localhost:5173', 'web'], resolve('/work'))).toEqual({ run: Run.Editor, dir: resolve('/work', 'web'), explicitDir: true, port: 0, browser: Browser.Open, url: 'http://localhost:5173', entry: Entry.Project });
     expect(argsOf(['--url=http://127.0.0.1:3000/x'], resolve('/work'))).toMatchObject({ url: 'http://127.0.0.1:3000' });
+  });
+
+  it('asks when no path and no flag says what to open', () => {
+    expect(argsOf([], '/w')).not.toHaveProperty('entry');
+  });
+
+  it.each([
+    [['web'], Entry.Project],
+    [['--open'], Entry.Project],
+    [['--yes'], Entry.Project],
+    [['-y'], Entry.Project],
+    [['--dashboard'], Entry.Dashboard]
+  ])('%j sets the entry to %s', (argv, entry) => {
+    expect(argsOf(argv, '/w')).toMatchObject({ run: Run.Editor, entry });
+  });
+
+  it('lists the prompt flags in the usage', () => {
+    expect(usageOf()).toContain('--open');
+    expect(usageOf()).toContain('--dashboard');
   });
 
   it('--url needs a web address', () => {

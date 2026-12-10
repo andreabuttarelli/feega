@@ -6,6 +6,8 @@ const MAX_COMMENT_BYTES = 0xffff;
 const STORED = 0;
 const DEFLATED = 8;
 
+export const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
+
 type Entry = { method: number; compressedSize: number; localOffset: number };
 
 export type ZipIndex = Map<string, Entry>;
@@ -54,13 +56,37 @@ export function indexZip(bytes: Uint8Array): ZipIndex {
   return index;
 }
 
-async function inflate(data: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array | null> {
+  const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
 
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+
+      return null;
+    }
+    chunks.push(value);
+  }
+
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+
+  return out;
 }
 
-export async function readEntry(bytes: Uint8Array, index: ZipIndex, name: string): Promise<Uint8Array | null> {
+export async function readEntry(bytes: Uint8Array, index: ZipIndex, name: string, limit = MAX_ENTRY_BYTES): Promise<Uint8Array | null> {
   const entry = index.get(name);
   if (!entry) {
     return null;
@@ -75,10 +101,10 @@ export async function readEntry(bytes: Uint8Array, index: ZipIndex, name: string
   const data = bytes.subarray(start, start + entry.compressedSize);
 
   if (entry.method === STORED) {
-    return data;
+    return data.length > limit ? null : data;
   }
   if (entry.method === DEFLATED) {
-    return inflate(data);
+    return inflate(data, limit);
   }
 
   throw new Error(`zip: unsupported method ${entry.method}`);

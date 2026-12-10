@@ -9,7 +9,7 @@ Feega Cloud runs your app in the browser. `npx feega connect` brings the same se
 
 ## Connect
 
-1. In Feega Cloud, open the repo and choose **use with local agent**.
+1. In Feega Cloud, open the repo and choose **Use with local agent** in the Feega menu.
 2. Copy the command and run it in a terminal:
 
 ```bash

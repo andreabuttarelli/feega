@@ -1,12 +1,12 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { allNewestFirst, tagSlug } from '../../site';
+import { allNewestFirst, tagSlug, TAGS_DESCRIPTION } from '../../site';
 
 const posts = await allNewestFirst();
 const tags = [...new Set(posts.flatMap((post) => post.data.tags))].sort();
 ---
 
-<Base title="Tags">
+<Base title="Tags" description={TAGS_DESCRIPTION}>
   <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="/">blog</a><span aria-hidden="true">/</span><span>tags</span></nav>
   <h1 class="page-title">Tags</h1>
   <ul class="tag-index">

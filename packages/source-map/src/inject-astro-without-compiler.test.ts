@@ -9,7 +9,7 @@ vi.mock('node:module', async (importOriginal) => {
     createRequire: (url: string) => {
       const real = original.createRequire(url);
       const guarded = ((id: string) => {
-        if (id === '@astrojs/compiler/sync') {
+        if (id.startsWith('@astrojs/compiler')) {
           throw missing;
         }
 
@@ -23,7 +23,7 @@ vi.mock('node:module', async (importOriginal) => {
 
 const { injectSource } = await import('./inject.ts');
 
-describe('Astro without @astrojs/compiler (Astro 7 ships a Rust compiler instead)', () => {
+describe('Astro with no compiler installed', () => {
   it('leaves the page unmapped instead of failing every .astro load', () => {
     const code = `---\n---\n<main><h1>Hi</h1></main>\n`;
 

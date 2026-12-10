@@ -16,6 +16,62 @@ const recorder = (status: number, body: unknown, token: string | null = 'jwt-1')
 
 const comment = { id: 'c1', sessionId: 's1', authorId: 'u1', authorName: 'Ada', body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2, parentId: null, createdAt: '2026-11-21T10:00:00Z', resolvedAt: null, resolvedBy: null };
 
+describe('cloud api client github line', () => {
+  it('reads the GitHub connection of the account with the bearer token', async () => {
+    const { api, calls } = recorder(200, { state: 'connected', login: 'ada' });
+
+    expect(await api.github()).toEqual({ link: 'connected', login: 'ada', settingsUrl: 'https://oh.test/app/settings/github' });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/github', method: 'GET', auth: 'Bearer jwt-1' });
+    expect(api.githubUrl).toBe('https://oh.test/app/settings/github');
+  });
+});
+
+describe('cloud api client team drafts', () => {
+  const ORIGIN = 'https://cliente.com';
+
+  it('asks which registered site a repository is', async () => {
+    const { api, calls } = recorder(200, { ok: true, site: { origin: ORIGIN, slug: 'cliente.com', orgId: 'o1' } });
+
+    expect(await api.siteEdit.match('acme/site', 'feature/x')).toEqual({ origin: ORIGIN, slug: 'cliente.com' });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/site-edit/sites/match?repo=acme%2Fsite&branch=feature%2Fx', method: 'GET', auth: 'Bearer jwt-1' });
+  });
+
+  it('answers null when no site matches', async () => {
+    const { api } = recorder(200, { ok: true, site: null });
+
+    expect(await api.siteEdit.match('acme/none', 'main')).toBeNull();
+  });
+
+  it('lists the drafts of a site and saves one', async () => {
+    const drafts = [{ route: '/', original: 'a', text: 'b', by: 'Ada', at: '', status: 'draft' }];
+    const { api, calls } = recorder(200, { ok: true, drafts });
+
+    expect(await api.siteEdit.drafts(ORIGIN)).toEqual(drafts);
+    await api.siteEdit.saveDraft(ORIGIN, '/', 'a', 'c');
+
+    expect(calls[0].url).toBe('https://oh.test/api/v1/site-edit/drafts?origin=https%3A%2F%2Fcliente.com');
+    expect(calls[1]).toMatchObject({ url: 'https://oh.test/api/v1/site-edit/drafts', method: 'PUT', body: { origin: ORIGIN, route: '/', original: 'a', text: 'c' } });
+  });
+
+  it('publishes and schedules as the editor surface', async () => {
+    const { api, calls } = recorder(200, { ok: true });
+
+    await api.siteEdit.publish(ORIGIN, ['/']);
+    await api.siteEdit.schedule(ORIGIN, '2030-01-01T09:00:00.000Z');
+
+    expect(calls.map((call) => [call.url, call.body])).toEqual([
+      ['https://oh.test/api/v1/site-edit/publish', { origin: ORIGIN, routes: ['/'], surface: 'editor' }],
+      ['https://oh.test/api/v1/site-edit/schedules', { origin: ORIGIN, runAt: '2030-01-01T09:00:00.000Z', surface: 'editor' }]
+    ]);
+  });
+
+  it('says why the server refused', async () => {
+    const { api } = recorder(409, { ok: false, error: 'The text changed in the repo' });
+
+    await expect(api.siteEdit.publish(ORIGIN, ['/'])).rejects.toThrow('The text changed in the repo');
+  });
+});
+
 describe('cloud api client', () => {
   it('starts a session with the bearer token and the visitor role', async () => {
     const { api, calls } = recorder(201, { id: 's1', url: 'https://s1.sessions.test', hostToken: 'h', expiresAt: '2026-11-21T22:00:00Z' });
@@ -32,6 +88,20 @@ describe('cloud api client', () => {
     await api.startSession('shop', VisitorRole.Viewer, 'link', 'p1');
 
     expect(calls[0].body).toEqual({ projectName: 'shop', visitorRole: 'viewer', visibility: 'link', teamProjectId: 'p1' });
+  });
+
+  it('sends the repo of the folder with the team project', async () => {
+    const { api, calls } = recorder(201, { id: 's1', url: 'u', hostToken: 'h', expiresAt: 'e' });
+
+    await api.startSession('shop', VisitorRole.Viewer, 'link', 'p1', 'acme/shop');
+
+    expect(calls[0].body).toEqual({ projectName: 'shop', visitorRole: 'viewer', visibility: 'link', teamProjectId: 'p1', repo: 'acme/shop' });
+  });
+
+  it('shows the reason when the session is not linked to the project', async () => {
+    const { api } = recorder(409, { error: 'project_repo_mismatch', message: 'Open the project from its own repo.' });
+
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'link', 'p1', 'evil/fork')).rejects.toThrow('Open the project from its own repo.');
   });
 
   it('reports a project seen and its presence', async () => {
@@ -128,6 +198,15 @@ describe('cloud api client', () => {
     expect(calls[0]).toEqual({ url: 'https://oh.test/api/v1/sessions/s1/comments', method: 'POST', auth: 'Bearer jwt-1', body: draft });
   });
 
+  it('names the visitor a comment is posted for', async () => {
+    const { api, calls } = recorder(201, comment);
+    const draft = { body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2 };
+
+    await api.addComment('s1', draft, 'vera');
+
+    expect(calls[0].body).toEqual({ ...draft, as: 'vera' });
+  });
+
   it('resolves a comment with an optional note', async () => {
     const { api, calls } = recorder(200, { ...comment, resolvedAt: 'now' });
 
@@ -151,6 +230,14 @@ describe('cloud api client', () => {
     expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/members/u9', method: 'POST', body: { role: 'editor' } });
   });
 
+  it('removes a member', async () => {
+    const { api, calls } = recorder(200, { ok: true });
+
+    await api.removeMember('s1', 'u9');
+
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/members/u9', method: 'DELETE' });
+  });
+
   it('refuses without a token and sends nothing', async () => {
     const { api, calls } = recorder(200, {}, null);
 
@@ -162,6 +249,12 @@ describe('cloud api client', () => {
     const { api } = recorder(402, { error: 'plan_required' });
 
     await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
+  });
+
+  it('tells a refused user where to upgrade', async () => {
+    const { api } = recorder(402, { error: 'seats_required', editors: 1, seats: 0 });
+
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toThrow('Live share is part of Feega Cloud. Upgrade at https://oh.test/app/settings/billing');
   });
 
   it('maps a 402 seats_required to its own failure', async () => {

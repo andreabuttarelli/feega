@@ -11,6 +11,8 @@ const SOURCE = `<div>
 </div>
 `;
 
+const JS_PAGE = '<main>\n  <h1>Hi</h1>\n</main>\n';
+
 const changed = (after: string) => after.split('\n').filter((l, i) => l !== SOURCE.split('\n')[i]);
 
 describe('styleAttr', () => {
@@ -44,5 +46,11 @@ describe('styleAttr', () => {
 
     expect(once.ok && once.change.after).toContain('<p style="margin: 0">Text</p>');
     expect(twice.ok && twice.change.after).toContain('<p>Text</p>');
+  });
+
+  it('writes a JSX style object in a .js page', async () => {
+    const out = await styleAttr(readOf(JS_PAGE), { file: 'src/app/page.js', line: 2, col: 3 }, { 'padding-top': '20px' });
+
+    expect(out.ok && out.change.after).toContain("<h1 style={{ paddingTop: '20px' }}>");
   });
 });

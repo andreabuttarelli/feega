@@ -10,6 +10,8 @@ import { HOME_META, OG, PRICING_META, robotsFor } from './seo';
 import { breadcrumbJsonLd, faqJsonLd, HOME_JSON_LD } from './structured-data';
 import { llmsFullTxt, llmsTxt, trailOf } from './llms';
 import { SITE_PATHS } from './paths';
+import { ICONS_PATH, PLUGINS, PLUGINS_PATH, pluginPage, pluginPath } from './plugins/plugins';
+import vercel from '../../../vercel.json';
 
 const MAX_TITLE = 60;
 const MAX_DESCRIPTION = 160;
@@ -41,6 +43,24 @@ describe('robots meta', () => {
     for (const id of ['ascii-pride', 'parallax-gallery', 'hover-reveal']) {
       expect(robotsFor(`/templates/${id}`)).toMatch(/^noindex, follow/);
     }
+  });
+
+  it('keeps the thin plugin pages out of the index, and the hubs in', () => {
+    for (const p of PLUGINS.filter((x) => pluginPage(x.id))) {
+      expect(robotsFor(pluginPath(p.id))).toMatch(/^noindex, follow/);
+    }
+    expect(robotsFor(PLUGINS_PATH)).not.toContain('noindex');
+    expect(robotsFor(ICONS_PATH)).not.toContain('noindex');
+  });
+
+  it('lists no noindex page in the sitemap', () => {
+    expect(SITE_PATHS.filter((p) => robotsFor(p).includes('noindex'))).toEqual([]);
+  });
+
+  it('tells search engines to skip every vercel.app host', () => {
+    const rule = (vercel.headers as { has?: unknown; headers: { key: string; value: string }[] }[]).find((h) => h.headers.some((x) => x.key === 'X-Robots-Tag'));
+    expect(rule?.has).toEqual([{ type: 'host', value: '.*\\.vercel\\.app' }]);
+    expect(rule?.headers).toContainEqual({ key: 'X-Robots-Tag', value: 'noindex' });
   });
 
   it('leaves every other page indexable', () => {
@@ -93,6 +113,14 @@ describe('llms.txt', () => {
     }
   });
 
+  it('explains live share and collaboration in both files', () => {
+    for (const text of [llmsTxt(), llmsFullTxt()]) {
+      expect(text).toContain('## Live share and collaboration');
+      expect(text).toMatch(/viewers by default/i);
+      expect(text).toMatch(/Feega Cloud/);
+    }
+  });
+
   it('the full file repeats the FAQ answers', () => {
     expect(llmsFullTxt()).toContain(FAQ[0].q);
     expect(llmsFullTxt()).not.toMatch(/<a |<\/a>/);
@@ -114,7 +142,8 @@ describe('llms surfaces', () => {
       expect(text).toContain('`npx feega`');
       expect(text).toMatch(/Desktop app: macOS, Windows \(beta\) and Linux, at https:\/\/www\.feega\.app\/download/);
       expect(text).not.toMatch(/Desktop app: coming soon/);
-      expect(text).toMatch(/Feega Cloud: free for one editor/);
+      expect(text).toMatch(/Feega Cloud: the browser editor is free for one editor/);
+      expect(text).toMatch(/Live share and collaboration need Team/);
       expect(text).not.toMatch(/coming soon/i);
       expect(text).not.toMatch(/\.dmg|desktop-latest/);
     }
@@ -153,8 +182,29 @@ describe('canonical host', () => {
 });
 
 describe('organization markup', () => {
+  it('ties the founder to Teta, a separate company with its own profiles', () => {
+    const blocks = [...HOME_JSON_LD.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+    const person = blocks.find((b) => b['@type'] === 'Person');
+    const org = blocks.find((b) => b['@type'] === 'Organization' && b.name === 'Feega');
+    const teta = person.founderOf ?? blocks.find((b) => b.name === 'Teta');
+    expect(teta).toMatchObject({ '@type': 'Organization', name: 'Teta', url: 'https://teta.so' });
+    expect(teta.sameAs).toContain('https://www.linkedin.com/company/ondateta');
+    expect(org.sameAs).not.toContain('https://teta.so');
+    expect(person.sameAs).toContain('https://www.andreabuttarelli.com/');
+    expect(blocks.find((b) => b.name === 'Build with Theta').sameAs).toContain('https://github.com/buildwiththeta/buildwiththeta');
+  });
+
   it('links the organization to its profiles', () => {
     expect(HOME_JSON_LD).toContain('"sameAs":["https://github.com/andreabuttarelli/feega"');
+  });
+
+  it('names the package listings as the organization and the personal accounts as the founder', () => {
+    const blocks = [...HOME_JSON_LD.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+    const org = blocks.find((b) => b['@type'] === 'Organization');
+    const person = blocks.find((b) => b['@type'] === 'Person');
+    expect(org.sameAs).toEqual(expect.arrayContaining(['https://www.npmjs.com/package/feega', 'https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega', 'https://open-vsx.org/extension/AndreaButtarelli/feega']));
+    expect(org.sameAs).not.toContain('https://x.com/andreabttrll');
+    expect(person.sameAs).toContain('https://x.com/andreabttrll');
   });
 });
 

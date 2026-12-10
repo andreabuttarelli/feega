@@ -14,20 +14,23 @@ export { Kind };
 
 export type Use = { file: string; line: number; col: number; text: string; rewrite: Rewrite; prefix: string; part: string };
 
-export type Token = { name: string; raw: string; at: DeclAt };
+export type Declaration = { raw: string; at: DeclAt };
+
+export type Token = { name: string; raw: string; at: DeclAt; modes: Record<string, Declaration> };
 
 export type Item = { id: string; kind: Kind; value: string; parts?: Record<string, string>; token?: Token; uses: Use[] };
 
-export type DesignEdit = { id: string; value?: string; parts?: Record<string, string> };
+export type DesignEdit = { id: string; value?: string; parts?: Record<string, string>; mode?: string; loads?: string };
 
-const KIND_ORDER = [Kind.Colour, Kind.Font, Kind.TextStyle, Kind.Radius, Kind.Spacing, Kind.Shadow];
+const KIND_ORDER = [Kind.Colour, Kind.Font, Kind.TextStyle, Kind.Size, Kind.Radius, Kind.Spacing, Kind.Shadow, Kind.Other];
 
 const TOKEN_KINDS: [string, Kind][] = [
   ['--color-', Kind.Colour],
   ['--radius', Kind.Radius],
   ['--shadow', Kind.Shadow],
   ['--font-', Kind.Font],
-  ['--spacing', Kind.Spacing]
+  ['--spacing', Kind.Spacing],
+  ['--text-', Kind.Size]
 ];
 
 const SIDES = ['', '-top', '-right', '-bottom', '-left'];
@@ -147,12 +150,16 @@ const idOf = (kind: Kind, key: string) => `${kind}:${key}`;
 
 function tokenItems(sheets: Sheet[]): Map<string, Item> {
   const items = new Map<string, Item>();
-  for (const d of parseSheets(sheets).declared) {
-    const kind = TOKEN_KINDS.find(([prefix]) => d.name.startsWith(prefix))?.[1] ?? (colourOf(d.raw) ? Kind.Colour : null);
-    if (d.mode !== LIGHT || fromPage(d.at.file) || !kind || items.has(d.name)) {
-      continue;
+  const declared = parseSheets(sheets).declared.filter((d) => !fromPage(d.at.file));
+  for (const d of declared.filter((d) => d.mode === LIGHT && !items.has(d.name))) {
+    const kind = TOKEN_KINDS.find(([prefix]) => d.name.startsWith(prefix))?.[1] ?? (colourOf(d.raw) ? Kind.Colour : Kind.Other);
+    items.set(d.name, { id: idOf(kind, d.name), kind, value: d.raw, token: { name: d.name, raw: d.raw, at: d.at, modes: {} }, uses: [] });
+  }
+  for (const d of declared) {
+    const modes = items.get(d.name)?.token?.modes;
+    if (modes) {
+      modes[d.mode] ??= { raw: d.raw, at: d.at };
     }
-    items.set(d.name, { id: idOf(kind, d.name), kind, value: d.raw, token: { name: d.name, raw: d.raw, at: d.at }, uses: [] });
   }
   return items;
 }
@@ -276,22 +283,25 @@ const CLASS_TEXT: Record<Kind, (prefix: string, value: string) => string> = {
   [Kind.Colour]: arbitrary,
   [Kind.Radius]: arbitrary,
   [Kind.Spacing]: arbitrary,
-  [Kind.Shadow]: arbitrary
+  [Kind.Shadow]: arbitrary,
+  [Kind.Size]: arbitrary,
+  [Kind.Other]: arbitrary
 };
 
 const spliced = (text: string, edits: Splice[]) => [...edits].sort((a, b) => b.offset - a.offset).reduce((out, e) => out.slice(0, e.offset) + e.next + out.slice(e.offset + e.length), text);
 
-async function tokenPlan(read: ReadFile, token: Token, value: string): Promise<Planned> {
-  const before = (await read(token.at.file)) ?? '';
-  const at = offsetOf(before, token.at.line, token.at.column + 1);
+async function tokenPlan(read: ReadFile, token: Token, value: string, mode: string | undefined): Promise<Planned> {
+  const { at: place } = (mode && token.modes[mode]) || token;
+  const before = (await read(place.file)) ?? '';
+  const at = offsetOf(before, place.line, place.column + 1);
   const colon = before.indexOf(':', at);
   const length = before.slice(colon + 1).search(/[;}]/);
   if (!before.startsWith(token.name, at) || colon < 0 || length < 0) {
-    return { ok: false, reason: `${token.at.file} changed since the scan: reopen the panel` };
+    return { ok: false, reason: `${place.file} changed since the scan: reopen the panel` };
   }
   const old = before.slice(colon + 1, colon + 1 + length);
   const next = old.match(/^\s*/)![0] + value.trim() + old.match(/\s*$/)![0];
-  return { ok: true, changes: [{ path: token.at.file, before, after: spliced(before, [{ offset: colon + 1, length, next }]) }] };
+  return { ok: true, changes: [{ path: place.file, before, after: spliced(before, [{ offset: colon + 1, length, next }]) }] };
 }
 
 type Rewriting = { use: Use; value: string };
@@ -332,7 +342,7 @@ export async function planDesign(read: ReadFile, items: Item[], edit: DesignEdit
     return { ok: false, reason: EMPTY_VALUE };
   }
   if (item.token) {
-    return edit.value === undefined ? { ok: false, reason: EMPTY_VALUE } : tokenPlan(read, item.token, edit.value);
+    return edit.value === undefined ? { ok: false, reason: EMPTY_VALUE } : tokenPlan(read, item.token, edit.value, edit.mode);
   }
   return rewritePlan(read, item, rewritingOf(item, edit));
 }

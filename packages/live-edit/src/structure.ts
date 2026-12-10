@@ -9,6 +9,7 @@ import { moveLoopItem, type LoopMove } from './move-loop-item';
 import { WrapTag, unwrapNode, wrapNode } from './wrap-node';
 import { moveUsage, type Usage } from './move-usage';
 import { hiddenOut, lineSpan, parentOf, repeated, spanOf, type Span } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 type Found = { source: string; whole: Span };
 
@@ -23,7 +24,7 @@ async function found(read: ReadFile, at: LiveAt): Promise<Found | Refused> {
   const text = hiddenOut(source);
   const span = spanOf(text, offsetOf(text, at));
   if (!span) {
-    return { reason: `${at.file}: the element is not where the page says` };
+    return { reason: `${at.file}: ${UNTRACKED_ELEMENT}` };
   }
 
   const why = repeated(text, parentOf(text, span.start), span.start);

@@ -1,4 +1,4 @@
-export type Peer = { userId: string; name: string; selection?: string | null };
+export type Peer = { userId: string; name: string; avatar?: string; selection?: string | null };
 export type Room = { self: string; peers: Peer[] };
 
 const SOURCE_TEXT = /^(?:.*\/)?([^/]+):(\d+):\d+$/;

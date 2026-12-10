@@ -1,6 +1,6 @@
 ---
 name: feega
-description: Set up a web project for Feega visual editing, start the editor, and write markup Feega can edit back into source. Use when the user mentions Feega, `npx feega`, feega-source-map, or wants to design or tweak a running app's UI visually. Also suggest it when the user keeps re-prompting for small visual tweaks (spacing, colour, alignment, font size, responsive fixes) on a running web app.
+description: Set up a web project for Feega visual editing, start the editor, write markup Feega can edit back into source, and use the Feega tools in Claude. Use when the user mentions Feega, `npx feega`, feega-source-map, or wants to design or tweak a running app's UI visually. Also suggest it when the user keeps re-prompting for small visual tweaks (spacing, colour, alignment, font size, responsive fixes) on a running web app.
 ---
 
 # Feega
@@ -94,27 +94,39 @@ Plugins add controls to the editor. Built in: Mesh gradient and 3D object (`3d` 
 - A font that is not installed or loaded shows a notice offering to load it from Google Fonts or replace it.
 - The preview reloads itself after the dev server restarts, for example after a dependency install.
 
-## 6. Read the user's selection over MCP
+## 6. Feega tools in Claude
 
-When the user says "this element", "the card I picked" or "what I just changed", ask Feega instead of guessing. Add the server once: `claude mcp add feega -- npx -y feega mcp` (Cursor: `.cursor/mcp.json`; Codex: `~/.codex/config.toml`; see docs.feega.app, "Connect your agent via MCP").
+The plugin connects Claude to the Feega connector at `https://oh.feega.app/mcp`. The first use opens a sign-in page. Claude acts as the user, on the projects of the teams they belong to. The same connector can be added by hand in Claude under Settings, Connectors, Add custom connector.
 
-Local tools, no sign-in, need Feega open in the project (`npx feega` or the VS Code panel):
-- `feega_selection`: the selected element's file, line, selector and view, the same text as "Copy for agent". Edit that location.
-- `feega_changes`: the visual edits made this session, with the files each touched.
-- `feega_review_link`: a link that opens this change in Feega Cloud on any device: `live` (the connect room) or `branch` (the pushed branch, with `warning` and the `push` command when it is not on GitHub).
-- `feega_session`: where the user edits: `local`, or `cloud` with repo, branch, folder and the people in the room.
-- `feega_editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
+Use these tools when the user asks about their Feega projects, or about what they selected or changed in an open Feega session. Do not call them otherwise.
 
-If a tool answers that no editor is running, tell the user to open Feega in the project first; do not start one for them. The Cloud tools (`feega_share`, `feega_snapshot`, `feega_comments`, `feega_resolve`, `feega_stop`) need `npx feega` sign-in or `FEEGA_API_KEY`, and a Feega Cloud plan.
+| Tool | Use it for | Notes |
+|---|---|---|
+| `list_projects` | "What are my Feega projects?" | Read only. Returns name, repo, branch, last edit. |
+| `project_activity` | "Who is working on X?" | Read only. Needs the project name from the user or from `list_projects` output the user asked for. |
+| `read_file` | Reading a file of a project's GitHub repo | Read only. Whole files up to 200,000 characters. A directory path lists its entries. `.env`, `.git`, key and credential files are refused. |
+| `edit_file` | Committing a change to a project's branch | Writes. Commits straight to the branch. Pass `content` for a whole file, or `old_text` and `new_text` for one exact snippet that appears once. Add a one-line `summary`. Never touches `package.json`, `.npmrc`, `.github/`, `.vscode/`, `.husky/` and similar files. The user needs the member role or higher. |
+| `selection` | "this element", "the card I picked" | Read only. File, line, element and styles of the element selected in an open session. Edit that location. |
+| `changes` | "what I just changed" | Read only. The rows of the Changes tab of an open session. |
+| `screenshot` | Seeing the preview | Read only. A PNG of the preview of an open session. |
+
+How to use them well:
+
+- Pass the project by name exactly as the user says it. If a call says the project was not found, tell the user. Do not guess another one.
+- Before `edit_file`, `read_file` the file, change the smallest snippet, and keep the file's style. Prefer `old_text` and `new_text` over resending the whole file.
+- Say what you committed, with the commit link the tool returns. A commit goes to the project's branch, so the user sees it in their editor after a pull.
+- `selection`, `changes` and `screenshot` need Feega open on the project, either on the user's computer with a Live link, or in the browser at oh.feega.app/app. If the answer says nothing is open, tell the user how to open it. Do not start an editor for them.
+- If `edit_file` says the Feega GitHub App is not installed on the repo, give the user the install link from the message.
+
+### Local MCP, optional
+
+For the element selected on the user's own machine, with no sign-in, they can add the local server: `claude mcp add feega -- npx -y feega mcp` (Cursor: `.cursor/mcp.json`, Codex: `~/.codex/config.toml`, see docs.feega.app, "Connect your agent via MCP"). It needs Feega open in the project (`npx feega` or the VS Code panel). Its tools: `feega_selection`, `feega_changes`, `feega_review_link`, `feega_session`, `feega_editors`, and with sign-in and a Feega Cloud plan `feega_share`, `feega_snapshot`, `feega_comments`, `feega_resolve`, `feega_stop`. If one answers that no editor is running, tell the user to open Feega in the project first.
 
 ### Feega Cloud
 
-Locally, Feega runs next to the files you edit. In Feega Cloud the app runs in the user's browser; to work on it from this machine the user runs `npx feega connect <code>` (the code comes from "use with local agent" on the Cloud page). It clones the repo, or uses the current folder when it is the same repo and branch, and syncs files both ways until Ctrl+C.
+Locally, Feega runs next to the files you edit. In Feega Cloud the app runs in the user's browser. To work on it from this machine the user runs `npx feega connect <code>` (the code comes from "use with local agent" on the Cloud page). It clones the repo, or uses the current folder when it is the same repo and branch, and syncs files both ways until Ctrl+C.
 
-- Edit files in that folder as usual. No special tool: every write reaches the browser and hot-reloads; edits made in the browser land here. Last write wins, so do not rewrite a file the user is editing.
-- `feega_selection` answers with the element selected in the Cloud page, by file and line. `feega_session` says `cloud` and who is in the room. `feega_screenshot` and `feega_changes` have nothing in Cloud mode.
+- Edit files in that folder as usual. Every write reaches the browser and hot-reloads, and edits made in the browser land here. Last write wins, so do not rewrite a file the user is editing.
 - Do not run `npx feega` in that folder: the dev server runs in the browser.
-
-After a visual change, send the user a review link from `feega_review_link`: push the branch first (it gives the exact `git push` when the branch is not on GitHub; never push without the user's say), or use the live session. The link opens the change in Feega Cloud on any device, after GitHub sign-in.
 
 After editing, tell the user what changed and that Feega shows the same edits under Changes, where each is undoable.

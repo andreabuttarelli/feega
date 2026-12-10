@@ -29,3 +29,12 @@ export async function cloudEntry(db: Db, userId: string, chosenOrgId: string | n
 
   return { access: open ? CloudAccess.Open : CloudAccess.SeatsRequired, editors: plan.editors, teamBanner: bannerOf(plan, membership.role) };
 }
+
+export async function clientPreviewAllowed(db: Db, userId: string, chosenOrgId: string | null): Promise<boolean> {
+  const membership = chooseOrg(await listMemberships(db, userId), chosenOrgId);
+  if (!membership) {
+    return false;
+  }
+
+  return allows(await planOf(db as unknown as SupabaseClient, membership.org.id), CloudAction.ClientPreview, membership.role);
+}

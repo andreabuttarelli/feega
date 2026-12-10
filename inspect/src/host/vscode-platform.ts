@@ -19,6 +19,9 @@ import { AlertKind, type AlertPort } from './ai/agent-alert';
 import type { Platform } from './platform';
 import { HintSurface, nodeHintFs } from './skill-hint';
 import { changelogFile, globalStateNoticeStore, subscribeAt } from './whats-new';
+import { deviceDimsOf, nodeMachine } from './device-dims';
+import { nodeDeviceId } from './device-id';
+import { hostOf } from '../sources';
 import { automated, Device, editorOf, globalStateFirstEdit, globalStateInstallStore, installOf, optedOut, type UsageHost } from './usage';
 
 const BEFORE_SCHEME = 'feega-before';
@@ -28,7 +31,6 @@ const COLUMNS: Record<Column, vscode.ViewColumn> = { [Column.First]: vscode.View
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
 const SECRET_KEY = 'feegaInspect.account';
 const OPEN_ACTION = 'Open';
-const INSTALL_DEPENDENCIES = 'Install dependencies';
 const SKILL_HINT_NEVER = 'feegaInspect.skillHintNever';
 
 export const DEV_PLUGINS_SETTING = 'feegaInspect.plugins.dev';
@@ -59,10 +61,13 @@ export const vsCodeUsage = (context: vscode.ExtensionContext): UsageHost => ({
     ...installOf(globalStateInstallStore(context.globalState)),
     version: String(context.extension.packageJSON.version),
     editor: editorOf(vscode.env.appName),
+    host: hostOf({ appName: vscode.env.appName, uriScheme: vscode.env.uriScheme, appHost: vscode.env.appHost }),
     os: process.platform,
     arch: process.arch,
-    device: vscode.env.uiKind === vscode.UIKind.Web ? Device.Web : Device.Desktop
+    device: vscode.env.uiKind === vscode.UIKind.Web ? Device.Web : Device.Desktop,
+    deviceId: nodeDeviceId()
   }),
+  device: () => deviceDimsOf(nodeMachine(), vscode.version),
   enabled: () =>
     !automated(process.env) && !optedOut(process.env) && context.extensionMode !== vscode.ExtensionMode.Test && vscode.env.isTelemetryEnabled && config().get(SettingKey.Telemetry, true) === true,
   firstEdit: globalStateFirstEdit(context.globalState)
@@ -161,7 +166,6 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
       const items = apps.map((app) => ({ label: app || basename(workspace), description: app || 'workspace root', app }));
       return (await vscode.window.showQuickPick(items, { placeHolder: 'Which app should Feega open?' }))?.app ?? null;
     },
-    consentInstall: async (app) => (await vscode.window.showInformationMessage(`Feega: Dependencies for ${app} are not installed.`, INSTALL_DEPENDENCIES)) === INSTALL_DEPENDENCIES,
     chooseScript: async (scripts, app) => vscode.window.showQuickPick(scripts, { placeHolder: `Which script starts ${app}?` }).then((picked) => picked ?? null),
     openExternal: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
     openSettings: (key) => vscode.commands.executeCommand('workbench.action.openSettings', key),
@@ -182,6 +186,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     support: globalStateSupportStore(context.globalState),
     localBridge: publishLocal,
     adapterDir: join(context.globalStorageUri.fsPath, 'adapters'),
+    chatImagesDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'chat-images'),
     agents: () => machineAgents(vscode.env.appName, vscode.extensions.all.map((extension) => extension.id.toLowerCase())),
     usage: vsCodeUsage(context),
     skillHint: { fs: nodeHintFs, home: homedir(), surface: HintSurface.Panel, never: () => context.globalState.get(SKILL_HINT_NEVER) === true, setNever: async () => context.globalState.update(SKILL_HINT_NEVER, true) },

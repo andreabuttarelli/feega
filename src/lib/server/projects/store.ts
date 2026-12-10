@@ -93,9 +93,3 @@ export async function beat(db: SupabaseClient, orgId: string, who: Who, projectI
 
   return BeatOutcome.Done;
 }
-
-export async function projectIdIn(db: SupabaseClient, orgId: string, id: string): Promise<string | null> {
-  const { data } = await db.from('team_projects').select('id').eq('id', id).eq('org_id', orgId).maybeSingle();
-
-  return (data?.id as string | undefined) ?? null;
-}

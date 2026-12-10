@@ -2,11 +2,12 @@ import { PLAN } from './pricing/plan';
 import { FAQ } from './home';
 import { plainText } from './text';
 import type { Topic } from './topics/topic';
-import { DISCORD_URL, DOWNLOAD_PATH, FEEGA_VERSION, GITHUB_URL, SITE_URL, SOCIAL_LINKS } from './links';
+import { DISCORD_URL, DOWNLOAD_PATH, FEEGA_VERSION, GITHUB_URL, LISTING_URLS, MARKETPLACE_URL, OPEN_VSX_URL, PERSONAL_LINKS, SITE_URL, TETA_LINKS, THETA_LINKS } from './links';
 
 const SITE = `${SITE_URL}/`;
+const FOUNDER_ID = `${SITE}#founder`;
 
-const SAME_AS = [...new Set([GITHUB_URL, DISCORD_URL, ...SOCIAL_LINKS.map((l) => l.href)])];
+const SAME_AS = [...new Set([GITHUB_URL, DISCORD_URL, MARKETPLACE_URL, OPEN_VSX_URL, ...LISTING_URLS])];
 
 const ORGANIZATION = {
   '@context': 'https://schema.org',
@@ -16,7 +17,7 @@ const ORGANIZATION = {
   logo: `${SITE}site/logo.png`,
   email: 'hi@feega.app',
   sameAs: SAME_AS,
-  founder: { '@type': 'Person', name: 'Andrea Buttarelli' },
+  founder: { '@type': 'Person', '@id': FOUNDER_ID, name: 'Andrea Buttarelli' },
   contactPoint: [{ '@type': 'ContactPoint', contactType: 'customer support', email: 'support@feega.app' }]
 };
 
@@ -45,10 +46,30 @@ const APPLICATION = {
 const FOUNDER = {
   '@context': 'https://schema.org',
   '@type': 'Person',
+  '@id': FOUNDER_ID,
   name: 'Andrea Buttarelli',
   url: SITE,
   jobTitle: 'Founder',
+  sameAs: PERSONAL_LINKS,
   worksFor: { '@type': 'Organization', name: 'Feega', url: SITE }
+};
+
+const TETA = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: 'Teta',
+  url: 'https://teta.so',
+  sameAs: TETA_LINKS,
+  founder: { '@id': FOUNDER_ID }
+};
+
+const THETA = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Build with Theta',
+  applicationCategory: 'DeveloperApplication',
+  sameAs: THETA_LINKS,
+  author: { '@id': FOUNDER_ID }
 };
 
 export const script = (data: object) => `<script type="application/ld+json">${JSON.stringify(data)}</` + 'script>';
@@ -69,20 +90,7 @@ export const breadcrumbJsonLd = (trail: readonly Crumb[]) =>
     itemListElement: [{ name: 'Feega', path: '/' }, ...trail].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: `${SITE}${c.path.slice(1)}` }))
   });
 
-export const HOME_JSON_LD = [WEBSITE, ORGANIZATION, APPLICATION, FOUNDER].map(script).join('') + faqJsonLd(FAQ);
-
-export const altLandingJsonLd = (page: { name: string; description: string; path: string; faq: readonly { q: string; a: string }[] }) =>
-  script({
-    '@context': 'https://schema.org',
-    '@type': 'WebPage',
-    name: page.name,
-    description: page.description,
-    url: `${SITE}${page.path.slice(1)}`,
-    isPartOf: { '@type': 'WebSite', name: 'Feega', url: SITE },
-    about: { '@type': 'SoftwareApplication', name: 'Feega', url: SITE }
-  }) +
-  script(APPLICATION) +
-  faqJsonLd(page.faq);
+export const HOME_JSON_LD = [WEBSITE, ORGANIZATION, APPLICATION, FOUNDER, TETA, THETA].map(script).join('') + faqJsonLd(FAQ);
 
 export const articleJsonLd = (article: { title: string; description: string; path: string; checked: string }) =>
   script({

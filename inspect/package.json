@@ -67,6 +67,39 @@
         "command": "feegaInspect.installPlugin",
         "title": "Install plugin…",
         "category": "Feega"
+      },
+      {
+        "command": "feegaInspect.openDashboard",
+        "title": "Open dashboard",
+        "category": "Feega"
+      },
+      {
+        "command": "feegaInspect.openDashboardHere",
+        "title": "Open Feega dashboard",
+        "category": "Feega"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "feega",
+          "title": "Feega",
+          "icon": "images/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "feega": [
+        {
+          "id": "feegaInspect.home",
+          "name": "Dashboard"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "feegaInspect.home",
+        "contents": "Design your web app in your codebase.\n[Open dashboard](command:feegaInspect.openDashboard)"
       }
     ],
     "configuration": {
@@ -91,6 +124,11 @@
           "type": "string",
           "default": "",
           "description": "Command that starts the dev server. Empty: detected from package.json."
+        },
+        "feegaInspect.autoInstall": {
+          "type": "boolean",
+          "default": true,
+          "description": "Install dependencies with your package manager when node_modules is missing, before the dev server starts. Also off when FEEGA_NO_INSTALL=1."
         },
         "feegaInspect.defaultSize": {
           "type": "string",
@@ -149,11 +187,6 @@
           "default": false,
           "description": "Experimental. Show a motion timeline for the animations and transitions of the page, and write changes back to CSS or Tailwind classes."
         },
-        "feegaInspect.cloud.enabled": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "Internal. Turns on Feega Cloud features that are not released yet."
-        },
         "feegaInspect.syncSelection": {
           "type": "boolean",
           "default": true,
@@ -182,6 +215,11 @@
           "group": "navigation@90"
         },
         {
+          "command": "feegaInspect.openDashboardHere",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation@90"
+        },
+        {
           "command": "feegaInspect.designPage",
           "when": "!explorerResourceIsFolder && resourceExtname =~ /^\\.(svelte|vue|tsx|jsx|astro|html)$/",
           "group": "navigation@90"
@@ -194,6 +232,10 @@
         },
         {
           "command": "feegaInspect.designPage",
+          "when": "false"
+        },
+        {
+          "command": "feegaInspect.openDashboardHere",
           "when": "false"
         }
       ]

@@ -1,5 +1,8 @@
 import { createServer, loadConfigFromFile } from 'vite';
-import { feegaSource } from './vite.js';
+import { feegaSource, feegaRouterBase } from './vite.js';
+import { dieWithParent } from './die-with-parent.mjs';
+
+dieWithParent();
 
 const [port, host] = process.argv.slice(2);
 const FEEGA_SERVER_HEADERS = { 'x-feega-server': 'launcher' };
@@ -16,7 +19,7 @@ const loaded = await loadConfigFromFile(SERVE, undefined, process.cwd()).catch((
 const server = await createServer({
   configFile: loaded?.path ?? false,
   ...(BASE ? { base: BASE } : {}),
-  plugins: [feegaSource()],
+  plugins: [feegaSource(), ...(BASE ? [feegaRouterBase({ base: BASE, root: process.cwd() })] : [])],
   server: { headers: FEEGA_SERVER_HEADERS, port: Number(port), host, strictPort: true }
 });
 

@@ -1,4 +1,6 @@
-import { ArticleKind, type Article } from './alternative';
+import { ArticleKind, type Article, type Section } from './alternative';
+import { landingFor } from '../alt-landings';
+import type { Variant } from '../alt-landings/variant';
 import { AGENT_ARTICLES } from './agents';
 import { EXTRAS } from './extras';
 import { ROUNDUPS } from './roundups';
@@ -28,20 +30,27 @@ export const TRY_STEPS: readonly string[] = [
   'See the diff in Changes, then keep it or undo it.'
 ];
 
+const switchSection = (v: Variant): Section => ({
+  heading: `What changes when you leave ${v.tool} for ${v.agent}`,
+  html: `<ul>${v.differentiators.map((d) => `<li><strong>${d.heading}.</strong> ${d.text}</li>`).join('')}</ul><p>${v.keepTool}</p>`
+});
+
 const withRich = ([slug, article]: [string, Article]): [string, Article] => {
   const base = RICH[slug];
   const extras = EXTRAS[slug];
   const rich = base && extras ? { ...base, takeaways: extras.takeaways, tables: extras.tables, hero: extras.hero } : base;
   const kept = article.sections.filter((s) => !rich?.highlights.some((h) => h.heading === s.heading));
   const known = new Set(article.sources.map((s) => s.href));
+  const landing = landingFor(slug);
+  const asked = new Set([...article.questions, ...(rich?.moreQuestions ?? [])].map((q) => q.q));
 
   return [
     slug,
     {
       ...article,
       rich,
-      sections: [...kept, ...(extras?.sections ?? [])],
-      questions: [...article.questions, ...(rich?.moreQuestions ?? [])],
+      sections: [...kept, ...(extras?.sections ?? []), ...(landing ? [switchSection(landing)] : [])],
+      questions: [...article.questions, ...(rich?.moreQuestions ?? []), ...(landing?.faq.filter((f) => !asked.has(f.q)) ?? [])],
       sources: [...article.sources, ...(extras?.sources.filter((s) => !known.has(s.href)) ?? [])]
     }
   ];

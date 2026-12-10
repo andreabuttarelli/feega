@@ -21,6 +21,7 @@ export enum OpKind {
   Style = 'style',
   Insert = 'insert',
   Attributes = 'attributes',
+  Markup = 'markup',
   Dependency = 'dependency',
   Asset = 'asset'
 }
@@ -29,16 +30,20 @@ export enum Place {
   Auto = 'auto',
   Child = 'child',
   After = 'after',
-  Before = 'before'
+  Before = 'before',
+  Content = 'content'
 }
 
 export type SupportFile = { file: string; source: string };
 
 export type ComponentFile = { name: string; file: string; source: string; attributes?: string };
 
+export type SheetRule = { marker: string; css: string };
+
 export type Op =
   | { kind: OpKind.Style; at: string; css: Css }
   | { kind: OpKind.Insert; at: string; place: Place; component: ComponentFile; support?: SupportFile[] }
+  | { kind: OpKind.Markup; at: string; place: Place; markup: string; sheet?: SheetRule }
   | { kind: OpKind.Attributes; at?: string; tag?: string; set: Record<string, string>; numbers?: Record<string, number> }
   | { kind: OpKind.Dependency; name: string; version: string; dev?: boolean }
   | { kind: OpKind.Asset; file: string; base64: string };

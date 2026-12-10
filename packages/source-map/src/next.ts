@@ -22,7 +22,7 @@ export function withFeegaSource<T extends NextConfig>(nextConfig: T = {} as T): 
       }
 
       out.module.rules.push({
-        test: /\.(jsx|tsx)$/,
+        test: /\.(jsx|tsx|js|mjs)$/,
         exclude: /node_modules/,
         enforce: 'pre',
         use: [{ loader: LOADER_PATH, options: { root: context.dir } }]

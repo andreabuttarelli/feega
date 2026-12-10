@@ -8,8 +8,9 @@ const asContent = (value: unknown) =>
 
 const asFailure = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: failureText(error) }] });
 
-export function toolServer(version: string, tools: Record<string, Tool>, onCall: (name: string) => void = () => undefined): McpServer {
+export function toolServer(version: string, tools: Record<string, Tool>, onCall: (name: string) => void = () => undefined, onSession: (client: string | undefined) => void = () => undefined): McpServer {
   const server = new McpServer({ name: 'feega', version });
+  server.server.oninitialized = () => onSession(server.server.getClientVersion()?.name);
 
   for (const [name, tool] of Object.entries(tools)) {
     server.registerTool(name, { description: tool.description, inputSchema: tool.input }, async (input: unknown) => {
@@ -25,4 +26,4 @@ export function toolServer(version: string, tools: Record<string, Tool>, onCall:
   return server;
 }
 
-export const mcpServer = (deps: CloudDeps, version: string, local: Record<string, Tool>, onCall?: (name: string) => void): McpServer => toolServer(version, { ...local, ...cloudTools(deps) }, onCall);
+export const mcpServer = (deps: CloudDeps, version: string, local: Record<string, Tool>, onCall?: (name: string) => void, onSession?: (client: string | undefined) => void): McpServer => toolServer(version, { ...local, ...cloudTools(deps) }, onCall, onSession);

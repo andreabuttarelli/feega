@@ -1,13 +1,13 @@
 ---
 title: Nuxt
-description: What Feega supports in Nuxt 4 projects.
+description: What Feega supports in Nuxt 3 and 4 projects.
 sidebar:
   order: 5
 ---
 
 ## Supported
 
-- Nuxt 4. Select, text, style and structure edits are tested on macOS, Linux and Windows.
+- Nuxt 3.21 and Nuxt 4. Select, text, style and structure edits are tested on macOS, Linux and Windows.
 - Edits are written to the `.vue` file.
 
 ## Limits

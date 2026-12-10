@@ -58,7 +58,6 @@ export type Platform = Transport & {
   showDiff: (path: string, before: string) => Promise<unknown>;
   confirm: (question: string, yes: string) => Promise<boolean>;
   chooseApp: (apps: string[], workspace: string) => Promise<string | null>;
-  consentInstall: (app: string) => Promise<boolean>;
   chooseScript: (scripts: string[], app: string) => Promise<string | null>;
   openExternal: (url: string) => unknown;
   openSettings: (key: SettingKey) => unknown;
@@ -84,6 +83,7 @@ export type Platform = Transport & {
   skillHint?: SkillHintHost;
   agents?: () => AgentId[];
   adapterDir?: string;
+  chatImagesDir?: string;
   alerts?: AlertPort;
   ai?: { env: () => AgentEnv; open: OpenAgent; adapters?: Adapters };
 };

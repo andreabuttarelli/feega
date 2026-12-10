@@ -4,6 +4,7 @@ import { OrgRoleName, type OrgRole } from '$lib/org-roles';
 import type { Db } from '$lib/server/db/client';
 import { cloudSeatCount } from '$lib/server/stripe';
 import { editorCount } from '$lib/server/team/seat-billing';
+import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { Visibility } from './sessions';
 
 export enum PlanState {
@@ -17,7 +18,8 @@ export enum CloudAction {
   UseCloud = 'use_cloud',
   ShareLink = 'share_link',
   ShareOrg = 'share_org',
-  AddEditor = 'add_editor'
+  AddEditor = 'add_editor',
+  ClientPreview = 'client_preview'
 }
 
 export enum Who {
@@ -28,7 +30,8 @@ export enum Who {
 
 export enum PlanRefusal {
   SeatsRequired = 'seats_required',
-  TeamRequired = 'team_required'
+  TeamRequired = 'team_required',
+  CloudRequired = 'cloud_required'
 }
 
 export type Plan = { state: PlanState; editors: number; seats: number };
@@ -36,17 +39,28 @@ export type Plan = { state: PlanState; editors: number; seats: number };
 const { Everyone, Owner, Nobody } = Who;
 
 export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
-  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody },
-  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Owner, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody },
-  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner },
-  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone }
+  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
+  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
+  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
+  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone }
+};
+
+const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: false };
+const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
+
+export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
+  [PlanState.SoloFree]: FREE_SANDBOX,
+  [PlanState.TeamUnpaid]: FREE_SANDBOX,
+  [PlanState.TeamPaid]: PAID_SANDBOX,
+  [PlanState.Bypass]: { concurrentPerUser: 5, concurrentPerOrg: 20, dailyHoursPerUser: 24, skipsAccountAge: true, onCloudPlan: true }
 };
 
 const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {
   [CloudAction.UseCloud]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareLink]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareOrg]: PlanRefusal.TeamRequired,
-  [CloudAction.AddEditor]: PlanRefusal.SeatsRequired
+  [CloudAction.AddEditor]: PlanRefusal.SeatsRequired,
+  [CloudAction.ClientPreview]: PlanRefusal.CloudRequired
 };
 
 export const SHARE_ACTION: Record<Visibility, CloudAction> = {

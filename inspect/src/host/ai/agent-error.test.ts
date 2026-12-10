@@ -51,7 +51,15 @@ describe('agentErrorText', () => {
     expect(agentErrorText(AgentErrorClass.NotLoggedIn, '401', agent)).toBe('Claude Code is not signed in. Run `claude`, then /login, then try again.');
   });
 
+  it('names the first stderr line of a crashed agent', () => {
+    expect(agentErrorText(AgentErrorClass.Crashed, 'the agent exited (1): Unknown arguments: acp', agent)).toBe('Claude Code exited: Unknown arguments: acp');
+  });
+
+  it('names the exit code of a crashed agent that said nothing', () => {
+    expect(agentErrorText(AgentErrorClass.Crashed, 'the agent exited (1)', agent)).toBe('Claude Code exited with code 1.');
+  });
+
   it('keeps the original reason for every other class', () => {
-    expect(agentErrorText(AgentErrorClass.Crashed, 'the agent exited (1)', agent)).toBe('the agent exited (1)');
+    expect(agentErrorText(AgentErrorClass.Failed, 'odd thing', agent)).toBe('odd thing');
   });
 });

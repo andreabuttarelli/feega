@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
-import { AGENT_LOGOS, FAQ, TICKER_VIDEOS } from './home';
+import { AGENT_LOGOS, FAQ, HERO_HINT, TICKER_VIDEOS } from './home';
+import { lower } from './lower';
 import { HOME_JSON_LD } from './structured-data';
 import { LEGAL_DOCS } from './legal';
 
 const mailtos = (html: string) => [...html.matchAll(/mailto:([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]]);
+
+describe('the hero hint', () => {
+  it('points Claude Code and Cursor users at npx feega, lowercase, no semicolons', () => {
+    const text = lower(`${HERO_HINT.before} ${HERO_HINT.command} ${HERO_HINT.after}`);
+
+    expect(text).toBe('built with Claude Code or Cursor? run npx feega in your project');
+    expect(text).not.toContain(';');
+  });
+});
 
 describe('the marketing homepage', () => {
   it('ships every image the page asks for', () => {

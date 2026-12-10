@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LINKS_PATH, NEW_PROJECT_PATH, PROJECT_PATH, isProjectPath, projectLocationOf, desktopLinkOf, projectPathOf, repoOfSlug, slugOfRepo } from './paths';
+import { LINKS_PATH, NEW_PROJECT_PATH, PROJECT_PATH, envPathOf, isEditorPath, isEnvPath, isProjectPath, projectLocationOf, desktopLinkOf, projectPathOf, repoOfSlug, slugOfRepo } from './paths';
 
 describe('desktop link', () => {
   it('names the repo and the branch', () => {
@@ -55,5 +55,40 @@ describe('project paths', () => {
   it('sends an old link without a valid repo to the repo picker', () => {
     expect(projectLocationOf(new URLSearchParams(''))).toBe('/app/p/new');
     expect(projectLocationOf(new URLSearchParams('repo=nope'))).toBe('/app/p/new');
+  });
+});
+
+describe('editor path', () => {
+  it('is a project page that is not the repo picker', () => {
+    expect(isEditorPath('/app/p/ada--site')).toBe(true);
+    expect(isEditorPath('/app/p/ada--site/')).toBe(true);
+    expect(isEditorPath('/app/p/new')).toBe(false);
+    expect(isEditorPath('/app/p/new', '?stack=next&template=blank&name=Shop')).toBe(true);
+    expect(isEditorPath('/app/p/new', '?stack=rails&template=blank&name=Shop')).toBe(false);
+    expect(isEditorPath('/app')).toBe(false);
+    expect(isEditorPath('/app/links')).toBe(false);
+  });
+
+  it('is a sandbox page, so it renders without the app shell like a project page', () => {
+    expect(isEditorPath('/app/sandbox/0b7e2c1a-4d3f-4a8e-9c61-5f2d8a7b3e10')).toBe(true);
+    expect(isEditorPath('/app/sandbox/x')).toBe(false);
+  });
+});
+
+describe('env vars page path', () => {
+  const ID = '3d0c99ab-fb98-44ea-88ec-2173ecef5c3b';
+
+  it('is made from the project id and recognised back', () => {
+    expect(envPathOf(ID)).toBe(`/app/env/${ID}`);
+    expect(isEnvPath(envPathOf(ID))).toBe(true);
+  });
+
+  it('is not an editor path, so the app shell stays around it', () => {
+    expect(isEditorPath(envPathOf(ID))).toBe(false);
+  });
+
+  it('also takes a repo slug, which the page turns into the project id', () => {
+    expect(isEnvPath('/app/env/ada--site')).toBe(true);
+    expect(isEnvPath('/app/env/ada--site/x')).toBe(false);
   });
 });

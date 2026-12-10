@@ -7,6 +7,10 @@ import { SOCKET_PATH, type HostMessage, type ViewMessage } from '../messages';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
 import { panelHtml, type PanelTheme } from './panel-html';
+import { authorOf } from './content/content-role';
+import { editGate } from './share/gate';
+import { serveLanding, type Landing } from './landing-server';
+import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
 
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
@@ -40,11 +44,23 @@ const ORIGINS: Record<SocketOrigin, (port: number) => (string | undefined)[]> = 
 
 const allowedFrom = (origins: (string | undefined)[]) => (request: IncomingMessage) => origins.includes(request.headers.origin);
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own): Promise<EditorServer> {
+const parsed = (text: string): HostMessage | null => {
+  try {
+    return JSON.parse(text) as HostMessage;
+  } catch {
+    return null;
+  }
+};
+
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null): Promise<EditorServer> {
   const sockets = new Set<WebSocket>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
+  const gate = editGate();
 
   const server = createServer(async (request, response) => {
+    if (landing && (await serveLanding(landing, webview, request, response, { origins: ownOrigins(bound), hosts: [`${HOST}:${bound}`, `localhost:${bound}`] }))) {
+      return;
+    }
     const path = new URL(request.url ?? '/', 'http://x').pathname;
     const type = ASSETS[path];
     if (type) {
@@ -65,10 +81,29 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const allowed = allowedFrom(ORIGINS[origin](bound));
 
   const wss = new WebSocketServer({ server, path: SOCKET_PATH, verifyClient: ({ req }: { req: IncomingMessage }) => allowed(req) });
-  wss.on('connection', (socket) => {
+  const heard = (context: string | string[] | undefined, message: HostMessage): HostMessage | null => {
+    const known = standingOf(context);
+    if (known.standing !== Standing.Visitor) {
+      return known.standing === Standing.Host ? message : null;
+    }
+    const { visitor } = known;
+
+    return gate.check(visitor, message as { kind?: string }).ok ? { ...message, by: authorOf(visitor) } : null;
+  };
+
+  wss.on('connection', (socket, request) => {
+    const context = request.headers[CONTEXT_HEADER];
+    const arrived = standingOf(context);
     sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
-    socket.on('message', (data) => handlers.forEach((handle) => handle(JSON.parse(String(data)) as HostMessage)));
+    socket.on('close', () => {
+      sockets.delete(socket);
+      arrived.standing === Standing.Visitor && gate.release(arrived.visitor.userId);
+    });
+    socket.on('message', (data, isBinary) => {
+      const message = isBinary ? null : parsed(String(data));
+      const accepted = message && heard(context, message);
+      accepted && handlers.forEach((handle) => handle(accepted));
+    });
   });
 
   const transport: Transport = {

@@ -40,6 +40,27 @@ describe('injectSource', () => {
     expect(out).toContain('<motion.div />');
   });
 
+  it('tags motion elements imported from a motion library', () => {
+    const code = `import { motion, m as lite } from 'motion/react';\nexport const A = () => (\n  <motion.h1 animate={{ x: 1 }}>t</motion.h1>\n);\nexport const B = () => <lite.div />;\n`;
+
+    const out = injectSource(code, 'src/A.tsx')!;
+
+    expect(out).toContain('<motion.h1 data-feega-src="src/A.tsx:3:3" animate');
+    expect(out).toContain('<lite.div data-feega-src="src/A.tsx:5:24" />');
+  });
+
+  it('tags motion elements of a framer-motion namespace import', () => {
+    const code = `import * as motion from 'framer-motion/client';\nexport const A = () => <motion.li />;\n`;
+
+    expect(injectSource(code, 'src/A.tsx')).toContain('<motion.li data-feega-src="src/A.tsx:2:24" />');
+  });
+
+  it('leaves a member tag untagged when it is not from a motion library', () => {
+    const code = `import { motion } from './my-motion';\nexport const A = () => <motion.div />;\n`;
+
+    expect(injectSource(code, 'src/A.tsx')).toBeNull();
+  });
+
   it('does not tag an element twice', () => {
     const code = `export const A = () => <div data-feega-src="x:1:1" />;\n`;
 
@@ -159,5 +180,15 @@ describe('injectSource', () => {
       'footer p.astro:18:3'
     ]);
     expect(out.replace(/ data-feega-src="[^"]*"/g, '')).toBe(code);
+  });
+});
+
+describe('injectSource in .js files', () => {
+  const PAGE = `export default function Page() {\n  return (\n    <main>\n      <h1>Hello</h1>\n    </main>\n  );\n}\n`;
+
+  it.each(['src/app/page.js', 'src/pages/index.js', 'src/pages/index.mjs'])('tags JSX in %s with its own line', (file) => {
+    const out = injectSource(PAGE, file);
+
+    expect(tagsOf(out!)).toEqual([`main ${file}:3:5`, `h1 ${file}:4:7`]);
   });
 });

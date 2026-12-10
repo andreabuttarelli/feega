@@ -1,3 +1,5 @@
+import type { StatsKey } from '$lib/admin/pages';
+
 export type WeeklyRow = { week: string; editor: string; installs: number };
 export type RetentionRaw = { cohort: string; installs: number; w1: number; w2: number; w4: number; w8: number };
 export type FunnelRow = { step: string; installs: number };
@@ -56,7 +58,11 @@ const ratio = (count: number, total: number) => (total === 0 ? 0 : Math.round((c
 
 const percent = (count: number, total: number) => (total === 0 ? 0 : Math.round((count / total) * PERCENT));
 
-async function block<T>(name: string, load: () => Promise<T>): Promise<T | null> {
+async function block<T>(name: StatsKey, load: () => Promise<T>, only: readonly StatsKey[] | undefined): Promise<T | null> {
+  if (only && !only.includes(name)) {
+    return null;
+  }
+
   try {
     return await load();
   } catch (error) {
@@ -84,23 +90,23 @@ function rankedDims(rows: EditDimRow[]) {
   ) as Record<(typeof EDIT_DIMS)[number], { value: string; diffs: number }[]>;
 }
 
-export async function loadStats(source: StatsSource) {
+export async function loadStats(source: StatsSource, only?: readonly StatsKey[]) {
   const [weekly, retention, signups, funnel, active, onboarding, features, agents, errors, frameworks, surfaces, bySurface, diffs, editDims, engagement] = await Promise.all([
-    block('weekly', source.weekly),
-    block('retention', source.retention),
-    block('signups', source.signups),
-    block('funnel', source.funnel),
-    block('active', source.active),
-    block('onboarding', source.onboarding),
-    block('features', source.features),
-    block('agents', source.agents),
-    block('errors', source.errors),
-    block('frameworks', source.frameworks),
-    block('surfaces', source.surfaces),
-    block('bySurface', source.bySurface),
-    block('diffs', source.diffs),
-    block('editDims', source.editDims),
-    block('engagement', source.engagement)
+    block('weekly', source.weekly, only),
+    block('retention', source.retention, only),
+    block('signups', source.signups, only),
+    block('funnel', source.funnel, only),
+    block('active', source.active, only),
+    block('onboarding', source.onboarding, only),
+    block('features', source.features, only),
+    block('agents', source.agents, only),
+    block('errors', source.errors, only),
+    block('frameworks', source.frameworks, only),
+    block('surfaces', source.surfaces, only),
+    block('bySurface', source.bySurface, only),
+    block('diffs', source.diffs, only),
+    block('editDims', source.editDims, only),
+    block('engagement', source.engagement, only)
   ]);
 
   return {

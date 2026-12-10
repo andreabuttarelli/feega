@@ -2,7 +2,7 @@
 
 Design your running web app in the browser. Click an element, change its colour, spacing, font
 or text, and the edit lands in your source: a Tailwind class when the project uses Tailwind, a
-rule in the component's own stylesheet otherwise. No account, no cloud, no copy of your code.
+rule in the component's own stylesheet otherwise. No account needed, and no copy of your code leaves your machine unless you share a live link.
 
 Same editor, two ways to run it: `npx feega` in the browser, or the Feega extension inside VS Code.
 
@@ -12,6 +12,10 @@ npx feega
 ```
 
 Feega finds the app, starts its dev server and opens the editor in your browser.
+
+## Share live
+
+Share the running app with a link. Teammates open it in the browser with nothing to install, as viewers by default; you make a signed-in person an editor. Their edits land in your source as reviewable diffs. Viewers are free. Live share and editing together are part of Feega Cloud.
 
 ## Usage
 

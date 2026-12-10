@@ -48,7 +48,7 @@ describe('scanDesign', () => {
     const brand = byId('colour:--color-brand');
 
     expect(brand.value).toBe('#1d3557');
-    expect(brand.token).toEqual({ name: '--color-brand', raw: '#1d3557', at: { file: 'src/app.css', line: 2, column: 2 } });
+    expect(brand.token).toMatchObject({ name: '--color-brand', raw: '#1d3557', at: { file: 'src/app.css', line: 2, column: 2 } });
     expect(brand.uses.map((u) => u.rewrite)).toEqual([Rewrite.Token, Rewrite.Token]);
     expect(where(brand)).toEqual(expect.arrayContaining(['src/app.css:8:10']));
   });
@@ -136,5 +136,56 @@ describe('planDesign', () => {
   it('refuses an item that is gone and an empty value', async () => {
     expect(await planDesign(read(FILES), items, { id: 'colour:#123456', value: '#000' })).toEqual({ ok: false, reason: 'that style is no longer in the project' });
     expect(await planDesign(read(FILES), items, { id: 'colour:#ff0000', value: ' ' })).toEqual({ ok: false, reason: 'nothing to write: the value is empty' });
+  });
+});
+
+const THEMED = `@theme {
+  --color-brand: #1d3557;
+  --text-lead: 1.25rem;
+  --spacing: 0.25rem;
+  --tracking-wide: 0.05em;
+}
+
+.dark {
+  --color-brand: #a8dadc;
+}
+`;
+
+const themed = [{ path: 'src/app.css', text: THEMED }];
+const themedItems = scanDesign(themed);
+const themedItem = (id: string) => themedItems.find((i) => i.id === id)!;
+
+describe('tokens by theme', () => {
+  it('keeps the value a token has in every theme that declares it', () => {
+    expect(themedItem('colour:--color-brand').token?.modes).toEqual({
+      Light: { raw: '#1d3557', at: { file: 'src/app.css', line: 2, column: 2 } },
+      Dark: { raw: '#a8dadc', at: { file: 'src/app.css', line: 9, column: 2 } }
+    });
+  });
+
+  it('edits the value of the theme asked for, leaving the others', async () => {
+    const out = await planDesign(read(themed), themedItems, { id: 'colour:--color-brand', value: '#111111', mode: 'Dark' });
+
+    expect(out.ok && out.changes[0].after).toBe(THEMED.replace('#a8dadc', '#111111'));
+  });
+
+  it('edits the base value when the theme asked for does not redeclare the token', async () => {
+    const out = await planDesign(read(themed), themedItems, { id: 'size:--text-lead', value: '1.5rem', mode: 'Dark' });
+
+    expect(out.ok && out.changes[0].after).toBe(THEMED.replace('1.25rem', '1.5rem'));
+  });
+});
+
+describe('token kinds', () => {
+  it('lists a font size token as a size', () => {
+    expect(themedItem('size:--text-lead').kind).toBe(Kind.Size);
+  });
+
+  it('lists a token of no known kind as other, so every token can be edited', () => {
+    expect(themedItem('other:--tracking-wide').kind).toBe(Kind.Other);
+  });
+
+  it('keeps the spacing token a spacing', () => {
+    expect(themedItem('spacing:--spacing').kind).toBe(Kind.Spacing);
   });
 });

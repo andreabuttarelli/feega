@@ -1,12 +1,23 @@
 import { randomBytes } from 'node:crypto';
-import { access, readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { EditAsk } from '../messages';
 import { urlOf } from './attach-url';
-import { chosenApp, hasDevScript, type Tree } from './app-root';
+import { chosenApp } from './app-root';
+import { diskTree } from './disk-tree';
 import { NO_APP_MESSAGE } from './first-run';
-import { Command } from './commands';
+import { Command, HOME_VIEW } from './commands';
+import { HOME_STYLES } from './home/home-html';
+import { homeLanding, type EditResult } from './home/landing';
+import { homePanelHtml, homeRequests, type PanelRequest } from './home/panel';
+import { desktopSettingsPath } from './home/recents';
+import { homeRowSource } from './home/rows-source';
+import { nodeScanFs } from './home/scan';
+import { SCAN } from './home/scan-table';
+import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
+import { scaffoldProject } from '../../../cli/lib/scaffold/scaffold';
 import { devReload } from './dev-reload';
 import { panelHtml } from './panel-html';
 import { routeOfFile } from './page-route';
@@ -16,7 +27,6 @@ import type { Running } from './dev-server';
 import { appOf, inspectSession, type Session } from './session';
 import { signInFromUri } from './sign-in';
 import { DEV_PLUGINS_SETTING, approveInModal, beforeProvider, vsCodePlatform, type VsCodeHost } from './vscode-platform';
-import { CLOUD_SETTING, cloudEnabled } from '../cloud-flag';
 import { accountToken } from './account';
 import { cloudApi } from './cloud-api';
 import { editorServer } from './editor-server';
@@ -61,21 +71,12 @@ const RELAY_URL_VAR = 'FEEGA_RELAY_URL';
 const ANY_PORT = 0;
 
 function cloudPlatform(context: vscode.ExtensionContext, base: Platform): { platform: Platform; stopRemote: () => Promise<void> } {
-  if (!cloudEnabled({ setting: vscode.workspace.getConfiguration().get<boolean>(CLOUD_SETTING), env: process.env })) {
-    return { platform: base, stopRemote: async () => {} };
-  }
-
   const remote = withRemoteEditor(base, () => editorServer(vscode.Uri.joinPath(mediaOf(context)).fsPath, ANY_PORT));
   const token = () => accountToken(base.account);
-  const { share, cloud } = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, send: fetch, editorUrl: remote.editorUrl });
-  return { platform: { ...base, ...remote.transport, share, cloud }, stopRemote: remote.stop };
+  const ports = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, webUrl: process.env[WEB_URL_VAR], send: fetch, editorUrl: remote.editorUrl });
+  return { platform: { ...base, ...remote.transport, share: ports.share, cloud: ports.cloud }, stopRemote: remote.stop };
 }
 
-const tree: Tree = {
-  has: (path) => access(path).then(() => true, () => false),
-  dirs: (path) => readdir(path, { withFileTypes: true }).then((all) => all.filter((e) => e.isDirectory()).map((e) => e.name), () => []),
-  runs: (dir) => readFile(join(dir, 'package.json'), 'utf8').then(hasDevScript, () => false)
-};
 
 const workspaceOf = (target?: vscode.Uri) => ((target && vscode.workspace.getWorkspaceFolder(target)) ?? vscode.workspace.workspaceFolders?.[0])?.uri.fsPath ?? null;
 
@@ -85,7 +86,7 @@ async function chosenRoot(target?: vscode.Uri): Promise<string | null> {
     return null;
   }
   const workspace = folder.uri.fsPath;
-  return chosenApp(target?.fsPath ?? workspace, workspace, tree, async (apps) => {
+  return chosenApp(target?.fsPath ?? workspace, workspace, diskTree, async (apps) => {
     const picked = await vscode.window.showQuickPick(apps, { placeHolder: 'Which app should Feega open?' });
     return picked?.app ?? null;
   });
@@ -98,6 +99,13 @@ async function open(context: vscode.ExtensionContext, target?: vscode.Uri) {
     return;
   }
   const route = target ? (routeOfFile(relative(root, target.fsPath)) ?? undefined) : undefined;
+  await openRoot(context, root, workspaceOf(target) ?? root, route);
+}
+
+async function openRoot(context: vscode.ExtensionContext, root: string, workspace: string, route?: string) {
+  if (!host) {
+    return;
+  }
   if (opened && opened.session.root() === root) {
     opened.panel.reveal();
     await opened.session.showRoute(route);
@@ -115,7 +123,6 @@ async function open(context: vscode.ExtensionContext, target?: vscode.Uri) {
 
   const panel = panelOf(context);
   const { platform, stopRemote } = cloudPlatform(context, vsCodePlatform(host, panel, befores));
-  const workspace = workspaceOf(target) ?? root;
   const session = inspectSession(platform, workspace, appOf(platform, workspace, root), route, kept);
   opened = { panel, session };
   panel.onDidDispose(() => {
@@ -123,6 +130,59 @@ async function open(context: vscode.ExtensionContext, target?: vscode.Uri) {
     opened = null;
   });
   await session.start();
+}
+
+const DASHBOARD_VIEW_TYPE = 'feegaInspect.dashboard';
+const DASHBOARD_TITLE = 'Feega dashboard';
+const HOME_WEBVIEW = 'home';
+
+let dashboard: vscode.WebviewPanel | null = null;
+
+const homeAsset = (panel: vscode.WebviewPanel, context: vscode.ExtensionContext, name: string) => panel.webview.asWebviewUri(vscode.Uri.joinPath(mediaOf(context), HOME_WEBVIEW, name)).toString();
+
+async function pickFolder(): Promise<string | null> {
+  const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Open', defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri });
+
+  return picked?.[0]?.fsPath ?? null;
+}
+
+async function openDashboard(context: vscode.ExtensionContext) {
+  if (dashboard) {
+    dashboard.reveal();
+    return;
+  }
+
+  const panel = vscode.window.createWebviewPanel(DASHBOARD_VIEW_TYPE, DASHBOARD_TITLE, vscode.ViewColumn.Active, { enableScripts: true, localResourceRoots: [mediaOf(context)] });
+  dashboard = panel;
+  panel.onDidDispose(() => {
+    dashboard = null;
+  });
+
+  const edit = async (dir: string): Promise<EditResult> => {
+    const root = await chosenApp(dir, dir, tree, async () => null);
+    if (!root) {
+      return { ok: false, reason: `No web app found in ${dir}.` };
+    }
+    await openRoot(context, root, dir);
+    panel.dispose();
+
+    return { ok: true };
+  };
+
+  const settingsText = () => readFile(desktopSettingsPath(process.platform, process.env, homedir()), 'utf8').catch(() => null);
+  const landing = homeLanding({
+    cwd: workspaceOf() ?? homedir(),
+    home: homedir(),
+    documents: join(homedir(), 'Documents'),
+    rows: homeRowSource({ home: homedir(), settingsText, fs: nodeScanFs, now: Date.now, rules: SCAN, scanned: () => undefined }),
+    edit,
+    scaffold: async (ask) => scaffoldProject({ ...ask, catalog: await catalogAt(__dirname) }, nodePorts(), () => undefined)
+  });
+  const answer = homeRequests({ landing, pickFolder });
+  panel.webview.onDidReceiveMessage(async (request: PanelRequest) => {
+    await panel.webview.postMessage(await answer(request));
+  });
+  panel.webview.html = homePanelHtml({ script: homeAsset(panel, context, 'vscode.js'), styles: HOME_STYLES.map((name) => homeAsset(panel, context, name)), cspSource: panel.webview.cspSource, nonce: randomBytes(16).toString('base64') });
 }
 
 async function openFromUrl(context: vscode.ExtensionContext) {
@@ -167,7 +227,9 @@ const COMMANDS: Record<Command, (context: vscode.ExtensionContext, target?: vsco
   [Command.DesignFolder]: open,
   [Command.DesignPage]: open,
   [Command.OpenFromUrl]: openFromUrl,
-  [Command.InstallPlugin]: installPluginFromSource
+  [Command.InstallPlugin]: installPluginFromSource,
+  [Command.OpenDashboard]: openDashboard,
+  [Command.OpenDashboardHere]: openDashboard
 };
 
 function settingsChanged(e: vscode.ConfigurationChangeEvent) {
@@ -191,6 +253,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.onDidChangeWindowState((state) => (state.focused ? opened?.session.back() : opened?.session.away())),
     vscode.env.onDidChangeTelemetryEnabled(() => opened?.session.usageChanged()),
     beforeProvider(befores),
+    vscode.window.registerTreeDataProvider(HOME_VIEW, { getTreeItem: (item: vscode.TreeItem) => item, getChildren: () => [] }),
     vscode.window.registerUriHandler({ handleUri: (uri) => void (uri.path === SIGN_IN_PATH && signInFromUri(uri.query)) })
   );
   void killOrphans(context.workspaceState);

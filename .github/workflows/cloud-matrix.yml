@@ -1,0 +1,75 @@
+name: Cloud matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Comma separated owner/name list, empty runs every public repo
+        required: false
+        default: ''
+  schedule:
+    - cron: '17 3 * * *'
+
+concurrency:
+  group: cloud-matrix
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    continue-on-error: true
+    env:
+      PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
+      PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PORT: '5177'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Build the app
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: npm run build
+
+      - name: Serve the build
+        run: |
+          secret=$(openssl rand -hex 32)
+          CLOUD_INVITES=test@dazero.co FEEGA_CLOUD_SECRET=$secret npx vite preview --port $PORT > preview.log 2>&1 &
+          for attempt in $(seq 60); do
+            curl -sf -o /dev/null "http://localhost:$PORT/login" && exit 0
+            sleep 2
+          done
+          cat preview.log
+          exit 1
+
+      - name: Run the matrix on Chromium
+        env:
+          BASE: http://localhost:5177
+          ONLY: ${{ inputs.only }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/cloud-matrix-all.mjs
+
+      - name: Add the table to the run summary
+        if: always()
+        run: cat cloud-matrix-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cloud-matrix
+          path: |
+            cloud-matrix-out/summary.md
+            cloud-matrix-out/results.jsonl
+            cloud-matrix-out/*.png
+            preview.log
+          if-no-files-found: ignore

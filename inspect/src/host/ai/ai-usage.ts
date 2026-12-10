@@ -1,6 +1,7 @@
 import { UsageKind, type UsageDims } from '../usage';
 import { AgentEventKind, type AgentEvent } from './agent-session';
 import { agentErrorClass } from './agent-error';
+import { anonymised } from '../../error-hint';
 
 const OTHER_TOOL = 'other';
 const VALUE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:/[\]-]{0,63}$/;
@@ -16,6 +17,7 @@ type Running = {
   sentAt: number | null;
   tools: Set<string>;
   allows: Map<string, Map<string, boolean>>;
+  failures: Set<string>;
 };
 
 export function aiUsage(usage: { track: Track }, now: () => number = Date.now) {
@@ -31,7 +33,7 @@ export function aiUsage(usage: { track: Track }, now: () => number = Date.now) {
 
   function started(agent: string) {
     ended();
-    running = { agent, startedAt: now(), messages: 0, sentAt: null, tools: new Set(), allows: new Map() };
+    running = { agent, startedAt: now(), messages: 0, sentAt: null, tools: new Set(), allows: new Map(), failures: new Set() };
     usage.track(UsageKind.AiAgentChosen, { agent });
     usage.track(UsageKind.AiSessionStarted, { agent });
   }
@@ -62,7 +64,11 @@ export function aiUsage(usage: { track: Track }, now: () => number = Date.now) {
       running.allows.set(event.id, new Map(event.options.map((option) => [option.id, option.allows])));
     }
     if (event.kind === AgentEventKind.Failed) {
-      usage.track(UsageKind.AiSessionError, { agent, error_class: agentErrorClass(event.reason) });
+      const error_hint = anonymised(event.reason);
+      if (!running.failures.has(error_hint)) {
+        running.failures.add(error_hint);
+        usage.track(UsageKind.AiSessionError, { agent, error_class: agentErrorClass(event.reason), error_hint });
+      }
     }
   }
 

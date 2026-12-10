@@ -85,8 +85,10 @@ export async function answerEmail(store: NoticeStore) {
 export const subscribeAt = (base: string, send: typeof fetch = fetch) => async (email: string) =>
   send(`${base}/api/v1/updates/subscribe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
 
-export const npmLatest = (send: typeof fetch = fetch) => async () => {
-  const res = await send(NPM_LATEST_URL, { signal: AbortSignal.timeout(5000) });
+const NPM_TIMEOUT_MS = 5000;
+
+export const npmLatest = (send: typeof fetch = fetch, timeoutMs = NPM_TIMEOUT_MS) => async () => {
+  const res = await send(NPM_LATEST_URL, { signal: AbortSignal.timeout(timeoutMs) });
 
   return res.ok ? (((await res.json()) as { version?: string }).version ?? null) : null;
 };

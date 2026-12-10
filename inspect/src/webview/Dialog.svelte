@@ -86,6 +86,10 @@
     font-size: var(--ui-text-sm);
   }
 
+  .box.small {
+    width: min(440px, 100%);
+  }
+
   .box.large {
     width: min(1240px, 100% - 96px);
     height: min(880px, 100% - 64px);

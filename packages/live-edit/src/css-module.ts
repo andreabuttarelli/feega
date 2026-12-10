@@ -1,9 +1,10 @@
 import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
 import type { FileChange, ReadFile } from './files';
-import { GLOBAL_SHEETS } from './font-wiring';
+import { GLOBAL_SHEETS, entrySheets } from './font-wiring';
 import { hasRule, ruleInBody, ruleSelector, Scope, usesOf } from './scoped-rule';
 import type { Css } from './style-attr';
 import { ElementState, pseudoOf } from './element-state';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type ModuleWritten = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -55,17 +56,51 @@ const usesOfModule = (text: string, binding: string, name: string) => text.split
 
 const usesOfPlain = (text: string, name: string) => usesOf(text.replace(/className=/g, 'class='), name);
 
-async function plainRule(read: ReadFile, at: LiveAt, text: string, open: string, css: Css, viewport: number | undefined, scope: Scope, ruleName: (name: string) => string, media?: string | null, within?: string | null): Promise<ModuleWritten | null> {
-  const classes = open.match(PLAIN_CLASS)?.[1].split(/\s+/).filter(Boolean) ?? [];
-  const imported = [...text.matchAll(PLAIN_IMPORT)].map((m) => joinPath(dirOf(at.file), m[1]));
-  for (const path of [...imported, ...GLOBAL_SHEETS]) {
-    const before = await read(path);
-    const found = before === null ? undefined : classes.map((c) => ({ c, selector: ruleSelector(before, c) })).find((r) => r.selector && (scope === Scope.Class || usesOfPlain(text, r.c) === 1));
-    if (before !== null && found) {
-      return { ok: true, changes: [{ path, before, after: ruleInBody(before, ruleName(found.selector!.slice(1)), new Map(Object.entries(css)), viewport, NO_INDENT, media, within) }] };
+type Ask = {
+  read: ReadFile;
+  at: LiveAt;
+  text: string;
+  open: string;
+  start: number;
+  end: number;
+  css: Css;
+  viewport: number | undefined;
+  scope: Scope;
+  ruleName: (name: string) => string;
+  media?: string | null;
+  within?: string | null;
+};
+
+async function sheetsOf(ask: Ask): Promise<{ path: string; before: string }[]> {
+  const imported = [...ask.text.matchAll(PLAIN_IMPORT)].map((m) => joinPath(dirOf(ask.at.file), m[1]));
+  const sheets: { path: string; before: string }[] = [];
+  for (const path of new Set([...imported, ...(await entrySheets(ask.read)), ...GLOBAL_SHEETS])) {
+    const before = await ask.read(path);
+    if (before !== null) {
+      sheets.push({ path, before });
     }
   }
-  return null;
+  return sheets;
+}
+
+async function plainRule(ask: Ask): Promise<ModuleWritten> {
+  const { text, css, viewport, scope, ruleName, media, within, at } = ask;
+  const classes = ask.open.match(PLAIN_CLASS)?.[1].split(/\s+/).filter(Boolean) ?? [];
+  const owned = classes.filter((c) => scope === Scope.Class || usesOfPlain(text, c) === 1);
+  const sheets = await sheetsOf(ask);
+  const declared = new Map(Object.entries(css));
+  for (const { path, before } of sheets) {
+    const selector = owned.map((c) => ruleSelector(before, c)).find(Boolean);
+    if (selector) {
+      return { ok: true, changes: [{ path, before, after: ruleInBody(before, ruleName(selector.slice(1)), declared, viewport, NO_INDENT, media, within) }] };
+    }
+  }
+
+  const first = sheets[0];
+  if (first && owned.length) {
+    return { ok: true, changes: [{ path: first.path, before: first.before, after: ruleInBody(first.before, ruleName(owned[0]), declared, viewport, NO_INDENT, media, within) }] };
+  }
+  return { ok: false, reason: `${at.file}:${at.line}: className ${classes.length ? 'has no stylesheet to write to' : 'is not a plain string or CSS module class'}, not written`, at };
 }
 
 const ownOf = (names: string[], base: string) => names.find((n) => n === base || new RegExp(`^${base}\\d+$`).test(n));
@@ -73,26 +108,43 @@ const ownOf = (names: string[], base: string) => names.find((n) => n === base ||
 const classAttr = (binding: string, names: string[]) =>
   names.length === 1 ? ` className={${binding}.${names[0]}}` : ` className={\`${names.map((n) => `\${${binding}.${n}}`).join(' ')}\`}`;
 
+enum ClassKind {
+  Module = 'module',
+  Plain = 'plain',
+  None = 'none'
+}
+
+const CLASS_WRITERS: Record<ClassKind, (ask: Ask) => Promise<ModuleWritten>> = {
+  [ClassKind.Module]: moduleRule,
+  [ClassKind.None]: moduleRule,
+  [ClassKind.Plain]: plainRule
+};
+
+function kindOf(open: string): ClassKind {
+  if (usedClasses(open)) {
+    return ClassKind.Module;
+  }
+  return CLASS_ANY.test(open) ? ClassKind.Plain : ClassKind.None;
+}
+
 export async function cssModuleRule(read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope = Scope.Element, inner?: string, state = ElementState.Default, media?: string | null, within?: string | null): Promise<ModuleWritten> {
-  const moduleWithin = within ? `:global(${within})` : null;
   const ruleName = (name: string) => `${name}${pseudoOf(state)}${inner ? ` ${inner}` : ''}`;
   const source = await read(at.file);
   const start = source === null ? -1 : offsetOf(source, at);
   const end = start < 0 || source![start] !== '<' ? -1 : openTagEnd(source!, start);
   if (end < 0) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
 
   const text = source!;
   const open = text.slice(start, end + 1);
+  return CLASS_WRITERS[kindOf(open)]({ read, at, text, open, start, end, css, viewport, scope, ruleName, media, within });
+}
+
+async function moduleRule(ask: Ask): Promise<ModuleWritten> {
+  const { read, at, text, open, start, end, css, viewport, scope, ruleName, media } = ask;
+  const moduleWithin = ask.within ? `:global(${ask.within})` : null;
   const used = usedClasses(open);
-  if (!used && CLASS_ANY.test(open)) {
-    const plain = await plainRule(read, at, text, open, css, viewport, scope, ruleName, media, within);
-    if (plain) {
-      return plain;
-    }
-    return { ok: false, reason: `${at.file}:${at.line}: className is not a CSS module class, not written`, at };
-  }
 
   const imported = text.match(MODULE_IMPORT);
   const binding = imported?.[1] ?? MODULE_NAME;
