@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TokenKind } from './token-names';
 import { fileKeyOf, tokensOfStyles, tokensOfVariables } from './figma-tokens';
-import { STYLES_FIXTURE, VARIABLES_FIXTURE } from './fixtures';
+import { COMPOSIO_STYLES, STYLES_FIXTURE, VARIABLES_FIXTURE } from './fixtures';
 
 describe('fileKeyOf', () => {
   it('reads the key from a design, file or proto link', () => {
@@ -38,6 +38,23 @@ describe('tokensOfStyles', () => {
 
   it('accepts the payload as a JSON string', () => {
     expect(tokensOfStyles(JSON.stringify(STYLES_FIXTURE))).toEqual(tokens);
+  });
+
+  it('applies a colour style opacity', () => {
+    expect(tokensOfStyles(COMPOSIO_STYLES)).toContainEqual({ name: '--color-overlay', kind: TokenKind.Color, value: 'rgba(0, 0, 0, 0.5)' });
+  });
+
+  it('reads per-corner radii', () => {
+    expect(tokensOfStyles(COMPOSIO_STYLES)).toEqual(
+      expect.arrayContaining([
+        { name: '--radius-card', kind: TokenKind.Radius, value: '12px' },
+        { name: '--radius-tab', kind: TokenKind.Radius, value: '8px 8px 0px 0px' }
+      ])
+    );
+  });
+
+  it('joins the visible layers of a shadow style', () => {
+    expect(tokensOfStyles(COMPOSIO_STYLES)).toContainEqual({ name: '--shadow-elevated', kind: TokenKind.Shadow, value: '0px 4px 12px rgba(0, 0, 0, 0.1), inset 0px 1px 0px #ffffff' });
   });
 
   it('is empty for something that is not tokens', () => {

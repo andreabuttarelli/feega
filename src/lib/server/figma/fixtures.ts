@@ -22,3 +22,27 @@ export const VARIABLES_FIXTURE = {
     }
   }
 };
+
+export const COMPOSIO_STYLES = {
+  colors: [{ name: 'Overlay', value: '#000000', opacity: 0.5, source: 'style', usage_count: 2 }],
+  border_radius: [
+    { name: 'Card', value: { top_left: 12, top_right: 12, bottom_right: 12, bottom_left: 12 }, source: 'extracted', usage_count: 3 },
+    { name: 'Tab', value: { top_left: 8, top_right: 8, bottom_right: 0, bottom_left: 0 }, source: 'extracted', usage_count: 1 }
+  ],
+  shadows: [
+    {
+      name: 'Elevated',
+      source: 'style',
+      usage_count: 1,
+      shadows: [
+        { type: 'DROP_SHADOW', visible: true, color: { r: 0, g: 0, b: 0, a: 0.1 }, offset: { x: 0, y: 4 }, radius: 12 },
+        { type: 'INNER_SHADOW', visible: true, color: { r: 1, g: 1, b: 1, a: 1 }, offset: { x: 0, y: 1 }, radius: 0 },
+        { type: 'DROP_SHADOW', visible: false, color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 0, y: 0 }, radius: 40 }
+      ]
+    }
+  ],
+  spacing: [],
+  typography: [],
+  sources: { extracted: 3, style: 2, variable: 0 },
+  total_tokens: 4
+};

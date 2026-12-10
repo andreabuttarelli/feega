@@ -54,7 +54,7 @@ describe('composioFigma', () => {
   it('turns a forbidden variables answer into a port error with its status', async () => {
     const { port } = fakeApi({
       'GET https://backend.composio.dev/api/v3.1/connected_accounts': { body: { items: [{ id: 'ca_1', alias: 'Ada' }] } },
-      'tools/execute/FIGMA_GET_LOCAL_VARIABLES': { body: { successful: false, error: 'Figma API 403: Invalid scope(s): file_variables:read' } }
+      'tools/execute/FIGMA_GET_LOCAL_VARIABLES': { body: { successful: false, data: { status_code: 403 }, error: "Missing required scope: This endpoint requires the 'file_variables:read' scope." } }
     });
 
     await expect(port.localVariables('org-a', 'KEY123')).rejects.toMatchObject({ status: 403 });

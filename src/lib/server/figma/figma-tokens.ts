@@ -51,6 +51,32 @@ function colourOf(value: unknown): string | null {
 
 const px = (value: unknown): string | null => (typeof value === 'number' ? `${value}px` : typeof value === 'string' && value.trim() ? value.trim() : null);
 
+const CORNERS = ['top_left', 'top_right', 'bottom_right', 'bottom_left'] as const;
+
+function radiusOf(value: unknown): string | null {
+  if (!isObject(value)) {
+    return px(value);
+  }
+  const corners = CORNERS.map((corner) => px(value[corner]));
+  if (corners.includes(null)) {
+    return null;
+  }
+
+  return new Set(corners).size === 1 ? corners[0] : corners.join(' ');
+}
+
+const HEX_COLOUR = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/;
+
+function withOpacity(colour: string | null, opacity: unknown): string | null {
+  const channels = colour === null ? null : HEX_COLOUR.exec(colour);
+  if (!channels || typeof opacity !== 'number' || opacity >= OPAQUE) {
+    return colour;
+  }
+  const [r, g, b] = channels.slice(1).map((pair) => parseInt(pair, 16));
+
+  return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+}
+
 type Entry = { name: string; value: unknown; row: Json };
 
 function entriesOf(section: unknown): Entry[] {
@@ -61,9 +87,27 @@ function entriesOf(section: unknown): Entry[] {
   return isObject(section) ? Object.entries(section).map(([name, value]) => ({ name, value, row: isObject(value) ? value : {} })) : [];
 }
 
+const INNER_SHADOW = 'INNER_SHADOW';
+
+function layerOf(layer: Json): string | null {
+  const colour = colourOf(layer.color);
+  const offset = isObject(layer.offset) ? layer.offset : {};
+  if (colour === null || layer.visible === false) {
+    return null;
+  }
+  const inset = layer.type === INNER_SHADOW ? 'inset ' : '';
+
+  return `${inset}${px(offset.x ?? 0)} ${px(offset.y ?? 0)} ${px(layer.radius ?? 0)} ${colour}`;
+}
+
 function shadowOf({ value, row }: Entry): string | null {
   if (typeof value === 'string') {
     return value;
+  }
+  if (Array.isArray(row.shadows)) {
+    const layers = row.shadows.filter(isObject).flatMap((layer) => layerOf(layer) ?? []);
+
+    return layers.length ? layers.join(', ') : null;
   }
   const colour = colourOf(row.color);
   if (colour === null) {
@@ -79,8 +123,8 @@ type Reader = (entry: Entry) => { kind: TokenKind; name?: string; value: string 
 const single = (kind: TokenKind, valueOf: (entry: Entry) => string | null): Reader => (entry) => [{ kind, value: valueOf(entry) }];
 
 const READERS: Record<string, Reader> = {
-  colors: single(TokenKind.Color, (e) => colourOf(e.value)),
-  border_radius: single(TokenKind.Radius, (e) => px(e.value)),
+  colors: single(TokenKind.Color, (e) => withOpacity(colourOf(e.value), e.row.opacity)),
+  border_radius: single(TokenKind.Radius, (e) => radiusOf(e.value)),
   spacing: single(TokenKind.Spacing, (e) => px(e.value)),
   shadows: single(TokenKind.Shadow, shadowOf),
   typography: ({ row }) => [
