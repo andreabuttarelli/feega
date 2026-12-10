@@ -86,11 +86,21 @@ const config = {
         "arch": [
           "x64"
         ]
+      },
+      {
+        "target": "deb",
+        "arch": [
+          "x64"
+        ]
       }
     ]
   },
   "appImage": {
     "artifactName": "Feega-linux-x64.${ext}"
+  },
+  "deb": {
+    "artifactName": "Feega-linux-x64.${ext}",
+    "maintainer": "Andrea Buttarelli <49411143+andreabuttarelli@users.noreply.github.com>"
   },
   "publish": [
     {

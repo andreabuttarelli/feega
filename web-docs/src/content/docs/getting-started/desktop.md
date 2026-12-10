@@ -34,11 +34,26 @@ Download `Feega-win-x64.exe` from the [download page](https://www.feega.app/down
 
 ## Install on Linux
 
-Download `Feega-linux-x64.AppImage` from the [download page](https://www.feega.app/download), then:
+On Ubuntu, Debian and other distributions with apt, download `Feega-linux-x64.deb` from the [download page](https://www.feega.app/download) and install it:
+
+```bash
+sudo apt install ./Feega-linux-x64.deb
+```
+
+Feega appears in your apps. The package also sets up the sandbox that Ubuntu 24.04 and newer require.
+
+On other distributions, download `Feega-linux-x64.AppImage`, then:
 
 ```bash
 chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 ```
+
+### If the AppImage does not start
+
+| Message | Fix |
+|---|---|
+| `dlopen(): error loading libfuse.so.2` | Install FUSE 2: `sudo apt install libfuse2t64`, or `libfuse2` on Ubuntu 22.04 and older. |
+| `The SUID sandbox helper binary was found, but is not configured correctly` | Ubuntu 24.04 and newer block the sandbox of AppImages. Install the `.deb` instead. |
 
 ## Using it
 

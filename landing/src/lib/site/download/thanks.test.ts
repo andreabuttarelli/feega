@@ -5,7 +5,7 @@ vi.mock('@vercel/analytics', () => ({ track: vi.fn() }));
 
 import ThanksPage from '../../../routes/download/thanks/+page.svelte';
 import ThanksPicker from './ThanksPicker.svelte';
-import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_WINDOWS, DOWNLOAD_PATH, GITHUB_URL } from '../links';
+import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_WINDOWS, DOWNLOAD_PATH, GITHUB_URL } from '../links';
 import { DOWNLOAD_PAGE } from './index';
 import { downloadFor, Os } from '../desktop-download';
 import { SITE_PATHS } from '../paths';
@@ -26,10 +26,11 @@ describe('thanksFor', () => {
     expect(thanksFor('?target=dmg_intel', MAC_UA)).toMatchObject({ mode: Mode.Auto, file: { href: DESKTOP_DMGS[1].href } });
     expect(thanksFor('?target=windows_exe', MAC_UA)).toMatchObject({ mode: Mode.Auto, file: { href: DESKTOP_WINDOWS.href } });
     expect(thanksFor('?target=linux_appimage', MAC_UA)).toMatchObject({ mode: Mode.Auto, file: { href: DESKTOP_LINUX.href } });
+    expect(thanksFor('?target=linux_deb', MAC_UA)).toMatchObject({ mode: Mode.Auto, file: { href: DESKTOP_LINUX_DEB.href } });
   });
 
   it('knows exactly the targets the download buttons report', () => {
-    expect(DESKTOP_FILES.map((f) => f.target)).toEqual(['dmg_apple_silicon', 'dmg_intel', 'windows_exe', 'linux_appimage']);
+    expect(DESKTOP_FILES.map((f) => f.target)).toEqual(['dmg_apple_silicon', 'dmg_intel', 'windows_exe', 'linux_deb', 'linux_appimage']);
   });
 
   it('shows the picker and starts nothing for an unknown target', () => {

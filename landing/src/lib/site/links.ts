@@ -29,6 +29,10 @@ export const DESKTOP_LINUX_FILE = 'Feega-linux-x64.AppImage';
 
 export const DESKTOP_LINUX = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_FILE}`, target: 'linux_appimage' } as const;
 
+export const DESKTOP_LINUX_DEB_FILE = 'Feega-linux-x64.deb';
+
+export const DESKTOP_LINUX_DEB = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_DEB_FILE}`, target: 'linux_deb' } as const;
+
 export const DOWNLOAD_PATH = '/download';
 
 export const FEEGA_VERSION = __FEEGA_VERSION__;

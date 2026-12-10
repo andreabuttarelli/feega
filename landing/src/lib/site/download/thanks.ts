@@ -1,4 +1,4 @@
-import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_RELEASE_URL, DESKTOP_WINDOWS } from '../links';
+import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_RELEASE_URL, DESKTOP_WINDOWS } from '../links';
 import { isMobile } from '../desktop-download';
 import { TARGET_PARAM } from './path';
 
@@ -17,6 +17,7 @@ export type DesktopFile = { target: string; href: string; label: string };
 export const DESKTOP_FILES: readonly DesktopFile[] = [
   ...DESKTOP_DMGS.map((dmg) => ({ target: dmg.target, href: dmg.href, label: `mac · ${dmg.arch.toLowerCase()}` })),
   { ...DESKTOP_WINDOWS, label: 'windows · beta' },
+  { ...DESKTOP_LINUX_DEB, label: 'linux · deb' },
   { ...DESKTOP_LINUX, label: 'linux · appimage' }
 ];
 
