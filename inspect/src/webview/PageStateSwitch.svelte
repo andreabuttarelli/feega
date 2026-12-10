@@ -8,11 +8,13 @@
   type Props = { active: PageStateChoice; onpick: (state: PageStateChoice) => void };
 
   let { active, onpick }: Props = $props();
+
+  const forced = $derived(active !== PageStateChoice.Default);
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger class={active === PageStateChoice.Default ? 'state-pill' : 'state-pill forced'} title="Show the page in a state" aria-label="Page state" data-testid="page-state">
-    <ToggleLeft size={14} /><span data-testid="page-state-current">{labelOf(active)}</span><ChevronDown size={12} />
+  <DropdownMenu.Trigger class={forced ? 'state-pill forced' : 'state-pill'} title="Show the page in a state" aria-label={`Page state: ${labelOf(active)}`} data-testid="page-state">
+    <ToggleLeft size={14} />{#if forced}<span data-testid="page-state-current">{labelOf(active)}</span><ChevronDown size={12} />{/if}
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
     <DropdownMenu.Content class="dropdown-menu state-menu" sideOffset={4} align="end">
@@ -31,12 +33,12 @@
     align-items: center;
     flex: none;
     gap: 4px;
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--ui-field-border);
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid transparent;
     border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
+    background: transparent;
+    color: var(--ui-text-muted, var(--ui-text));
     font: inherit;
     font-size: var(--ui-text-sm);
     cursor: pointer;

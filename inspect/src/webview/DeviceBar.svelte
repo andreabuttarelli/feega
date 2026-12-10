@@ -1,7 +1,7 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
   import Laptop from '@lucide/svelte/icons/laptop';
-  import Maximize from '@lucide/svelte/icons/maximize-2';
+  import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import Monitor from '@lucide/svelte/icons/monitor';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw-square';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -14,7 +14,7 @@
   let { size, fit, onsize, onwidth }: Props = $props();
 
   const ICONS: Record<Size, Component> = {
-    [Size.Full]: Maximize,
+    [Size.Full]: MonitorSmartphone,
     [Size.Desktop]: Monitor,
     [Size.Laptop]: Laptop,
     [Size.TabletLandscape]: Tablet,
@@ -30,7 +30,7 @@
     [Size.Pixel8Landscape]: Smartphone,
     [Size.Ipad]: Tablet,
     [Size.IpadLandscape]: Tablet,
-    [Size.Custom]: Maximize
+    [Size.Custom]: MonitorSmartphone
   };
 
   const GROUPS: { label: string; sizes: Size[] }[] = [
