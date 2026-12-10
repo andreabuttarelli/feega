@@ -78,12 +78,13 @@
     background: var(--ui-text-2);
   }
 
-  .dot.error {
-    background: #e5484d;
+  .dot.error,
+  .dot.warning {
+    background: var(--ui-orange);
   }
 
-  .dot.warning {
-    background: #b7791f;
+  .dot.suggestion {
+    background: var(--ui-accent);
   }
 
   .label {

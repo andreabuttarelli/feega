@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Framework, Origin, SeoKey, type Seo } from '@feega/site-text/seo/index';
 import type { LayerNode } from './messages';
-import { Check, Fix, Severity, auditedPaths, findingsOf, h1Of, type Facts } from './audit';
+import { Check, Fix, Severity, auditedPaths, findingsOf, h1Of, worstSeverity, type Facts } from './audit';
 
 const field = (key: SeoKey, value: string, origin = Origin.Page) => ({ key, value, origin, file: 'src/routes/+page.svelte', note: '' });
 
@@ -90,5 +90,13 @@ describe('page checks', () => {
 
     expect(h1Of([node('body', [node('h1'), node('main', [node('h1'), node('h2')])])])).toBe(2);
     expect(h1Of([])).toBeNull();
+  });
+
+  it('names the worst severity, or none when clean', () => {
+    const finding = (severity: Severity) => ({ check: Check.Title, severity, label: '', fix: Fix.None });
+
+    expect(worstSeverity([finding(Severity.Suggestion), finding(Severity.Warning)])).toBe(Severity.Warning);
+    expect(worstSeverity([finding(Severity.Suggestion), finding(Severity.Error)])).toBe(Severity.Error);
+    expect(worstSeverity([])).toBeNull();
   });
 });

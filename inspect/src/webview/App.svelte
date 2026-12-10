@@ -71,7 +71,7 @@
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
   import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
-  import ChecksPanel from './ChecksPanel.svelte';
+  import ChecksMenu from './ChecksMenu.svelte';
   import { Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
@@ -153,7 +153,6 @@
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
   import TabSeo from '@lucide/svelte/icons/search';
-  import TabChecks from '@lucide/svelte/icons/list-checks';
   import MotionPanel from './MotionPanel.svelte';
   import LogsPanel from './LogsPanel.svelte';
   import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
@@ -696,7 +695,7 @@
   const FIX_TAB: Record<Exclude<Fix, Fix.None>, Tab> = { [Fix.Seo]: Tab.Seo };
 
   $effect(() => {
-    void [seoRoute, tab === Tab.Checks];
+    void seoRoute;
     toHost({ kind: ToHost.AuditPaths });
   });
 
@@ -2681,6 +2680,7 @@
     </div>
     <div class="tb-right">
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} oninvite={canShare(account) ? () => shareMenu?.reveal() : undefined} />
+    <ChecksMenu {findings} onfix={fixCheck} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} />{/if}
     {#if !account.visitor}<HandoffMenu menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
     <button type="button" class="icon" class:on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} data-testid="bar-toggle"><PanelRight size={15} /></button>
@@ -2887,7 +2887,6 @@
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
-        {#if shows(Tab.Checks)}<Tabs.Trigger value={Tab.Checks} class="tab" data-testid="checks-tab"><TabChecks size={14} />{TAB_LABEL[Tab.Checks]}{#if tabCount(findings.length)}{@const badge = tabCount(findings.length)}<span class="count" class:pill={badge?.pill} data-testid="checks-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
@@ -2955,9 +2954,6 @@
       </Tabs.Content>
       <Tabs.Content value={Tab.Seo}>
         {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
-      </Tabs.Content>
-      <Tabs.Content value={Tab.Checks}>
-        <ChecksPanel {findings} onfix={fixCheck} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         {#if agentPanel}

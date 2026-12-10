@@ -96,6 +96,8 @@ export function findingsOf(facts: Facts): Finding[] {
   return findings.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
 }
 
+export const worstSeverity = (findings: Finding[]): Severity | null => SEVERITY_ORDER.find((severity) => findings.some((finding) => finding.severity === severity)) ?? null;
+
 const h1In = (nodes: LayerNode[]): number => nodes.reduce((sum, node) => sum + (node.tag === H1 ? 1 : 0) + h1In(node.children), 0);
 
 export const h1Of = (tree: LayerNode[]): number | null => (tree.length ? h1In(tree) : null);
