@@ -111,6 +111,13 @@ await bar('4-topbar-clean');
 await button.click();
 await popover.waitFor();
 await shot('5-popover-clean');
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=page-state]').click();
+await shot('10-state-menu');
+await page.locator('[data-testid=page-state-item][data-state=loading]').click();
+await page.waitForTimeout(SETTLE_MS);
+await bar('11-topbar-state-forced');
+await shot('12-full-state-forced');
 console.log('clean severity:', remaining, await page.locator('[data-testid=checks-summary]').textContent());
 
 await panel.close();
