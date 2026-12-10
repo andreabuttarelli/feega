@@ -355,6 +355,7 @@ app.whenReady().then(() => {
   const checkRuntime = async () => {
     node = { status: NodeStatus.Checking, message: '' };
     publish();
+    await readLoginPath({ platform: process.platform, env: process.env, run: runShell });
     const found = await checkNode(runTool);
     node = found.ok ? { status: NodeStatus.Ready, message: found.node } : { status: NodeStatus.Problem, message: found.message };
     publish();
@@ -408,8 +409,7 @@ app.whenReady().then(() => {
     void refreshProjects();
     void teamList.show();
     void githubLine.show();
-    void readLoginPath({ platform: process.platform, env: process.env, run: runShell })
-      .then(checkRuntime)
+    void checkRuntime()
       .then((ready) => ready && reopenLast());
   });
 
