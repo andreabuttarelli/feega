@@ -52,3 +52,15 @@ A value computed in code, such as `generateMetadata` or `title={data.title}`, is
 ## Translated metadata
 
 If the value is a translation call, such as `{$_('home.title')}`, the field shows the text of the language you are viewing and edits that language's message file. See [Editing translations](/editing/translations/).
+
+## Checks
+
+The Checks tab counts what can be improved on the open page and in the project, in three groups:
+
+| Group | Checks |
+|---|---|
+| Errors | missing title, missing meta description, no `h1` |
+| Warnings | title over 60 characters, description over 160, no share image, more than one `h1` |
+| Suggestions | no share video; no `AGENTS.md` or `CLAUDE.md`, `DESIGN.md`, `LESSONS.md`, `CONTEXT.md`; no `llms.txt`, `robots.txt` or sitemap |
+
+Fix opens the SEO tab.

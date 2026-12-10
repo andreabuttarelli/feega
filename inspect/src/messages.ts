@@ -354,6 +354,7 @@ export enum ToHost {
   SeoRead = 'seo-read',
   SeoWrite = 'seo-write',
   SeoUpload = 'seo-upload',
+  AuditPaths = 'audit-paths',
   CollectionsList = 'collections-list',
   Entry = 'entry',
   ContentInsert = 'content-insert',
@@ -588,6 +589,7 @@ export enum ToView {
   Translations = 'translations',
   Seo = 'seo',
   SeoImage = 'seo-image',
+  AuditPaths = 'audit-paths',
   Collections = 'collections',
   EntryReply = 'entry-reply',
   Routes = 'routes',
@@ -751,6 +753,7 @@ export type HostMessage =
   | { kind: ToHost.SeoRead; route: string; locale: LocaleAsk }
   | { kind: ToHost.SeoWrite; route: string; changes: SeoChanges; locale: LocaleAsk }
   | { kind: ToHost.SeoUpload; name: string; data: string }
+  | { kind: ToHost.AuditPaths }
   | { kind: ToHost.CollectionsList }
   | { kind: ToHost.Entry; id: number; ask: EntryAsk }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
@@ -852,6 +855,7 @@ export type ViewMessage =
   | { kind: ToView.Translations; table: TranslationTable }
   | { kind: ToView.Seo; route: string; seo: Seo | null }
   | { kind: ToView.SeoImage; src: string }
+  | { kind: ToView.AuditPaths; paths: string[] }
   | { kind: ToView.Collections; collections: CollectionView[] }
   | ({ kind: ToView.EntryReply; id: number } & EntryReply)
   | { kind: ToView.Routes; routes: PageRoute[] }
