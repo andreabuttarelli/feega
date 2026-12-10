@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "feega-orca",
   "name": "Feega",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Click any element of your running app and edit it. Feega writes the change to your code.",
   "author": {
     "name": "Andrea Buttarelli",

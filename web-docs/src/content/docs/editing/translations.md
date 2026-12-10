@@ -7,6 +7,8 @@ sidebar:
 
 When the text of an element comes from a translation call, Feega edits the message file of the language you are viewing instead of the code.
 
+<video src="/videos/translations.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## Supported libraries
 
 | Library | Calls | Message files |

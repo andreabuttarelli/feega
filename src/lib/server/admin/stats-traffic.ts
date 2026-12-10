@@ -38,7 +38,7 @@ const DIRECT = 'Direct';
 const UNKNOWN = 'Unknown';
 const SITES_PARAM = 'sites';
 const METRIC_PARAM = 'metric';
-const DEFAULT_SITES = [Site.Landing];
+const DEFAULT_SITES = SITES.map((site) => site.id);
 const DEFAULT_METRIC: Metric = 'visitors';
 const START_OF_DAY = 'T00:00:00.000Z';
 const END_OF_DAY = 'T23:59:59.999Z';

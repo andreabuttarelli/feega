@@ -55,7 +55,10 @@
   import CollectionsBar from './CollectionsBar.svelte';
   import InviteClient from './InviteClient.svelte';
   import HandoffMenu from './HandoffMenu.svelte';
-  import { menuOf, parseEmails, type Handoff } from './handoff-menu';
+  import ShareMenu from './ShareMenu.svelte';
+  import { ShareItem } from './share-menu';
+  import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
+  import { sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
   import { highlightSelector } from './data-view';
@@ -70,11 +73,18 @@
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
   import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
+  import ChecksMenu from './ChecksMenu.svelte';
+  import { Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { FormKind, Patch, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
+  import type { FormMessage } from '@feega/site-text/form-messages';
+  import { formMessageEdits, formMessageItems } from './form-message-items';
+  import PageStateSwitch from './PageStateSwitch.svelte';
+  import ForcedStateFrame from './ForcedStateFrame.svelte';
+  import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
   import { pageOfFile } from '../host/page-route';
@@ -203,7 +213,7 @@
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, Preview, previewOf, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
-  import { ai, aiHeard } from './ai-state.svelte';
+  import { ai, aiHeard, aiSaid } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
@@ -622,6 +632,14 @@
   let inviteOpen = $state(false);
   let inviteRequest = $state<{ site: string; emails: string[]; uploadKeys: boolean } | null>(null);
   let handoffFacts = $state<HandoffFacts | null>(null);
+  function askAgentToHandoff(prompt: string) {
+    tab = Tab.Ai;
+    if (agentRoute(sendBlock({ agent: ai.agent, detected: ai.agents.filter((one) => one.installed).length, state: ai.state })) === AgentRoute.Connect) {
+      return;
+    }
+    aiSaid(prompt, null);
+    toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
+  }
   const handoffMenu = $derived(menuOf({ account: account.state, visitor: role, facts: handoffFacts }));
   let previewWidth = $state(0);
   let previewSizing = $state<{ x: number; width: number } | null>(null);
@@ -637,7 +655,7 @@
     sectionsOf(
       role === Role.Client
         ? fieldItems(contentState?.fields ?? [], (file) => cmsAt.kind === CollectionKind.Pages && pageOfFile(file)?.route === cmsAt.route)
-        : overlayDrafts(formItems(outline, probed), contentState?.drafts ?? [])
+        : [...overlayDrafts(formItems(outline, probed), contentState?.drafts ?? []), ...formMessageItems(formMessages)]
     )
   );
   const finished = $derived(role === Role.Client && contentState !== null && sendState(contentState) === SendState.Sent);
@@ -674,6 +692,23 @@
   $effect(() => {
     seoRoute !== null && toHost({ kind: ToHost.SeoRead, route: seoRoute, locale: localeAsk() });
   });
+
+  let auditPaths = $state<string[]>([]);
+  const findings = $derived(findingsOf({ seo, h1: h1Of(layers), paths: auditPaths }));
+  const FIX_TAB: Record<Exclude<Fix, Fix.None>, Tab> = { [Fix.Seo]: Tab.Seo };
+
+  $effect(() => {
+    void seoRoute;
+    toHost({ kind: ToHost.AuditPaths });
+  });
+
+  function fixCheck(fix: Fix) {
+    if (fix === Fix.None) {
+      return;
+    }
+
+    tab = FIX_TAB[fix];
+  }
 
   function saveSeo(changes: SeoChanges) {
     seoRoute !== null && toHost({ kind: ToHost.SeoWrite, route: seoRoute, changes, locale: localeAsk() });
@@ -714,6 +749,14 @@
   }
 
   let shareMenu: { reveal: () => void } | undefined = $state();
+  let handoffPopover: { reveal: () => void } | undefined = $state();
+  let shareAnchor = $state<HTMLElement | null>(null);
+  const shareItems = $derived([...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff])]);
+  const SHARE_ACTION: Record<ShareItem, () => void> = {
+    [ShareItem.Share]: () => shareMenu?.reveal(),
+    [ShareItem.Invite]: () => shareMenu?.reveal(),
+    [ShareItem.Handoff]: () => handoffPopover?.reveal()
+  };
 
   const sharePopover: SharePopoverProps = $derived({
     share,
@@ -1150,7 +1193,7 @@
     if (!current || !isContentTag(current.tag)) {
       return;
     }
-    void probe(sourceText(current.source), current.instances).then((found) => {
+    void probe(sourceText(current.source), current.instances, current.rendered).then((found) => {
       translation = pickedAt === at ? (found.translation ?? null) : translation;
       format = pickedAt === at ? (found.format ?? null) : format;
       formatHint = pickedAt === at ? (found.formatHint ?? null) : formatHint;
@@ -1166,7 +1209,7 @@
     if (!current || !isContentTag(current.tag) || at === pickedAt) {
       return;
     }
-    void probe(sourceText(current.source), current.instances).then((found) => {
+    void probe(sourceText(current.source), current.instances, current.rendered).then((found) => {
       hoverTranslation = hoverAt === at ? (found.translation ?? null) : hoverTranslation;
     });
   });
@@ -1316,7 +1359,7 @@
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     editorMode = editorModeOf(prefs.editorMode);
     tab = tabsOfMode(editorMode)[0];
-    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }));
+    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
     componentProps.load(prefs.components);
     componentFolders = prefs.componentFolders ?? componentFolders;
     reopen(lastSessionOf(prefs.session));
@@ -1484,6 +1527,8 @@
     [ToView.Translations]: (m) => (translationsTable = m.table),
     [ToView.Seo]: (m) => m.route === seoRoute && (seo = m.seo),
     [ToView.SeoImage]: (m) => saveSeo({ image: m.src }),
+    [ToView.FormMessages]: (m) => (formMessages = m.items),
+    [ToView.AuditPaths]: (m) => (auditPaths = m.paths),
     [ToView.ContentProbed]: (m) => (probes.get(m.id)?.(m.probe), probes.delete(m.id)),
     [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
@@ -1505,7 +1550,7 @@
   function setEditorMode(next: EditorMode) {
     editorMode = next;
     tab = tabsOfMode(next)[0];
-    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), pickPageIfOpen());
+    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }), pickPageIfOpen());
     savePrefs();
   }
 
@@ -1533,6 +1578,10 @@
   }
 
   function setText(item: FormItem, value: string) {
+    const written = formMessageEdits(formMessages, item, value);
+    if (written.length) {
+      return toHost({ kind: ToHost.FormMessageWrite, edits: written });
+    }
     if (item.field) {
       return toHost({ kind: ToHost.ContentSet, id: item.field, value });
     }
@@ -1603,6 +1652,7 @@
   let hoverTranslation = $state<TranslationInfo | null>(null);
   let translationsTable = $state<TranslationTable | null>(null);
   let translationsOpen = $state(false);
+  let formMessages = $state<FormMessage[]>([]);
 
   function openTranslations() {
     translationsOpen = true;
@@ -1626,6 +1676,22 @@
     toHost({ kind: ToHost.LocaleList, locale: localeAsk() });
   }
 
+  let pageState = $state(PageStateChoice.Default);
+  let routeBeforeVisit = '/';
+
+  function pickPageState(next: PageStateChoice) {
+    const leaving = wayOf(pageState) === Way.Visit;
+    const entering = wayOf(next) === Way.Visit;
+    routeBeforeVisit = entering && !leaving ? route : routeBeforeVisit;
+    pageState = next;
+    if (entering) {
+      go(NOT_FOUND_ROUTE);
+      return;
+    }
+    bridge.pageState(next);
+    leaving && go(routeBeforeVisit);
+  }
+
   function pickLocale(code: string) {
     if (!localeInfo || !url) {
       return;
@@ -1641,16 +1707,16 @@
 
   function translate(value: string) {
     if (picked) {
-      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, locale: localeAsk(Origin.Field) } });
+      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, locale: localeAsk(Origin.Field) } });
     }
   }
 
-  function probe(at: string, instances: number): Promise<Probe> {
+  function probe(at: string, instances: number, rendered?: string): Promise<Probe> {
     const id = ++probeId;
 
     return new Promise((resolve) => {
       probes.set(id, resolve);
-      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk() });
+      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk(), rendered });
     });
   }
 
@@ -2491,6 +2557,8 @@
     setTimeout(() => (bridge.motionRead(), setTimeout(() => bridge.motionSeek(at), MOTION_READ_GAP_MS)), MOTION_SETTLE_MS);
   };
 
+  const motionAfterAdd = () => setTimeout(() => (bridge.motionRead(motion.focus), setTimeout(() => bridge.motionReplay(), MOTION_READ_GAP_MS)), MOTION_SETTLE_MS);
+
   wireLogs({ clear: () => toHost({ kind: ToHost.LogsClear }) });
   wireMotion({
     read: (source) => bridge.motionRead(source),
@@ -2507,7 +2575,8 @@
       bridge.motionCatch(sourceText(picked.source));
       bridge.force(picked.source, ElementState.Hover);
     },
-    edit: (edit) => (toHost({ kind: ToHost.MotionEdit, edit }), motionAfterWrite())
+    edit: (edit) => (toHost({ kind: ToHost.MotionEdit, edit }), motionAfterWrite()),
+    add: (at) => (motionOn || toHost({ kind: ToHost.Setting, key: SettingKey.Motion, value: true }), toHost({ kind: ToHost.MotionAdd, at }), motionAfterAdd())
   });
 
   const COMMENT_KEY = 'c';
@@ -2605,7 +2674,9 @@
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
+      <ChecksMenu {findings} onfix={fixCheck} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
+      <PageStateSwitch active={pageState} onpick={pickPageState} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}
@@ -2620,9 +2691,10 @@
     {/if}
     </div>
     <div class="tb-right">
-    <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} oninvite={canShare(account) ? () => shareMenu?.reveal() : undefined} />
-    {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} />{/if}
-    {#if !account.visitor}<HandoffMenu menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} />{/if}
+    <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
+    <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
+    {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
+    {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
     <button type="button" class="icon" class:on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </div>
   </header>
@@ -2667,6 +2739,7 @@
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
+    <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />
     <div class="backdrop" role="presentation" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
         <div class="screen">

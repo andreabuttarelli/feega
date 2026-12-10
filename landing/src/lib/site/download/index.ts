@@ -1,4 +1,4 @@
-import { DESKTOP_DMGS, DESKTOP_INSTALL_COMMAND, DESKTOP_LINUX, DESKTOP_LINUX_FILE, DESKTOP_WINDOWS, FEEGA_VERSION, NODE_REQUIREMENT, NPX_COMMAND, VSCODE_REQUIREMENT } from '../links';
+import { DESKTOP_DMGS, DESKTOP_INSTALL_COMMAND, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_LINUX_DEB_FILE, DESKTOP_WINDOWS, FEEGA_VERSION, NODE_REQUIREMENT, NPX_COMMAND, VSCODE_REQUIREMENT } from '../links';
 import { thanksPath } from './path';
 
 export const DOWNLOAD_PAGE = {
@@ -21,11 +21,17 @@ export const DOWNLOAD_PAGE = {
     downloadsLabel: 'download for your system',
     macNote: 'signed and notarized by Apple.',
     windowsNote: 'Windows may show "Windows protected your PC": click More info, then Run anyway.',
-    linuxNote: 'make it executable, then run it:',
-    linuxCommand: `chmod +x ${DESKTOP_LINUX_FILE} && ./${DESKTOP_LINUX_FILE}`,
+    linuxNote: 'on Ubuntu or Debian, install the .deb with apt. it adds feega to your apps. on other distributions, use the AppImage.',
+    linuxCommand: `sudo apt install ./${DESKTOP_LINUX_DEB_FILE}`,
     mac: { name: 'macOS', files: DESKTOP_DMGS.map((d) => ({ label: d.arch, href: thanksPath(d.target), target: d.target })) },
     windows: { name: 'Windows', badge: 'beta', files: [{ label: 'installer (.exe)', href: thanksPath(DESKTOP_WINDOWS.target), target: DESKTOP_WINDOWS.target }] },
-    linux: { name: 'Linux', files: [{ label: 'AppImage', href: thanksPath(DESKTOP_LINUX.target), target: DESKTOP_LINUX.target }] }
+    linux: {
+      name: 'Linux',
+      files: [
+        { label: '.deb (Ubuntu, Debian)', href: thanksPath(DESKTOP_LINUX_DEB.target), target: DESKTOP_LINUX_DEB.target },
+        { label: 'AppImage', href: thanksPath(DESKTOP_LINUX.target), target: DESKTOP_LINUX.target }
+      ]
+    }
   },
   requirements: {
     heading: 'requirements',

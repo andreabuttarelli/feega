@@ -35,7 +35,7 @@ jobs:
             targets: --win nsis --x64
           - os: ubuntu-24.04
             name: linux-x64
-            targets: --linux AppImage --x64
+            targets: --linux AppImage deb --x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +95,7 @@ jobs:
             desktop/release/Feega-*.dmg
             desktop/release/Feega-*.exe
             desktop/release/Feega-*.AppImage
+            desktop/release/Feega-*.deb
             desktop/release/latest.yml
             desktop/release/latest-linux.yml
             desktop/release/latest-mac-*.json
@@ -122,7 +123,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         run: |
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Feega desktop ${GITHUB_REF_NAME#desktop-v}" --latest=false --notes "Feega desktop ${GITHUB_REF_NAME#desktop-v}: macOS (signed and notarized), Windows (beta, unsigned) and Linux (AppImage). Downloads: https://www.feega.app/download"
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Feega desktop ${GITHUB_REF_NAME#desktop-v}" --latest=false --notes "Feega desktop ${GITHUB_REF_NAME#desktop-v}: macOS (signed and notarized), Windows (beta, unsigned) and Linux (deb and AppImage). Downloads: https://www.feega.app/download"
           gh release upload "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --clobber
       - name: Fixed release with stable asset URLs
         run: |

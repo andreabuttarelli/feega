@@ -7,6 +7,8 @@ sidebar:
 
 Every page has a SEO panel. It reads the page's metadata from your code and writes changes back to the same place, keeping the formatting of the file.
 
+<video src="/videos/seo-and-social-previews.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## Where it is
 
 - Design mode: the SEO tab in the right bar shows Page SEO, with or without a selection.
@@ -50,3 +52,15 @@ A value computed in code, such as `generateMetadata` or `title={data.title}`, is
 ## Translated metadata
 
 If the value is a translation call, such as `{$_('home.title')}`, the field shows the text of the language you are viewing and edits that language's message file. See [Editing translations](/editing/translations/).
+
+## Checks
+
+The checks badge inside the address bar, next to the server dot, counts what can be improved on the open page and in the project. Its colour follows the worst finding, and click it to see the list, in three groups:
+
+| Group | Checks |
+|---|---|
+| Errors | missing title, missing meta description, no `h1` |
+| Warnings | title over 60 characters, description over 160, no share image, more than one `h1` |
+| Suggestions | no share video; no `AGENTS.md` or `CLAUDE.md`, `DESIGN.md`, `LESSONS.md`, `CONTEXT.md`; no `llms.txt`, `robots.txt` or sitemap |
+
+Fix opens the SEO tab. Click outside or press Esc to close the list.

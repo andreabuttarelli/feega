@@ -3,6 +3,7 @@
   import { attributeLabel, editableAttributes } from './attribute-fields';
   import ColourSwatch from './ColourSwatch.svelte';
   import { toHost } from './host';
+  import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { sourceText } from './page-bridge';
   import SectionHead from './SectionHead.svelte';
   import { builtInKey, isOpen } from './section-folds';
@@ -10,12 +11,29 @@
   let { pick, palette, closed, ontoggle }: { pick: Pick; palette: Palette; closed: string[]; ontoggle: (key: string) => void } = $props();
 
   const key = builtInKey('Attributes');
+  const IMAGE_SOURCE = 'src';
+
+  let fileInput: HTMLInputElement | undefined = $state();
 
   const at = $derived(sourceText(pick.source));
   const fields = $derived(editableAttributes(pick.attributes));
   const variables = $derived(pick.variables ?? []);
 
   const write = (name: string, value: string) => toHost({ kind: ToHost.Attribute, at, name, value });
+
+  function replaceImage() {
+    if (imageSource === ImageSource.Host) {
+      toHost({ kind: ToHost.ImageReplace, at });
+      return;
+    }
+    fileInput?.click();
+  }
+
+  async function uploaded(e: Event & { currentTarget: HTMLInputElement }) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    file && toHost({ kind: ToHost.ImageReplace, at, name: file.name, data: await readAsBase64(file) });
+  }
 </script>
 
 {#if fields.length || variables.length}
@@ -34,6 +52,10 @@
             </select>
           {:else}
             <input type="text" class="text" value={field.value} aria-label={field.name} data-field={field.name} onchange={(e) => write(field.name, e.currentTarget.value)} />
+          {/if}
+          {#if field.name === IMAGE_SOURCE}
+            <button type="button" class="replace" data-field="replace-image" onclick={replaceImage}>Replace</button>
+            <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={uploaded} />
           {/if}
         </div>
       </div>
@@ -94,6 +116,23 @@
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
+  }
+
+  .replace {
+    flex: none;
+    height: 28px;
+    margin-left: 6px;
+    padding: 0 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .replace:hover {
+    border-color: var(--ui-field-border-hover);
   }
 
   .text:hover {

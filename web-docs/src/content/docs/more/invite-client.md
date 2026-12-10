@@ -5,7 +5,17 @@ sidebar:
   order: 9
 ---
 
-In the editor, open **Handoff** in the top bar, right of **Share**, and fill **Live site address** (prefilled when Feega finds it, otherwise paste the public URL). **Client emails** is optional: type none, one or several, separated by commas, spaces, semicolons or new lines. Press **Set up Studio** (no emails), **Hand off to client** (one) or **Hand off to N clients** and Feega does the rest. The **CMS** tab has an **Invite client** button too.
+In the editor, open **Share** in the top bar and choose **Handoff**. Press **Ask your agent to set it up**, or **Set it up myself** and fill **Where is your site online?** (prefilled when Feega finds it, otherwise paste the public URL). **Client emails** is optional: type none, one or several, separated by commas, spaces, semicolons or new lines. Press **Set up Studio** (no emails), **Hand off to client** (one) or **Hand off to N clients** and Feega does the rest. The **CMS** tab has an **Invite client** button too.
+
+<video src="/videos/handoff.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
+## Ask your agent
+
+![The Handoff menu before setup](/handoff/ask-your-agent.png)
+
+Handoff explains itself in two steps: your site online gets a small script, and your client opens it, edits text and images, and you get a commit. **Ask your agent to set it up** sends a ready prompt to the coding agent in the **Agent** tab. The prompt asks it to add the Feega script and the `frame-ancestors` header for your framework and host, and to tell you the live address it finds. The agent only edits files: it does not deploy or push. Without a connected agent, the button opens the **Agent** tab so you can connect one.
+
+**Set it up myself** shows the form instead.
 
 ## What it does
 
@@ -23,7 +33,7 @@ When it finishes, **Open in Studio** opens the site the way your client will see
 
 ## Where the site address comes from
 
-Feega looks, in order, at `package.json` (`homepage`), the Astro `site` option, `netlify.toml`, `wrangler` routes, `vercel.json` aliases, the linked Vercel project, the Next config, and a `CNAME` file.
+Feega looks, in order, at the page's canonical link, Next `metadataBase`, `og:url`, the Astro `site` option, SvelteKit `prerender.origin`, Nuxt `site.url`, `next-sitemap` `siteUrl`, `sitemap.xml`, the `Sitemap:` line of `robots.txt`, the public site URL names in `.env` files (`NEXT_PUBLIC_SITE_URL`, `PUBLIC_SITE_URL`, `SITE_URL`, `VITE_SITE_URL`), a `CNAME` file, `package.json` (`homepage`), `vercel.json` aliases, `netlify.toml`, `wrangler` routes, the linked Vercel project, the Next config, and finally a guess from the git remote on Vercel, Netlify or GitHub Pages. The first hit fills the field and the menu says where it came from, for example "Detected from vercel.json." When several differ, they are listed as choices. `localhost` and `example.com` are ignored. When nothing is found it says "Not online yet? Deploy first, then come back."
 
 ## What it writes
 
@@ -42,11 +52,11 @@ If a header already sets another `frame-ancestors`, Feega leaves it alone and te
 
 ## The Handoff menu
 
-**Handoff** in the top bar, right of **Share**, lets your client edit the site's text and images, with no code and no access to your repo. It adds one line to your site and uses your team's GitHub. The client gets an email to sign in.
+**Handoff**, in the **Share** menu in the top bar, lets your client edit the site's text and images, with no code and no access to your repo. It adds one line to your site and uses your team's GitHub. The client gets an email to sign in.
 
 | State | What you see |
 |---|---|
-| Not set up | **Live site address** and **Client emails (optional)**. Invalid emails are listed under the field. When your data views use keys from `.env`, a checkbox (on by default) uploads them encrypted; your client never sees them. |
+| Not set up | The two steps, **Ask your agent to set it up**, **Set it up myself** and a **How Handoff works** link. The form has **Where is your site online?** and **Client emails (optional)**. Invalid emails are listed under the field. When your data views use keys from `.env`, a checkbox (on by default) uploads them encrypted; your client never sees them. |
 | Waiting for deploy | "Almost there: deploy your site so the change goes live." Press **Check again** after you deploy, or **Run setup again** to redo the setup. |
 | Ready | "Your client can edit this site", **Open in Studio**, and **Invite someone else** by one or more emails. |
 

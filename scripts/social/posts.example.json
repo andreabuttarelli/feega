@@ -1,0 +1,139 @@
+{
+  "rawDir": "raw",
+  "outDir": "images",
+  "posts": [
+    {
+      "out": "1a-translations-table",
+      "raw": "translations-table.png",
+      "focus": {
+        "x": 352,
+        "y": 100,
+        "w": 1070,
+        "h": 590
+      },
+      "theme": "dark",
+      "title": "every language,<br>side by side",
+      "sub": "Translations table, in your editor."
+    },
+    {
+      "out": "1b-translations-badge",
+      "raw": "translations-badge.png",
+      "focus": {
+        "x": 540,
+        "y": 260,
+        "w": 1230,
+        "h": 230
+      },
+      "theme": "light",
+      "title": "click a text,<br>edit all languages",
+      "sub": "The key is one badge away.",
+      "titleSize": 100
+    },
+    {
+      "out": "2a-seo-share-card",
+      "raw": "seo-form.png",
+      "focus": {
+        "x": 1415,
+        "y": 150,
+        "w": 340,
+        "h": 580
+      },
+      "theme": "dark",
+      "title": "preview every<br>share card",
+      "sub": "Google, X, LinkedIn, WhatsApp. Video too."
+    },
+    {
+      "out": "2b-seo-linkedin",
+      "raw": "seo-linkedin.png",
+      "focus": {
+        "x": 1415,
+        "y": 700,
+        "w": 340,
+        "h": 320
+      },
+      "theme": "light",
+      "title": "see the card<br>before you ship",
+      "sub": "og:image and og:video, live."
+    },
+    {
+      "out": "3a-blog-list",
+      "raw": "blog-list.png",
+      "focus": {
+        "x": 290,
+        "y": 160,
+        "w": 800,
+        "h": 290
+      },
+      "theme": "light",
+      "title": "your blog,<br>no cms",
+      "sub": "Markdown and MDX collections."
+    },
+    {
+      "out": "3b-blog-editor",
+      "raw": "blog-editor.png",
+      "focus": {
+        "x": 320,
+        "y": 220,
+        "w": 760,
+        "h": 790
+      },
+      "theme": "dark",
+      "title": "write posts<br>where you code",
+      "sub": "Drafts, fields and body in one place.",
+      "titleSize": 112
+    },
+    {
+      "out": "4a-variants",
+      "raw": "variants.png",
+      "focus": {
+        "x": 1400,
+        "y": 950,
+        "w": 360,
+        "h": 265
+      },
+      "theme": "dark",
+      "title": "variants in<br>one click",
+      "sub": "Pick a component, change its props."
+    },
+    {
+      "out": "4b-motion",
+      "raw": "motion.png",
+      "focus": {
+        "x": 1400,
+        "y": 1020,
+        "w": 360,
+        "h": 190
+      },
+      "theme": "light",
+      "title": "motion, right<br>in the bar",
+      "sub": "Duration, easing, trigger. Replay."
+    },
+    {
+      "out": "5a-studio-client",
+      "raw": "studio.png",
+      "focus": {
+        "x": 230,
+        "y": 30,
+        "w": 1180,
+        "h": 820
+      },
+      "theme": "dark",
+      "title": "let your client<br>edit the site",
+      "sub": "They edit live. You get a commit.",
+      "titleSize": 120
+    },
+    {
+      "out": "5b-handoff-menu",
+      "raw": "handoff-menu.png",
+      "focus": {
+        "x": 1330,
+        "y": 90,
+        "w": 400,
+        "h": 250
+      },
+      "theme": "light",
+      "title": "handoff, ask<br>your agent",
+      "sub": "One menu sets up Feega Studio."
+    }
+  ]
+}

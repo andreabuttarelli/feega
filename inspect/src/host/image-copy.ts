@@ -40,6 +40,10 @@ async function written(dir: string, stem: string, extension: string, bytes: Uint
   }
 }
 
+export async function imagesDirOf(root: string, appDir: string): Promise<string> {
+  return join(appDir, await publicDirOf(join(root, appDir)), IMAGES_DIR);
+}
+
 export async function copyImage(appRoot: string, fileName: string, bytes: Uint8Array): Promise<Copied> {
   const extension = extname(fileName).toLowerCase();
   const refusal = imageRefusal(fileName, bytes.length);

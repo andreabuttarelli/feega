@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, relative } from 'node:path';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
 import { cssModuleRule } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
@@ -7,9 +7,11 @@ import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
+import { formMessageWritten } from './content/form-messages';
 import { formatWritten } from './content/formats';
 import { cellWritten, translatedText } from './content/translations';
 import { seoWritten, type SeoAsk } from './content/seo';
+import type { Edit as TextEdit } from '@feega/site-text/apply';
 import type { CellWrite } from '@feega/site-text/i18n-table';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
@@ -24,8 +26,9 @@ import type { LoopMove } from '@feega/live-edit/move-loop-item';
 import type { Usage } from '@feega/live-edit/move-usage';
 import { StructureOp, structure } from '@feega/live-edit/structure';
 import { editMany, type Planned } from '@feega/live-edit/edit-many';
-import { planMotion, type MotionEdit } from '@feega/live-edit/motion-edit';
+import { MotionOp, planMotion, type MotionEdit } from '@feega/live-edit/motion-edit';
 import { motionMeta } from '@feega/live-edit/motion-meta';
+import { DEFAULT_ANIMATION_CSS, declaresKeyframes, keyframed, sheetOf } from '@feega/live-edit/motion-add';
 import { scanMotion } from '@feega/live-edit/motion-scan';
 import { planDesign, scanDesign, type DesignEdit, type Item } from '@feega/live-edit/design-system';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
@@ -44,6 +47,8 @@ import { addGo, type GoAsk } from '@feega/live-edit/go-action';
 import { linkWrite, type LinkEdit } from '@feega/live-edit/link-edit';
 import { attributeWrite } from '@feega/live-edit/attribute-edit';
 import { framerAt, framerWriteAt, type MotionField } from '@feega/live-edit/framer-motion';
+import { imagesDirOf } from './image-copy';
+import { imageReplace } from './image-replace';
 import { retag } from '@feega/live-edit/retag';
 import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import type { Proposal } from '@feega/plugin-api/protocol';
@@ -140,6 +145,7 @@ const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
 const MOTION_SCOPE = 'motion';
+const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 
 export type Snapshot = { steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
@@ -224,7 +230,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     if (ask.prop === LiveProp.Text) {
       const formatted = ask.format ? await formatWritten(root, ask.at, ask.format) : null;
-      const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale) : null);
+      const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale, ask.was) : null);
       const out = translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;
@@ -328,6 +334,34 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return planned.ok ? writtenAll(planned.changes, '') : planned;
   }
 
+  async function motionAdded(rawAt: string): Promise<Written> {
+    const at = liveAtOf(rawAt);
+    if (!at || !inside(root, at.file)) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+
+    return (await stylingOf(root, choice())) === Styling.Tailwind ? tailwindAdded(at) : stylesheetAdded(at);
+  }
+
+  async function tailwindAdded(at: LiveAt): Promise<Written> {
+    const files = await projectSources();
+    const sheet = sheetOf(Object.fromEntries(files.map((f) => [f.path, f.text])));
+
+    return sheet ? motionWritten({ op: MotionOp.Add, ...at, sheet }) : { ok: false, reason: NO_TAILWIND_SHEET };
+  }
+
+  async function stylesheetAdded(at: LiveAt): Promise<Written> {
+    meta = { ...motionMeta({ op: MotionOp.Add, ...at, sheet: '' }), scope: MOTION_SCOPE };
+    const out = await cssWriterOf(at.file).write(reader(root), at, { animation: DEFAULT_ANIMATION_CSS });
+    if (!out.ok) {
+      return out;
+    }
+
+    const changes = keyframed(out.changes);
+
+    return declaresKeyframes(changes) ? writtenAll(changes, '') : { ok: false, reason: `${at.file}: no stylesheet to hold the animation` };
+  }
+
   async function fontReplaced(from: string, to: string, google: boolean): Promise<Written> {
     meta = { at: '', prop: 'font-family', value: to, scope: 'project' };
     const replaced = replaceEverywhere(await projectSources(), from, to);
@@ -407,6 +441,25 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   async function framerShown(rawAt: string) {
     const at = placed(rawAt);
     return at ? framerAt(reader(root), at) : null;
+  }
+
+  async function imageWritten(rawAt: string, name: string, bytes: Uint8Array, appDir: string): Promise<Written> {
+    meta = { at: rawAt, prop: 'image', value: name, scope: '' };
+    const at = placed(rawAt);
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+    const world = { read: reader(root), exists: (path: string) => stat(join(root, path)).then(() => true, () => false), appDir: appDir ? `${appDir}/` : '', imagesDir: await imagesDirOf(root, appDir) };
+    const out = await imageReplace(world, at, name, bytes);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
+  async function formMessageEdited(all: TextEdit[]): Promise<Written> {
+    meta = { at: `${all[0]?.file}:1:1`, prop: 'form-message', value: all[0]?.after ?? '', scope: '' };
+    const out = await formMessageWritten(root, all);
+
+    return out.ok ? writtenAll(out.changes, '') : out;
   }
 
   async function cellEdited(ask: CellWrite): Promise<Written> {
@@ -674,6 +727,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     designScan: (): Promise<Item[]> => inTurn(async () => scanDesign(await projectSources())),
     motionScan: () => inTurn(motionScanned),
     motion: (edit: MotionEdit) => inTurn(() => motionWritten(edit)),
+    motionAdd: (at: string) => inTurn(() => motionAdded(at)),
     designApply: (edit: DesignEdit) => inTurn(() => designApplied(edit)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
@@ -688,6 +742,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     framer: (at: string) => inTurn(() => framerShown(at)),
     cell: (ask: CellWrite) => inTurn(() => cellEdited(ask)),
     seo: (ask: SeoAsk) => inTurn(() => seoEdited(ask)),
+    image: (at: string, name: string, bytes: Uint8Array, appDir: string) => inTurn(() => imageWritten(at, name, bytes, appDir)),
+    formMessage: (all: TextEdit[]) => inTurn(() => formMessageEdited(all)),
     retag: (at: string, to: string) => inTurn(() => retagWritten(at, to)),
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),
     applyProps: (ask: ApplyAsk) => inTurn(() => propsWritten(ask)),

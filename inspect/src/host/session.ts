@@ -7,8 +7,10 @@ import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { agencyContent } from './content/agency-content';
+import { formMessagesIn } from './content/form-messages';
 import { localeInfo, translationTable } from './content/translations';
 import { seoRead } from './content/seo';
+import { auditedPaths } from '../audit';
 import { collectionsHost } from './collections/collections-host';
 import { EntryOp } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
@@ -452,6 +454,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return;
     }
     await agencyNow().media(at, MediaAttribute.Src, copied.url).then((out) => edited(out, null));
+  }
+
+  async function imageReplaced(at: string, name?: string, data?: string) {
+    const image = name !== undefined && data !== undefined ? { name, bytes: Buffer.from(data, 'base64') } : await platform.pickImage?.();
+    if (image) {
+      await edits.image(at, image.name, image.bytes, running?.plan.appDir ?? '').then((out) => edited(out, null));
+    }
   }
 
   async function imageChosen() {
@@ -1265,6 +1274,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
+    [ToHost.MotionAdd]: (m) => edits.motionAdd(m.at).then((out) => edited(out, null)).then(showMotion),
     [ToHost.DesignRead]: showDesign,
     [ToHost.DesignApply]: ({ kind: _kind, ...edit }) => edits.designApply(edit).then((out) => edited(out, null)).then(showDesign),
     [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),
@@ -1317,6 +1327,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SkillHintNever]: neverSkillHint,
     [ToHost.ImageChoose]: imageChosen,
     [ToHost.ImageUpload]: (m) => imageSaved(m.name, Buffer.from(m.data, 'base64')),
+    [ToHost.ImageReplace]: (m) => imageReplaced(m.at, m.name, m.data),
     [ToHost.Wiring]: (m) => wiringShown(m.at, m.instance),
     [ToHost.Classes]: (m) => classesShown(m.at),
     [ToHost.Link]: (m) => edits.link(m.at, m.edit, m.instance).then((out) => edited(out, null)),
@@ -1367,12 +1378,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
-    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale) }),
+    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale, m.rendered) }),
     [ToHost.TranslationsList]: async (m) => post({ kind: ToView.Translations, table: await translationTable(root, m.locale) }),
     [ToHost.TranslationWrite]: async (m) => {
       await edits.cell(m.cell).then((out) => edited(out, null));
       await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
     },
+    [ToHost.AuditPaths]: async () => post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) }),
     [ToHost.SeoRead]: async (m) => post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) }),
     [ToHost.SeoWrite]: async (m) => {
       await edits.seo({ route: m.route, changes: m.changes, context: m.locale }).then((out) => edited(out, null));
@@ -1381,6 +1393,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SeoUpload]: async (m) => {
       const copied = await copyImage(join(root, running?.plan.appDir ?? ''), m.name, Buffer.from(m.data, 'base64'));
       await post(copied.ok ? { kind: ToView.SeoImage, src: copied.url } : { kind: ToView.Edited, ok: false, reason: copied.reason });
+    },
+    [ToHost.FormMessages]: async () => post({ kind: ToView.FormMessages, items: await formMessagesIn(root) }),
+    [ToHost.FormMessageWrite]: async (m) => {
+      await edits.formMessage(m.edits).then((out) => edited(out, null));
+      await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
     },
     [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
     [ToHost.Entry]: async (m) => {

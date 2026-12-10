@@ -6,6 +6,8 @@ import type { AppOffer } from './host/app-offers';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
 import type { LocaleAsk, LocaleInfo } from './host/content/translations';
+import type { Edit as TextEdit } from '@feega/site-text/apply';
+import type { FormMessage } from '@feega/site-text/form-messages';
 import type { FormatEdit } from '@feega/site-text/i18n-format';
 import type { CellWrite, Table as TranslationTable } from '@feega/site-text/i18n-table';
 import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
@@ -125,6 +127,7 @@ export type Pick = {
   classCount: number;
   ancestors: { source: Source; name: string }[];
   inner?: string;
+  rendered?: string;
   page?: PageTarget;
   attributes?: { name: string; value: string }[];
   variables?: { name: string; value: string }[];
@@ -252,6 +255,7 @@ export enum ToHost {
   LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
+  MotionAdd = 'motion-add',
   ShareShow = 'share-show',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
@@ -307,6 +311,7 @@ export enum ToHost {
   SkillHintNever = 'skill-hint-never',
   ImageChoose = 'image-choose',
   ImageUpload = 'image-upload',
+  ImageReplace = 'image-replace',
   Wiring = 'wiring',
   Classes = 'classes',
   Link = 'link',
@@ -349,10 +354,13 @@ export enum ToHost {
   ContentProbe = 'content-probe',
   LocaleList = 'locale-list',
   TranslationsList = 'translations-list',
+  FormMessages = 'form-messages',
+  FormMessageWrite = 'form-message-write',
   TranslationWrite = 'translation-write',
   SeoRead = 'seo-read',
   SeoWrite = 'seo-write',
   SeoUpload = 'seo-upload',
+  AuditPaths = 'audit-paths',
   CollectionsList = 'collections-list',
   Entry = 'entry',
   ContentInsert = 'content-insert',
@@ -587,6 +595,8 @@ export enum ToView {
   Translations = 'translations',
   Seo = 'seo',
   SeoImage = 'seo-image',
+  FormMessages = 'form-messages',
+  AuditPaths = 'audit-paths',
   Collections = 'collections',
   EntryReply = 'entry-reply',
   Routes = 'routes',
@@ -666,6 +676,7 @@ export type HostMessage =
   | { kind: ToHost.LogsClear }
   | { kind: ToHost.MotionScan }
   | { kind: ToHost.MotionEdit; edit: MotionEdit }
+  | { kind: ToHost.MotionAdd; at: string }
   | { kind: ToHost.Move; from: string; to: string; place: Place }
   | { kind: ToHost.Structure; op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace; markup?: string }; wrap?: WrapTag }
   | { kind: ToHost.StructureMany; op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag }
@@ -704,6 +715,7 @@ export type HostMessage =
   | { kind: ToHost.SkillHintNever }
   | { kind: ToHost.ImageChoose }
   | { kind: ToHost.ImageUpload; name: string; data: string }
+  | { kind: ToHost.ImageReplace; at: string; name?: string; data?: string }
   | { kind: ToHost.Wiring; at: string; instance?: number }
   | { kind: ToHost.Classes; at: string }
   | { kind: ToHost.Link; at: string; edit: LinkEdit; instance?: number }
@@ -743,13 +755,16 @@ export type HostMessage =
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
-  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk }
+  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
   | { kind: ToHost.TranslationsList; locale: LocaleAsk }
+  | { kind: ToHost.FormMessages }
+  | { kind: ToHost.FormMessageWrite; edits: TextEdit[] }
   | { kind: ToHost.TranslationWrite; cell: CellWrite; locale: LocaleAsk }
   | { kind: ToHost.SeoRead; route: string; locale: LocaleAsk }
   | { kind: ToHost.SeoWrite; route: string; changes: SeoChanges; locale: LocaleAsk }
   | { kind: ToHost.SeoUpload; name: string; data: string }
+  | { kind: ToHost.AuditPaths }
   | { kind: ToHost.CollectionsList }
   | { kind: ToHost.Entry; id: number; ask: EntryAsk }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
@@ -851,6 +866,8 @@ export type ViewMessage =
   | { kind: ToView.Translations; table: TranslationTable }
   | { kind: ToView.Seo; route: string; seo: Seo | null }
   | { kind: ToView.SeoImage; src: string }
+  | { kind: ToView.FormMessages; items: FormMessage[] }
+  | { kind: ToView.AuditPaths; paths: string[] }
   | { kind: ToView.Collections; collections: CollectionView[] }
   | ({ kind: ToView.EntryReply; id: number } & EntryReply)
   | { kind: ToView.Routes; routes: PageRoute[] }
@@ -926,6 +943,7 @@ export const MOUNT_STATUS = 'feega:mount:status';
 export const MOUNT_PROPS = 'feega:mount:props';
 export const TEXT_EDIT = 'feega:text:edit';
 export const SET_COOKIE = 'feega:cookie:set';
+export const PAGE_STATE = 'feega:page-state';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';

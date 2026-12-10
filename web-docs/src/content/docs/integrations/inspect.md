@@ -98,8 +98,8 @@ Feega Inspect is a small editor extension, separate from the Feega canvas. No ac
    list your project colours first, and a colour that matches none of them gets the same dot,
    whose click applies the nearest project colour. Projects styled with plain CSS are not snapped.
 8. **Design** (D) selects and edits; **Navigate** (N) uses the app normally. The top bar has
-   back/forward/reload, the route, a dev server status dot, and device widths (keys 1–4). The
-   chevron next to the devices opens every size, with the width × height field at the top.
+   back/forward/reload, the route, a dev server status dot, and one device button (keys 1–4). It
+   opens every size, with the width × height field at the top.
 9. When text uses a font that is not installed on your machine, not loaded by the page and not
    available from the page's own CSS, Feega shows "*Font* isn't installed or loaded. Text falls
    back to *fallback*." as a notice over the page and under **Font** in Typography. **Load from

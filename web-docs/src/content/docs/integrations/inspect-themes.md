@@ -6,8 +6,8 @@ sidebar:
 ---
 
 Feega Inspect reads the themes your project really supports and writes each edit to the theme you
-are looking at. The toolbar next to the device size has a sun and a moon button for Light and
-Dark; any other theme the project defines sits in the small menu beside them.
+are looking at. The toolbar next to the device size has one theme button. Click it to cycle Light, Dark and
+Match device; any other theme the project defines sits in the small menu beside it.
 
 ## Where the themes come from
 
@@ -29,9 +29,9 @@ When two sources name the same theme the framework wins over the stylesheet.
 
 ## Switch the preview
 
-Click **Light theme** (sun), **Dark theme** (moon) or **Match device** (monitor) in the toolbar. The preview shows it at once,
+Click the theme button in the toolbar to cycle **Light theme** (sun), **Dark theme** (moon) and **Match device** (monitor). Its icon and tooltip show the current one. The preview shows it at once,
 on the page and on a component opened from the Components tab, and keeps it across reloads and
-hot updates. Other themes are in the menu beside the buttons.
+hot updates. Other themes are in the menu beside the button.
 
 - Dark applies every way the project themes itself: its dark class or attribute is set on the
   `<html>` element, and `prefers-color-scheme` is emulated at the same time.

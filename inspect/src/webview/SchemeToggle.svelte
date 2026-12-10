@@ -2,8 +2,9 @@
   import { DropdownMenu } from 'bits-ui';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import Monitor from '@lucide/svelte/icons/monitor';
+  import SunMoon from '@lucide/svelte/icons/sun-moon';
   import Moon from '@lucide/svelte/icons/moon';
+  import Palette from '@lucide/svelte/icons/palette';
   import Sun from '@lucide/svelte/icons/sun';
   import type { Theme } from '@feega/live-edit/themes';
   import type { Component } from 'svelte';
@@ -16,16 +17,18 @@
   const SEGMENTS: { scheme: Scheme; label: string; icon: Component }[] = [
     { scheme: Scheme.Light, label: 'Light theme', icon: Sun },
     { scheme: Scheme.Dark, label: 'Dark theme', icon: Moon },
-    { scheme: Scheme.Device, label: 'Match device', icon: Monitor }
+    { scheme: Scheme.Device, label: 'Match device', icon: SunMoon }
   ];
+  const CUSTOM = { label: 'Custom theme', icon: Palette };
+
+  const current = $derived(SEGMENTS.find((segment) => segment.scheme === scheme) ?? CUSTOM);
+  const next = $derived(SEGMENTS[(SEGMENTS.findIndex((segment) => segment.scheme === scheme) + 1) % SEGMENTS.length]);
+  const Current = $derived(current.icon);
 </script>
 
 <div class="schemes" data-testid="scheme-toggle">
-  <div class="segments" role="radiogroup" aria-label="Theme">
-    {#each SEGMENTS as segment (segment.scheme)}
-      {@const Icon = segment.icon}
-      <button type="button" role="radio" aria-checked={scheme === segment.scheme} class:on={scheme === segment.scheme} title={segment.label} aria-label={segment.label} data-testid={`scheme-${segment.scheme}`} onclick={() => onscheme(segment.scheme)}><Icon size={14} /></button>
-    {/each}
+  <div class="segments">
+    <button type="button" aria-label={current.label} title={`${current.label}. Click for ${next.label}`} data-testid="scheme-button" onclick={() => onscheme(next.scheme)}><Current size={14} /></button>
     {#if extras.length}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger class="more" aria-label="More themes" title="More themes" data-testid="theme-more"><ChevronDown size={12} /></DropdownMenu.Trigger>
@@ -72,13 +75,7 @@
     width: 16px;
   }
 
-  .segments button.on {
-    background: var(--ui-float);
-    color: var(--ui-text);
-    box-shadow: 0 0 0 1px var(--ui-divider);
-  }
-
-  .segments button:hover:not(.on),
+  .segments button:hover,
   .segments :global(.more:hover) {
     color: var(--ui-text);
   }

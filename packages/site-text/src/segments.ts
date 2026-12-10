@@ -9,6 +9,7 @@ const RAW_BLOCK = /<(script|style)\b[^>]*>[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi;
 const MARKUP_TEXT = />([^<>]+)</g;
 const STRING_LITERAL = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
 const JSON_STRING = /"((?:\\.|[^"\\])*)"/g;
+const PLACEHOLDER_ATTRIBUTE = /\bplaceholder=(['"])((?:(?!\1)[^{}<>\n])+)\1/g;
 const NOT_LITERAL = /[{}]/;
 const EXPRESSION = /\{[^{}]*\}/g;
 const INLINE_TOKEN = /\*+|(?<!\w)_+|_+(?!\w)|`[^`]*`|!?\[|\]\([^)]*\)|\]|<[^>]*>|\{[^{}]*\}/g;
@@ -56,6 +57,16 @@ function markup(code: string): Segment[] {
     for (const { start, end, raw } of piecesOf(found[1], found.index! + 1, EXPRESSION)) {
       out.push({ start, end, text: flatDecoded(raw), kind: SegmentKind.Markup, quote: '' });
     }
+  }
+
+  return out;
+}
+
+function placeholders(code: string): Segment[] {
+  const out: Segment[] = [];
+  for (const found of maskBlocks(code).matchAll(PLACEHOLDER_ATTRIBUTE)) {
+    const start = found.index! + found[0].indexOf(found[1]) + 1;
+    found[2].trim() && out.push({ start, end: start + found[2].length, text: flatDecoded(found[2]), kind: SegmentKind.Markup, quote: '' });
   }
 
   return out;
@@ -152,8 +163,8 @@ function yaml(code: string): Segment[] {
 }
 
 const COLLECTORS: Record<Extraction, Collector[]> = {
-  [Extraction.MarkupOnly]: [markup],
-  [Extraction.MarkupAndStrings]: [markup, strings],
+  [Extraction.MarkupOnly]: [markup, placeholders],
+  [Extraction.MarkupAndStrings]: [markup, placeholders, strings],
   [Extraction.JsonOnly]: [json],
   [Extraction.YamlOnly]: [yaml],
   [Extraction.MarkdownOnly]: [markdown]

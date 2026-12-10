@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { Popover } from 'bits-ui';
-  import { Gate, INTRO, Item, STUDIO_LABEL, StudioState, canHandoff, canInvite, parseEmails, submitLabel, type Handoff, type Menu } from './handoff-menu';
+  import { Gate, HANDOFF_DOCS, INTRO, Item, STUDIO_LABEL, StudioState, canHandoff, canInvite, parseEmails, submitLabel, type Handoff, type Menu } from './handoff-menu';
 
   export type HandoffMenuProps = {
     menu: Menu;
@@ -9,14 +9,18 @@
     onsignin: () => void;
     oninvite: (handoff: Handoff) => void;
     onstudio: () => void;
+    onagent: (prompt: string) => void;
+    ondocs: (url: string) => void;
+    anchor: HTMLElement | null;
   };
 
-  let { menu, onshow, onsignin, oninvite, onstudio }: HandoffMenuProps = $props();
+  let { menu, onshow, onsignin, oninvite, onstudio, onagent, ondocs, anchor }: HandoffMenuProps = $props();
 
   let open = $state(false);
   let typed = $state<string | null>(null);
   let emails = $state('');
   let upload = $state(true);
+  let manual = $state(false);
   let siteInput = $state<HTMLInputElement | null>(null);
   let emailInput = $state<HTMLInputElement | null>(null);
 
@@ -24,6 +28,12 @@
   const ready = $derived(menu.items[Item.Invite] === Gate.Open);
   const target = $derived({ site: ready ? (menu.site ?? '') : site, emails });
   const invalid = $derived(parseEmails(emails).invalid);
+
+  export const reveal = () => {
+    open = true;
+    manual = false;
+    onshow();
+  };
 
   async function focusFirstEmpty(event: Event) {
     event.preventDefault();
@@ -55,15 +65,20 @@
   }
 </script>
 
-<Popover.Root bind:open onOpenChange={(next) => next && onshow()}>
-  <Popover.Trigger class="handoff-trigger" title="Hand off the client version of this site" data-testid="handoff-button">Handoff</Popover.Trigger>
+<Popover.Root bind:open onOpenChange={(next) => { manual = false; next && onshow(); }}>
   <Popover.Portal>
-    <Popover.Content class="review-popover" align="end" sideOffset={8} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
+    <Popover.Content class="review-popover" align="end" sideOffset={8} customAnchor={anchor} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
       <div class="head">
         <h3>Handoff</h3>
         <span class="status" class:on={menu.studio === StudioState.Ready} data-testid="handoff-studio-state">{STUDIO_LABEL[menu.studio]}</span>
       </div>
-      <p class="note" data-testid="handoff-intro">{INTRO}</p>
+      {#if menu.steps.length}
+        <ol class="steps" data-testid="handoff-steps">
+          {#each menu.steps as step}<li>{step}</li>{/each}
+        </ol>
+      {:else}
+        <p class="note" data-testid="handoff-intro">{INTRO}</p>
+      {/if}
       {#if menu.note}
         <p class="lead" data-testid="handoff-note">{menu.note}</p>
       {/if}
@@ -72,13 +87,26 @@
         <button type="button" class="primary" data-testid="handoff-signin" onclick={onsignin}>Sign in</button>
       {/if}
 
-      {#if menu.items[Item.Setup] === Gate.Open}
+      {#if menu.items[Item.Agent] === Gate.Open}
+        <button type="button" class="primary" data-testid="handoff-agent" onclick={() => { onagent(menu.prompt); open = false; }}>Ask your agent to set it up</button>
+        <button type="button" class="secondary" aria-expanded={manual} data-testid="handoff-manual" onclick={() => (manual = !manual)}>Set it up myself</button>
+      {/if}
+
+      {#if menu.items[Item.Setup] === Gate.Open && manual}
         <form onsubmit={submit} data-testid="handoff-form">
           <label>
-            Live site address
+            Where is your site online?
             <input type="text" inputmode="url" placeholder="yoursite.com" value={site} oninput={(event) => (typed = event.currentTarget.value)} bind:this={siteInput} data-testid="handoff-site" />
-            <span class="help" data-testid="handoff-site-help">{menu.site ? 'Where this site is published.' : "We couldn't find it in your project. Paste the public URL."}</span>
+            <span class="help">The public address people visit, e.g. yoursite.com or yoursite.vercel.app</span>
+            <span class="help" data-testid="handoff-site-help">{menu.siteHint}</span>
           </label>
+          {#if menu.choices.length}
+            <div class="choices" data-testid="handoff-choices">
+              {#each menu.choices as choice}
+                <button type="button" class="choice" class:on={site === choice.origin} onclick={() => (typed = choice.origin)}>{choice.origin} <span>{choice.source}</span></button>
+              {/each}
+            </div>
+          {/if}
           <label>
             Client emails (optional)
             <input type="text" placeholder="name@client.com, other@client.com" bind:value={emails} bind:this={emailInput} data-testid="handoff-email" />
@@ -104,6 +132,8 @@
         <button type="button" class="secondary" data-testid="handoff-studio" onclick={() => { onstudio(); open = false; }}>Open in Studio</button>
       {/if}
 
+      <button type="button" class="link" data-testid="handoff-docs" onclick={() => ondocs(HANDOFF_DOCS)}>How Handoff works</button>
+
       {#if ready}
         <form onsubmit={invite} data-testid="handoff-invite-form">
           <label>
@@ -119,25 +149,6 @@
 </Popover.Root>
 
 <style>
-  :global(.handoff-trigger) {
-    height: var(--topbar-control-h);
-    flex: none;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  :global(.handoff-trigger:hover),
-  :global(.handoff-trigger[data-state='open']) {
-    background: color-mix(in srgb, var(--ui-input) 80%, var(--ui-text));
-  }
-
   .head {
     display: flex;
     align-items: center;
@@ -253,5 +264,53 @@
   .secondary {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .steps {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 4px;
+    line-height: 1.45;
+  }
+
+
+  .choices {
+    display: grid;
+    gap: 4px;
+  }
+
+  .choice {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .choice span {
+    color: var(--ui-text-3);
+  }
+
+  .choice.on {
+    border-color: var(--ui-accent);
+  }
+
+  .link {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    text-decoration: underline;
+    cursor: pointer;
   }
 </style>

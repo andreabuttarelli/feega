@@ -29,6 +29,10 @@ export const DESKTOP_LINUX_FILE = 'Feega-linux-x64.AppImage';
 
 export const DESKTOP_LINUX = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_FILE}`, target: 'linux_appimage' } as const;
 
+export const DESKTOP_LINUX_DEB_FILE = 'Feega-linux-x64.deb';
+
+export const DESKTOP_LINUX_DEB = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_DEB_FILE}`, target: 'linux_deb' } as const;
+
 export const DOWNLOAD_PATH = '/download';
 
 export const FEEGA_VERSION = __FEEGA_VERSION__;
@@ -76,7 +80,26 @@ export const LISTING_URLS = [
   'https://github.com/andreabuttarelli/feega/tree/main/plugins/amp'
 ];
 
-export const PERSONAL_LINKS = ['https://x.com/andreabttrll', 'https://www.instagram.com/andrea_buttarelli'];
+export const TETA_LINKS = [
+  'https://www.linkedin.com/company/ondateta',
+  'https://www.instagram.com/teta.so',
+  'https://www.tiktok.com/@teta.so',
+  'https://github.com/ondateta',
+  'https://github.com/teta-gh/teta_widgets',
+  'https://www.producthunt.com/posts/teta-beta',
+  'https://www.producthunt.com/posts/teta-cms'
+];
+
+export const THETA_LINKS = ['https://github.com/buildwiththeta/buildwiththeta', 'https://github.com/buildwiththeta/cms-dart', 'https://www.producthunt.com/posts/build-with-theta'];
+
+export const PERSONAL_LINKS = [
+  'https://www.andreabuttarelli.com/',
+  'https://www.linkedin.com/in/andreabuttarelli/',
+  'https://github.com/andreabuttarelli',
+  'https://x.com/andreabttrll',
+  'https://www.instagram.com/andrea_buttarelli',
+  'https://www.threads.net/@andrea_buttarelli'
+];
 
 export const SOCIAL_LINKS = [
   { href: DISCORD_URL, label: 'Discord', icon: DISCORD_ICON },

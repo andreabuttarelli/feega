@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsOf } from '@feega/site-text/fields';
-import { changesOf, dotsOf, entriesOf, itemsOf, publishedBy, remoteDrafts, setDraft, WAITING_FOR_SITE } from './model';
+import { Verdict } from '@feega/site-text/match';
+import { changesOf, dotsOf, entriesOf, itemsOf, sectionsOf, publishedBy, remoteDrafts, setDraft, WAITING_FOR_SITE } from './model';
 import { PageStatus } from '../../../inspect/src/host/content/page-status';
 import { FormKind } from '../../../inspect/src/webview/page-form';
 
@@ -134,5 +135,23 @@ describe('publishedBy someone else', () => {
 
   it('takes no published row for a draft', () => {
     expect(remoteDrafts(FIELDS, {}, done, new Set())).toEqual({});
+  });
+});
+
+describe('form messages', () => {
+  const page = { id: 'f0', text: 'Welcome', verdict: Verdict.Editable, places: [{ file: 'a.tsx', occurrence: 0 }], note: '' };
+  const form = { id: 'm0', text: 'Name is required', verdict: Verdict.Editable, places: [{ file: 's.ts', occurrence: 0 }], note: '', section: 'Form messages', label: 'Validation message' };
+
+  it('get their own section after the page texts', () => {
+    const sections = sectionsOf(itemsOf([form, page], {}));
+
+    expect(sections.map((section) => [section.title, section.items.map((item) => item.label)])).toEqual([
+      ['Form messages', ['Validation message']],
+      ['Texts', ['Text']]
+    ]);
+  });
+
+  it('show up in the changes when edited', () => {
+    expect(changesOf([form], { m0: 'Say your name' })[0]).toMatchObject({ label: 'Validation message', was: 'Name is required', now: 'Say your name' });
   });
 });
