@@ -68,10 +68,10 @@ const run = async (answers: Record<string, Answer>, search = '', range = RANGE) 
 const BOTH = { [project('landing')]: landing, [project('app')]: app };
 
 describe('selected sites in the URL', () => {
-  it('selects Landing by default', async () => {
+  it('selects every site by default', async () => {
     const { data } = await run(BOTH);
 
-    expect(data.sites.map((site: any) => [site.id, site.selected])).toEqual([['landing', true], ['app', false], ['docs', false], ['blog', false]]);
+    expect(data.sites.map((site: any) => [site.id, site.selected])).toEqual([['landing', true], ['app', true], ['docs', true], ['blog', true]]);
   });
 
   it('selects the sites listed, in the order of the site table, ignoring unknown ones', async () => {
@@ -80,10 +80,10 @@ describe('selected sites in the URL', () => {
     expect(data.sites.filter((site: any) => site.selected).map((site: any) => site.id)).toEqual(['landing', 'app']);
   });
 
-  it('falls back to Landing when nothing valid is listed', async () => {
+  it('falls back to every site when nothing valid is listed', async () => {
     const { data } = await run(BOTH, 'sites=nope');
 
-    expect(data.sites.filter((site: any) => site.selected).map((site: any) => site.id)).toEqual(['landing']);
+    expect(data.sites.filter((site: any) => site.selected).map((site: any) => site.id)).toEqual(['landing', 'app', 'docs', 'blog']);
   });
 
   it('reads only the selected sites', async () => {
@@ -103,14 +103,14 @@ describe('selected sites in the URL', () => {
   it('keeps the last selected site selected', async () => {
     const { data } = await run(BOTH, 'sites=landing');
 
-    expect(data.sites[0].href).toBe('/app/admin/stats/traffic');
+    expect(data.sites[0].href).toBe('/app/admin/stats/traffic?sites=landing');
   });
 
   it('drops the sites param when the selection is back to the default', async () => {
-    const { data } = await run(BOTH, 'sites=landing,app');
+    const { data } = await run(BOTH, 'sites=landing,app,docs');
 
-    expect(data.sites[1].href).toBe('/app/admin/stats/traffic');
-    expect(data.sites[0].href).toBe('/app/admin/stats/traffic?sites=app');
+    expect(data.sites[3].href).toBe('/app/admin/stats/traffic');
+    expect(data.sites[0].href).toBe('/app/admin/stats/traffic?sites=app,docs');
   });
 
   it('shows visitors unless pageviews are asked for, and links the toggle keeping the sites', async () => {
