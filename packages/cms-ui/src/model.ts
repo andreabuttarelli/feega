@@ -31,11 +31,15 @@ export function itemsOf(fields: Field[], drafts: Drafts, remote: Remote[] = [], 
     const locked = field.verdict === Verdict.Locked;
     const waiting = locked && remote.some((draft) => draft.status === PUBLISHED && draft.original === field.text);
 
-    return { key: field.id, at: field.id, tag: 'p', section: SECTION, label: LABEL, kind: field.template !== undefined ? FormKind.Template : field.text.length > LONG_TEXT ? FormKind.Long : FormKind.Short, value: drafts[field.id] ?? field.template ?? field.text, locked, ...(field.locale && { locale: field.locale }), ...(field.siblings?.length && { siblings: field.siblings.map((sibling) => ({ locale: sibling.locale, text: sibling.text, route: sibling.route, value: siblingValue(all, sibling.route, sibling.text) })) }), ...(waiting && { lockNote: WAITING_FOR_SITE }), patch: locked ? Patch.None : Patch.Text };
+    return { key: field.id, at: field.id, tag: 'p', section: field.section ?? SECTION, label: field.label ?? LABEL, kind: field.template !== undefined ? FormKind.Template : field.text.length > LONG_TEXT ? FormKind.Long : FormKind.Short, value: drafts[field.id] ?? field.template ?? field.text, locked, ...(field.locale && { locale: field.locale }), ...(field.siblings?.length && { siblings: field.siblings.map((sibling) => ({ locale: sibling.locale, text: sibling.text, route: sibling.route, value: siblingValue(all, sibling.route, sibling.text) })) }), ...(waiting && { lockNote: WAITING_FOR_SITE }), patch: locked ? Patch.None : Patch.Text };
   });
 }
 
-export const sectionsOf = (items: FormItem[]): FormSection[] => (items.length ? [{ title: SECTION, items }] : []);
+export function sectionsOf(items: FormItem[]): FormSection[] {
+  const titles = [...new Set(items.map((item) => item.section))];
+
+  return titles.map((title) => ({ title, items: items.filter((item) => item.section === title) }));
+}
 
 export function groupOf(fields: Field[], id: string): Field[] {
   const field = fields.find((candidate) => candidate.id === id);
@@ -87,7 +91,7 @@ export function changesOf(fields: Field[], drafts: Drafts, remote: Remote[] = []
     seen.add(field.text);
     const saved = remote.find((draft) => draft.original === field.text && draft.text === now && draft.status !== PUBLISHED);
 
-    return [{ id: field.id, label: LABEL, group: field.text.slice(0, LONG_TEXT), type: FieldType.Text, file: field.places[0]?.file ?? '', was: field.template ?? field.text, now, ...(saved && { by: saved.by, time: Date.parse(saved.at) }) }];
+    return [{ id: field.id, label: field.label ?? LABEL, group: field.text.slice(0, LONG_TEXT), type: FieldType.Text, file: field.places[0]?.file ?? '', was: field.template ?? field.text, now, ...(saved && { by: saved.by, time: Date.parse(saved.at) }) }];
   });
 }
 

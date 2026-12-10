@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import type { Plugin } from 'vite';
 import { workspaceRootOf } from './workspace-root.ts';
 import { MAPPED_EXTENSIONS, injectSource } from './inject.ts';
+import { gateSource } from './state-gates.ts';
 import { fsUrl, sourceId } from './source-id.ts';
 import { PROVIDERS_QUERY } from './mount-page.ts';
 import { isMountModule, mountRoutes } from './mount-routes.ts';
@@ -68,7 +69,8 @@ export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: S
       }
 
       const code = await readFile(id, 'utf8').catch(() => null);
-      const out = code === null ? null : injectSource(code, sourceId(root, id));
+      const stamped = code === null ? null : injectSource(code, sourceId(root, id));
+      const out = code === null ? null : (gateSource(stamped ?? code, id, { serverComponents: false }) ?? stamped);
       return out === null ? null : { code: out, map: null };
     },
 

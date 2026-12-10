@@ -14,6 +14,23 @@ type Transform = (code: string, id: string, options?: { ssr?: boolean }) => { co
 
 const transformOf = (plugin: Plugin) => (plugin.transform as unknown as Transform).bind({} as never);
 
+describe('feegaSource page states', () => {
+  it('gates the Clerk components of a React file and keeps its element tags', async () => {
+    const root = mkdtempSync(join(FIXTURES_DIR, '.state-'));
+    const file = join(root, 'A.tsx');
+    writeFileSync(file, `import { SignedIn } from '@clerk/clerk-react';\nexport const A = () => <SignedIn><p>Hi</p></SignedIn>;\n`);
+    const plugin = feegaSource({ root });
+
+    try {
+      const out = await (plugin.load as unknown as (id: string) => Promise<{ code: string } | null>).call({} as never, file);
+      expect(out?.code).toContain('__fgGate(__fgO_SignedIn');
+      expect(out?.code).toContain('<p data-feega-src=');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('feegaSource', () => {
   it('loads the bridge with the Vite client, so a SvelteKit page without index.html answers a click', () => {
     const out = transformOf(feegaSource())('export const hot = 1;', VITE_CLIENT);

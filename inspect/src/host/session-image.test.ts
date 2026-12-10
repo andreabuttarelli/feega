@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -90,5 +90,32 @@ describe('an image chosen for the agent chat', () => {
     await send({ kind: ToHost.AiPickImage });
 
     expect(picked(sent)).toBeUndefined();
+  });
+});
+
+describe('an image replaced on an element', () => {
+  const HERO = `import Image from 'next/image';\nimport hero from './hero.jpg';\n\nexport const A = () => <Image src={hero} alt="Hero" />;\n`;
+
+  it('an imported image is written next to the original and the import follows', async () => {
+    const { dir, sent, send } = setup();
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src/Hero.tsx'), HERO);
+    writeFileSync(join(dir, 'src/hero.jpg'), 'old');
+
+    await send({ kind: ToHost.ImageReplace, at: 'src/Hero.tsx:4:24', name: 'team.png', data: Buffer.from([1, 2, 3]).toString('base64') });
+
+    expect(sent.find((m) => m.kind === ToView.Edited)).toMatchObject({ ok: true });
+    expect([...readFileSync(join(dir, 'src/team.png'))]).toEqual([1, 2, 3]);
+    expect(readFileSync(join(dir, 'src/Hero.tsx'), 'utf8')).toContain(`from './team.png'`);
+  });
+
+  it('the host picker feeds the same replacement', async () => {
+    const { dir, send } = setup({ name: 'pick.png', bytes: new Uint8Array([7]) });
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src/Hero.tsx'), HERO);
+
+    await send({ kind: ToHost.ImageReplace, at: 'src/Hero.tsx:4:24' });
+
+    expect(readFileSync(join(dir, 'src/Hero.tsx'), 'utf8')).toContain(`from './pick.png'`);
   });
 });
