@@ -145,6 +145,13 @@ The site is in `landing/`.
 
 Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Feega Cloud (GitHub sync, collaboration, sections and templates) is coming later.
 
+### Contributors
+
+Thanks to everyone who has shipped a fix or a feature:
+
+- [@Francesco215](https://github.com/Francesco215): `.deb` package so the desktop app starts on Ubuntu 24.04 ([#3183](https://github.com/andreabuttarelli/feega/pull/3183))
+- [@Jacky-Yeeo](https://github.com/Jacky-Yeeo): Orca plugin on Windows and in Simplified Chinese ([#3238](https://github.com/andreabuttarelli/feega/pull/3238), [#3239](https://github.com/andreabuttarelli/feega/pull/3239))
+
 ## License
 
 [Apache-2.0](LICENSE)
