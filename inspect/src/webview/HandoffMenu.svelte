@@ -11,9 +11,10 @@
     onstudio: () => void;
     onagent: (prompt: string) => void;
     ondocs: (url: string) => void;
+    anchor: HTMLElement | null;
   };
 
-  let { menu, onshow, onsignin, oninvite, onstudio, onagent, ondocs }: HandoffMenuProps = $props();
+  let { menu, onshow, onsignin, oninvite, onstudio, onagent, ondocs, anchor }: HandoffMenuProps = $props();
 
   let open = $state(false);
   let typed = $state<string | null>(null);
@@ -27,6 +28,12 @@
   const ready = $derived(menu.items[Item.Invite] === Gate.Open);
   const target = $derived({ site: ready ? (menu.site ?? '') : site, emails });
   const invalid = $derived(parseEmails(emails).invalid);
+
+  export const reveal = () => {
+    open = true;
+    manual = false;
+    onshow();
+  };
 
   async function focusFirstEmpty(event: Event) {
     event.preventDefault();
@@ -59,9 +66,8 @@
 </script>
 
 <Popover.Root bind:open onOpenChange={(next) => { manual = false; next && onshow(); }}>
-  <Popover.Trigger class="handoff-trigger" title="Hand off the client version of this site" data-testid="handoff-button">Handoff</Popover.Trigger>
   <Popover.Portal>
-    <Popover.Content class="review-popover" align="end" sideOffset={8} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
+    <Popover.Content class="review-popover" align="end" sideOffset={8} customAnchor={anchor} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
       <div class="head">
         <h3>Handoff</h3>
         <span class="status" class:on={menu.studio === StudioState.Ready} data-testid="handoff-studio-state">{STUDIO_LABEL[menu.studio]}</span>
@@ -143,25 +149,6 @@
 </Popover.Root>
 
 <style>
-  :global(.handoff-trigger) {
-    height: var(--topbar-control-h);
-    flex: none;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  :global(.handoff-trigger:hover),
-  :global(.handoff-trigger[data-state='open']) {
-    background: color-mix(in srgb, var(--ui-input) 80%, var(--ui-text));
-  }
-
   .head {
     display: flex;
     align-items: center;

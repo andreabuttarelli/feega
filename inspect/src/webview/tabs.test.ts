@@ -7,7 +7,7 @@ describe('right bar tabs', () => {
     expect(TAB_LABEL[DEFAULT_TAB]).toBe('Style');
   });
 
-  it.each([Tab.Ai, Tab.Tokens, Tab.Seo, Tab.Checks, Tab.Changes, Tab.Properties])('selecting an element leaves %s for Style', (open) => {
+  it.each([Tab.Ai, Tab.Tokens, Tab.Seo, Tab.Changes, Tab.Properties])('selecting an element leaves %s for Style', (open) => {
     expect(tabOnSelection(open, true)).toBe(Tab.Properties);
   });
 
@@ -17,9 +17,5 @@ describe('right bar tabs', () => {
 
   it('labels the project tokens tab Tokens', () => {
     expect(TAB_LABEL[Tab.Tokens]).toBe('Tokens');
-  });
-
-  it('labels the page checks tab Checks', () => {
-    expect(TAB_LABEL[Tab.Checks]).toBe('Checks');
   });
 });

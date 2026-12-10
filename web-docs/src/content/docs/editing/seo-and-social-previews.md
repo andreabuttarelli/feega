@@ -55,7 +55,7 @@ If the value is a translation call, such as `{$_('home.title')}`, the field show
 
 ## Checks
 
-The Checks tab counts what can be improved on the open page and in the project, in three groups:
+The checks badge inside the address bar, next to the server dot, counts what can be improved on the open page and in the project. Its colour follows the worst finding, and click it to see the list, in three groups:
 
 | Group | Checks |
 |---|---|
@@ -63,4 +63,4 @@ The Checks tab counts what can be improved on the open page and in the project, 
 | Warnings | title over 60 characters, description over 160, no share image, more than one `h1` |
 | Suggestions | no share video; no `AGENTS.md` or `CLAUDE.md`, `DESIGN.md`, `LESSONS.md`, `CONTEXT.md`; no `llms.txt`, `robots.txt` or sitemap |
 
-Fix opens the SEO tab.
+Fix opens the SEO tab. Click outside or press Esc to close the list.

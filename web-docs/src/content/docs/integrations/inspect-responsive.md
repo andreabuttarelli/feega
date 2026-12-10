@@ -29,7 +29,7 @@ The badge at the top of Properties shows where the next edit is written, for exa
 `editing: md ≥ 768px`. Click it to choose:
 
 - **Follow the preview**: the breakpoint that matches the preview width. Pick a size in the
-  device bar, or drag the frame edge, and the badge follows. Below the smallest breakpoint the
+  device menu, or drag the frame edge, and the badge follows. Below the smallest breakpoint the
   edit is written as the base value. On the **Full** size the preview is not a device, so an edit
   keeps going to the breakpoint where the value already applies, and the badge reads
   `editing: auto`.

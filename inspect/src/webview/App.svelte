@@ -55,6 +55,8 @@
   import CollectionsBar from './CollectionsBar.svelte';
   import InviteClient from './InviteClient.svelte';
   import HandoffMenu from './HandoffMenu.svelte';
+  import ShareMenu from './ShareMenu.svelte';
+  import { ShareItem } from './share-menu';
   import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
   import { sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
@@ -71,7 +73,7 @@
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
   import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
-  import ChecksPanel from './ChecksPanel.svelte';
+  import ChecksMenu from './ChecksMenu.svelte';
   import { Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
@@ -81,6 +83,7 @@
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import PageStateSwitch from './PageStateSwitch.svelte';
+  import ForcedStateFrame from './ForcedStateFrame.svelte';
   import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
@@ -153,7 +156,6 @@
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
   import TabSeo from '@lucide/svelte/icons/search';
-  import TabChecks from '@lucide/svelte/icons/list-checks';
   import MotionPanel from './MotionPanel.svelte';
   import LogsPanel from './LogsPanel.svelte';
   import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
@@ -696,7 +698,7 @@
   const FIX_TAB: Record<Exclude<Fix, Fix.None>, Tab> = { [Fix.Seo]: Tab.Seo };
 
   $effect(() => {
-    void [seoRoute, tab === Tab.Checks];
+    void seoRoute;
     toHost({ kind: ToHost.AuditPaths });
   });
 
@@ -747,6 +749,14 @@
   }
 
   let shareMenu: { reveal: () => void } | undefined = $state();
+  let handoffPopover: { reveal: () => void } | undefined = $state();
+  let shareAnchor = $state<HTMLElement | null>(null);
+  const shareItems = $derived([...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff])]);
+  const SHARE_ACTION: Record<ShareItem, () => void> = {
+    [ShareItem.Share]: () => shareMenu?.reveal(),
+    [ShareItem.Invite]: () => shareMenu?.reveal(),
+    [ShareItem.Handoff]: () => handoffPopover?.reveal()
+  };
 
   const sharePopover: SharePopoverProps = $derived({
     share,
@@ -2664,12 +2674,13 @@
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
+      <ChecksMenu {findings} onfix={fixCheck} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
+      <PageStateSwitch active={pageState} onpick={pickPageState} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}
     {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
-    <PageStateSwitch active={pageState} onpick={pickPageState} />
     <div class="tb-optional">
     {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
@@ -2680,9 +2691,10 @@
     {/if}
     </div>
     <div class="tb-right">
-    <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} oninvite={canShare(account) ? () => shareMenu?.reveal() : undefined} />
-    {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} />{/if}
-    {#if !account.visitor}<HandoffMenu menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
+    <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
+    <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
+    {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
+    {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
     <button type="button" class="icon" class:on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </div>
   </header>
@@ -2727,6 +2739,7 @@
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
+    <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />
     <div class="backdrop" role="presentation" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
         <div class="screen">
@@ -2887,7 +2900,6 @@
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
-        {#if shows(Tab.Checks)}<Tabs.Trigger value={Tab.Checks} class="tab" data-testid="checks-tab"><TabChecks size={14} />{TAB_LABEL[Tab.Checks]}{#if tabCount(findings.length)}{@const badge = tabCount(findings.length)}<span class="count" class:pill={badge?.pill} data-testid="checks-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
@@ -2955,9 +2967,6 @@
       </Tabs.Content>
       <Tabs.Content value={Tab.Seo}>
         {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
-      </Tabs.Content>
-      <Tabs.Content value={Tab.Checks}>
-        <ChecksPanel {findings} onfix={fixCheck} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         {#if agentPanel}
