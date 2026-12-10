@@ -10,7 +10,7 @@ of a real phone. Selecting and editing work in the frame as on any other size.
 
 ## Pick a device
 
-Open the arrow at the end of the device bar and choose one under **Device frames**:
+Open the device button in the top bar and choose one under **Device frames**:
 
 - iPhone 15, 393 × 852
 - iPhone SE, 375 × 667

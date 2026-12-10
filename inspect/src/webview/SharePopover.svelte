@@ -29,9 +29,10 @@
     preview: Extract<ViewMessage, { kind: ToView.ClientPreview }> | null;
     onpreview: (days: number) => void;
     onrevoke: (id: string) => void;
+    anchor?: HTMLElement | null;
   };
 
-  let { share, account, onshow, onstart, onstop, onkick, onrole, onsignin, onopen, cloud, previewLocked, preview, onpreview, onrevoke }: SharePopoverProps = $props();
+  let { share, account, onshow, onstart, onstop, onkick, onrole, onsignin, onopen, cloud, previewLocked, preview, onpreview, onrevoke, anchor }: SharePopoverProps = $props();
 
   const PREVIEW_DAYS = [1, 7, 30];
   const DEFAULT_DAYS = 7;
@@ -73,9 +74,11 @@
 </script>
 
 <Popover.Root bind:open onOpenChange={(next) => next && onshow()}>
-  <Popover.Trigger class="review-trigger" title="Share this app" data-testid="share-button">Share</Popover.Trigger>
+  {#if anchor === undefined}
+    <Popover.Trigger class="review-trigger" title="Share this app" data-testid="share-button">Share</Popover.Trigger>
+  {/if}
   <Popover.Portal>
-    <Popover.Content class="review-popover" align="end" sideOffset={8} data-testid="share-popover">
+    <Popover.Content class="review-popover" align="end" sideOffset={8} customAnchor={anchor ?? null} data-testid="share-popover">
       {#if head === Head.Pitch}
         <ShareHero />
         <h3 class="pitch" data-testid="share-pitch-title">{pitch.title}</h3>

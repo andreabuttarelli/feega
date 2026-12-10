@@ -55,7 +55,7 @@ If the value is a translation call, such as `{$_('home.title')}`, the field show
 
 ## Checks
 
-The checks indicator in the top bar, left of Share, counts what can be improved on the open page and in the project. Its colour follows the worst finding, and click it to see the list, in three groups:
+The checks badge inside the address bar, next to the server dot, counts what can be improved on the open page and in the project. Its colour follows the worst finding, and click it to see the list, in three groups:
 
 | Group | Checks |
 |---|---|

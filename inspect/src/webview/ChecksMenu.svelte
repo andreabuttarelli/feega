@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
+  import Check from '@lucide/svelte/icons/check';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import { Fix, worstSeverity, type Finding } from '../audit';
   import ChecksPanel from './ChecksPanel.svelte';
@@ -22,11 +23,14 @@
 
 <Popover.Root bind:open onOpenChange={(next) => next && onshow()}>
   <Popover.Trigger class="checks-trigger" title="Page checks" aria-label="Page checks" data-severity={severity} data-testid="checks-button">
-    <ListChecks size={14} />
-    {#if badge}<span class="checks-count" data-testid="checks-badge">{badge.text}</span>{/if}
+    {#if badge}
+      <ListChecks size={12} /><span class="checks-count" data-testid="checks-badge">{badge.text}</span>
+    {:else}
+      <Check size={12} />
+    {/if}
   </Popover.Trigger>
   <Popover.Portal>
-    <Popover.Content class="review-popover checks-popover" align="end" sideOffset={8} data-testid="checks-popover">
+    <Popover.Content class="review-popover checks-popover" align="start" sideOffset={10} data-testid="checks-popover">
       <ChecksPanel {findings} onfix={fix} />
     </Popover.Content>
   </Popover.Portal>
@@ -37,15 +41,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    height: var(--topbar-control-h);
-    min-width: var(--topbar-control-h);
+    gap: 3px;
+    height: 20px;
+    min-width: 20px;
     flex: none;
     padding: 0 6px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: var(--ui-radius-full);
     background: transparent;
-    color: var(--ui-text-2);
+    color: var(--ui-text-3);
     font: inherit;
     font-size: var(--ui-text-xs);
     font-weight: 600;
@@ -54,7 +58,7 @@
 
   :global(.checks-trigger:hover),
   :global(.checks-trigger[data-state='open']) {
-    background: var(--ui-input);
+    background: var(--ui-hover, rgba(127, 127, 127, 0.18));
     color: var(--ui-text);
   }
 

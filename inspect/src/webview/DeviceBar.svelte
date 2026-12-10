@@ -1,6 +1,5 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Laptop from '@lucide/svelte/icons/laptop';
   import Maximize from '@lucide/svelte/icons/maximize-2';
   import Monitor from '@lucide/svelte/icons/monitor';
@@ -34,7 +33,6 @@
     [Size.Custom]: Maximize
   };
 
-  const SEGMENTS = [Size.Full, Size.Desktop, Size.Tablet, Size.Phone];
   const GROUPS: { label: string; sizes: Size[] }[] = [
     { label: 'Desktop', sizes: [Size.Full, Size.Desktop, Size.Laptop] },
     { label: 'Tablet', sizes: [Size.Tablet, Size.TabletLandscape] },
@@ -45,21 +43,18 @@
   const dims = (s: Size) => (SIZES[s].width ? `${SIZES[s].width} × ${SIZES[s].height}` : 'fits the panel');
   const tip = (s: Size) => `${SIZES[s].label} · ${dims(s)}${SIZES[s].key ? ` (${SIZES[s].key})` : ''}`;
   const turn = $derived(rotated(size));
+  const Current = $derived(ICONS[size]);
 </script>
 
 <div class="devices" data-testid="device">
-  <div class="segments" role="radiogroup" aria-label="Device">
-    {#each SEGMENTS as s (s)}
-      {@const Icon = ICONS[s]}
-      <button type="button" role="radio" aria-checked={size === s} class:on={size === s} title={tip(s)} aria-label={SIZES[s].label} onclick={() => onsize(s)}><Icon size={14} /></button>
-    {/each}
+  <div class="segments">
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger class="more" aria-label="All sizes" title="All sizes"><ChevronDown size={12} /></DropdownMenu.Trigger>
+      <DropdownMenu.Trigger class="more" aria-label={`Device: ${SIZES[size].label}`} title={tip(size)} data-testid="device-button"><Current size={14} /></DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="dropdown-menu" sideOffset={4} align="end">
           <label class="readout field" title="Width × height">
             <span class="dims">Size</span>
-            <input type="number" style={`width:${String(fit.width).length + 1}ch`} value={fit.width} aria-label="Width" onkeydown={(e) => e.stopPropagation()} onchange={(e) => onwidth(Number(e.currentTarget.value))} />
+            <input type="number" style={`width:${String(fit.width).length + 1}ch`} value={fit.width} aria-label="Width" onkeydown={(e) => e.key !== 'Escape' && e.stopPropagation()} onchange={(e) => onwidth(Number(e.currentTarget.value))} />
             <span>×</span>
             <span class="height">{fit.height}</span>
           </label>
@@ -70,7 +65,7 @@
               <DropdownMenu.GroupHeading class="dropdown-heading">{group.label}</DropdownMenu.GroupHeading>
               {#each group.sizes as s (s)}
                 {@const Icon = ICONS[s]}
-                <DropdownMenu.Item class="dropdown-item device-row" onSelect={() => onsize(s)}>
+                <DropdownMenu.Item class="dropdown-item device-row" data-active={size === s} onSelect={() => onsize(s)}>
                   <Icon size={13} /><span>{SIZES[s].label}</span><span class="dims">{dims(s)}</span>
                 </DropdownMenu.Item>
               {/each}
@@ -100,7 +95,6 @@
     background: var(--ui-input);
   }
 
-  .segments button,
   .segments :global(.more),
   .rotate {
     display: grid;
@@ -115,17 +109,6 @@
     cursor: pointer;
   }
 
-  .segments :global(.more) {
-    width: 16px;
-  }
-
-  .segments button.on {
-    background: var(--ui-float);
-    color: var(--ui-text);
-    box-shadow: 0 0 0 1px var(--ui-divider);
-  }
-
-  .segments button:hover:not(.on),
   .segments :global(.more:hover),
   .rotate:hover {
     color: var(--ui-text);
@@ -166,6 +149,10 @@
     grid-template-columns: 16px 1fr auto;
     gap: 8px;
     align-items: center;
+  }
+
+  :global(.device-row[data-active='true']) {
+    color: var(--ui-accent);
   }
 
   :global(.device-row .dims),

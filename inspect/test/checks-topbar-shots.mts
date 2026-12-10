@@ -33,7 +33,11 @@ const shot = async (name: string) => {
 };
 const bar = async (name: string) => {
   await page.waitForTimeout(400);
-  await page.screenshot({ path: join(SHOTS, `${name}-${SUFFIX}.png`), clip: { x: 720, y: 0, width: 720, height: 56 } });
+  await page.screenshot({ path: join(SHOTS, `${name}-${SUFFIX}.png`), clip: { x: 0, y: 0, width: 1440, height: 56 } });
+};
+const menuShot = async (name: string, area: { x: number; y: number; width: number; height: number }) => {
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, `${name}-${SUFFIX}.png`), clip: area });
 };
 
 const feed = async (seo: ReturnType<typeof seoOf>, paths: string[]) => {
@@ -54,9 +58,47 @@ await shot('2-full-issues-closed');
 await button.click();
 await popover.waitFor();
 await shot('3-popover-issues');
+await menuShot('3b-popover-issues-crop', { x: 0, y: 0, width: 720, height: 560 });
 
 await page.keyboard.press('Escape');
 await popover.waitFor({ state: 'detached' });
+
+const inAddress = await page.locator('form.address [data-testid=checks-button]').count();
+assert.equal(inAddress, 1, 'checks badge sits inside the address bar');
+assert.equal(await page.locator('[data-testid=peer-invite]').count(), 0, 'no invite plus in the bar');
+assert.equal(await page.locator('[data-testid=handoff-button]').count(), 0, 'no standalone Handoff');
+assert.equal(await page.locator('[data-testid=scheme-button]').count(), 1, 'one theme button');
+assert.equal(await page.locator('[data-testid=device-button]').count(), 1, 'one device button');
+
+await page.locator('[data-testid=device-button]').click();
+await page.locator('[role=menuitem]').first().waitFor();
+await menuShot('6-device-menu', { x: 640, y: 0, width: 800, height: 640 });
+await page.keyboard.press('Escape');
+await page.locator('[role=menuitem]').first().waitFor({ state: 'detached' });
+
+const scheme = page.locator('[data-testid=scheme-button]');
+const before = await scheme.getAttribute('aria-label');
+await scheme.click();
+assert.notEqual(await scheme.getAttribute('aria-label'), before, 'theme button cycles');
+await scheme.click();
+await scheme.click();
+assert.equal(await scheme.getAttribute('aria-label'), before, 'three clicks return to the start');
+
+await page.locator('[data-testid=share-button]').click();
+await page.locator('[role=menuitem]').first().waitFor();
+await menuShot('7-share-menu', { x: 1040, y: 0, width: 400, height: 240 });
+await page.locator('[data-testid=share-item-handoff]').click();
+await page.locator('[data-testid=handoff-popover]').waitFor();
+await menuShot('8-share-handoff', { x: 900, y: 0, width: 540, height: 800 });
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=handoff-popover]').waitFor({ state: 'detached' });
+
+await page.locator('[data-testid=share-button]').click();
+await page.locator('[data-testid=share-item-invite]').click();
+await page.locator('[data-testid=share-popover]').waitFor();
+await menuShot('9-share-invite', { x: 900, y: 0, width: 540, height: 800 });
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=share-popover]').waitFor({ state: 'detached' });
 
 await button.click();
 await popover.waitFor();

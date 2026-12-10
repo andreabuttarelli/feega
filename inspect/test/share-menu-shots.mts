@@ -31,6 +31,7 @@ for (const [themeName, theme] of [['dark', DARK], ['light', LIGHT]] as const) {
     await panel.reply(s.share);
     await page.waitForTimeout(300);
     await page.locator('[data-testid=share-button]').click();
+    await page.locator('[data-testid=share-item-share]').click();
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(OUT, `${name}-${themeName}.png`), clip: { x: 900, y: 0, width: 540, height: 900 } });
     await page.keyboard.press('Escape');

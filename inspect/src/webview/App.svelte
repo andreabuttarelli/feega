@@ -55,6 +55,8 @@
   import CollectionsBar from './CollectionsBar.svelte';
   import InviteClient from './InviteClient.svelte';
   import HandoffMenu from './HandoffMenu.svelte';
+  import ShareMenu from './ShareMenu.svelte';
+  import { ShareItem } from './share-menu';
   import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
   import { sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
@@ -746,6 +748,14 @@
   }
 
   let shareMenu: { reveal: () => void } | undefined = $state();
+  let handoffPopover: { reveal: () => void } | undefined = $state();
+  let shareAnchor = $state<HTMLElement | null>(null);
+  const shareItems = $derived([...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff])]);
+  const SHARE_ACTION: Record<ShareItem, () => void> = {
+    [ShareItem.Share]: () => shareMenu?.reveal(),
+    [ShareItem.Invite]: () => shareMenu?.reveal(),
+    [ShareItem.Handoff]: () => handoffPopover?.reveal()
+  };
 
   const sharePopover: SharePopoverProps = $derived({
     share,
@@ -2663,6 +2673,7 @@
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
+      <ChecksMenu {findings} onfix={fixCheck} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
@@ -2679,10 +2690,10 @@
     {/if}
     </div>
     <div class="tb-right">
-    <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} oninvite={canShare(account) ? () => shareMenu?.reveal() : undefined} />
-    <ChecksMenu {findings} onfix={fixCheck} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
-    {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} />{/if}
-    {#if !account.visitor}<HandoffMenu menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
+    <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
+    <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
+    {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
+    {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
     <button type="button" class="icon" class:on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </div>
   </header>

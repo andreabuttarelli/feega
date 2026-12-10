@@ -12,9 +12,12 @@ const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${PREFIX}-${
 const wait = (ms: number) => page.waitForTimeout(ms);
 
 async function choose(scheme: 'light' | 'dark') {
-  const toggle = page.locator(`[data-testid=scheme-${scheme}]`);
+  const toggle = page.locator('[data-testid=scheme-button]');
   if (await toggle.count()) {
-    await toggle.click();
+    const label = scheme === 'dark' ? 'Dark theme' : 'Light theme';
+    for (let i = 0; i < 3 && (await toggle.getAttribute('aria-label')) !== label; i++) {
+      await toggle.click();
+    }
     return;
   }
   await page.locator('[data-testid=theme-bar] .trigger').click();
