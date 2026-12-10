@@ -110,6 +110,8 @@
   import { CLOUD_STARTING, envPageUrlOf, sandboxCloudOf } from './cloud-menu';
   import { previewLockedOf } from './client-preview-view';
   import type { GithubMenu } from '../host/github-account';
+  import type { FigmaView } from '../host/figma-view';
+  import FigmaImport from './FigmaImport.svelte';
   import type { InviteResult, ProfileView } from '../host/onboarding-profile';
   import type { Team } from '../host/teams';
   import PluginBrowser from './PluginBrowser.svelte';
@@ -395,6 +397,13 @@
 
   let tab = $state<string>(DEFAULT_TAB);
   let design = $state<DesignItem[] | null>(null);
+  let figma = $state<FigmaView | null>(null);
+  let figmaOpen = $state(false);
+
+  function openFigma() {
+    figmaOpen = true;
+    toHost({ kind: ToHost.FigmaStatus });
+  }
 
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
@@ -1402,6 +1411,7 @@
     [ToView.Status]: (m) => (problem = { text: m.text }),
     [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
+    [ToView.Figma]: (m) => (figma = m.view),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
       textPending = null;
@@ -2951,6 +2961,11 @@
         </Tabs.Content>
       {/each}
       <Tabs.Content value={Tab.Tokens}>
+        {#if figmaOpen}
+          <FigmaImport view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => toHost({ kind: ToHost.FigmaDiff, file })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onback={() => (figmaOpen = false)} />
+        {:else}
+          <button type="button" class="figma-import" data-testid="figma-open" onclick={openFigma}>Import from Figma</button>
+        {/if}
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Seo}>
@@ -4138,6 +4153,18 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px;
+  }
+
+  .figma-import {
+    margin: 10px 12px 0;
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
   }
 
   .empty {

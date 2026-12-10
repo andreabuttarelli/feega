@@ -31,6 +31,7 @@ import { motionMeta } from '@feega/live-edit/motion-meta';
 import { DEFAULT_ANIMATION_CSS, declaresKeyframes, keyframed, sheetOf } from '@feega/live-edit/motion-add';
 import { scanMotion } from '@feega/live-edit/motion-scan';
 import { planDesign, scanDesign, type DesignEdit, type Item } from '@feega/live-edit/design-system';
+import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
 import { ElementState } from '@feega/live-edit/element-state';
@@ -144,6 +145,7 @@ const NOTHING_TO_REDO = 'nothing to redo';
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
+const NOTHING_TO_IMPORT = 'Nothing to import: every selected token already matches.';
 const MOTION_SCOPE = 'motion';
 const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
@@ -319,6 +321,16 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const wiring = await fontWiring(afterChanges(reader(root), planned.changes), edit.loads ?? '', edit.loads !== undefined);
     const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
+  }
+
+  async function tokensImported(rows: ImportRow[]): Promise<{ written: Written; skipped: ImportSkipped[] }> {
+    const planned = await planImport(await projectSources(), rows);
+    if (!planned.changes.length) {
+      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped };
+    }
+    meta = { at: '', prop: 'tokens', value: `${rows.length} from Figma`, scope: DESIGN_SCOPE };
+
+    return { written: await writtenAll(planned.changes, ''), skipped: planned.skipped };
   }
 
   async function motionScanned() {
@@ -729,6 +741,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     motion: (edit: MotionEdit) => inTurn(() => motionWritten(edit)),
     motionAdd: (at: string) => inTurn(() => motionAdded(at)),
     designApply: (edit: DesignEdit) => inTurn(() => designApplied(edit)),
+    tokensImport: (rows: ImportRow[]) => inTurn(() => tokensImported(rows)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

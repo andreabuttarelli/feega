@@ -1,0 +1,56 @@
+---
+title: Import tokens from Figma
+description: Bring colours, text styles, radii, spacing and shadows from a Figma file into your project, review the diff, and write it as one change you can undo.
+sidebar:
+  order: 1
+---
+
+**Import from Figma** sits at the top of the **Tokens** tab. It reads the design tokens of a Figma file and writes the ones you choose into your stylesheets.
+
+## Connect Figma once for the team
+
+1. Open the **Tokens** tab and click **Import from Figma**.
+2. **Sign in** to your Feega account if you are signed out. The rest of the extension works without an account; only this feature needs it.
+3. Click **Connect Figma for your team**. Figma opens in the browser. Approve access there. You never paste a token.
+
+The connection belongs to the team, not to you. Everyone on the team can import with it. Only owners, admins and developers can connect or disconnect it. Other members see who connected it.
+
+## Import a file
+
+1. Paste a Figma file link, such as `https://www.figma.com/design/<key>/<name>`, or the file key.
+2. Click **Read tokens**. A table opens with one row per token: the token name, the value in Figma, the value in your code, and the action.
+3. Review it. Every row that changes something is selected. Use the checkbox in the header to select or clear all.
+4. Click **Apply**.
+
+| Action | Meaning |
+| --- | --- |
+| Add | The project has no token with this name. It is added. |
+| Update | The token exists with another value. Its declaration is rewritten in place. |
+| Skip | The value already matches. Nothing is written. |
+
+Everything is written as a single change. **Undo** or the **Changes** list reverts all of it at once.
+
+## What is imported
+
+Figma styles: colours, text styles (the font family and the size), corner radii, spacing and shadows. If the file has local variables and your Figma plan allows reading them, variables are imported too, with a row for each mode that differs from the default, for example `Dark`.
+
+Reading variables needs a Figma Enterprise plan. On any other plan Feega imports the styles and shows the note "Variables need Figma Enterprise, imported styles."
+
+## Names
+
+Figma names are mapped to the token names your project uses. A slash path becomes a dashed variable name, and a leading group such as `color` or `radius` is not repeated:
+
+| Figma | Project |
+| --- | --- |
+| `color/primary/500` | `--color-primary-500` |
+| `radius/md` | `--radius-md` |
+| `spacing/4` | `--spacing-4` |
+| `Heading/H1` (font) | `--font-heading-h1` |
+| `Heading/H1` (size) | `--text-heading-h1` |
+| `Elevation/Card` (shadow) | `--shadow-elevation-card` |
+
+These are the Tailwind 4 `@theme` keys, and the same names work as plain CSS custom properties.
+
+## Where it writes
+
+Tokens are written to the CSS custom properties your stylesheets already declare: inside `@theme` for Tailwind 4, or `:root` for plain CSS. A mode such as `Dark` is written to the block of that mode, for example `.dark`. A mode with no block in your stylesheets is reported and skipped. Projects that only have a `tailwind.config` file and no stylesheet with tokens are not written to.
