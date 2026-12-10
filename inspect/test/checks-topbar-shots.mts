@@ -118,6 +118,14 @@ await page.locator('[data-testid=page-state-item][data-state=loading]').click();
 await page.waitForTimeout(SETTLE_MS);
 await bar('11-topbar-state-forced');
 await shot('12-full-state-forced');
-console.log('clean severity:', remaining, await page.locator('[data-testid=checks-summary]').textContent());
+assert.equal(await page.locator('[data-testid=forced-state-frame]').count(), 1, 'frame around the forced preview');
+const label = await page.locator('[data-testid=forced-state-label]').boundingBox();
+assert.ok(label);
+await menuShot('13-state-label-closeup', { x: Math.max(0, label.x - 120), y: Math.max(0, label.y - 8), width: label.width + 240, height: 80 });
+console.log('clean severity:', remaining, await button.getAttribute('data-severity'));
+
+await page.locator('[data-testid=forced-state-reset]').click();
+await page.waitForTimeout(400);
+assert.equal(await page.locator('[data-testid=forced-state-frame]').count(), 0, 'cross returns to Default');
 
 await panel.close();

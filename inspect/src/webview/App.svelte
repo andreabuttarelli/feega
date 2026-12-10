@@ -83,6 +83,7 @@
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import PageStateSwitch from './PageStateSwitch.svelte';
+  import ForcedStateFrame from './ForcedStateFrame.svelte';
   import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
@@ -2738,6 +2739,7 @@
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
+    <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />
     <div class="backdrop" role="presentation" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
         <div class="screen">
