@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { scanDesign } from '@feega/live-edit/design-system';
+import { DiffAction, Kind } from '@feega/live-edit/token-import';
+import { FigmaStep, figmaHost, type FigmaApi, type FigmaView } from './figma-import';
+
+const SHEET = '@theme {\n  --color-primary-500: #3b82f6;\n  --radius-md: 8px;\n}\n';
+const items = scanDesign([{ path: 'a.css', text: SHEET }]);
+
+const TOKENS = [
+  { name: '--color-primary-500', kind: Kind.Color, value: '#ff0000' },
+  { name: '--radius-md', kind: Kind.Radius, value: '8px' },
+  { name: '--color-accent', kind: Kind.Color, value: '#00ff00' }
+];
+
+function setup(over: Partial<FigmaApi> = {}, signedIn = true) {
+  const views: FigmaView[] = [];
+  const opened: string[] = [];
+  const applied: { name: string; value: string }[][] = [];
+  const api: FigmaApi = {
+    status: async () => ({ team: 'Acme', connected: true, connectedBy: 'Ada', canManage: true }),
+    connect: async () => ({ redirectUrl: 'https://connect.test/x' }),
+    tokens: async () => ({ tokens: TOKENS, outcome: 'styles', note: 'Variables need Figma Enterprise, imported styles.' }),
+    ...over
+  };
+  const host = figmaHost({
+    api,
+    signedIn: async () => signedIn,
+    shown: (view) => void views.push(view),
+    openExternal: (url) => void opened.push(url),
+    scan: async () => items,
+    write: async (rows) => {
+      applied.push(rows);
+
+      return { ok: true, count: rows.length, skipped: [] };
+    }
+  });
+
+  return { host, views, opened, applied };
+}
+
+const last = (views: FigmaView[]) => views[views.length - 1];
+
+describe('figmaHost', () => {
+  it('asks to sign in when signed out, without gating anything else', async () => {
+    const { host, views } = setup({}, false);
+
+    await host.status();
+
+    expect(last(views).step).toBe(FigmaStep.SignedOut);
+  });
+
+  it('offers to connect the team when Figma is not connected', async () => {
+    const { host, views } = setup({ status: async () => ({ team: 'Acme', connected: false, connectedBy: null, canManage: true }) });
+
+    await host.status();
+
+    expect(last(views)).toMatchObject({ step: FigmaStep.Disconnected, team: 'Acme', canManage: true });
+  });
+
+  it('opens the Composio link to connect', async () => {
+    const { host, opened } = setup();
+
+    await host.connect();
+
+    expect(opened).toEqual(['https://connect.test/x']);
+  });
+
+  it('shows who connected the team to a member who cannot connect', async () => {
+    const { host, views } = setup({ status: async () => ({ team: 'Acme', connected: true, connectedBy: 'Ada', canManage: false }) });
+
+    await host.status();
+
+    expect(last(views)).toMatchObject({ step: FigmaStep.Connected, connectedBy: 'Ada', canManage: false });
+  });
+
+  it('turns a file link into the diff against the code', async () => {
+    const { host, views } = setup();
+
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    expect(last(views).step).toBe(FigmaStep.Diff);
+    expect(last(views).rows?.map((r) => [r.name, r.action])).toEqual([
+      ['--color-primary-500', DiffAction.Update],
+      ['--radius-md', DiffAction.Skip],
+      ['--color-accent', DiffAction.Add]
+    ]);
+    expect(last(views).note).toBe('Variables need Figma Enterprise, imported styles.');
+  });
+
+  it('writes only the selected rows of the diff it computed', async () => {
+    const { host, applied, views } = setup();
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    await host.apply(['--color-accent|']);
+
+    expect(applied).toEqual([[{ name: '--color-accent', value: '#00ff00', mode: undefined }]]);
+    expect(last(views).step).toBe(FigmaStep.Applied);
+  });
+
+  it('writes nothing for a key it never offered', async () => {
+    const { host, applied } = setup();
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    await host.apply(['--evil|']);
+
+    expect(applied).toEqual([]);
+  });
+
+  it('goes back to connect when the server says the team has no connection', async () => {
+    const { host, views } = setup({ tokens: async () => { throw new Error('not_connected'); } });
+
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    expect(last(views).step).toBe(FigmaStep.Disconnected);
+  });
+
+  it('says a bad link is not a Figma file', async () => {
+    const { host, views } = setup({ tokens: async () => { throw new Error('bad_file_link'); } });
+
+    await host.diff('nope');
+
+    expect(last(views).error).toBe('That is not a Figma file link.');
+  });
+});

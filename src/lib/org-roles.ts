@@ -34,6 +34,7 @@ export enum OrgAction {
   ManageSites = 'manage_sites',
   ManageGithub = 'manage_github',
   UseGithub = 'use_github',
+  ManageFigma = 'manage_figma',
   PreviewAsEditor = 'preview_as_editor',
   Comment = 'comment'
 }
@@ -56,6 +57,7 @@ const PERMISSIONS: Record<OrgAction, readonly OrgRole[]> = {
   [OrgAction.ManageSites]: [Owner, Admin],
   [OrgAction.ManageGithub]: [Owner, Admin],
   [OrgAction.UseGithub]: [Owner, Admin, Developer],
+  [OrgAction.ManageFigma]: [Owner, Admin, Developer],
   [OrgAction.PreviewAsEditor]: [Owner, Admin, Developer],
   [OrgAction.Comment]: [Owner, Admin, Developer, ContentEditor, Viewer]
 };
