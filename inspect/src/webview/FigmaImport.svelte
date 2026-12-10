@@ -116,7 +116,7 @@
           <div class="table" data-testid="figma-diff">
             <div class="row head">
               <input type="checkbox" aria-label="Select all" data-testid="figma-all" checked={allChosen} disabled={!selectable.length} onchange={toggleAll} />
-              <span>Token</span><span>Figma</span><span>Code</span><span></span>
+              <span>Token</span><span>Figma</span><span>Code</span><span class="action">Action</span>
             </div>
             {#each groups as group (group.title)}
               <h4 data-testid="figma-group">{group.title} <span>{group.rows.length}</span></h4>
@@ -355,6 +355,10 @@
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
     cursor: default;
+  }
+
+  .row.head .action {
+    justify-self: end;
   }
 
   .row.same {
