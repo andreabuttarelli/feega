@@ -64,3 +64,17 @@ describe('startRuntime', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+describe('the cookie message', () => {
+  it('sets a cross-site cookie, so the editor frame keeps it', () => {
+    const written: string[] = [];
+    let stored = '';
+    Object.defineProperty(document, 'cookie', { configurable: true, get: () => stored, set: (value: string) => (written.push(value), (stored = value.split(';')[0])) });
+    const { runtime } = setup();
+    runtime.hear(hello, STUDIO);
+
+    runtime.hear({ channel: CHANNEL, msg: Msg.Cookie, name: 'locale', value: 'it' }, STUDIO);
+
+    expect(written).toEqual([expect.stringContaining('SameSite=None; Secure')]);
+  });
+});

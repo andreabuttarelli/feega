@@ -4,7 +4,7 @@
   import { eventAttrs } from './analytics/attrs';
   import { installOptionAttrs } from './analytics/nav';
   import { APPLE_ICON, LINUX_ICON, WINDOWS_ICON } from './social-icons';
-  import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_PUBLISHED, DESKTOP_WINDOWS, DOWNLOAD_PATH } from './links';
+  import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_PUBLISHED, DESKTOP_WINDOWS, DOWNLOAD_PATH } from './links';
   import { thanksPath } from './download/path';
   import type { DesktopDownload } from './desktop-download';
 
@@ -15,6 +15,7 @@
   const DESKTOP_ITEMS = [
     ...DESKTOP_DMGS.map((dmg) => ({ icon: APPLE_ICON, label: `mac · ${dmg.arch.toLowerCase()}`, href: thanksPath(dmg.target), target: dmg.target })),
     { icon: WINDOWS_ICON, label: 'windows · beta', href: thanksPath(DESKTOP_WINDOWS.target), target: DESKTOP_WINDOWS.target },
+    { icon: LINUX_ICON, label: 'linux · deb', href: thanksPath(DESKTOP_LINUX_DEB.target), target: DESKTOP_LINUX_DEB.target },
     { icon: LINUX_ICON, label: 'linux · appimage', href: thanksPath(DESKTOP_LINUX.target), target: DESKTOP_LINUX.target }
   ];
   let open = $state(false);

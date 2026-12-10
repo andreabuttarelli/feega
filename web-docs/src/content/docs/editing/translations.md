@@ -7,6 +7,8 @@ sidebar:
 
 When the text of an element comes from a translation call, Feega edits the message file of the language you are viewing instead of the code.
 
+<video src="/videos/translations.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## Supported libraries
 
 | Library | Calls | Message files |
@@ -54,6 +56,24 @@ Close the view with the close button or Esc. The selection stays.
 ## When a key is not found
 
 The element stays code text and the hint names the key and the file, for example `Translation key a.b not found in messages/it.json`. Feega never guesses.
+
+## In CMS mode
+
+CMS mode has the same language switcher, next to Invite client. The page form shows the fields of the language you view, each tagged with it. Under a field, Other languages lists the same key in the other languages. Open it to edit them: each one writes to its own message file. Text with placeholders opens as a field with locked chips. Pages show once, named without the language.
+
+## Formatted values
+
+A number or date that the code formats is shown by what it is, for example `price · EUR · it`. In the right bar and in the CMS form you edit the literal behind it:
+
+| Code | Editable |
+|---|---|
+| `new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(1299)` | value, currency, options |
+| `new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date('2026-12-09'))` | date, date and time style |
+| `(1299).toLocaleString('it-IT', options)`, `toLocaleDateString` | value, currency, options |
+| date-fns `format(new Date('2026-12-09'), 'PPP')` | date, pattern |
+| next-intl `format.number(1299, options)`, `format.dateTime(date, options)` | value, currency, options |
+
+The number or date and the currency must be written in the code. When they come from a variable the field is locked and the hint names where the value comes from.
 
 ## In Studio
 

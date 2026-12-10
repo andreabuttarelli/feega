@@ -28,6 +28,6 @@ describe('editor mode', () => {
   });
 
   it('keeps the Design tabs in Design', () => {
-    expect(tabsOfMode(EditorMode.Design)).toEqual([Tab.Ai, Tab.Properties, Tab.Tokens, Tab.Changes]);
+    expect(tabsOfMode(EditorMode.Design)).toEqual([Tab.Ai, Tab.Properties, Tab.Tokens, Tab.Seo, Tab.Checks, Tab.Changes]);
   });
 });

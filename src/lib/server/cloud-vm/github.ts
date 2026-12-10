@@ -274,7 +274,7 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return Buffer.from(content, 'base64').toString('utf8');
   }
 
-  async function commitFiles({ repo, branch, parent, files, message }: { repo: string; branch: string; parent: string; files: Record<string, string>; message: string }) {
+  async function commitFiles({ repo, branch, parent, files, message }: { repo: string; branch: string; parent: string; files: Record<string, string | null>; message: string }) {
     const { tree } = await read(`/repos/${repo}/git/commits/${parent}`);
     const entries = await Promise.all(Object.entries(files).map(([path, content]) => entryOf(repo, path, content)));
     const changed = await write(`/repos/${repo}/git/trees`, { base_tree: tree.sha, tree: entries });

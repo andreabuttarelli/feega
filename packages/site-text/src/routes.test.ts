@@ -28,3 +28,13 @@ describe('sitemapRoutes', () => {
     expect(sitemapRoutes(xml, 'https://cliente.com')).toEqual(['/', '/team', '/a']);
   });
 });
+
+describe('locale segment routes', () => {
+  it('lists pages under a [locale], [lang] or [[lang]] folder without the segment', () => {
+    expect(routesOf(['app/[locale]/page.tsx', 'app/[locale]/about/page.tsx', 'src/routes/[[lang]]/pricing/+page.svelte', 'src/pages/[lang]/index.astro'])).toEqual(['/', '/about', '/pricing']);
+  });
+
+  it('still skips other dynamic segments', () => {
+    expect(routesOf(['app/[locale]/blog/[slug]/page.tsx'])).toEqual([]);
+  });
+});

@@ -165,7 +165,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [TEXT_RESTORE]: (request) => restoreText(doc, unsaved, request.source),
     [PAGE_STATE]: (request) => applyPageState(win, request.state),
     [SET_COOKIE]: (request) => {
-      doc.cookie = `${encodeURIComponent(request.name)}=${encodeURIComponent(request.value)}; path=/; max-age=${COOKIE_SECONDS}; SameSite=Lax`;
+      writeCookie(doc, request.name, request.value);
       win.location.reload();
     },
     [INSPECT]: (request) => {
@@ -340,6 +340,15 @@ function placeCaret(win, element, { x, y }) {
   const selection = win.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+function writeCookie(doc, name, value) {
+  const key = encodeURIComponent(name);
+  const base = `${key}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_SECONDS}`;
+  doc.cookie = `${base}; SameSite=None; Secure`;
+  if (!doc.cookie.includes(`${key}=`)) {
+    doc.cookie = `${base}; SameSite=Lax`;
+  }
 }
 
 function revealSource(win, request) {

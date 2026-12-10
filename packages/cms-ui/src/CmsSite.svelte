@@ -8,9 +8,11 @@
 import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import SeoPanel from './SeoPanel.svelte';
-  import type { FormSibling } from '../../../inspect/src/webview/page-form';
+  import type { Sibling } from '../../../inspect/src/webview/page-form';
   import ChangedList from '../../../inspect/src/webview/ChangedList.svelte';
   import CollectionsBar from '../../../inspect/src/webview/CollectionsBar.svelte';
+  import CollectionsView from './collections/CollectionsView.svelte';
+  import type { CollectionView } from '@feega/md-collections/types';
   import PageForm from '../../../inspect/src/webview/PageForm.svelte';
   import { CollectionKind, DataSection } from '../../../inspect/src/webview/cms';
   import type { FormItem } from '../../../inspect/src/webview/page-form';
@@ -50,6 +52,10 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   let viewOpen = $state<string | null>(null);
   let viewRows = $state<ViewRows | null>(null);
   let reviewer = $state(false);
+  let sets = $state<CollectionView[]>([]);
+  let openSet = $state<string | null>(null);
+  let entryChanges = $state(0);
+  const currentSet = $derived(sets.find((one) => one.id === openSet) ?? null);
   let root: HTMLElement;
   const busy = new Set<string>();
 
@@ -66,7 +72,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   const waiting = $derived(scheduled.filter((one) => one.status === 'scheduled' || one.status === 'running' || one.status === 'failed'));
   const awaiting = $derived(remote.filter((one) => one.status === PENDING));
   const siblingPending = $derived(remote.some((one) => isPending(one) && one.status !== PENDING && !everyField.some((field) => field.text === one.original)));
-  const idle = $derived((changes.length === 0 && !siblingPending) || phase === Phase.Sending);
+  const idle = $derived((changes.length === 0 && !siblingPending && entryChanges === 0) || phase === Phase.Sending);
 
   const seoPending = $derived(seoChangesOf(remote.filter((draft) => draft.route === here && isSeoOriginal(draft.original))));
 
@@ -79,6 +85,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   async function load(next: string) {
     here = next;
     viewOpen = null;
+    openSet = null;
     loading = true;
     if (!states[next]) {
       const loaded = await port.fields(next);
@@ -91,6 +98,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 
   function choose(next: string) {
     drawer = false;
+    openSet = null;
     if (next === here && !viewOpen) {
       viewOpen = null;
       return;
@@ -159,7 +167,10 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     groupOf(fields, item.key).filter((field) => field.template === undefined).forEach((field) => port.draft(field.id, value));
   }
 
-  async function editSibling(sibling: FormSibling, value: string) {
+  async function editSibling(sibling: Sibling, value: string) {
+    if (!('route' in sibling)) {
+      return;
+    }
     const done = await port.saveDraft(sibling.route, sibling.text, value);
     message = done.ok ? '' : done.error;
     await refresh();
@@ -211,6 +222,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       state.fields.forEach((field) => state.drafts[field.id] !== undefined && field.template === undefined && port.rebase(field.id, field.text));
       state.drafts = {};
     }
+    port.collections?.refresh();
     phase = Phase.Sent;
     message = reply.sha ? `Published · ${reply.sha.slice(0, 7)}` : PENDING_NOTE;
     await refresh();
@@ -253,6 +265,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   }
 
   async function openView(id: string) {
+    openSet = null;
     viewOpen = id;
     viewRows = null;
     viewRows = await port.readView(id);
@@ -282,11 +295,16 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     void port.pages().then((list) => (routes = list));
     void port.views().then((list) => (viewItems = list));
     void port.reviewer().then((can) => (reviewer = can));
+    const stopSets = port.collections?.watch((list) => (sets = list));
+    const stopPending = port.collections?.watchPending?.((count) => (entryChanges = count));
+    port.collections?.refresh();
     void load(route);
 
     return () => {
       stopPick();
       stopPage();
+      stopSets?.();
+      stopPending?.();
       clearInterval(poll);
     };
   });
@@ -298,7 +316,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       <button type="button" class="drawer" aria-expanded={drawer} data-testid="pages-toggle" onclick={() => (drawer = !drawer)}>{viewOpen ? 'Data' : pageTitle(here, localeCodes)}<ChevronDown size={14} /></button>
     {/if}
     {#if layout === Layout.Wide || drawer}
-      <CollectionsBar pages={entriesOf(routes, here, localeCodes)} views={[]} {dots} {selection} data={DataSection.Hidden} onpage={choose} onview={() => undefined} onlink={() => undefined} />
+      <CollectionsBar pages={entriesOf(routes, here, localeCodes)} views={[]} {dots} selection={openSet ? { kind: CollectionKind.Entries, id: openSet } : selection} data={DataSection.Hidden} {sets} onset={(id) => ((openSet = id), (viewOpen = null), (drawer = false))} onpage={choose} onview={() => undefined} onlink={() => undefined} />
       {#if viewItems.length > 0}
         <ul class="views" data-testid="views">
           <li class="head">Data</li>
@@ -360,7 +378,9 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       {/if}
     </div>
     <div class="scroll">
-      {#if viewOpen}
+      {#if currentSet && port.collections}
+        <CollectionsView port={port.collections} collection={currentSet} previewBase={port.previewBase ?? null} />
+      {:else if viewOpen}
         <section class="data" data-testid="view-table">
           <h2>{viewRows?.title ?? 'Loading'}</h2>
           {#if viewRows?.error}

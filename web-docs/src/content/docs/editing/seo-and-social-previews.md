@@ -7,9 +7,12 @@ sidebar:
 
 Every page has a SEO panel. It reads the page's metadata from your code and writes changes back to the same place, keeping the formatting of the file.
 
+<video src="/videos/seo-and-social-previews.mp4" autoplay muted loop playsinline style="width:100%;max-width:540px;border-radius:12px"></video>
+
 ## Where it is
 
-- Design mode: with nothing selected, the right bar shows Page SEO.
+- Design mode: the SEO tab in the right bar shows Page SEO, with or without a selection.
+- Social video: an og:video address, written as openGraph.videos, ogVideo or an og:video tag. The previews switch between Google, X, LinkedIn, Facebook, WhatsApp and iMessage, and Slack and Discord.
 - CMS mode: the page form ends with a SEO section.
 - Studio: the page form has the same SEO section. Changes save as a draft and go live when you publish. Picture upload is not available there yet, so the social image takes an address.
 
@@ -49,3 +52,15 @@ A value computed in code, such as `generateMetadata` or `title={data.title}`, is
 ## Translated metadata
 
 If the value is a translation call, such as `{$_('home.title')}`, the field shows the text of the language you are viewing and edits that language's message file. See [Editing translations](/editing/translations/).
+
+## Checks
+
+The Checks tab counts what can be improved on the open page and in the project, in three groups:
+
+| Group | Checks |
+|---|---|
+| Errors | missing title, missing meta description, no `h1` |
+| Warnings | title over 60 characters, description over 160, no share image, more than one `h1` |
+| Suggestions | no share video; no `AGENTS.md` or `CLAUDE.md`, `DESIGN.md`, `LESSONS.md`, `CONTEXT.md`; no `llms.txt`, `robots.txt` or sitemap |
+
+Fix opens the SEO tab.

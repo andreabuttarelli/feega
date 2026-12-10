@@ -39,6 +39,13 @@ describe('editing a translated text in the editor host', () => {
     expect(probe).toMatchObject({ editability: Editability.Text, text: 'Pianifica il lancio', translation: { key: 'Hero.title', locale: 'it', file: 'messages/it.json', locales: ['en', 'it'] } });
   });
 
+  it('lists the same key in the other languages and the row to write them with', async () => {
+    const root = copied('next-intl-app');
+    const probe = await probeOf(root).probe(at(root, NEXT_PAGE, '<h1>'), 1, { lang: 'it', route: '/it' });
+
+    expect(probe.translation).toMatchObject({ row: '|Hero.title', siblings: [{ locale: 'en', value: 'Plan your launch' }] });
+  });
+
   it('writes the edit into the message file of the page language and nothing else', async () => {
     const root = copied('next-intl-app');
     const before = readFileSync(join(root, 'messages/it.json'), 'utf8');
@@ -85,6 +92,45 @@ describe('editing a translated text in the editor host', () => {
     const probe = await probeOf(root).probe(at(root, SVELTE_PAGE, '<h1>'), 1, { lang: 'it' });
 
     expect(probe).toMatchObject({ editability: Editability.Text, text: 'Progetta nel tuo codice', translation: { key: 'hero_title', file: 'messages/it.json' } });
+  });
+
+  it('offers the translated part of an element that also shows a computed number', async () => {
+    const root = copied('sveltekit-paraglide-records');
+    const probe = await probeOf(root).probe(at(root, SVELTE_PAGE, '<h1>'), 1, { lang: 'it' }, '58 servizi per persone trans in Italia');
+
+    expect(probe).toMatchObject({ editability: Editability.Text, text: 'servizi per persone trans in Italia', translation: { key: 'services_title_it', file: 'messages/it.json' } });
+  });
+
+  it('offers the key a record of message functions holds for the rendered label', async () => {
+    const root = copied('sveltekit-paraglide-records');
+    const probe = await probeOf(root).probe(at(root, SVELTE_PAGE, '<button>'), 1, { lang: 'en' }, 'Legal support');
+
+    expect(probe).toMatchObject({ editability: Editability.Text, translation: { key: 'services_type_legal', file: 'messages/en.json' } });
+  });
+
+  it('writes the edited heading into the message and leaves the number alone', async () => {
+    const root = copied('sveltekit-paraglide-records');
+    const page = readFileSync(join(root, SVELTE_PAGE), 'utf8');
+    const out = await fileEdits(root).edit({ at: at(root, SVELTE_PAGE, '<h1>'), prop: LiveProp.Text, value: '58 servizi per persone trans italiane', was: '58 servizi per persone trans in Italia', locale: { lang: 'it' } });
+
+    expect(out.ok).toBe(true);
+    expect(readFileSync(join(root, 'messages/it.json'), 'utf8')).toContain('"services_title_it": "servizi per persone trans italiane"');
+    expect(readFileSync(join(root, SVELTE_PAGE), 'utf8')).toBe(page);
+  });
+
+  it('writes the translation field text as the whole message', async () => {
+    const root = copied('sveltekit-paraglide-records');
+    const out = await fileEdits(root).edit({ at: at(root, SVELTE_PAGE, '<h1>'), prop: LiveProp.Text, value: 'servizi per persone trans italiane', was: '58 servizi per persone trans in Italia', locale: { lang: 'it', origin: Origin.Field } });
+
+    expect(out.ok).toBe(true);
+    expect(readFileSync(join(root, 'messages/it.json'), 'utf8')).toContain('"services_title_it": "servizi per persone trans italiane"');
+  });
+
+  it('refuses a change to the computed number', async () => {
+    const root = copied('sveltekit-paraglide-records');
+    const out = await fileEdits(root).edit({ at: at(root, SVELTE_PAGE, '<h1>'), prop: LiveProp.Text, value: '60 servizi per persone trans in Italia', was: '58 servizi per persone trans in Italia', locale: { lang: 'it' } });
+
+    expect(out).toMatchObject({ ok: false });
   });
 
   it('lists the locales and how the site routes between them', async () => {

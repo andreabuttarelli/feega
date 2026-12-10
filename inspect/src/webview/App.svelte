@@ -38,6 +38,8 @@
   import { switchTo } from '@feega/site-text/i18n-locale';
   import { Origin } from '@feega/site-text/i18n-resolve';
   import type { LocaleInfo, TranslationInfo } from '../host/content/translations';
+  import type { FormatInfo } from '../host/content/formats';
+  import type { FormatEdit } from '@feega/site-text/i18n-format';
   import { askOf as askOfTarget, multiAsksOf } from './multi-props';
   import BreakpointBar from './BreakpointBar.svelte';
   import SchemeToggle from './SchemeToggle.svelte';
@@ -53,23 +55,29 @@
   import CollectionsBar from './CollectionsBar.svelte';
   import InviteClient from './InviteClient.svelte';
   import HandoffMenu from './HandoffMenu.svelte';
-  import { menuOf, parseEmails, type Handoff } from './handoff-menu';
+  import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
+  import { sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
   import { highlightSelector } from './data-view';
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
   import ContentEditor from './ContentEditor.svelte';
+  import CollectionsView from '@feega/cms-ui/collections/CollectionsView.svelte';
+  import { entriesPort } from './entries-port';
+  import type { CollectionView } from '../../../packages/md-collections/src/types';
   import ScheduleBox from './ScheduleBox.svelte';
   import { overlayDrafts } from './team-overlay';
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
   import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
+  import ChecksPanel from './ChecksPanel.svelte';
+  import { Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
-  import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, type CmsSelection, type PreviewChoice } from './cms';
-  import { fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
+  import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
+  import { FormKind, Patch, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import PageStateSwitch from './PageStateSwitch.svelte';
@@ -144,6 +152,8 @@
   import TabComments from '@lucide/svelte/icons/message-square';
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
+  import TabSeo from '@lucide/svelte/icons/search';
+  import TabChecks from '@lucide/svelte/icons/list-checks';
   import MotionPanel from './MotionPanel.svelte';
   import LogsPanel from './LogsPanel.svelte';
   import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
@@ -201,7 +211,7 @@
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, Preview, previewOf, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
-  import { ai, aiHeard } from './ai-state.svelte';
+  import { ai, aiHeard, aiSaid } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
@@ -608,15 +618,26 @@
   const look = $derived(looksOf(editorMode, role));
   const hides = (part: Part) => look.hidden.includes(part);
   const cms = $derived(editorMode === EditorMode.Cms);
-  const contentPages = $derived(pageEntries(listedPages, linked, route));
+  const contentPages = $derived(pageEntries(listedPages, linked, route, localeCodes));
   const tagAt = $derived(new Map(outline.map((item) => [outlineKey(item), item.tag])));
-  const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route) }) })));
+  const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route, localeCodes) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route, localeCodes) }) })));
   let cmsAt = $state<CmsSelection>({ kind: CollectionKind.Pages, route: '/' });
+  let collectionSets = $state<CollectionView[]>([]);
+  const mdEntries = entriesPort({ send: (message) => toHost(message), encode: (file) => readAsBase64(file), refusal: (file) => imageRefusal(file.name, file.size) });
+  const openSet = $derived(cmsAt.kind === CollectionKind.Entries ? collectionSets.find((set) => set.id === cmsAt.id) : undefined);
   let previewChoice = $state<PreviewChoice>({});
   let cmsLeftClosed = $state(false);
   let inviteOpen = $state(false);
   let inviteRequest = $state<{ site: string; emails: string[]; uploadKeys: boolean } | null>(null);
   let handoffFacts = $state<HandoffFacts | null>(null);
+  function askAgentToHandoff(prompt: string) {
+    tab = Tab.Ai;
+    if (agentRoute(sendBlock({ agent: ai.agent, detected: ai.agents.filter((one) => one.installed).length, state: ai.state })) === AgentRoute.Connect) {
+      return;
+    }
+    aiSaid(prompt, null);
+    toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
+  }
   const handoffMenu = $derived(menuOf({ account: account.state, visitor: role, facts: handoffFacts }));
   let previewWidth = $state(0);
   let previewSizing = $state<{ x: number; width: number } | null>(null);
@@ -664,11 +685,28 @@
   }
 
   let seo = $state<Seo | null>(null);
-  const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : picked || several ? null : shownRoute);
+  const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : shownRoute);
 
   $effect(() => {
     seoRoute !== null && toHost({ kind: ToHost.SeoRead, route: seoRoute, locale: localeAsk() });
   });
+
+  let auditPaths = $state<string[]>([]);
+  const findings = $derived(findingsOf({ seo, h1: h1Of(layers), paths: auditPaths }));
+  const FIX_TAB: Record<Exclude<Fix, Fix.None>, Tab> = { [Fix.Seo]: Tab.Seo };
+
+  $effect(() => {
+    void [seoRoute, tab === Tab.Checks];
+    toHost({ kind: ToHost.AuditPaths });
+  });
+
+  function fixCheck(fix: Fix) {
+    if (fix === Fix.None) {
+      return;
+    }
+
+    tab = FIX_TAB[fix];
+  }
 
   function saveSeo(changes: SeoChanges) {
     seoRoute !== null && toHost({ kind: ToHost.SeoWrite, route: seoRoute, changes, locale: localeAsk() });
@@ -1140,11 +1178,15 @@
     const current = untrack(() => picked);
     const at = pickedAt;
     translation = null;
+    format = null;
+    formatHint = null;
     if (!current || !isContentTag(current.tag)) {
       return;
     }
-    void probe(sourceText(current.source), current.instances).then((found) => {
+    void probe(sourceText(current.source), current.instances, current.rendered).then((found) => {
       translation = pickedAt === at ? (found.translation ?? null) : translation;
+      format = pickedAt === at ? (found.format ?? null) : format;
+      formatHint = pickedAt === at ? (found.formatHint ?? null) : formatHint;
     });
   });
 
@@ -1157,7 +1199,7 @@
     if (!current || !isContentTag(current.tag) || at === pickedAt) {
       return;
     }
-    void probe(sourceText(current.source), current.instances).then((found) => {
+    void probe(sourceText(current.source), current.instances, current.rendered).then((found) => {
       hoverTranslation = hoverAt === at ? (found.translation ?? null) : hoverTranslation;
     });
   });
@@ -1307,7 +1349,7 @@
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     editorMode = editorModeOf(prefs.editorMode);
     tab = tabsOfMode(editorMode)[0];
-    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.FormMessages }));
+    editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
     componentProps.load(prefs.components);
     componentFolders = prefs.componentFolders ?? componentFolders;
     reopen(lastSessionOf(prefs.session));
@@ -1428,7 +1470,7 @@
     [ToView.Routes]: (m) => (projectRoutes = m.routes),
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
+    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
     [ToView.Support]: (m) => (support = m.done),
@@ -1461,6 +1503,8 @@
     [ToView.Classes]: (m) => (classesState.view = m.view),
     [ToView.ContentState]: (m) => (contentState = m.state),
     [ToView.DataList]: (m) => takeViews(m.views),
+    [ToView.Collections]: (m) => ((collectionSets = m.collections), mdEntries.listed(m.collections)),
+    [ToView.EntryReply]: (m) => mdEntries.answered(m.id, m),
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
     [ToView.InvitePrepared]: () => undefined,
@@ -1474,6 +1518,7 @@
     [ToView.Seo]: (m) => m.route === seoRoute && (seo = m.seo),
     [ToView.SeoImage]: (m) => saveSeo({ image: m.src }),
     [ToView.FormMessages]: (m) => (formMessages = m.items),
+    [ToView.AuditPaths]: (m) => (auditPaths = m.paths),
     [ToView.ContentProbed]: (m) => (probes.get(m.id)?.(m.probe), probes.delete(m.id)),
     [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
@@ -1495,7 +1540,7 @@
   function setEditorMode(next: EditorMode) {
     editorMode = next;
     tab = tabsOfMode(next)[0];
-    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.FormMessages }), pickPageIfOpen());
+    next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }), pickPageIfOpen());
     savePrefs();
   }
 
@@ -1505,7 +1550,7 @@
     dataViews = views;
     const kept = views.some((v) => v.id === dataOpen) ? dataOpen : null;
     dataOpen = kept;
-    cmsAt = selectionAfterViews(cmsAt, views.map((v) => v.id), route);
+    cmsAt = selectionAfterViews(cmsAt, views.map((v) => v.id), shownRoute);
     dataOpen && !dataResults[dataOpen] && toHost({ kind: ToHost.DataRun, id: dataOpen });
   }
 
@@ -1514,12 +1559,12 @@
   }
 
   function pickPageIfOpen() {
-    cmsAt.kind === CollectionKind.Pages && (cmsAt = { kind: CollectionKind.Pages, route });
+    cmsAt.kind === CollectionKind.Pages && (cmsAt = { kind: CollectionKind.Pages, route: shownRoute });
   }
 
   function pickPage(path: string) {
     cmsAt = { kind: CollectionKind.Pages, route: path };
-    openPage(path);
+    openPage(withLocaleOf(path, route, localeCodes));
   }
 
   function setText(item: FormItem, value: string) {
@@ -1530,9 +1575,22 @@
     if (item.field) {
       return toHost({ kind: ToHost.ContentSet, id: item.field, value });
     }
+    if (item.patch === Patch.Format) {
+      return toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, format: { value }, locale: localeAsk() } });
+    }
     const was = item.source ?? item.value;
+    const origin = item.kind === FormKind.Template ? Origin.Field : Origin.Page;
 
-    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was, locale: localeAsk() } });
+    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was, locale: localeAsk(origin) } });
+  }
+
+  function setSibling(item: FormItem, sibling: Sibling, value: string) {
+    const found = item.row ? probed[item.key]?.translation : null;
+    if (!item.row || !found) {
+      return;
+    }
+    found.siblings = found.siblings.map((other) => (other.locale === sibling.locale ? { ...other, value } : other));
+    writeCell(item.row, sibling.locale, value);
   }
 
   function setSrc(item: FormItem, value: string) {
@@ -1572,6 +1630,15 @@
   const localeAsk = (origin = Origin.Page) => ({ lang: bridge.lang(), route, origin });
 
   let translation = $state<TranslationInfo | null>(null);
+  let format = $state<FormatInfo | null>(null);
+  let formatHint = $state<string | null>(null);
+
+  function changeFormat(edit: FormatEdit) {
+    if (picked) {
+      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value: '', format: edit, locale: localeAsk() } });
+    }
+  }
+
   let hoverTranslation = $state<TranslationInfo | null>(null);
   let translationsTable = $state<TranslationTable | null>(null);
   let translationsOpen = $state(false);
@@ -1630,16 +1697,16 @@
 
   function translate(value: string) {
     if (picked) {
-      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, locale: localeAsk(Origin.Field) } });
+      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, locale: localeAsk(Origin.Field) } });
     }
   }
 
-  function probe(at: string, instances: number): Promise<Probe> {
+  function probe(at: string, instances: number, rendered?: string): Promise<Probe> {
     const id = ++probeId;
 
     return new Promise((resolve) => {
       probes.set(id, resolve);
-      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk() });
+      toHost({ kind: ToHost.ContentProbe, id, at, instances, locale: localeAsk(), rendered });
     });
   }
 
@@ -2598,11 +2665,13 @@
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}
-    {#if localeInfo}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
+    {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
     <PageStateSwitch active={pageState} onpick={pickPageState} />
+    <div class="tb-optional">
     {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
+    </div>
     {#if isViewOnly(account)}<span class="zoom" data-testid="view-only">View only</span>{/if}
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     {/if}
@@ -2610,13 +2679,13 @@
     <div class="tb-right">
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} oninvite={canShare(account) ? () => shareMenu?.reveal() : undefined} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} />{/if}
-    {#if !account.visitor}<HandoffMenu menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} />{/if}
+    {#if !account.visitor}<HandoffMenu menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
     <button type="button" class="icon" class:on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </div>
   </header>
   <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
     {#if cms}
-      <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
+      <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">
@@ -2814,6 +2883,8 @@
         {#if !hides(Part.Agent)}<Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />{TAB_LABEL[Tab.Ai]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
+        {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
+        {#if shows(Tab.Checks)}<Tabs.Trigger value={Tab.Checks} class="tab" data-testid="checks-tab"><TabChecks size={14} />{TAB_LABEL[Tab.Checks]}{#if tabCount(findings.length)}{@const badge = tabCount(findings.length)}<span class="count" class:pill={badge?.pill} data-testid="checks-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
@@ -2834,7 +2905,7 @@
             </div>
           </div>
           {#if picked}
-            <Properties {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+            <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
           <div class="what" data-testid="selection">
@@ -2856,7 +2927,7 @@
           </div>
           {/if}
           {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} />{/if}
-          <Properties {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+          <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
@@ -2866,7 +2937,6 @@
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
           <p class="empty">{emptyText(previewState)}</p>
-          {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}
         {/if}
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
@@ -2879,6 +2949,12 @@
       {/each}
       <Tabs.Content value={Tab.Tokens}>
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
+      </Tabs.Content>
+      <Tabs.Content value={Tab.Seo}>
+        {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
+      </Tabs.Content>
+      <Tabs.Content value={Tab.Checks}>
+        <ChecksPanel {findings} onfix={fixCheck} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         {#if agentPanel}
@@ -2893,6 +2969,7 @@
     <div class="cms-main" data-testid="cms-main">
       <div class="cms-bar">
         <span class="spacer"></span>
+        {#if localeInfo}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
         {#if role !== Role.Client}<button type="button" class="chip" data-testid="invite-client" onclick={() => (inviteOpen = true)}>Invite client</button>{/if}
         <button type="button" class="chip" class:on={changesOpen} aria-expanded={changesOpen} data-testid="changes-toggle" onclick={() => (changesOpen = !changesOpen)}>Changes{#if changeCount}<span class="chip-count">{changeCount}</span>{/if}</button>
         {#if contentState?.team}<ScheduleBox disabled={(contentState?.changed.length ?? 0) === 0} onschedule={(runAt) => toHost({ kind: ToHost.ContentSchedule, runAt })} />{/if}
@@ -2907,13 +2984,19 @@
           {:else}
             <DataEmpty onlink={(link) => external.link(link)} />
           {/if}
+        {:else if cmsAt.kind === CollectionKind.Entries}
+          {#if openSet}
+            <CollectionsView port={mdEntries.port} collection={openSet} previewBase={url} />
+          {:else}
+            <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
+          {/if}
         {:else}
-          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route)} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
+          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
         {/if}
       </div>
       {#if changesOpen}
         <div class="cms-changes" data-testid="cms-changes">
-          <ContentSide entries={draftEntries} content={contentState} history={historyNow} scope={cmsAt.kind === CollectionKind.Pages ? pageTitle(cmsAt.route) : ''} {peers} agents={cloudAgent.feed.present} {role} finish={null} finishReady={false} {finished} onundo={(id) => toHost({ kind: ToHost.Revert, id })} onfinish={finishContent} onagent={() => (setEditorMode(EditorMode.Design), (tab = Tab.Ai))} onpublishundo={(commit) => toHost({ kind: ToHost.ContentUndo, commit })} onapprove={(branch) => toHost({ kind: ToHost.ContentApprove, branch })} onreject={(branch) => toHost({ kind: ToHost.ContentReject, branch })} onpolicy={(policy) => toHost({ kind: ToHost.ContentPolicy, policy, deploy: customDeploy })} ondeploy={(deploy) => toHost({ kind: ToHost.ContentPolicy, policy: contentState?.policy, deploy: deploy === contentState?.base ? undefined : deploy })} />
+          <ContentSide entries={draftEntries} content={contentState} history={historyNow} scope={cmsAt.kind === CollectionKind.Pages ? pageTitle(cmsAt.route, localeCodes) : ''} {peers} agents={cloudAgent.feed.present} {role} finish={null} finishReady={false} {finished} onundo={(id) => toHost({ kind: ToHost.Revert, id })} onfinish={finishContent} onagent={() => (setEditorMode(EditorMode.Design), (tab = Tab.Ai))} onpublishundo={(commit) => toHost({ kind: ToHost.ContentUndo, commit })} onapprove={(branch) => toHost({ kind: ToHost.ContentApprove, branch })} onreject={(branch) => toHost({ kind: ToHost.ContentReject, branch })} onpolicy={(policy) => toHost({ kind: ToHost.ContentPolicy, policy, deploy: customDeploy })} ondeploy={(deploy) => toHost({ kind: ToHost.ContentPolicy, policy: contentState?.policy, deploy: deploy === contentState?.base ? undefined : deploy })} />
         </div>
       {/if}
       {#if showPreview}<span class="preview-edge" role="separator" aria-orientation="vertical" aria-label="Resize preview" title="Drag to resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (previewSizing = { x: e.clientX, width: previewPx }))} onpointermove={(e) => previewSizing && (previewWidth = previewSizing.width - (e.clientX - previewSizing.x))} onpointerup={() => (previewSizing = null)}></span>{/if}
@@ -3166,6 +3249,19 @@
     min-width: auto;
   }
 
+  .tb-optional {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+  }
+
+  @container toolbar (max-width: 1100px) {
+    .tb-optional {
+      display: none;
+    }
+  }
+
   .tb-right {
     flex: 1 1 0;
     justify-content: flex-end;
@@ -3229,7 +3325,7 @@
     flex: 1 1 360px;
     align-items: center;
     gap: var(--ui-space-2);
-    min-width: 200px;
+    min-width: 96px;
     height: var(--topbar-control-h);
     padding: 0 var(--ui-space-2);
     border-radius: var(--ui-radius-full);

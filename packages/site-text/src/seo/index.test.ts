@@ -112,3 +112,31 @@ describe('translated metadata', () => {
     expect(fieldOf(seoOf(files, '/'), SeoKey.Title)).toMatchObject({ origin: Origin.Locked });
   });
 });
+
+describe('locale segment routes', () => {
+  const messages = [{ path: 'messages/en.json', text: '{"a":"b"}' }, { path: 'messages/it.json', text: '{"a":"c"}' }];
+
+  it('maps a next [locale] folder to the page for every language prefix', () => {
+    const files = [PKG('next'), ...messages, { path: 'app/[locale]/page.tsx', text: `export const metadata = { title: 'Home' };\n` }, { path: 'app/[locale]/about/page.tsx', text: `export default function A() {\n  return null;\n}\n` }];
+
+    expect(seoOf(files, '/')).toMatchObject({ file: 'app/[locale]/page.tsx' });
+    expect(seoOf(files, '/it')).toMatchObject({ file: 'app/[locale]/page.tsx' });
+    expect(seoOf(files, '/it/about')).toMatchObject({ file: 'app/[locale]/about/page.tsx' });
+    expect(seoEdits(files, '/it/about', { [SeoKey.Title]: 'Chi siamo' })).toMatchObject({ ok: true, files: [{ path: 'app/[locale]/about/page.tsx' }] });
+  });
+
+  it('maps sveltekit [[lang]] and astro [lang] folders', () => {
+    const svelte = [PKG('@sveltejs/kit'), ...messages, { path: 'src/routes/[[lang]]/about/+page.svelte', text: '<h1>About</h1>\n' }];
+    const astro = [PKG('astro'), ...messages, { path: 'src/pages/[lang]/index.astro', text: '<Layout title="Home"><h1>Hi</h1></Layout>\n' }];
+
+    expect(seoOf(svelte, '/it/about')).toMatchObject({ file: 'src/routes/[[lang]]/about/+page.svelte' });
+    expect(seoOf(svelte, '/about')).toMatchObject({ file: 'src/routes/[[lang]]/about/+page.svelte' });
+    expect(seoOf(astro, '/it')).toMatchObject({ framework: Framework.Astro, file: 'src/pages/[lang]/index.astro' });
+  });
+
+  it('does not strip a prefix that is not a language of the site', () => {
+    const files = [PKG('next'), ...messages, { path: 'app/[locale]/page.tsx', text: 'x' }];
+
+    expect(seoOf(files, '/fr')).toBeNull();
+  });
+});

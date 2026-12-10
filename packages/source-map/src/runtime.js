@@ -144,6 +144,7 @@ function inspectTagged(tagged, maxHtml, twin) {
     rect: rectOf(tagged),
     classes: tagged.getAttribute('class') ?? '',
     text: tagged.children.length ? null : tagged.textContent,
+    rendered: tagged.textContent,
     name: nameOf(tagged),
     instances: instancesOf(onPage).length,
     instanceIndex: instancesOf(tagged).indexOf(tagged),

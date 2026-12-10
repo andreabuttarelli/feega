@@ -8,9 +8,11 @@ import type { MediaAttribute, Placement, Probe } from './host/content/agency-typ
 import type { LocaleAsk, LocaleInfo } from './host/content/translations';
 import type { Edit as TextEdit } from '@feega/site-text/apply';
 import type { FormMessage } from '@feega/site-text/form-messages';
+import type { FormatEdit } from '@feega/site-text/i18n-format';
 import type { CellWrite, Table as TranslationTable } from '@feega/site-text/i18n-table';
 import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
 import type { BlockKind } from './host/content/blocks';
+import type { CollectionView, EntryAsk, EntryReply } from '../../packages/md-collections/src/types';
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
@@ -125,6 +127,7 @@ export type Pick = {
   classCount: number;
   ancestors: { source: Source; name: string }[];
   inner?: string;
+  rendered?: string;
   page?: PageTarget;
   attributes?: { name: string; value: string }[];
   variables?: { name: string; value: string }[];
@@ -144,7 +147,7 @@ export enum Styling {
   Css = 'css'
 }
 
-export type EditAsk = LiveEditAsk & { locale?: LocaleAsk; css?: Record<string, string>; scope?: Scope; inner?: string; page?: PageTarget; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget };
+export type EditAsk = LiveEditAsk & { locale?: LocaleAsk; format?: FormatEdit; css?: Record<string, string>; scope?: Scope; inner?: string; page?: PageTarget; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget };
 
 export enum ServerState {
   Detecting = 'detecting',
@@ -356,6 +359,9 @@ export enum ToHost {
   SeoRead = 'seo-read',
   SeoWrite = 'seo-write',
   SeoUpload = 'seo-upload',
+  AuditPaths = 'audit-paths',
+  CollectionsList = 'collections-list',
+  Entry = 'entry',
   ContentInsert = 'content-insert',
   ContentMedia = 'content-media',
   ContentUpload = 'content-upload',
@@ -589,6 +595,9 @@ export enum ToView {
   Seo = 'seo',
   SeoImage = 'seo-image',
   FormMessages = 'form-messages',
+  AuditPaths = 'audit-paths',
+  Collections = 'collections',
+  EntryReply = 'entry-reply',
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
@@ -744,7 +753,7 @@ export type HostMessage =
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
-  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk }
+  | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
   | { kind: ToHost.TranslationsList; locale: LocaleAsk }
   | { kind: ToHost.FormMessages }
@@ -753,6 +762,9 @@ export type HostMessage =
   | { kind: ToHost.SeoRead; route: string; locale: LocaleAsk }
   | { kind: ToHost.SeoWrite; route: string; changes: SeoChanges; locale: LocaleAsk }
   | { kind: ToHost.SeoUpload; name: string; data: string }
+  | { kind: ToHost.AuditPaths }
+  | { kind: ToHost.CollectionsList }
+  | { kind: ToHost.Entry; id: number; ask: EntryAsk }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
   | { kind: ToHost.ContentMedia; at: string; attribute: MediaAttribute; value: string }
   | { kind: ToHost.ContentUpload; at: string; name: string; data: string }
@@ -853,6 +865,9 @@ export type ViewMessage =
   | { kind: ToView.Seo; route: string; seo: Seo | null }
   | { kind: ToView.SeoImage; src: string }
   | { kind: ToView.FormMessages; items: FormMessage[] }
+  | { kind: ToView.AuditPaths; paths: string[] }
+  | { kind: ToView.Collections; collections: CollectionView[] }
+  | ({ kind: ToView.EntryReply; id: number } & EntryReply)
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }

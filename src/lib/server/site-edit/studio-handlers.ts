@@ -1,10 +1,13 @@
 import { Decision } from '@feega/cms-ui/port';
 import { surfaceOf } from '@feega/site-text/service';
+import { isDeveloperDraft } from '@feega/site-text/seo/drafts';
 import { can, OrgAction } from '$lib/org-roles';
 import type { Studio } from './access';
 import { draftsOf, DraftKind, DraftStatus, markAs, saveDraft, type Change, type Draft } from './drafts';
 import { Http, type Reply } from './handlers';
+import { publishEntryDrafts } from './entry-handlers';
 import { Approval, publishChanges } from './publish';
+import { entryDraftsOf } from './entry-drafts';
 import { cancelSchedule, createSchedule, rescheduleSchedule, schedulesOf } from './schedules';
 import { realVault, type Vault } from './vault';
 import { existingProject, keyStates, namesUsedBy, projectOf, publishKeys } from './view-keys';
@@ -18,6 +21,7 @@ const NOT_CONNECTED = 'Your agency has not connected GitHub to Feega yet';
 const BAD_TIME = 'Pick a time in the future';
 const NOT_ALLOWED = 'Only an owner, admin or developer publishes keys';
 const NO_SCHEDULE = 'This schedule can no longer be changed';
+const NOT_DEVELOPER = 'Only an owner, admin or developer changes the canonical address or noindex';
 const NOT_REVIEWER = 'Only your agency approves these changes';
 const NOTHING_WAITING = 'Nothing is waiting for approval';
 
@@ -53,6 +57,9 @@ export async function putDraft(studio: Studio, body: Body): Promise<Reply> {
   if (typeof body?.route !== 'string' || !body.route.startsWith('/') || !textOf(body.original) || !textOf(body.text) || typeof kind !== 'string' || !KINDS.has(kind)) {
     return bad('route, original and text are required');
   }
+  if (isDeveloperDraft(body.original) && !can(studio.role, OrgAction.Edit)) {
+    return reply(Http.Forbidden, { ok: false, error: NOT_DEVELOPER });
+  }
   await saveDraft(studio.db, scopeOf(studio), whoOf(studio), { route: body.route, original: body.original, text: body.text, kind: kind as DraftKind });
 
   return reply(Http.Ok, { ok: true });
@@ -60,8 +67,20 @@ export async function putDraft(studio: Studio, body: Body): Promise<Reply> {
 
 export async function publish(studio: Studio, body: Body): Promise<Reply> {
   const drafts = await chosen(studio, body?.routes);
+  if (drafts.some((draft) => isDeveloperDraft(draft.original)) && !can(studio.role, OrgAction.Edit)) {
+    return reply(Http.Forbidden, { ok: false, error: NOT_DEVELOPER });
+  }
+  const entries = body?.routes === undefined ? await entryDraftsOf(studio.db, scopeOf(studio)) : [];
+  const texts = drafts.length > 0 || entries.length === 0 ? await publishChanges({ db: studio.db, hub: studio.hub, scope: scopeOf(studio), editor: studio.editor, surface: surfaceOf(body?.surface) }, drafts.map(changeOf)) : null;
+  if (entries.length === 0 || (texts && texts.status !== Http.Ok)) {
+    return texts!;
+  }
+  const files = await publishEntryDrafts(studio);
+  if (files.status !== Http.Ok) {
+    return files;
+  }
 
-  return publishChanges({ db: studio.db, hub: studio.hub, scope: scopeOf(studio), editor: studio.editor, surface: surfaceOf(body?.surface) }, drafts.map(changeOf));
+  return reply(Http.Ok, { ...texts?.body, ok: true, sha: files.body.sha ?? texts?.body.sha, published: Number(texts?.body.published ?? 0) + files.published });
 }
 
 export async function reviewPending(studio: Studio, body: Body): Promise<Reply> {
@@ -98,6 +117,9 @@ export async function schedule(studio: Studio, body: Body): Promise<Reply> {
   const drafts = await chosen(studio, body?.routes);
   if (drafts.length === 0) {
     return bad('There is nothing to schedule');
+  }
+  if (drafts.some((draft) => isDeveloperDraft(draft.original)) && !can(studio.role, OrgAction.Edit)) {
+    return reply(Http.Forbidden, { ok: false, error: NOT_DEVELOPER });
   }
   await createSchedule(studio.db, scopeOf(studio), { ...whoOf(studio), email: studio.editor.email }, surfaceOf(body?.surface), runAt, drafts.map(changeOf));
 

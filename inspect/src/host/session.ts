@@ -10,6 +10,9 @@ import { agencyContent } from './content/agency-content';
 import { formMessagesIn } from './content/form-messages';
 import { localeInfo, translationTable } from './content/translations';
 import { seoRead } from './content/seo';
+import { auditedPaths } from '../audit';
+import { collectionsHost } from './collections/collections-host';
+import { EntryOp } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
 import { teamMode } from './content/team-mode';
@@ -672,6 +675,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
+  const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
   const agentFiles = contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
@@ -1373,12 +1377,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
-    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale) }),
+    [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale, m.rendered) }),
     [ToHost.TranslationsList]: async (m) => post({ kind: ToView.Translations, table: await translationTable(root, m.locale) }),
     [ToHost.TranslationWrite]: async (m) => {
       await edits.cell(m.cell).then((out) => edited(out, null));
       await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
     },
+    [ToHost.AuditPaths]: async () => post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) }),
     [ToHost.SeoRead]: async (m) => post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) }),
     [ToHost.SeoWrite]: async (m) => {
       await edits.seo({ route: m.route, changes: m.changes, context: m.locale }).then((out) => edited(out, null));
@@ -1392,6 +1397,12 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.FormMessageWrite]: async (m) => {
       await edits.formMessage(m.edits).then((out) => edited(out, null));
       await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
+    },
+    [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
+    [ToHost.Entry]: async (m) => {
+      const reply = await collectionsNow.answer(m.ask);
+      await post({ kind: ToView.EntryReply, id: m.id, ...reply });
+      reply.ok && m.ask.op !== EntryOp.Read && m.ask.op !== EntryOp.Upload && (await post({ kind: ToView.Collections, collections: await collectionsNow.list() }));
     },
     [ToHost.LocaleList]: async (m) => post({ kind: ToView.Locales, info: await localeInfo(root, m.locale) }),
     [ToHost.ContentInsert]: (m) => agencyNow().insert(m.at, m.block, m.placement).then((out) => edited(out, null)),

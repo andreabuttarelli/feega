@@ -1,7 +1,9 @@
 import { originOfAddress } from '../../../packages/site-text/src/address';
 import { OrgAction, can, isOrgRole } from '../../../src/lib/org-roles';
 import { AccountState } from '../messages';
-import { Code, type HandoffFacts } from '../host/handoff-types';
+import { Code, type HandoffFacts, type SiteGuess } from '../host/handoff-types';
+import { SendBlock } from './ai-view';
+import { promptOf } from './handoff-prompt';
 import { Role } from './content-chrome';
 
 export enum Gate {
@@ -10,6 +12,7 @@ export enum Gate {
 }
 
 export enum Item {
+  Agent = 'agent',
   SignIn = 'sign-in',
   Setup = 'setup',
   Invite = 'invite',
@@ -26,6 +29,19 @@ export enum StudioState {
 }
 
 export const INTRO = "Let your client edit this site's text and images. No code, no access to your repo.";
+
+export const STEPS = ['Your site online gets a small script.', 'Your client opens it, edits text and images, and you get a commit.'];
+
+export const NO_SITE_HINT = 'Not online yet? Deploy first, then come back.';
+
+export const HANDOFF_DOCS = 'https://docs.feega.app/more/invite-client/';
+
+export enum AgentRoute {
+  Send = 'send',
+  Connect = 'connect'
+}
+
+export const agentRoute = (block: SendBlock | null): AgentRoute => (block === null ? AgentRoute.Send : AgentRoute.Connect);
 
 export const ASK_ADMIN = 'Ask a team admin to hand this site off.';
 
@@ -89,6 +105,10 @@ export type Menu = {
   note: string;
   items: Record<Item, Gate>;
   keyNames: string[];
+  steps: string[];
+  prompt: string;
+  choices: SiteGuess[];
+  siteHint: string;
 };
 
 type Context = { input: MenuInput; signedIn: boolean; studio: StudioState };
@@ -104,6 +124,7 @@ const manages = (context: Context): boolean => context.signedIn && context.input
 const gate = (open: boolean): Gate => (open ? Gate.Open : Gate.Hidden);
 
 const RULES: Record<Item, (context: Context) => Gate> = {
+  [Item.Agent]: (c) => gate(manages(c) && c.studio === StudioState.NotSetUp),
   [Item.SignIn]: (c) => gate(!c.signedIn),
   [Item.Setup]: (c) => gate(manages(c) && c.studio === StudioState.NotSetUp),
   [Item.Invite]: (c) => gate(manages(c) && c.studio === StudioState.Ready),
@@ -111,6 +132,16 @@ const RULES: Record<Item, (context: Context) => Gate> = {
   [Item.Rerun]: (c) => gate(manages(c) && c.studio === StudioState.WaitingForSnippet),
   [Item.OpenStudio]: (c) => gate(c.signedIn && c.studio !== StudioState.NotSetUp && allowed(c, OrgAction.UseStudio))
 };
+
+const OTHERS = 'Found others, pick one or type yours.';
+
+function siteHintOf(sites: SiteGuess[]): string {
+  if (sites.length === 0) {
+    return NO_SITE_HINT;
+  }
+
+  return sites.length === 1 ? `Detected from ${sites[0].source}.` : `Detected from ${sites[0].source}. ${OTHERS}`;
+}
 
 function studioOf(signedIn: boolean, facts: HandoffFacts | null): StudioState {
   if (!signedIn) {
@@ -131,5 +162,18 @@ export function menuOf(input: MenuInput): Menu {
 
   const note = signedIn && !manages(context) ? ASK_ADMIN : STUDIO_HINT[studio];
 
-  return { site: input.facts?.site ?? null, studio, note, items, keyNames: input.facts?.keyNames ?? [] };
+  const sites = input.facts?.sites ?? [];
+  const steps = items[Item.Agent] === Gate.Open ? STEPS : [];
+
+  return {
+    site: input.facts?.site ?? null,
+    studio,
+    note,
+    items,
+    keyNames: input.facts?.keyNames ?? [],
+    steps,
+    prompt: input.facts ? promptOf(input.facts) : '',
+    choices: sites.length > 1 ? sites : [],
+    siteHint: siteHintOf(sites)
+  };
 }

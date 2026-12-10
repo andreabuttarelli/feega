@@ -18,9 +18,12 @@ const SEO_KEYS: Record<SeoKey, string[]> = {
   [SeoKey.Title]: ['title'],
   [SeoKey.Description]: ['description'],
   [SeoKey.Image]: ['ogImage', 'twitterImage'],
+  [SeoKey.Video]: ['ogVideo'],
   [SeoKey.Canonical]: [],
   [SeoKey.Noindex]: ['robots']
 };
+
+const OG_VIDEO: Entry = { by: 'property', is: 'og:video', holds: 'content' };
 
 const openOf = (text: string, pattern: RegExp): number | null => {
   const found = pattern.exec(text);
@@ -80,6 +83,7 @@ function read(text: string): Readings {
   out[SeoKey.Title] = first(stringProp(text, seo, 'title'), stringProp(text, head, 'title'));
   out[SeoKey.Description] = first(stringProp(text, seo, 'description'), entryValue(text, head, META[SeoKey.Description]!, 'meta'));
   out[SeoKey.Image] = first(stringProp(text, seo, 'ogImage'), entryValue(text, head, { by: 'property', is: 'og:image', holds: 'content' }, 'meta'));
+  out[SeoKey.Video] = first(stringProp(text, seo, 'ogVideo'), entryValue(text, head, OG_VIDEO, 'meta'));
   out[SeoKey.Canonical] = entryValue(text, head, { by: 'rel', is: 'canonical', holds: 'href' }, 'link');
   const robots = first(stringProp(text, seo, 'robots'), entryValue(text, head, META[SeoKey.Noindex]!, 'meta'));
   out[SeoKey.Noindex] = robots.state === State.Literal ? { value: robots.value.includes(NOINDEX) ? NOINDEX_ON : '', state: State.Literal } : robots;
@@ -164,7 +168,8 @@ function setSeoKeys(text: string, key: SeoKey, value: string, unit: string): str
 
 const ALTERNATE: Partial<Record<SeoKey, { list: 'meta'; entry: Entry }>> = {
   [SeoKey.Description]: { list: 'meta', entry: META[SeoKey.Description]! },
-  [SeoKey.Image]: { list: 'meta', entry: { by: 'property', is: 'og:image', holds: 'content' } }
+  [SeoKey.Image]: { list: 'meta', entry: { by: 'property', is: 'og:image', holds: 'content' } },
+  [SeoKey.Video]: { list: 'meta', entry: OG_VIDEO }
 };
 
 function usesHead(text: string, key: SeoKey): boolean {

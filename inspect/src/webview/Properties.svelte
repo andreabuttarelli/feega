@@ -22,6 +22,9 @@
   import Globe from '@lucide/svelte/icons/globe';
   import TemplateInput from '../../../packages/cms-ui/src/TemplateInput.svelte';
   import TranslationBadge from './TranslationBadge.svelte';
+  import FormatSection from './FormatSection.svelte';
+  import type { FormatEdit } from '@feega/site-text/i18n-format';
+  import type { FormatInfo } from '../host/content/formats';
   import type { TranslationInfo } from '../host/content/translations';
   import { missingIn } from './missing-font';
   import { UI_ICON_SVG, UiIcon } from './ui-icons';
@@ -52,9 +55,9 @@
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import { overrideTitle, rowOverrides } from './responsive';
 
-  type Props = { translation?: TranslationInfo | null; ontranslate?: (value: string) => void; onopentranslations?: () => void; pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[] };
+  type Props = { format?: FormatInfo | null; formatHint?: string | null; onformat?: (edit: FormatEdit) => void; translation?: TranslationInfo | null; ontranslate?: (value: string) => void; onopentranslations?: () => void; pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[] };
 
-  let { translation = null, ontranslate, onopentranslations, pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [] }: Props = $props();
+  let { format = null, formatHint = null, onformat, translation = null, ontranslate, onopentranslations, pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [] }: Props = $props();
 
   const missingHere = $derived(missingIn(pick.styles['font-family'] ?? '', palette.missing));
   const presentFonts = $derived(palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name)));
@@ -290,6 +293,7 @@
 {/snippet}
 
 <div class="properties" data-testid="properties">
+  {#if (format || formatHint) && onformat}<FormatSection {format} hint={formatHint} onedit={onformat} />{/if}
   {#if translation}
     <section class="translation" data-section="translation" data-testid="translation">
       <div class="translation-head"><span class="label">Translation</span><TranslationBadge name={translation.key} /><span class="where" data-testid="translation-where">{translation.locale} · {translation.file} · {translation.key}</span></div>

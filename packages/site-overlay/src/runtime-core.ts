@@ -11,7 +11,12 @@ type Deps = {
 const COOKIE_SECONDS = 31536000;
 
 function setCookie(doc: Document, name: string, value: string) {
-  doc.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_SECONDS}; SameSite=Lax`;
+  const key = encodeURIComponent(name);
+  const base = `${key}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_SECONDS}`;
+  doc.cookie = `${base}; SameSite=None; Secure`;
+  if (!doc.cookie.includes(`${key}=`)) {
+    doc.cookie = `${base}; SameSite=Lax`;
+  }
   doc.location?.reload();
 }
 

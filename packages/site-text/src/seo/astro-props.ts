@@ -10,6 +10,7 @@ const NAMES: Record<SeoKey, string[]> = {
   [SeoKey.Title]: ['title'],
   [SeoKey.Description]: ['description'],
   [SeoKey.Image]: ['image', 'ogImage', 'og_image', 'socialImage'],
+  [SeoKey.Video]: ['video', 'ogVideo', 'og_video'],
   [SeoKey.Canonical]: ['canonical', 'canonicalURL'],
   [SeoKey.Noindex]: ['noindex', 'noIndex']
 };

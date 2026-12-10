@@ -50,6 +50,12 @@ async function allowed(hub: SiteHub | null, target: Target, need: Need): Promise
   return permissions[need] ? null : fail(Http.Forbidden, need === Need.Write ? READ_ONLY : NO_ACCESS);
 }
 
+export const readAccess = (hub: SiteHub | null, target: Target): Promise<Reply | null> => allowed(hub, target, Need.Read);
+
+export const writeAccess = (hub: SiteHub | null, target: Target): Promise<Reply | null> => allowed(hub, target, Need.Write);
+
+export const behindGuard = guarded;
+
 async function guarded(run: () => Promise<Reply>): Promise<Reply> {
   try {
     return await run();
