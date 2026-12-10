@@ -114,6 +114,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     const seen = viewForVisitor(JSON.stringify(m), running.url.replace(/\/$/, ''), visitor, WEB).text;
     return seen ? deliver(JSON.parse(seen)) : undefined;
   };
+  const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback]));
+  const settingsShown = () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
   let closed = false;
   void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, { info: undefined, output: '', exit: null, upstream: running.upstream, attached: false }).forEach(reply) });
   const picks = new Map<number, (p: Pick | null) => void>();
@@ -182,7 +184,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await reply({ kind: ToView.App, url: running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
       await reply({ kind: ToView.Server, state: ServerState.Running });
       await comments.show();
-      await reply({ kind: ToView.Settings, values: Object.fromEntries(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback])), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
+      await settingsShown();
+    }
+    if (m.kind === ToHost.Setting) {
+      settingValues.set(m.key as SettingKey, m.value);
+      await settingsShown();
     }
     if (m.kind === ToHost.ContentProbe) {
       const ask = m as unknown as { id: number; at: string; instances: number; locale?: LocaleAsk };
@@ -307,6 +313,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.MotionEdit) {
       const out = await edits.motion((m as unknown as { edit: MotionEdit }).edit);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await reply({ kind: ToView.Motion, model: await edits.motionScan() });
+    }
+    if (m.kind === ToHost.MotionAdd) {
+      const out = await edits.motionAdd((m as unknown as { at: string }).at);
       saves.push(out);
       await history();
       await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });

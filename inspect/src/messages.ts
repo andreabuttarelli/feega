@@ -255,6 +255,7 @@ export enum ToHost {
   LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
+  MotionAdd = 'motion-add',
   ShareShow = 'share-show',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
@@ -675,6 +676,7 @@ export type HostMessage =
   | { kind: ToHost.LogsClear }
   | { kind: ToHost.MotionScan }
   | { kind: ToHost.MotionEdit; edit: MotionEdit }
+  | { kind: ToHost.MotionAdd; at: string }
   | { kind: ToHost.Move; from: string; to: string; place: Place }
   | { kind: ToHost.Structure; op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace; markup?: string }; wrap?: WrapTag }
   | { kind: ToHost.StructureMany; op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag }
