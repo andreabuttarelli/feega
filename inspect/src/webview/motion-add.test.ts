@@ -7,6 +7,7 @@ const driver = (calls: string[]): MotionDriver => ({
   play: () => undefined,
   replay: () => undefined,
   trigger: () => undefined,
+  hover: () => undefined,
   ease: () => undefined,
   edit: () => undefined,
   scan: () => calls.push('scan'),
