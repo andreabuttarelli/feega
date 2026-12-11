@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, type Flow } from './flow-record';
+
+const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, image: 'onboarding/01.webp' }] });
+
+describe('slugOf', () => {
+  it('lowercases and joins words with hyphens', () => {
+    expect(slugOf('  New user  onboarding!! ')).toBe('new-user-onboarding');
+  });
+
+  it('keeps accents out and never returns an empty slug', () => {
+    expect(slugOf('Città')).toBe('citta');
+    expect(slugOf('???')).toBe('flow');
+  });
+});
+
+describe('uniqueSlug', () => {
+  it('numbers a slug that is taken', () => {
+    expect(uniqueSlug('Onboarding', ['onboarding', 'onboarding-2'])).toBe('onboarding-3');
+  });
+});
+
+describe('paths', () => {
+  it('keeps a flow in a json file and its pictures in a folder of the same name', () => {
+    expect(flowFile('onboarding')).toBe('.feega/flows/onboarding.json');
+    expect(imagePath('onboarding', 0)).toBe('onboarding/01.webp');
+    expect(imagePath('onboarding', 11)).toBe('onboarding/12.webp');
+    expect(notesFile()).toBe('.feega/flows/notes.json');
+  });
+});
+
+describe('labelOf', () => {
+  it.each([
+    [StepKind.Click, 'Sign up', "Click 'Sign up'"],
+    [StepKind.Submit, 'Create account', "Submit 'Create account'"],
+    [StepKind.Input, 'Email', "Type in 'Email'"],
+    [StepKind.Open, 'Menu', "Open 'Menu'"],
+    [StepKind.Navigate, '/welcome', 'Go to /welcome']
+  ])('%s', (kind, text, label) => {
+    expect(labelOf(kind, text)).toBe(label);
+  });
+
+  it('shortens long text', () => {
+    expect(labelOf(StepKind.Click, 'x'.repeat(80))).toBe(`Click '${'x'.repeat(39)}…'`);
+  });
+
+  it('falls back to the element when it has no text', () => {
+    expect(labelOf(StepKind.Click, '  ', 'button')).toBe('Click button');
+  });
+});
+
+describe('maskedValue', () => {
+  it.each([
+    [{ type: 'password', name: 'pw' }, 'secret'],
+    [{ type: 'email', name: 'e' }, 'a@b.co'],
+    [{ type: 'text', name: 'user_email' }, 'a@b.co'],
+    [{ type: 'tel', name: 'p' }, '123'],
+    [{ type: 'text', name: 'card-number' }, '4242']
+  ])('masks %j', (field, value) => {
+    expect(maskedValue(field, value)).toBe('••••');
+  });
+
+  it('keeps an ordinary value, shortened', () => {
+    expect(maskedValue({ type: 'text', name: 'company' }, 'Acme')).toBe('Acme');
+    expect(maskedValue({ type: 'text', name: 'company' }, 'a'.repeat(100))).toBe(`${'a'.repeat(59)}…`);
+  });
+});
+
+describe('a flow file', () => {
+  it('round trips', () => {
+    expect(parseFlow(serializeFlow(flow()))).toEqual(flow());
+  });
+
+  it('ends with a newline and uses two spaces, so it diffs well in git', () => {
+    const text = serializeFlow(flow());
+
+    expect(text.endsWith('\n')).toBe(true);
+    expect(text).toContain('\n  "name": "Onboarding"');
+  });
+
+  it.each(['', 'nope', '{}', '{"name":"x","slug":"x","steps":[{"url":1}]}', '{"name":"x","slug":"x","steps":[{"url":"/","kind":"fly","label":"l","src":null,"rect":null,"image":"i"}]}'])('refuses %s', (text) => {
+    expect(parseFlow(text)).toBeNull();
+  });
+});
+
+describe('notes', () => {
+  it('makes a note at a point, neutral by default', () => {
+    expect(newNote('n1', { x: 100, y: 50 })).toEqual({ id: 'n1', x: 100, y: 50, w: 240, h: 160, text: '', tone: NoteTone.Neutral });
+  });
+
+  it('keeps a minimum size when resized', () => {
+    expect(resizeNote(newNote('n1', { x: 0, y: 0 }), 10, 10)).toMatchObject({ w: 120, h: 80 });
+  });
+
+  it('round trips, and drops notes with an unknown colour', () => {
+    const notes = [newNote('n1', { x: 1, y: 2 })];
+
+    expect(parseNotes(serializeNotes(notes))).toEqual(notes);
+    expect(parseNotes('[{"id":"n","x":0,"y":0,"w":1,"h":1,"text":"","tone":"purple"}]')).toEqual([]);
+    expect(parseNotes('garbage')).toEqual([]);
+  });
+});
