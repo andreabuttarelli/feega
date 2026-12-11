@@ -15,6 +15,7 @@
   import { newNote, type LoadedFlow, type Note } from '../host/flow-record';
   import Circle from '@lucide/svelte/icons/circle-dot';
   import StickyNote from '@lucide/svelte/icons/sticky-note';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
   import FlowArrows from './FlowArrows.svelte';
   import { columnsOfPages, layoutFlows, shownDevices, toggleDevice, type Devices } from './flow-layout';
   import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
@@ -24,13 +25,17 @@
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Tablet from '@lucide/svelte/icons/tablet';
   import type { FilesChange } from './files-change';
-  import type { PageTarget } from './comments';
+  import type { PageTarget, Thread } from './comments';
+  import SnapComposer from './SnapComposer.svelte';
+  import type { CommentDraft } from '../host/cloud-api';
+  import PinLayer, { type PinBox } from './PinLayer.svelte';
+  import { elementUnder, sourceOfText, type Rect, type SnapAsk } from './snapshot-comments';
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
 
-  type Props = { flows?: LoadedFlow[]; notes?: Note[]; replayFailed?: string[]; replaying?: string | null; onrecord?: () => void; onreplay?: (slug: string) => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; replayFailed?: string[]; replaying?: string | null; onrecord?: () => void; onreplay?: (slug: string) => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { flows = [], notes = [], replayFailed = [], replaying = null, onrecord = () => undefined, onreplay = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], replayFailed = [], replaying = null, onrecord = () => undefined, onreplay = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   const EXTRA_DEVICES = [
     { size: Size.Tablet, icon: Tablet },
@@ -151,6 +156,26 @@
     onnotes([...notes, newNote(`n${Date.now().toString(36)}`, worldPoint(at, root))]);
   }
 
+  let commenting = $state(false);
+  let asking = $state<SnapAsk | null>(null);
+
+  type PinTarget = { box: PinBox; label: string; url: string; route: string; fallback: string };
+
+  const pinTargets = $derived<PinTarget[]>([
+    ...recorded.cards.map((c) => ({ box: { key: `flow:${c.key}`, x: c.x, y: c.y, width: c.width, height: c.height, pageW: c.viewport.w }, label: c.label, url: c.url, route: c.url.split(/[?#]/)[0], fallback: `.feega/flows/${c.flow}.json` })),
+    ...layout.frames.filter((f) => f.variant && shown[f.key]).map((f) => ({ box: { key: f.key, x: f.x, y: f.y, width: f.width, height: f.height, pageW: SIZES[f.size].width ?? f.width }, label: f.variant!.label, url: f.target ?? f.route, route: f.route, fallback: fileOf(f.route) ?? f.route }))
+  ]);
+
+  function composeSnap(key: string, rect: Rect) {
+    const at = pinTargets.find((t) => t.box.key === key);
+    commenting = false;
+    if (!at) {
+      return;
+    }
+    const src = elementUnder(rect, anchors[at.route] ?? []);
+    asking = { target: { card: key, label: at.label, url: at.url, rect }, found: src ? sourceOfText(src) : null, fallback: at.fallback };
+  }
+
   const openRecorded = (route: string) => onopen({ route, size: Size.Desktop });
 
   function ondblclick(e: MouseEvent) {
@@ -161,7 +186,13 @@
     }
   }
 
+  const COMMENT_KEY = 'KeyC';
+
   function onkeydown(e: KeyboardEvent) {
+    if (e.code === COMMENT_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) {
+      commenting = !commenting;
+      return;
+    }
     if (e.code === NOTE_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) {
       addNote();
       return;
@@ -217,10 +248,12 @@
     {/each}
   {/snippet}
   {#snippet overlay()}
+    <PinLayer boxes={pinTargets.map((t) => t.box)} {threads} {commenting} active={activePin} oncompose={composeSnap} {onpin} />
     <FlowArrows arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
   {/snippet}
   {#snippet bar()}
     <button type="button" aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><Circle size={14} /></button>
+    <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={14} /></button>
     <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={14} /></button>
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={14} /></button>
   {/snippet}
@@ -229,6 +262,10 @@
     {#if frame.target === null}<div class="manual"><ExampleField pattern={frame.route} onadd={(path) => onadd(frame.route, path)} /></div>{/if}
   {/snippet}
 </CanvasShell>
+
+{#if asking}
+  <SnapComposer ask={asking} enabled={commentsOn} onsend={(draft) => (onsnapcomment(draft), (asking = null))} oncancel={() => (asking = null)} />
+{/if}
 
 <style>
   .row-label {

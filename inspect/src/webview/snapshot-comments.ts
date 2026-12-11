@@ -67,3 +67,5 @@ export function pinAt(pins: SnapPin[], point: Point): SnapPin | null {
 
   return under.sort((a, b) => areaOf(a.rect) - areaOf(b.rect))[0] ?? null;
 }
+
+export type SnapAsk = { target: SnapTarget; found: Source | null; fallback: string };

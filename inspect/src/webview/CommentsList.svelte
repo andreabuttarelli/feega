@@ -7,7 +7,7 @@
 
   type CommentsState = { enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string };
 
-  let { cloud, picked, page = null, access, composing, onsubmit, oncancel, onresolve, onselect, oncopy, onsend, onpublish }: { cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
+  let { cloud, picked, page = null, activeId = null, access, composing, onsubmit, oncancel, onresolve, onselect, oncopy, onsend, onpublish }: { cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; activeId?: string | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
 
   let showResolved = $state(false);
   let text = $state('');
@@ -99,7 +99,7 @@
     {/if}
     {#if !threads.length && !composing}<p class="empty" data-testid="comments-empty">{access === CommentsAccess.Guest ? 'No open comments. Sign in to leave one.' : 'No open comments. Select an element and press C to leave one.'}</p>{/if}
     {#each threads as thread (thread.root.id)}
-      <div class="thread" class:resolved={thread.root.resolvedAt !== null} data-testid="comment-thread">
+      <div class="thread" class:resolved={thread.root.resolvedAt !== null} class:active={thread.root.id === activeId} data-testid="comment-thread" data-id={thread.root.id}>
         <button type="button" class="what" onclick={() => onselect(sourceOfComment(thread.root))}>
           <strong>{thread.root.authorName}</strong>
           <span class="meta">{placeOf(thread.root)} · {timeOf(thread.root.createdAt)}</span>
@@ -276,5 +276,8 @@
   .empty {
     padding: 12px;
     color: var(--ui-text-2);
+  }
+  .thread.active {
+    outline: 2px solid var(--ui-orange);
   }
 </style>

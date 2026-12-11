@@ -3,6 +3,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { CloudComment } from '../src/host/cloud-api.ts';
+import type { CommentsCloud } from '../src/host/comments.ts';
 import { DARK, openPanel } from './harness.mts';
 
 const SHOTS = process.env.SHOTS_DIR!;
@@ -33,7 +35,28 @@ write('src/routes/+page.svelte', `<section class="hero"><h1>Launch in an afterno
 write('src/routes/signup/+page.svelte', `<script>\n  import { goto } from '$app/navigation';\n</script>\n<section class="hero"><h1>Create your account</h1></section>\n<form onsubmit={(e) => { e.preventDefault(); goto('/welcome'); }}>\n  <input name="company" aria-label="Company" placeholder="Company" />\n  <button class="cta" type="submit">Create account</button>\n</form>\n<style>${CSS}</style>`);
 write('src/routes/welcome/+page.svelte', `<section class="hero"><h1>Welcome aboard</h1><p>Your workspace is ready.</p></section><style>${CSS}</style>`);
 
-const { page } = await openPanel(root, DARK);
+const stored: CloudComment[] = [];
+const cloud: CommentsCloud = {
+  sessionId: () => 's1',
+  api: {
+    comments: async () => [...stored],
+    addComment: async (id, draft) => {
+      const made: CloudComment = { id: `c${stored.length + 1}`, sessionId: id, authorId: 'u1', authorName: 'Ada', createdAt: new Date(Date.now() + stored.length * 1000).toISOString(), resolvedAt: null, resolvedBy: null, ...draft, parentId: draft.parentId ?? null };
+      stored.push(made);
+      return made;
+    },
+    resolve: async (_id, commentId) => {
+      const found = stored.find((c) => c.id === commentId)!;
+      found.resolvedAt = new Date().toISOString();
+      return found;
+    }
+  }
+};
+
+const panel = await openPanel(root, DARK, cloud);
+const { page } = panel;
+await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+await page.evaluate(() => window.postMessage({ kind: 'share', state: 'live', available: true, name: 'Ada', visibility: 'link', orgSharing: false, teamUrl: '', url: 'https://x.test/s1', visitors: [], notice: false }, '*'));
 await page.setViewportSize({ width: 1600, height: 1000 });
 const app = page.frameLocator('[data-testid=app-frame]');
 const flowsDir = join(root, '.feega/flows');
@@ -75,7 +98,7 @@ const focusFlow = async () => {
   void last;
   await page.mouse.move(box.x + 4, box.y + box.height / 2);
   await page.keyboard.down('Control');
-  for (let i = 0; i < 80 && parseInt(await page.locator('[data-testid=canvas-percent]').innerText()) < 34; i++) {
+  for (let i = 0; i < 80 && parseInt(await page.locator('[data-testid=canvas-percent]').innerText()) < 42; i++) {
     await page.mouse.wheel(0, -20);
     await page.waitForTimeout(40);
   }
@@ -121,6 +144,51 @@ assert.equal(notes[0].text, 'Ask design: should the form validate on blur?');
 assert.equal(notes[0].tone, 'orange');
 await shotFlow('15-sticky-notes');
 
+const second = page.locator('[data-testid=flow-snap]').nth(1);
+const field = saved.steps[1].rect;
+const dragOnSnapshot = async () => {
+  const card = (await second.boundingBox())!;
+  const unit = card.width / saved.viewport.w;
+  const from = { x: card.x + field.x * unit + 10, y: card.y + field.y * unit + 4 };
+  await page.locator('[data-testid=canvas-snap-comment]').click();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + field.w * unit - 20, from.y + field.h * unit - 8, { steps: 6 });
+  await page.mouse.up();
+};
+await dragOnSnapshot();
+await page.locator('[data-testid=comment-composer]').waitFor({ timeout: 15_000 });
+assert.match(await page.locator('[data-testid=comment-composer] .target').innerText(), /Type in 'Company'/, 'the composer names the step');
+await page.locator('[data-testid=comment-input]').fill('Make this field taller and add a label');
+await page.locator('[data-testid=comment-send]').click();
+await page.locator('[data-testid=snap-pin]').first().waitFor({ timeout: 15_000 });
+assert.equal(await page.locator('[data-testid=snap-pin]').count(), 1, 'a numbered pin on the snapshot');
+const snapSelector = JSON.parse(stored[0].selector.slice('snap '.length));
+assert.equal(snapSelector.card, 'flow:onboarding#1');
+assert.equal(snapSelector.url, '/signup');
+assert.ok(snapSelector.rect.w > 100 && snapSelector.rect.h > 20, 'the rectangle is kept in page pixels');
+assert.match(stored[0].sourceFile, /\.svelte$/, 'the element under the rectangle is the source');
+await page.waitForTimeout(600);
+await shotFlow('20-snapshot-comment');
+await page.locator('[data-testid=snap-pin]').click();
+await page.locator('[data-testid=comment-thread].active').waitFor({ timeout: 10_000 });
+await page.locator('[data-testid=comment-copy]').click();
+await page.waitForTimeout(500);
+const payload = panel.copied.at(-1) ?? '';
+assert.match(payload, /snapshot: Type in 'Company' \(flow:onboarding#1\)/);
+assert.match(payload, /page: \/signup/);
+assert.match(payload, /area: x \d+, y \d+, \d+ × \d+ \(page pixels\)/);
+assert.match(payload, /source: .*\.svelte:\d+:\d+/);
+
+await page.locator('[data-testid=comment-resolve]').click();
+await page.locator('[data-testid=comment-rule]').check();
+await page.locator('[data-testid=comment-resolve-confirm]').click();
+await page.waitForFunction(() => document.querySelectorAll('[data-testid=snap-pin]').length === 0, undefined, { timeout: 10_000 });
+await page.locator('[data-testid=pages-tab]').click();
+await page.locator('[data-testid=canvas-open-pages]').click();
+await page.locator('[data-testid=pages-canvas]').waitFor();
+await page.waitForTimeout(2000);
+await page.waitForFunction(() => document.querySelectorAll('[data-testid=snap-pin]').length === 0, undefined, { timeout: 10_000 });
 await page.locator('[data-testid=flow-replay]').evaluate((el) => (el as HTMLElement).click());
 await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Replay', undefined, { timeout: 90_000 });
 assert.equal(await page.locator('[data-testid=flow-broken]').count(), 0, 'an unchanged page replays cleanly');
