@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { agentContext, agentContexts, commentContext, commentPrompt, type AgentView } from './agent-context';
+import { selectorOfTarget, targetLines } from './snapshot-comments';
 import type { CloudComment } from '../host/cloud-api';
 import type { Pick } from '../messages';
 
@@ -60,6 +61,15 @@ describe('commentContext', () => {
     const reply = { authorName: 'Bob', body: 'Agreed' } as CloudComment;
 
     expect(commentContext(comment, [reply])).toContain('comment: Tighter padding\nreply from Bob: Agreed\nsource:');
+  });
+});
+
+describe('commentContext on a snapshot', () => {
+  const target = { card: 'flow:onboarding#1', label: "Type in 'Company'", url: '/signup', rect: { x: 64, y: 467, w: 560, h: 60 } };
+  const comment = { id: 'c1', authorName: 'Ada', body: 'Too small', selector: selectorOfTarget(target), sourceFile: 'src/Form.svelte', sourceLine: 4, sourceCol: 3 } as CloudComment;
+
+  it('gives the step, the page, the area and the element instead of a selector', () => {
+    expect(commentContext(comment)).toBe(['Feega comment', 'author: Ada', 'comment: Too small', 'source: src/Form.svelte:4:3', ...targetLines(target)].join('\n'));
   });
 });
 
