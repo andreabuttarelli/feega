@@ -203,7 +203,7 @@
   import PageAddress from './PageAddress.svelte';
   import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
-  import { agentContexts, commentContext, type AgentView } from './agent-context';
+  import { agentContexts, commentContext, commentPrompt, type AgentView } from './agent-context';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
   import CloudAgentPanel from './CloudAgentPanel.svelte';
@@ -217,7 +217,7 @@
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
-  import { CommentsTab, pinIdOf, pinSlot, pinsOf, seenAfter, sourceOfComment, threadsOf, unreadOf } from './comments';
+  import { CommentsTab, pinIdOf, pinSlot, pinsOf, seenAfter, sourceOfComment, threadsOf, unreadOf, type PageTarget } from './comments';
   import { HOST_PEER, type Point, type Present } from '../../../packages/share-protocol/src/frame';
   import PeerLayer from './PeerLayer.svelte';
   import PeerAvatars from './PeerAvatars.svelte';
@@ -419,6 +419,7 @@
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
+  let commentPage = $state<PageTarget | null>(null);
   let pinRects = $state<Record<string, Pick['rect'] | null>>({});
   let lostSlots = $state<Record<string, boolean>>({});
   let pinned = new Set<string>();
@@ -1063,6 +1064,7 @@
       showToast('Comments need a shared session');
       return;
     }
+    commentPage = null;
     leftClosed = false;
     leftTab = LeftTab.Comments;
     composing = true;
@@ -1071,6 +1073,29 @@
   function sendComment(draft: CommentDraft) {
     toHost({ kind: ToHost.CommentAdd, draft });
     composing = false;
+    commentPage = null;
+  }
+
+  function cancelComment() {
+    composing = false;
+    commentPage = null;
+  }
+
+  function commentOnPage(page: PageTarget) {
+    if (!cloud.enabled) {
+      showToast('Comments need a shared session');
+      return;
+    }
+    showView(ViewKind.Editor);
+    go(page.route);
+    commentPage = page;
+    leftClosed = false;
+    leftTab = LeftTab.Comments;
+    composing = true;
+  }
+
+  function sendCommentToAgent(comment: CloudComment, replies: CloudComment[]) {
+    askAgentToHandoff(commentPrompt(comment, replies));
   }
 
   function heardStep(step: OnboardingStep) {
@@ -2300,7 +2325,8 @@
     }
   }
 
-  const CANVAS_RELEASED = false;
+  const FLOWS_RELEASED = true;
+  const COMPONENTS_CANVAS_RELEASED = false;
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
@@ -2670,7 +2696,7 @@
       <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
     </div>
     {/if}
-    {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
+    {#if FLOWS_RELEASED}<button type="button" class="icon" title="Flows" aria-label="Flows" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
@@ -2716,13 +2742,13 @@
     </div>
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Pages}>
-      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
+      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} oncanvas={FLOWS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
-      <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
+      <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Comments}>
-      <CommentsList {cloud} {picked} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={() => (composing = false)} onresolve={(id) => toHost({ kind: ToHost.CommentResolve, id })} onselect={select} oncopy={copyComment} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+      <CommentsList {cloud} {picked} page={commentPage} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
     </Tabs.Content>
     </Tabs.Root>
     {/if}
@@ -2736,7 +2762,7 @@
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
     <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />

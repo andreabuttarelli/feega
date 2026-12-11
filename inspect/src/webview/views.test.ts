@@ -68,7 +68,7 @@ describe('presentationOf', () => {
 describe('rowTabsOf', () => {
   it('names the first tab after the project, like the desktop window', () => {
     const tabs = tabsOf({ focus: 'Card', pages: true, components: false }, ViewKind.Editor);
-    expect(rowTabsOf('react-css', tabs).map((t) => t.title)).toEqual(['react-css', 'Pages canvas']);
+    expect(rowTabsOf('react-css', tabs).map((t) => t.title)).toEqual(['react-css', 'Flows']);
   });
 
   it('is one tab for a project with nothing else open', () => {
@@ -88,7 +88,7 @@ describe('shell tabs', () => {
   });
 
   it('names a view after its project', () => {
-    expect(shellTitleOf('traidue.com', 'Pages canvas')).toBe('traidue.com · Pages canvas');
+    expect(shellTitleOf('traidue.com', 'Flows')).toBe('traidue.com · Flows');
   });
 });
 

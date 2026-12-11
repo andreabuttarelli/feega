@@ -42,7 +42,7 @@ async function linkedPaths(appRoot: string): Promise<string[]> {
   return [...new Set(found.flat())];
 }
 
-const generatorFiles = (file: string): string[] => [file, ...(PAGE_SIBLINGS[basename(file)] ?? []).map((name) => join(dirname(file), name))];
+export const generatorFiles = (file: string): string[] => [file, ...(PAGE_SIBLINGS[basename(file)] ?? []).map((name) => join(dirname(file), name))];
 
 async function entryPaths(appRoot: string, route: string, files: string[]): Promise<string[]> {
   const scopes = new Scopes(appRoot);

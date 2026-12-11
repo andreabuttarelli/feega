@@ -9,13 +9,16 @@
   import { pageKeysOf } from './canvas-stale';
   import type { CanvasView, Viewport } from './canvas-view';
   import ExampleField from './ExampleField.svelte';
+  import FlowArrows from './FlowArrows.svelte';
+  import { arrowsOf, edgesOf } from './flows';
   import type { FilesChange } from './files-change';
+  import type { PageTarget } from './comments';
   import type { PageRow } from './pages';
   import { SIZES } from './sizes';
 
-  type Props = { rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { rows, base, onopen, onadd, onclose, changed }: Props = $props();
+  let { rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   let snaps = $state<Record<string, { url: string; capped: boolean; height: number }>>({});
   let unrendered = $state<string[]>([]);
@@ -53,6 +56,9 @@
   $effect(() => () => queue.want([], view, viewport));
 
   const watch = (next: CanvasView, size: Viewport) => ((view = next), (viewport = size));
+  const edges = $derived(edgesOf(rows));
+  const arrows = $derived(arrowsOf(edges, layout.frames, view.scale));
+  const fileOf = (route: string) => rows.find((r) => r.route === route)?.file ?? null;
   const currentRoute = $derived(rows.find((r) => r.current)?.route ?? null);
 
   const dimsOf = (f: CanvasFrame) => `${SIZES[f.size].label} · ${f.width} × ${f.pageHeight}`;
@@ -74,7 +80,7 @@
 <CanvasShell
   frames={layout.frames}
   bounds={layout.bounds}
-  label="Pages canvas"
+  label="Flows"
   testid="pages-canvas"
   frameLabel={dimsOf}
   snapshots={shown}
@@ -85,8 +91,9 @@
   {onclose}
 >
   {#snippet world()}
+    <FlowArrows {arrows} />
     {#each layout.rows as row (row.route)}
-      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y}px`} data-testid="canvas-row">{row.route}{#if row.dynamic}<span class="tag" data-testid="canvas-example">{row.example?.label ?? 'dynamic'}</span>{/if}</h2>
+      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y}px`} data-testid="canvas-row">{row.route}{#if row.dynamic}<span class="tag" data-testid="canvas-example">{row.example?.label ?? 'dynamic'}</span>{/if}{#if fileOf(row.route) !== null}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet card(frame: CanvasFrame)}
@@ -108,6 +115,19 @@
 
   .row-label.on {
     color: var(--ui-text);
+  }
+
+  .comment {
+    margin-left: 0.8em;
+    padding: 0 0.6em;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    font-size: 0.7em;
+    font-weight: 400;
+    cursor: pointer;
   }
 
   .tag {

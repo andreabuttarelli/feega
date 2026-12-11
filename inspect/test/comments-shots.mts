@@ -53,6 +53,7 @@ await page.locator('.reply').first().waitFor({ timeout: 10_000 });
 await page.screenshot({ path: join(SHOTS, '3-reply.png') });
 
 await page.locator('[data-testid=comment-resolve]').click();
+await page.locator('[data-testid=comment-resolve-confirm]').click();
 await page.waitForFunction(() => document.querySelectorAll('[data-testid=comment-pin]').length === 0, null, { timeout: 10_000 });
 assert.equal(await pins().count(), 0, 'a resolved comment loses its pin');
 await page.locator('[data-testid=comments-resolved-toggle]').click();

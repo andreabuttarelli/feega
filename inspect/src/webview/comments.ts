@@ -10,6 +10,10 @@ export enum CommentsTab {
 }
 
 const NOTHING_SEEN = '';
+const PAGE_LINE = 1;
+const PAGE_COL = 1;
+
+export type PageTarget = { route: string; file: string | null };
 
 export type Thread = { root: CloudComment; replies: CloudComment[] };
 
@@ -58,6 +62,15 @@ export function draftOf(pick: Pick | null, text: string, replyTo?: CloudComment)
     return null;
   }
   return { body, selector: selectorOf(pick), sourceFile: pick.source.file, sourceLine: pick.source.line, sourceCol: pick.source.col };
+}
+
+export function pageDraftOf(page: PageTarget, text: string): CommentDraft | null {
+  const body = text.trim();
+  if (!body || page.file === null) {
+    return null;
+  }
+
+  return { body, selector: `page ${page.route}`, sourceFile: page.file, sourceLine: PAGE_LINE, sourceCol: PAGE_COL };
 }
 
 const STATUS_TEXT: Record<ReviewStatus, string> = { open: 'Awaiting review', changes_requested: 'Changes requested', approved: 'Approved' };

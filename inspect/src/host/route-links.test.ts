@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linksOf } from './route-links';
+import { flowLinksOf, linksOf } from './route-links';
 
 describe('linksOf', () => {
   it.each([
@@ -32,5 +32,15 @@ describe('linksOf', () => {
 
   it('keeps each path once', () => {
     expect(linksOf('<a href="/a/b"></a><a href="/a/b"></a>')).toEqual(['/a/b']);
+  });
+});
+
+describe('flowLinksOf', () => {
+  it('keeps the link to the home page', () => {
+    expect(flowLinksOf('<a href="/">Home</a><a href="/pricing">Pricing</a>')).toEqual(['/', '/pricing']);
+  });
+
+  it('drops the same things linksOf drops', () => {
+    expect(flowLinksOf('<a href="https://x.com/a">x</a><a href="/files/a.pdf">p</a><a href="#top">t</a>')).toEqual([]);
   });
 });

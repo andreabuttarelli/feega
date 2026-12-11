@@ -1,18 +1,21 @@
 <script lang="ts">
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
-  import type { Pick, Source } from '../messages';
+  import { ResolveAs, type Pick, type Source } from '../messages';
   import { CommentsAccess } from './visitor-account';
-  import { draftOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
+  import type { PageTarget } from './comments';
+  import { draftOf, pageDraftOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
 
   type CommentsState = { enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string };
 
-  let { cloud, picked, access, composing, onsubmit, oncancel, onresolve, onselect, oncopy, onpublish }: { cloud: CommentsState; picked: Pick | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string) => void; onselect: (source: Source) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
+  let { cloud, picked, page = null, access, composing, onsubmit, oncancel, onresolve, onselect, oncopy, onsend, onpublish }: { cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
 
   let showResolved = $state(false);
   let text = $state('');
   let replyingTo = $state<string | null>(null);
   let replyText = $state('');
   let roundSummary = $state('');
+  let resolving = $state<string | null>(null);
+  let asRule = $state(false);
 
   const threads = $derived(threadsOf(cloud.comments, showResolved));
   const open = $derived(threadsOf(cloud.comments, false).length);
@@ -20,7 +23,7 @@
   const placeOf = (c: CloudComment) => `${c.sourceFile.split('/').pop()}:${c.sourceLine}`;
 
   function send() {
-    const draft = draftOf(picked, text);
+    const draft = page ? pageDraftOf(page, text) : draftOf(picked, text);
     if (!draft) {
       return;
     }
@@ -36,6 +39,17 @@
     onsubmit(draft);
     replyText = '';
     replyingTo = null;
+  }
+
+  function resolve(id: string) {
+    onresolve(id, asRule ? ResolveAs.DesignRule : ResolveAs.Plain);
+    resolving = null;
+    asRule = false;
+  }
+
+  function startResolve(id: string) {
+    resolving = id;
+    asRule = false;
   }
 
   function publish() {
@@ -72,9 +86,9 @@
       {/if}
     </section>
     {#if cloud.error}<p class="error" role="alert" data-testid="comments-error">{cloud.error}</p>{/if}
-    {#if composing && picked}
+    {#if composing && (page || picked)}
       <div class="composer" data-testid="comment-composer">
-        <span class="target">&lt;{picked.tag}&gt; {picked.source.file.split('/').pop()}:{picked.source.line}</span>
+        <span class="target">{#if page}Page {page.route}{:else if picked}&lt;{picked.tag}&gt; {picked.source.file.split('/').pop()}:{picked.source.line}{/if}</span>
         <!-- svelte-ignore a11y_autofocus -->
         <textarea bind:value={text} rows="3" placeholder="Leave a comment" aria-label="Comment" data-testid="comment-input" autofocus onkeydown={(e) => submitOnEnter(e, send)}></textarea>
         <div class="actions">
@@ -94,7 +108,13 @@
         {#each thread.replies as r (r.id)}
           <div class="reply"><strong>{r.authorName}</strong> <span class="meta">{timeOf(r.createdAt)}</span><span class="body">{r.body}</span></div>
         {/each}
-        {#if replyingTo === thread.root.id}
+        {#if resolving === thread.root.id}
+          <label class="rule"><input type="checkbox" bind:checked={asRule} data-testid="comment-rule" />Save as design rule</label>
+          <div class="actions">
+            <button type="button" class="link" onclick={() => (resolving = null)}>Cancel</button>
+            <button type="button" class="send" data-testid="comment-resolve-confirm" onclick={() => resolve(thread.root.id)}>Resolve</button>
+          </div>
+        {:else if replyingTo === thread.root.id}
           <textarea bind:value={replyText} rows="2" placeholder="Reply" aria-label="Reply" data-testid="reply-input" onkeydown={(e) => submitOnEnter(e, () => reply(thread.root))}></textarea>
           <div class="actions">
             <button type="button" class="link" onclick={() => (replyingTo = null)}>Cancel</button>
@@ -104,10 +124,11 @@
           <div class="actions">
             {#if thread.root.resolvedAt === null}
               {#if access !== CommentsAccess.Guest}<button type="button" class="link" data-testid="comment-reply" onclick={() => (replyingTo = thread.root.id)}>Reply</button>{/if}
-              {#if access === CommentsAccess.Host}<button type="button" class="link" data-testid="comment-resolve" onclick={() => onresolve(thread.root.id)}>Resolve</button>{/if}
+              {#if access === CommentsAccess.Host}<button type="button" class="link" data-testid="comment-resolve" onclick={() => startResolve(thread.root.id)}>Resolve</button>{/if}
             {:else}
               <span class="meta">Resolved</span>
             {/if}
+            {#if access === CommentsAccess.Host}<button type="button" class="link" data-testid="comment-send-agent" title="Give the comment, its file and line and its element to your coding agent" onclick={() => onsend(thread.root, thread.replies)}>Send to agent</button>{/if}
             <button type="button" class="link" data-testid="comment-copy" title="Copy the comment and its source for your coding agent" onclick={() => oncopy(thread.root, thread.replies)}>Copy for agent</button>
           </div>
         {/if}
@@ -231,6 +252,14 @@
     font: inherit;
     font-size: var(--ui-text-xs);
     cursor: pointer;
+  }
+
+  .rule {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
   .send:disabled {

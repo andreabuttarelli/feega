@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentContext, agentContexts, commentContext, type AgentView } from './agent-context';
+import { agentContext, agentContexts, commentContext, commentPrompt, type AgentView } from './agent-context';
 import type { CloudComment } from '../host/cloud-api';
 import type { Pick } from '../messages';
 
@@ -60,6 +60,14 @@ describe('commentContext', () => {
     const reply = { authorName: 'Bob', body: 'Agreed' } as CloudComment;
 
     expect(commentContext(comment, [reply])).toContain('comment: Tighter padding\nreply from Bob: Agreed\nsource:');
+  });
+});
+
+describe('commentPrompt', () => {
+  const comment = { id: 'c1', authorName: 'Ada', body: 'Tighter padding', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2 } as CloudComment;
+
+  it('asks the agent to act on the comment, then gives the comment with its place and element', () => {
+    expect(commentPrompt(comment)).toBe(['Apply this review comment in the code, at the source below. Change only what it asks.', commentContext(comment)].join('\n\n'));
   });
 });
 

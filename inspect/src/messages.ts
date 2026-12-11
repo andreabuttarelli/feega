@@ -214,6 +214,11 @@ export enum Mode {
   Navigate = 'navigate'
 }
 
+export enum ResolveAs {
+  Plain = 'plain',
+  DesignRule = 'design-rule'
+}
+
 export enum LinkMode {
   Branch = 'branch',
   Live = 'live'
@@ -732,7 +737,7 @@ export type HostMessage =
   | { kind: ToHost.Copy; text: string }
   | { kind: ToHost.Comments }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
-  | { kind: ToHost.CommentResolve; id: string }
+  | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
   | { kind: ToHost.RevisionPublish; summary: string }
   | { kind: ToHost.ShareStart; name: string; visibility: ShareVisibility }
   | { kind: ToHost.ShareStop }

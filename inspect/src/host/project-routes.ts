@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pageOfFile, type PageRoute } from './page-route';
 import { SKIPPED_DIRS } from './project-scan';
 import { withSourced } from './route-examples';
+import { withLinks } from './route-flows';
 
 const ROUTE_DIRS = ['src/routes', 'routes', 'src/app', 'app', 'src/pages', 'pages'];
 const API_ROUTE = /^\/api(\/|$)/;
@@ -43,5 +44,5 @@ export async function listedFiles(appRoot: string): Promise<string[]> {
 export async function listRoutes(appRoot: string): Promise<PageRoute[]> {
   const files = await listedFiles(appRoot);
 
-  return withSourced(appRoot, files, routesOf(files));
+  return withLinks(appRoot, files, await withSourced(appRoot, files, routesOf(files)));
 }

@@ -46,6 +46,7 @@ import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
+import { appendDesignRule } from './design-rule';
 import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
 import { searchProject } from './share/project-search';
@@ -662,7 +663,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       role: async () => (teams?.invite ? (await teams.invite.status()).role : null)
     });
   };
-  const comments = commentsHost(platform.cloud, post, () => edits.history());
+  const saveRule = async (line: string) => {
+    await appendDesignRule(root, line);
+    await post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) });
+  };
+  const comments = commentsHost(platform.cloud, post, () => edits.history(), saveRule);
   const contentNow = () =>
     contentHost({
       root,
@@ -1356,7 +1361,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
-    [ToHost.CommentResolve]: (m) => comments.resolve(m.id),
+    [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
     [ToHost.RevisionPublish]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'revision_publish' }), comments.publish(m.summary)),
     [ToHost.ShareShow]: sharing.show,
     [ToHost.ShareStart]: (m) => (usage?.track(UsageKind.ShareAction, { action: 'share_start' }), sharing.start(m.name, m.visibility)),

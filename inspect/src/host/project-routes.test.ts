@@ -47,9 +47,9 @@ describe('listRoutes', () => {
     const root = project(['src/routes/+page.svelte', 'src/routes/docs/+page.svelte', 'src/routes/docs/[id]/+page.svelte', 'src/lib/Card.svelte']);
 
     expect(await listRoutes(root)).toEqual([
-      { route: '/', dynamic: false },
-      { route: '/docs', dynamic: false },
-      { route: '/docs/[id]', dynamic: true }
+      { route: '/', dynamic: false, file: 'src/routes/+page.svelte' },
+      { route: '/docs', dynamic: false, file: 'src/routes/docs/+page.svelte' },
+      { route: '/docs/[id]', dynamic: true, file: 'src/routes/docs/[id]/+page.svelte' }
     ]);
   });
 
@@ -57,16 +57,16 @@ describe('listRoutes', () => {
     const root = project(['src/pages/index.astro', 'src/pages/blog/index.astro', 'app/team/page.tsx']);
 
     expect(await listRoutes(root)).toEqual([
-      { route: '/', dynamic: false },
-      { route: '/blog', dynamic: false },
-      { route: '/team', dynamic: false }
+      { route: '/', dynamic: false, file: 'src/pages/index.astro' },
+      { route: '/blog', dynamic: false, file: 'src/pages/blog/index.astro' },
+      { route: '/team', dynamic: false, file: 'app/team/page.tsx' }
     ]);
   });
 
   it('ignores node_modules', async () => {
     const root = project(['pages/index.tsx', 'node_modules/pkg/pages/index.tsx']);
 
-    expect(await listRoutes(root)).toEqual([{ route: '/', dynamic: false }]);
+    expect(await listRoutes(root)).toEqual([{ route: '/', dynamic: false, file: 'pages/index.tsx' }]);
   });
 
   it('is empty when the project has no file-based routes', async () => {

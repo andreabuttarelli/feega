@@ -45,8 +45,8 @@ describe('pages of the project', () => {
     await send({ kind: ToHost.Routes });
 
     expect(routesSent(sent).at(-1)?.routes).toEqual([
-      { route: '/', dynamic: false },
-      { route: '/blog/[slug]', dynamic: true }
+      { route: '/', dynamic: false, file: 'src/routes/+page.svelte' },
+      { route: '/blog/[slug]', dynamic: true, file: 'src/routes/blog/[slug]/+page.svelte' }
     ]);
   });
 

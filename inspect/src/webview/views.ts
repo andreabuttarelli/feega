@@ -44,7 +44,7 @@ type ViewSpec = { title: (name: string) => string; icon: ViewIcon; closable: boo
 
 export const VIEWS: Record<ViewKind, ViewSpec> = {
   [ViewKind.Editor]: { title: () => 'Page', icon: ViewIcon.House, closable: false, controls: [], chrome: Chrome.Full },
-  [ViewKind.PagesCanvas]: { title: () => 'Pages canvas', icon: ViewIcon.Grid, closable: true, controls: [], chrome: Chrome.Bare },
+  [ViewKind.PagesCanvas]: { title: () => 'Flows', icon: ViewIcon.Grid, closable: true, controls: [], chrome: Chrome.Bare },
   [ViewKind.ComponentsCanvas]: { title: () => 'Components canvas', icon: ViewIcon.Boxes, closable: true, controls: [], chrome: Chrome.Bare },
   [ViewKind.Focus]: { title: (name) => name, icon: ViewIcon.Component, closable: true, controls: [FocusControl.Zoom, FocusControl.Transparent], chrome: Chrome.Full }
 };

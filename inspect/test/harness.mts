@@ -7,7 +7,7 @@ import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
-import { ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
+import { ResolveAs, ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -31,6 +31,9 @@ import { previewQueue } from '../src/host/icon-previews.ts';
 import { breakpointsOf } from '../src/host/breakpoints.ts';
 import { themesOf } from '../src/host/themes.ts';
 import { commentsHost, type CommentsCloud } from '../src/host/comments.ts';
+import { appendDesignRule } from '../src/host/design-rule.ts';
+import { auditedPaths } from '../src/audit.ts';
+import { filesIn } from '../src/host/wiring.ts';
 import type { CommentDraft } from '../src/host/cloud-api.ts';
 import { entriesOf, insertAskOf } from '../src/host/library.ts';
 import { listRoutes } from '../src/host/project-routes.ts';
@@ -121,7 +124,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const picks = new Map<number, (p: Pick | null) => void>();
   const saves: unknown[] = [];
   const copied: string[] = [];
-  const comments = commentsHost(cloud, reply);
+  const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
+  const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const history = () => reply({ kind: ToView.History, changes: edits.history(), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   const runPlugin = pluginCalls({
     root: appRoot,
@@ -407,7 +411,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await comments.add(m.draft!);
     }
     if (m.kind === ToHost.CommentResolve) {
-      await comments.resolve(m.id as string);
+      await comments.resolve(m.id as string, (m as unknown as { as?: ResolveAs }).as);
+    }
+    if (m.kind === ToHost.AuditPaths) {
+      await auditPaths();
     }
     if (m.kind === ToHost.Undo || m.kind === ToHost.Revert) {
       const out = await edits.undo();

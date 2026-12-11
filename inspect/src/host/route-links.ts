@@ -12,9 +12,15 @@ const COMMENTS = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm;
 
 const pathsOf = (text: string, pattern: RegExp, group: number): string[] => [...text.matchAll(pattern)].map((match) => match[group].replace(TRAILING_SLASH, ''));
 
-export function linksOf(source: string): string[] {
+const HOME = '/';
+
+function foundIn(source: string): string[] {
   const text = source.replace(COMMENTS, '');
   const found = [...pathsOf(text, ATTRIBUTE, PATH_GROUP), ...pathsOf(text, CALL, PATH_GROUP), ...pathsOf(text, MARKDOWN, MARKDOWN_GROUP)];
 
-  return [...new Set(found.filter((path) => path !== '' && !PROTOCOL_RELATIVE.test(path) && !ASSET.test(path)))];
+  return found.filter((path) => !PROTOCOL_RELATIVE.test(path) && !ASSET.test(path));
 }
+
+export const linksOf = (source: string): string[] => [...new Set(foundIn(source).filter((path) => path !== ''))];
+
+export const flowLinksOf = (source: string): string[] => [...new Set(foundIn(source).map((path) => path || HOME))];
