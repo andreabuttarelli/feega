@@ -31,6 +31,7 @@
     snug?: boolean;
     liveCap?: number;
     frameBadge?: (frame: F) => string | null;
+    frameLabels?: 'always' | 'hover';
     onstatus?: (key: string, status: MountStatus) => void;
     reload?: Record<string, number>;
     snapshots?: Record<string, Snapshot>;
@@ -43,7 +44,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, bar, onhover, card }: Props = $props();
+  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, bar, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -344,7 +345,7 @@
     {#each frames as frame (frame.key)}
       {@const hit = hitOf(frame)}
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
-        <span class="frame-label">{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
+        <span class="frame-label" class:onhover={frameLabels === 'hover'}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
         {#if imageOf(frame.key)}<img class="shot" src={imageOf(frame.key)} alt="" draggable="false" />{:else}
           <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={cannotRender(frame.key) ? CardState.Failed : CardState.Loading}>{@render card(frame, cannotRender(frame.key) ? CardState.Failed : CardState.Loading, reasons[frame.key] ?? '')}</div>
         {/if}
@@ -362,16 +363,18 @@
 
 
   <div class="zoombar" data-testid="canvas-zoom">
-    <button type="button" aria-label="Zoom out" title="Zoom out (-)" onclick={() => step(-1)}><Minus size={14} /></button>
+    <button type="button" aria-label="Zoom out" title="Zoom out (-)" onclick={() => step(-1)}><Minus size={16} strokeWidth={1.5} /></button>
     <span class="percent" data-testid="canvas-percent">{percentOf(view.scale)}</span>
-    <button type="button" aria-label="Zoom in" title="Zoom in (+)" onclick={() => step(1)}><Plus size={14} /></button>
-    <button type="button" aria-label="Zoom to fit" title="Zoom to fit (0)" data-testid="canvas-fit" onclick={fit}><Maximize size={14} /></button>
+    <button type="button" aria-label="Zoom in" title="Zoom in (+)" onclick={() => step(1)}><Plus size={16} strokeWidth={1.5} /></button>
+    <button type="button" aria-label="Zoom to fit" title="Zoom to fit (0)" data-testid="canvas-fit" onclick={fit}><Maximize size={16} strokeWidth={1.5} /></button>
+    {#if bar}<span class="sep" aria-hidden="true"></span>{/if}
     {@render bar?.()}
   </div>
 </div>
 
 <style>
   .canvas {
+    --skeleton: color-mix(in srgb, var(--ui-text) 7%, transparent);
     position: absolute;
     inset: var(--top-row) 0 0 0;
     z-index: 20;
@@ -394,8 +397,11 @@
   .frame {
     position: absolute;
     container-type: inline-size;
+    border-radius: min(calc(6px / var(--zoom)), 2cqw);
     background: var(--ui-panel);
-    box-shadow: 0 0 0 calc(1px / var(--zoom)) var(--ui-divider);
+    box-shadow:
+      0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 10%, transparent),
+      0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
   }
 
   .frame.snug {
@@ -411,6 +417,25 @@
 
   .card {
     overflow: hidden;
+  }
+
+  .shot,
+  iframe,
+  .card,
+  .more {
+    border-radius: inherit;
+  }
+
+  .card[data-state='loading']:not([data-covered='true']) {
+    background:
+      linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ui-text) 7%, transparent) 50%, transparent 70%) 0 0 / 200% 100%,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 7% / 18% 3% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 22% / 62% 7% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 33% / 44% 7% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 48% / 84% 24% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 78% / 40% 4% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 86% / 54% 4% no-repeat;
+    animation: shimmer 1.4s linear infinite;
   }
 
   .snug .card {
@@ -465,6 +490,15 @@
     line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: opacity var(--ui-dur-fast);
+  }
+
+  .frame-label.onhover {
+    opacity: 0;
+  }
+
+  .frame:hover .frame-label.onhover {
+    opacity: 1;
   }
 
   .badge {
@@ -528,11 +562,13 @@
     display: grid;
     align-items: end;
     justify-items: center;
-    height: min(20%, 600px);
-    padding-bottom: 1em;
-    background: linear-gradient(transparent, var(--ui-panel));
-    color: var(--ui-text-2);
-    font-size: min(calc(13px / var(--zoom)), 6cqw);
+    height: min(16%, 480px);
+    padding-bottom: 1.2em;
+    background: linear-gradient(transparent, color-mix(in srgb, var(--ui-panel) 94%, transparent) 70%);
+    color: var(--ui-text-3);
+    font-size: min(calc(11px / var(--zoom)), 5cqw);
+    font-weight: 500;
+    letter-spacing: 0.02em;
     pointer-events: none;
   }
 
@@ -552,6 +588,7 @@
 
   .hit:hover:not(:disabled),
   .hit:focus-visible {
+    border-radius: inherit;
     outline: calc(2px / var(--zoom)) solid var(--ui-accent);
     outline-offset: calc(2px / var(--zoom));
   }
@@ -583,17 +620,27 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 3px;
+    padding: 4px;
     border-radius: var(--ui-radius-lg);
     background: var(--ui-panel);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent),
+      0 6px 20px color-mix(in srgb, #000 28%, transparent);
     transform: translateX(-50%);
   }
 
-  .zoombar button {
+  .zoombar :global(.sep) {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--ui-divider);
+  }
+
+  .zoombar :global(button) {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: none;
@@ -601,9 +648,14 @@
     cursor: pointer;
   }
 
-  .zoombar button:hover {
+  .zoombar :global(button:hover) {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .zoombar :global(button.on) {
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
   }
 
   .percent {

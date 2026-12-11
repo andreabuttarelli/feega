@@ -261,6 +261,7 @@
   frames={layout.frames}
   {bounds}
   label="Flows"
+  frameLabels="hover"
   testid="pages-canvas"
   frameLabel={dimsOf}
   snapshots={shown}
@@ -283,10 +284,10 @@
     <FlowArrows arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
   {/snippet}
   {#snippet bar()}
-    <button type="button" aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><Circle size={14} /></button>
-    <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={14} /></button>
-    <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={14} /></button>
-    <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={14} /></button>
+    <button type="button" aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><Circle size={16} strokeWidth={1.5} /></button>
+    <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>
+    <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
+    <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={16} strokeWidth={1.5} /></button>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}
     {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{frame.route}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}
@@ -309,14 +310,21 @@
     left: 50%;
     z-index: 20;
     transform: translateX(-50%);
-    padding: 10px 18px;
+    padding: 8px 14px;
     border: 0;
-    border-radius: var(--ui-radius);
+    border-radius: var(--ui-radius-md);
     background: var(--ui-accent);
+    box-shadow: 0 6px 20px color-mix(in srgb, #000 28%, transparent);
     color: #fff;
     font: inherit;
-    font-weight: 600;
+    font-size: var(--ui-text-md);
+    font-weight: 500;
     cursor: pointer;
+    transition: filter var(--ui-dur-fast);
+  }
+
+  .first:hover {
+    filter: brightness(1.1);
   }
 
   .row-label {
@@ -325,7 +333,8 @@
     color: var(--ui-text-2);
     font-size: calc(var(--label) * 1.15);
     line-height: 1.25;
-    font-weight: 500;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     white-space: nowrap;
   }
 
@@ -335,20 +344,24 @@
 
   .chip {
     margin-left: 0.8em;
-    padding: 0 0.6em;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-sm);
-    background: none;
+    padding: 0.1em 0.7em;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
     color: var(--ui-text-2);
     font: inherit;
     font-size: 0.7em;
-    font-weight: 400;
+    font-weight: 500;
     cursor: pointer;
   }
 
+  .chip:hover {
+    background: var(--ui-input-hover);
+  }
+
   .chip.on {
-    border-color: var(--ui-accent);
-    color: var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 20%, transparent);
+    color: var(--ui-accent-text, var(--ui-accent));
   }
 
   .tools {
@@ -377,24 +390,25 @@
   }
 
   .comment {
-    padding: 0 0.6em;
+    padding: 0.1em 0.7em;
     border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent);
-    color: #fff;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-orange) 22%, transparent);
+    color: var(--ui-orange);
     font: inherit;
     font-size: 0.7em;
-    font-weight: 400;
+    font-weight: 500;
     cursor: pointer;
   }
 
   .tag {
     margin-left: 0.6em;
-    padding: 0 0.5em;
-    border-radius: var(--ui-radius-sm);
+    padding: 0.1em 0.6em;
+    border-radius: var(--ui-radius-full);
     background: var(--ui-input);
-    font-size: 0.8em;
-    font-weight: 400;
+    color: var(--ui-text-2);
+    font-size: 0.7em;
+    font-weight: 500;
   }
 
   .manual {

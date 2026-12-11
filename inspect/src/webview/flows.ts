@@ -21,7 +21,7 @@ export type Arrow = { key: string; from: Point; to: Point; d: string; head: stri
 
 export type Anchors = Record<string, SnapAnchor[]>;
 
-export const ARROW_HEAD = 18;
+export const ARROW_HEAD = 12;
 const HEAD_HALF_WIDTH_RATIO = 0.4;
 const MIN_REACH = 80;
 const MIN_NAV_PAGES = 2;
