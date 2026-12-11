@@ -16,7 +16,9 @@ export type StepRect = { x: number; y: number; w: number; h: number };
 
 export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string; value?: string };
 
-export type Flow = { name: string; slug: string; start: string; steps: Step[] };
+export type Viewport = { w: number; h: number };
+
+export type Flow = { name: string; slug: string; start: string; viewport: Viewport; steps: Step[] };
 
 export type FlowImage = { path: string; data: string };
 
@@ -108,6 +110,8 @@ function isRect(value: unknown): value is StepRect | null {
   return typeof value === 'object' && [rect.x, rect.y, rect.w, rect.h].every(isNumber);
 }
 
+const isViewport = (value: unknown): value is Viewport => typeof value === 'object' && value !== null && isNumber((value as Viewport).w) && isNumber((value as Viewport).h);
+
 function isStep(value: unknown): value is Step {
   const step = value as Step;
 
@@ -124,11 +128,11 @@ function jsonOf(text: string): unknown {
 
 export function parseFlow(text: string): Flow | null {
   const found = jsonOf(text) as Flow | null;
-  if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !Array.isArray(found.steps) || !found.steps.every(isStep)) {
+  if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !isViewport(found.viewport) || !Array.isArray(found.steps) || !found.steps.every(isStep)) {
     return null;
   }
 
-  return { name: found.name, slug: found.slug, start: found.start, steps: found.steps };
+  return { name: found.name, slug: found.slug, start: found.start, viewport: found.viewport, steps: found.steps };
 }
 
 export const newNote = (id: string, at: { x: number; y: number }): Note => ({ id, x: at.x, y: at.y, ...NOTE_SIZE, text: '', tone: NoteTone.Neutral });

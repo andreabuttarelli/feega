@@ -6,7 +6,7 @@ import { ToView, type ViewMessage } from '../messages';
 import { flowsHost } from './flows-host';
 import { StepKind, newNote, type Flow } from './flow-record';
 
-const flow: Flow = { name: 'F', slug: 'f', start: '/', steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, rect: null, image: 'f/01.webp' }] };
+const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, rect: null, image: 'f/01.webp' }] };
 let root = '';
 afterEach(() => rm(root, { recursive: true, force: true }));
 

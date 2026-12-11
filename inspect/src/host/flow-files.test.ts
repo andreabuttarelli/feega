@@ -7,7 +7,7 @@ import { StepKind, type Flow } from './flow-record';
 import { loadFlows, loadNotes, saveFlow, saveNotes } from './flow-files';
 
 const PNG = 'iVBORw0KGgo=';
-const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Go'", src: null, rect: null, image: 'onboarding/01.webp' }] });
+const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Go'", src: null, rect: null, image: 'onboarding/01.webp' }] });
 
 let root = '';
 const fresh = async () => (root = await mkdtemp(join(tmpdir(), 'flow-files-')));

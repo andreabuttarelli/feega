@@ -1,14 +1,14 @@
-import { StepKind, imagePath, labelOf, uniqueSlug, type Flow, type Step, type StepRect } from '../host/flow-record';
+import { StepKind, imagePath, labelOf, uniqueSlug, type Flow, type Step, type StepRect, type Viewport } from '../host/flow-record';
 
 export type Action = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string };
 
 export type Screen = { url: string; image: string | null };
 
-export type Recording = { start: string; screens: Screen[]; actions: Action[]; waiting: boolean };
+export type Recording = { start: string; viewport: Viewport; screens: Screen[]; actions: Action[]; waiting: boolean };
 
 export type Finished = { flow: Flow; images: { path: string; data: string }[] };
 
-export const begin = (url: string): Recording => ({ start: url, screens: [], actions: [], waiting: true });
+export const begin = (url: string, viewport: Viewport): Recording => ({ start: url, viewport, screens: [], actions: [], waiting: true });
 
 export const onStep = (rec: Recording, action: Action): Recording => ({ ...rec, actions: [...rec.actions, action], waiting: true });
 
@@ -45,5 +45,5 @@ export function finish(rec: Recording, name: string, taken: string[]): Finished 
     images.push({ path, data: screen.image as string });
   }
 
-  return { flow: { name, slug, start: rec.start, steps }, images };
+  return { flow: { name, slug, start: rec.start, viewport: rec.viewport, steps }, images };
 }

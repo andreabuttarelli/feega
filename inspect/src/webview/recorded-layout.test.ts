@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { StepKind, type Flow, type LoadedFlow } from '../host/flow-record';
+import { RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows } from './recorded-layout';
+
+const step = (n: number, rect: Flow['steps'][number]['rect'] = { x: 100, y: 50, w: 200, h: 40 }) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, rect, image: `f/0${n}.webp` });
+const flow = (slug: string, count = 3): LoadedFlow => ({ flow: { name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: Array.from({ length: count }, (_, i) => step(i + 1, i === count - 1 ? null : undefined)) }, images: { 'f/01.webp': 'data:a' } });
+const ORIGIN = { x: 0, y: 5000 };
+
+describe('layoutRecorded', () => {
+  it('puts the snapshots of a flow in a row, left to right, numbered from one', () => {
+    const { cards } = layoutRecorded([flow('a')], ORIGIN, new Set());
+
+    expect(cards.map((c) => [c.step, c.x, c.y])).toEqual([[1, 0, 5000 + RECORDED_ROW_GAP / 4], [2, RECORDED_CARD.w + RECORDED_GAP, 5000 + RECORDED_ROW_GAP / 4], [3, 2 * (RECORDED_CARD.w + RECORDED_GAP), 5000 + RECORDED_ROW_GAP / 4]]);
+    expect(cards[0].label).toBe("Click 'Step 1'");
+    expect(cards[0].image).toBe('data:a');
+    expect(cards[1].image).toBeNull();
+  });
+
+  it('stacks flows in rows, in order', () => {
+    const { cards, rows } = layoutRecorded([flow('a'), flow('b')], ORIGIN, new Set());
+
+    expect(rows.map((r) => r.slug)).toEqual(['a', 'b']);
+    expect(rows[1].y).toBeGreaterThan(rows[0].y);
+    expect(cards.find((c) => c.flow === 'b')!.y).toBeGreaterThan(cards.find((c) => c.flow === 'a')!.y);
+  });
+
+  it('marks the steps that failed on replay', () => {
+    const { cards } = layoutRecorded([flow('a')], ORIGIN, new Set(['a#1']));
+
+    expect(cards.map((c) => c.failed)).toEqual([false, true, false]);
+  });
+
+  it('has bounds around everything, and none when there is nothing', () => {
+    expect(layoutRecorded([], ORIGIN, new Set()).bounds).toBeNull();
+    const { bounds } = layoutRecorded([flow('a')], ORIGIN, new Set());
+
+    expect(bounds!.x).toBe(0);
+    expect(bounds!.width).toBe(3 * RECORDED_CARD.w + 2 * RECORDED_GAP);
+  });
+});
+
+describe('recordedArrows', () => {
+  it('runs from the acted element to the next snapshot', () => {
+    const { cards } = layoutRecorded([flow('a')], ORIGIN, new Set());
+    const [first] = recordedArrows(cards, 1);
+    const scale = RECORDED_CARD.w / 1280;
+
+    expect(first.source).toEqual({ x: 100 * scale, y: cards[0].y + 50 * scale, w: 200 * scale, h: 40 * scale });
+    expect(first.to).toEqual({ x: cards[1].x, y: cards[1].y + RECORDED_CARD.h / 2 });
+    expect(first.from.y).toBeCloseTo(cards[0].y + (50 + 20) * scale);
+    expect(first.target).toBe('a#1');
+  });
+
+  it('draws one arrow less than there are snapshots, and none for a step with no element', () => {
+    const { cards } = layoutRecorded([flow('a', 2)], ORIGIN, new Set());
+    const noRect = cards.map((c) => ({ ...c, rect: null }));
+
+    expect(recordedArrows(cards, 1)).toHaveLength(1);
+    expect(recordedArrows(noRect, 1)[0].source).toBeNull();
+  });
+
+  it('does not join the last snapshot of one flow to the first of the next', () => {
+    const { cards } = layoutRecorded([flow('a', 2), flow('b', 2)], ORIGIN, new Set());
+
+    expect(recordedArrows(cards, 1).map((a) => a.key)).toEqual(['a#0>a#1', 'b#0>b#1']);
+  });
+});

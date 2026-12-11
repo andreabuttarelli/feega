@@ -139,7 +139,7 @@ const sidesOf = (a: CanvasFrame, b: CanvasFrame): { from: Side; to: Side } => {
 
 const along = (p: Point, dir: Point, by: number): Point => ({ x: p.x + dir.x * by, y: p.y + dir.y * by });
 
-function headOf(tip: Point, travel: Point, size: number): string {
+export function headOf(tip: Point, travel: Point, size: number): string {
   const base = along(tip, travel, -size);
   const side = { x: -travel.y, y: travel.x };
   const a = along(base, side, size * HEAD_HALF_WIDTH_RATIO);
