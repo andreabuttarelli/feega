@@ -1,10 +1,10 @@
+import { QUIET_CAP_MS, QUIET_MS, waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
 
 export const RECORD = 'feega:record';
 export const STEP = 'feega:step';
 export const STEP_QUIET = 'feega:step:quiet';
-export const QUIET_MS = 300;
-export const QUIET_CAP_MS = 3000;
+export { QUIET_CAP_MS, QUIET_MS };
 const TYPING_PAUSE_MS = 600;
 const MASK = '••••';
 const VALUE_MAX = 60;
@@ -52,31 +52,13 @@ const labelledText = (field) => textOf({ getAttribute: (name) => field.getAttrib
 export function recorderOf(win, report) {
   const doc = win.document;
   let on = false;
-  let quietTimer = null;
-  let capTimer = null;
-  let observer = null;
+  let cancelQuiet = () => undefined;
   const typing = new Map();
   const urlOf = () => `${win.location.pathname}${win.location.search}`;
 
-  function reportQuiet() {
-    win.clearTimeout(quietTimer);
-    win.clearTimeout(capTimer);
-    observer?.disconnect();
-    observer = null;
-    report({ type: STEP_QUIET, url: urlOf() });
-  }
-
   function awaitQuiet() {
-    win.clearTimeout(quietTimer);
-    win.clearTimeout(capTimer);
-    observer?.disconnect();
-    quietTimer = win.setTimeout(reportQuiet, QUIET_MS);
-    capTimer = win.setTimeout(reportQuiet, QUIET_CAP_MS);
-    observer = new win.MutationObserver(() => {
-      win.clearTimeout(quietTimer);
-      quietTimer = win.setTimeout(reportQuiet, QUIET_MS);
-    });
-    observer.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+    cancelQuiet();
+    cancelQuiet = waitQuiet(win, () => report({ type: STEP_QUIET, url: urlOf() }));
   }
 
   function step(kind, text, element, value) {
@@ -130,9 +112,7 @@ export function recorderOf(win, report) {
     },
     stop() {
       on = false;
-      win.clearTimeout(quietTimer);
-      win.clearTimeout(capTimer);
-      observer?.disconnect();
+      cancelQuiet();
       for (const timer of typing.values()) {
         win.clearTimeout(timer);
       }
