@@ -7,7 +7,7 @@ sidebar:
 
 ## Flows
 
-Open the Pages tab and choose Open flows, or click the grid button next to the address bar. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
+Click the Flows tab next to the project tab, or press `G` when you are not typing. `G` switches between the page and Flows. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
 
 Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click a card to open the page in the editor.
 
@@ -17,9 +17,11 @@ An arrow starts at a dot on the element that holds the link, found through its s
 
 A link that sits in a shared layout, such as the main navigation, is drawn once as a dashed nav arrow with the number of pages that carry it. Click its dot to draw it from every page, and click again to fold it.
 
+Two more ways in: right-click an element and choose Show in flows to land on the arrows that leave it, and click a comment pinned to a snapshot to land on that snapshot. A project without a recorded flow shows one button, Record your first flow. Saving a recording lands on its new row.
+
 ## States and branches under a page
 
-Horizontal is navigation. Vertical, under a page, is what the page can become without changing its address. A chip on the page name, such as `3 states · 2 branches`, says what is under it. Click the chip to open that page, and click it again to fold it. Opening a chip zooms the canvas to that page and its tree, and folding it returns to the view you had. The expand all button in the zoom bar, or `E`, opens or folds every page and fits them all. Arrows to the cards of a tree run down a line on the left of the tree, so they never cross the arrows between pages.
+Horizontal is navigation. Vertical, under a page, is what the page can become without changing its address. A chip on the page name, such as `3 states · 2 branches`, says what is under it. Click the chip to open that page, and click it again to fold it. Opening a chip zooms the canvas to that page and its tree, and folding it returns to the view you had. The expand all button in the zoom bar, or `E`, opens or folds every page and fits them all. A branch, such as a menu or a modal, opens on the same row as the card that led to it. Each card is numbered and says how it was reached, such as `1 Click 'Add'` and `2 Click 'New event'`, and an arrow leaves the clicked element for the next card. Branches of different triggers are separate rows, entered from the right of the page.
 
 States come from your code: SvelteKit `+error.svelte` and `{#await}` blocks, Next `loading`, `error` and `not-found` files and `Suspense`, `{#each}` blocks with an `{:else}` branch, empty list checks and signed in or signed out gates. When the page uses a library Feega can switch, such as Clerk, TanStack Query or SWR, loading, empty, error and signed in or out states are drawn with that library.
 
