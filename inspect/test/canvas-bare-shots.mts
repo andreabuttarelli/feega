@@ -22,7 +22,7 @@ const shown = async () => {
 };
 
 await page.locator('[data-testid="pages-tab"]').click();
-await page.locator('[data-testid=view-pages-canvas]').click();
+await page.locator('[data-testid=flows-mode]').click();
 const pages = page.locator('[data-testid="pages-canvas"]');
 await pages.waitFor();
 await page.waitForTimeout(1500);

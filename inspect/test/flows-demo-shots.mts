@@ -127,7 +127,7 @@ const percent = async () => parseInt(await page.locator('[data-testid=canvas-per
 const frameOf = (key: string) => page.locator(`[data-testid=canvas-frame][data-key="${key}"]`);
 
 await page.locator('[data-testid=pages-tab]').click();
-await page.locator('[data-testid=view-pages-canvas]').click();
+await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: SNAP_TIMEOUT_MS });
@@ -216,7 +216,7 @@ assert.ok(await app.locator('.nav .has .menu a', { hasText: 'Analytics' }).isVis
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(SHOTS, '19-edit-dropdown-open.png') });
 
-await page.locator('[data-testid=view-pages-canvas]').click();
+await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(1500);
 await openTree('/calendar', 2).catch(() => undefined);

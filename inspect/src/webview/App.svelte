@@ -94,7 +94,7 @@
   import { historyRows, pageDots, trailOf } from './page-trail';
   import { Input } from '../host/content/field-types';
   import EditorModes from './EditorModes.svelte';
-  import { DEFAULT_EDITOR_MODE, EditorMode, editorModeOf, tabsOfMode } from './editor-mode';
+  import { DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, SwitchMode, editorModeOf, switchOf, tabsOfMode } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { nextKindAfter, type BlockKind } from '../host/content/blocks';
   import { Placement, MediaAttribute, type Probe } from '../host/content/agency-types';
@@ -188,7 +188,6 @@
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
   import type { ComponentRow } from '../host/component-list';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage } from './pages';
   import type { PageRoute } from '../host/page-route';
   import { fontCss } from './fonts';
@@ -1643,6 +1642,18 @@
   toHost({ kind: ToHost.Data });
   toHost({ kind: ToHost.Routes });
 
+  function pickSwitch(next: SwitchMode) {
+    if (next === SwitchMode.Flows) {
+      showView(ViewKind.PagesCanvas);
+      return;
+    }
+    const wanted = EDITOR_OF[next];
+    showView(ViewKind.Editor);
+    if (wanted !== editorMode) {
+      setEditorMode(wanted);
+    }
+  }
+
   function setEditorMode(next: EditorMode) {
     editorMode = next;
     tab = tabsOfMode(next)[0];
@@ -2396,7 +2407,6 @@
     }
   }
 
-  const FLOWS_RELEASED = true;
   const COMPONENTS_CANVAS_RELEASED = false;
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
@@ -2765,12 +2775,12 @@
 <svelte:window onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:cms class:preview={showPreview}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:flows={shown === ViewKind.PagesCanvas} class:cms class:preview={showPreview}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
     <button type="button" class="icon" class:on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} aria-label="Toggle sidebar" data-testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())}><PanelLeft size={15} /></button>
-    {#if !hides(Part.ModeSwitch)}<EditorModes mode={editorMode} onmode={setEditorMode} />{/if}
+    {#if !hides(Part.ModeSwitch)}<EditorModes mode={switchOf(editorMode, shown === ViewKind.PagesCanvas)} onmode={pickSwitch} />{/if}
     </div>
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
@@ -2781,7 +2791,6 @@
       <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
     </div>
     {/if}
-    {#if FLOWS_RELEASED && !rowShown}<button type="button" class="icon" title="Flows (G)" aria-label="Flows" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
@@ -3324,7 +3333,13 @@
     visibility: hidden;
   }
 
-  main.bare .toolbar {
+  main.bare:not(.flows) .toolbar {
+    display: none;
+  }
+
+  main.flows .tb-center,
+  main.flows .tb-right,
+  main.flows [data-testid='left-toggle'] {
     display: none;
   }
 

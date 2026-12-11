@@ -13,7 +13,7 @@ const panel = await openPanel(process.env.INSPECT_APP_ROOT!);
 const { page } = panel;
 
 await page.locator('[data-testid="pages-tab"]').click();
-await page.locator('[data-testid=view-pages-canvas]').waitFor();
+await page.locator('[data-testid=flows-mode]').waitFor();
 await page.screenshot({ path: SHOT_PAGES });
 
 await page.locator('[data-testid="components-tab"]').click();

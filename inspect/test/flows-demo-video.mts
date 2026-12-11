@@ -324,11 +324,11 @@ const framesSnapped = (prefix: string, n: number) => page.waitForFunction(([p, c
   return frames.length >= Number(count) && frames.every((f) => f.getAttribute('data-snap') === 'true');
 }, [prefix, String(n)] as const, { timeout: SNAP_TIMEOUT_MS });
 const openCanvas = async () => {
-  await page.locator('[data-testid=view-pages-canvas]').click();
+  await page.locator('[data-testid=flows-mode]').click();
   await page.locator('[data-testid=pages-canvas]').waitFor();
 };
 
-await page.locator('[data-testid=view-pages-canvas]').click();
+await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: SNAP_TIMEOUT_MS });
 await chipsReady('/calendar');
@@ -344,7 +344,7 @@ await sleep(600);
 await showTitle('flows', 2600);
 await showTitle(null, 1400);
 
-await click(page.locator('[data-testid=view-pages-canvas]'));
+await click(page.locator('[data-testid=flows-mode]'));
 await cut(async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: SNAP_TIMEOUT_MS });
@@ -400,7 +400,7 @@ await page.keyboard.press('Enter');
 await cut(() => sleep(2500));
 await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 await page.keyboard.press('g');
-await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: 2500 }).catch(() => click(page.locator('[data-testid=view-pages-canvas]')));
+await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: 2500 }).catch(() => click(page.locator('[data-testid=flows-mode]')));
 await cut(async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await sleep(2500);

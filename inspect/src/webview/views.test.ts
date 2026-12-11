@@ -22,35 +22,35 @@ describe('the view registry', () => {
 });
 
 describe('tabsOf', () => {
-  it('is the editor and flows when nothing else is open', () => {
-    expect(tabsOf(NONE, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas]);
+  it('is only the editor when nothing else is open', () => {
+    expect(tabsOf(NONE, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor]);
   });
 
-  it('keeps the flows tab, which cannot be closed', () => {
-    expect(tabsOf(NONE, ViewKind.Editor)[1]).toMatchObject({ kind: ViewKind.PagesCanvas, closable: false });
+  it('has no tab for Flows, which the mode switch holds', () => {
+    expect(tabsOf(NONE, ViewKind.PagesCanvas).map((t) => t.kind)).not.toContain(ViewKind.PagesCanvas);
   });
 
   it('opens a focused component in the editor tab, not a tab of its own', () => {
-    expect(tabsOf({ focus: 'Card', components: false }, ViewKind.Focus).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas]);
+    expect(tabsOf({ focus: 'Card', components: false }, ViewKind.Focus).map((t) => t.kind)).toEqual([ViewKind.Editor]);
   });
 
-  it('lists the components canvas after the pages canvas', () => {
-    expect(tabsOf({ focus: 'Card', components: true }, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas, ViewKind.ComponentsCanvas]);
+  it('lists the components canvas after the editor', () => {
+    expect(tabsOf({ focus: 'Card', components: true }, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.ComponentsCanvas]);
   });
 
   it('titles the components canvas', () => {
-    const tab = tabsOf({ focus: null, components: true }, ViewKind.ComponentsCanvas)[2];
+    const tab = tabsOf({ focus: null, components: true }, ViewKind.ComponentsCanvas)[1];
     expect(tab).toMatchObject({ title: 'Components canvas', closable: true, active: true });
   });
 
   it('marks exactly the shown view as active', () => {
-    const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.PagesCanvas);
-    expect(tabs.filter((t) => t.active).map((t) => t.kind)).toEqual([ViewKind.PagesCanvas]);
+    const tabs = tabsOf({ focus: 'Card', components: true }, ViewKind.ComponentsCanvas);
+    expect(tabs.filter((t) => t.active).map((t) => t.kind)).toEqual([ViewKind.ComponentsCanvas]);
   });
 
   it('keeps the editor tab active while a component is focused in it', () => {
     const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.Focus);
-    expect(tabs.map((t) => [t.kind, t.active])).toEqual([[ViewKind.Editor, true], [ViewKind.PagesCanvas, false]]);
+    expect(tabs.map((t) => [t.kind, t.active])).toEqual([[ViewKind.Editor, true]]);
   });
 });
 
@@ -70,24 +70,24 @@ describe('presentationOf', () => {
 
 describe('rowTabsOf', () => {
   it('names the first tab after the project, like the desktop window', () => {
-    const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.Editor);
-    expect(rowTabsOf('react-css', tabs).map((t) => t.title)).toEqual(['react-css', 'Flows']);
+    const tabs = tabsOf({ focus: 'Card', components: true }, ViewKind.Editor);
+    expect(rowTabsOf('react-css', tabs).map((t) => t.title)).toEqual(['react-css', 'Components canvas']);
   });
 
-  it('is the project and flows for a project with nothing else open', () => {
-    expect(rowTabsOf('react-css', tabsOf(NONE, ViewKind.Editor)).map((t) => t.title)).toEqual(['react-css', 'Flows']);
+  it('is one tab for a project with nothing else open', () => {
+    expect(rowTabsOf('react-css', tabsOf(NONE, ViewKind.Editor))).toHaveLength(1);
   });
 
   it('keeps the active flag and the closable flag', () => {
-    const tabs = rowTabsOf('react-css', tabsOf({ focus: null, components: false }, ViewKind.PagesCanvas));
-    expect(tabs.map((t) => [t.active, t.closable])).toEqual([[false, false], [true, false]]);
+    const tabs = rowTabsOf('react-css', tabsOf({ focus: null, components: true }, ViewKind.ComponentsCanvas));
+    expect(tabs.map((t) => [t.active, t.closable])).toEqual([[false, false], [true, true]]);
   });
 });
 
 describe('shell tabs', () => {
   it('leaves the editor to the project tab', () => {
-    const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.Editor);
-    expect(shellTabsOf(tabs).map((t) => t.id)).toEqual([ViewKind.PagesCanvas]);
+    const tabs = tabsOf({ focus: 'Card', components: true }, ViewKind.Editor);
+    expect(shellTabsOf(tabs).map((t) => t.id)).toEqual([ViewKind.ComponentsCanvas]);
   });
 
   it('names a view after its project', () => {
@@ -138,8 +138,8 @@ describe('inEditorTab', () => {
 });
 
 describe('rowShownOf', () => {
-  const alone = tabsOf(NONE, ViewKind.Editor).slice(0, 1);
-  const several = tabsOf({ focus: null, components: false }, ViewKind.Editor);
+  const alone = tabsOf(NONE, ViewKind.Editor);
+  const several = tabsOf({ focus: null, components: true }, ViewKind.Editor);
 
   it('never draws a row holding the editor tab alone', () => {
     expect(rowShownOf(Presentation.TopRow, TabRow.Shown, alone, Embedding.Standalone)).toBe(false);
