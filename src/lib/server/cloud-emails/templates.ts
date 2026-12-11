@@ -73,11 +73,13 @@ const CONTENT: { [K in EmailKind]: (data: EmailData[K]) => Content } = {
     blocks: [
       paragraph(name ? `Hi ${name},` : 'Hi,'),
       paragraph("I'm Andrea, the only founder of Feega. Thanks for signing up."),
-      paragraph('Do you need help getting started? Reply to this email and I will answer myself.'),
+      paragraph('Do you need help getting started?'),
+      link('Read the docs', QUICK_START_URL),
+      paragraph('Or reply to this email and I will answer myself.'),
+      paragraph('Get started:'),
       links([
-        { label: 'Invite your team', url: TEAM_URL },
-        { label: 'Read the docs', url: QUICK_START_URL },
-        { label: 'Download Feega', url: DOWNLOAD_URL }
+        { label: 'Download Feega', url: DOWNLOAD_URL },
+        { label: 'Invite your team', url: TEAM_URL }
       ]),
       paragraph('If you like it, a star on GitHub helps me grow it:'),
       link('Star Feega on GitHub', REPO_URL),
