@@ -1856,3 +1856,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## A new module of the bridge never reaches the page
 
 **Signal:** a bridge command does nothing in the real editor while its unit test passes; `curl <preview>/__feega/<module>.js` answers 200 with the app's HTML. **Cause:** the proxy serves only the files in `inspect/src/host/bridge-files.json`; anything else falls back to the app's index, the module import fails and the whole bridge stays dead. **Move:** list every new `packages/source-map/src/*.js` the bridge imports in that file (`bridge-files.test.ts` checks it), then rebuild `npx` and exercise the command in the editor.
+
+## A collection listed once per language, and every open re-scanning the project
+
+**Signal:** the CMS sidebar shows each collection N times (one per locale folder such as `wiki/en/x`, `wiki/it/x`), and opening an entry takes longer the bigger the project. **Cause:** detection treated each locale folder as its own collection, and every read or write re-listed and re-detected the whole project. **Move:** `mergeLocales` (`packages/md-collections/src/locales.ts`) folds locale-only differences into one collection; the host keeps the scan for 10 s. Tests: `lists each name once with its locales`, `opens entries without detecting the collections again each time`.

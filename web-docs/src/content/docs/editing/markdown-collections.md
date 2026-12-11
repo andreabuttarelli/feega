@@ -21,13 +21,15 @@ A collection is a folder of Markdown or MDX files, one file per entry: blog post
 
 Without a schema, Feega reads the front matter across the files: dates, true and false, numbers, lists and images are recognised, everything else is text. A tool that declares a collection owns its folder; the plain rule never claims it twice.
 
+Folders that differ only in a language segment, such as `wiki/en/guides` and `wiki/it/guides`, are one collection. A language switch in the collection view picks which entries to list, and New post creates the file in the chosen language. The sidebar counts the first language, English when it is there.
+
 ## The collection view
 
 Click a collection. It lists every entry with title, slug, date and a Draft badge. Search narrows the list and the sort menu orders by newest, oldest or title. Click an entry to open it.
 
 ## The entry editor
 
-The top holds the front matter as fields: text, long text, date, number, switch, choice, tags and image. A choice lists the values of the enum. The body is a visual editor: headings, bold, italic, inline code, links, lists, quotes, code blocks and images. An image is uploaded through the same path as the images of a page, or set by address.
+The top holds the front matter as fields: text, long text, date, number, switch, choice, tags, image and lists of objects. A choice lists the values of the enum. A list such as `sources` with `title` and `url` on each item shows one row per item with an input per key, and buttons to add, move and remove rows. Rows you do not touch are written back exactly as they were. An image path starting with `/` is read from the project's `static/` or `public/` folder. The body is a visual editor: headings, bold, italic, inline code, links, lists, quotes, code blocks and images. An image is uploaded through the same path as the images of a page, or set by address.
 
 MDX is kept safe. Imports, components, tables, HTML and comments show as locked blocks with a lock icon. You can move or delete them, but never change them, and they are written back exactly as they were. The front matter order and format stay as they were, and only the lines you change are rewritten.
 

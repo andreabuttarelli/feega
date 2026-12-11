@@ -4,6 +4,8 @@ import { ToHost, type HostMessage } from '../messages';
 
 type Deps = { send: (message: HostMessage) => void; encode: (file: File) => Promise<string>; refusal: (file: File) => string | null };
 
+export const ANSWER_TIMEOUT_MS = 15000;
+
 const UNREACHABLE = 'The editor did not answer';
 
 export function entriesPort({ send, encode, refusal }: Deps) {
@@ -14,8 +16,10 @@ export function entriesPort({ send, encode, refusal }: Deps) {
   const ask = (what: EntryAsk) =>
     new Promise<EntryReply>((resolve) => {
       seq += 1;
-      waiting.set(seq, resolve);
-      send({ kind: ToHost.Entry, id: seq, ask: what });
+      const id = seq;
+      const timer = setTimeout(() => answered(id, { ok: false, reason: UNREACHABLE }), ANSWER_TIMEOUT_MS);
+      waiting.set(id, (reply) => (clearTimeout(timer), resolve(reply)));
+      send({ kind: ToHost.Entry, id, ask: what });
     });
 
   const failure = (reply: EntryReply): string => (reply.ok ? UNREACHABLE : reply.reason);
@@ -40,8 +44,8 @@ export function entriesPort({ send, encode, refusal }: Deps) {
 
       return reply.ok ? { ok: true } : { ok: false, error: reply.reason };
     },
-    async create(collection, title) {
-      const reply = await ask({ op: EntryOp.Create, collection, title });
+    async create(collection, title, locale) {
+      const reply = await ask({ op: EntryOp.Create, collection, title, locale });
 
       return reply.ok && reply.path !== undefined ? { ok: true, path: reply.path, text: reply.text ?? '' } : { ok: false, error: failure(reply) };
     },
@@ -49,6 +53,11 @@ export function entriesPort({ send, encode, refusal }: Deps) {
       const reply = await ask({ op: EntryOp.Remove, path });
 
       return reply.ok ? { ok: true } : { ok: false, error: reply.reason };
+    },
+    async image(src) {
+      const reply = await ask({ op: EntryOp.Image, src });
+
+      return reply.ok ? (reply.url ?? null) : null;
     },
     async upload(file) {
       if (refusal(file)) {
@@ -60,12 +69,14 @@ export function entriesPort({ send, encode, refusal }: Deps) {
     }
   };
 
+  function answered(id: number, reply: EntryReply) {
+    waiting.get(id)?.(reply);
+    waiting.delete(id);
+  }
+
   return {
     port,
     listed: (list: CollectionView[]) => watchers.forEach((watcher) => watcher(list)),
-    answered(id: number, reply: EntryReply) {
-      waiting.get(id)?.(reply);
-      waiting.delete(id);
-    }
+    answered
   };
 }

@@ -6,7 +6,8 @@ export enum FieldType {
   Number = 'number',
   Enum = 'enum',
   Tags = 'tags',
-  Image = 'image'
+  Image = 'image',
+  Rows = 'rows'
 }
 
 export enum Tool {
@@ -27,7 +28,15 @@ export type Field = {
 
 export type Opaque = { raw: string };
 
-export type Value = string | number | boolean | null | string[] | Opaque;
+export type Cell = string | number | boolean | null;
+
+export type Row = Record<string, Cell>;
+
+export type Value = Cell | string[] | Row[] | Opaque;
+
+export const isRows = (value: Value | undefined): value is Row[] => Array.isArray(value) && value.length > 0 && typeof value[0] === 'object' && value[0] !== null;
+
+export type Locale = { code: string; dir: string };
 
 export type Collection = {
   id: string;
@@ -37,6 +46,7 @@ export type Collection = {
   fields: Field[];
   route: string | null;
   schema: boolean;
+  locales: Locale[];
 };
 
 export type Entry = {
@@ -45,6 +55,7 @@ export type Entry = {
   title: string;
   date: string;
   draft: boolean | null;
+  locale: string | null;
 };
 
 export type ProjectFiles = {
@@ -61,14 +72,18 @@ export enum EntryOp {
   Write = 'write',
   Create = 'create',
   Remove = 'remove',
-  Upload = 'upload'
+  Upload = 'upload',
+  Image = 'image'
 }
+
+export const WRITING_OPS: ReadonlySet<EntryOp> = new Set([EntryOp.Write, EntryOp.Create, EntryOp.Remove]);
 
 export type EntryAsk =
   | { op: EntryOp.Read; path: string }
   | { op: EntryOp.Write; path: string; text: string }
-  | { op: EntryOp.Create; collection: string; title: string }
+  | { op: EntryOp.Create; collection: string; title: string; locale?: string }
   | { op: EntryOp.Remove; path: string }
-  | { op: EntryOp.Upload; name: string; data: string };
+  | { op: EntryOp.Upload; name: string; data: string }
+  | { op: EntryOp.Image; src: string };
 
 export type EntryReply = { ok: true; text?: string; path?: string; url?: string } | { ok: false; reason: string };

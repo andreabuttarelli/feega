@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { copyImage } from './image-copy';
+import { copyImage, previewImage } from './image-copy';
 import { MAX_IMAGE_BYTES } from './image-rules';
 
 const BYTES = new Uint8Array([1, 2, 3]);
@@ -74,5 +74,43 @@ describe('copyImage', () => {
     const out = await copyImage(dir, 'script.js', BYTES);
 
     expect(out.ok).toBe(false);
+  });
+});
+
+describe('previewImage', () => {
+  const put = (dir: string, path: string, bytes: Uint8Array) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    writeFileSync(join(dir, path), bytes);
+  };
+
+  it('reads a root-relative path from static/ in a SvelteKit app', async () => {
+    const dir = app({ '@sveltejs/kit': '2' });
+    put(dir, 'static/images/a.webp', BYTES);
+
+    expect(await previewImage(dir, '/images/a.webp')).toEqual({ ok: true, url: `data:image/webp;base64,${Buffer.from(BYTES).toString('base64')}` });
+  });
+
+  it('reads it from public/ in a Next app', async () => {
+    const dir = app({ next: '15' });
+    put(dir, 'public/images/a.png', BYTES);
+
+    expect(await previewImage(dir, '/images/a.png')).toMatchObject({ ok: true, url: expect.stringContaining('data:image/png;base64,') });
+  });
+
+  it('finds the file in the other folder when the framework guess is wrong', async () => {
+    const dir = app({ '@sveltejs/kit': '2' });
+    put(dir, 'public/a.png', BYTES);
+
+    expect(await previewImage(dir, '/a.png')).toMatchObject({ ok: true });
+  });
+
+  it('refuses a missing file, a path that leaves the folder and a file that is not an image', async () => {
+    const dir = app({ react: '1' });
+    put(dir, 'public/notes.txt', BYTES);
+    put(dir, 'secret.png', BYTES);
+
+    expect(await previewImage(dir, '/missing.png')).toMatchObject({ ok: false });
+    expect(await previewImage(dir, '/../secret.png')).toMatchObject({ ok: false });
+    expect(await previewImage(dir, '/notes.txt')).toMatchObject({ ok: false });
   });
 });

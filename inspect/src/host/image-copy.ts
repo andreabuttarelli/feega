@@ -1,12 +1,13 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { IMAGE_EXTENSIONS, PublicDir, imageRefusal, publicDirOf as publicDirFor } from './image-rules';
+import { IMAGE_EXTENSIONS, IMAGE_MIME, PublicDir, extensionOfImage, imageRefusal, publicDirOf as publicDirFor } from './image-rules';
 
 export { IMAGE_EXTENSIONS };
 
 const IMAGES_DIR = 'images';
 const EXISTS = 'EEXIST';
 const FALLBACK_STEM = 'image';
+const MISSING_IMAGE = 'This image is not in the project';
 
 export type Copied = { ok: true; url: string } | { ok: false; reason: string };
 
@@ -54,4 +55,24 @@ export async function copyImage(appRoot: string, fileName: string, bytes: Uint8A
   await mkdir(dir, { recursive: true });
   const name = await written(dir, stemOf(fileName), extension, bytes);
   return { ok: true, url: `/${IMAGES_DIR}/${name}` };
+}
+
+const outside = (src: string): boolean => src.split('/').includes('..') || !src.startsWith('/');
+
+export async function previewImage(appRoot: string, src: string): Promise<Copied> {
+  if (outside(src)) {
+    return { ok: false, reason: MISSING_IMAGE };
+  }
+  const first = await publicDirOf(appRoot);
+  const folders = [first, ...Object.values(PublicDir).filter((dir) => dir !== first)];
+
+  for (const folder of folders) {
+    const bytes = await readFile(join(appRoot, folder, src)).catch(() => null);
+    const refusal = bytes ? imageRefusal(src, bytes.length) : MISSING_IMAGE;
+    if (bytes && !refusal) {
+      return { ok: true, url: `data:${IMAGE_MIME[extensionOfImage(src)]};base64,${bytes.toString('base64')}` };
+    }
+  }
+
+  return { ok: false, reason: MISSING_IMAGE };
 }

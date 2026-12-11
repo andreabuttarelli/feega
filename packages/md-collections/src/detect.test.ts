@@ -119,3 +119,38 @@ describe('one rule per folder', () => {
     expect(found.map((c) => c.tool)).toEqual([Tool.Astro]);
   });
 });
+
+describe('one collection per name across locales', () => {
+  const tree = {
+    'src/content/wiki/en/cultura/a.md': post('A'),
+    'src/content/wiki/en/cultura/b.md': post('B'),
+    'src/content/wiki/it/cultura/a.md': post('A'),
+    'src/content/wiki/it/cultura/b.md': post('B'),
+    'src/content/wiki/it/cultura/c.md': post('C'),
+    'src/content/wiki/en/persone/x.md': post('X'),
+    'src/content/wiki/en/persone/y.md': post('Y'),
+    'src/content/wiki/it/persone/x.md': post('X'),
+    'src/content/wiki/it/persone/y.md': post('Y')
+  };
+
+  it('lists each name once with its locales', async () => {
+    const found = await detectCollections(filesOf(tree));
+
+    expect(found.map((c) => c.name)).toEqual(['cultura', 'persone']);
+    expect(found[0].locales).toEqual([{ code: 'en', dir: 'src/content/wiki/en/cultura' }, { code: 'it', dir: 'src/content/wiki/it/cultura' }]);
+    expect(found[0].dir).toBe('src/content/wiki/en/cultura');
+    expect(found[0].id).toBe('src/content/wiki/en/cultura');
+  });
+
+  it('leaves a collection that is not localized without locales', async () => {
+    const found = await detectCollections(filesOf({ 'posts/a.md': post('A'), 'posts/b.md': post('B') }));
+
+    expect(found[0].locales).toEqual([]);
+  });
+
+  it('does not merge folders named like a locale when nothing repeats', async () => {
+    const found = await detectCollections(filesOf({ 'docs/en/a.md': post('A'), 'docs/en/b.md': post('B') }));
+
+    expect(found.every((c) => c.locales.length === 0)).toBe(true);
+  });
+});

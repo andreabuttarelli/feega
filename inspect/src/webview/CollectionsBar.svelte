@@ -12,6 +12,7 @@
   import { Shape, type DataSummary } from '../host/data/data-model';
   import { CollectionKind, DataSection, pagesMatching, type CmsSelection } from './cms';
   import type { PageEntry } from './content-pages';
+  import { countOf } from '@feega/cms-ui/collections/model';
   import { groupViews } from './data-edit';
   import { DATA_VIEWS_DOCS_URL, copyPrompt } from './data-views';
   import { CopyState } from './share-view';
@@ -68,7 +69,7 @@
               <button type="button" class:on={openSet === set.id} data-testid="collection-set" data-set={set.id} onclick={() => onset(set.id)}>
                 <Newspaper size={14} />
                 <span class="title">{set.name}</span>
-                <span class="n">{set.entries.length}</span>
+                <span class="n">{countOf(set)}</span>
               </button>
             </li>
           {/each}

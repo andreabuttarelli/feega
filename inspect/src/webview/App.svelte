@@ -66,6 +66,8 @@
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
   import ContentEditor from './ContentEditor.svelte';
   import CollectionsView from '@feega/cms-ui/collections/CollectionsView.svelte';
+  import CollectionSkeleton from '@feega/cms-ui/collections/Skeleton.svelte';
+  import { SkeletonShape } from '@feega/cms-ui/collections/skeleton';
   import { entriesPort } from './entries-port';
   import type { CollectionView } from '../../../packages/md-collections/src/types';
   import ScheduleBox from './ScheduleBox.svelte';
@@ -634,6 +636,7 @@
   const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route, localeCodes) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route, localeCodes) }) })));
   let cmsAt = $state<CmsSelection>({ kind: CollectionKind.Pages, route: '/' });
   let collectionSets = $state<CollectionView[]>([]);
+  let collectionsListed = $state(false);
   const mdEntries = entriesPort({ send: (message) => toHost(message), encode: (file) => readAsBase64(file), refusal: (file) => imageRefusal(file.name, file.size) });
   const openSet = $derived(cmsAt.kind === CollectionKind.Entries ? collectionSets.find((set) => set.id === cmsAt.id) : undefined);
   let previewChoice = $state<PreviewChoice>({});
@@ -1608,7 +1611,7 @@
     [ToView.Classes]: (m) => (classesState.view = m.view),
     [ToView.ContentState]: (m) => (contentState = m.state),
     [ToView.DataList]: (m) => takeViews(m.views),
-    [ToView.Collections]: (m) => ((collectionSets = m.collections), mdEntries.listed(m.collections)),
+    [ToView.Collections]: (m) => ((collectionSets = m.collections), (collectionsListed = true), mdEntries.listed(m.collections)),
     [ToView.EntryReply]: (m) => mdEntries.answered(m.id, m),
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
@@ -3120,6 +3123,8 @@
         {:else if cmsAt.kind === CollectionKind.Entries}
           {#if openSet}
             <CollectionsView port={mdEntries.port} collection={openSet} previewBase={url} />
+          {:else if !collectionsListed}
+            <CollectionSkeleton shape={SkeletonShape.Rows} />
           {:else}
             <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
           {/if}

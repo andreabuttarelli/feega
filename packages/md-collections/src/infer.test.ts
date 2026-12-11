@@ -26,3 +26,11 @@ describe('inferFields', () => {
     expect(inferFields([doc('title: A\nauthor:\n  name: Ada')]).map((f) => f.key)).toEqual(['title']);
   });
 });
+
+describe('inferFields for lists of objects', () => {
+  it('types a list of objects as rows, not tags', () => {
+    const found = inferFields(['---\nsources:\n  - title: a\n    url: b\n---\n']);
+
+    expect(found).toEqual([{ key: 'sources', type: FieldType.Rows, required: true }]);
+  });
+});
