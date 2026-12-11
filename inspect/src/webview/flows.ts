@@ -209,7 +209,7 @@ function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number
   if (source) {
     return rowEntryArrow(edge, source, a, b, scale);
   }
-  const start = source ? { x: source.x + source.w / 2, y: source.y + source.h + DOT_GAP } : { x: a.x, y: a.y + a.height - TREE_START };
+  const start = { x: a.x, y: a.y + a.height - TREE_START };
   const end = { x: b.x, y: b.y + b.height / 2 };
 
   return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: spinePath(start, end, Math.min(a.x, b.x) - SPINE_GAP, SPINE_RADIUS), head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true };
