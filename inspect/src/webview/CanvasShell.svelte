@@ -11,7 +11,7 @@
   import { shotOf } from './canvas-shot';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
-  import { CanvasKey, actualView, canvasKeyOf, fitView, glideView, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { CanvasKey, actualView, canvasKeyOf, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
   import { onDestroy, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean };
@@ -292,7 +292,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.target instanceof HTMLInputElement) {
+    if (isTyping(e.target as HTMLElement | null)) {
       return;
     }
     if (e.code === SPACE_CODE) {

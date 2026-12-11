@@ -111,3 +111,7 @@ export function canvasKeyOf(e: Press): CanvasKey | null {
 
   return table[e.code ?? ''] ?? null;
 }
+
+const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA']);
+
+export const isTyping = (target: { tagName?: string; isContentEditable?: boolean } | null): boolean => target !== null && (TYPING_TAGS.has(target.tagName ?? '') || target.isContentEditable === true);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, glideView, groupBounds, panBy, percentOf, stepView, wheelOf, zoomAround } from './canvas-view';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, isTyping, glideView, groupBounds, panBy, percentOf, stepView, wheelOf, zoomAround } from './canvas-view';
 
 const press = (over: Partial<Parameters<typeof canvasKeyOf>[0]> = {}) => ({ key: '', code: '', shiftKey: false, metaKey: false, ctrlKey: false, ...over });
 const wheel = (over: Partial<Parameters<typeof wheelOf>[0]> = {}) => ({ deltaX: 0, deltaY: 0, ctrlKey: false, metaKey: false, ...over });
@@ -144,5 +144,18 @@ describe('glideView', () => {
 
   it('eases out, so it is past halfway at half the time', () => {
     expect(glideView(from, to, 0.5).scale).toBeGreaterThan(0.4);
+  });
+});
+
+describe('isTyping', () => {
+  it('is true in a text input, a textarea and an editable element', () => {
+    expect(isTyping({ tagName: 'INPUT' })).toBe(true);
+    expect(isTyping({ tagName: 'TEXTAREA' })).toBe(true);
+    expect(isTyping({ tagName: 'DIV', isContentEditable: true })).toBe(true);
+  });
+
+  it('is false anywhere else', () => {
+    expect(isTyping({ tagName: 'DIV' })).toBe(false);
+    expect(isTyping(null)).toBe(false);
   });
 });

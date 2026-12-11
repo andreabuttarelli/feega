@@ -7,7 +7,7 @@
   import { sessionSnaps } from './canvas-session';
   import { SNAP_CONCURRENCY, StateWay, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
-  import { groupBounds, type CanvasView, type Viewport } from './canvas-view';
+  import { groupBounds, isTyping, type CanvasView, type Viewport } from './canvas-view';
   import ExampleField from './ExampleField.svelte';
   import RecordedFlows from './RecordedFlows.svelte';
   import StickyNotes from './StickyNotes.svelte';
@@ -189,15 +189,15 @@
   const COMMENT_KEY = 'KeyC';
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.code === COMMENT_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) {
+    if (e.code === COMMENT_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
       commenting = !commenting;
       return;
     }
-    if (e.code === NOTE_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) {
+    if (e.code === NOTE_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
       addNote();
       return;
     }
-    if (e.code === EXPAND_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
+    if (e.code === EXPAND_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
       toggleEvery();
     }
   }
