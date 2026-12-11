@@ -12,6 +12,7 @@
   import { FocusKind, landingOf, type FlowsFocus } from './flows-focus';
   import RecordedFlows from './RecordedFlows.svelte';
   import FlowsEmpty from './FlowsEmpty.svelte';
+  import ExamplePicker from './ExamplePicker.svelte';
   import { hintShown } from './flows-ask';
   import StickyNotes from './StickyNotes.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
@@ -35,9 +36,9 @@
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
 
-  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; replayFailed?: string[]; replaying?: string | null; onask?: (prompt: string) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; replayFailed?: string[]; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], replayFailed = [], replaying = null, onask = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], replayFailed = [], replaying = null, onask = () => undefined, onexample = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   const EXTRA_DEVICES = [
     { size: Size.Tablet, icon: Tablet },
@@ -279,7 +280,7 @@
     <RecordedFlows cards={recorded.cards} rows={recorded.rows} {replaying} onopen={openRecorded} {onreplay} />
     <StickyNotes {notes} scale={view.scale} onchange={onnotes} />
     {#each layout.rows as row (row.route)}
-      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}><button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{row.route}</button>{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic}<span class="tag" data-testid="canvas-example">{row.example?.label ?? 'dynamic'}</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
+      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}><button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{row.route}</button>{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic}{#if (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}
@@ -349,7 +350,7 @@
 
   .name {
     flex: 0 1 auto;
-    min-width: 0;
+    min-width: 5em;
     overflow: hidden;
     padding: 0;
     border: 0;
