@@ -140,3 +140,13 @@ export function layoutFlow(items: FlowItem[], rowWidth: number) {
 
   return { frames, bounds };
 }
+
+export function unionOf(a: Bounds, b: Bounds | null): Bounds {
+  if (!b) {
+    return a;
+  }
+  const left = Math.min(a.x, b.x);
+  const top = Math.min(a.y, b.y);
+
+  return { x: left, y: top, width: Math.max(a.x + a.width, b.x + b.width) - left, height: Math.max(a.y + a.height, b.y + b.height) - top };
+}

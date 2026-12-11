@@ -169,6 +169,11 @@
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
+  import { RecordPhase, flowsState } from './flows-state.svelte';
+  import RecordingBar from './RecordingBar.svelte';
+  import { hiddenDriver } from './flow-driver';
+  import { webpOf } from './flow-image';
+  import { shotOf } from './canvas-shot';
   import { sessionSnaps } from './canvas-session';
   import { forgetPages } from './canvas-stale';
   import ComponentsCanvas from './ComponentsCanvas.svelte';
@@ -857,8 +862,22 @@
     flashTimer = setTimeout(() => (bridge.track(AGENT_FLASH_SLOT, null), (agentFlash = null)), AGENT_FLASH_MS);
   });
 
+  const flows = flowsState({
+    shot: () => (frame ? shotOf(frame) : Promise.resolve(null)),
+    convert: webpOf,
+    record: (on) => bridge.record(on),
+    save: (flow, images) => toHost({ kind: ToHost.FlowSave, flow, images }),
+    saveNotes: (notes) => toHost({ kind: ToHost.NotesSave, notes }),
+    driver: (viewport) => hiddenDriver(url, viewport)
+  });
+  let lastPath = '/';
+
   const bridge = pageBridge(() => frame, {
+    step: (step) => flows.step(step),
+    stepQuiet: (at) => void flows.quiet(at),
     ready: (path, restored) => {
+      lastPath = path;
+      flows.resume();
       if (restored && !quietReload) {
         showToast('Page reloaded · scroll and selection kept');
       }
@@ -881,7 +900,7 @@
     },
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
-    moved: (path) => (visited(routeOf(path, url)), askLocales(), bridge.tree()),
+    moved: (path) => ((lastPath = path), visited(routeOf(path, url)), askLocales(), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
     mounted: (status) => {
@@ -1180,6 +1199,23 @@
     manual = addExample(manual, pattern, path);
     savePrefs();
   }
+
+  function recordFlow() {
+    showView(ViewKind.Editor);
+    flows.start(routeOf(lastPath, url), { w: pageBox.width, h: pageBox.height });
+  }
+
+  function saveFlowAs(name: string) {
+    if (flows.save(name)) {
+      showView(ViewKind.PagesCanvas);
+    }
+  }
+
+  $effect(() => {
+    if (shown === ViewKind.PagesCanvas) {
+      toHost({ kind: ToHost.FlowsShow });
+    }
+  });
 
   function openFromCanvas(target: { route: string; size: Size }) {
     showView(ViewKind.Editor);
@@ -1506,6 +1542,7 @@
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
+    [ToView.Flows]: (m) => flows.show(m.flows, m.notes),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
     [ToView.Support]: (m) => (support = m.done),
@@ -2762,9 +2799,10 @@
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas flows={flows.state.flows} notes={flows.state.notes} replayFailed={flows.state.failed} replaying={flows.state.replaying} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onnotes={flows.setNotes} rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
+    {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
     <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />
     <div class="backdrop" role="presentation" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>

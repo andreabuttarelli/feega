@@ -2,13 +2,19 @@
   import CanvasShell from './CanvasShell.svelte';
   import { tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
-  import type { Bounds, CanvasFrame } from './canvas-layout';
+  import { unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { sessionSnaps } from './canvas-session';
   import { SNAP_CONCURRENCY, StateWay, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, type CanvasView, type Viewport } from './canvas-view';
   import ExampleField from './ExampleField.svelte';
+  import RecordedFlows from './RecordedFlows.svelte';
+  import StickyNotes from './StickyNotes.svelte';
+  import { layoutRecorded, recordedArrows } from './recorded-layout';
+  import { newNote, type LoadedFlow, type Note } from '../host/flow-record';
+  import Circle from '@lucide/svelte/icons/circle-dot';
+  import StickyNote from '@lucide/svelte/icons/sticky-note';
   import FlowArrows from './FlowArrows.svelte';
   import { columnsOfPages, layoutFlows, shownDevices, toggleDevice, type Devices } from './flow-layout';
   import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
@@ -22,9 +28,9 @@
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
 
-  type Props = { rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { flows?: LoadedFlow[]; notes?: Note[]; replayFailed?: string[]; replaying?: string | null; onrecord?: () => void; onreplay?: (slug: string) => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { flows = [], notes = [], replayFailed = [], replaying = null, onrecord = () => undefined, onreplay = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   const EXTRA_DEVICES = [
     { size: Size.Tablet, icon: Tablet },
@@ -57,6 +63,10 @@
   const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));
   const shownTrees = $derived(Object.fromEntries(open.filter((route) => trees[route]).map((route) => [route, trees[route]])));
   const layout = $derived(layoutFlows(rows, columns, devices, heights, shownTrees));
+  const RECORDED_OFFSET = 700;
+  const recorded = $derived(layoutRecorded(flows, { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, new Set(replayFailed)));
+  const bounds = $derived(unionOf(layout.bounds, recorded.bounds));
+  const recordedLines = $derived(recordedArrows(recorded.cards, view.scale));
   const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snaps[f.key]).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snaps[f.key].url, capped: snaps[f.key].capped || snaps[f.key].height > f.height }])));
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null).map((f) => f.key)]);
 
@@ -125,7 +135,37 @@
   const EXPAND_KEY = 'KeyE';
   const FOCUS_REACH = 2200;
 
+  const NOTE_KEY = 'KeyN';
+  let pointer = $state<{ x: number; y: number } | null>(null);
+
+  function worldPoint(client: { x: number; y: number }, root: HTMLElement | null): { x: number; y: number } {
+    const box = root?.getBoundingClientRect();
+
+    return { x: (client.x - (box?.left ?? 0) - view.x) / view.scale, y: (client.y - (box?.top ?? 0) - view.y) / view.scale };
+  }
+
+  function addNote() {
+    const root = document.querySelector<HTMLElement>('[data-testid=pages-canvas]');
+    const box = root?.getBoundingClientRect();
+    const at = pointer ?? { x: (box?.left ?? 0) + viewport.w / 2, y: (box?.top ?? 0) + viewport.h / 2 };
+    onnotes([...notes, newNote(`n${Date.now().toString(36)}`, worldPoint(at, root))]);
+  }
+
+  const openRecorded = (route: string) => onopen({ route, size: Size.Desktop });
+
+  function ondblclick(e: MouseEvent) {
+    const root = document.querySelector<HTMLElement>('[data-testid=pages-canvas]');
+    if (root && e.target instanceof Element && (e.target === root || e.target.classList.contains('world'))) {
+      pointer = { x: e.clientX, y: e.clientY };
+      addNote();
+    }
+  }
+
   function onkeydown(e: KeyboardEvent) {
+    if (e.code === NOTE_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) {
+      addNote();
+      return;
+    }
     if (e.code === EXPAND_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
       toggleEvery();
     }
@@ -152,12 +192,12 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {ondblclick} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
 
 <CanvasShell
   bind:this={shell}
   frames={layout.frames}
-  bounds={layout.bounds}
+  {bounds}
   label="Flows"
   testid="pages-canvas"
   frameLabel={dimsOf}
@@ -170,14 +210,18 @@
   onhover={hoverFrame}
 >
   {#snippet world()}
+    <RecordedFlows cards={recorded.cards} rows={recorded.rows} {replaying} onopen={openRecorded} {onreplay} />
+    <StickyNotes {notes} scale={view.scale} onchange={onnotes} />
     {#each layout.rows as row (row.route)}
       <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{row.route}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic}<span class="tag" data-testid="canvas-example">{row.example?.label ?? 'dynamic'}</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}
-    <FlowArrows {arrows} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
+    <FlowArrows arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
   {/snippet}
   {#snippet bar()}
+    <button type="button" aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><Circle size={14} /></button>
+    <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={addNote}><StickyNote size={14} /></button>
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={14} /></button>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}

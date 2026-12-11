@@ -1,7 +1,8 @@
+import type { StepKind, StepRect } from '../host/flow-record';
 import type { PropControl, Variant } from './prop-controls';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
+import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -26,10 +27,14 @@ const pickOf = (r: Inspected | null): Pick | null =>
 
 export const sourceText = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
+export type StepEvent = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string };
+
 export type PageEvents = {
   ready: (path: string, restored: boolean) => void;
   moved: (path: string) => void;
   links: (paths: string[]) => void;
+  step?: (step: StepEvent) => void;
+  stepQuiet?: (url: string) => void;
   scrolled: () => void;
   tree: (tree: LayerNode[]) => void;
   palette: (palette: Palette) => void;
@@ -109,6 +114,14 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     }
     if (data?.type === LOCATION) {
       on.moved(data.path);
+      return;
+    }
+    if (data?.type === STEP) {
+      on.step?.(data.step);
+      return;
+    }
+    if (data?.type === STEP_QUIET) {
+      on.stepQuiet?.(data.url);
       return;
     }
     if (data?.type === LINKS) {
@@ -194,6 +207,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     force: (source: Source | null, state: ElementState) => send({ type: FORCE, source: source ? sourceText(source) : '', state }),
     theme: (themes: Apply[], active: Apply[]) => send({ type: THEME, themes, active: active[0] ?? null, also: active.slice(1) }),
     tree: () => send({ type: TREE }),
+    record: (on: boolean) => send({ type: RECORD, on }, Target.Page),
     palette: () => send({ type: PALETTE }),
     hide: (source: Source, hidden: boolean) => send({ type: HIDE, source: sourceText(source), hidden }),
     mode: (mode: Mode) => send({ type: MODE, mode }),

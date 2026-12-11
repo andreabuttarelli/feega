@@ -1,9 +1,10 @@
-import { BRANCHED, BRANCHES, CAPTURE, CAPTURED } from '../messages';
+import { BRANCHED, BRANCHES, CAPTURE, CAPTURED, REPLAY, REPLAYED } from '../messages';
 import type { BranchSnap, Snap, SnapAnchor } from './canvas-snaps';
 
 export const SHOT_TIMEOUT_MS = 10000;
 export const FULL_SHOT_TIMEOUT_MS = 90000;
 export const BRANCHES_TIMEOUT_MS = 120000;
+export const REPLAY_TIMEOUT_MS = 8000;
 
 const BRANCH_SETTLE_MS = 350;
 const PNG_PREFIX = 'data:image/png;base64,';
@@ -12,7 +13,7 @@ const NO_ANSWER = 'the page did not answer the capture';
 
 type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 
-type Answer = { branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; error?: string };
+type Answer = { branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; ok?: boolean; error?: string };
 
 export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[] };
 
@@ -64,4 +65,10 @@ export async function branchesOfFrame(frame: HTMLIFrameElement, { scale, maxHeig
   const answer = await ask(frame, { scale, maxHeight, settle: BRANCH_SETTLE_MS }, BRANCHES_TIMEOUT_MS, BRANCHES, BRANCHED);
 
   return (answer?.branches ?? []).map(({ png, ...rest }) => ({ ...rest, url: `${PNG_PREFIX}${png}` }));
+}
+
+export async function replayOnFrame(frame: HTMLIFrameElement, step: object): Promise<{ ok: boolean }> {
+  const answer = await ask(frame, { step }, REPLAY_TIMEOUT_MS, REPLAY, REPLAYED);
+
+  return { ok: answer !== null && answer.ok !== false };
 }
