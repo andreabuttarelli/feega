@@ -4,6 +4,7 @@ import { DEFAULT_FILTERS } from '$lib/admin/retention-filters';
 import { projectsFromSummary } from './stats-projects';
 import { loadAdminPage } from './stats-page';
 import { parseRange } from './stats-range';
+import { SITES } from './traffic-sites';
 import { TrafficStatus } from './traffic-vercel';
 
 const NOW = new Date('2026-12-05T10:00:00Z');
@@ -348,6 +349,15 @@ describe('traffic', () => {
     expect(trafficSource.visits).toHaveBeenCalled();
     expect((await data.traffic).status).toBe('ok');
     expect(source.signups).not.toHaveBeenCalled();
+  });
+
+  it('builds the header for the day of the page clock, from the real traffic loader', async () => {
+    trafficSource.visits.mockResolvedValue({ status: TrafficStatus.Ok, rows: [{ key: NOW.toISOString(), visitors: 3, pageviews: 5 }] });
+
+    const traffic = await (await run(AdminPage.Traffic)).traffic;
+
+    expect(traffic.header.points.at(-1)).toEqual({ day: NOW.toISOString().slice(0, 10), value: 3 * SITES.length, partial: true });
+    expect(traffic.header.tiles.map((tile: any) => tile.label)).toEqual(['Visitors', 'Page views']);
   });
 
   it('shows the rest of the page when the traffic read breaks', async () => {

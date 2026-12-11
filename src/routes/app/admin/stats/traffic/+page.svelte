@@ -2,6 +2,7 @@
   import BarsLine from '$lib/components/admin/BarsLine.svelte';
   import CountryBars from '$lib/components/admin/CountryBars.svelte';
   import RankedTable from '$lib/components/admin/RankedTable.svelte';
+  import TrafficHeader from '$lib/components/admin/TrafficHeader.svelte';
   import Tile from '$lib/components/admin/Tile.svelte';
 
   let { data } = $props();
@@ -18,6 +19,10 @@
 {#if traffic?.status === 'ok'}
   {@const name = traffic.metric === 'visitors' ? 'Visitors' : 'Pageviews'}
   {@const series = traffic.series}
+
+  {#if traffic.header}
+    <TrafficHeader header={traffic.header} />
+  {/if}
 
   <nav class="chips" aria-label="Sites">
     {#each traffic.sites as site (site.id)}
