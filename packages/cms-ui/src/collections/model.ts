@@ -1,5 +1,5 @@
 import { fieldsOf, setField } from '@feega/md-collections/frontmatter';
-import { FieldType, isOpaque, type Collection, type CollectionView, type Entry, type Field, type Value } from '@feega/md-collections/types';
+import { FieldType, isOpaque, isRows, type Collection, type CollectionView, type Entry, type Field, type Row, type Value } from '@feega/md-collections/types';
 import { inferFields } from '@feega/md-collections/infer';
 
 export enum Order {
@@ -41,8 +41,37 @@ export const previewPath = (route: string | null, slug: string): string | null =
 export function fieldsFor(collection: Collection, text: string): Field[] {
   const known = new Set(collection.fields.map((field) => field.key));
   const extra = inferFields([text]).filter((field) => !known.has(field.key));
+  const values = fieldsOf(text);
 
-  return [...collection.fields, ...extra];
+  return [...collection.fields, ...extra].map((field) => (isRows(values[field.key]) ? { ...field, type: FieldType.Rows } : field));
+}
+
+const NEW_ROW_KEYS = ['title', 'url'];
+
+export function setCell(rows: Row[], at: number, key: string, raw: string): Row[] {
+  const was = rows[at][key];
+  const next = typeof was === 'number' && raw.trim() !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+
+  return rows.map((row, index) => (index === at ? { ...row, [key]: next } : row));
+}
+
+export function addRow(rows: Row[]): Row[] {
+  const keys = rows[0] ? Object.keys(rows[0]) : NEW_ROW_KEYS;
+
+  return [...rows, Object.fromEntries(keys.map((key) => [key, '']))];
+}
+
+export const dropRow = (rows: Row[], at: number): Row[] => rows.filter((_, index) => index !== at);
+
+export function moveRow(rows: Row[], at: number, by: number): Row[] {
+  const to = at + by;
+  if (to < 0 || to >= rows.length) {
+    return rows;
+  }
+  const next = [...rows];
+  [next[at], next[to]] = [next[to], next[at]];
+
+  return next;
 }
 
 export const valueOf = (text: string, key: string): Value | undefined => fieldsOf(text)[key];

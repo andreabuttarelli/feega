@@ -23,13 +23,16 @@ const ENTRY = { path: 'blog/hello.md', slug: 'hello', title: 'Hello', date: '', 
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 
+const saved: string[] = [];
+
 function portWith(read: CollectionsPort['read']): CollectionsPort {
-  return { watch: () => () => undefined, refresh: () => undefined, read, save: async () => ({ ok: true }), create: async () => ({ ok: false, error: 'no' }), remove: async () => ({ ok: true }) };
+  return { watch: () => () => undefined, refresh: () => undefined, read, save: async (_, text) => (saved.push(text), { ok: true }), create: async () => ({ ok: false, error: 'no' }), remove: async () => ({ ok: true }) };
 }
 
 let app: ReturnType<typeof mount> | null = null;
 
 afterEach(() => {
+  saved.length = 0;
   app && unmount(app);
   app = null;
   document.body.innerHTML = '';
@@ -82,5 +85,51 @@ describe('EntryEditor image field', () => {
     await settle();
 
     expect(document.querySelector('[data-key=image] img')).toBeNull();
+  });
+});
+
+describe('EntryEditor list of objects', () => {
+  const SAVE_WAIT_MS = 700;
+  const WITH_SOURCES: CollectionView = { ...BLOG, fields: [...BLOG.fields, { key: 'sources', type: FieldType.Rows, required: false }] };
+  const TEXT = '---\ntitle: Hello\nsources:\n  - title: "A"\n    url: "a.dev"\n    year: 2024\n  - title: "B"\n    url: "b.dev"\n    year: 2021\n---\n\nBody\n';
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-key=sources] [data-testid=row]')];
+  const click = async (selector: string, at = 0) => {
+    document.querySelectorAll<HTMLButtonElement>(selector)[at].click();
+    flushSync();
+    await new Promise((resolve) => setTimeout(resolve, SAVE_WAIT_MS));
+  };
+
+  it('shows one sub-form per item with one input per key, not a flat string', async () => {
+    open(portWith(async () => TEXT), WITH_SOURCES);
+    await settle();
+
+    expect(rows()).toHaveLength(2);
+    expect([...rows()[0].querySelectorAll('input')].map((one) => one.value)).toEqual(['A', 'a.dev', '2024']);
+  });
+
+  it('saves a cell edit changing only that line', async () => {
+    open(portWith(async () => TEXT), WITH_SOURCES);
+    await settle();
+    const input = rows()[1].querySelector<HTMLInputElement>('[data-cell=year]')!;
+    input.value = '2022';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, SAVE_WAIT_MS));
+
+    expect(saved.at(-1)).toBe(TEXT.replace('year: 2021', 'year: 2022'));
+  });
+
+  it('adds, moves and removes rows', async () => {
+    open(portWith(async () => TEXT), WITH_SOURCES);
+    await settle();
+
+    await click('[data-key=sources] [data-testid=row-add]');
+    expect(rows()).toHaveLength(3);
+    expect(saved.at(-1)).toContain('  - title: ""\n    url: ""\n    year: ""');
+
+    await click('[data-key=sources] [data-testid=row-down]', 0);
+    expect(saved.at(-1)!.indexOf('"B"')).toBeLessThan(saved.at(-1)!.indexOf('"A"'));
+
+    await click('[data-key=sources] [data-testid=row-remove]', 0);
+    expect(rows()).toHaveLength(2);
   });
 });

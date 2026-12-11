@@ -46,7 +46,7 @@
 
 {#if opened}
   {#key opened}
-    <EntryEditor {port} {collection} entry={entry ?? { path: opened, slug: opened.split('/').pop()!.replace(/\.\w+$/, ''), title: opened, date: '', draft: null }} {previewBase} onclose={() => ((opened = null), port.refresh())} ondeleted={() => ((opened = null), port.refresh())} />
+    <EntryEditor {port} {collection} entry={entry ?? { path: opened, slug: opened.split('/').pop()!.replace(/\.\w+$/, ''), title: opened, date: '', draft: null, locale: null }} {previewBase} onclose={() => ((opened = null), port.refresh())} ondeleted={() => ((opened = null), port.refresh())} />
   {/key}
 {:else}
   <section class="collection" data-testid="collection-view" data-collection={collection.id}>

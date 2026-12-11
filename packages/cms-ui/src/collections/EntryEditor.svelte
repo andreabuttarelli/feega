@@ -4,9 +4,10 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { bodyOf, withBody } from '@feega/md-collections/frontmatter';
-  import { FieldType, type CollectionView, type Entry, type Field, type Value } from '@feega/md-collections/types';
+  import { FieldType, isRows, type CollectionView, type Entry, type Field, type Row, type Value } from '@feega/md-collections/types';
   import BodyEditor from './BodyEditor.svelte';
   import Skeleton from './Skeleton.svelte';
+  import RowsField from './RowsField.svelte';
   import Thumb from './Thumb.svelte';
   import { SkeletonShape } from './skeleton';
   import type { CollectionsPort } from './port';
@@ -72,6 +73,12 @@
     const value = text === null ? undefined : valueOf(text, key);
 
     return Array.isArray(value) ? value.join(', ') : '';
+  };
+
+  const asRows = (key: string): Row[] => {
+    const value = text === null ? undefined : valueOf(text, key);
+
+    return isRows(value) ? value : [];
   };
 
   const asBool = (key: string): boolean => (text === null ? false : valueOf(text, key) === true);
@@ -175,6 +182,8 @@
                     {#if !field.options?.includes(asText(field.key))}<option value={asText(field.key)}>{asText(field.key) || 'Choose'}</option>{/if}
                     {#each field.options ?? [] as option (option)}<option value={option}>{option}</option>{/each}
                   </select>
+                {:else if field.type === FieldType.Rows}
+                  <RowsField rows={asRows(field.key)} onchange={(rows) => setField(field.key, rows)} />
                 {:else if field.type === FieldType.Tags}
                   <input placeholder="one, two, three" value={asTags(field.key)} onchange={(e) => setField(field.key, e.currentTarget.value.split(',').map((tag) => tag.trim()).filter((tag) => tag !== ''))} />
                 {:else if field.type === FieldType.Image}
@@ -340,6 +349,7 @@
     min-width: 0;
   }
 
+  .ef[data-type='rows'],
   .ef[data-type='longtext'],
   .ef[data-type='image'],
   .ef[data-type='tags'] {

@@ -63,7 +63,8 @@ function emptyOf(field: Field): Value {
     [FieldType.Number]: 0,
     [FieldType.Enum]: first ?? '',
     [FieldType.Tags]: [],
-    [FieldType.Image]: ''
+    [FieldType.Image]: '',
+    [FieldType.Rows]: []
   };
 
   return field.fallback ?? byType[field.type];

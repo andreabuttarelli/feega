@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bodyOf, fieldsOf, removeField, setField, withBody } from './frontmatter';
+import type { Row, Value } from './types';
 
 const POST = `---
 title: "Hello: world"
@@ -108,5 +109,67 @@ describe('body', () => {
 
   it('treats the whole file as body without front matter', () => {
     expect(bodyOf('# Hi\n')).toBe('# Hi\n');
+  });
+});
+
+describe('lists of objects', () => {
+  const WITH_SOURCES = `---
+title: "Alan"
+sources:
+  - title: "Alan L. Hart – Wikipedia"
+    url: "https://en.wikipedia.org/wiki/Alan_L._Hart"
+    year: 2024
+  - title: "Hart, Alan L. (1890-1962)"
+    url: "https://www.historylink.org/File/22895"
+    year: 2021
+faq:
+  - question: "Who?"
+    answer: "A doctor."
+---
+
+Body
+`;
+
+  it('reads each item as a row of its keys', () => {
+    expect(fieldsOf(WITH_SOURCES).sources).toEqual([
+      { title: 'Alan L. Hart – Wikipedia', url: 'https://en.wikipedia.org/wiki/Alan_L._Hart', year: 2024 },
+      { title: 'Hart, Alan L. (1890-1962)', url: 'https://www.historylink.org/File/22895', year: 2021 }
+    ]);
+    expect(fieldsOf(WITH_SOURCES).faq).toEqual([{ question: 'Who?', answer: 'A doctor.' }]);
+  });
+
+  it('keeps a list that holds nested values as it is', () => {
+    const nested = '---\nsteps:\n  - name: a\n    tags:\n      - x\n---\n';
+
+    expect(fieldsOf(nested).steps).toMatchObject({ raw: expect.any(String) });
+  });
+
+  it('writes the same rows back without touching the file', () => {
+    const rows = fieldsOf(WITH_SOURCES).sources as Exclude<Value, { raw: string }>;
+
+    expect(setField(WITH_SOURCES, 'sources', rows)).toBe(WITH_SOURCES);
+  });
+
+  it('changes only the edited row', () => {
+    const rows = fieldsOf(WITH_SOURCES).sources as Row[];
+    const next = setField(WITH_SOURCES, 'sources', [rows[0], { ...rows[1], year: 2022 }]);
+
+    expect(next).toBe(WITH_SOURCES.replace('year: 2021', 'year: 2022'));
+  });
+
+  it('adds a row in the style of the others and removes one', () => {
+    const rows = fieldsOf(WITH_SOURCES).sources as Row[];
+    const added = setField(WITH_SOURCES, 'sources', [...rows, { title: 'New', url: 'https://n.dev', year: 2026 }]);
+
+    expect(added).toContain('    year: 2021\n  - title: "New"\n    url: "https://n.dev"\n    year: 2026\nfaq:');
+    expect(setField(WITH_SOURCES, 'sources', [rows[1]])).toBe(WITH_SOURCES.replace(/  - title: "Alan L[^]*?year: 2024\n/, ''));
+  });
+
+  it('reorders rows keeping their lines', () => {
+    const rows = fieldsOf(WITH_SOURCES).sources as Row[];
+    const swapped = setField(WITH_SOURCES, 'sources', [rows[1], rows[0]]);
+
+    expect(fieldsOf(swapped).sources).toEqual([rows[1], rows[0]]);
+    expect(swapped.indexOf('Hart, Alan L.')).toBeLessThan(swapped.indexOf('Wikipedia'));
   });
 });

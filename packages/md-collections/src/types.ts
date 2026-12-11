@@ -6,7 +6,8 @@ export enum FieldType {
   Number = 'number',
   Enum = 'enum',
   Tags = 'tags',
-  Image = 'image'
+  Image = 'image',
+  Rows = 'rows'
 }
 
 export enum Tool {
@@ -27,7 +28,13 @@ export type Field = {
 
 export type Opaque = { raw: string };
 
-export type Value = string | number | boolean | null | string[] | Opaque;
+export type Cell = string | number | boolean | null;
+
+export type Row = Record<string, Cell>;
+
+export type Value = Cell | string[] | Row[] | Opaque;
+
+export const isRows = (value: Value | undefined): value is Row[] => Array.isArray(value) && value.length > 0 && typeof value[0] === 'object' && value[0] !== null;
 
 export type Locale = { code: string; dir: string };
 

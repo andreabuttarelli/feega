@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FieldType, Tool, type Collection, type Entry } from '@feega/md-collections/types';
-import { Order, applyField, countOf, draftControl, entriesIn, fieldsFor, firstLocale, previewPath, shown, valueOf } from './model';
+import { FieldType, Tool, type Collection, type Entry, type Row } from '@feega/md-collections/types';
+import { Order, addRow, applyField, countOf, dropRow, moveRow, setCell, draftControl, entriesIn, fieldsFor, firstLocale, previewPath, shown, valueOf } from './model';
 
 const BLOG: Collection = {
   id: 'blog',
@@ -99,5 +99,31 @@ describe('locales of a collection', () => {
     expect(firstLocale(wiki)).toBe('en');
     expect(countOf({ ...wiki, entries: ALL })).toBe(1);
     expect(countOf({ ...BLOG, entries: ENTRIES })).toBe(3);
+  });
+});
+
+describe('rows of a list field', () => {
+  const ROWS: Row[] = [{ title: 'A', url: 'a.dev', year: 2024 }, { title: 'B', url: 'b.dev', year: 2021 }];
+
+  it('types a field as rows when this entry holds a list of objects', () => {
+    const text = '---\nsources:\n  - title: A\n    url: a.dev\n---\n';
+    const field = fieldsFor({ ...BLOG, fields: [{ key: 'sources', type: FieldType.Tags, required: false }] }, text)[0];
+
+    expect(field.type).toBe(FieldType.Rows);
+  });
+
+  it('edits one cell and keeps a number a number', () => {
+    expect(setCell(ROWS, 1, 'year', '2022')[1]).toEqual({ title: 'B', url: 'b.dev', year: 2022 });
+    expect(setCell(ROWS, 0, 'year', 'soon')[0].year).toBe('soon');
+    expect(setCell(ROWS, 0, 'title', 'Z')[0].title).toBe('Z');
+    expect(ROWS[0].title).toBe('A');
+  });
+
+  it('adds an empty row with the keys of the others, drops and moves rows', () => {
+    expect(addRow(ROWS)[2]).toEqual({ title: '', url: '', year: '' });
+    expect(addRow([])).toEqual([{ title: '', url: '' }]);
+    expect(dropRow(ROWS, 0)).toEqual([ROWS[1]]);
+    expect(moveRow(ROWS, 0, 1)).toEqual([ROWS[1], ROWS[0]]);
+    expect(moveRow(ROWS, 0, -1)).toEqual(ROWS);
   });
 });
