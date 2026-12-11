@@ -1,20 +1,22 @@
 import { childEnvOf } from './child-env';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { timeline, timelineModeOf } from './timeline';
-import { access, readFile, readdir } from 'node:fs/promises';
+import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { connect, createServer } from 'node:net';
 import { basename, join, posix } from 'node:path';
 import { devProxy } from './dev-proxy';
 import { portsServing, servesWorkspace } from './listener';
-import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
+import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, lockfileFile, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
 import { InstallPolicy } from './install-policy';
-import { corepackWanted, viaCorepack } from './corepack-bin';
+import { corepackWanted } from './corepack-bin';
+import { launchableOf } from './manager-run';
+import { realPorts } from '@feega/dev-run/tool-path';
 import { generationFor } from './prisma-generate';
 import { appErrorReport, isServerError } from './app-error';
-import { elapsedOf, failureReport, installingLine, managerOfArgv, skippedReport } from './install-report';
+import { elapsedOf, failureReport, installingLine, managerOfArgv, missingReport, skippedReport } from './install-report';
 import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
 import { Failure, FailureAction, INSTALL_FAILURES, failureOf, localUrlOf, type Failed } from './dev-output';
 import { killTree } from './process-tree';
@@ -97,7 +99,8 @@ async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> 
 export async function factsOf(root: string): Promise<RepoFacts> {
   const files = (await filesUnder(root)).filter(planFile);
   const texts = Object.fromEntries(await Promise.all(textsWanted(files).map(async (f) => [f, await readFile(join(root, f), 'utf8')] as const)));
-  return { files, texts };
+  const mtimes = Object.fromEntries(await Promise.all(files.filter(lockfileFile).map(async (f) => [f, ((await stat(join(root, f)).catch(() => null))?.mtimeMs ?? 0)] as const)));
+  return { files, texts, mtimes };
 }
 
 export function freePort(): Promise<number> {
@@ -168,18 +171,18 @@ export function withLegacyPeers(argv: string[], output: string): string[] | null
 
 type Ran = { outcome: DepsOutcome | Failed; output: string; argv: string[] };
 
-async function runInstall(dir: string, argv: string[], hooks: StartHooks): Promise<Ran> {
-  const run = await installOnce(dir, argv, hooks);
+async function runInstall(dir: string, argv: string[], hooks: StartHooks, why: string): Promise<Ran> {
+  const run = await installOnce(dir, argv, hooks, why);
   const again = typeof run.outcome === 'string' ? null : withLegacyPeers(argv, run.output);
   if (!again) {
     return { ...run, argv };
   }
   hooks.log(`\npeer dependency conflict, retrying with ${LEGACY_PEERS}\n`);
 
-  return { ...(await installOnce(dir, again, hooks)), argv: again };
+  return { ...(await installOnce(dir, again, hooks, why)), argv: again };
 }
 
-export async function install(dir: string, argv: string[], hooks: StartHooks): Promise<DepsOutcome | Failed> {
+export async function install(dir: string, argv: string[], hooks: StartHooks, why = ''): Promise<DepsOutcome | Failed> {
   const manager = managerOfArgv(argv);
   const begun = Date.now();
   hooks.installing(installingLine(manager));
@@ -189,7 +192,7 @@ export async function install(dir: string, argv: string[], hooks: StartHooks): P
     hooks.installing(installingLine(manager, elapsed));
     hooks.log(`feega: still installing… ${elapsedOf(elapsed)}\n`);
   }, INSTALL_BEAT_MS);
-  const ran = await runInstall(dir, argv, hooks).finally(() => clearInterval(beat));
+  const ran = await runInstall(dir, argv, hooks, why).finally(() => clearInterval(beat));
   if (ran.outcome === DepsOutcome.Installed) {
     hooks.log(`feega: dependencies installed in ${elapsedOf(Date.now() - begun)}\n`);
   }
@@ -202,10 +205,15 @@ export async function install(dir: string, argv: string[], hooks: StartHooks): P
   return { ...ran.outcome, line: report };
 }
 
-function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
-  const run = viaCorepack(argv, corepackWanted(dir));
+function installOnce(dir: string, argv: string[], hooks: StartHooks, why: string): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
+  const env = childEnvOf(process.env);
+  const run = launchableOf(argv, env, realPorts, corepackWanted(dir));
+  if ('absent' in run) {
+    const output = missingReport(argv, why, run.absent);
+    return Promise.resolve({ outcome: { failure: 'missing-deps', line: output, message: 'The package manager is missing', action: 'show-logs' } as Failed, output });
+  }
   const [bin, ...args] = run.argv;
-  const child = spawn(bin, args, { cwd: dir, env: { ...childEnvOf(process.env), ...run.env }, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
+  const child = spawn(bin, args, { cwd: dir, env: { ...env, ...run.env }, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
   const seen = watchOutput(child, INSTALL_FAILURES);
   let last = '';
   let output = '';
@@ -229,7 +237,7 @@ function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ 
 
 const GROUPED = process.platform !== 'win32';
 
-function started(plan: RunPlan, appRoot: string, launch: Launch, command: string): ChildProcess {
+function started(plan: RunPlan, appRoot: string, launch: Launch, command: string): ChildProcess | { absent: string } {
   const env = { ...childEnvOf(process.env), ...plan.env };
   if (launch === Launch.Command) {
     return spawn(command, { cwd: appRoot, env: childEnvOf(process.env), shell: true, detached: GROUPED });
@@ -239,12 +247,15 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
     return spawn('node', [join(appRoot, LAUNCHER_DIR, LAUNCHER), String(plan.port), HOST], { cwd: appRoot, env: base ? { ...env, FEEGA_VITE_BASE: base } : env, detached: GROUPED });
   }
   const preload = launch === Launch.Next ? { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --require ${join(appRoot, LAUNCHER_DIR, NEXT_PRELOAD)}`.trim() } : {};
-  const run = viaCorepack(stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev, corepackWanted(appRoot));
+  const run = launchableOf(stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev, env, realPorts, corepackWanted(appRoot));
+  if ('absent' in run) {
+    return run;
+  }
   const [bin, ...args] = run.argv;
   return spawn(bin, args, { cwd: appRoot, env: { ...env, ...run.env, ...preload }, shell: process.platform === 'win32', detached: GROUPED });
 }
 
-export type InstallPlan = { dir: string; argv: string[]; app: string };
+export type InstallPlan = { dir: string; argv: string[]; app: string; why: string };
 
 export type Refused = { refused: string; apps?: string[]; scripts?: string[]; run?: string[]; install?: InstallPlan; failed?: Failed; attachRefused?: true; cause?: StartCause; framework?: Framework };
 
@@ -273,7 +284,7 @@ async function staticSite(root: string, folder: string, launcherSource: string, 
   const bridgeDir = join(root, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
   const proxy = await devProxy(site.url, bridgeDir);
-  const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
+  const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, why: '', notice: null, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
   hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
 
   return { url: proxy.url, upstream: site.url, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
@@ -286,9 +297,13 @@ async function generatePrisma(appRoot: string, workspace: string, exec: string[]
   }
 
   hooks.log('feega: generating the Prisma client\n');
-  const run = viaCorepack(argv, corepackWanted(appRoot));
+  const env = childEnvOf(process.env);
+  const run = launchableOf(argv, env, realPorts, corepackWanted(appRoot));
+  if ('absent' in run) {
+    return;
+  }
   const [bin, ...args] = run.argv;
-  const child = spawn(bin, args, { cwd: appRoot, env: { ...childEnvOf(process.env), ...run.env }, shell: process.platform === 'win32', detached: GROUPED });
+  const child = spawn(bin, args, { cwd: appRoot, env: { ...env, ...run.env }, shell: process.platform === 'win32', detached: GROUPED });
   child.stdout?.on('data', (d) => hooks.log(String(d)));
   child.stderr?.on('data', (d) => hooks.log(String(d), LogStream.Err));
   const cancel = () => stopGroup(child);
@@ -384,7 +399,7 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
     return first;
   }
   hooks.log(`feega: ${first.refused}. Reinstalling dependencies once, then trying again.\n`);
-  const out = await install(first.install.dir, first.install.argv, hooks);
+  const out = await install(first.install.dir, first.install.argv, hooks, first.install.why);
   if (out === DepsOutcome.Cancelled) {
     return { refused: 'install cancelled', cause: StartCause.InstallCancelled, framework: first.framework };
   }
@@ -412,6 +427,10 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     return { ...planRefused(planned), apps: planned.refusal === PlanRefusal.ChooseApp ? planned.apps : undefined };
   }
 
+  if (planned.notice) {
+    hooks.log(`feega: ${planned.notice}\n`);
+  }
+
   const appRoot = join(root, planned.appDir);
   const launch = command ? Launch.Command : LAUNCH[planned.framework];
   const row = LAUNCH_ROWS[launch];
@@ -432,7 +451,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
         if (hooks.install === InstallPolicy.Skip) {
           return DepsOutcome.Cancelled;
         }
-        const out = await install(join(root, planned.installDir), planned.install, hooks);
+        const out = await install(join(root, planned.installDir), planned.install, hooks, planned.why);
         return typeof out === 'string' ? out : ((installed.failed = out), DepsOutcome.Failed);
       }
     });
@@ -453,6 +472,9 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   }
 
   const child = started(planned, appRoot, launch, command);
+  if ('absent' in child) {
+    return { refused: failureReport(missingReport(planned.dev, planned.why, child.absent), planned.dev, appRoot), cause: StartCause.MissingDeps, framework: planned.framework };
+  }
   const pid = child.pid;
   if (pid) {
     spawnedPids.add(pid);
@@ -474,7 +496,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     const exited = child.exitCode !== null;
     if (ready) {
       const recover = ready.action === FailureAction.Install && retry === Retry.Never;
-      const install = recover ? { dir: join(root, planned.installDir), argv: planned.install, app: planned.appDir || basename(root) } : undefined;
+      const install = recover ? { dir: join(root, planned.installDir), argv: planned.install, app: planned.appDir || basename(root), why: planned.why } : undefined;
       return { refused: `${ready.message}: ${ready.line}`, failed: ready, cause: FAILURE_CAUSES[ready.failure], framework: planned.framework, install };
     }
     return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };

@@ -365,6 +365,10 @@
           "title": "Solo, free",
           "body": "One editor opens apps in Feega Cloud for free. Live share and collaboration need a seat for every editor: {price} per editor a month. Viewers are always free."
         },
+        "free": {
+          "title": "Feega Cloud is free for now",
+          "body": "For a limited time every editor and viewer uses Feega Cloud for free, with live share and client previews. Cloud sandboxes are paid."
+        },
         "team": {
           "title": "Team plan",
           "body": "{count, plural, one {# editor} other {# editors}}, {price} per editor a month. Viewers are free."

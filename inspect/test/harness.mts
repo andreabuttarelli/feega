@@ -1,3 +1,4 @@
+import { flowsHost } from '../src/host/flows-host.ts';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -7,7 +8,7 @@ import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
-import { ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
+import { ResolveAs, ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -31,6 +32,9 @@ import { previewQueue } from '../src/host/icon-previews.ts';
 import { breakpointsOf } from '../src/host/breakpoints.ts';
 import { themesOf } from '../src/host/themes.ts';
 import { commentsHost, type CommentsCloud } from '../src/host/comments.ts';
+import { appendDesignRule } from '../src/host/design-rule.ts';
+import { auditedPaths } from '../src/audit.ts';
+import { filesIn } from '../src/host/wiring.ts';
 import type { CommentDraft } from '../src/host/cloud-api.ts';
 import { entriesOf, insertAskOf } from '../src/host/library.ts';
 import { listRoutes } from '../src/host/project-routes.ts';
@@ -42,8 +46,9 @@ import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
-import { copyImage } from '../src/host/image-copy.ts';
+import { copyImage, previewImage } from '../src/host/image-copy.ts';
 import { seoRead } from '../src/host/content/seo.ts';
+import { WRITING_OPS } from '../../packages/md-collections/src/types.ts';
 import { collectionsHost } from '../src/host/collections/collections-host.ts';
 import { MediaAttribute, type Placement } from '../src/host/content/agency-types.ts';
 import type { BlockKind } from '../src/host/content/blocks.ts';
@@ -121,7 +126,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const picks = new Map<number, (p: Pick | null) => void>();
   const saves: unknown[] = [];
   const copied: string[] = [];
-  const comments = commentsHost(cloud, reply);
+  const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
+  const flows = flowsHost({ root: () => appRoot, post: reply });
+  const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const history = () => reply({ kind: ToView.History, changes: edits.history(), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   const runPlugin = pluginCalls({
     root: appRoot,
@@ -165,7 +172,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let audience = Audience.Agency;
   const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto });
   const agency = agencyContent({ root: appRoot, edits });
-  const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage });
+  const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage, showImage: previewImage });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
 
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
@@ -204,7 +211,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const ask = m as unknown as Extract<HostMessage, { kind: ToHost.Entry }>;
       const out = await collections.answer(ask.ask);
       await reply({ kind: ToView.EntryReply, id: ask.id, ...out });
-      out.ok && ask.ask.op !== 'read' && ask.ask.op !== 'upload' && (await reply({ kind: ToView.Collections, collections: await collections.list() }));
+      out.ok && WRITING_OPS.has(ask.ask.op) && (await reply({ kind: ToView.Collections, collections: await collections.list() }));
     }
     if (m.kind === ToHost.TranslationsList) {
       await reply({ kind: ToView.Translations, table: await translationTable(appRoot, (m as unknown as { locale: LocaleAsk }).locale) });
@@ -403,11 +410,23 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.Comments) {
       await comments.show();
     }
+    if (m.kind === ToHost.FlowsShow) {
+      await flows.show();
+    }
+    if (m.kind === ToHost.FlowSave) {
+      await flows.save(m.flow, m.images);
+    }
+    if (m.kind === ToHost.NotesSave) {
+      await flows.saveNotes(m.notes);
+    }
     if (m.kind === ToHost.CommentAdd) {
       await comments.add(m.draft!);
     }
     if (m.kind === ToHost.CommentResolve) {
-      await comments.resolve(m.id as string);
+      await comments.resolve(m.id as string, (m as unknown as { as?: ResolveAs }).as);
+    }
+    if (m.kind === ToHost.AuditPaths) {
+      await auditPaths();
     }
     if (m.kind === ToHost.Undo || m.kind === ToHost.Revert) {
       const out = await edits.undo();

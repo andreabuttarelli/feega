@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { childEnvOf, claimHostEnv } from './child-env';
+import type { ToolPorts } from '@feega/dev-run/tool-path';
+
+const NOTHING_KNOWN: ToolPorts = { platform: 'darwin', list: () => [], exists: () => false };
 
 const HOST_ONLY = {
   FEEGA_SHARE_HOST_TOKEN: 'secret',
@@ -14,23 +17,29 @@ const SHARED = { PATH: '/usr/bin', DATABASE_URL: 'postgres://app', FEEGA_VM_PREV
 
 describe('the environment of a child process', () => {
   it.each(Object.keys(HOST_ONLY))('never carries %s', (name) => {
-    expect(childEnvOf({ ...SHARED, ...HOST_ONLY })).not.toHaveProperty(name);
+    expect(childEnvOf({ ...SHARED, ...HOST_ONLY }, NOTHING_KNOWN)).not.toHaveProperty(name);
   });
 
   it('keeps everything else, project variables included', () => {
-    expect(childEnvOf({ ...SHARED, ...HOST_ONLY })).toEqual(SHARED);
+    expect(childEnvOf({ ...SHARED, ...HOST_ONLY }, NOTHING_KNOWN)).toEqual(SHARED);
+  });
+
+  it('adds the bins of known package managers so a Dock launch finds pnpm', () => {
+    const tools: ToolPorts = { ...NOTHING_KNOWN, exists: (bin) => bin === '/opt/homebrew/bin' };
+
+    expect(childEnvOf({ ...SHARED, PATH: '/usr/bin:/bin' }, tools).PATH).toBe('/usr/bin:/bin:/opt/homebrew/bin');
   });
 
   it('does not touch the environment it reads', () => {
     const env = { ...SHARED, ...HOST_ONLY };
 
-    childEnvOf(env);
+    childEnvOf(env, NOTHING_KNOWN);
 
     expect(env.FEEGA_SHARE_HOST_TOKEN).toBe('secret');
   });
 
   it('drops by the share prefix and keeps a name that only starts alike', () => {
-    expect(childEnvOf({ FEEGA_SHARE_NEW_THING: 'x', FEEGA_SHAREDOC: 'y' })).toEqual({ FEEGA_SHAREDOC: 'y' });
+    expect(childEnvOf({ FEEGA_SHARE_NEW_THING: 'x', FEEGA_SHAREDOC: 'y' }, NOTHING_KNOWN)).toEqual({ FEEGA_SHAREDOC: 'y' });
   });
 });
 

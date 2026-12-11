@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsedOf, failureReport, installingLine, managerOfArgv, skippedReport } from './install-report';
+import { elapsedOf, failureReport, installingLine, managerOfArgv, missingReport, skippedReport } from './install-report';
 
 describe('the lines shown while dependencies install', () => {
   it('names the package manager and says it happens once', () => {
@@ -64,3 +64,25 @@ describe('an install skipped on purpose', () => {
     expect(skippedReport(['pnpm', 'install'], '')).toBe('Dependencies are not installed and installing is turned off (FEEGA_NO_INSTALL or feegaInspect.autoInstall). Run it yourself: pnpm install');
   });
 });
+
+describe('an install whose manager cannot be run', () => {
+  const PNPM = ['pnpm', 'install', '--reporter=append-only'];
+
+  it('names the manager, why it was chosen, how to get it and what to run', () => {
+    const report = failureReport(missingReport(PNPM, 'found pnpm-lock.yaml', 'pnpm'), PNPM, '/repo/web');
+
+    expect(report).toContain('pnpm is not installed and neither corepack nor npx was found');
+    expect(report).toContain('chosen because found pnpm-lock.yaml');
+    expect(report).toContain('npm install -g pnpm');
+    expect(report).toContain('Run it yourself: cd /repo/web && pnpm install --reporter=append-only');
+  });
+
+  it('names the pinned manager when it runs through npx', () => {
+    expect(missingReport(['npx', '-y', 'pnpm@9.1.0', 'install'], 'package.json packageManager is pnpm@9.1.0', 'npx')).toContain('pnpm cannot run because npx was not found');
+  });
+
+  it('says so when the reason is unknown', () => {
+    expect(missingReport(PNPM, '', 'pnpm')).not.toContain('chosen because');
+  });
+});
+

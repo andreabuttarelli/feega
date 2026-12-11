@@ -49,7 +49,7 @@ vi.mock('$lib/server/team/seat-billing', () => ({
   syncedOrLogged: repo.syncedOrLogged
 }));
 vi.mock('$lib/server/cloud/plan', () => ({
-  PlanState: { SoloFree: 'solo_free', TeamUnpaid: 'team_unpaid', TeamPaid: 'team_paid', Bypass: 'bypass' },
+  PlanState: { SoloFree: 'solo_free', FreeTeam: 'free_team', TeamUnpaid: 'team_unpaid', TeamPaid: 'team_paid', Bypass: 'bypass' },
   planOf: repo.planOf,
   isBypassOrg: () => false
 }));
@@ -63,6 +63,8 @@ vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://oh.feega.app' 
 const { load, actions } = await import('./+page.server');
 
 const USER = { id: 'u1', email: 'marta@dazero.co' };
+const IN_FREE_CLOUD = new Date('2026-12-11T12:00:00Z');
+const AFTER_FREE_CLOUD = new Date('2027-02-11T12:00:00Z');
 const ORG = { id: 'o1', name: 'Acme Design', slug: 'acme' };
 const MEMBERS = [
   { userId: 'u1', role: 'owner', email: 'marta@dazero.co', name: 'Marta Rossi' },
@@ -90,6 +92,8 @@ function asRole(role: string) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(IN_FREE_CLOUD);
   vi.resetAllMocks();
   repo.mail.mockResolvedValue(true);
   repo.listMemberships.mockResolvedValue([{ org: ORG, role: 'owner' }]);
@@ -154,6 +158,7 @@ describe('team page load', () => {
     ['one editor and no subscription', { state: 'solo_free', editors: 1, seats: 0 }, 'solo'],
     ['two editors on a subscription', { state: 'team_paid', editors: 2, seats: 2 }, 'team'],
     ['two editors and no subscription', { state: 'team_unpaid', editors: 2, seats: 0 }, 'needs_payment'],
+    ['two editors in the free Cloud period', { state: 'free_team', editors: 2, seats: 0 }, 'free_team'],
     ['an org on the Cloud bypass list', { state: 'bypass', editors: 3, seats: 0 }, 'team']
   ])('shows the plan for %s', async (_name, plan, expected) => {
     repo.planOf.mockResolvedValue(plan);
@@ -212,6 +217,7 @@ describe('team page actions', () => {
   });
 
   it('answers seats_required with the editors the team would need when the free editor seat is taken', async () => {
+    vi.setSystemTime(AFTER_FREE_CLOUD);
     repo.editorSeatGate.mockResolvedValue('free');
     repo.seatStatus.mockResolvedValue({ ...FREE_SEATS, editors: 1 });
 
@@ -219,6 +225,31 @@ describe('team page actions', () => {
 
     expect(result).toMatchObject({ status: 402, data: { error: 'seats_required', needed: 2, op: 'invite' } });
     expect(repo.createInvite).not.toHaveBeenCalled();
+  });
+
+  describe('while Cloud is free', () => {
+    const THREE_EDITORS = [...MEMBERS, { userId: 'u3', role: 'developer', email: 'ada@dazero.co', name: null }, { userId: 'u4', role: 'admin', email: 'bo@dazero.co', name: null }];
+
+    beforeEach(() => {
+      vi.setSystemTime(IN_FREE_CLOUD);
+      repo.editorSeatGate.mockResolvedValue('free');
+      repo.listMembers.mockResolvedValue(THREE_EDITORS);
+    });
+
+    it('invites a second editor with no payment', async () => {
+      repo.listMembers.mockResolvedValue(MEMBERS);
+
+      expect(await act('invite', { email: 'ana@dazero.co', role: 'developer' })).toMatchObject({ done: 'invite', email: 'ana@dazero.co' });
+      expect(repo.createInvite).toHaveBeenCalled();
+    });
+
+    it('invites a fourth editor with no payment', async () => {
+      expect(await act('invite', { email: 'ana@dazero.co', role: 'developer' })).toMatchObject({ done: 'invite' });
+    });
+
+    it('always invites a viewer', async () => {
+      expect(await act('invite', { email: 'ana@dazero.co', role: 'viewer' })).toMatchObject({ done: 'invite' });
+    });
   });
 
   it('asks the owner to pay when a past due team adds an editor', async () => {

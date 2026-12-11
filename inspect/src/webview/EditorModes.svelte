@@ -1,22 +1,15 @@
 <script lang="ts">
-  import Database from '@lucide/svelte/icons/database';
-  import PenTool from '@lucide/svelte/icons/pen-tool';
-  import { EDITOR_MODE_LABEL, EditorMode } from './editor-mode';
+  import { SWITCH_LABEL, SWITCH_SHOWN, SwitchMode } from './editor-mode';
 
-  const ICON = { [EditorMode.Design]: PenTool, [EditorMode.Cms]: Database };
-  const MODES = Object.values(EditorMode);
-
-  type Props = { mode: EditorMode; onmode: (mode: EditorMode) => void };
+  type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void };
 
   let { mode, onmode }: Props = $props();
 </script>
 
 <div class="modes" role="radiogroup" aria-label="Editor mode" data-testid="editor-modes">
-  {#each MODES as each (each)}
-    {@const Icon = ICON[each]}
-    <button type="button" role="radio" aria-checked={mode === each} class:on={mode === each} title={EDITOR_MODE_LABEL[each]} data-mode={each} data-testid={`${each}-mode`} onclick={() => onmode(each)}>
-      <Icon size={14} />
-      <span class="label">{EDITOR_MODE_LABEL[each]}</span>
+  {#each SWITCH_SHOWN as each (each)}
+    <button type="button" role="radio" aria-label={SWITCH_LABEL[each]} aria-checked={mode === each} class:on={mode === each} title={each === SwitchMode.Flows ? `${SWITCH_LABEL[each]} (G)` : SWITCH_LABEL[each]} data-mode={each} data-testid={`${each}-mode`} onclick={() => onmode(each)}>
+      {SWITCH_LABEL[each]}
     </button>
   {/each}
 </div>
@@ -37,9 +30,8 @@
   .modes button {
     display: flex;
     align-items: center;
-    gap: 5px;
     height: calc(var(--topbar-control-h) - 2 * var(--topbar-seg-pad));
-    padding: 0 10px;
+    padding: 0 9px;
     border: 0;
     border-radius: var(--ui-radius-full);
     background: none;
@@ -58,15 +50,5 @@
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 0.5px rgb(0 0 0 / 0.06);
-  }
-
-  @container toolbar (max-width: 1100px) {
-    .modes :global(.label) {
-      display: none;
-    }
-
-    .modes button {
-      padding: 0 8px;
-    }
   }
 </style>

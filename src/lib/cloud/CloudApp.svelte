@@ -21,6 +21,7 @@
   import { FAILURE_EVENT } from './client/boot-error';
   import { branchChoices, openTarget, refetchOnFocus, repoOf } from './client/picker';
   import TeamBanner from './TeamBanner.svelte';
+  import FreeCloudBanner from './FreeCloudBanner.svelte';
   import EarlyNotice from './EarlyNotice.svelte';
   import CloudGate from './ui/CloudGate.svelte';
   import RepoPicker from './ui/RepoPicker.svelte';
@@ -30,7 +31,7 @@
   type Link = { room?: string };
   type Client = { setUser: (email: string) => void; open: (input: string, link?: Link) => void; retry: (input: string, link?: Link) => void; prefetch: (input: string) => void };
 
-  let { access, editors, teamBanner = null, email = '' }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null; email?: string } = $props();
+  let { access, editors, teamBanner = null, freeDaysLeft = null, email = '' }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null; freeDaysLeft?: number | null; email?: string } = $props();
 
   const deep = typeof location === 'undefined' ? null : deepLinkOf(location.pathname, location.search);
   const draft = typeof location === 'undefined' || deep ? null : draftOfParams(new URLSearchParams(location.search));
@@ -169,6 +170,10 @@
 
 {#if access === CloudAccess.Open}
   <EarlyNotice />
+{/if}
+
+{#if freeDaysLeft !== null && access === CloudAccess.Open && !editorOn}
+  <FreeCloudBanner days={freeDaysLeft} />
 {/if}
 
 {#if teamBanner && access === CloudAccess.Open && !editorOn}

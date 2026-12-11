@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { StepKind } from '../host/flow-record';
+import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
+
+const VIEWPORT = { w: 1280, h: 800 };
+const click = (text: string, url = '/') => ({ kind: StepKind.Click, text, src: 'a.svelte:1:1', rect: { x: 1, y: 2, w: 3, h: 4 }, url });
+
+function run(): Recording {
+  let rec = begin('/', VIEWPORT);
+  rec = onQuiet(rec, '/').rec;
+  rec = onImage(rec, 0, 'data:home');
+  rec = onStep(rec, click('Sign up'));
+  const quiet = onQuiet(rec, '/signup');
+  rec = onImage(quiet.rec, quiet.capture!, 'data:signup');
+
+  return rec;
+}
+
+describe('flow session', () => {
+  it('asks for a picture each time the page goes quiet after an action, and at the start', () => {
+    const first = onQuiet(begin('/', VIEWPORT), '/');
+    const acted = onQuiet(onStep(onImage(first.rec, 0, 'data:a'), click('Go')), '/next');
+
+    expect([first.capture, acted.capture]).toEqual([0, 1]);
+  });
+
+  it('takes the viewport the page reports on its first quiet, not the one guessed at the start', () => {
+    const first = onQuiet(begin('/', VIEWPORT), '/', { w: 1000, h: 600 });
+
+    expect(first.rec.viewport).toEqual({ w: 1000, h: 600 });
+    expect(onQuiet(onStep(onImage(first.rec, 0, 'a'), click('Go')), '/n', { w: 5, h: 5 }).rec.viewport).toEqual({ w: 1000, h: 600 });
+  });
+
+  it('asks for nothing when the page goes quiet with no action pending', () => {
+    const first = onQuiet(begin('/', VIEWPORT), '/');
+
+    expect(onQuiet(first.rec, '/').capture).toBeNull();
+  });
+
+  it('records a redirect that nobody asked for as a navigation', () => {
+    const first = onQuiet(begin('/', VIEWPORT), '/');
+    const redirected = onQuiet(onImage(first.rec, 0, 'data:a'), '/login');
+
+    expect(redirected.capture).toBe(1);
+    expect(redirected.rec.actions.at(-1)).toMatchObject({ kind: StepKind.Navigate, text: '/login' });
+  });
+
+  it('shows each action on the screen it was done in, then the screen it led to', () => {
+    const done = finish(run(), 'Onboarding', []);
+
+    expect(done?.flow.start).toBe('/');
+    expect(done?.flow.viewport).toEqual(VIEWPORT);
+    expect(done?.flow.steps.map((s) => [s.kind, s.label, s.url, s.image])).toEqual([
+      ['click', "Click 'Sign up'", '/', 'onboarding/01.webp'],
+      ['navigate', 'Go to /signup', '/signup', 'onboarding/02.webp']
+    ]);
+    expect(done?.flow.steps[0].rect).toEqual({ x: 1, y: 2, w: 3, h: 4 });
+    expect(done?.flow.steps[1].rect).toBeNull();
+    expect(done?.images).toEqual([{ path: 'onboarding/01.webp', data: 'data:home' }, { path: 'onboarding/02.webp', data: 'data:signup' }]);
+  });
+
+  it('numbers the slug when the name is taken', () => {
+    expect(finish(run(), 'Onboarding', ['onboarding'])?.flow.slug).toBe('onboarding-2');
+  });
+
+  it('keeps the typed value of an input action', () => {
+    let rec = onImage(onQuiet(begin('/', VIEWPORT), '/').rec, 0, 'data:a');
+    rec = onStep(rec, { ...click('Email'), kind: StepKind.Input, value: '••••' });
+    const quiet = onQuiet(rec, '/');
+    rec = onImage(quiet.rec, quiet.capture!, 'data:b');
+
+    expect(finish(rec, 'F', [])?.flow.steps[0]).toMatchObject({ kind: 'input', label: "Type in 'Email'", value: '••••' });
+  });
+
+  it('is nothing when no action was recorded', () => {
+    expect(finish(onImage(onQuiet(begin('/', VIEWPORT), '/').rec, 0, 'data:a'), 'F', [])).toBeNull();
+  });
+
+  it('drops an action that never got a screen to show it on', () => {
+    let rec = onImage(onQuiet(begin('/', VIEWPORT), '/').rec, 0, 'data:a');
+    rec = onStep(rec, click('One'));
+    const quiet = onQuiet(rec, '/one');
+    rec = onImage(quiet.rec, quiet.capture!, 'data:b');
+    rec = onStep(rec, click('Two', '/one'));
+
+    expect(finish(rec, 'F', [])?.flow.steps.map((s) => s.label)).toEqual(["Click 'One'", 'Go to /one']);
+  });
+});

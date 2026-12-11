@@ -43,6 +43,29 @@ export function fitView(bounds: Bounds, viewport: Viewport): CanvasView {
   return { scale, x: (viewport.w - bounds.width * scale) / 2 - bounds.x * scale, y: (viewport.h - bounds.height * scale) / 2 - bounds.y * scale };
 }
 
+const KEPT_ALWAYS = 2;
+
+export function groupBounds(frames: { route: string; x: number; y: number; width: number; height: number }[], route: string, reach: number): Bounds | null {
+  const all = frames.filter((frame) => frame.route === route).sort((a, b) => a.y - b.y);
+  if (all.length === 0) {
+    return null;
+  }
+  const top0 = all[0].y;
+  const own = all.filter((frame, index) => index < KEPT_ALWAYS || frame.y + frame.height - top0 <= reach);
+  const left = Math.min(...own.map((frame) => frame.x));
+  const top = Math.min(...own.map((frame) => frame.y));
+
+  return { x: left, y: top, width: Math.max(...own.map((frame) => frame.x + frame.width)) - left, height: Math.max(...own.map((frame) => frame.y + frame.height)) - top };
+}
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+export function glideView(from: CanvasView, to: CanvasView, t: number): CanvasView {
+  const k = easeOut(Math.min(Math.max(t, 0), 1));
+
+  return { scale: from.scale + (to.scale - from.scale) * k, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+}
+
 type Wheel = { deltaX: number; deltaY: number; ctrlKey: boolean; metaKey: boolean };
 
 export type WheelAction = { kind: 'zoom'; factor: number } | { kind: 'pan'; dx: number; dy: number };
@@ -88,3 +111,7 @@ export function canvasKeyOf(e: Press): CanvasKey | null {
 
   return table[e.code ?? ''] ?? null;
 }
+
+const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA']);
+
+export const isTyping = (target: { tagName?: string; isContentEditable?: boolean } | null): boolean => target !== null && (TYPING_TAGS.has(target.tagName ?? '') || target.isContentEditable === true);

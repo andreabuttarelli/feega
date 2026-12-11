@@ -13,6 +13,7 @@ vi.mock('$lib/server/db/client', () => ({ createServiceRoleDb: vi.fn() }));
 
 const { acceptInviteWith } = await import('./bootstrap');
 const { hashInviteToken } = await import('$lib/server/repos/invites');
+const seatBilling = await import('$lib/server/team/seat-billing');
 
 const NOW = new Date('2026-12-03T12:00:00Z');
 const TOKEN = 'secret-token';
@@ -53,7 +54,8 @@ const baseInvite = (over: Row = {}): Row => ({
   ...over
 });
 
-const accept = (db: never, email = 'ana@dazero.co') => acceptInviteWith(db, { token: TOKEN, userId: 'u9', email, now: NOW });
+const accept = (db: never, email = 'ana@dazero.co', now = NOW) => acceptInviteWith(db, { token: TOKEN, userId: 'u9', email, now });
+const AFTER_FREE_CLOUD = new Date('2027-02-11T12:00:00Z');
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -138,5 +140,28 @@ describe('accepting an invite', () => {
     const { db } = fakeDb({ invite: baseInvite({ email: '*', expires_at: '2026-12-01T00:00:00Z' }) });
 
     expect(await accept(db, 'anyone@else.com')).toEqual({ outcome: 'expired' });
+  });
+});
+
+describe('accepting an editor invite on a free team', () => {
+  const editorInvite = () => fakeDb({ invite: baseInvite({ role: 'developer' }) });
+
+  beforeEach(() => {
+    vi.mocked(seatBilling.editorSeatGate).mockResolvedValue('free' as never);
+  });
+
+  it('seats the editor with no payment while Cloud is free', async () => {
+    const { db, writes } = editorInvite();
+
+    expect((await accept(db)).outcome).toBe('accepted');
+    expect(writes).toContainEqual({ op: 'insert', table: 'orgs_members', row: { org_id: 'o1', user_id: 'u9', role: 'developer' } });
+  });
+
+  it('joins the editor as a viewer once the free period is over', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite({ role: 'developer', expires_at: '2027-03-01T00:00:00Z' }) });
+
+    await accept(db, 'ana@dazero.co', AFTER_FREE_CLOUD);
+
+    expect(writes).toContainEqual({ op: 'insert', table: 'orgs_members', row: { org_id: 'o1', user_id: 'u9', role: 'viewer' } });
   });
 });

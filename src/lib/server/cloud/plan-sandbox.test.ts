@@ -16,6 +16,10 @@ describe('the sandbox allowance of each plan', () => {
     expect(onPlan.sort()).toEqual([PlanState.Bypass, PlanState.TeamPaid]);
   });
 
+  it('keeps the free sandbox allowance for a free team', () => {
+    expect(SANDBOX_ALLOWANCE[PlanState.FreeTeam]).toEqual(SANDBOX_ALLOWANCE[PlanState.SoloFree]);
+  });
+
   it('gives a paid Cloud plan more, and no wait for a new account', () => {
     const paid = SANDBOX_ALLOWANCE[PlanState.TeamPaid];
     const free = SANDBOX_ALLOWANCE[PlanState.SoloFree];

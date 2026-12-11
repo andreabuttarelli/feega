@@ -79,7 +79,7 @@ describe('markdown collections in Studio', () => {
 
     expect(body.collections).toHaveLength(1);
     expect(body.collections[0]).toMatchObject({ name: 'blog', dir: 'src/content/blog' });
-    expect(body.collections[0].entries).toEqual([{ path: HELLO_PATH, slug: 'hello', title: 'Hello', date: '2024-01-02', draft: false }]);
+    expect(body.collections[0].entries).toEqual([{ path: HELLO_PATH, slug: 'hello', title: 'Hello', date: '2024-01-02', draft: false, locale: null }]);
   });
 
   it('keeps an edit as a draft and does not touch the repository', async () => {

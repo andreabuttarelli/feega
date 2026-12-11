@@ -1,3 +1,5 @@
+import { installHint } from '@feega/dev-run/manager-bin';
+
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const TAIL_LINES = 8;
@@ -46,3 +48,16 @@ export function failureReport(output: string, argv: string[], dir: string): stri
 }
 
 export const skippedReport = (argv: string[], dir: string): string => `Dependencies are not installed and installing is turned off (FEEGA_NO_INSTALL or feegaInspect.autoInstall). ${byHand(argv, dir)}`;
+
+const ABSENT_CAUSES: Record<string, string> = {
+  npx: 'cannot run because npx was not found',
+  npm: 'is not installed'
+};
+
+const DEFAULT_CAUSE = 'is not installed and neither corepack nor npx was found';
+
+export function missingReport(argv: string[], why: string, absent: string): string {
+  const reason = why ? ` (chosen because ${why})` : '';
+
+  return `${managerOfArgv(argv)} ${ABSENT_CAUSES[absent] ?? DEFAULT_CAUSE}${reason}. Install ${installHint(absent)}, then run the install again.`;
+}

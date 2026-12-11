@@ -15,6 +15,7 @@ const FREE_PLAN = 'free';
 import { editorSeatGate, SeatGate, SeatSync, syncedOrLogged } from '$lib/server/team/seat-billing';
 import { tellOwnerOfSeat } from '$lib/server/team/seat-mail';
 import { isBypassOrg } from '$lib/server/cloud/plan';
+import { freeWindowOpen } from '$lib/server/cloud/free-window';
 
 /**
  * I DUE MOMENTI IN CUI L'APPARTENENZA STA NASCENDO.
@@ -187,7 +188,7 @@ export async function acceptInviteWith(
   // è mai bloccata da questo controllo (assertFreeOrgLimit lo verifica per prima cosa).
   await assertFreeOrgLimit(db, { userId: input.userId, joiningOrgId: invite.org_id });
 
-  const role = await seatedRole(db, invite.org_id, invite.role);
+  const role = await seatedRole(db, invite.org_id, invite.role, now);
   const { error: insertError } = await db
     .from('orgs_members')
     .insert({ org_id: invite.org_id, user_id: input.userId, role })
@@ -223,7 +224,7 @@ export async function acceptInviteWith(
 
 const SEATED: ReadonlySet<SeatGate> = new Set([SeatGate.Charged, SeatGate.Included]);
 
-async function seatedRole(db: Db, orgId: string, role: string): Promise<string> {
+async function seatedRole(db: Db, orgId: string, role: string, now: Date): Promise<string> {
   if (!needsSeat(role) || isBypassOrg(orgId)) {
     return role;
   }
@@ -231,7 +232,9 @@ async function seatedRole(db: Db, orgId: string, role: string): Promise<string> 
     console.error('[seats] seat state unreadable, the editor joins as a viewer', orgId, e);
     return null;
   });
-  return gate && SEATED.has(gate) ? role : OrgRoleName.Viewer;
+  const seated = gate !== null && (SEATED.has(gate) || (gate === SeatGate.Free && freeWindowOpen(now.getTime())));
+
+  return seated ? role : OrgRoleName.Viewer;
 }
 
 export function acceptInvite(input: { token: string; userId: string; email: string }): Promise<AcceptOutcome> {

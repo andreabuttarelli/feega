@@ -101,6 +101,7 @@ beforeEach(() => {
   }
   mocks.env.RELAY_SIGNING_SECRET = SECRET;
   mocks.env.CLOUD_ORG_IDS = ORG;
+  mocks.env.FREE_CLOUD_UNTIL = '';
 });
 
 describe('POST /api/v1/sessions', () => {
@@ -388,6 +389,70 @@ describe('POST /api/v1/sessions', () => {
     const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer' })).json();
 
     expect(body.url).toBe(`http://${body.id}.localhost:8787`);
+  });
+});
+
+describe('on a free team while Cloud is free', () => {
+  const SOLO = { orgs_members: [{ org_id: ORG, user_id: 'host-1', role: 'owner' }, { org_id: ORG, user_id: 'vera', role: 'viewer' }], orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] };
+  const post = (body: unknown) => POST({ request: req('POST', body), url: new URL('https://oh.feega.app/api/v1/sessions') } as never);
+  const share = (visibility: string) => post({ projectName: 'P', visitorRole: 'viewer', visibility });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-11T12:00:00Z'));
+    delete mocks.env.CLOUD_ORG_IDS;
+    mocks.env.FREE_CLOUD_UNTIL = '2027-02-11';
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('lets a lone owner share by link and with the org, with no subscription', async () => {
+    as('host-1', seedDb(SOLO));
+
+    expect((await share('link')).status).toBe(201);
+    expect((await share('org')).status).toBe(201);
+    expect(mocks.seatCount).not.toHaveBeenCalled();
+  });
+
+  it('lets an editor share, whatever the viewers', async () => {
+    as('ada', seedDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] }));
+
+    expect((await share('link')).status).toBe(201);
+  });
+
+  it('lets someone from another org join the shared link as a visitor', async () => {
+    const db = seedDb(SOLO);
+    as('host-1', db);
+    const { id } = await (await share('link')).json();
+
+    as('zed', db, 'org-9');
+    const joined = await ADD_COMMENT({ request: req('POST', COMMENT), params: { id } } as never);
+
+    expect(joined.status).toBe(201);
+  });
+
+  it('lets a team of three editors share by link and with the org', async () => {
+    as('host-1', seedDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }], orgs_members: [
+      { org_id: ORG, user_id: 'host-1', role: 'owner' },
+      { org_id: ORG, user_id: 'ada', role: 'developer' },
+      { org_id: ORG, user_id: 'bo', role: 'admin' }
+    ] }));
+
+    expect((await share('link')).status).toBe(201);
+    expect((await share('org')).status).toBe(201);
+  });
+
+  it('falls back to today on the end date, with no deploy', async () => {
+    as('host-1', seedDb(SOLO));
+    vi.setSystemTime(new Date('2027-02-11T12:00:00Z'));
+
+    expect((await share('link')).status).toBe(402);
+  });
+
+  it('lets the host promote a second editor in a session without a paid seat', async () => {
+    as('host-1', seedDb({ ...SOLO }));
+
+    expect((await SET_ROLE({ request: req('POST', { role: 'editor' }), params: { id: SID, userId: 'vera' } } as never)).status).toBe(200);
   });
 });
 

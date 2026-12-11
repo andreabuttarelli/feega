@@ -1,5 +1,5 @@
 import { fieldsOf } from './frontmatter';
-import { FieldType, isOpaque, type Field, type Value } from './types';
+import { FieldType, isOpaque, isRows, type Field, type Value } from './types';
 
 const DATE = /^\d{4}-\d{2}-\d{2}([T ][\d:.]+Z?)?$/;
 const IMAGE_KEYS = /(image|cover|thumbnail|hero|poster|avatar|banner|photo)$/i;
@@ -15,6 +15,9 @@ function typeOf(key: string, value: Value): FieldType | null {
   }
   if (typeof value === 'number') {
     return FieldType.Number;
+  }
+  if (isRows(value)) {
+    return FieldType.Rows;
   }
   if (Array.isArray(value)) {
     return FieldType.Tags;

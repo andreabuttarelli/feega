@@ -4,6 +4,14 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### `corepack pnpm` senza versione fissata muore in `verifySignature`
+Segnale: l'install di un progetto pnpm cade con uno stack di `corepack.cjs` (`fetchLatestStableVersion`
+→ `verifySignature`) invece che con un errore di pnpm. Corepack vecchio non conosce le chiavi
+correnti del registro quando deve scoprire l'ultima versione da solo. Mossa: per un gestore senza
+versione (`['pnpm']`) prima `npx -y pnpm@latest`, corepack solo se npx manca; con la versione fissata
+in `packageManager` corepack resta valido. Un app lanciato dal Dock ha solo `/usr/bin:/bin`: i bin
+noti (Homebrew, `PNPM_HOME`, bun, nvm) li aggiunge `withToolBins`, non la shell di login da sola.
+
 ### Un `node_modules` collegato a un altro worktree risolve `@feega/*` nel worktree sbagliato
 Segnale: `Failed to load url @feega/site-text/kinds` in un worktree nuovo, con il pacchetto che nel
 tuo albero esiste; `ls -la node_modules/@feega` mostra link relativi o assoluti verso un altro
@@ -1848,3 +1856,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## A new module of the bridge never reaches the page
 
 **Signal:** a bridge command does nothing in the real editor while its unit test passes; `curl <preview>/__feega/<module>.js` answers 200 with the app's HTML. **Cause:** the proxy serves only the files in `inspect/src/host/bridge-files.json`; anything else falls back to the app's index, the module import fails and the whole bridge stays dead. **Move:** list every new `packages/source-map/src/*.js` the bridge imports in that file (`bridge-files.test.ts` checks it), then rebuild `npx` and exercise the command in the editor.
+
+## A collection listed once per language, and every open re-scanning the project
+
+**Signal:** the CMS sidebar shows each collection N times (one per locale folder such as `wiki/en/x`, `wiki/it/x`), and opening an entry takes longer the bigger the project. **Cause:** detection treated each locale folder as its own collection, and every read or write re-listed and re-detected the whole project. **Move:** `mergeLocales` (`packages/md-collections/src/locales.ts`) folds locale-only differences into one collection; the host keeps the scan for 10 s. Tests: `lists each name once with its locales`, `opens entries without detecting the collections again each time`.

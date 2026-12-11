@@ -38,6 +38,7 @@ beforeEach(() => {
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
+  mocks.env.FREE_CLOUD_UNTIL = '';
   mocks.setQuantity.mockClear();
   mocks.told.mockClear();
   mocks.subscription = { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active' };

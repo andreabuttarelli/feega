@@ -5,10 +5,12 @@ import type { Db } from '$lib/server/db/client';
 import { cloudSeatCount } from '$lib/server/stripe';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
+import { freeWindowOpen } from './free-window';
 import { Visibility } from './sessions';
 
 export enum PlanState {
   SoloFree = 'solo_free',
+  FreeTeam = 'free_team',
   TeamUnpaid = 'team_unpaid',
   TeamPaid = 'team_paid',
   Bypass = 'bypass'
@@ -40,6 +42,7 @@ const { Everyone, Owner, Nobody } = Who;
 
 export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
   [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
+  [PlanState.FreeTeam]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
   [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
   [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
   [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone }
@@ -50,6 +53,7 @@ const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dai
 
 export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
   [PlanState.SoloFree]: FREE_SANDBOX,
+  [PlanState.FreeTeam]: FREE_SANDBOX,
   [PlanState.TeamUnpaid]: FREE_SANDBOX,
   [PlanState.TeamPaid]: PAID_SANDBOX,
   [PlanState.Bypass]: { concurrentPerUser: 5, concurrentPerOrg: 20, dailyHoursPerUser: 24, skipsAccountAge: true, onCloudPlan: true }
@@ -74,6 +78,7 @@ const FREE_EDITORS = 1;
 
 const SEATS_OF: Record<PlanState, (seats: number) => number> = {
   [PlanState.SoloFree]: () => NO_SEATS,
+  [PlanState.FreeTeam]: () => Infinity,
   [PlanState.TeamUnpaid]: () => NO_SEATS,
   [PlanState.TeamPaid]: (seats) => seats,
   [PlanState.Bypass]: () => Infinity
@@ -110,7 +115,7 @@ export async function cloudSeats(db: SupabaseClient, orgId: string): Promise<num
   return cloudSeatCount(customerId, priceIds);
 }
 
-export function planStateOf(input: { bypass: boolean; editors: number; seats: number }): PlanState {
+export function planStateOf(input: { bypass: boolean; editors: number; seats: number; nowMs: number }): PlanState {
   if (input.bypass) {
     return PlanState.Bypass;
   }
@@ -118,13 +123,17 @@ export function planStateOf(input: { bypass: boolean; editors: number; seats: nu
     return PlanState.TeamPaid;
   }
 
+  if (freeWindowOpen(input.nowMs)) {
+    return PlanState.FreeTeam;
+  }
+
   return input.editors > FREE_EDITORS ? PlanState.TeamUnpaid : PlanState.SoloFree;
 }
 
-export async function planOf(db: SupabaseClient, orgId: string): Promise<Plan> {
+export async function planOf(db: SupabaseClient, orgId: string, nowMs: number = Date.now()): Promise<Plan> {
   const editors = await editorCount(db as unknown as Db, orgId);
   const seats = await cloudSeats(db, orgId);
-  const state = planStateOf({ bypass: isBypassOrg(orgId), editors, seats });
+  const state = planStateOf({ bypass: isBypassOrg(orgId), editors, seats, nowMs });
 
   return { state, editors, seats: Number.isFinite(seats) ? seats : NO_SEATS };
 }

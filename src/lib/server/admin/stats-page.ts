@@ -6,7 +6,7 @@ import { InsightPart, loadInsights, type InsightsSource } from './stats-insights
 import { ADOPTION_METRICS, GROWTH_METRICS, GrowthMetric, NOT_TRACKED, REACH_METRICS, loadGrowth, type GrowthSource } from './stats-growth';
 import { sandboxCostOf, type SandboxCostSource } from './sandbox-cost';
 import { loadProjects, type ProjectsSource } from './stats-projects';
-import type { StatsRange } from './stats-range';
+import { isoDay, type StatsRange } from './stats-range';
 import { loadTraffic } from './stats-traffic';
 import type { TrafficSource } from './traffic-vercel';
 import { loadStats, type StatsSource } from './stats';
@@ -46,7 +46,7 @@ async function sandbox(source: SandboxCostSource | undefined, now: Date) {
 
 async function traffic(sources: PageSources, range: StatsRange) {
   try {
-    return await loadTraffic(sources.traffic, range, sources.search);
+    return await loadTraffic(sources.traffic, range, sources.search, isoDay(sources.now));
   } catch (error) {
     console.error('admin stats: traffic failed', error);
     return null;

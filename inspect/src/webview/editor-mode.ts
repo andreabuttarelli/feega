@@ -22,3 +22,23 @@ const SAVED_BEFORE_CMS: Record<string, EditorMode> = { content: EditorMode.Cms, 
 export const tabsOfMode = (mode: EditorMode): Tab[] => TABS[mode];
 
 export const editorModeOf = (saved: string | undefined): EditorMode => Object.values(EditorMode).find((m) => m === saved) ?? (saved !== undefined && Object.hasOwn(SAVED_BEFORE_CMS, saved) ? SAVED_BEFORE_CMS[saved] : DEFAULT_EDITOR_MODE);
+
+export enum SwitchMode {
+  Design = 'design',
+  Flows = 'flows',
+  Cms = 'cms'
+}
+
+export const SWITCH_LABEL: Record<SwitchMode, string> = {
+  [SwitchMode.Design]: 'Design',
+  [SwitchMode.Flows]: 'Flows',
+  [SwitchMode.Cms]: 'CMS'
+};
+
+export const SWITCH_SHOWN: SwitchMode[] = [SwitchMode.Design, SwitchMode.Cms];
+
+const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.Cms]: SwitchMode.Cms };
+
+export const switchOf = (mode: EditorMode, flowsShown: boolean): SwitchMode => (flowsShown ? SwitchMode.Flows : SWITCH_OF[mode]);
+
+export const EDITOR_OF: Record<Exclude<SwitchMode, SwitchMode.Flows>, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.Cms]: EditorMode.Cms };

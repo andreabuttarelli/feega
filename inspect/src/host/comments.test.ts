@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ToView, type ViewMessage } from '../messages';
+import { ResolveAs, ToView, type ViewMessage } from '../messages';
 import { commentsHost, type CommentsCloud } from './comments';
 import type { CloudComment, CloudRevisions, CommentDraft } from './cloud-api';
 import type { ChangeRow } from '../messages';
@@ -30,7 +30,9 @@ const rig = (session: string | null = 's1', revisions: CloudRevisions = OPEN) =>
       resolve: async (id, commentId, note) => (calls.push(`resolve ${id} ${commentId} ${note ?? ''}`.trim()), guard(), comment(commentId))
     }
   };
-  return { posted, calls, failing, host: commentsHost(cloud, (m) => void posted.push(m), () => [row(1, 'src/a.svelte'), row(2, 'src/b.svelte')]), none: commentsHost(undefined, (m) => void posted.push(m), () => []) };
+  const rules: string[] = [];
+  const saveRule = async (line: string) => void rules.push(line);
+  return { posted, calls, failing, rules, host: commentsHost(cloud, (m) => void posted.push(m), () => [row(1, 'src/a.svelte'), row(2, 'src/b.svelte')], saveRule), none: commentsHost(undefined, (m) => void posted.push(m), () => []) };
 };
 
 const draft: CommentDraft = { body: 'Bigger', selector: 'button', sourceFile: 'a.svelte', sourceLine: 2, sourceCol: 3 };
@@ -86,6 +88,35 @@ describe('comments host', () => {
     await host.resolve('c1');
 
     expect(calls).toEqual(['resolve s1 c1', 'list s1 false', 'revisions s1']);
+  });
+
+  it('resolves a comment as a design rule: the line goes to DESIGN.md', async () => {
+    const { host, calls, rules } = rig();
+    await host.show();
+
+    await host.resolve('c1', ResolveAs.DesignRule);
+
+    expect(calls.slice(-3)).toEqual(['resolve s1 c1', 'list s1 false', 'revisions s1']);
+    expect(rules).toEqual(['- Tighter (a.svelte:1)']);
+  });
+
+  it('writes no rule for a plain resolve', async () => {
+    const { host, rules } = rig();
+    await host.show();
+
+    await host.resolve('c1', ResolveAs.Plain);
+
+    expect(rules).toEqual([]);
+  });
+
+  it('writes no rule when the cloud refuses the resolve', async () => {
+    const { host, rules, failing } = rig();
+    await host.show();
+    failing.next = new Error('no');
+
+    await host.resolve('c1', ResolveAs.DesignRule);
+
+    expect(rules).toEqual([]);
   });
 
   it('keeps the last list and says why when the cloud fails', async () => {

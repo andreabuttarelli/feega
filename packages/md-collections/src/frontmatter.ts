@@ -1,5 +1,5 @@
-import type { Opaque, Value } from './types';
-import { isOpaque } from './types';
+import type { Cell, Opaque, Row, Value } from './types';
+import { isOpaque, isRows } from './types';
 
 enum Style {
   Plain = 'plain',
@@ -21,6 +21,9 @@ const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 const RESERVED = /^(true|false|null|~|yes|no|on|off)$/i;
 const SPECIAL_START = /^[-?:,[\]{}#&*!|>'"%@`]/;
 const DEFAULT_INDENT = '  ';
+const DASH_LINE = /^([ \t]*)-([ \t]+)(.*?)\r?\n?$/;
+const OBJECT_ITEM = /^\s*-\s+(?:"[^"\n]*"|'[^'\n]*'|[\w$.-]+)\s*:(?:\s|$)/;
+const NESTED_START = /^[[{|>]/;
 const CRLF = '\r\n';
 const LF = '\n';
 
@@ -147,6 +150,56 @@ function styleOf(item: Item | undefined): Style {
   return rest.startsWith('"') ? Style.Double : rest.startsWith("'") ? Style.Single : Style.Plain;
 }
 
+type Chunk = { row: Row; lines: string[] };
+
+function cellsOf(lines: string[], column: number): Row | null {
+  const row: Row = {};
+
+  for (const [at, line] of lines.entries()) {
+    const text = stripEol(line);
+    const lead = /^[ \t]*/.exec(text)![0].length;
+    const content = at === 0 ? text.replace(/^\s*-\s+/, '') : text.slice(column);
+    const found = KEY_LINE.exec(content);
+    const rest = found?.[2]?.trim() ?? '';
+    if (!found || (at > 0 && lead !== column) || NESTED_START.test(rest)) {
+      return null;
+    }
+    row[found[1].replace(/^["']|["']$/g, '')] = scalarOf(rest) as Cell;
+  }
+
+  return row;
+}
+
+function rowsOf(item: Item): Chunk[] | null {
+  const lines = item.lines.slice(1).filter((line) => line.trim() !== '');
+  const first = DASH_LINE.exec(lines[0] ?? '');
+  if (!first || !OBJECT_ITEM.test(lines[0])) {
+    return null;
+  }
+  const column = first[1].length + 1 + first[2].length;
+  const groups: string[][] = [];
+
+  for (const line of lines) {
+    const dash = DASH_LINE.exec(line);
+    if (dash && dash[1].length === first[1].length) {
+      groups.push([line]);
+      continue;
+    }
+    groups[groups.length - 1].push(line);
+  }
+
+  const chunks: Chunk[] = [];
+  for (const group of groups) {
+    const row = cellsOf(group, column);
+    if (!row) {
+      return null;
+    }
+    chunks.push({ row, lines: group });
+  }
+
+  return chunks;
+}
+
 function valueOf(item: Item): Value {
   const rest = restOf(item);
   const tail = item.lines.slice(1);
@@ -160,6 +213,11 @@ function valueOf(item: Item): Value {
   }
   if (style === Style.Flow) {
     return flowItems([rest, ...tail.map((line) => line.trim())].join(' '));
+  }
+  if (style === Style.Block && OBJECT_ITEM.test(tail.find((line) => /^\s*-\s/.test(line)) ?? '')) {
+    const chunks = rowsOf(item);
+
+    return chunks ? chunks.map((one) => one.row) : { raw: dedent(tail).join(LF).replace(/\s+$/, '') };
   }
   if (style === Style.Block) {
     return dedent(tail).filter((line) => /^\s*-\s/.test(line)).map((line) => scalarOf(line.replace(/^\s*-\s+/, '')) as string).map(String);
@@ -234,8 +292,38 @@ function blockLines(item: Item | undefined, key: string, values: string[], eol: 
   return [`${key}:${eol}`, ...values.map((one) => `${indent}- ${scalarText(one, style)}${eol}`)];
 }
 
+function rowStyle(chunks: Chunk[] | null): Style {
+  const value = chunks?.[0] ? (KEY_LINE.exec(stripEol(chunks[0].lines[0]).replace(/^\s*-\s+/, ''))?.[2] ?? '').trim() : '"';
+
+  return value.startsWith("'") ? Style.Single : value.startsWith('"') || value === '' ? Style.Double : Style.Plain;
+}
+
+function rowLines(prior: Item | undefined, key: string, rows: Row[], eol: string): string[] {
+  const chunks = prior ? rowsOf(prior) : null;
+  const dash = prior?.lines.slice(1).map((line) => DASH_LINE.exec(line)).find((found) => found !== null);
+  const indent = dash ? dash[1] : DEFAULT_INDENT;
+  const gap = dash ? dash[2] : ' ';
+  const style = rowStyle(chunks);
+  const free = [...(chunks ?? [])];
+
+  const lines = rows.flatMap((row) => {
+    const same = free.findIndex((one) => JSON.stringify(one.row) === JSON.stringify(row));
+    if (same >= 0) {
+      return free.splice(same, 1)[0].lines.map((line) => (/\n$/.test(line) ? line : `${line}${eol}`));
+    }
+
+    return Object.entries(row).map(([name, cell], at) => `${at === 0 ? `${indent}-${gap}` : `${indent}${' '.repeat(gap.length + 1)}`}${name}: ${scalarText(cell, style)}${eol}`);
+  });
+
+  return [`${key}:${eol}`, ...lines];
+}
+
 function linesOf(key: string, value: Exclude<Value, Opaque>, prior: Item | undefined, eol: string): string[] {
   const before = styleOf(prior);
+
+  if (isRows(value)) {
+    return rowLines(prior, key, value, eol);
+  }
 
   if (Array.isArray(value)) {
     if (before === Style.Block) {

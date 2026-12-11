@@ -6,6 +6,18 @@ const MEGABYTE = 1024 * 1024;
 
 const extensionOf = (name: string) => name.slice(name.lastIndexOf('.') + 1 || name.length).toLowerCase();
 
+export const IMAGE_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  svg: 'image/svg+xml'
+};
+
+export const extensionOfImage = extensionOf;
+
 export const NOT_AN_IMAGE = 'Choose an image: PNG, JPG, WebP, AVIF, GIF or SVG';
 export const EMPTY_IMAGE = 'This file is empty';
 export const TOO_BIG = `This image is larger than ${MAX_IMAGE_BYTES / MEGABYTE} MB`;

@@ -9,10 +9,13 @@ vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
 
 import { fakeDb } from './testing/fake-db';
+import { DEFAULT_FREE_CLOUD_UNTIL } from './free-window';
 import { allows, CloudAction, PLAN_RULES, planOf, PlanRefusal, PlanState, planStateOf, refusalFor, paidSeats, cloudSeats, Who } from './plan';
 
 
 const ORG = 'org-1';
+const IN_WINDOW = Date.parse('2026-12-11T12:00:00Z');
+const AFTER_WINDOW = Date.parse(`${DEFAULT_FREE_CLOUD_UNTIL}T12:00:00Z`);
 
 const billedDb = () => fakeDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] });
 
@@ -60,6 +63,9 @@ const members = (...roles: string[]) => roles.map((role, i) => ({ org_id: ORG, u
 const teamDb = (...roles: string[]) => fakeDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }], orgs_members: members(...roles) });
 
 describe('planStateOf', () => {
+  const after = (input: { bypass: boolean; editors: number; seats: number }) => ({ ...input, nowMs: AFTER_WINDOW });
+  const during = (input: { bypass: boolean; editors: number; seats: number }) => ({ ...input, nowMs: IN_WINDOW });
+
   it.each([
     ['one editor alone is free', { bypass: false, editors: 1, seats: 0 }, PlanState.SoloFree],
     ['an org with no editor is free', { bypass: false, editors: 0, seats: 0 }, PlanState.SoloFree],
@@ -67,8 +73,18 @@ describe('planStateOf', () => {
     ['a subscription makes it a paid team', { bypass: false, editors: 2, seats: 2 }, PlanState.TeamPaid],
     ['a subscribed owner alone is a paid team', { bypass: false, editors: 1, seats: 1 }, PlanState.TeamPaid],
     ['the bypass list wins over everything', { bypass: true, editors: 5, seats: 0 }, PlanState.Bypass]
-  ])('%s', (_name, input, state) => {
-    expect(planStateOf(input)).toBe(state);
+  ])('after the free period, %s', (_name, input, state) => {
+    expect(planStateOf(after(input))).toBe(state);
+  });
+
+  it.each([
+    ['one editor is a free team', { bypass: false, editors: 1, seats: 0 }, PlanState.FreeTeam],
+    ['two editors are a free team', { bypass: false, editors: 2, seats: 0 }, PlanState.FreeTeam],
+    ['ten editors are a free team', { bypass: false, editors: 10, seats: 0 }, PlanState.FreeTeam],
+    ['a subscription is still a paid team', { bypass: false, editors: 2, seats: 2 }, PlanState.TeamPaid],
+    ['the bypass list still wins', { bypass: true, editors: 2, seats: 0 }, PlanState.Bypass]
+  ])('during the free period, %s', (_name, input, state) => {
+    expect(planStateOf(during(input))).toBe(state);
   });
 });
 
@@ -98,7 +114,13 @@ describe('PLAN_RULES', () => {
     [PlanState.Bypass, CloudAction.ClientPreview, member, true],
     [PlanState.Bypass, CloudAction.UseCloud, member, true],
     [PlanState.Bypass, CloudAction.ShareOrg, member, true],
-    [PlanState.Bypass, CloudAction.AddEditor, member, true]
+    [PlanState.Bypass, CloudAction.AddEditor, member, true],
+    [PlanState.FreeTeam, CloudAction.UseCloud, member, true],
+    [PlanState.FreeTeam, CloudAction.ShareLink, member, true],
+    [PlanState.FreeTeam, CloudAction.ShareOrg, member, true],
+    [PlanState.FreeTeam, CloudAction.ClientPreview, member, true],
+    [PlanState.FreeTeam, CloudAction.AddEditor, owner, true],
+    [PlanState.FreeTeam, CloudAction.AddEditor, member, false]
   ])('%s %s by %s is %s', (state, action, role, expected) => {
     expect(allows({ state, editors: 2, seats: 2 }, action, role as 'owner')).toBe(expected);
   });
@@ -139,20 +161,20 @@ describe('refusalFor', () => {
 
 describe('planOf', () => {
   it('is solo free for an owner alone, without asking Stripe', async () => {
-    const plan = await planOf(teamDb('owner'), ORG);
+    const plan = await planOf(teamDb('owner'), ORG, AFTER_WINDOW);
 
     expect(plan).toEqual({ state: PlanState.SoloFree, editors: 1, seats: 0 });
   });
 
   it('counts viewers as free', async () => {
-    const plan = await planOf(teamDb('owner', 'viewer', 'viewer'), ORG);
+    const plan = await planOf(teamDb('owner', 'viewer', 'viewer'), ORG, AFTER_WINDOW);
 
     expect(plan.state).toBe(PlanState.SoloFree);
     expect(plan.editors).toBe(1);
   });
 
   it('is an unpaid team from the second editor on', async () => {
-    const plan = await planOf(teamDb('owner', 'developer'), ORG);
+    const plan = await planOf(teamDb('owner', 'developer'), ORG, AFTER_WINDOW);
 
     expect(plan).toEqual({ state: PlanState.TeamUnpaid, editors: 2, seats: 0 });
   });
@@ -160,7 +182,7 @@ describe('planOf', () => {
   it('is a paid team while the subscription is active', async () => {
     mocks.seatCount.mockResolvedValue(2);
 
-    const plan = await planOf(teamDb('owner', 'admin'), ORG);
+    const plan = await planOf(teamDb('owner', 'admin'), ORG, AFTER_WINDOW);
 
     expect(plan).toEqual({ state: PlanState.TeamPaid, editors: 2, seats: 2 });
   });
@@ -169,30 +191,69 @@ describe('planOf', () => {
     mocks.seatCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
     const db = teamDb('owner', 'admin');
 
-    expect((await planOf(db, ORG)).state).toBe(PlanState.TeamPaid);
-    expect((await planOf(db, ORG)).state).toBe(PlanState.TeamUnpaid);
+    expect((await planOf(db, ORG, AFTER_WINDOW)).state).toBe(PlanState.TeamPaid);
+    expect((await planOf(db, ORG, AFTER_WINDOW)).state).toBe(PlanState.TeamUnpaid);
   });
 
   it('lowers to solo free when the extra editors leave an unsubscribed org', async () => {
     const db = teamDb('owner', 'developer');
-    expect((await planOf(db, ORG)).state).toBe(PlanState.TeamUnpaid);
+    expect((await planOf(db, ORG, AFTER_WINDOW)).state).toBe(PlanState.TeamUnpaid);
 
     db.tables.orgs_members = members('owner');
 
-    expect((await planOf(db, ORG)).state).toBe(PlanState.SoloFree);
+    expect((await planOf(db, ORG, AFTER_WINDOW)).state).toBe(PlanState.SoloFree);
   });
 
   it('is bypass for a listed org with unlimited seats', async () => {
     mocks.env.CLOUD_ORG_IDS = ORG;
 
-    const plan = await planOf(teamDb('owner', 'developer', 'developer'), ORG);
+    const plan = await planOf(teamDb('owner', 'developer', 'developer'), ORG, AFTER_WINDOW);
 
     expect(plan.state).toBe(PlanState.Bypass);
     expect(paidSeats(plan)).toBe(Infinity);
   });
 });
 
+describe('planOf during the free period', () => {
+  it('is a free team for any number of editors and viewers', async () => {
+    const plan = await planOf(teamDb('owner', 'developer', 'admin', 'viewer', 'viewer'), ORG, IN_WINDOW);
+
+    expect(plan).toEqual({ state: PlanState.FreeTeam, editors: 3, seats: 0 });
+  });
+
+  it('falls back by itself on the end date', async () => {
+    const db = teamDb('owner', 'developer');
+
+    expect((await planOf(db, ORG, IN_WINDOW)).state).toBe(PlanState.FreeTeam);
+    expect((await planOf(db, ORG, AFTER_WINDOW)).state).toBe(PlanState.TeamUnpaid);
+  });
+
+  it('is over when the date in the environment is moved back, with no deploy', async () => {
+    mocks.env.FREE_CLOUD_UNTIL = '2026-12-01';
+
+    expect((await planOf(teamDb('owner'), ORG, IN_WINDOW)).state).toBe(PlanState.SoloFree);
+  });
+
+  it('is off when the variable is empty', async () => {
+    mocks.env.FREE_CLOUD_UNTIL = '';
+
+    expect((await planOf(teamDb('owner', 'developer'), ORG, IN_WINDOW)).state).toBe(PlanState.TeamUnpaid);
+  });
+
+  it('leaves a paid team and a bypass org as they are', async () => {
+    mocks.seatCount.mockResolvedValue(2);
+    expect((await planOf(teamDb('owner', 'admin'), ORG, IN_WINDOW)).state).toBe(PlanState.TeamPaid);
+
+    mocks.env.CLOUD_ORG_IDS = ORG;
+    expect((await planOf(teamDb('owner', 'admin'), ORG, IN_WINDOW)).state).toBe(PlanState.Bypass);
+  });
+});
+
 describe('paidSeats', () => {
+  it('gives a free team every seat', () => {
+    expect(paidSeats({ state: PlanState.FreeTeam, editors: 5, seats: 0 })).toBe(Infinity);
+  });
+
   it('is the paid seats of a paid team and nothing otherwise', () => {
     expect(paidSeats({ state: PlanState.TeamPaid, editors: 2, seats: 3 })).toBe(3);
     expect(paidSeats({ state: PlanState.TeamUnpaid, editors: 2, seats: 0 })).toBe(0);

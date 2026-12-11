@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { agentContext, agentContexts, commentContext, type AgentView } from './agent-context';
+import { agentContext, agentContexts, commentContext, commentPrompt, type AgentView } from './agent-context';
+import { selectorOfTarget, targetLines } from './snapshot-comments';
 import type { CloudComment } from '../host/cloud-api';
 import type { Pick } from '../messages';
 
@@ -60,6 +61,23 @@ describe('commentContext', () => {
     const reply = { authorName: 'Bob', body: 'Agreed' } as CloudComment;
 
     expect(commentContext(comment, [reply])).toContain('comment: Tighter padding\nreply from Bob: Agreed\nsource:');
+  });
+});
+
+describe('commentContext on a snapshot', () => {
+  const target = { card: 'flow:onboarding#1', label: "Type in 'Company'", url: '/signup', rect: { x: 64, y: 467, w: 560, h: 60 } };
+  const comment = { id: 'c1', authorName: 'Ada', body: 'Too small', selector: selectorOfTarget(target), sourceFile: 'src/Form.svelte', sourceLine: 4, sourceCol: 3 } as CloudComment;
+
+  it('gives the step, the page, the area and the element instead of a selector', () => {
+    expect(commentContext(comment)).toBe(['Feega comment', 'author: Ada', 'comment: Too small', 'source: src/Form.svelte:4:3', ...targetLines(target)].join('\n'));
+  });
+});
+
+describe('commentPrompt', () => {
+  const comment = { id: 'c1', authorName: 'Ada', body: 'Tighter padding', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2 } as CloudComment;
+
+  it('asks the agent to act on the comment, then gives the comment with its place and element', () => {
+    expect(commentPrompt(comment)).toBe(['Apply this review comment in the code, at the source below. Change only what it asks.', commentContext(comment)].join('\n\n'));
   });
 });
 
