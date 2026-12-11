@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { SWITCH_LABEL, SwitchMode } from './editor-mode';
-
-  const MODES = Object.values(SwitchMode);
+  import { SWITCH_LABEL, SWITCH_SHOWN, SwitchMode } from './editor-mode';
 
   type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void };
 
@@ -9,7 +7,7 @@
 </script>
 
 <div class="modes" role="radiogroup" aria-label="Editor mode" data-testid="editor-modes">
-  {#each MODES as each (each)}
+  {#each SWITCH_SHOWN as each (each)}
     <button type="button" role="radio" aria-label={SWITCH_LABEL[each]} aria-checked={mode === each} class:on={mode === each} title={each === SwitchMode.Flows ? `${SWITCH_LABEL[each]} (G)` : SWITCH_LABEL[each]} data-mode={each} data-testid={`${each}-mode`} onclick={() => onmode(each)}>
       {SWITCH_LABEL[each]}
     </button>

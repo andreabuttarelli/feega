@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EDITOR_MODE, EDITOR_MODE_LABEL, EditorMode, SWITCH_LABEL, SwitchMode, editorModeOf, switchOf, tabsOfMode } from './editor-mode';
+import { DEFAULT_EDITOR_MODE, EDITOR_MODE_LABEL, EditorMode, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, editorModeOf, switchOf, tabsOfMode } from './editor-mode';
 import { Tab } from './tabs';
 
 describe('editor mode', () => {
@@ -33,8 +33,8 @@ describe('editor mode', () => {
 });
 
 describe('the mode switch', () => {
-  it('reads Design, Flows, CMS', () => {
-    expect(Object.values(SwitchMode).map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS']);
+  it('reads Design, CMS, with Flows reached by G', () => {
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'CMS']);
   });
 
   it('shows the editor mode when Flows is not on screen', () => {
