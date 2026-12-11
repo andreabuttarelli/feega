@@ -62,7 +62,7 @@ const app = page.frameLocator('[data-testid=app-frame]');
 const flowsDir = join(root, '.feega/flows');
 
 await page.locator('[data-testid=pages-tab]').click();
-await page.locator('[data-testid=canvas-open-pages]').click();
+await page.locator('[data-testid=view-pages-canvas]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 
@@ -185,7 +185,7 @@ await page.locator('[data-testid=comment-rule]').check();
 await page.locator('[data-testid=comment-resolve-confirm]').click();
 await page.waitForFunction(() => document.querySelectorAll('[data-testid=snap-pin]').length === 0, undefined, { timeout: 10_000 });
 await page.locator('[data-testid=pages-tab]').click();
-await page.locator('[data-testid=canvas-open-pages]').click();
+await page.locator('[data-testid=view-pages-canvas]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(2000);
 await page.waitForFunction(() => document.querySelectorAll('[data-testid=snap-pin]').length === 0, undefined, { timeout: 10_000 });

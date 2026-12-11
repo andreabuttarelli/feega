@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf } from './views';
 import { TabRow } from '../messages';
 
-const NONE = { focus: null, pages: false, components: false };
+const NONE = { focus: null, components: false };
 
 describe('the view registry', () => {
   it('describes every view with a title, an icon and whether it closes', () => {
@@ -22,32 +22,35 @@ describe('the view registry', () => {
 });
 
 describe('tabsOf', () => {
-  it('is only the editor when nothing else is open', () => {
-    expect(tabsOf(NONE, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor]);
+  it('is the editor and flows when nothing else is open', () => {
+    expect(tabsOf(NONE, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas]);
+  });
+
+  it('keeps the flows tab, which cannot be closed', () => {
+    expect(tabsOf(NONE, ViewKind.Editor)[1]).toMatchObject({ kind: ViewKind.PagesCanvas, closable: false });
   });
 
   it('opens a focused component in the editor tab, not a tab of its own', () => {
-    expect(tabsOf({ focus: 'Card', pages: true, components: false }, ViewKind.Focus).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas]);
+    expect(tabsOf({ focus: 'Card', components: false }, ViewKind.Focus).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas]);
   });
 
   it('lists the components canvas after the pages canvas', () => {
-    expect(tabsOf({ focus: 'Card', pages: true, components: true }, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas, ViewKind.ComponentsCanvas]);
+    expect(tabsOf({ focus: 'Card', components: true }, ViewKind.Editor).map((t) => t.kind)).toEqual([ViewKind.Editor, ViewKind.PagesCanvas, ViewKind.ComponentsCanvas]);
   });
 
   it('titles the components canvas', () => {
-    const tab = tabsOf({ focus: null, pages: false, components: true }, ViewKind.ComponentsCanvas)[1];
+    const tab = tabsOf({ focus: null, components: true }, ViewKind.ComponentsCanvas)[2];
     expect(tab).toMatchObject({ title: 'Components canvas', closable: true, active: true });
   });
 
   it('marks exactly the shown view as active', () => {
-    const tabs = tabsOf({ focus: 'Card', pages: true, components: false }, ViewKind.PagesCanvas);
+    const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.PagesCanvas);
     expect(tabs.filter((t) => t.active).map((t) => t.kind)).toEqual([ViewKind.PagesCanvas]);
   });
 
   it('keeps the editor tab active while a component is focused in it', () => {
-    const tabs = tabsOf({ focus: 'Card', pages: false, components: false }, ViewKind.Focus);
-    expect(tabs).toHaveLength(1);
-    expect(tabs[0]).toMatchObject({ kind: ViewKind.Editor, active: true });
+    const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.Focus);
+    expect(tabs.map((t) => [t.kind, t.active])).toEqual([[ViewKind.Editor, true], [ViewKind.PagesCanvas, false]]);
   });
 });
 
@@ -67,23 +70,23 @@ describe('presentationOf', () => {
 
 describe('rowTabsOf', () => {
   it('names the first tab after the project, like the desktop window', () => {
-    const tabs = tabsOf({ focus: 'Card', pages: true, components: false }, ViewKind.Editor);
+    const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.Editor);
     expect(rowTabsOf('react-css', tabs).map((t) => t.title)).toEqual(['react-css', 'Flows']);
   });
 
-  it('is one tab for a project with nothing else open', () => {
-    expect(rowTabsOf('react-css', tabsOf(NONE, ViewKind.Editor))).toHaveLength(1);
+  it('is the project and flows for a project with nothing else open', () => {
+    expect(rowTabsOf('react-css', tabsOf(NONE, ViewKind.Editor)).map((t) => t.title)).toEqual(['react-css', 'Flows']);
   });
 
   it('keeps the active flag and the closable flag', () => {
-    const tabs = rowTabsOf('react-css', tabsOf({ focus: null, pages: true, components: false }, ViewKind.PagesCanvas));
-    expect(tabs.map((t) => [t.active, t.closable])).toEqual([[false, false], [true, true]]);
+    const tabs = rowTabsOf('react-css', tabsOf({ focus: null, components: false }, ViewKind.PagesCanvas));
+    expect(tabs.map((t) => [t.active, t.closable])).toEqual([[false, false], [true, false]]);
   });
 });
 
 describe('shell tabs', () => {
   it('leaves the editor to the project tab', () => {
-    const tabs = tabsOf({ focus: 'Card', pages: true, components: false }, ViewKind.Editor);
+    const tabs = tabsOf({ focus: 'Card', components: false }, ViewKind.Editor);
     expect(shellTabsOf(tabs).map((t) => t.id)).toEqual([ViewKind.PagesCanvas]);
   });
 
@@ -135,14 +138,14 @@ describe('inEditorTab', () => {
 });
 
 describe('rowShownOf', () => {
-  const alone = tabsOf(NONE, ViewKind.Editor);
-  const several = tabsOf({ focus: null, pages: true, components: false }, ViewKind.Editor);
+  const alone = tabsOf(NONE, ViewKind.Editor).slice(0, 1);
+  const several = tabsOf({ focus: null, components: false }, ViewKind.Editor);
 
   it('never draws a row holding the editor tab alone', () => {
     expect(rowShownOf(Presentation.TopRow, TabRow.Shown, alone, Embedding.Standalone)).toBe(false);
   });
 
-  it('draws the row once another view is open', () => {
+  it('draws the row once another view is there', () => {
     expect(rowShownOf(Presentation.TopRow, TabRow.Shown, several, Embedding.Standalone)).toBe(true);
   });
 

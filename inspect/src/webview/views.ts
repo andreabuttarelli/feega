@@ -44,7 +44,7 @@ type ViewSpec = { title: (name: string) => string; icon: ViewIcon; closable: boo
 
 export const VIEWS: Record<ViewKind, ViewSpec> = {
   [ViewKind.Editor]: { title: () => 'Page', icon: ViewIcon.House, closable: false, controls: [], chrome: Chrome.Full },
-  [ViewKind.PagesCanvas]: { title: () => 'Flows', icon: ViewIcon.Grid, closable: true, controls: [], chrome: Chrome.Bare },
+  [ViewKind.PagesCanvas]: { title: () => 'Flows', icon: ViewIcon.Grid, closable: false, controls: [], chrome: Chrome.Bare },
   [ViewKind.ComponentsCanvas]: { title: () => 'Components canvas', icon: ViewIcon.Boxes, closable: true, controls: [], chrome: Chrome.Bare },
   [ViewKind.Focus]: { title: (name) => name, icon: ViewIcon.Component, closable: true, controls: [FocusControl.Zoom, FocusControl.Transparent], chrome: Chrome.Full }
 };
@@ -72,7 +72,7 @@ export const settingsRouteOf = (host: HostKind): SettingsRoute => SETTINGS_ROUTE
 
 export type ViewTab = { id: string; kind: ViewKind; title: string; icon: ViewIcon; closable: boolean; active: boolean };
 
-export type OpenViews = { focus: string | null; pages: boolean; components: boolean };
+export type OpenViews = { focus: string | null; components: boolean };
 
 const tabOf = (kind: ViewKind, name: string, active: ViewKind): ViewTab => ({ id: kind, kind, title: VIEWS[kind].title(name), icon: VIEWS[kind].icon, closable: VIEWS[kind].closable, active: kind === active });
 
@@ -82,10 +82,7 @@ export const inEditorTab = (kind: ViewKind): boolean => IN_EDITOR_TAB.includes(k
 
 export function tabsOf(open: OpenViews, active: ViewKind): ViewTab[] {
   const editor = { ...tabOf(ViewKind.Editor, '', active), active: inEditorTab(active) };
-  const tabs = [editor];
-  if (open.pages) {
-    tabs.push(tabOf(ViewKind.PagesCanvas, '', active));
-  }
+  const tabs = [editor, tabOf(ViewKind.PagesCanvas, '', active)];
   if (open.components) {
     tabs.push(tabOf(ViewKind.ComponentsCanvas, '', active));
   }

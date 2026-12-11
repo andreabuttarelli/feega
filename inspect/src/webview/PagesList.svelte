@@ -12,9 +12,9 @@
   import SearchField from './SearchField.svelte';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; oncreate: (route: string, item: string | null) => void; oncanvas?: () => void };
+  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; oncreate: (route: string, item: string | null) => void };
 
-  let { rows, items, open, onfolders, onopen, onlibrary, oncreate, oncanvas }: Props = $props();
+  let { rows, items, open, onfolders, onopen, onlibrary, oncreate }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -78,7 +78,6 @@
   <svg class="tree-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICON_SVG[icon]}</svg>
 {/snippet}
 
-{#if oncanvas}<ActionBanner testid="canvas-open-pages" title="Open flows" onopen={oncanvas} />{/if}
 <ActionBanner title="New page" testid="new-page" icon={Plus} onopen={toggleNew} />
 {#if creating}<NewPage {items} {oncreate} ondone={() => (creating = false)} />{/if}
 <div class="search"><SearchField label="Search pages" value={query} placeholder="Search pages" onsearch={(text) => (query = text)} /></div>

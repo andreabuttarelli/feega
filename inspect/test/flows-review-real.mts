@@ -56,7 +56,7 @@ const shotOf = async (name: string, selector: string) => {
 };
 await page.setViewportSize({ width: 1600, height: 1000 });
 await page.locator('[data-testid=pages-tab]').click();
-await page.locator('[data-testid=canvas-open-pages]').click();
+await page.locator('[data-testid=view-pages-canvas]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: 90_000 });

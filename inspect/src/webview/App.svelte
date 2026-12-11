@@ -407,7 +407,6 @@
 
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
-  let pagesOpen = $state(false);
   let componentsOpen = $state(false);
   let canvasShown = $state<CanvasKind | null>(null);
   let projectRoutes = $state<PageRoute[]>([]);
@@ -1200,13 +1199,11 @@
 
   function openCanvas(kind: CanvasKind) {
     toHost({ kind: kind === CanvasKind.Pages ? ToHost.Routes : ToHost.Components });
-    pagesOpen ||= kind === CanvasKind.Pages;
     componentsOpen ||= kind === CanvasKind.Components;
     canvasShown = kind;
   }
 
   function closeCanvas(kind: CanvasKind) {
-    pagesOpen &&= kind !== CanvasKind.Pages;
     componentsOpen &&= kind !== CanvasKind.Components;
     canvasShown = canvasShown === kind ? null : canvasShown;
   }
@@ -2392,18 +2389,18 @@
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
-  const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, pages: pagesOpen, components: componentsOpen }, shown));
+  const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, components: componentsOpen }, shown));
 
   const SHOW_VIEW: Record<ViewKind, () => void> = {
     [ViewKind.Editor]: () => ((canvasShown = null), showTab(View.Page)),
-    [ViewKind.PagesCanvas]: () => (canvasShown = CanvasKind.Pages),
+    [ViewKind.PagesCanvas]: () => openCanvas(CanvasKind.Pages),
     [ViewKind.ComponentsCanvas]: () => (canvasShown = CanvasKind.Components),
     [ViewKind.Focus]: () => ((canvasShown = null), showTab(View.Focus))
   };
 
   const CLOSE_VIEW: Record<ViewKind, () => void> = {
     [ViewKind.Editor]: () => undefined,
-    [ViewKind.PagesCanvas]: () => closeCanvas(CanvasKind.Pages),
+    [ViewKind.PagesCanvas]: () => undefined,
     [ViewKind.ComponentsCanvas]: () => closeCanvas(CanvasKind.Components),
     [ViewKind.Focus]: exitFocus
   };
@@ -2757,7 +2754,7 @@
       <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
     </div>
     {/if}
-    {#if FLOWS_RELEASED}<button type="button" class="icon" title="Flows" aria-label="Flows" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
+    {#if FLOWS_RELEASED && !rowShown}<button type="button" class="icon" title="Flows (G)" aria-label="Flows" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
@@ -2803,7 +2800,7 @@
     </div>
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Pages}>
-      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} oncanvas={FLOWS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
+      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
       <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />

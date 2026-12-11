@@ -74,7 +74,7 @@ const shot = async (name: string) => {
 };
 
 await page.locator('[data-testid=pages-tab]').click();
-await page.locator('[data-testid=canvas-open-pages]').click();
+await page.locator('[data-testid=view-pages-canvas]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 const edgesNow = () => page.locator('[data-testid=flow-arrow]').evaluateAll((els) => els.map((el) => el.getAttribute('data-edge')).sort());
