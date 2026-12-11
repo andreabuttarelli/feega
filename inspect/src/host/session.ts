@@ -12,7 +12,7 @@ import { localeInfo, translationTable } from './content/translations';
 import { seoRead } from './content/seo';
 import { auditedPaths } from '../audit';
 import { collectionsHost } from './collections/collections-host';
-import { EntryOp } from '../../../packages/md-collections/src/types';
+import { WRITING_OPS } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
 import { teamMode } from './content/team-mode';
@@ -53,7 +53,7 @@ import { Access, protectedPath } from '../../../packages/share-protocol/src/file
 import { AskKind } from '../../../packages/share-protocol/src/ask';
 import { appStateOf } from './share/page-answers';
 import { SignedIn, shareSession } from './share/share-session';
-import { copyImage } from './image-copy';
+import { copyImage, previewImage } from './image-copy';
 import { viewOf } from './design-view';
 import { fileEdits, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
@@ -675,7 +675,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
-  const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage });
+  const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
   const agentFiles = contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
@@ -1403,7 +1403,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Entry]: async (m) => {
       const reply = await collectionsNow.answer(m.ask);
       await post({ kind: ToView.EntryReply, id: m.id, ...reply });
-      reply.ok && m.ask.op !== EntryOp.Read && m.ask.op !== EntryOp.Upload && (await post({ kind: ToView.Collections, collections: await collectionsNow.list() }));
+      reply.ok && WRITING_OPS.has(m.ask.op) && (await post({ kind: ToView.Collections, collections: await collectionsNow.list() }));
     },
     [ToHost.LocaleList]: async (m) => post({ kind: ToView.Locales, info: await localeInfo(root, m.locale) }),
     [ToHost.ContentInsert]: (m) => agencyNow().insert(m.at, m.block, m.placement).then((out) => edited(out, null)),

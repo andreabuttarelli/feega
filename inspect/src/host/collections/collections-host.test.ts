@@ -15,7 +15,7 @@ async function put(path: string, text: string) {
   await writeFile(join(root, path), text);
 }
 
-const host = () => collectionsHost({ root: () => root, appRoot: () => root, today: () => '2026-12-09', saveImage: async (_, name) => ({ ok: true as const, url: `/uploads/${name}` }) });
+const host = () => collectionsHost({ root: () => root, appRoot: () => root, today: () => '2026-12-09', saveImage: async (_, name) => ({ ok: true as const, url: `/uploads/${name}` }), showImage: async (_, src) => ({ ok: true as const, url: `data:shown${src}` }) });
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'feega-collections-'));
@@ -63,6 +63,10 @@ describe('collectionsHost', () => {
     expect(await h.answer({ op: EntryOp.Write, path: 'src/content/blog/../../../x.md', text: 'y' })).toMatchObject({ ok: false });
     expect(await h.answer({ op: EntryOp.Remove, path: 'src/content.config.ts' })).toMatchObject({ ok: false });
     expect(await readFile(join(root, 'secret.md'), 'utf8')).toBe('x');
+  });
+
+  it('shows an image of the project by its root-relative path', async () => {
+    expect(await host().answer({ op: EntryOp.Image, src: '/images/a.webp' })).toEqual({ ok: true, url: 'data:shown/images/a.webp' });
   });
 
   it('saves an uploaded image through the existing image path', async () => {

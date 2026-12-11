@@ -54,6 +54,11 @@ export function entriesPort({ send, encode, refusal }: Deps) {
 
       return reply.ok ? { ok: true } : { ok: false, error: reply.reason };
     },
+    async image(src) {
+      const reply = await ask({ op: EntryOp.Image, src });
+
+      return reply.ok ? (reply.url ?? null) : null;
+    },
     async upload(file) {
       if (refusal(file)) {
         return null;

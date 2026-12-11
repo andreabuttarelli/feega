@@ -65,14 +65,18 @@ export enum EntryOp {
   Write = 'write',
   Create = 'create',
   Remove = 'remove',
-  Upload = 'upload'
+  Upload = 'upload',
+  Image = 'image'
 }
+
+export const WRITING_OPS: ReadonlySet<EntryOp> = new Set([EntryOp.Write, EntryOp.Create, EntryOp.Remove]);
 
 export type EntryAsk =
   | { op: EntryOp.Read; path: string }
   | { op: EntryOp.Write; path: string; text: string }
   | { op: EntryOp.Create; collection: string; title: string; locale?: string }
   | { op: EntryOp.Remove; path: string }
-  | { op: EntryOp.Upload; name: string; data: string };
+  | { op: EntryOp.Upload; name: string; data: string }
+  | { op: EntryOp.Image; src: string };
 
 export type EntryReply = { ok: true; text?: string; path?: string; url?: string } | { ok: false; reason: string };

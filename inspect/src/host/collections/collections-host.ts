@@ -13,6 +13,7 @@ type Deps = {
   appRoot: () => string;
   today: () => string;
   saveImage: (appRoot: string, name: string, bytes: Uint8Array) => Promise<Saved>;
+  showImage: (appRoot: string, src: string) => Promise<Saved>;
 };
 
 const OUTSIDE = 'This file is not part of a content collection';
@@ -27,7 +28,7 @@ const refused = (reason: string): EntryReply => ({ ok: false, reason });
 
 const clean = (path: string): boolean => !path.split('/').includes('..') && !path.startsWith('/');
 
-export function collectionsHost({ root, appRoot, today, saveImage }: Deps) {
+export function collectionsHost({ root, appRoot, today, saveImage, showImage }: Deps) {
   let known: { at: number; project: Promise<Project> } | null = null;
 
   async function scan(): Promise<Project> {
@@ -85,6 +86,11 @@ export function collectionsHost({ root, appRoot, today, saveImage }: Deps) {
     [EntryOp.Write]: ({ path, text }) => onEntry(path, async (full) => (await writeFile(full, text), { ok: true })),
     [EntryOp.Create]: create,
     [EntryOp.Remove]: ({ path }) => onEntry(path, async (full) => (await rm(full), { ok: true })),
+    [EntryOp.Image]: async ({ src }) => {
+      const shown = await showImage(appRoot(), src);
+
+      return shown.ok ? { ok: true, url: shown.url } : refused(shown.reason);
+    },
     [EntryOp.Upload]: async ({ name, data }) => {
       const saved = await saveImage(appRoot(), name, Buffer.from(data, 'base64'));
 

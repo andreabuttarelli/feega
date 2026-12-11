@@ -42,8 +42,9 @@ import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
-import { copyImage } from '../src/host/image-copy.ts';
+import { copyImage, previewImage } from '../src/host/image-copy.ts';
 import { seoRead } from '../src/host/content/seo.ts';
+import { WRITING_OPS } from '../../packages/md-collections/src/types.ts';
 import { collectionsHost } from '../src/host/collections/collections-host.ts';
 import { MediaAttribute, type Placement } from '../src/host/content/agency-types.ts';
 import type { BlockKind } from '../src/host/content/blocks.ts';
@@ -165,7 +166,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let audience = Audience.Agency;
   const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto });
   const agency = agencyContent({ root: appRoot, edits });
-  const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage });
+  const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage, showImage: previewImage });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
 
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
@@ -204,7 +205,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const ask = m as unknown as Extract<HostMessage, { kind: ToHost.Entry }>;
       const out = await collections.answer(ask.ask);
       await reply({ kind: ToView.EntryReply, id: ask.id, ...out });
-      out.ok && ask.ask.op !== 'read' && ask.ask.op !== 'upload' && (await reply({ kind: ToView.Collections, collections: await collections.list() }));
+      out.ok && WRITING_OPS.has(ask.ask.op) && (await reply({ kind: ToView.Collections, collections: await collections.list() }));
     }
     if (m.kind === ToHost.TranslationsList) {
       await reply({ kind: ToView.Translations, table: await translationTable(appRoot, (m as unknown as { locale: LocaleAsk }).locale) });

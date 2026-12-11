@@ -35,7 +35,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const open = (port: CollectionsPort) => (app = mount(EntryEditor, { target: document.body, props: { port, collection: BLOG, entry: ENTRY, previewBase: null, onclose: () => undefined, ondeleted: () => undefined } }));
+const open = (port: CollectionsPort, collection: CollectionView = BLOG) => (app = mount(EntryEditor, { target: document.body, props: { port, collection, entry: ENTRY, previewBase: null, onclose: () => undefined, ondeleted: () => undefined } }));
 
 describe('EntryEditor while loading', () => {
   it('shows skeleton rows, not the word Loading, until the text arrives', async () => {
@@ -60,5 +60,27 @@ describe('EntryEditor while loading', () => {
 
     expect(calls).toBe(2);
     expect(document.querySelector('[data-testid=entry-fields]')).not.toBeNull();
+  });
+});
+
+describe('EntryEditor image field', () => {
+  const WITH_IMAGE: CollectionView = { ...BLOG, fields: [...BLOG.fields, { key: 'image', type: FieldType.Image, required: false }] };
+  const TEXT = '---\ntitle: Hello\nimage: "/images/wiki/a.webp"\n---\n\nBody\n';
+  const SHOWN = 'data:image/webp;base64,AAAA';
+
+  it('shows the thumbnail the host resolved from the project folder', async () => {
+    const asked: string[] = [];
+    open({ ...portWith(async () => TEXT), image: async (src) => (asked.push(src), SHOWN) }, WITH_IMAGE);
+    await settle();
+
+    expect(asked).toEqual(['/images/wiki/a.webp']);
+    expect(document.querySelector<HTMLImageElement>('[data-key=image] img')!.getAttribute('src')).toBe(SHOWN);
+  });
+
+  it('shows no thumbnail when the host cannot find the file', async () => {
+    open({ ...portWith(async () => TEXT), image: async () => null }, WITH_IMAGE);
+    await settle();
+
+    expect(document.querySelector('[data-key=image] img')).toBeNull();
   });
 });

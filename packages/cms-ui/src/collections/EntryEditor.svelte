@@ -7,6 +7,7 @@
   import { FieldType, type CollectionView, type Entry, type Field, type Value } from '@feega/md-collections/types';
   import BodyEditor from './BodyEditor.svelte';
   import Skeleton from './Skeleton.svelte';
+  import Thumb from './Thumb.svelte';
   import { SkeletonShape } from './skeleton';
   import type { CollectionsPort } from './port';
   import { Saving, applyField, draftControl, fieldsFor, previewPath, valueOf, withDraft } from './model';
@@ -74,6 +75,14 @@
   };
 
   const asBool = (key: string): boolean => (text === null ? false : valueOf(text, key) === true);
+
+  const thumbOf = async (src: string): Promise<string | null> => {
+    if (!src.startsWith('/')) {
+      return src;
+    }
+
+    return port.image ? port.image(src) : `${previewBase ?? ''}${src}`;
+  };
 
   async function chosen(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -170,7 +179,7 @@
                   <input placeholder="one, two, three" value={asTags(field.key)} onchange={(e) => setField(field.key, e.currentTarget.value.split(',').map((tag) => tag.trim()).filter((tag) => tag !== ''))} />
                 {:else if field.type === FieldType.Image}
                   <span class="picture">
-                    {#if asText(field.key)}<img src={asText(field.key).startsWith('/') ? `${previewBase ?? ''}${asText(field.key)}` : asText(field.key)} alt="" />{/if}
+                    {#if asText(field.key)}<Thumb src={asText(field.key)} resolve={thumbOf} />{/if}
                     <input placeholder="Image address" value={asText(field.key)} oninput={(e) => setField(field.key, e.currentTarget.value)} />
                     {#if port.upload}<button type="button" class="pick" data-testid="field-upload" onclick={() => ((pickFor = field.key), picker?.click())}>Upload</button>{/if}
                   </span>
@@ -390,13 +399,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-
-  .picture img {
-    width: 40px;
-    height: 40px;
-    object-fit: cover;
-    border-radius: var(--ui-radius-sm);
   }
 
   .pick {

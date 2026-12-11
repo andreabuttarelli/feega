@@ -76,4 +76,21 @@ describe('entriesPort', () => {
 
     answered(1, { ok: true, text: 'late' });
   });
+
+  it('asks the host for the thumbnail of a project image', async () => {
+    const { port, sent, answered } = setup();
+    const shown = port.image!('/images/a.webp');
+    answered(1, { ok: true, url: 'data:image/webp;base64,AAAA' });
+
+    expect(sent[0]).toMatchObject({ ask: { op: EntryOp.Image, src: '/images/a.webp' } });
+    expect(await shown).toBe('data:image/webp;base64,AAAA');
+  });
+
+  it('returns nothing for an image the host does not have', async () => {
+    const { port, answered } = setup();
+    const shown = port.image!('/gone.png');
+    answered(1, { ok: false, reason: 'This image is not in the project' });
+
+    expect(await shown).toBeNull();
+  });
 });
