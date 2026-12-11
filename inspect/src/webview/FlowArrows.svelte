@@ -25,7 +25,7 @@
   {#each arrows as arrow (arrow.key)}
     <circle class="dot" class:nav={arrow.nav !== null} data-testid="flow-dot" cx={arrow.dot.x} cy={arrow.dot.y} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} onclick={() => arrow.nav && ontoggle(arrow.nav.id)} />
   {/each}
-  {#each labels as label (label.text + label.x)}
+  {#each labels as label (`${label.x},${label.y}`)}
     <text class="count" data-testid="flow-nav" x={label.x} y={label.y}>{label.text}</text>
   {/each}
 </svg>

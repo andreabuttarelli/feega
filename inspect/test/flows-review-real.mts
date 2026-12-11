@@ -75,6 +75,7 @@ for (let i = 0; i < 80 && (await percent()) < 40; i++) {
   await page.waitForTimeout(50);
 }
 await page.keyboard.up('Control');
+await page.mouse.wheel(-700, -120);
 await shotOf('13-element-arrows-real', '[data-testid=pages-canvas]');
 
 await page.locator('[data-testid=canvas-fit]').click();
