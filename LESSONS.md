@@ -4,6 +4,14 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### `corepack pnpm` senza versione fissata muore in `verifySignature`
+Segnale: l'install di un progetto pnpm cade con uno stack di `corepack.cjs` (`fetchLatestStableVersion`
+→ `verifySignature`) invece che con un errore di pnpm. Corepack vecchio non conosce le chiavi
+correnti del registro quando deve scoprire l'ultima versione da solo. Mossa: per un gestore senza
+versione (`['pnpm']`) prima `npx -y pnpm@latest`, corepack solo se npx manca; con la versione fissata
+in `packageManager` corepack resta valido. Un app lanciato dal Dock ha solo `/usr/bin:/bin`: i bin
+noti (Homebrew, `PNPM_HOME`, bun, nvm) li aggiunge `withToolBins`, non la shell di login da sola.
+
 ### Un `node_modules` collegato a un altro worktree risolve `@feega/*` nel worktree sbagliato
 Segnale: `Failed to load url @feega/site-text/kinds` in un worktree nuovo, con il pacchetto che nel
 tuo albero esiste; `ls -la node_modules/@feega` mostra link relativi o assoluti verso un altro
