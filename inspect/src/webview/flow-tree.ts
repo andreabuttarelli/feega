@@ -1,0 +1,56 @@
+import type { PageState } from '../host/route-states';
+import { StateKind, StateWay } from '../host/route-states';
+import type { BranchSnap } from './canvas-snaps';
+import type { FlowEdge, Rect } from './flows';
+
+export enum NodeKind {
+  State = 'state',
+  Branch = 'branch'
+}
+
+export type TreeNode = { key: string; route: string; kind: NodeKind; label: string; parent: string; way: StateWay | null; box: Rect | null; src: string | null; url: string | null; height: number | null; capped: boolean };
+
+const STATE_LABELS: Record<StateKind, string> = {
+  [StateKind.Loading]: 'Loading',
+  [StateKind.Error]: 'Error',
+  [StateKind.NotFound]: 'Not found',
+  [StateKind.Empty]: 'Empty',
+  [StateKind.SignedIn]: 'Signed in',
+  [StateKind.SignedOut]: 'Signed out'
+};
+
+const BRANCH_LABELS: Record<string, string> = { menu: 'Menu', details: 'Details', tab: 'Tab', modal: 'Modal' };
+
+const stateKey = (route: string, kind: StateKind) => `${route}::state:${kind}`;
+
+const branchKey = (route: string, id: string) => `${route}::branch:${id}`;
+
+const stateNode = (route: string, state: PageState): TreeNode => ({ key: stateKey(route, state.kind), route, kind: NodeKind.State, label: STATE_LABELS[state.kind], parent: route, way: state.way === StateWay.None ? null : state.way, box: null, src: null, url: null, height: null, capped: false });
+
+const branchNode = (route: string, one: BranchSnap): TreeNode => ({
+  key: branchKey(route, one.id),
+  route,
+  kind: NodeKind.Branch,
+  label: `${BRANCH_LABELS[one.kind] ?? 'Branch'} · ${one.label}`,
+  parent: one.parent === null ? route : branchKey(route, one.parent),
+  way: null,
+  box: { x: one.x, y: one.y, w: one.w, h: one.h },
+  src: one.src,
+  url: one.url,
+  height: one.height,
+  capped: one.capped
+});
+
+export const treeOf = (route: string, states: PageState[] | undefined, branches: BranchSnap[] | undefined): TreeNode[] => [...(states ?? []).map((state) => stateNode(route, state)), ...(branches ?? []).map((one) => branchNode(route, one))];
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+export function chipOf(nodes: TreeNode[]): string | null {
+  const states = nodes.filter((node) => node.kind === NodeKind.State).length;
+  const branches = nodes.length - states;
+  const parts = [states > 0 ? plural(states, 'state', 'states') : null, branches > 0 ? plural(branches, 'branch', 'branches') : null];
+
+  return parts.filter((part) => part !== null).join(' · ') || null;
+}
+
+export const treeEdgesOf = (nodes: TreeNode[]): FlowEdge[] => nodes.map((node) => ({ from: node.parent, to: node.key, tree: true, ...(node.box ? { box: node.box } : {}) }));

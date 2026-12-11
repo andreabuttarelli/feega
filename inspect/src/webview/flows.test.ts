@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageLink, PageRoute } from '../host/page-route';
 import { LinkKind } from '../host/route-links';
-import { ARROW_HEAD, arrowsOf, edgesOf, isErrorPage } from './flows';
+import { ARROW_HEAD, TREE_REACH_CAP, arrowsOf, edgesOf, isErrorPage } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
@@ -175,5 +175,42 @@ describe('isErrorPage', () => {
 
   it.each(['/', '/pricing', '/error-handling', '/blog/[slug]', '/404-tips'])('%s is a page to comment on', (route) => {
     expect(isErrorPage(route)).toBe(false);
+  });
+});
+
+describe('arrowsOf down a state tree', () => {
+  const under = (key: string, y: number, height = 600): CanvasFrame => ({ ...frame('/', 0, y), key, height, variant: { key } as CanvasFrame['variant'] });
+  const state = { from: '/', to: '/::state:loading', tree: true as const };
+
+  it('runs from the left edge of the page to the left edge of the card under it', () => {
+    const [arrow] = arrowsOf([state], [frame('/', 0, 0), under('/::state:loading', 1100)], 1);
+
+    expect(arrow.from).toEqual({ x: 0, y: 400 });
+    expect(arrow.to).toEqual({ x: 0, y: 1400 });
+    expect(arrow.target).toBe('/::state:loading');
+    expect(arrow.d.startsWith('M 0 400 C -')).toBe(true);
+  });
+
+  it('starts at the left edge of the trigger and keeps the box to outline', () => {
+    const box = { x: 100, y: 300, w: 80, h: 20 };
+    const [arrow] = arrowsOf([{ ...state, to: '/::branch:b1', box }], [frame('/', 500, 0), under('/::branch:b1', 1100)], 1);
+
+    expect(arrow.from).toEqual({ x: 600, y: 310 });
+    expect(arrow.source).toEqual({ x: 600, y: 300, w: 80, h: 20 });
+  });
+
+  it('goes down from a card of the tree to the card under it', () => {
+    const edge = { from: '/::branch:b1', to: '/::branch:b2', tree: true as const };
+    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), under('/::branch:b1', 1100), under('/::branch:b2', 2000)], 1);
+
+    expect(arrow.from).toEqual({ x: 0, y: 1400 });
+    expect(arrow.to).toEqual({ x: 0, y: 2300 });
+  });
+
+  it('keeps the bend within reach however far the cards are apart', () => {
+    const [arrow] = arrowsOf([state], [frame('/', 0, 0), under('/::state:loading', 20000)], 1);
+    const firstControl = Number(arrow.d.split(' ')[4]);
+
+    expect(firstControl).toBe(-TREE_REACH_CAP);
   });
 });

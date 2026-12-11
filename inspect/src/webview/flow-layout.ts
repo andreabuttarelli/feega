@@ -1,6 +1,7 @@
-import { COLUMN_GAP, ROW_GAP, ROW_HEAD, groupOf, groupWidth, type Bounds, type CanvasFrame, type CanvasPage, type CanvasRow, type Heights } from './canvas-layout';
+import { COLUMN_GAP, COMPACT_HEIGHT, HEIGHT_CAP_FACTOR, ROW_GAP, ROW_HEAD, groupOf, groupWidth, type Bounds, type CanvasFrame, type CanvasPage, type CanvasRow, type Heights } from './canvas-layout';
 import type { FlowEdge } from './flows';
-import { Size } from './sizes';
+import type { TreeNode } from './flow-tree';
+import { SIZES, Size } from './sizes';
 
 export const FLOW_COLUMN_GAP = 640;
 
@@ -45,7 +46,11 @@ export function toggleDevice(devices: Devices, route: string, size: Size): Devic
   return { ...devices, [route]: now.includes(size) ? now.filter((one) => one !== size) : [...now, size] };
 }
 
-export function layoutFlows(pages: CanvasPage[], columns: string[][], devices: Devices, heights: Heights) {
+export type Tree = Record<string, TreeNode[]>;
+
+const childHeight = (node: TreeNode, heights: Heights) => Math.min(heights[node.key] ?? node.height ?? COMPACT_HEIGHT, HEIGHT_CAP_FACTOR * SIZES[Size.Desktop].height!);
+
+export function layoutFlows(pages: CanvasPage[], columns: string[][], devices: Devices, heights: Heights, tree: Tree = {}) {
   const byRoute = new Map(pages.map((page) => [page.route, page]));
   const frames: CanvasFrame[] = [];
   const rows: CanvasRow[] = [];
@@ -57,7 +62,13 @@ export function layoutFlows(pages: CanvasPage[], columns: string[][], devices: D
     let y = 0;
 
     for (const { page, example, target, frames: shown } of groups) {
-      const height = ROW_HEAD + Math.max(...shown.map((frame) => frame.height));
+      let height = ROW_HEAD + Math.max(...shown.map((frame) => frame.height));
+      const desktop = shown[0];
+      for (const node of tree[page.route] ?? []) {
+        const tall = childHeight(node, heights);
+        frames.push({ key: node.key, route: page.route, size: Size.Desktop, dynamic: page.dynamic, target, x, y: y + height + ROW_GAP, width: desktop.width, height: tall, pageHeight: tall, variant: node });
+        height += ROW_GAP + tall;
+      }
       let left = x;
       for (const frame of shown) {
         frames.push({ ...frame, route: page.route, dynamic: page.dynamic, target, x: left, y: y + ROW_HEAD });

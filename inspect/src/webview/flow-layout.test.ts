@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { COLUMN_GAP, ROW_GAP, ROW_HEAD } from './canvas-layout';
 import { FLOW_COLUMN_GAP, columnsOfPages, layoutFlows, shownDevices, toggleDevice } from './flow-layout';
+import { COMPACT_HEIGHT } from './canvas-layout';
+import { NodeKind, type TreeNode } from './flow-tree';
 import { Size, SIZES } from './sizes';
 
 const edge = (from: string, to: string) => ({ from, to });
@@ -100,5 +102,48 @@ describe('layoutFlows', () => {
 
     expect(rows.map((r) => [r.route, r.x, r.y])).toEqual([['/', 0, 0], ['/a', desktop + FLOW_COLUMN_GAP, 0]]);
     expect(bounds.width).toBe(Math.max(...frames.map((f) => f.x + f.width)));
+  });
+});
+
+describe('layoutFlows with a state tree', () => {
+  const node = (route: string, key: string, height: number | null = null): TreeNode => ({ key, route, kind: NodeKind.State, label: key, parent: route, way: null, box: null, src: null, url: null, height, capped: false });
+  const two = [['/'], ['/a']];
+
+  it('stacks the cards under the page they belong to', () => {
+    const tree = { '/': [node('/', '/::state:a', 700), node('/', '/::state:b', 500)] };
+    const { frames } = layoutFlows(pages('/', '/a'), two, {}, {}, tree);
+    const page = frames.find((f) => f.key === '/::desktop')!;
+    const [a, b] = ['/::state:a', '/::state:b'].map((key) => frames.find((f) => f.key === key)!);
+
+    expect([a.x, a.width, a.height]).toEqual([0, SIZES[Size.Desktop].width, 700]);
+    expect(a.y).toBe(page.y + page.height + ROW_GAP);
+    expect(b.y).toBe(a.y + a.height + ROW_GAP);
+  });
+
+  it('gives a card without a picture a compact height', () => {
+    const { frames } = layoutFlows(pages('/'), [['/']], {}, {}, { '/': [node('/', '/::state:a')] });
+
+    expect(frames.find((f) => f.key === '/::state:a')!.height).toBe(COMPACT_HEIGHT);
+  });
+
+  it('marks each card of the tree with its node', () => {
+    const tree = { '/': [node('/', '/::state:a')] };
+    const { frames } = layoutFlows(pages('/'), [['/']], {}, {}, tree);
+
+    expect(frames.find((f) => f.key === '/::state:a')!.variant).toBe(tree['/'][0]);
+  });
+
+  it('pushes the next page of the column below its tree', () => {
+    const tree = { '/a': [node('/a', '/a::state:a', 700)] };
+    const { frames } = layoutFlows(pages('/', '/a', '/b'), [['/'], ['/a', '/b']], {}, {}, tree);
+    const last = frames.find((f) => f.key === '/a::state:a')!;
+
+    expect(frames.find((f) => f.key === '/b::desktop')!.y).toBe(last.y + last.height + ROW_GAP + ROW_HEAD);
+  });
+
+  it('keeps the rows the same height as before when nothing is under a page', () => {
+    const { rows } = layoutFlows(pages('/'), [['/']], {}, {});
+
+    expect(rows[0].height).toBe(ROW_HEAD + SIZES[Size.Desktop].height!);
   });
 });

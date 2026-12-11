@@ -1,3 +1,4 @@
+import type { TreeNode } from './flow-tree';
 import { SIZES, Size } from './sizes';
 
 export const CANVAS_COLUMNS = [Size.Desktop, Size.Tablet, Size.Phone];
@@ -10,7 +11,7 @@ export type CanvasExample = { path: string; label: string };
 
 export type CanvasPage = { route: string; dynamic: boolean; examples?: CanvasExample[] };
 
-export type CanvasFrame = { key: string; route: string; size: Size; dynamic: boolean; target: string | null; x: number; y: number; width: number; height: number; pageHeight: number };
+export type CanvasFrame = { key: string; route: string; size: Size; dynamic: boolean; target: string | null; x: number; y: number; width: number; height: number; pageHeight: number; variant?: TreeNode };
 
 export type CanvasRow = { route: string; dynamic: boolean; example: CanvasExample | null; x: number; y: number; height: number };
 
