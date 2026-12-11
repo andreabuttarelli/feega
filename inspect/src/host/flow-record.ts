@@ -34,7 +34,9 @@ const LABEL_MAX = 40;
 const VALUE_MAX = 60;
 const MASK = '••••';
 const NOTE_SIZE = { w: 240, h: 160 };
-const NOTE_MIN = { w: 120, h: 80 };
+const NOTE_MIN = { w: 160, h: 112 };
+export const NOTE_CHROME = 64;
+export const NOTE_MAX_H = 480;
 const SECRET_TYPES = new Set(['password', 'email', 'tel']);
 const SECRET_NAME = /pass|email|mail|phone|tel|card|cvv|cvc|iban|ssn|secret|token/i;
 const INDENT = 2;
@@ -138,6 +140,8 @@ export function parseFlow(text: string): Flow | null {
 export const newNote = (id: string, at: { x: number; y: number }): Note => ({ id, x: at.x, y: at.y, ...NOTE_SIZE, text: '', tone: NoteTone.Neutral });
 
 export const resizeNote = (note: Note, w: number, h: number): Note => ({ ...note, w: Math.max(w, NOTE_MIN.w), h: Math.max(h, NOTE_MIN.h) });
+
+export const growNote = (note: Note, textHeight: number): Note => ({ ...note, h: Math.max(note.h, Math.min(textHeight + NOTE_CHROME, NOTE_MAX_H)) });
 
 export const serializeNotes = (notes: Note[]): string => `${JSON.stringify(notes, null, INDENT)}\n`;
 

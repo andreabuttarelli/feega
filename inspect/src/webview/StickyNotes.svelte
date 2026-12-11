@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { NoteTone, type Note } from '../host/flow-record';
+  import { NoteTone, growNote, type Note } from '../host/flow-record';
   import { Drag, dragged } from './note-drag';
 
   type Props = { notes: Note[]; scale: number; onchange: (notes: Note[]) => void };
@@ -35,7 +35,7 @@
       <button type="button" class="tone" data-testid="note-tone" aria-label="Change colour" onpointerdown={(e) => e.stopPropagation()} onclick={() => cycle(note)}></button>
       <button type="button" class="x" data-testid="note-delete" aria-label="Delete note" onpointerdown={(e) => e.stopPropagation()} onclick={() => replace(note.id, null)}>×</button>
     </div>
-    <textarea data-testid="note-text" placeholder="Write a note" value={note.text} onpointerdown={(e) => e.stopPropagation()} oninput={(e) => replace(note.id, { ...note, text: e.currentTarget.value })}></textarea>
+    <textarea data-testid="note-text" placeholder="Write a note" value={note.text} onpointerdown={(e) => e.stopPropagation()} oninput={(e) => replace(note.id, growNote({ ...note, text: e.currentTarget.value }, e.currentTarget.scrollHeight))}></textarea>
     <div class="grip" data-testid="note-resize" role="presentation" onpointerdown={(e) => begin(e, note, Drag.Resize)} onpointermove={move} onpointerup={end}></div>
   </div>
 {/each}
@@ -45,10 +45,12 @@
     position: absolute;
     display: flex;
     flex-direction: column;
-    border-radius: calc(10px / var(--zoom));
-    box-shadow: 0 calc(4px / var(--zoom)) calc(16px / var(--zoom)) rgb(0 0 0 / 35%);
+    box-sizing: border-box;
+    border-radius: 14px;
+    box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
     color: #111;
-    font-size: calc(13px / var(--zoom));
+    font-size: 24px;
+    line-height: 1.3;
   }
 
   .neutral {
@@ -66,21 +68,26 @@
 
   .head {
     display: flex;
+    flex: none;
+    align-items: center;
     justify-content: space-between;
-    padding: calc(6px / var(--zoom));
+    height: 40px;
+    padding: 0 12px;
     cursor: grab;
   }
 
   .tone,
   .x {
-    width: calc(16px / var(--zoom));
-    height: calc(16px / var(--zoom));
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
     padding: 0;
-    border: calc(1px / var(--zoom)) solid currentColor;
+    border: 2px solid currentColor;
     border-radius: 50%;
     background: none;
     color: inherit;
-    font-size: calc(13px / var(--zoom));
+    font-size: 20px;
     line-height: 1;
     cursor: pointer;
   }
@@ -88,22 +95,24 @@
   textarea {
     flex: 1;
     min-height: 0;
-    margin: 0 calc(8px / var(--zoom)) calc(8px / var(--zoom));
-    padding: 0;
+    margin: 0;
+    padding: 0 16px 16px;
     border: 0;
     outline: 0;
     resize: none;
+    overflow-y: auto;
     background: transparent;
     color: inherit;
     font: inherit;
+    overflow-wrap: anywhere;
   }
 
   .grip {
     position: absolute;
     right: 0;
     bottom: 0;
-    width: calc(18px / var(--zoom));
-    height: calc(18px / var(--zoom));
+    width: 28px;
+    height: 28px;
     cursor: nwse-resize;
   }
 </style>

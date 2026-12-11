@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, type Flow } from './flow-record';
+import { NOTE_CHROME, NOTE_MAX_H, NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, growNote, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, type Flow } from './flow-record';
 
 const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, image: 'onboarding/01.webp' }] });
 
@@ -95,7 +95,7 @@ describe('notes', () => {
   });
 
   it('keeps a minimum size when resized', () => {
-    expect(resizeNote(newNote('n1', { x: 0, y: 0 }), 10, 10)).toMatchObject({ w: 120, h: 80 });
+    expect(resizeNote(newNote('n1', { x: 0, y: 0 }), 10, 10)).toMatchObject({ w: 160, h: 112 });
   });
 
   it('round trips, and drops notes with an unknown colour', () => {
@@ -104,5 +104,25 @@ describe('notes', () => {
     expect(parseNotes(serializeNotes(notes))).toEqual(notes);
     expect(parseNotes('[{"id":"n","x":0,"y":0,"w":1,"h":1,"text":"","tone":"purple"}]')).toEqual([]);
     expect(parseNotes('garbage')).toEqual([]);
+  });
+});
+
+describe('growNote', () => {
+  const note = newNote('n', { x: 0, y: 0 });
+
+  it('keeps a note that already fits its text', () => {
+    expect(growNote(note, 40)).toEqual(note);
+  });
+
+  it('grows the note to show text that would be clipped', () => {
+    expect(growNote(note, 300).h).toBe(300 + NOTE_CHROME);
+  });
+
+  it('stops growing at the maximum, where the text scrolls', () => {
+    expect(growNote(note, 5000).h).toBe(NOTE_MAX_H);
+  });
+
+  it('never shrinks a note the user made taller', () => {
+    expect(growNote({ ...note, h: 400 }, 40).h).toBe(400);
   });
 });

@@ -11,6 +11,6 @@ describe('dragged', () => {
 
   it('resizes from the corner, never below the minimum', () => {
     expect(dragged(note, Drag.Resize, 100, 100, 1)).toMatchObject({ w: 340, h: 260 });
-    expect(dragged(note, Drag.Resize, -1000, -1000, 1)).toMatchObject({ w: 120, h: 80 });
+    expect(dragged(note, Drag.Resize, -1000, -1000, 1)).toMatchObject({ w: 160, h: 112 });
   });
 });
