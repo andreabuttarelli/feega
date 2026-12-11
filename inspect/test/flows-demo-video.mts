@@ -11,8 +11,10 @@ const OUT = process.env.VIDEO_DIR!;
 const SITE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
 const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
 const SNAP_TIMEOUT_MS = 150_000;
-const WIDTH = 1920;
-const HEIGHT = 1080;
+const WIDTH = 1440;
+const HEIGHT = 810;
+const OUT_W = 1920;
+const OUT_H = 1080;
 const SCALE = 2;
 const FPS = 60;
 const root = mkdtempSync(join(tmpdir(), 'flows-video-'));
@@ -184,6 +186,11 @@ async function cut<T>(work: () => Promise<T>): Promise<T> {
   const from = now();
   const out = await work();
   cuts.push({ from, to: now() });
+  await page.evaluate(() => {
+    const cur = document.getElementById('demo-cursor')!;
+    cur.style.opacity = cur.style.opacity === '0.99' ? '1' : '0.99';
+  });
+  await sleep(RESUME_PAD_MS);
   return out;
 }
 
@@ -192,12 +199,12 @@ await page.evaluate(() => {
   document.documentElement.style.background = '#262626';
   const cur = document.createElement('div');
   cur.id = 'demo-cursor';
-  cur.style.cssText = 'position:fixed;left:0;top:0;width:48px;height:48px;z-index:2147483646;pointer-events:none;transform:translate(-100px,-100px);filter:drop-shadow(0 3px 6px #0008)';
-  cur.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.9L21 10.5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  cur.style.cssText = 'position:fixed;left:0;top:0;width:36px;height:36px;z-index:2147483646;pointer-events:none;transform:translate(-100px,-100px);filter:drop-shadow(0 3px 6px #0008)';
+  cur.innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.9L21 10.5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
   document.documentElement.appendChild(cur);
   const title = document.createElement('div');
   title.id = 'demo-title';
-  title.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;color:#fff;display:grid;place-items:center;font:600 230px/1 -apple-system,"SF Pro Display",Inter,system-ui,sans-serif;letter-spacing:-0.05em;opacity:1;transition:opacity 900ms cubic-bezier(.87,0,.13,1);pointer-events:none';
+  title.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;color:#fff;display:grid;place-items:center;font:600 172px/1 -apple-system,"SF Pro Display",Inter,system-ui,sans-serif;letter-spacing:-0.05em;opacity:1;transition:opacity 900ms cubic-bezier(.87,0,.13,1);pointer-events:none';
   document.documentElement.appendChild(title);
 });
 
@@ -212,7 +219,6 @@ const showTitle = async (text: string | null, hold: number) => {
   await sleep(hold);
 };
 
-const MOVE_MS = 1000;
 const HOLD_MS = 1200;
 const CURSOR_PX_PER_S = 700;
 const CURSOR_MIN_MS = 450;
@@ -221,52 +227,16 @@ const DWELL_MS = 150;
 const BEND = 0.07;
 const HUMAN_MS = 60;
 const FADE_MS = 200;
-const SETTLE_PAD_MS = 60;
+const RESUME_PAD_MS = 150;
 
 type Box = { x: number; y: number; width: number; height: number };
-let cam = { s: 1, tx: 0, ty: 0 };
-async function camera(s: number, tx: number, ty: number, ms: number, hold: number) {
-  cam = { s, tx, ty };
-  await page.evaluate(([scale, x, y, dur]) => {
-    const b = document.body;
-    b.style.transformOrigin = '0 0';
-    b.style.transition = `transform ${dur}ms cubic-bezier(.87,0,.13,1.03)`;
-    b.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
-  }, [s, tx, ty, ms] as const);
-  await sleep(ms + hold + SETTLE_PAD_MS);
-}
-function aim(box: Box, s: number) {
-  const px = (box.x - cam.tx) / cam.s;
-  const py = (box.y - cam.ty) / cam.s;
-  const w = box.width / cam.s;
-  const h = box.height / cam.s;
-  const tx = Math.min(0, Math.max(WIDTH * (1 - s), WIDTH / 2 - (px + w / 2) * s));
-  const ty = Math.min(0, Math.max(HEIGHT * (1 - s), HEIGHT / 2 - (py + h / 2) * s));
-  return { tx, ty };
-}
-async function focus(box: Box, fill = 0.5, max = 3.2, ms = MOVE_MS, hold = HOLD_MS) {
-  const w = box.width / cam.s;
-  const h = box.height / cam.s;
-  const s = Math.max(1, Math.min(max, (WIDTH * fill) / w, (HEIGHT * fill) / h));
-  const { tx, ty } = aim(box, s);
-  await camera(s, tx, ty, ms, hold);
-}
-async function pan(box: Box, ms = MOVE_MS, hold = HOLD_MS) {
-  const { tx, ty } = aim(box, cam.s);
-  await camera(cam.s, tx, ty, ms, hold);
-}
-const wide = (ms = MOVE_MS, hold = HOLD_MS) => camera(1, 0, 0, ms, hold);
-const resetNow = () => camera(1, 0, 0, 0, 0);
-const unionOf = (a: Box, b: Box): Box => {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
-};
-
-let at = { x: 1300, y: 640 };
+const CANVAS_PAN_GAIN = 0.8;
+const CENTER_TOLERANCE_PX = 24;
+const CENTER_TRIES = 40;
+let at = { x: 1000, y: 480 };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const place = (x: number, y: number) => page.evaluate(([cx, cy]) => {
-  document.getElementById('demo-cursor')!.style.transform = `translate(${cx - 6}px,${cy - 4}px)`;
+  document.getElementById('demo-cursor')!.style.transform = `translate(${cx - 4.5}px,${cy - 3}px)`;
 }, [x, y] as const);
 async function jumpTo(x: number, y: number) {
   await place(x, y);
@@ -376,12 +346,36 @@ await page.keyboard.press('Escape');
 await page.locator('[data-testid=pages-canvas]').waitFor({ state: 'detached' });
 
 recording = true;
-await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: WIDTH, maxHeight: HEIGHT, everyNthFrame: 1 });
+await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: OUT_W, maxHeight: OUT_H, everyNthFrame: 1 });
 const startedAt = now();
 await sleep(200);
 
-const fz = async (loc: Target, fill = 0.5, max = 3.2) => focus(await centerOf(loc), fill, max);
 const settle = (ms: number) => sleep(ms);
+const unionOf = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
+};
+async function centerOn(boxOf: () => Promise<Box>) {
+  await jumpTo(WIDTH / 2, HEIGHT / 2);
+  for (let i = 0; i < CENTER_TRIES; i++) {
+    const b = await boxOf();
+    const dx = b.x + b.width / 2 - WIDTH / 2;
+    const dy = b.y + b.height / 2 - HEIGHT / 2;
+    if (Math.abs(dx) < CENTER_TOLERANCE_PX && Math.abs(dy) < CENTER_TOLERANCE_PX) {
+      return;
+    }
+    await page.mouse.wheel(dx * CANVAS_PAN_GAIN, dy * CANVAS_PAN_GAIN);
+    await sleep(60);
+  }
+}
+async function frameAt(boxOf: () => Promise<Box>, percent: number) {
+  await centerOn(boxOf);
+  await canvasZoom(percent, { x: WIDTH / 2, y: HEIGHT / 2 });
+  await centerOn(boxOf);
+}
+const OVERVIEW_ZOOM = 50;
+const ROW_ZOOM = 40;
 const whenSnapped = async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: SNAP_TIMEOUT_MS });
@@ -389,7 +383,7 @@ const whenSnapped = async () => {
   await chipsReady('/');
 };
 
-await jumpTo(1300, 640);
+await jumpTo(1000, 480);
 await showTitle('flows', 1500);
 await showTitle(null, 500);
 
@@ -397,34 +391,34 @@ await click(page.locator('[data-testid=flows-mode]'));
 await cut(async () => {
   await whenSnapped();
   await sleep(500);
+  await frameAt(() => centerOf(page.locator('[data-testid=canvas-frame]').first()), OVERVIEW_ZOOM);
 });
-await settle(500);
-
 const dot = page.locator('[data-testid=flow-dot]').first();
-await fz(dot, 0.3, 2.4);
+await settle(500);
 await hover(dot);
-await settle(1000);
+await settle(HOLD_MS);
 
-await pan(await centerOf(chipOf('/calendar')));
+await cut(() => centerOn(() => centerOf(chipOf('/calendar'))));
 await click(chipOf('/calendar'));
-await cut(() => framesSnapped('/calendar', 2));
-const calendarKeys = await page.evaluate(() => [...document.querySelectorAll('[data-testid=canvas-frame][data-key^="/calendar::branch:"]')].map((f) => f.getAttribute('data-key')!));
-const rowBox = await centerOf(frameOf(calendarKeys[0]));
-const rowBox2 = await centerOf(frameOf(calendarKeys[1]));
-await focus({ x: rowBox.x, y: rowBox.y - 40, width: rowBox2.x + rowBox2.width - rowBox.x, height: rowBox.height + 40 }, 0.8, 2.4);
+let calendarKeys: string[] = [];
+await cut(async () => {
+  await framesSnapped('/calendar', 2);
+  calendarKeys = await page.evaluate(() => [...document.querySelectorAll('[data-testid=canvas-frame][data-key^="/calendar::branch:"]')].map((f) => f.getAttribute('data-key')!));
+  await frameAt(async () => unionOf(await centerOf(frameOf(calendarKeys[0])), await centerOf(frameOf(calendarKeys[1]))), ROW_ZOOM);
+});
+await settle(HOLD_MS + 800);
+
 await click(frameOf(calendarKeys[0]).locator('[data-testid=canvas-open]'));
 await cut(async () => {
   await app.locator('.menu[role=menu]').waitFor({ state: 'visible', timeout: 60_000 });
   await sleep(900);
-  await resetNow();
 });
 const item = app.getByRole('menuitem', { name: 'New event' });
-await fz(app.locator('.menu[role=menu]'), 0.45, 3);
+await settle(HOLD_MS);
 await click(item);
-await settle(1200);
+await settle(HOLD_MS);
 
 await cut(async () => {
-  await resetNow();
   await page.locator('[data-testid=address]').fill('/');
   await page.keyboard.press('Enter');
   await sleep(2500);
@@ -433,24 +427,17 @@ await cut(async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: 2500 }).catch(() => page.locator('[data-testid=flows-mode]').click());
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await sleep(2200);
-  await resetNow();
 });
 await settle(500);
 
 await click(page.locator('[data-testid=canvas-record-first]'));
 await page.locator('[data-testid=record-bar]').waitFor();
-await cut(async () => {
-  await sleep(1200);
-  await resetNow();
-});
-await fz(app.getByText('Get started'), 0.3, 2.4);
+await cut(() => sleep(1200));
 await click(app.getByText('Get started'));
 await cut(async () => {
   await app.getByLabel('Company').waitFor({ timeout: 30_000 });
   await sleep(700);
-  await resetNow();
 });
-await focus(unionOf(await centerOf(app.getByLabel('Company')), await centerOf(app.getByRole('button', { name: 'Create account' }))), 0.5, 2.4);
 await click(app.getByLabel('Company'));
 await type(app.getByLabel('Company'), 'Acme');
 await settle(500);
@@ -458,51 +445,34 @@ await click(app.getByRole('button', { name: 'Create account' }));
 await cut(async () => {
   await app.getByText('Welcome aboard').waitFor({ timeout: 30_000 });
   await sleep(900);
-  await resetNow();
 });
 await settle(800);
 await click(page.locator('[data-testid=record-stop]'));
 await type(page.locator('[data-testid=record-name]'), 'Onboarding');
 await settle(400);
 await click(page.locator('[data-testid=record-save]'));
+const snaps = page.locator('[data-testid=flow-snap]');
 await cut(async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-snap]').length === 4, undefined, { timeout: SNAP_TIMEOUT_MS });
   await sleep(900);
-  await resetNow();
-  const snapsNow = page.locator('[data-testid=flow-snap]');
-  const mid = await centerOf(snapsNow.nth(1));
-  await canvasZoom(46, { x: mid.x + mid.width, y: mid.y + mid.height / 2 });
-  await sleep(600);
+  await frameAt(async () => unionOf(await centerOf(snaps.first()), await centerOf(snaps.last())), ROW_ZOOM);
 });
-const snaps = page.locator('[data-testid=flow-snap]');
-const firstSnap = await centerOf(snaps.first());
-const lastSnap = await centerOf(snaps.last());
-void firstSnap;
-void lastSnap;
-await settle(1200);
-
-await page.keyboard.press('n');
-await page.locator('[data-testid=sticky-note]').waitFor();
-await focus(unionOf(await centerOf(page.locator('[data-testid=sticky-note]')), await centerOf(snaps.nth(1))), 0.6, 2.4);
-await type(page.locator('[data-testid=note-text]'), 'validate on blur?');
-await click(page.locator('[data-testid=note-tone]'));
-await settle(700);
+await settle(HOLD_MS + 800);
 
 await page.locator('[data-testid=canvas-snap-comment]').waitFor();
 await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 await page.keyboard.press('c');
-await pan(await centerOf(snaps.nth(1)));
 const second = await centerOf(snaps.nth(1));
 const fieldY = second.y + second.height * 0.56;
 await drag({ x: second.x + second.width * 0.08, y: fieldY }, { x: second.x + second.width * 0.66, y: fieldY + second.height * 0.065 });
 await page.locator('[data-testid=comment-composer]').waitFor({ timeout: 15_000 });
-await wide();
+await settle(HOLD_MS);
 await type(page.locator('[data-testid=comment-input]'), 'Make this field taller');
 await settle(300);
 await click(page.locator('[data-testid=comment-send]'));
 await page.locator('[data-testid=snap-pin]').first().waitFor({ timeout: 15_000 });
-await settle(1200);
+await settle(HOLD_MS + 600);
 
 write('src/routes/signup/+page.svelte', `<header class="bar"><b>Northwind</b><a href="/">Home</a></header><section style="padding:90px 56px 40px"><h1 style="font-size:84px;margin:0">Create your account</h1></section><form style="display:grid;gap:20px;max-width:560px;padding:0 56px"><input name="firm" aria-label="Firm" placeholder="Firm" /><div class="btn">Create account</div></form>`);
 await cut(() => sleep(4500));
@@ -513,10 +483,8 @@ await cut(async () => {
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-broken]').length > 0, undefined, { timeout: 120_000 });
   await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Replay', undefined, { timeout: 60_000 });
   await sleep(600);
-  const failed = await centerOf(page.locator('[data-testid=flow-snap][data-failed=true]'));
-  await focus({ x: failed.x, y: failed.y - 70, width: failed.width, height: failed.height + 70 }, 0.6, 2.4, 0, 0);
 });
-await settle(1800);
+await settle(2200);
 
 await page.evaluate(() => {
   const el = document.getElementById('demo-title')!;
@@ -557,7 +525,7 @@ for (let i = 0; i < kept.length; i++) {
 entries.push(`file '${kept.at(-1)!.file}'`);
 writeFileSync(join(frameDir, 'list.txt'), entries.join('\n') + '\n');
 const base = join(OUT, 'flows-demo-16x9.mp4');
-ff(['-f', 'concat', '-safe', '0', '-i', join(frameDir, 'list.txt'), '-vf', `fps=${FPS},scale=${WIDTH}:${HEIGHT}:flags=lanczos,format=yuv420p`, '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', '-movflags', '+faststart', base]);
+ff(['-f', 'concat', '-safe', '0', '-i', join(frameDir, 'list.txt'), '-vf', `fps=${FPS},scale=${OUT_W}:${OUT_H}:flags=lanczos,format=yuv420p`, '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', '-movflags', '+faststart', base]);
 ff(['-i', base, '-filter_complex', '[0:v]split[a][b];[a]scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350,boxblur=40:10,eq=brightness=-0.25[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p', '-c:v', 'libx264', '-crf', '15', '-preset', 'slow', '-movflags', '+faststart', join(OUT, 'flows-demo-4x5.mp4')]);
 rmSync(frameDir, { recursive: true, force: true });
 console.log('done', kept.length, 'frames');
