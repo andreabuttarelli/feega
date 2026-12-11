@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { StateKind, StateWay } from '../host/route-states';
 import type { BranchSnap } from './canvas-snaps';
+import { Act } from './branch-path';
 import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
 
-const branch = (id: string, parent: string | null, label = id, extra: Partial<BranchSnap> = {}): BranchSnap => ({ id, parent, label, kind: 'menu', src: null, x: 10, y: 20, w: 30, h: 40, url: `data:${id}`, height: 700, capped: false, ...extra });
+const branch = (id: string, parent: string | null, label = id, extra: Partial<BranchSnap> = {}): BranchSnap => ({ id, parent, label, kind: 'menu', src: null, step: null, x: 10, y: 20, w: 30, h: 40, url: `data:${id}`, height: 700, capped: false, ...extra });
 
 describe('treeOf', () => {
   it('has nothing for a page with no states and no branches', () => {
@@ -81,5 +82,15 @@ describe('toggleAll', () => {
 
   it('opens them when nothing has anything under it, as a no-op', () => {
     expect(toggleAll([], [])).toEqual([]);
+  });
+
+  it('gives each branch the gestures that reach it, through its parents', () => {
+    const nodes = treeOf('/a', undefined, [branch('b1', null, 'Add', { step: { src: 'a:1:1', nth: 0, act: Act.Click } }), branch('b2', 'b1', 'Event', { step: { src: 'a:2:2', nth: 0, act: Act.Click } })]);
+
+    expect(nodes.map((n) => n.path?.map((p) => p.src))).toEqual([['a:1:1'], ['a:1:1', 'a:2:2']]);
+  });
+
+  it('gives a state no path', () => {
+    expect(treeOf('/a', [{ kind: StateKind.Empty, way: StateWay.None }], undefined)[0].path).toBeNull();
   });
 });

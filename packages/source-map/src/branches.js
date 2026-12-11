@@ -1,4 +1,5 @@
 import { captureFull } from './capture.js';
+import { stampSources } from './framework-meta.js';
 import { hiddenNear, hoverOff, hoverOn, settleMotion, shown } from './hover.js';
 import { SOURCE_ATTR } from './runtime.js';
 
@@ -151,6 +152,7 @@ export async function branchesOf(win, { scale, maxHeight, settle, depth = MAX_DE
     const known = new Set(candidatesIn(win));
     const selectedTab = kind === Kind.Tab ? trigger.parentElement?.querySelector('[role="tab"][aria-selected="true"]') : null;
     const box = boxOf(win, trigger);
+    stampSources(doc);
     const place = placeOf(doc, trigger);
     const act = await reveal(trigger, before);
     if (act === null) {

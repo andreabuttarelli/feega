@@ -1,5 +1,6 @@
 import type { PageState } from '../host/route-states';
 import { StateKind, StateWay } from '../host/route-states';
+import { pathOf, type PathStep } from './branch-path';
 import type { BranchSnap } from './canvas-snaps';
 import type { FlowEdge, Rect } from './flows';
 
@@ -8,7 +9,7 @@ export enum NodeKind {
   Branch = 'branch'
 }
 
-export type TreeNode = { key: string; route: string; kind: NodeKind; label: string; parent: string; way: StateWay | null; box: Rect | null; src: string | null; url: string | null; height: number | null; capped: boolean };
+export type TreeNode = { key: string; route: string; kind: NodeKind; label: string; parent: string; way: StateWay | null; box: Rect | null; src: string | null; url: string | null; height: number | null; capped: boolean; path: PathStep[] | null };
 
 const STATE_LABELS: Record<StateKind, string> = {
   [StateKind.Loading]: 'Loading',
@@ -25,9 +26,9 @@ const stateKey = (route: string, kind: StateKind) => `${route}::state:${kind}`;
 
 const branchKey = (route: string, id: string) => `${route}::branch:${id}`;
 
-const stateNode = (route: string, state: PageState): TreeNode => ({ key: stateKey(route, state.kind), route, kind: NodeKind.State, label: STATE_LABELS[state.kind], parent: route, way: state.way === StateWay.None ? null : state.way, box: null, src: null, url: null, height: null, capped: false });
+const stateNode = (route: string, state: PageState): TreeNode => ({ key: stateKey(route, state.kind), route, kind: NodeKind.State, label: STATE_LABELS[state.kind], parent: route, way: state.way === StateWay.None ? null : state.way, box: null, src: null, url: null, height: null, capped: false, path: null });
 
-const branchNode = (route: string, one: BranchSnap): TreeNode => ({
+const branchNode = (route: string, one: BranchSnap, all: BranchSnap[]): TreeNode => ({
   key: branchKey(route, one.id),
   route,
   kind: NodeKind.Branch,
@@ -38,10 +39,11 @@ const branchNode = (route: string, one: BranchSnap): TreeNode => ({
   src: one.src,
   url: one.url,
   height: one.height,
-  capped: one.capped
+  capped: one.capped,
+  path: pathOf(all, one.id)
 });
 
-export const treeOf = (route: string, states: PageState[] | undefined, branches: BranchSnap[] | undefined): TreeNode[] => [...(states ?? []).map((state) => stateNode(route, state)), ...(branches ?? []).map((one) => branchNode(route, one))];
+export const treeOf = (route: string, states: PageState[] | undefined, branches: BranchSnap[] | undefined): TreeNode[] => [...(states ?? []).map((state) => stateNode(route, state)), ...(branches ?? []).map((one, _, all) => branchNode(route, one, all))];
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 

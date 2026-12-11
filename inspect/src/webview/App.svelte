@@ -169,6 +169,8 @@
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
+  import { PATH_SETTLE_MS, type PathStep } from './branch-path';
+  import type { CanvasOpen } from './canvas-open';
   import { RecordPhase, flowsState } from './flows-state.svelte';
   import RecordingBar from './RecordingBar.svelte';
   import { hiddenDriver } from './flow-driver';
@@ -877,6 +879,11 @@
     stepQuiet: (at, size) => void flows.quiet(at, size),
     ready: (path, restored) => {
       lastPath = path;
+      if (pendingPath) {
+        const steps = pendingPath;
+        setTimeout(() => bridge.openPath(steps), PATH_SETTLE_MS);
+        pendingPath = null;
+      }
       flows.resume();
       if (restored && !quietReload) {
         showToast('Page reloaded · scroll and selection kept');
@@ -1218,9 +1225,12 @@
     }
   });
 
-  function openFromCanvas(target: { route: string; size: Size }) {
+  let pendingPath: PathStep[] | null = null;
+
+  function openFromCanvas(target: CanvasOpen) {
     showView(ViewKind.Editor);
     pickSize(target.size);
+    pendingPath = target.path ?? null;
     go(target.route);
   }
 

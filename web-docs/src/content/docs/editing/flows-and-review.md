@@ -55,3 +55,9 @@ Flows are plain files, so a team shares them through git: `.feega/flows/<name>.j
 The replay button on a row runs the steps again in a hidden copy of the page and refreshes the pictures. A step whose element can no longer be found is outlined in red with the label Element not found, so the team sees what a change broke. The replay stops at the first broken step.
 
 Sticky notes are free text on the canvas. Press `N`, double-click empty space, or use the note button in the zoom bar. Drag a note by its top edge, resize it from the bottom right corner, and click the round button to cycle its colour between neutral, orange and blue. Notes are saved in `.feega/flows/notes.json`.
+
+## Menus on hover and click
+
+Flows opens the dropdowns of a page for you: menus that open on click, nav items that open on hover (by style or by script), and the modals that a menu item opens. Each one is a card under the page, with an arrow from the element that opened it. Items that delete or sign out are never pressed.
+
+Click a card, and the preview opens the page in that same state, replaying the hover and clicks that lead to it, and keeps it open so you can select and edit the dropdown.

@@ -1,3 +1,4 @@
+import { stampSources } from './framework-meta.js';
 import { hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
@@ -33,6 +34,7 @@ export function performStep(win, step) {
   if (step.kind === Kind.Navigate) {
     return true;
   }
+  stampSources(win.document);
   const element = elementOf(win.document, step.src, step.nth);
   if (!element) {
     return false;

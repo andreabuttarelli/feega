@@ -1,3 +1,4 @@
+import type { PathStep } from './branch-path';
 import { gapToCentre, touches, type Placed } from './canvas-live';
 import type { CanvasView, Viewport } from './canvas-view';
 
@@ -15,7 +16,7 @@ export type SnapJob = Placed & { target: string; device: Viewport; sources?: str
 
 export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number };
 
-export type BranchSnap = { id: string; parent: string | null; label: string; kind: string; src: string | null; x: number; y: number; w: number; h: number; url: string; height: number; capped: boolean };
+export type BranchSnap = { id: string; parent: string | null; label: string; kind: string; src: string | null; step: PathStep | null; x: number; y: number; w: number; h: number; url: string; height: number; capped: boolean };
 
 export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[]; branches?: BranchSnap[]; hits?: number };
 
