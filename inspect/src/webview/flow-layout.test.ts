@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLUMN_GAP, ROW_GAP, ROW_HEAD } from './canvas-layout';
-import { CHAIN_GAP, FLOW_COLUMN_GAP, columnsOfPages, layoutFlows, shownDevices, toggleDevice } from './flow-layout';
+import { CHAIN_GAP, FLOW_COLUMN_GAP, FLOW_ROW_HEAD, columnsOfPages, layoutFlows, shownDevices, toggleDevice } from './flow-layout';
 import { COMPACT_HEIGHT } from './canvas-layout';
 import { NodeKind, type TreeNode } from './flow-tree';
 import { Size, SIZES } from './sizes';
@@ -79,8 +79,8 @@ describe('layoutFlows', () => {
     const a = frames.find((f) => f.route === '/a')!;
     const b = frames.find((f) => f.route === '/b')!;
 
-    expect(a.y).toBe(ROW_HEAD);
-    expect(b.y).toBe(ROW_HEAD + a.height + ROW_GAP + ROW_HEAD);
+    expect(a.y).toBe(FLOW_ROW_HEAD);
+    expect(b.y).toBe(FLOW_ROW_HEAD + a.height + ROW_GAP + FLOW_ROW_HEAD);
   });
 
   it('makes one desktop frame per page', () => {
@@ -138,13 +138,13 @@ describe('layoutFlows with a state tree', () => {
     const { frames } = layoutFlows(pages('/', '/a', '/b'), [['/'], ['/a', '/b']], {}, {}, tree);
     const last = frames.find((f) => f.key === '/a::state:a')!;
 
-    expect(frames.find((f) => f.key === '/b::desktop')!.y).toBe(last.y + last.height + ROW_GAP + ROW_HEAD);
+    expect(frames.find((f) => f.key === '/b::desktop')!.y).toBe(last.y + last.height + ROW_GAP + FLOW_ROW_HEAD);
   });
 
   it('keeps the rows the same height as before when nothing is under a page', () => {
     const { rows } = layoutFlows(pages('/'), [['/']], {}, {});
 
-    expect(rows[0].height).toBe(ROW_HEAD + SIZES[Size.Desktop].height!);
+    expect(rows[0].height).toBe(FLOW_ROW_HEAD + SIZES[Size.Desktop].height!);
   });
 });
 
@@ -193,5 +193,9 @@ describe('layoutFlows with branch chains', () => {
     const { bounds, frames } = layoutFlows(pages('/'), [['/']], {}, {}, tree);
 
     expect(bounds.width).toBe(at(frames, 'b').x + at(frames, 'b').width);
+  });
+
+  it('keeps the head above a page just tall enough for its label, so the label sits on the card', () => {
+    expect(FLOW_ROW_HEAD).toBeLessThan(ROW_HEAD);
   });
 });
