@@ -37,6 +37,10 @@ describe('known tool bins join the PATH', () => {
     expect(out[key]).toBe(path);
   });
 
+  it('adds no PATH when there is none and nothing is known', () => {
+    expect(withToolBins({ HOME: '/h' }, ports([]))).toEqual({ HOME: '/h' });
+  });
+
   it('leaves the given environment untouched', () => {
     const env = { ...MINIMAL };
     withToolBins(env, ports(['/usr/local/bin']));

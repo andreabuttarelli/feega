@@ -74,5 +74,7 @@ export function withToolBins(env: NodeJS.ProcessEnv, ports: ToolPorts = realPort
   const key = pathKeyOf(env);
   const found = candidates(env, ports.list).filter((bin) => trusted(bin, env) || ports.exists(bin));
 
-  return { ...env, [key]: mergePaths(env[key] ?? '', found.join(separator), separator) };
+  const merged = mergePaths(env[key] ?? '', found.join(separator), separator);
+
+  return merged ? { ...env, [key]: merged } : env;
 }

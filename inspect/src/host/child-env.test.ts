@@ -39,7 +39,7 @@ describe('the environment of a child process', () => {
   });
 
   it('drops by the share prefix and keeps a name that only starts alike', () => {
-    expect(childEnvOf({ FEEGA_SHARE_NEW_THING: 'x', FEEGA_SHAREDOC: 'y' })).toEqual({ FEEGA_SHAREDOC: 'y' });
+    expect(childEnvOf({ FEEGA_SHARE_NEW_THING: 'x', FEEGA_SHAREDOC: 'y' }, NOTHING_KNOWN)).toEqual({ FEEGA_SHAREDOC: 'y' });
   });
 });
 
