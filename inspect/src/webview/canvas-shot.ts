@@ -1,14 +1,18 @@
-import { CAPTURE, CAPTURED } from '../messages';
-import type { Snap, SnapAnchor } from './canvas-snaps';
+import { BRANCHED, BRANCHES, CAPTURE, CAPTURED } from '../messages';
+import type { BranchSnap, Snap, SnapAnchor } from './canvas-snaps';
 
 export const SHOT_TIMEOUT_MS = 10000;
 export const FULL_SHOT_TIMEOUT_MS = 90000;
+export const BRANCHES_TIMEOUT_MS = 120000;
 
+const BRANCH_SETTLE_MS = 350;
 const PNG_PREFIX = 'data:image/png;base64,';
 const NO_WINDOW = 'the frame has no window';
 const NO_ANSWER = 'the page did not answer the capture';
 
-type Answer = { png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; error?: string };
+type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
+
+type Answer = { branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; error?: string };
 
 export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[] };
 
@@ -16,7 +20,7 @@ export type FullShot = { snap: Snap } | { reason: string };
 
 let counter = 0;
 
-function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number): Promise<Answer | null> {
+function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = CAPTURE, answered = CAPTURED): Promise<Answer | null> {
   const win = frame.contentWindow;
   if (!win || !frame.src) {
     return Promise.resolve(null);
@@ -27,14 +31,14 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number): Promis
     const finish = (answer: Answer | null) => (clearTimeout(timer), window.removeEventListener('message', heard), resolve(answer));
     const heard = (event: Event) => {
       const { data, source } = event as MessageEvent;
-      if (source === win && data?.type === CAPTURED && data.id === id) {
+      if (source === win && data?.type === answered && data.id === id) {
         finish(data);
       }
     };
     const timer = setTimeout(() => finish({ error: NO_ANSWER }), timeoutMs);
 
     window.addEventListener('message', heard);
-    win.postMessage({ type: CAPTURE, id, ...extra }, new URL(frame.src).origin);
+    win.postMessage({ type, id, ...extra }, new URL(frame.src).origin);
   });
 }
 
@@ -54,4 +58,10 @@ export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, s
   }
 
   return { snap: { url: `${PNG_PREFIX}${answer.png}`, height: answer.height ?? 0, capped: answer.capped ?? false, anchors: answer.anchors ?? [] } };
+}
+
+export async function branchesOfFrame(frame: HTMLIFrameElement, { scale, maxHeight }: FullShotAsk): Promise<BranchSnap[]> {
+  const answer = await ask(frame, { scale, maxHeight, settle: BRANCH_SETTLE_MS }, BRANCHES_TIMEOUT_MS, BRANCHES, BRANCHED);
+
+  return (answer?.branches ?? []).map(({ png, ...rest }) => ({ ...rest, url: `${PNG_PREFIX}${png}` }));
 }

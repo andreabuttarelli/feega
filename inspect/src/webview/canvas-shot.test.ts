@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CAPTURED } from '../messages';
-import { FULL_SHOT_TIMEOUT_MS, SHOT_TIMEOUT_MS, fullShotOf, shotOf } from './canvas-shot';
+import { BRANCHED, CAPTURED } from '../messages';
+import { BRANCHES_TIMEOUT_MS, FULL_SHOT_TIMEOUT_MS, SHOT_TIMEOUT_MS, branchesOfFrame, fullShotOf, shotOf } from './canvas-shot';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -129,5 +129,39 @@ describe('fullShotOf', () => {
     setup();
 
     expect(await fullShotOf({ src: '', contentWindow: null } as unknown as HTMLIFrameElement, ASK)).toEqual({ reason: 'the frame has no window' });
+  });
+});
+
+describe('branchesOfFrame', () => {
+  const ASK = { scale: 0.5, maxHeight: 15000 };
+  const branch = { id: 'b1', parent: null, label: 'Menu', kind: 'menu', src: 'a.svelte:1:1', x: 1, y: 2, w: 3, h: 4, png: 'iVBO', height: 900, capped: false };
+
+  it('asks the page to open its menus', () => {
+    const { frame, posted } = setup();
+
+    void branchesOfFrame(frame, ASK);
+
+    expect(posted[0]).toMatchObject({ type: 'feega:branches', scale: 0.5, maxHeight: 15000 });
+  });
+
+  it('hands back each branch with its picture as a data url', async () => {
+    const { frame, posted, reply } = setup();
+    const found = branchesOfFrame(frame, ASK);
+
+    reply({ type: BRANCHED, id: posted[0].id, branches: [branch] });
+
+    expect(await found).toEqual([{ ...branch, png: undefined, url: 'data:image/png;base64,iVBO' }]);
+  });
+
+  it('gives none when the page does not answer, or answers with an error', async () => {
+    vi.useFakeTimers();
+    const { frame, posted, reply } = setup();
+    const silent = branchesOfFrame(frame, ASK);
+    vi.advanceTimersByTime(BRANCHES_TIMEOUT_MS);
+    const failed = branchesOfFrame(frame, ASK);
+    reply({ type: BRANCHED, id: posted[1].id, error: 'boom' });
+
+    expect(await silent).toEqual([]);
+    expect(await failed).toEqual([]);
   });
 });
