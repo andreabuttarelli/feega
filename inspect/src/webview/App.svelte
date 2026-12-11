@@ -3171,7 +3171,7 @@
     transition: grid-template-columns 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  main.bare {
+  main.bare:not(.flows) {
     --top-row: 0px;
   }
 

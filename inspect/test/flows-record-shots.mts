@@ -73,6 +73,10 @@ assert.equal(await page.locator('[data-testid=canvas-record-first]').count(), 1,
 assert.deepEqual((await page.locator('[data-testid=editor-modes] button').allInnerTexts()).map((t) => t.trim()), ['Design', 'Flows', 'CMS'], 'the switch reads Design, Flows, CMS');
 assert.equal(await page.locator('[data-testid=flows-mode]').getAttribute('aria-checked'), 'true', 'Flows is selected in the switch');
 assert.equal(await page.locator('[data-testid=editor-modes] svg').count(), 0, 'the switch is text only');
+const switchBox = (await page.locator('[data-testid=editor-modes]').boundingBox())!;
+const toolbarBox = (await page.locator('[data-testid=toolbar]').boundingBox())!;
+assert.ok(toolbarBox.height >= switchBox.height, 'the toolbar keeps its height in Flows, so the switch is not cut off');
+assert.ok(switchBox.y >= toolbarBox.y && switchBox.y + switchBox.height <= toolbarBox.y + toolbarBox.height, 'the switch sits inside the toolbar');
 assert.equal(await page.locator('[data-testid=view-tabs]').count(), 0, 'no tab row for Flows');
 await page.locator('[data-testid=pages-canvas]').click({ position: { x: 6, y: 400 } });
 await page.keyboard.press('g');
