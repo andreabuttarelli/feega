@@ -61,3 +61,7 @@ Sticky notes are free text on the canvas. Press `N`, double-click empty space, o
 Flows opens the dropdowns of a page for you: menus that open on click, nav items that open on hover (by style or by script), and the modals that a menu item opens. Each one is a card under the page, with an arrow from the element that opened it. Items that delete or sign out are never pressed.
 
 Click a card, and the preview opens the page in that same state, replaying the hover and clicks that lead to it, and keeps it open so you can select and edit the dropdown.
+
+## Comments on snapshots
+
+In a shared session, press `C` (or the comment button in the canvas bar), then drag an area or click a point on a recorded step or a branch card. Write the comment; a numbered pin stays on the snapshot. Click the pin to open its thread. Sending it to your agent includes the step, the page URL, the area and the source file under it.
