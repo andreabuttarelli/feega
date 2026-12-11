@@ -32,6 +32,8 @@
 
 <style>
   .page {
+    box-sizing: border-box;
+    width: 100%;
     max-width: 760px;
     margin: 0 auto;
     padding: 32px 28px 80px 48px;
@@ -59,6 +61,8 @@
   }
 
   .rows {
+    box-sizing: border-box;
+    width: 100%;
     margin: 0;
     padding: 4px 16px 40px;
     list-style: none;

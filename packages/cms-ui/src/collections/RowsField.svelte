@@ -68,6 +68,24 @@
     font-size: var(--ui-text-xs);
   }
 
+  input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 28px;
+    padding: 5px 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-md);
+  }
+
+  input:focus {
+    outline: 0;
+    border-color: var(--ui-accent);
+  }
+
   .tools {
     display: flex;
     flex: none;
