@@ -47,7 +47,7 @@ describe('the links a page carries', () => {
   it('names the file and line of each link', async () => {
     const root = project({ 'src/routes/+page.svelte': '<p>hi</p>\n<a href="/about">About</a>', 'src/routes/about/+page.svelte': '' });
 
-    expect((await routeOf(root, '/'))?.refs).toEqual([{ to: '/about', file: 'src/routes/+page.svelte', line: 2, kind: 'attribute' }]);
+    expect((await routeOf(root, '/'))?.refs).toEqual([{ to: '/about', file: 'src/routes/+page.svelte', line: 2, col: 4, kind: 'attribute' }]);
   });
 
   it('adds the links of the layouts above the page', async () => {

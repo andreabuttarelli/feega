@@ -5,7 +5,7 @@ import type { SnapAnchor } from './canvas-snaps';
 
 const FILE = 'src/routes/+page.svelte';
 const box = (src: string, tag = 'a'): SnapAnchor => ({ src, tag, x: 10, y: 20, w: 80, h: 24 });
-const link = (line: number, kind = LinkKind.Attribute) => ({ file: FILE, line, kind });
+const link = (line: number, kind = LinkKind.Attribute, col = 99) => ({ file: FILE, line, col, kind });
 
 describe('anchorOf', () => {
   it('finds the element that starts on the line of the link', () => {
@@ -24,6 +24,12 @@ describe('anchorOf', () => {
     const second = box(`${FILE}:4:30`);
 
     expect(anchorOf(link(4), [box(`${FILE}:4:3`), second])).toBe(second);
+  });
+
+  it('does not take an element that starts after the link on the same line', () => {
+    const first = box(`${FILE}:4:3`);
+
+    expect(anchorOf(link(4, LinkKind.Attribute, 20), [first, box(`${FILE}:4:30`)])).toBe(first);
   });
 
   it('does not take an element below the link', () => {

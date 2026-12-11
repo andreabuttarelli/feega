@@ -2,7 +2,7 @@ import type { LinkKind } from './route-links';
 
 type Convention = { pattern: RegExp; index: RegExp | null };
 
-export type PageLink = { to: string; file: string; line: number; kind: LinkKind };
+export type PageLink = { to: string; file: string; line: number; col: number; kind: LinkKind };
 
 export type PageRoute = { route: string; dynamic: boolean; sourced?: string[]; file?: string; links?: string[]; refs?: PageLink[] };
 

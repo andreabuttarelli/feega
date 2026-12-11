@@ -17,7 +17,7 @@ export enum LinkKind {
   Markdown = 'markdown'
 }
 
-export type LinkRef = { to: string; line: number; kind: LinkKind };
+export type LinkRef = { to: string; line: number; col: number; kind: LinkKind };
 
 const HOME = '/';
 
@@ -25,8 +25,10 @@ const blanked = (source: string): string => source.replace(COMMENTS, (comment) =
 
 const lineAt = (text: string, index: number): number => text.slice(0, index).split('\n').length;
 
+const colAt = (text: string, index: number): number => index - text.lastIndexOf('\n', index - 1);
+
 function refsMatching(text: string, pattern: RegExp, group: number, kind: LinkKind): LinkRef[] {
-  return [...text.matchAll(pattern)].map((match) => ({ to: match[group].replace(TRAILING_SLASH, ''), line: lineAt(text, match.index), kind }));
+  return [...text.matchAll(pattern)].map((match) => ({ to: match[group].replace(TRAILING_SLASH, ''), line: lineAt(text, match.index), col: colAt(text, match.index), kind }));
 }
 
 const isFlowPath = ({ to }: LinkRef) => !PROTOCOL_RELATIVE.test(to) && !ASSET.test(to);

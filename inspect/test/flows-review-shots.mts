@@ -18,10 +18,12 @@ const root = mkdtempSync(join(tmpdir(), 'flows-review-'));
 cpSync(SITE, root, { recursive: true });
 symlinkSync(MODULES, join(root, 'node_modules'));
 const write = (file: string, text: string) => (mkdirSync(dirname(join(root, file)), { recursive: true }), writeFileSync(join(root, file), text));
-write('src/routes/+page.svelte', '<main><h1>Northwind</h1><p class="lead">Plan your launch in an afternoon.</p><a href="/pricing">Pricing</a> <a href="/about">About</a></main>');
-write('src/routes/pricing/+page.svelte', '<main><h1>Pricing</h1><p class="lead">One plan for every team.</p><a href="/signup">Start now</a> <a href="/">Home</a></main>');
+write('src/routes/+page.svelte', '<main><h1>Northwind</h1><p class="lead">Plan your launch in an afternoon.</p><p style="margin:48px 0"><a href="/pricing">Pricing</a></p><p style="margin:48px 0"><a href="/about">About</a></p></main>');
+write('src/routes/pricing/+page.svelte', '<main><h1>Pricing</h1><p class="lead">One plan for every team.</p><p style="margin:48px 0"><a href="/signup">Start now</a></p><p style="margin:48px 0"><a href="/">Home</a></p></main>');
 write('src/routes/signup/+page.svelte', '<main><h1>Sign up</h1><a href="/">Home</a></main>');
 write('src/routes/about/+page.svelte', '<main><h1>About</h1><a href="/signup">Join us</a></main>');
+write('src/routes/contact/+page.svelte', '<main><h1>Contact</h1><p>hi@northwind.test</p></main>');
+write('src/routes/+layout.svelte', '<script>\n  let { children } = $props();\n</script>\n\n{@render children()}\n<footer style="margin-top:200px"><a href="/contact">Contact</a></footer>');
 
 const stored: CloudComment[] = [];
 const cloud: CommentsCloud = {
@@ -43,6 +45,7 @@ const cloud: CommentsCloud = {
   }
 };
 
+const edgesNowInOrder = () => page.locator('[data-testid=flow-arrow]').evaluateAll((els) => els.map((el) => el.getAttribute('data-edge')));
 const panel = await openPanel(root, DARK, cloud);
 const { page } = panel;
 await page.evaluate(() => window.postMessage({ kind: 'share', state: 'live', available: true, name: 'Vera', visibility: 'link', orgSharing: false, teamUrl: '', url: 'https://x.test/s1', visitors: [], notice: false }, '*'));
@@ -55,11 +58,56 @@ await page.locator('[data-testid=pages-tab]').click();
 await page.locator('[data-testid=canvas-open-pages]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
-const edges = await page.locator('[data-testid=flow-arrow]').evaluateAll((els) => els.map((el) => el.getAttribute('data-edge')).sort());
-assert.deepEqual(edges, ['/>/about', '/>/pricing', '/about>/signup', '/pricing>/', '/pricing>/signup', '/signup>/'].sort(), 'arrows follow the links found in the page files');
+const edgesNow = () => page.locator('[data-testid=flow-arrow]').evaluateAll((els) => els.map((el) => el.getAttribute('data-edge')).sort());
+const FIXTURE_EDGES = ['/>/about', '/>/pricing', '/about>/signup', '/pricing>/', '/pricing>/signup', '/signup>/', '/>/contact'].sort();
+assert.deepEqual(await edgesNow(), FIXTURE_EDGES, 'arrows follow the links found in the page files, a shared footer link once');
+assert.equal(await page.locator('[data-testid=canvas-frame][data-key$="::tablet"]').count(), 0, 'one card per page until a device is asked for');
+assert.equal(await page.locator('[data-testid=canvas-frame][data-key$="::phone"]').count(), 0);
+await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: 60_000 });
 await page.locator('[data-testid=canvas-fit]').click();
+await page.waitForTimeout(800);
+
+const xOf = async (route: string) => (await page.locator(`[data-testid=canvas-frame][data-key="${route}::desktop"]`).boundingBox())!.x;
+assert.ok((await xOf('/')) < (await xOf('/pricing')), 'the home page is left of the pages it links to');
+assert.ok((await xOf('/pricing')) < (await xOf('/signup')), 'and those are left of the pages they link to');
+assert.equal(await page.locator('[data-testid=canvas-comment]').count(), 0, 'no comment button until a page is hovered');
+await shot('5-flows-depth-layout');
+
+assert.ok((await page.locator('[data-testid=flow-dot]').count()) >= FIXTURE_EDGES.length, 'a dot where each arrow starts');
+const homeToPricing = page.locator('[data-testid=flow-arrow][data-edge="/>/pricing"]');
+await homeToPricing.waitFor({ state: 'attached' });
+await shot('6-element-arrows');
+
+const dots = page.locator('[data-testid=flow-dot]');
+const index = (await edgesNowInOrder()).indexOf('/>/pricing');
+await dots.nth(index).hover();
+await page.locator('[data-testid=flow-source]').waitFor();
+await page.locator('[data-testid=flow-target]').waitFor();
+await shot('7-arrow-hover');
+await page.mouse.move(0, 0);
+
+assert.equal(await page.locator('[data-testid=flow-nav]').count(), 1, 'the footer link is one nav arrow');
+await dots.nth((await edgesNowInOrder()).indexOf('/>/contact')).click();
+await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-nav]').length > 1);
+assert.ok((await edgesNow()).includes('/about>/contact'), 'opening the nav draws the link from every page');
+await dots.nth((await edgesNowInOrder()).indexOf('/>/contact')).click();
+await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-nav]').length === 1);
+
+const lost = page.locator('[data-testid=canvas-row]', { hasText: 'feega-not-found' });
+if ((await lost.count()) > 0) {
+  await lost.hover();
+  await page.locator('[data-testid=canvas-tools]').waitFor();
+  assert.equal(await page.locator('[data-testid=canvas-comment]').count(), 0, 'no comment button on the not found page');
+}
+await page.locator('[data-testid=canvas-frame][data-key="/pricing::desktop"]').hover();
+await page.locator('[data-testid=canvas-comment]').waitFor();
+await page.locator('[data-testid=canvas-row]', { hasText: '/pricing' }).locator('[data-testid=canvas-device][data-size=phone]').click();
+await page.locator('[data-testid=canvas-frame][data-key="/pricing::phone"]').waitFor();
+await page.locator('[data-testid=canvas-row]', { hasText: '/pricing' }).locator('[data-testid=canvas-device][data-size=phone]').click();
+await page.locator('[data-testid=canvas-frame][data-key="/pricing::phone"]').waitFor({ state: 'detached' });
 await shot('1-flows-canvas');
 
+await page.locator('[data-testid=canvas-row]', { hasText: '/pricing' }).hover();
 await page.locator('[data-testid=canvas-row]', { hasText: '/pricing' }).locator('[data-testid=canvas-comment]').click();
 await page.locator('[data-testid=comment-composer]').waitFor();
 assert.match(await page.locator('[data-testid=comment-composer]').innerText(), /Page \/pricing/, 'the composer names the page');

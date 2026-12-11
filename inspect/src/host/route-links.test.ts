@@ -50,15 +50,15 @@ describe('flowRefsOf', () => {
     const text = '<nav>\n  <a href="/pricing">Pricing</a>\n</nav>\n<a href="/">Home</a>';
 
     expect(flowRefsOf(text)).toEqual([
-      { to: '/pricing', line: 2, kind: LinkKind.Attribute },
-      { to: '/', line: 4, kind: LinkKind.Attribute }
+      { to: '/pricing', line: 2, col: 6, kind: LinkKind.Attribute },
+      { to: '/', line: 4, col: 4, kind: LinkKind.Attribute }
     ]);
   });
 
   it('keeps counting lines past a comment', () => {
     const text = '<!--\n a\n b -->\n<a href="/x">x</a>';
 
-    expect(flowRefsOf(text)).toEqual([{ to: '/x', line: 4, kind: LinkKind.Attribute }]);
+    expect(flowRefsOf(text)).toEqual([{ to: '/x', line: 4, col: 4, kind: LinkKind.Attribute }]);
   });
 
   it('tells a navigation call from a link element', () => {
@@ -70,11 +70,15 @@ describe('flowRefsOf', () => {
     ]);
   });
 
+  it('tells two links on one line apart by their column', () => {
+    expect(flowRefsOf('<a href="/a">a</a> <a href="/b">b</a>').map((ref) => [ref.to, ref.col])).toEqual([['/a', 4], ['/b', 23]]);
+  });
+
   it('skips a navigation whose path is not a literal string', () => {
     expect(flowRefsOf('goto(`/a/${id}`); push(path)')).toEqual([]);
   });
 
   it('marks a markdown link', () => {
-    expect(flowRefsOf('see [pricing](/pricing)')).toEqual([{ to: '/pricing', line: 1, kind: LinkKind.Markdown }]);
+    expect(flowRefsOf('see [pricing](/pricing)')).toEqual([{ to: '/pricing', line: 1, col: 13, kind: LinkKind.Markdown }]);
   });
 });

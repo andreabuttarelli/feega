@@ -37,10 +37,12 @@
     unrendered?: string[];
     onview?: (view: CanvasView, viewport: Viewport) => void;
     world?: Snippet;
+    overlay?: Snippet;
+    onhover?: (frame: F | null) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, onstatus, reload = {}, snapshots, unrendered = [], onview, world, card }: Props = $props();
+  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -304,9 +306,10 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key reload[frame.key] ?? 0}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onclick={() => onopen(frame)}></button>
+        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onclick={() => onopen(frame)}></button>
       </div>
     {/each}
+    {@render overlay?.()}
   </div>
 
   {#if held}<div class="panner" class:grabbing={panning} data-testid="canvas-panner"></div>{/if}

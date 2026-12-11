@@ -34,14 +34,14 @@ describe('edgesOf', () => {
 
 const frame = (route: string, x: number, y: number, size = Size.Desktop): CanvasFrame => ({ key: `${route}::${size}`, route, size, dynamic: false, target: route, x, y, width: 1280, height: 800, pageHeight: 800 });
 
-const ref = (to: string, file: string, line: number, kind = LinkKind.Attribute): PageLink => ({ to, file, line, kind });
+const ref = (to: string, file: string, line: number, kind = LinkKind.Attribute): PageLink => ({ to, file, line, col: 1, kind });
 const withRefs = (route: string, refs: PageLink[]): PageRoute => ({ route, dynamic: false, links: refs.map((r) => r.to), refs });
 
 describe('edgesOf with the place of each link', () => {
   it('keeps the file and line of the link an edge comes from', () => {
     const pages = [withRefs('/', [ref('/a', 'src/routes/+page.svelte', 3)]), page('/a')];
 
-    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/a', link: { file: 'src/routes/+page.svelte', line: 3, kind: LinkKind.Attribute } }]);
+    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/a', link: { file: 'src/routes/+page.svelte', line: 3, col: 1, kind: LinkKind.Attribute } }]);
   });
 
   it('prefers a link element over a navigation call to the same page', () => {
@@ -54,7 +54,7 @@ describe('edgesOf with the place of each link', () => {
     const nav = ref('/c', 'src/routes/+layout.svelte', 4);
     const pages = [withRefs('/', [nav]), withRefs('/a', [nav]), withRefs('/b', [nav]), page('/c')];
 
-    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/c', link: { file: nav.file, line: 4, kind: LinkKind.Attribute }, nav: { id: 'src/routes/+layout.svelte:4>/c', count: 3, expanded: false } }]);
+    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/c', link: { file: nav.file, line: 4, col: 1, kind: LinkKind.Attribute }, nav: { id: 'src/routes/+layout.svelte:4>/c', count: 3, expanded: false } }]);
   });
 
   it('draws the nav link from every page once it is expanded', () => {
@@ -76,7 +76,7 @@ describe('edgesOf with the place of each link', () => {
     const nav = ref('/c', 'layout.svelte', 1);
     const pages = [withRefs('/', [nav, ref('/c', 'home.svelte', 7)]), withRefs('/a', [nav]), page('/c')];
 
-    expect(edgesOf(pages).filter((e) => e.from === '/')).toEqual([{ from: '/', to: '/c', link: { file: 'home.svelte', line: 7, kind: LinkKind.Attribute } }]);
+    expect(edgesOf(pages).filter((e) => e.from === '/')).toEqual([{ from: '/', to: '/c', link: { file: 'home.svelte', line: 7, col: 1, kind: LinkKind.Attribute } }]);
   });
 });
 
@@ -120,7 +120,7 @@ describe('arrowsOf', () => {
 
 describe('arrowsOf from the element of the link', () => {
   const FILE = 'p.svelte';
-  const edge = { from: '/', to: '/a', link: { file: FILE, line: 2, kind: LinkKind.Attribute } };
+  const edge = { from: '/', to: '/a', link: { file: FILE, line: 2, col: 99, kind: LinkKind.Attribute } };
   const at = (y: number, x = 100) => ({ '/': [{ src: `${FILE}:2:1`, tag: 'a', x, y, w: 80, h: 20 }] });
 
   it('starts at the right edge of the element for a page to the right', () => {

@@ -7,7 +7,7 @@ import { matchRoute } from '../route-match';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
-export type LinkSite = { file: string; line: number; kind: LinkKind };
+export type LinkSite = { file: string; line: number; col: number; kind: LinkKind };
 
 export type NavInfo = { id: string; count: number; expanded: boolean };
 
@@ -42,7 +42,7 @@ export const isErrorPage = (route: string): boolean => ERROR_PAGE.test(route);
 
 type Site = { from: string; to: string; link?: LinkSite };
 
-const siteOf = (from: string, to: string, ref?: PageLink): Site => (ref ? { from, to, link: { file: ref.file, line: ref.line, kind: ref.kind } } : { from, to });
+const siteOf = (from: string, to: string, ref?: PageLink): Site => (ref ? { from, to, link: { file: ref.file, line: ref.line, col: ref.col, kind: ref.kind } } : { from, to });
 
 const keyOf = (site: Site) => `${site.from}>${site.to}`;
 
