@@ -3175,6 +3175,10 @@
     --top-row: 0px;
   }
 
+  main.flows {
+    --canvas-top: 0px;
+  }
+
   main.cms > .right,
   main.cms > .view {
     display: none;

@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { navLabelsOf, type Arrow, type Rect } from './flows';
+  import { countLabelsOf, navLabelsOf, type Arrow, type Rect } from './flows';
 
   type Props = { arrows: Arrow[]; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
   let { arrows, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
-  const labels = $derived(navLabelsOf(arrows));
+  const labels = $derived([...navLabelsOf(arrows), ...countLabelsOf(arrows)]);
+  const CROWDED_ARROWS = 12;
+  const CROWDED_ALPHA = 0.28;
+  const CALM_ALPHA = 0.55;
+  const alpha = $derived(arrows.length > CROWDED_ARROWS ? CROWDED_ALPHA : CALM_ALPHA);
 </script>
 
-<svg class="flows" class:quiet data-testid="flow-arrows" aria-hidden="true">
+<svg class="flows" style={`--line-alpha:${alpha}`} class:quiet class:focus={active !== null && !quiet} data-testid="flow-arrows" aria-hidden="true">
   {#each arrows as arrow (arrow.key)}
     <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:active={arrow.key === active?.key}>
       <path class="line" d={arrow.d} />
@@ -44,7 +48,9 @@
   .line {
     fill: none;
     stroke: var(--ui-accent);
-    stroke-width: 2.5px;
+    stroke-width: 1.5px;
+    stroke-linecap: round;
+    stroke-opacity: var(--line-alpha);
     vector-effect: non-scaling-stroke;
   }
 
@@ -52,23 +58,33 @@
     opacity: 0.15;
   }
 
+  .focus g:not(.active) {
+    opacity: 0.12;
+  }
+
   .nav .line {
     stroke-dasharray: 6 5;
   }
 
   .active .line {
-    stroke-width: 4px;
+    stroke-width: 2px;
+    stroke-opacity: 1;
   }
 
   .head {
     fill: var(--ui-accent);
+    fill-opacity: 0.75;
+  }
+
+  .active .head {
+    fill-opacity: 1;
   }
 
   .dot {
-    r: calc(4px / var(--zoom));
+    r: calc(3px / var(--zoom));
     fill: var(--ui-accent);
     stroke: var(--ui-panel);
-    stroke-width: 2px;
+    stroke-width: 1.5px;
     vector-effect: non-scaling-stroke;
     pointer-events: all;
     cursor: default;
@@ -79,7 +95,7 @@
   }
 
   .dot:hover {
-    r: calc(6px / var(--zoom));
+    r: calc(5px / var(--zoom));
   }
 
   .count {
@@ -94,9 +110,10 @@
   }
 
   .outline {
-    fill: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+    rx: calc(3px / var(--zoom));
+    fill: color-mix(in srgb, var(--ui-accent) 12%, transparent);
     stroke: var(--ui-accent);
-    stroke-width: 2.5px;
+    stroke-width: 1.5px;
     vector-effect: non-scaling-stroke;
   }
 

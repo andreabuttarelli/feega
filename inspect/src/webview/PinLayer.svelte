@@ -77,7 +77,7 @@
 
   .area {
     position: absolute;
-    border: calc(3px / var(--zoom)) solid var(--ui-orange);
+    border: calc(2px / var(--zoom)) solid var(--ui-orange);
     border-radius: calc(4px / var(--zoom));
     background: color-mix(in srgb, var(--ui-orange) 12%, transparent);
     pointer-events: none;
@@ -102,15 +102,16 @@
     top: 0;
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 32px;
+    height: 32px;
     transform: translate(-90%, -90%);
     border: 0;
     border-radius: 50%;
     background: var(--ui-orange);
     color: #111;
     font: inherit;
-    font-size: 24px;
+    box-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent);
+    font-size: 16px;
     font-weight: 600;
     cursor: pointer;
     pointer-events: auto;

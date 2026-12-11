@@ -34,26 +34,34 @@
 
   .replay {
     margin-left: 0.8em;
-    padding: 0 0.6em;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-sm);
-    background: none;
+    padding: 0.1em 0.7em;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
     color: var(--ui-text-2);
     font: inherit;
     font-size: 0.7em;
-    font-weight: 400;
+    font-weight: 500;
     cursor: pointer;
+  }
+
+  .replay:hover:not(:disabled) {
+    background: var(--ui-input-hover);
   }
 
   .snap {
     position: absolute;
     margin: 0;
-    outline: calc(2px / var(--zoom)) solid var(--ui-divider);
+    border-radius: min(calc(6px / var(--zoom)), 2cqw);
+    box-shadow:
+      0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 10%, transparent),
+      0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
   }
 
   .snap.failed {
-    outline-color: #e5484d;
-    outline-width: calc(4px / var(--zoom));
+    box-shadow:
+      0 0 0 calc(2px / var(--zoom)) var(--ui-danger, #e5484d),
+      0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
   }
 
   figcaption {
@@ -67,8 +75,12 @@
   }
 
   figcaption b {
+    margin-right: 0.5em;
+    padding: 0 0.5em;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-orange) 22%, transparent);
     color: var(--ui-orange);
-    margin-right: 0.4em;
+    font-weight: 500;
   }
 
   .broken {
@@ -77,6 +89,8 @@
   }
 
   .open {
+    overflow: hidden;
+    border-radius: inherit;
     display: block;
     width: 100%;
     height: 100%;

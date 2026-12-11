@@ -1,10 +1,11 @@
-import { COLUMN_GAP, COMPACT_HEIGHT, HEIGHT_CAP_FACTOR, ROW_GAP, ROW_HEAD, groupOf, groupWidth, type Bounds, type CanvasFrame, type CanvasPage, type CanvasRow, type Heights } from './canvas-layout';
+import { COLUMN_GAP, COMPACT_HEIGHT, HEIGHT_CAP_FACTOR, ROW_GAP, groupOf, groupWidth, type Bounds, type CanvasFrame, type CanvasPage, type CanvasRow, type Heights } from './canvas-layout';
 import type { FlowEdge } from './flows';
 import type { TreeNode } from './flow-tree';
 import { SIZES, Size } from './sizes';
 
 export const FLOW_COLUMN_GAP = 640;
 export const CHAIN_GAP = 320;
+export const FLOW_ROW_HEAD = 140;
 
 const HOME = '/';
 const EXTRA_DEVICES = [Size.Tablet, Size.Phone];
@@ -87,7 +88,7 @@ export function layoutFlows(pages: CanvasPage[], columns: string[][], devices: D
     let y = 0;
 
     for (const { page, example, target, frames: shown } of groups) {
-      let height = ROW_HEAD + Math.max(...shown.map((frame) => frame.height));
+      let height = FLOW_ROW_HEAD + Math.max(...shown.map((frame) => frame.height));
       const desktop = shown[0];
       const rowTops: number[] = [];
       const slots = slotsOf(page.route, tree[page.route] ?? []);
@@ -102,7 +103,7 @@ export function layoutFlows(pages: CanvasPage[], columns: string[][], devices: D
       }
       let left = x;
       for (const frame of shown) {
-        frames.push({ ...frame, route: page.route, dynamic: page.dynamic, target, x: left, y: y + ROW_HEAD });
+        frames.push({ ...frame, route: page.route, dynamic: page.dynamic, target, x: left, y: y + FLOW_ROW_HEAD });
         left += frame.width + COLUMN_GAP;
       }
       rows.push({ route: page.route, dynamic: page.dynamic, example, x, y, height });
