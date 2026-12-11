@@ -66,13 +66,15 @@ function framesOf(page: CanvasPage, columns: Size[], heights: Heights, target: s
   });
 }
 
-export function layoutCanvas(pages: CanvasPage[], columns: Size[], heights: Heights = {}, viewport: { w: number; h: number } | null = null) {
-  const groups = pages.map((page) => {
-    const example = page.dynamic ? (page.examples?.[0] ?? null) : null;
-    const target = page.dynamic ? (example?.path ?? null) : page.route;
+export function groupOf(page: CanvasPage, columns: Size[], heights: Heights) {
+  const example = page.dynamic ? (page.examples?.[0] ?? null) : null;
+  const target = page.dynamic ? (example?.path ?? null) : page.route;
 
-    return { page, example, target, frames: framesOf(page, columns, heights, target) };
-  });
+  return { page, example, target, frames: framesOf(page, columns, heights, target) };
+}
+
+export function layoutCanvas(pages: CanvasPage[], columns: Size[], heights: Heights = {}, viewport: { w: number; h: number } | null = null) {
+  const groups = pages.map((page) => groupOf(page, columns, heights));
   const tallest = groups.map((g) => Math.max(...g.frames.map((f) => f.height)));
   const perRow = columnsFor(tallest.map((h) => ROW_HEAD + h), groupWidth(columns), viewport);
   const frames: CanvasFrame[] = [];
