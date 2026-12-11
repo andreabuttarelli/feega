@@ -1,0 +1,45 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ToView, type ViewMessage } from '../messages';
+import { flowsHost } from './flows-host';
+import { StepKind, newNote, type Flow } from './flow-record';
+
+const flow: Flow = { name: 'F', slug: 'f', start: '/', steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, rect: null, image: 'f/01.webp' }] };
+let root = '';
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+async function host() {
+  root = await mkdtemp(join(tmpdir(), 'flows-host-'));
+  const posted: ViewMessage[] = [];
+
+  return { posted, host: flowsHost({ root: () => root, post: (m) => void posted.push(m) }) };
+}
+
+describe('flowsHost', () => {
+  it('shows an empty canvas for a project with no flows', async () => {
+    const { host: h, posted } = await host();
+
+    await h.show();
+
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [] }]);
+  });
+
+  it('saves a flow and tells the view what is on disk now', async () => {
+    const { host: h, posted } = await host();
+
+    await h.save(flow, [{ path: 'f/01.webp', data: 'data:image/webp;base64,AAAA' }]);
+
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow, images: { 'f/01.webp': 'data:image/webp;base64,AAAA' } }], notes: [] }]);
+  });
+
+  it('keeps notes for the next time', async () => {
+    const { host: h, posted } = await host();
+
+    await h.saveNotes([newNote('n1', { x: 1, y: 1 })]);
+    await h.show();
+
+    expect((posted[0] as { notes: unknown[] }).notes).toHaveLength(1);
+  });
+});

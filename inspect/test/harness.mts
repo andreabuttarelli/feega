@@ -407,6 +407,15 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.Comments) {
       await comments.show();
     }
+    if (m.kind === ToHost.FlowsShow) {
+      await flows.show();
+    }
+    if (m.kind === ToHost.FlowSave) {
+      await flows.save(m.flow, m.images);
+    }
+    if (m.kind === ToHost.NotesSave) {
+      await flows.saveNotes(m.notes);
+    }
     if (m.kind === ToHost.CommentAdd) {
       await comments.add(m.draft!);
     }

@@ -18,6 +18,10 @@ export type Step = { url: string; kind: StepKind; label: string; src: string | n
 
 export type Flow = { name: string; slug: string; start: string; steps: Step[] };
 
+export type FlowImage = { path: string; data: string };
+
+export type LoadedFlow = { flow: Flow; images: Record<string, string> };
+
 export type Note = { id: string; x: number; y: number; w: number; h: number; text: string; tone: NoteTone };
 
 export type Field = { type?: string; name?: string };

@@ -1,0 +1,78 @@
+import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { newNote } from './flow-record';
+import { StepKind, type Flow } from './flow-record';
+import { loadFlows, loadNotes, saveFlow, saveNotes } from './flow-files';
+
+const PNG = 'iVBORw0KGgo=';
+const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Go'", src: null, rect: null, image: 'onboarding/01.webp' }] });
+
+let root = '';
+const fresh = async () => (root = await mkdtemp(join(tmpdir(), 'flow-files-')));
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+describe('saveFlow and loadFlows', () => {
+  it('writes the json and the pictures where the team will find them in git', async () => {
+    await fresh();
+
+    await saveFlow(root, flow(), [{ path: 'onboarding/01.webp', data: `data:image/webp;base64,${PNG}` }]);
+
+    expect(await readdir(join(root, '.feega/flows'))).toEqual(['onboarding', 'onboarding.json']);
+    expect((await readFile(join(root, '.feega/flows/onboarding/01.webp'))).toString('base64')).toBe(PNG);
+    expect(JSON.parse(await readFile(join(root, '.feega/flows/onboarding.json'), 'utf8')).name).toBe('Onboarding');
+  });
+
+  it('reads flows back with their pictures as data urls', async () => {
+    await fresh();
+    await saveFlow(root, flow(), [{ path: 'onboarding/01.webp', data: `data:image/webp;base64,${PNG}` }]);
+
+    const [loaded] = await loadFlows(root);
+
+    expect(loaded.flow).toEqual(flow());
+    expect(loaded.images).toEqual({ 'onboarding/01.webp': `data:image/webp;base64,${PNG}` });
+  });
+
+  it('skips a file that is not a flow and a flow whose picture is missing', async () => {
+    await fresh();
+    await mkdir(join(root, '.feega/flows'), { recursive: true });
+    await writeFile(join(root, '.feega/flows/broken.json'), 'nope');
+    await writeFile(join(root, '.feega/flows/notes.json'), '[]');
+    await saveFlow(root, flow(), []);
+
+    const [loaded] = await loadFlows(root);
+
+    expect(loaded.flow.slug).toBe('onboarding');
+    expect(loaded.images).toEqual({});
+  });
+
+  it('is empty when the project has no flows', async () => {
+    await fresh();
+
+    expect(await loadFlows(root)).toEqual([]);
+  });
+
+  it('refuses a picture path that climbs out of the flows folder', async () => {
+    await fresh();
+
+    await expect(saveFlow(root, flow(), [{ path: '../../evil.webp', data: `data:image/webp;base64,${PNG}` }])).rejects.toThrow();
+  });
+});
+
+describe('notes', () => {
+  it('round trips through .feega/flows/notes.json', async () => {
+    await fresh();
+    const notes = [newNote('n1', { x: 5, y: 6 })];
+
+    await saveNotes(root, notes);
+
+    expect(await loadNotes(root)).toEqual(notes);
+  });
+
+  it('is empty when there is no file', async () => {
+    await fresh();
+
+    expect(await loadNotes(root)).toEqual([]);
+  });
+});

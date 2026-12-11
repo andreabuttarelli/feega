@@ -1,3 +1,4 @@
+import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
 import type { StartCause } from './host/start-cause';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
@@ -332,6 +333,9 @@ export enum ToHost {
   Context = 'context',
   Copy = 'copy',
   Comments = 'comments',
+  FlowsShow = 'flows-show',
+  FlowSave = 'flow-save',
+  NotesSave = 'notes-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
   RevisionPublish = 'revision-publish',
@@ -550,6 +554,7 @@ export enum ToView {
   Wiring = 'wiring',
   Classes = 'classes',
   Comments = 'comments',
+  Flows = 'flows',
   Share = 'share',
   Library = 'library',
   Plugin = 'plugin',
@@ -736,6 +741,9 @@ export type HostMessage =
   | { kind: ToHost.Context; text: string | null }
   | { kind: ToHost.Copy; text: string }
   | { kind: ToHost.Comments }
+  | { kind: ToHost.FlowsShow }
+  | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[] }
+  | { kind: ToHost.NotesSave; notes: Note[] }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
   | { kind: ToHost.RevisionPublish; summary: string }
@@ -853,6 +861,7 @@ export type ViewMessage =
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
+  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
@@ -924,6 +933,9 @@ export const PREVIEW_SETTLE = 'feega:preview:settle';
 export const PREVIEW_SETTLED = 'feega:preview:settled';
 export const LOCATION = 'feega:location';
 export const LINKS = 'feega:links';
+export const RECORD = 'feega:record';
+export const STEP = 'feega:step';
+export const STEP_QUIET = 'feega:step:quiet';
 export const KEY = 'feega:key';
 export const BRIDGE_READY = 'feega:source-map:ready';
 export const MODE = 'feega:mode';
