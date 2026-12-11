@@ -7,7 +7,7 @@ sidebar:
 
 ## Flows
 
-Click the Flows tab next to the project tab, or press `G` when you are not typing. `G` switches between the page and Flows. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
+Choose Flows in the switch at the top left, between Design and CMS, or press `G` when you are not typing. `G` switches between Design and Flows. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
 
 Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click a card to open the page in the editor.
 

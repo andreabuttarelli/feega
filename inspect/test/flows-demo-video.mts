@@ -213,7 +213,7 @@ const showTitle = async (text: string | null, hold: number) => {
 };
 
 let cam = { s: 1, tx: 0, ty: 0 };
-async function camera(s: number, tx: number, ty: number, ms = 1300) {
+async function camera(s: number, tx: number, ty: number, ms = 950) {
   cam = { s, tx, ty };
   await page.evaluate(([scale, x, y, dur]) => {
     const b = document.body;
@@ -224,7 +224,7 @@ async function camera(s: number, tx: number, ty: number, ms = 1300) {
   await sleep(ms + 200);
 }
 type Box = { x: number; y: number; width: number; height: number };
-async function focus(box: Box, fill = 0.55, max = 2.4, ms = 1300) {
+async function focus(box: Box, fill = 0.55, max = 2.4, ms = 950) {
   const px = (box.x - cam.tx) / cam.s;
   const py = (box.y - cam.ty) / cam.s;
   const w = box.width / cam.s;
@@ -234,11 +234,11 @@ async function focus(box: Box, fill = 0.55, max = 2.4, ms = 1300) {
   const ty = Math.min(0, Math.max(HEIGHT * (1 - s), HEIGHT / 2 - (py + h / 2) * s));
   await camera(s, tx, ty, ms);
 }
-const wide = (ms = 1300) => camera(1, 0, 0, ms);
+const wide = (ms = 950) => camera(1, 0, 0, ms);
 
 let at = { x: 960, y: 700 };
 const eased = (t: number) => (t < 0.5 ? Math.pow(2, 20 * t - 10) / 2 : (2 - Math.pow(2, -20 * t + 10)) / 2);
-async function moveTo(x: number, y: number, ms = 900) {
+async function moveTo(x: number, y: number, ms = 650) {
   await page.evaluate(([cx, cy, dur]) => {
     const c = document.getElementById('demo-cursor')!;
     c.style.transition = `transform ${dur}ms cubic-bezier(.77,0,.18,1)`;
@@ -262,7 +262,7 @@ async function ripple() {
 }
 type Target = ReturnType<typeof page.locator>;
 const centerOf = async (loc: Target): Promise<Box> => (await loc.boundingBox())!;
-async function click(loc: Target, dx = 0.5, dy = 0.5, ms = 900) {
+async function click(loc: Target, dx = 0.5, dy = 0.5, ms = 650) {
   const b = await centerOf(loc);
   await moveTo(b.x + b.width * dx, b.y + b.height * dy, ms);
   await sleep(180);
@@ -296,8 +296,8 @@ async function drag(from: { x: number; y: number }, to: { x: number; y: number }
   await page.mouse.up();
   at = to;
 }
-const HUMAN_MS = 100;
-const HOLD = 0.42;
+const HUMAN_MS = 80;
+const HOLD = 0.3;
 const percentNow = async () => parseInt(await page.locator('[data-testid=canvas-percent]').innerText());
 async function canvasZoom(target: number, around: { x: number; y: number }) {
   await moveTo(around.x, around.y);
@@ -393,6 +393,8 @@ await click(fillHex);
 await page.keyboard.press('Meta+a');
 await type(page.locator('body'), '#ff6a1a');
 await page.keyboard.press('Enter');
+await sleep(500);
+console.log('item colour', await app.getByRole('menuitem').first().evaluate((el) => getComputedStyle(el).color).catch(() => 'n/a'));
 await sleep(Math.round(2800 * HOLD));
 
 await page.locator('[data-testid=address]').fill('/');
@@ -442,6 +444,7 @@ await page.keyboard.press('n');
 await page.locator('[data-testid=sticky-note]').waitFor();
 await sleep(900);
 await type(page.locator('[data-testid=note-text]'), 'validate on blur?');
+await click(page.locator('[data-testid=note-tone]'));
 await sleep(Math.round(2200 * HOLD));
 
 await page.locator('[data-testid=canvas-snap-comment]').waitFor();
