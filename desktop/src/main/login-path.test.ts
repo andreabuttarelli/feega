@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { managerBins, mergePaths, pathFromShellOutput, readLoginPath } from './login-path';
+import { pathFromShellOutput, readLoginPath } from './login-path';
 
 describe('login path', () => {
   it('takes the last line of shell output as the PATH', () => {
@@ -11,14 +11,10 @@ describe('login path', () => {
     expect(pathFromShellOutput('')).toBeNull();
   });
 
-  it('puts login entries first and keeps the current ones once', () => {
-    expect(mergePaths('/opt/homebrew/bin:/usr/bin', '/usr/bin:/bin')).toBe('/opt/homebrew/bin:/usr/bin:/bin');
-  });
-
   it('asks the user shell once and merges its PATH', async () => {
     const asked: string[][] = [];
     const env = { SHELL: '/bin/zsh', PATH: '/usr/bin' } as NodeJS.ProcessEnv;
-    await readLoginPath({ platform: 'darwin', env, run: async (shell, args) => (asked.push([shell, ...args]), '/opt/homebrew/bin:/usr/bin\n') });
+    await readLoginPath({ platform: 'darwin', env, run: async (shell, args) => (asked.push([shell, ...args]), '/opt/homebrew/bin:/usr/bin\n'), exists: () => false });
 
     expect(asked).toEqual([['/bin/zsh', '-ilc', 'echo $PATH']]);
     expect(env.PATH).toBe('/opt/homebrew/bin:/usr/bin');
@@ -27,7 +23,7 @@ describe('login path', () => {
   it('leaves PATH alone on Windows and when the shell fails', async () => {
     const env = { SHELL: '/bin/zsh', PATH: '/usr/bin' } as NodeJS.ProcessEnv;
     await readLoginPath({ platform: 'win32', env, run: async () => '/x' });
-    await readLoginPath({ platform: 'darwin', env, run: async () => Promise.reject(new Error('timeout')), list: async () => [], exists: () => false });
+    await readLoginPath({ platform: 'darwin', env, run: async () => Promise.reject(new Error('timeout')), list: () => [], exists: () => false });
 
     expect(env.PATH).toBe('/usr/bin');
   });
@@ -35,14 +31,22 @@ describe('login path', () => {
   it('finds node from nvm when the shell gives nothing', async () => {
     const env = { SHELL: '/bin/zsh', PATH: '/usr/bin', HOME: '/Users/v' } as NodeJS.ProcessEnv;
     const dirs: Record<string, string[]> = { '/Users/v/.nvm/versions/node': ['v18.20.4', 'v22.11.0', 'v20.9.0'] };
-    await readLoginPath({ platform: 'darwin', env, run: async () => Promise.reject(new Error('timeout')), list: async (dir) => dirs[dir] ?? [], exists: () => false });
+    await readLoginPath({ platform: 'darwin', env, run: async () => Promise.reject(new Error('timeout')), list: (dir) => dirs[dir] ?? [], exists: () => false });
 
-    expect(env.PATH).toBe('/Users/v/.nvm/versions/node/v22.11.0/bin:/usr/bin');
+    expect(env.PATH).toBe('/usr/bin:/Users/v/.nvm/versions/node/v22.11.0/bin');
   });
 
-  it('lists the bins of volta, fnm, asdf and nodenv', async () => {
-    const bins = await managerBins('/h', async () => []);
+  it('adds known bins the login shell did not report', async () => {
+    const env = { SHELL: '/bin/zsh', PATH: '/usr/bin:/bin', HOME: '/h' } as NodeJS.ProcessEnv;
+    await readLoginPath({ platform: 'darwin', env, run: async () => '/usr/bin:/bin\n', list: () => [], exists: (bin) => bin === '/opt/homebrew/bin' });
 
-    expect(bins).toEqual(['/h/.volta/bin', '/h/.local/share/fnm/aliases/default/bin', '/h/.asdf/shims', '/h/.nodenv/shims']);
+    expect(env.PATH).toBe('/usr/bin:/bin:/opt/homebrew/bin');
+  });
+
+  it('keeps login entries first and still adds the known bins after them', async () => {
+    const env = { SHELL: '/bin/zsh', PATH: '/usr/bin', HOME: '/h' } as NodeJS.ProcessEnv;
+    await readLoginPath({ platform: 'darwin', env, run: async () => '/custom/bin:/usr/bin\n', list: () => [], exists: (bin) => bin === '/h/.bun/bin' });
+
+    expect(env.PATH).toBe('/custom/bin:/usr/bin:/h/.bun/bin');
   });
 });

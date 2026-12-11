@@ -208,7 +208,7 @@ describe('top lists', () => {
     expect(data.countries).toEqual([{ country: 'IT', installs: 30, share: 75 }, { country: 'US', installs: 10, share: 25 }]);
     expect(data.devices[2]).toEqual({ name: 'Unknown', visitors: 1, pageviews: 1 });
 
-    const lists = visits.mock.calls.map(([query]) => query).filter((query) => query.by !== 'week');
+    const lists = visits.mock.calls.map(([query]) => query).filter((query) => query.limit !== undefined);
     expect(lists).toHaveLength(4);
     expect(lists.every((query) => query.since === `${RANGE.from}T00:00:00.000Z` && query.until === `${RANGE.to}T23:59:59.999Z`)).toBe(true);
   });
@@ -238,5 +238,112 @@ describe('without a token', () => {
     const data = await loadTraffic(traffic, RANGE, '');
 
     expect(data).toEqual({ status: 'no-token', envVar: 'VERCEL_ANALYTICS_TOKEN' });
+  });
+});
+
+describe('header', () => {
+  const TODAY = '2026-12-05';
+  const CURRENT_FROM = '2026-11-29';
+
+  const header = (query: TrafficQuery) => {
+    if (query.by === 'day') {
+      return ok([['2026-12-03T00:00:00.000Z', 10, 12], ['2026-12-05T00:00:00.000Z', 6, 9]]);
+    }
+    if (query.by === 'deviceType') {
+      const isCurrent = query.since.startsWith(CURRENT_FROM);
+
+      return isCurrent ? ok([['desktop', 30, 70], ['mobile', 10, 20]]) : ok([['desktop', 20, 40], ['mobile', 10, 20]]);
+    }
+
+    return landing(query);
+  };
+
+  const headed = async (search = '') => {
+    const { source: traffic, visits } = source({ [project('landing')]: header, [project('app')]: header });
+    const data = (await loadTraffic(traffic, RANGE, search, TODAY)) as any;
+
+    return { data, visits };
+  };
+
+  it('has visitors and page views tiles, no bounce rate', async () => {
+    const { data } = await headed();
+
+    expect(data.header.tiles.map((tile: any) => tile.id)).toEqual(['visitors', 'pageviews']);
+  });
+
+  it('totals the last 7 days over the selected sites and compares with the 7 days before', async () => {
+    const { data } = await headed();
+    const [visitors, views] = data.header.tiles;
+
+    expect(visitors).toMatchObject({ value: 80, delta: { percent: 33, trend: 'up' } });
+    expect(views).toMatchObject({ value: 180, delta: { percent: 50, trend: 'up' } });
+  });
+
+  it('reads the totals of each window with one call per site and window', async () => {
+    const { visits } = await headed('sites=landing');
+
+    const totals = visits.mock.calls.map(([query]) => query).filter((query) => query.by === 'deviceType' && query.limit === undefined);
+    expect(totals.map((query) => [query.since, query.until])).toEqual([
+      ['2026-11-29T00:00:00.000Z', '2026-12-05T23:59:59.999Z'],
+      ['2026-11-22T00:00:00.000Z', '2026-11-28T23:59:59.999Z']
+    ]);
+  });
+
+  it('draws one point per day of the period, today partial, from the daily reads', async () => {
+    const { data } = await headed('sites=landing');
+
+    expect(data.header.points.map((point: any) => [point.day, point.value, point.partial])).toEqual([
+      ['2026-11-29', 0, false],
+      ['2026-11-30', 0, false],
+      ['2026-12-01', 0, false],
+      ['2026-12-02', 0, false],
+      ['2026-12-03', 10, false],
+      ['2026-12-04', 0, false],
+      ['2026-12-05', 6, true]
+    ]);
+  });
+
+  it('charts the selected metric and underlines its tile', async () => {
+    const { data } = await headed('sites=landing&metric=pageviews');
+
+    expect(data.header.tiles.map((tile: any) => tile.active)).toEqual([false, true]);
+    expect(data.header.points.at(-1).value).toBe(9);
+  });
+
+  it('is flat with no percent when the previous window had no traffic', async () => {
+    const { source: traffic } = source({ [project('landing')]: (query) => (query.by === 'deviceType' && !query.since.startsWith(CURRENT_FROM) ? ok([]) : header(query)) });
+
+    const data = (await loadTraffic(traffic, RANGE, 'sites=landing', TODAY)) as any;
+
+    expect(data.header.tiles[0].delta).toEqual({ percent: null, trend: 'flat' });
+  });
+
+  it('offers the three periods, linking each keeping sites and metric', async () => {
+    const { data } = await headed('sites=landing&metric=pageviews');
+
+    expect(data.header.periods.map((period: any) => [period.id, period.active, period.href])).toEqual([
+      ['7d', true, '/app/admin/stats/traffic?sites=landing&metric=pageviews'],
+      ['week', false, '/app/admin/stats/traffic?sites=landing&metric=pageviews&period=week'],
+      ['30d', false, '/app/admin/stats/traffic?sites=landing&metric=pageviews&period=30d']
+    ]);
+  });
+
+  it('keeps the period when switching metric or site', async () => {
+    const { data } = await headed('period=week');
+
+    expect(data.header.tiles[1].href).toBe('/app/admin/stats/traffic?metric=pageviews&period=week');
+    expect(data.sites[0].href).toBe('/app/admin/stats/traffic?sites=app,docs,blog&period=week');
+  });
+
+  it('runs this week from Monday', async () => {
+    const { data } = await headed('period=week&sites=landing');
+
+    expect(data.header.points.map((point: any) => point.day)).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+  });
+
+  it('has no header when no site could be read', async () => {
+    const { data } = await run({}, 'sites=docs,blog');
+
+    expect(data.header).toBeNull();
   });
 });

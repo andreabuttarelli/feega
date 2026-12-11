@@ -53,6 +53,10 @@ Otherwise, in a terminal, Feega lists the scripts of `package.json` and asks whi
 
 When `node_modules` is missing, Feega installs the dependencies before it starts the dev server, with the package manager of your lockfile (npm, pnpm, yarn or bun). It prints `Installing dependencies with pnpm (first run only)…`, the install output, and the time it took. If the install fails, it shows the last lines of the error and the exact command to run yourself.
 
+Feega picks the manager from the `packageManager` field of `package.json`, then from the nearest lockfile above the app. When several lockfiles exist, it uses the newest one and prints a line naming them. It never switches to another manager when a lockfile exists, because that would rewrite the lockfile.
+
+If the manager is not on your `PATH`, Feega looks in the usual places (Homebrew, `PNPM_HOME`, `~/.bun/bin`, nvm, Volta and others), then runs it through `npx`, then through Corepack. When none works, it says which manager it needs, why it chose it (for example `found pnpm-lock.yaml`), how to install it and the command to run yourself.
+
 To turn it off, set `FEEGA_NO_INSTALL=1` in the environment, or switch off [`feegaInspect.autoInstall`](/more/settings/). Feega then stops and prints the install command.
 
 ## The dev server stops on a missing module
