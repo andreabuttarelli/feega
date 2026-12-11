@@ -5,14 +5,16 @@
   import type { CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { sessionSnaps } from './canvas-session';
-  import { SNAP_CONCURRENCY, snapQueue, type SnapAnchor, type SnapJob } from './canvas-snaps';
+  import { SNAP_CONCURRENCY, StateWay, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
   import type { CanvasView, Viewport } from './canvas-view';
   import ExampleField from './ExampleField.svelte';
   import FlowArrows from './FlowArrows.svelte';
   import { columnsOfPages, layoutFlows, shownDevices, toggleDevice, type Devices } from './flow-layout';
+  import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
   import { arrowsOf, edgesOf, isErrorPage, type Arrow } from './flows';
   import { hoverGrace } from './hover-grace';
+  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Tablet from '@lucide/svelte/icons/tablet';
   import type { FilesChange } from './files-change';
@@ -29,12 +31,13 @@
     { size: Size.Phone, icon: Smartphone }
   ];
 
-  let snaps = $state<Record<string, { url: string; capped: boolean; height: number; anchors?: SnapAnchor[] }>>({});
+  let snaps = $state<Record<string, { url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[] }>>({});
+  let open = $state<string[]>([]);
   let devices = $state<Devices>({});
   let navOpen = $state<string[]>([]);
   let activeKey = $state<string | null>(null);
   let hovered = $state<string | null>(null);
-  let unrendered = $state<string[]>([]);
+  let failed = $state<string[]>([]);
   let view = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
   let viewport = $state<Viewport>({ w: 0, h: 0 });
 
@@ -42,22 +45,33 @@
 
   function publish() {
     snaps = Object.fromEntries(queue.snaps);
-    unrendered = [...queue.failed];
+    failed = [...queue.failed];
   }
 
   publish();
 
   const heights = $derived(Object.fromEntries(Object.entries(snaps).filter(([, snap]) => snap.height > 0).map(([key, snap]) => [key, snap.height])));
   const columns = $derived(columnsOfPages(rows.map((r) => r.route), edgesOf(rows)));
-  const layout = $derived(layoutFlows(rows, columns, devices, heights));
-  const shown = $derived(Object.fromEntries(layout.frames.filter((f) => snaps[f.key]).map((f) => [f.key, { url: snaps[f.key].url, capped: snaps[f.key].capped || snaps[f.key].height > f.height }])));
+  const treeOfRow = (route: string, states: PageRow['states']) => treeOf(route, states, snaps[`${route}::${Size.Desktop}`]?.branches);
+  const trees = $derived(Object.fromEntries(rows.map((r) => [r.route, treeOfRow(r.route, r.states)])));
+  const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));
+  const shownTrees = $derived(Object.fromEntries(open.filter((route) => trees[route]).map((route) => [route, trees[route]])));
+  const layout = $derived(layoutFlows(rows, columns, devices, heights, shownTrees));
+  const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snaps[f.key]).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snaps[f.key].url, capped: snaps[f.key].capped || snaps[f.key].height > f.height }])));
+  const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null).map((f) => f.key)]);
 
-  const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
+  const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
 
-  const jobOf = (f: CanvasFrame): SnapJob => ({ key: f.key, target: f.target!, x: f.x, y: f.y, width: f.width, height: f.height, device: { w: SIZES[f.size].width ?? f.width, h: SIZES[f.size].height ?? f.height }, sources: sourcesOf(f) });
+  const jobOf = (f: CanvasFrame): SnapJob => ({ key: f.key, target: f.target!, x: f.x, y: f.y, width: f.width, height: f.height, device: { w: SIZES[f.size].width ?? f.width, h: SIZES[f.size].height ?? f.height }, sources: sourcesOf(f), ...extrasOf(f) });
+
+  const WAYS: Record<string, StateWay> = { force: StateWay.Force, visit: StateWay.Visit };
+
+  const extrasOf = (f: CanvasFrame): Partial<SnapJob> => (f.variant ? { state: { way: WAYS[f.variant.way!], kind: f.variant.key.split(':state:')[1] } } : { branches: f.size === Size.Desktop });
+
+  const wanted = (f: CanvasFrame) => f.target !== null && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
 
   $effect(() => {
-    queue.want(layout.frames.filter((f) => f.target !== null).map(jobOf), view, viewport);
+    queue.want(layout.frames.filter(wanted).map(jobOf), view, viewport);
   });
 
   let seen = untrack(() => changed);
@@ -72,12 +86,12 @@
   $effect(() => () => queue.want([], view, viewport));
 
   const watch = (next: CanvasView, size: Viewport) => ((view = next), (viewport = size));
-  const anchors = $derived(Object.fromEntries(layout.frames.filter((f) => f.size === Size.Desktop).map((f) => [f.route, snaps[f.key]?.anchors ?? []])));
-  const edges = $derived(edgesOf(rows, new Set(navOpen)));
+  const anchors = $derived(Object.fromEntries(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => [f.route, snaps[f.key]?.anchors ?? []])));
+  const edges = $derived([...edgesOf(rows, new Set(navOpen)), ...Object.values(shownTrees).flatMap(treeEdgesOf)]);
   const arrows = $derived(arrowsOf(edges, layout.frames, view.scale, anchors));
   const active = $derived(arrows.find((arrow) => arrow.key === activeKey) ?? null);
   const ring = $derived.by(() => {
-    const card = layout.frames.find((f) => f.route === active?.target && f.size === Size.Desktop);
+    const card = layout.frames.find((f) => (f.variant ? f.key : f.route) === active?.target && f.size === Size.Desktop);
 
     return card ? { x: card.x, y: card.y, w: card.width, h: card.height } : null;
   });
@@ -86,11 +100,22 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => (devices = toggleDevice(devices, route, size));
+  const toggleTree = (route: string) => (open = open.includes(route) ? open.filter((one) => one !== route) : [...open, route]);
+  const toggleEvery = () => (open = toggleAll(open, withTree));
+  const EXPAND_KEY = 'KeyE';
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.code === EXPAND_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
+      toggleEvery();
+    }
+  }
   const hoverFrame = (frame: CanvasFrame | null) => (frame ? hover.enter(frame.route) : hover.leave());
   const fileOf = (route: string) => rows.find((r) => r.route === route)?.file ?? null;
   const currentRoute = $derived(rows.find((r) => r.current)?.route ?? null);
 
-  const dimsOf = (f: CanvasFrame) => `${SIZES[f.size].label} · ${f.width} × ${f.pageHeight}`;
+  const dimsOf = (f: CanvasFrame) => (f.variant ? f.variant.label : `${SIZES[f.size].label} · ${f.width} × ${f.pageHeight}`);
+
+  const noteOf = (f: CanvasFrame) => (f.variant?.way === null && f.variant.kind === NodeKind.State ? 'Cannot be shown from code' : 'Loading');
 
   const hitOf = (f: CanvasFrame) => ({
     label: `Open ${f.target ?? f.route} at ${SIZES[f.size].label}`,
@@ -98,13 +123,15 @@
     enabled: f.target !== null
   });
 
-  function open(frame: CanvasFrame) {
+  function openFrame(frame: CanvasFrame) {
     const target = openOf(frame);
     if (target) {
       onopen(target);
     }
   }
 </script>
+
+<svelte:window {onkeydown} />
 
 <CanvasShell
   frames={layout.frames}
@@ -116,20 +143,23 @@
   {unrendered}
   onview={watch}
   {hitOf}
-  onopen={open}
+  onopen={openFrame}
   {onclose}
   onhover={hoverFrame}
 >
   {#snippet world()}
     {#each layout.rows as row (row.route)}
-      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{row.route}{#if row.dynamic}<span class="tag" data-testid="canvas-example">{row.example?.label ?? 'dynamic'}</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
+      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{row.route}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic}<span class="tag" data-testid="canvas-example">{row.example?.label ?? 'dynamic'}</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}
     <FlowArrows {arrows} {active} {ring} onhover={watchArrow} ontoggle={toggleNav} />
   {/snippet}
+  {#snippet bar()}
+    <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={14} /></button>
+  {/snippet}
   {#snippet card(frame: CanvasFrame)}
-    <b>{frame.route}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>
+    {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{frame.route}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}
     {#if frame.target === null}<div class="manual"><ExampleField pattern={frame.route} onadd={(path) => onadd(frame.route, path)} /></div>{/if}
   {/snippet}
 </CanvasShell>
@@ -147,6 +177,24 @@
 
   .row-label.on {
     color: var(--ui-text);
+  }
+
+  .chip {
+    margin-left: 0.8em;
+    padding: 0 0.6em;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 0.7em;
+    font-weight: 400;
+    cursor: pointer;
+  }
+
+  .chip.on {
+    border-color: var(--ui-accent);
+    color: var(--ui-accent);
   }
 
   .tools {

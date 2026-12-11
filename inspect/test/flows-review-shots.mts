@@ -18,10 +18,27 @@ const root = mkdtempSync(join(tmpdir(), 'flows-review-'));
 cpSync(SITE, root, { recursive: true });
 symlinkSync(MODULES, join(root, 'node_modules'));
 const write = (file: string, text: string) => (mkdirSync(dirname(join(root, file)), { recursive: true }), writeFileSync(join(root, file), text));
-write('src/routes/+page.svelte', '<main><h1>Northwind</h1><p class="lead">Plan your launch in an afternoon.</p><p style="margin:48px 0"><a href="/pricing">Pricing</a></p><p style="margin:48px 0"><a href="/about">About</a></p></main>');
+write('src/routes/+page.svelte', '<main><h1>Northwind</h1><p class="lead">Plan your launch in an afternoon.</p><p style="margin:48px 0"><a href="/pricing">Pricing</a></p><p style="margin:48px 0"><a href="/about">About</a></p><p><a href="/menu">Menu</a></p></main>');
 write('src/routes/pricing/+page.svelte', '<main><h1>Pricing</h1><p class="lead">One plan for every team.</p><p style="margin:48px 0"><a href="/signup">Start now</a></p><p style="margin:48px 0"><a href="/">Home</a></p></main>');
 write('src/routes/signup/+page.svelte', '<main><h1>Sign up</h1><a href="/">Home</a></main>');
 write('src/routes/about/+page.svelte', '<main><h1>About</h1><a href="/signup">Join us</a></main>');
+write('src/routes/+error.svelte', '<h1>Nothing here</h1>');
+write('src/routes/menu/+page.svelte', `<script>
+  let open = $state(false);
+  let sub = $state(false);
+  let dlg;
+  const slow = new Promise((resolve) => setTimeout(() => resolve('Ready'), 100));
+</script>
+<main>
+  <h1>Menu</h1>
+  <button type="button" aria-haspopup="true" aria-expanded={open} onclick={() => { open = !open; if (!open) sub = false; }}>Products</button>
+  {#if open}
+    <ul><li>Alpha</li><li><button type="button" aria-haspopup="true" aria-expanded={sub} onclick={() => (sub = !sub)}>More</button>{#if sub}<ul><li>Deep one</li><li>Deep two</li></ul>{/if}</li></ul>
+  {/if}
+  <button type="button" aria-haspopup="dialog" aria-controls="dlg" onclick={() => dlg.showModal()}>Open modal</button>
+  <dialog id="dlg" bind:this={dlg}><p>Are you sure?</p><button type="button" onclick={() => dlg.close()}>Close</button></dialog>
+  {#await slow}<p>Loading</p>{:then v}<p>{v}</p>{:catch e}<p>Failed</p>{/await}
+</main>`);
 write('src/routes/contact/+page.svelte', '<main><h1>Contact</h1><p>hi@northwind.test</p></main>');
 write('src/routes/+layout.svelte', '<script>\n  let { children } = $props();\n</script>\n\n{@render children()}\n<footer style="margin-top:200px"><a href="/contact">Contact</a></footer>');
 
@@ -59,7 +76,7 @@ await page.locator('[data-testid=canvas-open-pages]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 const edgesNow = () => page.locator('[data-testid=flow-arrow]').evaluateAll((els) => els.map((el) => el.getAttribute('data-edge')).sort());
-const FIXTURE_EDGES = ['/>/about', '/>/pricing', '/about>/signup', '/pricing>/', '/pricing>/signup', '/signup>/', '/>/contact'].sort();
+const FIXTURE_EDGES = ['/>/about', '/>/pricing', '/about>/signup', '/pricing>/', '/pricing>/signup', '/signup>/', '/>/contact', '/>/menu'].sort();
 assert.deepEqual(await edgesNow(), FIXTURE_EDGES, 'arrows follow the links found in the page files, a shared footer link once');
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key$="::tablet"]').count(), 0, 'one card per page until a device is asked for');
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key$="::phone"]').count(), 0);
@@ -92,6 +109,47 @@ await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-na
 assert.ok((await edgesNow()).includes('/about>/contact'), 'opening the nav draws the link from every page');
 await dots.nth((await edgesNowInOrder()).indexOf('/>/contact')).click();
 await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-nav]').length === 1);
+
+const chip = page.locator('[data-testid=canvas-row]', { hasText: '/menu' }).locator('[data-testid=canvas-chip]');
+await chip.waitFor();
+await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-row]')].some((r) => r.textContent?.includes('/menu') && /3 states · \d+ branch/.test(r.textContent)), undefined, { timeout: 60_000 });
+assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count(), 0, 'nothing is shown under a page until its chip is opened');
+assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::branch:"]').count(), 0);
+await page.locator('[data-testid=canvas-fit]').click();
+await shot('8-state-chip');
+
+await chip.click();
+await page.locator('[data-testid=canvas-frame][data-key="/menu::state:loading"]').waitFor();
+for (const kind of ['loading', 'error', 'not-found']) {
+  await page.locator(`[data-testid=canvas-frame][data-key="/menu::state:${kind}"]`).waitFor();
+}
+assert.equal(await page.locator('[data-testid=canvas-frame][data-key="/menu::state:loading"]').getAttribute('data-snap'), 'false', 'a state that cannot be forced has no picture');
+assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="/::state:"]').count(), 0, 'only the opened page grows');
+const branchKeys = await page.locator('[data-testid=canvas-frame][data-key^="/menu::branch:"]').evaluateAll((els) => els.map((el) => el.getAttribute('data-key')));
+assert.ok(branchKeys.length >= 3, `a menu, its submenu and a modal: ${branchKeys}`);
+await page.waitForFunction(() => document.querySelector('[data-testid=canvas-frame][data-key="/menu::state:not-found"]')?.getAttribute('data-snap') === 'true', undefined, { timeout: 60_000 });
+assert.ok((await edgesNow()).some((e) => e?.startsWith('/menu>/menu::branch:')), 'an arrow runs from the page to each menu it opens');
+await page.locator('[data-testid=canvas-fit]').click();
+await shot('9-state-tree-expanded');
+
+const submenu = page.locator('[data-testid=canvas-frame][data-key^="/menu::branch:"]').nth(1);
+const box = (await submenu.boundingBox())!;
+const ZOOM_TARGET = 30;
+await page.mouse.move(box.x + box.width / 2, box.y);
+await page.keyboard.down('Control');
+for (let i = 0; i < 60 && parseInt(await page.locator('[data-testid=canvas-percent]').innerText()) < ZOOM_TARGET; i++) {
+  await page.mouse.wheel(0, -40);
+  await page.waitForTimeout(40);
+}
+await page.keyboard.up('Control');
+await page.waitForTimeout(1500);
+await shot('10-menu-submenu');
+await page.locator('[data-testid=canvas-fit]').click();
+await chip.click();
+await page.locator('[data-testid=canvas-expand-all]').click();
+assert.ok((await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count()) > 3, 'expand all opens every page');
+await page.locator('[data-testid=canvas-expand-all]').click();
+assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count(), 0, 'and folds them again');
 
 const lost = page.locator('[data-testid=canvas-row]', { hasText: 'feega-not-found' });
 if ((await lost.count()) > 0) {

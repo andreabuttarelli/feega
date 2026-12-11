@@ -1,5 +1,3 @@
-import { dirname } from 'node:path';
-
 export enum StateKind {
   Loading = 'loading',
   Error = 'error',
@@ -31,15 +29,12 @@ const RULES: Rule[] = [
 const GATED_LIBRARY = /@clerk\/|convex\/react|next-auth\/react|@supabase\/auth-helpers-react|@tanstack\/react-query|from\s+['"]swr['"]/;
 const ROOT = '.';
 
-function foldersAbove(file: string): string[] {
-  const folders: string[] = [];
+const dirname = (file: string): string => (file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : ROOT);
 
-  for (let dir = dirname(file); ; dir = dirname(dir)) {
-    folders.push(dir);
-    if (dir === ROOT) {
-      return folders;
-    }
-  }
+function foldersAbove(file: string): string[] {
+  const parts = file.split('/').slice(0, -1);
+
+  return [...parts.map((_, i) => parts.slice(0, parts.length - i).join('/')), ROOT];
 }
 
 function hasFile(file: string, files: string[], pattern: RegExp): boolean {

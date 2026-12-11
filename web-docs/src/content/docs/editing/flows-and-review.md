@@ -17,6 +17,14 @@ An arrow starts at a dot on the element that holds the link, found through its s
 
 A link that sits in a shared layout, such as the main navigation, is drawn once as a dashed nav arrow with the number of pages that carry it. Click its dot to draw it from every page, and click again to fold it.
 
+## States and branches under a page
+
+Horizontal is navigation. Vertical, under a page, is what the page can become without changing its address. A chip on the page name, such as `3 states · 2 branches`, says what is under it. Click the chip to open that page, and click it again to fold it. The expand all button in the zoom bar, or `E`, opens or folds every page.
+
+States come from your code: SvelteKit `+error.svelte` and `{#await}` blocks, Next `loading`, `error` and `not-found` files and `Suspense`, `{#each}` blocks with an `{:else}` branch, empty list checks and signed in or signed out gates. A not found state shows your not found page. When the page uses a library Feega can switch, such as Clerk, TanStack Query or SWR, loading, empty, error and signed in or out states are drawn too. A state Feega cannot switch stays a labelled card with no picture.
+
+Branches come from the page itself. Feega finds the buttons that open something, such as menus (`aria-expanded`, `aria-haspopup`), `<details>`, tabs and buttons that open a dialog, clicks each one in a hidden copy of the page, draws the result and puts the page back. Each result is a card under the page, with an arrow from the element that opened it. A submenu is one level further down, and no branch goes deeper. Links and form buttons are never clicked, and at most eight branches are drawn per page.
+
 ## Comments
 
 Comments need a shared session. They anchor to an element or to a page.

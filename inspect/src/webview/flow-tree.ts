@@ -54,3 +54,5 @@ export function chipOf(nodes: TreeNode[]): string | null {
 }
 
 export const treeEdgesOf = (nodes: TreeNode[]): FlowEdge[] => nodes.map((node) => ({ from: node.parent, to: node.key, tree: true, ...(node.box ? { box: node.box } : {}) }));
+
+export const toggleAll = (open: string[], withTree: string[]): string[] => (withTree.length > 0 && withTree.every((route) => open.includes(route)) ? [] : withTree);

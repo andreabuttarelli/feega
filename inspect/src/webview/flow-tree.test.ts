@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StateKind, StateWay } from '../host/route-states';
 import type { BranchSnap } from './canvas-snaps';
-import { NodeKind, chipOf, treeEdgesOf, treeOf } from './flow-tree';
+import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
 
 const branch = (id: string, parent: string | null, label = id, extra: Partial<BranchSnap> = {}): BranchSnap => ({ id, parent, label, kind: 'menu', src: null, x: 10, y: 20, w: 30, h: 40, url: `data:${id}`, height: 700, capped: false, ...extra });
 
@@ -67,5 +67,19 @@ describe('treeEdgesOf', () => {
       { from: '/a', to: '/a::state:empty', tree: true },
       { from: '/a', to: '/a::branch:b1', tree: true, box: { x: 10, y: 20, w: 30, h: 40 } }
     ]);
+  });
+});
+
+describe('toggleAll', () => {
+  it('opens every page that has something under it', () => {
+    expect(toggleAll(['/a'], ['/a', '/b', '/c'])).toEqual(['/a', '/b', '/c']);
+  });
+
+  it('closes them all once they are all open', () => {
+    expect(toggleAll(['/a', '/b'], ['/a', '/b'])).toEqual([]);
+  });
+
+  it('opens them when nothing has anything under it, as a no-op', () => {
+    expect(toggleAll([], [])).toEqual([]);
   });
 });
