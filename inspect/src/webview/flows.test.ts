@@ -209,7 +209,7 @@ describe('arrowsOf down a state tree', () => {
 
     expect(arrow.from).toEqual({ x: 680 + DOT_GAP, y: 310 });
     expect(arrow.source).toEqual({ x: 600, y: 300, w: 80, h: 20 });
-    expect(arrow.to).toEqual({ x: 500 + 1280 - ENTRY_INSET, y: 1100 });
+    expect(arrow.to).toEqual({ x: 1280 - ENTRY_INSET, y: 1100 });
     expect(arrow.d).toContain(`H ${spineX - SPINE_RADIUS}`);
     expect(arrow.d).toContain(`V ${1100 - ROW_ENTRY_RISE - SPINE_RADIUS}`);
     expect(arrow.d.endsWith(`V 1100`)).toBe(true);
