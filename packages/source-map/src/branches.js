@@ -8,6 +8,7 @@ const LABEL_LENGTH = 40;
 const CANDIDATES = '[aria-expanded], [aria-haspopup]:not([aria-haspopup="false"]), summary, [role="tab"], button[aria-controls], [commandfor], [role="menuitem"]';
 const HOVER_HOSTS = 'a, button, [role="menuitem"], [aria-haspopup], [tabindex], li > span';
 const NAV_AREAS = 'nav, header, [role="menubar"], [role="navigation"], [role="menu"]';
+export const MAX_PROBES = 24;
 const DESTRUCTIVE = /delete|remove|sign.?out|log.?out|destroy|archive/i;
 const SUBMITTERS = new Set(['submit', 'image']);
 
@@ -37,7 +38,7 @@ const shownCandidates = (doc) => [...doc.querySelectorAll(CANDIDATES)].filter(vi
 
 export const triggersIn = (doc) => shownCandidates(doc).filter(safe);
 
-const hoverHostsIn = (win) => [...win.document.querySelectorAll(HOVER_HOSTS)].filter((el) => el.closest(NAV_AREAS) && visible(el) && hiddenNear(win, el).length > 0);
+const hoverHostsIn = (win) => [...win.document.querySelectorAll(HOVER_HOSTS)].filter((el) => el.closest(NAV_AREAS) && visible(el));
 
 const candidatesIn = (win) => [...new Set([...shownCandidates(win.document), ...hoverHostsIn(win)])];
 
@@ -66,7 +67,9 @@ function kindOf(el, doc) {
 
 const labelOf = (el) => (el.getAttribute('aria-label') || el.textContent.replace(/\s+/g, ' ').trim() || el.id || el.tagName.toLowerCase()).slice(0, LABEL_LENGTH);
 
-const signatureOf = (doc) => doc.body.innerHTML;
+const FORCED_MARK = / data-feega-force="[^"]*"/g;
+
+const signatureOf = (doc) => doc.body.innerHTML.replace(FORCED_MARK, '');
 
 const pause = (win, ms) => new Promise((resolve) => win.setTimeout(resolve, ms));
 
@@ -106,12 +109,14 @@ export async function branchesOf(win, { scale, maxHeight, settle, depth = MAX_DE
   const found = [];
   let broken = false;
 
+  let probes = 0;
+
   async function reveal(trigger, before) {
     const menus = hiddenNear(win, trigger);
-    if (menus.length > 0) {
+    if (menus.length > 0 || probes++ < MAX_PROBES) {
       hoverOn(win, trigger);
       await pause(win, settle);
-      if (menus.some((menu) => shown(win, menu))) {
+      if (menus.some((menu) => shown(win, menu)) || signatureOf(doc) !== before) {
         settleMotion(trigger);
         return Act.Hover;
       }

@@ -37,6 +37,33 @@ describe('hoverOn', () => {
   });
 });
 
+describe('hoverOn on a nested item', () => {
+  it('also enters the elements around it, as a real pointer does', () => {
+    const { win, doc } = page('<ul id="u"><li id="li"><a id="a">Docs</a></li></ul>');
+    const entered: string[] = [];
+    for (const id of ['u', 'li', 'a']) {
+      doc.getElementById(id)!.addEventListener('mouseenter', () => entered.push(id));
+    }
+
+    hoverOn(win, doc.getElementById('a')!);
+
+    expect(entered).toEqual(['u', 'li', 'a']);
+  });
+
+  it('leaves them again on hoverOff', () => {
+    const { win, doc } = page('<ul id="u"><li id="li"><a id="a">Docs</a></li></ul>');
+    const left: string[] = [];
+    for (const id of ['li', 'a']) {
+      doc.getElementById(id)!.addEventListener('mouseleave', () => left.push(id));
+    }
+
+    hoverOn(win, doc.getElementById('a')!);
+    hoverOff(win, doc.getElementById('a')!);
+
+    expect(left).toEqual(['a', 'li']);
+  });
+});
+
 describe('hiddenNear', () => {
   it('finds the hidden menu next to an item and ignores visible blocks', () => {
     const { win, doc } = page('<nav><li><a id="a">A</a><ul class="menu" id="m"><li><a>x</a></li></ul><div id="v">shown</div></li></nav>');

@@ -177,6 +177,7 @@ const NAV = `
     <ul>
       <li><a href="/products" id="products" data-feega-src="nav.svelte:3:5">Products</a><ul class="menu"><li><a href="/a">Alpha</a></li><li><a href="/b">Beta</a></li></ul></li>
       <li><a href="/pricing" id="pricing" data-feega-src="nav.svelte:4:5">Pricing</a></li>
+      <li id="res"><a href="/res" data-feega-src="nav.svelte:6:5">Resources</a></li>
       <li><a href="/docs" id="docs" data-feega-src="nav.svelte:5:5">Docs</a><div class="mega" id="mega" hidden><a href="/guide">Guide</a></div></li>
     </ul>
   </nav>
@@ -184,16 +185,20 @@ const NAV = `
     const docs = document.getElementById('docs');
     docs.addEventListener('mouseenter', () => { document.getElementById('mega').hidden = false; });
     docs.addEventListener('mouseleave', () => { document.getElementById('mega').hidden = true; });
+    const res = document.getElementById('res');
+    res.addEventListener('mouseenter', () => { const d = document.createElement('div'); d.id = 'made'; d.innerHTML = '<a href="/x">Guides</a>'; res.append(d); });
+    res.addEventListener('mouseleave', () => document.getElementById('made')?.remove());
   </script>`;
 
 const navPage = () => new JSDOM(`<body>${NAV}</body>`, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
 
 describe('branchesOf: hover menus', () => {
-  it('opens a menu that a :hover rule shows and one that a script shows on mouseenter', async () => {
+  it('opens a menu that a :hover rule shows, one a script unhides and one a script builds, on mouseenter', async () => {
     const found = await run(navPage());
 
     expect(found.map((b) => [b.label, b.step?.act])).toEqual([
       ['Products', 'hover'],
+      ['Resources', 'hover'],
       ['Docs', 'hover']
     ]);
   });

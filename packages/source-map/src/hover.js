@@ -9,16 +9,54 @@ const ITEMS = 'a, button, [role="menuitem"]';
 
 const fire = (win, el, types) => types.forEach((type) => el.dispatchEvent(new win.MouseEvent(type, { bubbles: !DOES_NOT_BUBBLE.has(type), cancelable: true, view: win })));
 
+const hovering = new WeakMap();
+
+const stackOf = (doc) => {
+  if (!hovering.has(doc)) {
+    hovering.set(doc, []);
+  }
+
+  return hovering.get(doc);
+};
+
+const chainOf = (el) => {
+  const chain = [];
+  for (let node = el; node; node = node.parentElement) {
+    chain.push(node);
+  }
+
+  return chain;
+};
+
+const heldBy = (stack) => new Set(stack.flatMap(chainOf));
+
+function fireOn(win, target, nodes, types) {
+  fire(win, target, types.filter((type) => !DOES_NOT_BUBBLE.has(type)));
+  nodes.forEach((node) => fire(win, node, types.filter((type) => DOES_NOT_BUBBLE.has(type))));
+}
+
 export function hoverOn(win, el) {
+  const stack = stackOf(el.ownerDocument);
+  const held = heldBy(stack);
+  const fresh = chainOf(el).filter((node) => !held.has(node));
+  stack.push(el);
   forceElement(el.ownerDocument, el, HOVER);
-  fire(win, el, ENTER);
+  fireOn(win, el, fresh.reverse(), ENTER);
   el.focus?.({ preventScroll: true });
 }
 
 export function hoverOff(win, el) {
+  const doc = el.ownerDocument;
+  const stack = stackOf(doc);
+  const at = stack.lastIndexOf(el);
+  if (at >= 0) {
+    stack.splice(at, 1);
+  }
+  const held = heldBy(stack);
   el.blur?.();
-  fire(win, el, LEAVE);
-  forceState(el.ownerDocument, '', null);
+  fireOn(win, el, chainOf(el).filter((node) => !held.has(node)), LEAVE);
+  const back = stack.at(-1);
+  back ? forceElement(doc, back, HOVER) : forceState(doc, '', null);
 }
 
 export function shown(win, el) {
