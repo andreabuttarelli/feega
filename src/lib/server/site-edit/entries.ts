@@ -1,5 +1,5 @@
 import { detectCollections } from '@feega/md-collections/detect';
-import { entriesOf, newEntry } from '@feega/md-collections/entries';
+import { entriesOf, newEntry, ownsPath } from '@feega/md-collections/entries';
 import { isContentFile } from '@feega/md-collections/paths';
 import type { Collection, CollectionView, ProjectFiles } from '@feega/md-collections/types';
 import { MAX_FILE_BYTES } from '@feega/site-text/kinds';
@@ -49,7 +49,7 @@ export async function repoFiles(hub: SiteHub, site: Site, drafts: EntryDraft[]):
 }
 
 async function warmed(files: ProjectFiles, collections: Collection[]): Promise<ProjectFiles> {
-  const wanted = files.paths.filter((path) => isContentFile(path) && collections.some((one) => path.startsWith(`${one.dir}/`)));
+  const wanted = files.paths.filter((path) => isContentFile(path) && collections.some((one) => ownsPath(one, path)));
   const cache = new Map<string, string>();
   for (let at = 0; at < wanted.length; at += BLOB_BATCH) {
     await Promise.all(wanted.slice(at, at + BLOB_BATCH).map(async (path) => cache.set(path, await files.read(path))));
@@ -71,7 +71,7 @@ export async function ownerOf(hub: SiteHub, site: Site, drafts: EntryDraft[], pa
     return undefined;
   }
 
-  return (await detectCollections(await repoFiles(hub, site, drafts))).find((one) => path.startsWith(`${one.dir}/`));
+  return (await detectCollections(await repoFiles(hub, site, drafts))).find((one) => ownsPath(one, path));
 }
 
 export async function readEntry(hub: SiteHub, site: Site, drafts: EntryDraft[], path: string): Promise<string | null> {

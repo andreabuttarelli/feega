@@ -4,7 +4,7 @@
   import type { CollectionView, Entry } from '@feega/md-collections/types';
   import EntryEditor from './EntryEditor.svelte';
   import type { CollectionsPort } from './port';
-  import { ORDER_LABEL, Order, shown } from './model';
+  import { ORDER_LABEL, Order, entriesIn, firstLocale, shown } from './model';
 
   type Props = { port: CollectionsPort; collection: CollectionView; previewBase: string | null };
 
@@ -16,17 +16,20 @@
   let making = $state(false);
   let title = $state('');
   let problem = $state('');
+  let picked = $state<string | null>(null);
 
-  const list = $derived(shown(collection.entries, query, order));
+  const locale = $derived(collection.locales.some((one) => one.code === picked) ? picked : firstLocale(collection));
+  const inLocale = $derived(entriesIn(collection, collection.entries, locale));
+  const list = $derived(shown(inLocale, query, order));
   const entry = $derived(collection.entries.find((one) => one.path === opened) ?? null);
-  const drafts = $derived(collection.entries.filter((one) => one.draft === true).length);
+  const drafts = $derived(inLocale.filter((one) => one.draft === true).length);
 
   async function make() {
     const name = title.trim();
     if (!name) {
       return;
     }
-    const made = await port.create(collection.id, name);
+    const made = await port.create(collection.id, name, locale ?? undefined);
     if (!made.ok) {
       problem = made.error;
       return;
@@ -43,13 +46,20 @@
 
 {#if opened}
   {#key opened}
-    <EntryEditor {port} {collection} entry={entry ?? { path: opened, slug: opened.split('/').pop()!.replace(/\.\w+$/, ''), title: opened, date: '', draft: null }} {previewBase} onclose={() => ((opened = null), port.refresh())} ondeleted={() => ((opened = null), port.refresh())} />
+    <EntryEditor {port} {collection} entry={entry ?? { path: opened, slug: opened.split('/').pop()!.replace(/\.\w+$/, ''), title: opened, date: '', draft: null, locale: null }} {previewBase} onclose={() => ((opened = null), port.refresh())} ondeleted={() => ((opened = null), port.refresh())} />
   {/key}
 {:else}
   <section class="collection" data-testid="collection-view" data-collection={collection.id}>
     <header>
       <h2>{collection.name}</h2>
-      <span class="count" data-testid="entry-count">{collection.entries.length} {collection.entries.length === 1 ? 'entry' : 'entries'}{drafts ? ` · ${drafts} draft${drafts === 1 ? '' : 's'}` : ''}</span>
+      <span class="count" data-testid="entry-count">{inLocale.length} {inLocale.length === 1 ? 'entry' : 'entries'}{drafts ? ` · ${drafts} draft${drafts === 1 ? '' : 's'}` : ''}</span>
+      {#if collection.locales.length > 1}
+        <span class="locales" role="group" aria-label="Language" data-testid="entry-locales">
+          {#each collection.locales as one (one.code)}
+            <button type="button" class:on={locale === one.code} data-testid="entry-locale" data-locale={one.code} onclick={() => (picked = one.code)}>{one.code}</button>
+          {/each}
+        </span>
+      {/if}
       <span class="spacer"></span>
       <button type="button" class="new" data-testid="new-entry" onclick={() => (making = !making)}><Plus size={13} />New post</button>
     </header>
@@ -82,7 +92,7 @@
           </button>
         </li>
       {:else}
-        <li class="none">{collection.entries.length ? `Nothing matches "${query}"` : 'No entries yet. Create the first post.'}</li>
+        <li class="none">{inLocale.length ? `Nothing matches "${query}"` : 'No entries yet. Create the first post.'}</li>
       {/each}
     </ul>
   </section>
@@ -121,6 +131,32 @@
 
   .spacer {
     flex: 1;
+  }
+
+  .locales {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+  }
+
+  .locales button {
+    height: 22px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .locales button.on {
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
   }
 
   .new,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FieldType, Tool, type Collection, type Entry } from '@feega/md-collections/types';
-import { Order, applyField, draftControl, fieldsFor, previewPath, shown, valueOf } from './model';
+import { FieldType, Tool, type Collection, type Entry, type Row } from '@feega/md-collections/types';
+import { Order, addRow, applyField, countOf, dropRow, moveRow, setCell, draftControl, entriesIn, fieldsFor, firstLocale, previewPath, shown, valueOf } from './model';
 
 const BLOG: Collection = {
   id: 'blog',
@@ -9,6 +9,7 @@ const BLOG: Collection = {
   dir: 'src/content/blog',
   schema: true,
   route: '/blog/{slug}',
+  locales: [],
   fields: [
     { key: 'title', type: FieldType.Text, required: true },
     { key: 'pubDate', type: FieldType.Date, required: true },
@@ -16,7 +17,7 @@ const BLOG: Collection = {
   ]
 };
 
-const entry = (slug: string, title: string, date: string, draft: boolean | null = false): Entry => ({ path: `blog/${slug}.md`, slug, title, date, draft });
+const entry = (slug: string, title: string, date: string, draft: boolean | null = false): Entry => ({ path: `blog/${slug}.md`, slug, title, date, draft, locale: null });
 
 const ENTRIES = [entry('a', 'Alpha', '2024-01-01'), entry('b', 'Beta', '2024-03-01', true), entry('c', 'Gamma post', '2024-02-01')];
 
@@ -78,5 +79,51 @@ describe('draftControl', () => {
 
   it('is absent when nothing can say draft', () => {
     expect(draftControl(BLOG, '---\ntitle: A\n---\n')).toBeNull();
+  });
+});
+
+describe('locales of a collection', () => {
+  const wiki = { ...BLOG, locales: [{ code: 'en', dir: 'w/en' }, { code: 'it', dir: 'w/it' }] };
+  const tagged = (slug: string, locale: string): Entry => ({ ...entry(slug, slug, '2024-01-01'), locale });
+  const ALL = [tagged('a', 'en'), tagged('b', 'it'), tagged('c', 'it')];
+
+  it('shows the entries of one locale', () => {
+    expect(entriesIn(wiki, ALL, 'it').map((e) => e.slug)).toEqual(['b', 'c']);
+  });
+
+  it('shows every entry when the collection has no locales', () => {
+    expect(entriesIn(BLOG, ENTRIES, null)).toEqual(ENTRIES);
+  });
+
+  it('counts the entries of the first locale, not of all of them', () => {
+    expect(firstLocale(wiki)).toBe('en');
+    expect(countOf({ ...wiki, entries: ALL })).toBe(1);
+    expect(countOf({ ...BLOG, entries: ENTRIES })).toBe(3);
+  });
+});
+
+describe('rows of a list field', () => {
+  const ROWS: Row[] = [{ title: 'A', url: 'a.dev', year: 2024 }, { title: 'B', url: 'b.dev', year: 2021 }];
+
+  it('types a field as rows when this entry holds a list of objects', () => {
+    const text = '---\nsources:\n  - title: A\n    url: a.dev\n---\n';
+    const field = fieldsFor({ ...BLOG, fields: [{ key: 'sources', type: FieldType.Tags, required: false }] }, text)[0];
+
+    expect(field.type).toBe(FieldType.Rows);
+  });
+
+  it('edits one cell and keeps a number a number', () => {
+    expect(setCell(ROWS, 1, 'year', '2022')[1]).toEqual({ title: 'B', url: 'b.dev', year: 2022 });
+    expect(setCell(ROWS, 0, 'year', 'soon')[0].year).toBe('soon');
+    expect(setCell(ROWS, 0, 'title', 'Z')[0].title).toBe('Z');
+    expect(ROWS[0].title).toBe('A');
+  });
+
+  it('adds an empty row with the keys of the others, drops and moves rows', () => {
+    expect(addRow(ROWS)[2]).toEqual({ title: '', url: '', year: '' });
+    expect(addRow([])).toEqual([{ title: '', url: '' }]);
+    expect(dropRow(ROWS, 0)).toEqual([ROWS[1]]);
+    expect(moveRow(ROWS, 0, 1)).toEqual([ROWS[1], ROWS[0]]);
+    expect(moveRow(ROWS, 0, -1)).toEqual(ROWS);
   });
 });

@@ -4,8 +4,12 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { bodyOf, withBody } from '@feega/md-collections/frontmatter';
-  import { FieldType, type CollectionView, type Entry, type Field, type Value } from '@feega/md-collections/types';
+  import { FieldType, isRows, type CollectionView, type Entry, type Field, type Row, type Value } from '@feega/md-collections/types';
   import BodyEditor from './BodyEditor.svelte';
+  import Skeleton from './Skeleton.svelte';
+  import RowsField from './RowsField.svelte';
+  import Thumb from './Thumb.svelte';
+  import { SkeletonShape } from './skeleton';
   import type { CollectionsPort } from './port';
   import { Saving, applyField, draftControl, fieldsFor, previewPath, valueOf, withDraft } from './model';
 
@@ -71,7 +75,21 @@
     return Array.isArray(value) ? value.join(', ') : '';
   };
 
+  const asRows = (key: string): Row[] => {
+    const value = text === null ? undefined : valueOf(text, key);
+
+    return isRows(value) ? value : [];
+  };
+
   const asBool = (key: string): boolean => (text === null ? false : valueOf(text, key) === true);
+
+  const thumbOf = async (src: string): Promise<string | null> => {
+    if (!src.startsWith('/')) {
+      return src;
+    }
+
+    return port.image ? port.image(src) : `${previewBase ?? ''}${src}`;
+  };
 
   async function chosen(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -95,9 +113,17 @@
 
   const label = (field: Field) => field.key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-  onMount(() => {
-    void port.read(entry.path).then((loaded) => (text = loaded)).catch((error: Error) => (problem = error.message));
-  });
+  let failed = $state('');
+
+  function load() {
+    failed = '';
+    port
+      .read(entry.path)
+      .then((loaded) => (text = loaded))
+      .catch((error: Error) => (failed = error.message));
+  }
+
+  onMount(load);
 
   onDestroy(() => {
     timer && void flush();
@@ -126,7 +152,14 @@
   {#if problem}<p class="problem" data-testid="entry-problem">{problem}</p>{/if}
 
   {#if text === null}
-    {#if !problem}<p class="loading">Loading</p>{/if}
+    {#if failed}
+      <div class="failed" data-testid="entry-error" role="alert">
+        <p>{failed}</p>
+        <button type="button" data-testid="entry-retry" onclick={load}>Try again</button>
+      </div>
+    {:else}
+      <Skeleton shape={SkeletonShape.Editor} />
+    {/if}
   {:else}
     <div class="split" data-preview={preview && previewUrl !== null}>
       <div class="scroll">
@@ -149,11 +182,13 @@
                     {#if !field.options?.includes(asText(field.key))}<option value={asText(field.key)}>{asText(field.key) || 'Choose'}</option>{/if}
                     {#each field.options ?? [] as option (option)}<option value={option}>{option}</option>{/each}
                   </select>
+                {:else if field.type === FieldType.Rows}
+                  <RowsField rows={asRows(field.key)} onchange={(rows) => setField(field.key, rows)} />
                 {:else if field.type === FieldType.Tags}
                   <input placeholder="one, two, three" value={asTags(field.key)} onchange={(e) => setField(field.key, e.currentTarget.value.split(',').map((tag) => tag.trim()).filter((tag) => tag !== ''))} />
                 {:else if field.type === FieldType.Image}
                   <span class="picture">
-                    {#if asText(field.key)}<img src={asText(field.key).startsWith('/') ? `${previewBase ?? ''}${asText(field.key)}` : asText(field.key)} alt="" />{/if}
+                    {#if asText(field.key)}<Thumb src={asText(field.key)} resolve={thumbOf} />{/if}
                     <input placeholder="Image address" value={asText(field.key)} oninput={(e) => setField(field.key, e.currentTarget.value)} />
                     {#if port.upload}<button type="button" class="pick" data-testid="field-upload" onclick={() => ((pickFor = field.key), picker?.click())}>Upload</button>{/if}
                   </span>
@@ -314,6 +349,7 @@
     min-width: 0;
   }
 
+  .ef[data-type='rows'],
   .ef[data-type='longtext'],
   .ef[data-type='image'],
   .ef[data-type='tags'] {
@@ -375,13 +411,6 @@
     gap: 8px;
   }
 
-  .picture img {
-    width: 40px;
-    height: 40px;
-    object-fit: cover;
-    border-radius: var(--ui-radius-sm);
-  }
-
   .pick {
     flex: none;
     height: 28px;
@@ -403,11 +432,40 @@
     background: #fff;
   }
 
-  .problem,
-  .loading {
+  .problem {
     margin: 12px 20px 0;
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
+  }
+
+  .failed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 32px auto;
+    width: min(760px, 100% - 56px);
+    padding: 14px 16px;
+    border-radius: var(--ui-radius-lg);
+    background: color-mix(in srgb, var(--ui-orange) 12%, transparent);
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+  }
+
+  .failed p {
+    margin: 0;
+  }
+
+  .failed button {
+    height: 28px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
   }
 
   .problem {

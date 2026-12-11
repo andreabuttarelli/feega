@@ -1,5 +1,6 @@
 import { inferFields } from './infer';
 import { baseOf, clean, dirOf, holderOf, isContentFile, join, livePaths, SAMPLE_FILES, staticPrefix, under } from './paths';
+import { mergeLocales } from './locales';
 import { routeTemplate } from './routes';
 import { layerFields, objectFields } from './schemas';
 import { callAfter, insideOf, propsOf, splitTop } from './source-text';
@@ -187,9 +188,9 @@ export async function detectCollections(files: ProjectFiles): Promise<Collection
       }
       taken.add(one.dir);
       const route = routeTemplate(live, one.name, one.dir) ?? FALLBACK_ROUTE[rule.tool]?.(one.name) ?? null;
-      out.push({ id: one.dir, name: one.name, tool: rule.tool, dir: one.dir, fields: await withFields(files, live, one), route, schema: one.schema });
+      out.push({ id: one.dir, name: one.name, tool: rule.tool, dir: one.dir, fields: await withFields(files, live, one), route, schema: one.schema, locales: [] });
     }
   }
 
-  return out;
+  return mergeLocales(out);
 }

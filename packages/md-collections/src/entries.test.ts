@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newEntry, slugify, summaryOf } from './entries';
+import { entriesOf, newEntry, slugify, summaryOf } from './entries';
 import { FieldType, Tool, type Collection } from './types';
 
 const BLOG: Collection = {
@@ -8,6 +8,7 @@ const BLOG: Collection = {
   tool: Tool.Astro,
   dir: 'src/content/blog',
   schema: true,
+  locales: [],
   route: '/blog/{slug}',
   fields: [
     { key: 'title', type: FieldType.Text, required: true },
@@ -33,7 +34,7 @@ describe('summaryOf', () => {
   it('reads title, date, draft and slug', () => {
     const text = '---\ntitle: Hello\npubDate: 2024-05-01\ndraft: true\n---\n\nBody\n';
 
-    expect(summaryOf('src/content/blog/hello.md', text)).toEqual({ path: 'src/content/blog/hello.md', slug: 'hello', title: 'Hello', date: '2024-05-01', draft: true });
+    expect(summaryOf('src/content/blog/hello.md', text)).toEqual({ path: 'src/content/blog/hello.md', slug: 'hello', title: 'Hello', date: '2024-05-01', draft: true, locale: null });
   });
 
   it('falls back to the first heading, then the slug', () => {
@@ -75,5 +76,21 @@ describe('newEntry', () => {
     const made = newEntry({ ...BLOG, fields: [BLOG.fields[0]] }, 'A', [], '2026-12-09');
 
     expect(made.text).toBe('---\ntitle: A\n---\n\n');
+  });
+});
+
+describe('localized collections', () => {
+  const view = { id: 'w/en/c', name: 'c', tool: Tool.Plain, dir: 'w/en/c', fields: [], route: null, schema: false, locales: [{ code: 'en', dir: 'w/en/c' }, { code: 'it', dir: 'w/it/c' }] };
+  const paths = ['w/en/c/a.md', 'w/it/c/a.md', 'w/it/c/b.md'];
+  const read = async () => '---\ntitle: T\n---\n';
+
+  it('lists the entries of every locale tagged with its code', async () => {
+    const entries = await entriesOf(view, paths, read);
+
+    expect(entries.map((e) => [e.path, e.locale])).toEqual([['w/en/c/a.md', 'en'], ['w/it/c/a.md', 'it'], ['w/it/c/b.md', 'it']]);
+  });
+
+  it('creates the post in the folder of the asked locale', () => {
+    expect(newEntry(view, 'Hi', paths, '2026-01-01', 'it').path).toBe('w/it/c/hi.md');
   });
 });

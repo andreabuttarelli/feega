@@ -14,8 +14,9 @@ const BLOG: CollectionView = {
   dir: 'blog',
   schema: true,
   route: '/blog/{slug}',
+  locales: [],
   fields: [{ key: 'title', type: FieldType.Text, required: true }, { key: 'pubDate', type: FieldType.Date, required: true }],
-  entries: [{ path: 'blog/hello.md', slug: 'hello', title: 'Hello', date: '2024-01-02', draft: false }]
+  entries: [{ path: 'blog/hello.md', slug: 'hello', title: 'Hello', date: '2024-01-02', draft: false, locale: null }]
 };
 
 function ports() {
