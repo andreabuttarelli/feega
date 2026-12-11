@@ -130,7 +130,7 @@
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
   import TabBar from './TabBar.svelte';
-  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, tabsOf } from './views';
+  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
@@ -2673,6 +2673,11 @@
   function onKey(e: KeyboardEvent) {
     if (escapeHeldByPopover) {
       escapeHeldByPopover = false;
+      return;
+    }
+    if (isFlowsKey(e) && !typing(e) && !editing) {
+      e.preventDefault();
+      showView(shown === ViewKind.PagesCanvas ? ViewKind.Editor : ViewKind.PagesCanvas);
       return;
     }
     if (canvasShown) {

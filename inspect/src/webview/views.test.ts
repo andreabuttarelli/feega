@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf } from './views';
+import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, isFlowsKey, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf } from './views';
 import { TabRow } from '../messages';
 
 const NONE = { focus: null, components: false };
@@ -159,5 +159,21 @@ describe('rowShownOf', () => {
 
   it('stays hidden inside Cloud, which draws its own bar', () => {
     expect(rowShownOf(Presentation.TopRow, TabRow.Shown, several, Embedding.Cloud)).toBe(false);
+  });
+});
+
+describe('isFlowsKey', () => {
+  const press = (over = {}) => ({ key: 'g', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...over });
+
+  it('is the plain letter G', () => {
+    expect(isFlowsKey(press())).toBe(true);
+    expect(isFlowsKey(press({ key: 'G' }))).toBe(true);
+  });
+
+  it('leaves the shortcuts that use G with a modifier alone', () => {
+    expect(isFlowsKey(press({ metaKey: true }))).toBe(false);
+    expect(isFlowsKey(press({ ctrlKey: true }))).toBe(false);
+    expect(isFlowsKey(press({ shiftKey: true, metaKey: true }))).toBe(false);
+    expect(isFlowsKey(press({ key: 'f' }))).toBe(false);
   });
 });

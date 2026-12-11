@@ -100,3 +100,7 @@ export const shellTitleOf = (project: string, title: string): string => `${proje
 export const barControlsOf = (kind: ViewKind): FocusControl[] => VIEWS[kind].controls;
 
 export const chromeOf = (kind: ViewKind): Chrome => VIEWS[kind].chrome;
+
+const FLOWS_KEY = 'g';
+
+export const isFlowsKey = (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }): boolean => e.key.toLowerCase() === FLOWS_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
