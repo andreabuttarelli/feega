@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EDITOR_MODE, EDITOR_MODE_LABEL, EditorMode, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, editorModeOf, switchOf, tabsOfMode } from './editor-mode';
+import { DEFAULT_EDITOR_MODE, EDITOR_MODE_LABEL, EditorMode, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, editorModeOf, switchOf, tabsOfMode, tabsOfSwitch } from './editor-mode';
 import { Tab } from './tabs';
 
 describe('editor mode', () => {
@@ -45,5 +45,16 @@ describe('the mode switch', () => {
   it('shows Flows whenever Flows is on screen', () => {
     expect(switchOf(EditorMode.Design, true)).toBe(SwitchMode.Flows);
     expect(switchOf(EditorMode.Cms, true)).toBe(SwitchMode.Flows);
+  });
+});
+
+describe('tabsOfSwitch', () => {
+  it('shows only Agent and Changes in Flows', () => {
+    expect(tabsOfSwitch(EditorMode.Design, true)).toEqual([Tab.Ai, Tab.Changes]);
+  });
+
+  it('keeps the tabs of the mode when Flows is not on screen', () => {
+    expect(tabsOfSwitch(EditorMode.Design, false)).toEqual(tabsOfMode(EditorMode.Design));
+    expect(tabsOfSwitch(EditorMode.Cms, false)).toEqual(tabsOfMode(EditorMode.Cms));
   });
 });
