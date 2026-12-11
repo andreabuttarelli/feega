@@ -3,6 +3,7 @@ import { TeamPlan, type PlanView } from '$lib/team/plan';
 
 const TEAM_PLAN_OF: Record<PlanState, TeamPlan> = {
   [PlanState.SoloFree]: TeamPlan.Solo,
+  [PlanState.FreeTeam]: TeamPlan.FreeTeam,
   [PlanState.TeamUnpaid]: TeamPlan.NeedsPayment,
   [PlanState.TeamPaid]: TeamPlan.Team,
   [PlanState.Bypass]: TeamPlan.Team

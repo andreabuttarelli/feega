@@ -51,6 +51,7 @@ beforeEach(() => {
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
+  mocks.env.FREE_CLOUD_UNTIL = '';
   mocks.roles = { 'owner-1': 'owner', 'admin-1': 'admin', 'viewer-1': 'viewer' };
   mocks.members = [{ userId: 'owner-1', role: 'owner', email: 'owner@x.co', name: null }];
   mocks.created.length = 0;

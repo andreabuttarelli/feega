@@ -31,6 +31,7 @@ beforeEach(() => {
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
+  mocks.env.FREE_CLOUD_UNTIL = '';
 });
 
 describe('GET /api/v1/cloud/plan', () => {
@@ -56,5 +57,19 @@ describe('GET /api/v1/cloud/plan', () => {
     as('ada', { 'owner-1': 'owner', ada: 'developer' });
 
     expect(await (await get()).json()).toEqual({ state: 'team_paid', editors: 2, seats: 2, shareLink: true, shareOrg: true });
+  });
+});
+
+describe('GET /api/v1/cloud/plan during the free Cloud period', () => {
+  it('tells every editor they can share, however large the team', async () => {
+    delete mocks.env.FREE_CLOUD_UNTIL;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-11T12:00:00Z'));
+    as('u2', { u1: 'owner', u2: 'developer', u3: 'admin' });
+
+    const body = await (await get()).json();
+    vi.useRealTimers();
+
+    expect(body).toMatchObject({ state: 'free_team', shareLink: true, shareOrg: true });
   });
 });

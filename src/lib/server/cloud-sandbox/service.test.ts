@@ -61,6 +61,13 @@ describe('opening a sandbox', () => {
     expect(provider.calls).toEqual([]);
   });
 
+  it('is refused for a free team during the free Cloud period: sandboxes stay paid or invited', async () => {
+    const { deps, provider } = setup({ ...READY_ENV, SANDBOX_ORG_IDS: '', FREE_CLOUD_UNTIL: '2099-01-01' });
+
+    expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.NotAllowed });
+    expect(provider.calls).toEqual([]);
+  });
+
   it('is refused while the kill switch is on', async () => {
     const { deps, provider } = setup({ ...READY_ENV, SANDBOX_KILL: '1' });
 

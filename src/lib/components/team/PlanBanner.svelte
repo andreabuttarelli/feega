@@ -43,6 +43,9 @@
     {#if plan.plan === TeamPlan.Solo}
       <h2>{$_('app.team.plan.solo.title')}</h2>
       <p>{$_('app.team.plan.solo.body', { values: { price: money(PRICE) } })}</p>
+    {:else if plan.plan === TeamPlan.FreeTeam}
+      <h2>{$_('app.team.plan.free.title')}</h2>
+      <p>{$_('app.team.plan.free.body')}</p>
     {:else if plan.plan === TeamPlan.Team}
       <h2>{$_('app.team.plan.team.title')}</h2>
       <p>{$_('app.team.plan.team.body', { values: { count: plan.editors, price: money(PRICE) } })}</p>
