@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EntryOp } from '../../../packages/md-collections/src/types';
 import { ToHost, type HostMessage } from '../messages';
-import { entriesPort } from './entries-port';
+import { ANSWER_TIMEOUT_MS, entriesPort } from './entries-port';
+
+afterEach(() => vi.useRealTimers());
 
 function setup() {
   const sent: HostMessage[] = [];
@@ -62,5 +64,16 @@ describe('entriesPort', () => {
     expect(sent[0]).toMatchObject({ ask: { op: EntryOp.Upload, name: 'a.png', data: 'AAAA' } });
     expect(await port.upload!(new File(['x'.repeat(20)], 'b.png'))).toBeNull();
     expect(sent).toHaveLength(1);
+  });
+
+  it('stops waiting for a host that never answers', async () => {
+    vi.useFakeTimers();
+    const { port, answered } = setup();
+    const read = port.read('blog/a.md');
+    const failed = expect(read).rejects.toThrow('The editor did not answer');
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS + 1);
+    await failed;
+
+    answered(1, { ok: true, text: 'late' });
   });
 });

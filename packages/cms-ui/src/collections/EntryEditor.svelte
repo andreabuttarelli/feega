@@ -6,6 +6,8 @@
   import { bodyOf, withBody } from '@feega/md-collections/frontmatter';
   import { FieldType, type CollectionView, type Entry, type Field, type Value } from '@feega/md-collections/types';
   import BodyEditor from './BodyEditor.svelte';
+  import Skeleton from './Skeleton.svelte';
+  import { SkeletonShape } from './skeleton';
   import type { CollectionsPort } from './port';
   import { Saving, applyField, draftControl, fieldsFor, previewPath, valueOf, withDraft } from './model';
 
@@ -95,9 +97,17 @@
 
   const label = (field: Field) => field.key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-  onMount(() => {
-    void port.read(entry.path).then((loaded) => (text = loaded)).catch((error: Error) => (problem = error.message));
-  });
+  let failed = $state('');
+
+  function load() {
+    failed = '';
+    port
+      .read(entry.path)
+      .then((loaded) => (text = loaded))
+      .catch((error: Error) => (failed = error.message));
+  }
+
+  onMount(load);
 
   onDestroy(() => {
     timer && void flush();
@@ -126,7 +136,14 @@
   {#if problem}<p class="problem" data-testid="entry-problem">{problem}</p>{/if}
 
   {#if text === null}
-    {#if !problem}<p class="loading">Loading</p>{/if}
+    {#if failed}
+      <div class="failed" data-testid="entry-error" role="alert">
+        <p>{failed}</p>
+        <button type="button" data-testid="entry-retry" onclick={load}>Try again</button>
+      </div>
+    {:else}
+      <Skeleton shape={SkeletonShape.Editor} />
+    {/if}
   {:else}
     <div class="split" data-preview={preview && previewUrl !== null}>
       <div class="scroll">
@@ -403,11 +420,40 @@
     background: #fff;
   }
 
-  .problem,
-  .loading {
+  .problem {
     margin: 12px 20px 0;
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
+  }
+
+  .failed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 32px auto;
+    width: min(760px, 100% - 56px);
+    padding: 14px 16px;
+    border-radius: var(--ui-radius-lg);
+    background: color-mix(in srgb, var(--ui-orange) 12%, transparent);
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+  }
+
+  .failed p {
+    margin: 0;
+  }
+
+  .failed button {
+    height: 28px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
   }
 
   .problem {
