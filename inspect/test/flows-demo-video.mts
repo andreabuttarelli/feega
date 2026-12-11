@@ -297,7 +297,7 @@ async function drag(from: { x: number; y: number }, to: { x: number; y: number }
   at = to;
 }
 const HUMAN_MS = 100;
-const HOLD = 0.6;
+const HOLD = 0.42;
 const percentNow = async () => parseInt(await page.locator('[data-testid=canvas-percent]').innerText());
 async function canvasZoom(target: number, around: { x: number; y: number }) {
   await moveTo(around.x, around.y);
@@ -328,8 +328,8 @@ const openCanvas = async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
 };
 
-await page.locator('[data-testid=pages-tab]').click();
-await openCanvas();
+await page.locator('[data-testid=view-pages-canvas]').click();
+await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: SNAP_TIMEOUT_MS });
 await chipsReady('/calendar');
 await chipsReady('/');
@@ -344,7 +344,6 @@ await sleep(600);
 await showTitle('flows', 2600);
 await showTitle(null, 1400);
 
-await click(page.locator('[data-testid=pages-tab]'));
 await click(page.locator('[data-testid=view-pages-canvas]'));
 await cut(async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
@@ -392,21 +391,23 @@ await sleep(Math.round(1800 * HOLD));
 const fillHex = page.locator('[data-testid=properties]').getByLabel('Fill hex').first();
 await click(fillHex);
 await page.keyboard.press('Meta+a');
-await type(page.locator('body'), 'ff6a1a');
+await type(page.locator('body'), '#ff6a1a');
 await page.keyboard.press('Enter');
 await sleep(Math.round(2800 * HOLD));
 
 await page.locator('[data-testid=address]').fill('/');
 await page.keyboard.press('Enter');
 await cut(() => sleep(2500));
-await click(page.locator('[data-testid=view-pages-canvas]'));
+await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+await page.keyboard.press('g');
+await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: 2500 }).catch(() => click(page.locator('[data-testid=view-pages-canvas]')));
 await cut(async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await sleep(2500);
 });
 await sleep(Math.round(1400 * HOLD));
 
-await click(page.locator('[data-testid=canvas-record]'));
+await click(page.locator('[data-testid=canvas-record-first]'));
 await page.locator('[data-testid=record-bar]').waitFor();
 await sleep(Math.round(1500 * HOLD));
 await click(app.getByText('Get started'));
@@ -429,7 +430,8 @@ await cut(async () => {
 const snaps = page.locator('[data-testid=flow-snap]');
 {
   const mid = await centerOf(snaps.nth(1));
-  await canvasZoom(38, { x: mid.x + mid.width / 2, y: mid.y + mid.height / 2 });
+  await canvasZoom(46, { x: mid.x + mid.width, y: mid.y + mid.height / 2 });
+  await page.mouse.wheel(0, 0);
 }
 const firstSnap = await centerOf(snaps.first());
 const lastSnap = await centerOf(snaps.last());
