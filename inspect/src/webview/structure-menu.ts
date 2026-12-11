@@ -9,6 +9,7 @@ export const COPY_FOR_AGENT = 'copy-for-agent';
 export const DETACH_ID = 'detach';
 export const FOCUS_ID = 'focus';
 export const ADD_TO_CONTENT = 'add-to-content';
+export const SHOW_IN_FLOWS = 'show-in-flows';
 export const ADD_CHILD_PREFIX = 'add-child:';
 export const WRAP_PREFIX = 'wrap:';
 
@@ -19,10 +20,11 @@ export enum Command {
   Wrap = 'wrap',
   Detach = 'detach',
   Focus = 'focus',
-  Content = 'content'
+  Content = 'content',
+  Flows = 'flows'
 }
 
-export type Picked = { command: Command.Copy } | { command: Command.Structure; op: StructureOp } | { command: Command.Add; kind: AddKind; place: AddPlace } | { command: Command.Wrap; tag: WrapTag } | { command: Command.Detach } | { command: Command.Focus } | { command: Command.Content };
+export type Picked = { command: Command.Copy } | { command: Command.Structure; op: StructureOp } | { command: Command.Add; kind: AddKind; place: AddPlace } | { command: Command.Wrap; tag: WrapTag } | { command: Command.Detach } | { command: Command.Focus } | { command: Command.Content } | { command: Command.Flows };
 
 export const ADD_ITEMS: MenuItem[] = [
   { id: AddKind.Text, label: 'Text' },
@@ -48,6 +50,7 @@ const prefixed = (prefix: string, items: MenuItem[]): MenuItem[] => items.map((i
 
 export const MENU_ITEMS: MenuItem[] = [
   { id: COPY_FOR_AGENT, label: 'Copy for agent' },
+  { id: SHOW_IN_FLOWS, label: 'Show in flows', single: true },
   { id: StructureOp.Duplicate, label: 'Duplicate', shortcut: '⌘D' },
   { id: ADD_TO_CONTENT, label: 'Add to CMS', single: true },
   { id: 'add-child', label: 'Add as child', items: prefixed(ADD_CHILD_PREFIX, ADD_ITEMS), single: true },
@@ -72,6 +75,9 @@ export function pickedOf(id: string): Picked {
   }
   if (id === ADD_TO_CONTENT) {
     return { command: Command.Content };
+  }
+  if (id === SHOW_IN_FLOWS) {
+    return { command: Command.Flows };
   }
   if (id === COPY_FOR_AGENT) {
     return { command: Command.Copy };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AddKind, AddPlace } from '@feega/live-edit/add-node';
 import { StructureOp } from '@feega/live-edit/structure';
 import { WrapTag } from '@feega/live-edit/wrap-node';
-import { ADD_ITEMS, ADD_TO_CONTENT, COPY_FOR_AGENT, Command, FOCUS_ID, MENU_ITEMS, WRAP_ITEMS, fitMenu, menuFor, pickedOf, submenuSpot, type MenuItem } from './structure-menu';
+import { ADD_ITEMS, ADD_TO_CONTENT, SHOW_IN_FLOWS, COPY_FOR_AGENT, Command, FOCUS_ID, MENU_ITEMS, WRAP_ITEMS, fitMenu, menuFor, pickedOf, submenuSpot, type MenuItem } from './structure-menu';
 
 const VIEW = { width: 1000, height: 900 };
 
@@ -106,5 +106,19 @@ describe('Add to CMS', () => {
 
   it('is not offered for several elements', () => {
     expect(menuFor(2).map((item) => item.id)).not.toContain(ADD_TO_CONTENT);
+  });
+});
+
+describe('Show in flows', () => {
+  it('is offered for a single element, between the agent and the structure items', () => {
+    expect(menuFor(1).map((i) => i.id)).toContain(SHOW_IN_FLOWS);
+  });
+
+  it('is left out when several elements are selected', () => {
+    expect(menuFor(3).map((i) => i.id)).not.toContain(SHOW_IN_FLOWS);
+  });
+
+  it('is its own command', () => {
+    expect(pickedOf(SHOW_IN_FLOWS)).toEqual({ command: Command.Flows });
   });
 });

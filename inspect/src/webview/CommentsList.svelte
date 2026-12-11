@@ -3,11 +3,12 @@
   import { ResolveAs, type Pick, type Source } from '../messages';
   import { CommentsAccess } from './visitor-account';
   import type { PageTarget } from './comments';
+  import { targetOfSelector, type SnapTarget } from './snapshot-target';
   import { draftOf, pageDraftOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
 
   type CommentsState = { enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string };
 
-  let { cloud, picked, page = null, activeId = null, access, composing, onsubmit, oncancel, onresolve, onselect, oncopy, onsend, onpublish }: { cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; activeId?: string | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
+  let { cloud, picked, page = null, activeId = null, access, composing, onsubmit, oncancel, onresolve, onselect, onsnap = () => undefined, oncopy, onsend, onpublish }: { cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; activeId?: string | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; onsnap?: (id: string, target: SnapTarget) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
 
   let showResolved = $state(false);
   let text = $state('');
@@ -39,6 +40,15 @@
     onsubmit(draft);
     replyText = '';
     replyingTo = null;
+  }
+
+  function openThread(root: CloudComment) {
+    const snap = targetOfSelector(root.selector);
+    if (snap) {
+      onsnap(root.id, snap);
+      return;
+    }
+    onselect(sourceOfComment(root));
   }
 
   function resolve(id: string) {
@@ -100,7 +110,7 @@
     {#if !threads.length && !composing}<p class="empty" data-testid="comments-empty">{access === CommentsAccess.Guest ? 'No open comments. Sign in to leave one.' : 'No open comments. Select an element and press C to leave one.'}</p>{/if}
     {#each threads as thread (thread.root.id)}
       <div class="thread" class:resolved={thread.root.resolvedAt !== null} class:active={thread.root.id === activeId} data-testid="comment-thread" data-id={thread.root.id}>
-        <button type="button" class="what" onclick={() => onselect(sourceOfComment(thread.root))}>
+        <button type="button" class="what" onclick={() => openThread(thread.root)}>
           <strong>{thread.root.authorName}</strong>
           <span class="meta">{placeOf(thread.root)} · {timeOf(thread.root.createdAt)}</span>
           <span class="body">{thread.root.body}</span>

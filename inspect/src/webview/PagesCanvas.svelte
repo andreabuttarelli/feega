@@ -9,6 +9,7 @@
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, type CanvasView, type Viewport } from './canvas-view';
   import ExampleField from './ExampleField.svelte';
+  import { FocusKind, landingOf, type FlowsFocus } from './flows-focus';
   import RecordedFlows from './RecordedFlows.svelte';
   import StickyNotes from './StickyNotes.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
@@ -33,9 +34,9 @@
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
 
-  type Props = { threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; replayFailed?: string[]; replaying?: string | null; onrecord?: () => void; onreplay?: (slug: string) => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; replayFailed?: string[]; replaying?: string | null; onrecord?: () => void; onreplay?: (slug: string) => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], replayFailed = [], replaying = null, onrecord = () => undefined, onreplay = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], replayFailed = [], replaying = null, onrecord = () => undefined, onreplay = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   const EXTRA_DEVICES = [
     { size: Size.Tablet, icon: Tablet },
@@ -186,6 +187,35 @@
     }
   }
 
+  let landed: FlowsFocus | null = null;
+
+  async function land(target: FlowsFocus) {
+    const treeRoute = target.kind === FocusKind.Card && !target.key.startsWith('flow:') ? target.key.split('::')[0] : null;
+    if (treeRoute !== null && !open.includes(treeRoute)) {
+      open = [...open, treeRoute];
+    }
+    await tick();
+    const found = landingOf(target, { frames: layout.frames, recorded: recorded.cards, edges });
+    if (!found || !shell) {
+      return;
+    }
+    landed = target;
+    if (found.expand && !navOpen.includes(found.expand)) {
+      navOpen = [...navOpen, found.expand];
+      await tick();
+    }
+    shell.focusOn(found.bounds);
+    activeKey = found.arrow;
+  }
+
+  $effect(() => {
+    const target = landOn;
+    const waiting = recorded.cards.length + layout.frames.length;
+    if (target && target !== landed && waiting > 0) {
+      untrack(() => void land(target));
+    }
+  });
+
   const COMMENT_KEY = 'KeyC';
 
   function onkeydown(e: KeyboardEvent) {
@@ -263,11 +293,31 @@
   {/snippet}
 </CanvasShell>
 
+{#if flows.length === 0}
+  <button type="button" class="first" data-testid="canvas-record-first" onclick={onrecord}>Record your first flow</button>
+{/if}
+
 {#if asking}
   <SnapComposer ask={asking} enabled={commentsOn} onsend={(draft) => (onsnapcomment(draft), (asking = null))} oncancel={() => (asking = null)} />
 {/if}
 
 <style>
+  .first {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    z-index: 20;
+    transform: translateX(-50%);
+    padding: 10px 18px;
+    border: 0;
+    border-radius: var(--ui-radius);
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
   .row-label {
     position: absolute;
     margin: 0;
