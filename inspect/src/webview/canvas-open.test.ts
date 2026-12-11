@@ -3,7 +3,9 @@ import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
 import { Act } from './branch-path';
 import { openOf } from './canvas-open';
 import { NodeKind } from './flow-tree';
+import { PageStateChoice } from './page-states';
 import { Size } from './sizes';
+import { StateWay } from '../host/route-states';
 
 const { frames } = layoutCanvas([{ route: '/about', dynamic: false }, { route: '/blog/[slug]', dynamic: true }], CANVAS_COLUMNS);
 
@@ -31,5 +33,25 @@ describe('openOf', () => {
     const frame = { ...frames[0], variant: { key: '/about::branch:b1', route: '/about', kind: NodeKind.Branch, label: 'x', parent: '/about', way: null, box: null, src: null, url: null, height: null, capped: false, path } };
 
     expect(openOf(frame)).toEqual({ route: '/about', size: Size.Desktop, path });
+  });
+});
+
+describe('openOf a state card', () => {
+  const state = (kind: string, way: StateWay | null) => ({ ...frames[0], key: `/about::state:${kind}`, variant: { key: `/about::state:${kind}`, route: '/about', kind: NodeKind.State, label: kind, parent: '/about', way, box: null, src: null, url: null, height: null, capped: false, path: null } });
+
+  it.each([
+    ['loading', PageStateChoice.Loading],
+    ['error', PageStateChoice.Error],
+    ['empty', PageStateChoice.Empty],
+    ['signed-in', PageStateChoice.SignedIn],
+    ['signed-out', PageStateChoice.SignedOut],
+    ['not-found', PageStateChoice.NotFound]
+  ])('opens the page in its %s state', (kind, choice) => {
+    expect(openOf(state(kind, StateWay.Force))).toEqual({ route: '/about', size: Size.Desktop, state: choice });
+  });
+
+  it('opens the page alone when the state cannot be forced from the editor', () => {
+    expect(openOf(state('loading', StateWay.Data))).toEqual({ route: '/about', size: Size.Desktop });
+    expect(openOf(state('loading', null))).toEqual({ route: '/about', size: Size.Desktop });
   });
 });
