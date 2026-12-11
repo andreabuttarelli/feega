@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { navLabelsOf, type Arrow, type Rect } from './flows';
+  import { countLabelsOf, navLabelsOf, type Arrow, type Rect } from './flows';
 
   type Props = { arrows: Arrow[]; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
   let { arrows, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
-  const labels = $derived(navLabelsOf(arrows));
+  const labels = $derived([...navLabelsOf(arrows), ...countLabelsOf(arrows)]);
   const CROWDED_ARROWS = 12;
   const CROWDED_ALPHA = 0.28;
   const CALM_ALPHA = 0.55;

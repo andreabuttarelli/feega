@@ -376,7 +376,7 @@
   .canvas {
     --skeleton: color-mix(in srgb, var(--ui-text) 7%, transparent);
     position: absolute;
-    inset: var(--top-row) 0 0 0;
+    inset: var(--canvas-top, var(--top-row)) 0 0 0;
     z-index: 20;
     overflow: hidden;
     background-color: var(--ui-backdrop);

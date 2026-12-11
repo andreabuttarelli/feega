@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageLink, PageRoute } from '../host/page-route';
 import { LinkKind } from '../host/route-links';
-import { ARROW_HEAD, DOT_GAP, navLabelsOf, ENTRY_INSET, ROW_ENTRY_RISE, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, spinePath } from './flows';
+import { ARROW_HEAD, DOT_GAP, countLabelsOf, navLabelsOf, ENTRY_INSET, ROW_ENTRY_RISE, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, spinePath } from './flows';
 import type { Arrow } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
@@ -16,8 +16,8 @@ describe('edgesOf', () => {
     ]);
   });
 
-  it('drops links to unknown pages, to itself and repeats', () => {
-    expect(edgesOf([page('/', ['/', '/nowhere', '/a', '/a']), page('/a')])).toEqual([{ from: '/', to: '/a' }]);
+  it('drops links to unknown pages and to itself, and counts repeats of one page in one edge', () => {
+    expect(edgesOf([page('/', ['/', '/nowhere', '/a', '/a']), page('/a')])).toEqual([{ from: '/', to: '/a', count: 2 }]);
   });
 
   it('points a link into a dynamic page at its pattern', () => {
@@ -90,11 +90,19 @@ describe('arrowsOf', () => {
     expect(arrow.d.startsWith('M 1280 400 C')).toBe(true);
   });
 
-  it('runs from the bottom to the top of a page below', () => {
+  it('runs on a rail beside the cards when the page is below in the same column', () => {
     const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 0, 1600)], 1);
 
-    expect(arrow.from).toEqual({ x: 640, y: 800 });
-    expect(arrow.to).toEqual({ x: 640, y: 1600 });
+    expect(arrow.from).toEqual({ x: 1280, y: 400 });
+    expect(arrow.to).toEqual({ x: 1280, y: 2000 });
+    expect(arrow.d).toContain('V 1960');
+  });
+
+  it('keeps each of several same-column arrows on its own rail', () => {
+    const frames = [frame('/', 0, 0), frame('/a', 0, 1600), frame('/b', 0, 3200)];
+    const arrows = arrowsOf([{ from: '/', to: '/a' }, { from: '/', to: '/b' }], frames, 1);
+
+    expect(arrows[0].d).not.toBe(arrows[1].d);
   });
 
   it('uses the desktop card of each page', () => {
@@ -269,5 +277,14 @@ describe('arrowsOf along a branch chain', () => {
     expect(arrow.to).toEqual({ x: 2000, y: 1100 + 300 });
     expect(arrow.d.startsWith(`M ${180 + DOT_GAP} ${1100 + 310} C`)).toBe(true);
     expect(arrow.d).not.toContain(' V ');
+  });
+});
+
+describe('countLabelsOf', () => {
+  it('labels an arrow that stands for several links, at its start', () => {
+    const frames = [frame('/', 0, 0), frame('/a', 2000, 0)];
+    const arrows = arrowsOf([{ from: '/', to: '/a', count: 3 }, { from: '/', to: '/b' }], frames, 1);
+
+    expect(countLabelsOf(arrows)).toEqual([{ x: arrows[0].dot.x, y: arrows[0].dot.y, text: '×3' }]);
   });
 });

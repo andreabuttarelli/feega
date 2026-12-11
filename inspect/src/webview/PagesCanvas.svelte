@@ -14,7 +14,6 @@
   import StickyNotes from './StickyNotes.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
   import { newNote, type LoadedFlow, type Note } from '../host/flow-record';
-  import Circle from '@lucide/svelte/icons/circle-dot';
   import StickyNote from '@lucide/svelte/icons/sticky-note';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import FlowArrows from './FlowArrows.svelte';
@@ -284,7 +283,7 @@
     <FlowArrows arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
   {/snippet}
   {#snippet bar()}
-    <button type="button" aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><Circle size={16} strokeWidth={1.5} /></button>
+    <button type="button" class="record" class:labelled={flows.length === 0} aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><span class="rec" aria-hidden="true"></span>{#if flows.length === 0}<span class="record-label" data-testid="canvas-record-first">Record a flow</span>{/if}</button>
     <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={16} strokeWidth={1.5} /></button>
@@ -295,36 +294,34 @@
   {/snippet}
 </CanvasShell>
 
-{#if flows.length === 0}
-  <button type="button" class="first" data-testid="canvas-record-first" onclick={onrecord}>Record your first flow</button>
-{/if}
-
 {#if asking}
   <SnapComposer ask={asking} enabled={commentsOn} onsend={(draft) => (onsnapcomment(draft), (asking = null))} oncancel={() => (asking = null)} />
 {/if}
 
 <style>
-  .first {
-    position: fixed;
-    top: 72px;
-    left: 50%;
-    z-index: 20;
-    transform: translateX(-50%);
-    padding: 8px 14px;
-    border: 0;
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-accent);
-    box-shadow: 0 6px 20px color-mix(in srgb, #000 28%, transparent);
-    color: #fff;
-    font: inherit;
-    font-size: var(--ui-text-md);
-    font-weight: 500;
-    cursor: pointer;
-    transition: filter var(--ui-dur-fast);
+  :global(.zoombar .record.record) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
   }
 
-  .first:hover {
-    filter: brightness(1.1);
+  :global(.zoombar .record.record.labelled) {
+    width: auto;
+    padding: 0 10px 0 8px;
+  }
+
+  .rec {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ui-danger, #e5484d);
+  }
+
+  .record-label {
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-sm);
+    font-weight: 500;
   }
 
   .row-label {
