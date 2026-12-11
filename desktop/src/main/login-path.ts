@@ -1,17 +1,13 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
+import { NVM_VERSIONS, managerBins, mergePaths, type ListDir } from '../../../packages/dev-run/src/tool-path';
 
 const SHELL_TIMEOUT_MS = 15000;
-const NVM_VERSIONS = '.nvm/versions/node';
-const STATIC_BINS = ['.volta/bin', '.local/share/fnm/aliases/default/bin', '.asdf/shims', '.nodenv/shims'];
-const VERSION_PARTS = /\d+/g;
 const SEPARATOR = ':';
 const PATH_LIST = /^[^\s:][^\s]*$/;
 const UNIX_PLATFORMS = new Set(['darwin', 'linux']);
 
 export type RunShell = (shell: string, args: string[]) => Promise<string>;
-
-export type ListDir = (dir: string) => Promise<string[]>;
 
 export type Exists = (dir: string) => boolean;
 
@@ -25,32 +21,10 @@ const listDir: ListDir = async (dir) => {
   }
 };
 
-const versionKey = (name: string): number[] => (name.match(VERSION_PARTS) ?? []).map(Number);
-
-const newer = (a: string, b: string): number => {
-  const [left, right] = [versionKey(a), versionKey(b)];
-  for (let i = 0; i < Math.max(left.length, right.length); i++) {
-    const diff = (right[i] ?? 0) - (left[i] ?? 0);
-    if (diff !== 0) {
-      return diff;
-    }
-  }
-  return 0;
-};
-
-export async function managerBins(home: string, list: ListDir): Promise<string[]> {
-  const nvmRoot = `${home}/${NVM_VERSIONS}`;
-  const latest = (await list(nvmRoot)).sort(newer)[0];
-  const nvm = latest ? [`${nvmRoot}/${latest}/bin`] : [];
-  return [...nvm, ...STATIC_BINS.map((bin) => `${home}/${bin}`)];
-}
-
 export const pathFromShellOutput = (output: string): string | null => {
   const last = output.trim().split('\n').at(-1)?.trim() ?? '';
   return PATH_LIST.test(last) && last.includes('/') ? last : null;
 };
-
-export const mergePaths = (first: string, second: string): string => [...new Set([...first.split(SEPARATOR), ...second.split(SEPARATOR)])].filter(Boolean).join(SEPARATOR);
 
 export const runShell: RunShell = (shell, args) =>
   new Promise((resolve, reject) => {

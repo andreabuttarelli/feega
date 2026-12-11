@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { managerBins, mergePaths, pathFromShellOutput, readLoginPath } from './login-path';
+import { pathFromShellOutput, readLoginPath } from './login-path';
 
 describe('login path', () => {
   it('takes the last line of shell output as the PATH', () => {
@@ -9,10 +9,6 @@ describe('login path', () => {
   it('ignores output that is not a path list', () => {
     expect(pathFromShellOutput('oh no\n')).toBeNull();
     expect(pathFromShellOutput('')).toBeNull();
-  });
-
-  it('puts login entries first and keeps the current ones once', () => {
-    expect(mergePaths('/opt/homebrew/bin:/usr/bin', '/usr/bin:/bin')).toBe('/opt/homebrew/bin:/usr/bin:/bin');
   });
 
   it('asks the user shell once and merges its PATH', async () => {
@@ -38,11 +34,5 @@ describe('login path', () => {
     await readLoginPath({ platform: 'darwin', env, run: async () => Promise.reject(new Error('timeout')), list: async (dir) => dirs[dir] ?? [], exists: () => false });
 
     expect(env.PATH).toBe('/Users/v/.nvm/versions/node/v22.11.0/bin:/usr/bin');
-  });
-
-  it('lists the bins of volta, fnm, asdf and nodenv', async () => {
-    const bins = await managerBins('/h', async () => []);
-
-    expect(bins).toEqual(['/h/.volta/bin', '/h/.local/share/fnm/aliases/default/bin', '/h/.asdf/shims', '/h/.nodenv/shims']);
   });
 });
