@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PageLink, PageRoute } from '../host/page-route';
 import { LinkKind } from '../host/route-links';
-import { ARROW_HEAD, ENTRY_INSET, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, spinePath } from './flows';
+import { ARROW_HEAD, DOT_GAP, navLabelsOf, ENTRY_INSET, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, spinePath } from './flows';
+import type { Arrow } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
@@ -123,19 +124,19 @@ describe('arrowsOf from the element of the link', () => {
   const edge = { from: '/', to: '/a', link: { file: FILE, line: 2, col: 99, kind: LinkKind.Attribute } };
   const at = (y: number, x = 100) => ({ '/': [{ src: `${FILE}:2:1`, tag: 'a', x, y, w: 80, h: 20 }] });
 
-  it('starts at the right edge of the element for a page to the right', () => {
+  it('starts just outside the right edge of the element for a page to the right', () => {
     const [arrow] = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, at(300));
 
-    expect(arrow.from).toEqual({ x: 180, y: 310 });
-    expect(arrow.dot).toEqual({ x: 180, y: 310 });
+    expect(arrow.from).toEqual({ x: 180 + DOT_GAP, y: 310 });
+    expect(arrow.dot).toEqual({ x: 180 + DOT_GAP, y: 310 });
     expect(arrow.source).toEqual({ x: 100, y: 300, w: 80, h: 20 });
-    expect(arrow.d.startsWith('M 180 310 C')).toBe(true);
+    expect(arrow.d.startsWith(`M ${180 + DOT_GAP} 310 C`)).toBe(true);
   });
 
-  it('starts at the left edge of the element for a page to the left', () => {
+  it('starts just outside the left edge of the element for a page to the left', () => {
     const [arrow] = arrowsOf([edge], [frame('/', 3000, 0), frame('/a', 0, 0)], 1, at(300));
 
-    expect(arrow.from).toEqual({ x: 3100, y: 310 });
+    expect(arrow.from).toEqual({ x: 3100 - DOT_GAP, y: 310 });
   });
 
   it('places the element on the card it was found in', () => {
@@ -201,13 +202,13 @@ describe('arrowsOf down a state tree', () => {
     expect(arrow.d).toBe(spinePath(arrow.from, arrow.to, -SPINE_GAP, SPINE_RADIUS));
   });
 
-  it('starts at the left edge of the trigger and keeps the box to outline', () => {
+  it('starts under the trigger, below its text, and keeps the box to outline', () => {
     const box = { x: 100, y: 300, w: 80, h: 20 };
     const [arrow] = arrowsOf([{ ...state, to: '/::branch:b1', box }], [frame('/', 500, 0), under('/::branch:b1', 1100)], 1);
 
-    expect(arrow.from).toEqual({ x: 600, y: 310 });
+    expect(arrow.from).toEqual({ x: 640, y: 320 + DOT_GAP });
     expect(arrow.source).toEqual({ x: 600, y: 300, w: 80, h: 20 });
-    expect(arrow.d.startsWith('M 600 310 H')).toBe(true);
+    expect(arrow.d.startsWith(`M 640 ${320 + DOT_GAP} H`)).toBe(true);
   });
 
   it('shares the spine of the page for a card under a card of the tree', () => {
@@ -236,3 +237,30 @@ describe('arrowsOf into a page with a tree open', () => {
   });
 });
 
+
+describe('navLabelsOf', () => {
+  const nav = (key: string, x: number, y: number, count = 6) => ({ key, dot: { x, y }, nav: { id: key, count, expanded: false } }) as Arrow;
+
+  it('gives one label per page, above the leftmost dot of its nav links', () => {
+    const labels = navLabelsOf([nav('/>/a', 300, 40), nav('/>/b', 200, 42), nav('/>/c', 260, 41)]);
+
+    expect(labels).toEqual([{ x: 200, y: 40, text: 'nav ×6' }]);
+  });
+
+  it('keeps pages apart', () => {
+    expect(navLabelsOf([nav('/>/a', 300, 40), nav('/x>/a', 300, 900, 3)]).map((l) => l.text)).toEqual(['nav ×6', 'nav ×3']);
+  });
+
+  it('skips arrows that are not nav links', () => {
+    expect(navLabelsOf([{ key: '/>/a', dot: { x: 0, y: 0 }, nav: null } as Arrow])).toEqual([]);
+  });
+});
+
+describe('which arrows are tree arrows', () => {
+  it('marks only the arrows down a tree', () => {
+    const under = { ...frame('/', 0, 1100), key: '/::state:loading', variant: {} as CanvasFrame['variant'] };
+    const page = arrowsOf([{ from: '/', to: '/a' }, { from: '/', to: '/::state:loading', tree: true }], [frame('/', 0, 0), frame('/a', 2000, 0), under], 1);
+
+    expect(page.map((arrow) => arrow.tree)).toEqual([false, true]);
+  });
+});

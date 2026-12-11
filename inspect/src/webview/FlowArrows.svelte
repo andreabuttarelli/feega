@@ -1,14 +1,15 @@
 <script lang="ts">
-  import type { Arrow, Rect } from './flows';
+  import { navLabelsOf, type Arrow, type Rect } from './flows';
 
-  type Props = { arrows: Arrow[]; active: Arrow | null; ring: Rect | null; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
+  type Props = { arrows: Arrow[]; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
-  let { arrows, active, ring, onhover, ontoggle }: Props = $props();
+  let { arrows, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
+  const labels = $derived(navLabelsOf(arrows));
 </script>
 
-<svg class="flows" data-testid="flow-arrows" aria-hidden="true">
+<svg class="flows" class:quiet data-testid="flow-arrows" aria-hidden="true">
   {#each arrows as arrow (arrow.key)}
-    <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:active={arrow.key === active?.key}>
+    <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:active={arrow.key === active?.key}>
       <path class="line" d={arrow.d} />
       <path class="head" d={arrow.head} />
     </g>
@@ -23,9 +24,9 @@
 
   {#each arrows as arrow (arrow.key)}
     <circle class="dot" class:nav={arrow.nav !== null} data-testid="flow-dot" cx={arrow.dot.x} cy={arrow.dot.y} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} onclick={() => arrow.nav && ontoggle(arrow.nav.id)} />
-    {#if arrow.nav}
-      <text class="count" data-testid="flow-nav" x={arrow.dot.x} y={arrow.dot.y}>nav ×{arrow.nav.count}</text>
-    {/if}
+  {/each}
+  {#each labels as label (label.text + label.x)}
+    <text class="count" data-testid="flow-nav" x={label.x} y={label.y}>{label.text}</text>
   {/each}
 </svg>
 
@@ -45,6 +46,10 @@
     stroke: var(--ui-accent);
     stroke-width: 2.5px;
     vector-effect: non-scaling-stroke;
+  }
+
+  .quiet g:not(.active):not(.tree) {
+    opacity: 0.15;
   }
 
   .nav .line {
@@ -78,7 +83,7 @@
   }
 
   .count {
-    transform: translate(calc(12px / var(--zoom)), calc(-12px / var(--zoom)));
+    transform: translate(0, calc(-16px / var(--zoom)));
     fill: var(--ui-accent-text, var(--ui-accent));
     font-size: calc(11px / var(--zoom));
     paint-order: stroke;

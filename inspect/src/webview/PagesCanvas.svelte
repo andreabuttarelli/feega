@@ -175,7 +175,7 @@
     {/each}
   {/snippet}
   {#snippet overlay()}
-    <FlowArrows {arrows} {active} {ring} onhover={watchArrow} ontoggle={toggleNav} />
+    <FlowArrows {arrows} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
   {/snippet}
   {#snippet bar()}
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={14} /></button>

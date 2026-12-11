@@ -17,7 +17,7 @@ export type Point = { x: number; y: number };
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-export type Arrow = { key: string; from: Point; to: Point; d: string; head: string; dot: Point; source: Rect | null; target: string; nav: NavInfo | null };
+export type Arrow = { key: string; from: Point; to: Point; d: string; head: string; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean };
 
 export type Anchors = Record<string, SnapAnchor[]>;
 
@@ -29,6 +29,7 @@ export const SPINE_GAP = 100;
 export const SPINE_RADIUS = 40;
 export const TREE_START = 60;
 export const ENTRY_INSET = 40;
+export const DOT_GAP = 8;
 const HOME_ROUTE = '/';
 const ERROR_PAGE = new RegExp(`(^|/)(404|500|_error|not-found|${NOT_FOUND_VALUE})$`);
 const CARD_SIZE = Size.Desktop;
@@ -159,7 +160,7 @@ function sourceRect(edge: FlowEdge, card: CanvasFrame, anchors: Anchors): Rect |
 function fromElement(rect: Rect, side: Side): Side {
   const out = side.out.x === 0 ? { x: 1, y: 0 } : side.out;
 
-  return { point: { x: out.x > 0 ? rect.x + rect.w : rect.x, y: rect.y + rect.h / 2 }, out };
+  return { point: { x: (out.x > 0 ? rect.x + rect.w : rect.x) + out.x * DOT_GAP, y: rect.y + rect.h / 2 }, out };
 }
 
 const cardId = (f: CanvasFrame) => (f.variant ? f.key : f.route);
@@ -180,10 +181,25 @@ export function spinePath(start: Point, end: Point, spineX: number, radius: numb
 
 function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
   const source = boxOnCard(edge.box, a);
-  const start = source ? { x: source.x, y: source.y + source.h / 2 } : { x: a.x, y: a.y + a.height - TREE_START };
+  const start = source ? { x: source.x + source.w / 2, y: source.y + source.h + DOT_GAP } : { x: a.x, y: a.y + a.height - TREE_START };
   const end = { x: b.x, y: b.y + b.height / 2 };
 
-  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: spinePath(start, end, Math.min(a.x, b.x) - SPINE_GAP, SPINE_RADIUS), head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null };
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: spinePath(start, end, Math.min(a.x, b.x) - SPINE_GAP, SPINE_RADIUS), head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true };
+}
+
+export type NavLabel = { x: number; y: number; text: string };
+
+export function navLabelsOf(arrows: Arrow[]): NavLabel[] {
+  const groups = new Map<string, Arrow[]>();
+
+  for (const arrow of arrows) {
+    if (arrow.nav) {
+      const page = arrow.key.split('>')[0];
+      groups.set(page, [...(groups.get(page) ?? []), arrow]);
+    }
+  }
+
+  return [...groups.values()].map((group) => ({ x: Math.min(...group.map((a) => a.dot.x)), y: Math.min(...group.map((a) => a.dot.y)), text: `nav ×${Math.max(...group.map((a) => a.nav!.count))}` }));
 }
 
 export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number, anchors: Anchors = {}, entryTop: ReadonlySet<string> = new Set()): Arrow[] {
@@ -213,7 +229,7 @@ export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number
     const { point: end } = sides.to;
     const travel = { x: -sides.to.out.x, y: -sides.to.out.y };
 
-    arrows.push({ key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`, head: headOf(end, travel, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: edge.nav ?? null });
+    arrows.push({ key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`, head: headOf(end, travel, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: edge.nav ?? null, tree: false });
   }
 
   return arrows;
