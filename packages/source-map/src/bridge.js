@@ -8,6 +8,7 @@ import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
 import { watchPageMount } from './page-mount.js';
 import { watchLinks } from './links.js';
+import { branchesOf } from './branches.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -38,6 +39,8 @@ export const MODE = 'feega:mode';
 export const TEXT_EDIT = 'feega:text:edit';
 export const SET_COOKIE = 'feega:cookie:set';
 export const PAGE_STATE = 'feega:page-state';
+export const BRANCHES = 'feega:branches';
+export const BRANCHED = 'feega:branched';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
@@ -151,6 +154,13 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
         (error) => answer({ type: CAPTURED, id: request.id, error: error?.message ?? String(error) })
       );
     },
+    [BRANCHES]: (request) => {
+      const answer = reply;
+      loadedRenderer(render).then((draw) => branchesOf(win, request, draw)).then(
+        (branches) => answer({ type: BRANCHED, id: request.id, branches }),
+        (error) => answer({ type: BRANCHED, id: request.id, error: error?.message ?? String(error) })
+      );
+    },
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
     [TREE]: () => {
       treeWanted = true;
@@ -223,8 +233,10 @@ function forwardUndo(win, e, send) {
   send({ type: KEY, key: e.key, code: e.code, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
 }
 
+const loadedRenderer = async (render) => render ?? (await loadRenderer());
+
 async function captured(win, request, render) {
-  const draw = render ?? (await loadRenderer());
+  const draw = await loadedRenderer(render);
   if (request.full) {
     return captureFull(win, request, draw);
   }

@@ -162,6 +162,16 @@ describe('the bridge answering a capture', () => {
     expect(up).toContainEqual({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [] });
   });
 
+  it('replies with the branches of the page and the id it was asked for', async () => {
+    const { render } = renderer();
+    const { up, send } = bridged(render);
+
+    send({ type: 'feega:branches', id: 9, scale: 1, maxHeight: 15000, settle: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(up).toContainEqual({ type: 'feega:branched', id: 9, branches: [] });
+  });
+
   it('replies with the reason when the page cannot be drawn', async () => {
     const { up, send } = bridged(async () => {
       throw new Error('tainted canvas');
