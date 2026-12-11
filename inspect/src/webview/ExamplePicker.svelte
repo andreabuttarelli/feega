@@ -10,8 +10,8 @@
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger class="example-picker" title="Value shown for this route" aria-label="Value shown for this route" data-testid="example-picker">
-    <span class="value">{examples[0]?.label}</span><ChevronDown size="1em" />
+  <DropdownMenu.Trigger class="example-picker" title="Pick the value shown for this route" aria-label="Pick the value shown for this route" data-testid="example-picker">
+    <span class="value">{examples[0]?.path}</span><ChevronDown size="1em" />
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
     <DropdownMenu.Content class="dropdown-menu example-menu" sideOffset={4} align="start">
@@ -29,21 +29,18 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3em;
-    max-width: 14em;
-    margin-left: 0.6em;
-    padding: 0.1em 0.5em;
+    min-width: 5em;
+    padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-input);
-    color: var(--ui-text-2);
+    background: none;
+    color: inherit;
     font: inherit;
-    font-size: 0.7em;
-    font-weight: 500;
+    letter-spacing: inherit;
     cursor: pointer;
   }
 
   :global(.example-picker:hover) {
-    background: var(--ui-input-hover);
+    color: var(--ui-text);
   }
 
   .value {

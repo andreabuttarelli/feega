@@ -27,10 +27,10 @@ const open = () => {
 };
 
 describe('the value picker of a dynamic frame', () => {
-  it('shows the value now rendered', () => {
+  it('is the route name, with the value now rendered in place of its params', () => {
     show();
 
-    expect(document.querySelector('[data-testid="example-picker"]')?.textContent?.trim()).toBe('a / b');
+    expect(document.querySelector('[data-testid="example-picker"]')?.textContent?.trim()).toBe('/docs/a/b');
   });
 
   it('lists every known value when opened', async () => {
