@@ -52,3 +52,5 @@ const SWITCH_TABS: Record<SwitchMode, Tab[]> = {
 };
 
 export const tabsOfSwitch = (mode: EditorMode, flowsShown: boolean): Tab[] => SWITCH_TABS[switchOf(mode, flowsShown)];
+
+export const modeOn = (mode: SwitchMode, editor: EditorMode, flowsShown: boolean): boolean => switchOf(editor, flowsShown) === mode;
