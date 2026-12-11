@@ -25,7 +25,7 @@ Opening the popover again while the session is live shows the same link: nothing
 
 ## Plans and editors
 
-Live share and real-time collaboration are part of Feega Cloud: €15 per editor per month, €12 on the annual plan, a seat for every editor who shares. Content editors and viewers are always free and unlimited, so guests who open a link never cost a seat.
+For a limited time Live share, collaborators-only links and real-time collaboration are free for every team, with any number of editors. Cloud sandboxes stay paid. Afterwards they are part of Feega Cloud: €15 per editor per month, €12 on the annual plan, a seat for every editor who shares. Content editors and viewers are always free and unlimited, so guests who open a link never cost a seat.
 
 - Without a subscription, nobody on the team can start a Live link, alone or in a team. The editor keeps working on your computer.
 - With a subscription, every editor shares by link or with collaborators only.

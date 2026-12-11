@@ -55,4 +55,4 @@ export const TEAM_LINES = [
 ] as const;
 
 export const freeAnswer = (): string =>
-  'Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no AI. Feega Cloud in the browser is free for one editor, in beta. Live links, comments and real-time collaboration need Team, €15 per editor a month. Viewers are free.';
+  'Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no AI. For a limited time Feega Cloud is free for every team, with live links and real-time collaboration, and Cloud sandboxes are paid. Afterwards Feega Cloud in the browser is free for one editor, in beta, and Live links, comments and real-time collaboration need Team, €15 per editor a month. Viewers are free.';

@@ -48,6 +48,14 @@ describe('where the project card goes for a sandbox org', () => {
     expect(await run({ env: { ...ENV, SANDBOX_ORG_IDS: '' }, sessions: [live] })).toBeNull();
   });
 
+  it('does nothing for a free team during the free Cloud period: sandboxes stay invite only', async () => {
+    const { VERCEL_SANDBOX_TOKEN, VERCEL_SANDBOX_TEAM_ID, VERCEL_SANDBOX_PROJECT_ID } = ENV;
+    const configured = { VERCEL_SANDBOX_TOKEN, VERCEL_SANDBOX_TEAM_ID, VERCEL_SANDBOX_PROJECT_ID, FREE_CLOUD_UNTIL: '2099-01-01' };
+
+    expect(await run({ env: configured, sessions: [live] })).toBeNull();
+    expect(await run({ env: configured, requested: Requested.Sandbox })).toBeNull();
+  });
+
   it('does nothing for a repo that is not a Feega project yet', async () => {
     expect(await run({ projects: [] })).toBeNull();
   });

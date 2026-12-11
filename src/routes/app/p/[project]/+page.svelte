@@ -4,4 +4,4 @@
   let { data } = $props();
 </script>
 
-<CloudApp access={data.access} editors={data.editors} teamBanner={data.teamBanner} email={data.profile?.email ?? ''} />
+<CloudApp access={data.access} editors={data.editors} teamBanner={data.teamBanner} freeDaysLeft={data.freeDaysLeft} email={data.profile?.email ?? ''} />
