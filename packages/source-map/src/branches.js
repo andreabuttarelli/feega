@@ -40,17 +40,19 @@ export const triggersIn = (doc) => shownCandidates(doc).filter(safe);
 
 const hoverHostsIn = (win) => [...win.document.querySelectorAll(HOVER_HOSTS)].filter((el) => el.closest(NAV_AREAS) && visible(el));
 
-const candidatesIn = (win) => [...new Set([...shownCandidates(win.document), ...hoverHostsIn(win)])];
+const byPage = (a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1);
+
+const candidatesIn = (win) => [...new Set([...shownCandidates(win.document), ...hoverHostsIn(win)])].sort(byPage);
 
 const clickable = (el) => el.matches(CANDIDATES) && safe(el);
 
-function stepOf(doc, el, act) {
+function placeOf(doc, el) {
   const src = el.getAttribute(SOURCE_ATTR);
   if (!src) {
     return null;
   }
 
-  return { src, nth: [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)].indexOf(el), act };
+  return { src, nth: [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)].indexOf(el) };
 }
 
 function kindOf(el, doc) {
@@ -149,13 +151,14 @@ export async function branchesOf(win, { scale, maxHeight, settle, depth = MAX_DE
     const known = new Set(candidatesIn(win));
     const selectedTab = kind === Kind.Tab ? trigger.parentElement?.querySelector('[role="tab"][aria-selected="true"]') : null;
     const box = boxOf(win, trigger);
+    const place = placeOf(doc, trigger);
     const act = await reveal(trigger, before);
     if (act === null) {
       return;
     }
     const shot = await captureFull(win, { scale, maxHeight }, render);
     const id = `b${found.length + 1}`;
-    found.push({ id, parent, label: labelOf(trigger), kind, src: trigger.getAttribute(SOURCE_ATTR), step: stepOf(doc, trigger, act), ...box, png: shot.png, height: shot.height, capped: shot.capped });
+    found.push({ id, parent, label: labelOf(trigger), kind, src: trigger.getAttribute(SOURCE_ATTR), step: place && { ...place, act }, ...box, png: shot.png, height: shot.height, capped: shot.capped });
 
     if (level < depth) {
       const reopenThis = () => reopen(trigger, act);

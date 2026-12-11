@@ -192,6 +192,21 @@ const NAV = `
 
 const navPage = () => new JSDOM(`<body>${NAV}</body>`, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
 
+describe('branchesOf: an item that removes itself', () => {
+  it('records where the item was before the click took it out of the page', async () => {
+    const win = new JSDOM(
+      `<body><button id="add" aria-haspopup="true" aria-expanded="false" onclick="document.getElementById('menu').hidden = false; this.setAttribute('aria-expanded', 'true')">Add</button>
+        <div id="menu" role="menu" hidden><button role="menuitem" data-feega-src="x.svelte:4:5" onclick="document.getElementById('menu').remove(); document.getElementById('dlg').setAttribute('open', '')">New event</button></div>
+        <dialog id="dlg"><p>form</p></dialog></body>`,
+      { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' }
+    ).window as unknown as Window;
+
+    const found = await run(win);
+
+    expect(found.find((b) => b.label === 'New event')?.step).toEqual({ src: 'x.svelte:4:5', nth: 0, act: 'click' });
+  });
+});
+
 describe('branchesOf: hover menus', () => {
   it('opens a menu that a :hover rule shows, one a script unhides and one a script builds, on mouseenter', async () => {
     const found = await run(navPage());
@@ -217,5 +232,19 @@ describe('branchesOf: hover menus', () => {
 
     expect(win.document.body.innerHTML).toBe(before);
     expect(win.document.getElementById('mega')!.hidden).toBe(true);
+  });
+
+  it('visits triggers in the order of the page, hover or click', async () => {
+    const win = navPage();
+    const late = win.document.createElement('button');
+    late.textContent = 'Late';
+    late.setAttribute('aria-expanded', 'false');
+    late.setAttribute('onclick', "this.setAttribute('aria-expanded', String(this.getAttribute('aria-expanded') !== 'true'))");
+    win.document.querySelector('nav')!.append(late);
+
+    const labels = (await run(win)).map((b) => b.label);
+
+    expect(labels[0]).toBe('Products');
+    expect(labels.at(-1)).toBe('Late');
   });
 });
