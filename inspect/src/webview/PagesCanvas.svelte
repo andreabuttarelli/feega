@@ -78,7 +78,8 @@
 
   const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
 
-  const jobOf = (f: CanvasFrame): SnapJob => ({ key: f.key, target: f.target!, x: f.x, y: f.y, width: f.width, height: f.height, device: { w: SIZES[f.size].width ?? f.width, h: SIZES[f.size].height ?? f.height }, sources: sourcesOf(f), ...extrasOf(f) });
+  const pathsOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.to))] : []);
+  const jobOf = (f: CanvasFrame): SnapJob => ({ key: f.key, target: f.target!, x: f.x, y: f.y, width: f.width, height: f.height, device: { w: SIZES[f.size].width ?? f.width, h: SIZES[f.size].height ?? f.height }, sources: sourcesOf(f), paths: pathsOf(f), ...extrasOf(f) });
 
   const WAYS: Record<string, StateWay> = { force: StateWay.Force, visit: StateWay.Visit, data: StateWay.Data };
 

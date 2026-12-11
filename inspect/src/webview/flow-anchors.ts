@@ -4,6 +4,9 @@ import type { LinkSite } from './flows';
 
 const MAX_TAG_LINES = 6;
 const SOURCE = /^(.*):(\d+):(\d+)$/;
+const TRAILING_SLASH = /\/$/;
+const LOCALE_PREFIX = /^\/[a-z]{2}(-[A-Za-z]{2})?(?=\/|$)/;
+const HOME = '/';
 
 type Placed = { anchor: SnapAnchor; line: number; col: number };
 
@@ -20,6 +23,12 @@ function placed(anchor: SnapAnchor, file: string): Placed | null {
 
 const later = (a: Placed, b: Placed) => (a.line === b.line ? a.col > b.col : a.line > b.line);
 
+const plain = (path: string) => path.replace(TRAILING_SLASH, '') || HOME;
+
+const goesTo = (anchor: SnapAnchor, path: string) => anchor.href !== undefined && [plain(anchor.href), plain(anchor.href.replace(LOCALE_PREFIX, ''))].includes(plain(path));
+
+const topmost = (found: SnapAnchor[]) => found.reduce<SnapAnchor | null>((best, one) => (best === null || one.y < best.y ? one : best), null);
+
 export function anchorOf(link: LinkSite, anchors: SnapAnchor[]): SnapAnchor | null {
   if (link.kind !== LinkKind.Attribute) {
     return null;
@@ -27,5 +36,5 @@ export function anchorOf(link: LinkSite, anchors: SnapAnchor[]): SnapAnchor | nu
   const above = anchors.map((anchor) => placed(anchor, link.file)).filter((one): one is Placed => one !== null && before(one, link) && link.line - one.line <= MAX_TAG_LINES);
   const nearest = above.reduce<Placed | null>((best, one) => (best === null || later(one, best) ? one : best), null);
 
-  return nearest?.anchor ?? null;
+  return nearest?.anchor ?? topmost(anchors.filter((anchor) => anchor.w > 0 && anchor.h > 0 && goesTo(anchor, link.path)));
 }

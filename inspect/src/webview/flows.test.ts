@@ -42,7 +42,7 @@ describe('edgesOf with the place of each link', () => {
   it('keeps the file and line of the link an edge comes from', () => {
     const pages = [withRefs('/', [ref('/a', 'src/routes/+page.svelte', 3)]), page('/a')];
 
-    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/a', link: { file: 'src/routes/+page.svelte', line: 3, col: 1, kind: LinkKind.Attribute } }]);
+    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/a', link: { file: 'src/routes/+page.svelte', line: 3, col: 1, kind: LinkKind.Attribute, path: '/a' } }]);
   });
 
   it('prefers a link element over a navigation call to the same page', () => {
@@ -55,7 +55,7 @@ describe('edgesOf with the place of each link', () => {
     const nav = ref('/c', 'src/routes/+layout.svelte', 4);
     const pages = [withRefs('/', [nav]), withRefs('/a', [nav]), withRefs('/b', [nav]), page('/c')];
 
-    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/c', link: { file: nav.file, line: 4, col: 1, kind: LinkKind.Attribute }, nav: { id: 'src/routes/+layout.svelte:4>/c', count: 3, expanded: false } }]);
+    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/c', link: { file: nav.file, line: 4, col: 1, kind: LinkKind.Attribute, path: '/c' }, nav: { id: 'src/routes/+layout.svelte:4>/c', count: 3, expanded: false } }]);
   });
 
   it('draws the nav link from every page once it is expanded', () => {
@@ -77,7 +77,7 @@ describe('edgesOf with the place of each link', () => {
     const nav = ref('/c', 'layout.svelte', 1);
     const pages = [withRefs('/', [nav, ref('/c', 'home.svelte', 7)]), withRefs('/a', [nav]), page('/c')];
 
-    expect(edgesOf(pages).filter((e) => e.from === '/')).toEqual([{ from: '/', to: '/c', link: { file: 'home.svelte', line: 7, col: 1, kind: LinkKind.Attribute } }]);
+    expect(edgesOf(pages).filter((e) => e.from === '/')).toEqual([{ from: '/', to: '/c', link: { file: 'home.svelte', line: 7, col: 1, kind: LinkKind.Attribute, path: '/c' } }]);
   });
 });
 
@@ -121,7 +121,7 @@ describe('arrowsOf', () => {
 
 describe('arrowsOf from the element of the link', () => {
   const FILE = 'p.svelte';
-  const edge = { from: '/', to: '/a', link: { file: FILE, line: 2, col: 99, kind: LinkKind.Attribute } };
+  const edge = { from: '/', to: '/a', link: { file: FILE, line: 2, col: 99, kind: LinkKind.Attribute, path: '/a' } };
   const at = (y: number, x = 100) => ({ '/': [{ src: `${FILE}:2:1`, tag: 'a', x, y, w: 80, h: 20 }] });
 
   it('starts just outside the right edge of the element for a page to the right', () => {
