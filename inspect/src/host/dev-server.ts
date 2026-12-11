@@ -1,12 +1,12 @@
 import { childEnvOf } from './child-env';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { timeline, timelineModeOf } from './timeline';
-import { access, readFile, readdir } from 'node:fs/promises';
+import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { connect, createServer } from 'node:net';
 import { basename, join, posix } from 'node:path';
 import { devProxy } from './dev-proxy';
 import { portsServing, servesWorkspace } from './listener';
-import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
+import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, lockfileFile, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
@@ -97,7 +97,8 @@ async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> 
 export async function factsOf(root: string): Promise<RepoFacts> {
   const files = (await filesUnder(root)).filter(planFile);
   const texts = Object.fromEntries(await Promise.all(textsWanted(files).map(async (f) => [f, await readFile(join(root, f), 'utf8')] as const)));
-  return { files, texts };
+  const mtimes = Object.fromEntries(await Promise.all(files.filter(lockfileFile).map(async (f) => [f, ((await stat(join(root, f)).catch(() => null))?.mtimeMs ?? 0)] as const)));
+  return { files, texts, mtimes };
 }
 
 export function freePort(): Promise<number> {
@@ -273,7 +274,7 @@ async function staticSite(root: string, folder: string, launcherSource: string, 
   const bridgeDir = join(root, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
   const proxy = await devProxy(site.url, bridgeDir);
-  const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
+  const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, why: '', notice: null, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
   hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
 
   return { url: proxy.url, upstream: site.url, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };

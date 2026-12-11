@@ -392,3 +392,30 @@ describe('appChoicesIn', () => {
     expect(appChoicesIn(repo({ 'package.json': { scripts: { prepare: 'x' } } }))).toEqual([]);
   });
 });
+
+const VITE_APP = { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } };
+
+type Pick = { name: string; texts: Texts; names: string[]; mtimes?: Record<string, number>; manager: Manager; why: string; notice: string | null };
+
+const PICKS: Pick[] = [
+  { name: 'a single lockfile', texts: { 'package.json': VITE_APP }, names: ['pnpm-lock.yaml'], manager: Manager.Pnpm, why: 'found pnpm-lock.yaml', notice: null },
+  { name: 'the packageManager field', texts: { 'package.json': { ...VITE_APP, packageManager: 'pnpm@9.15.0' } }, names: [], manager: Manager.Pnpm, why: 'package.json packageManager is pnpm@9.15.0', notice: null },
+  { name: 'no lockfile and no field', texts: { 'package.json': VITE_APP }, names: [], manager: Manager.Npm, why: 'no lockfile and no packageManager field', notice: null },
+  { name: 'two lockfiles, pnpm newer', texts: { 'package.json': VITE_APP }, names: ['pnpm-lock.yaml', 'package-lock.json'], mtimes: { 'pnpm-lock.yaml': 20, 'package-lock.json': 10 }, manager: Manager.Pnpm, why: 'found pnpm-lock.yaml', notice: 'found pnpm-lock.yaml and package-lock.json, using the newest: pnpm-lock.yaml' },
+  { name: 'two lockfiles, npm newer', texts: { 'package.json': VITE_APP }, names: ['pnpm-lock.yaml', 'package-lock.json'], mtimes: { 'pnpm-lock.yaml': 10, 'package-lock.json': 20 }, manager: Manager.Npm, why: 'found package-lock.json', notice: 'found pnpm-lock.yaml and package-lock.json, using the newest: package-lock.json' },
+  { name: 'two lockfiles without times', texts: { 'package.json': VITE_APP }, names: ['package-lock.json', 'pnpm-lock.yaml'], manager: Manager.Pnpm, why: 'found pnpm-lock.yaml', notice: 'found package-lock.json and pnpm-lock.yaml, using the newest: pnpm-lock.yaml' },
+  { name: 'the field over conflicting lockfiles', texts: { 'package.json': { ...VITE_APP, packageManager: 'npm@10.8.0' } }, names: ['pnpm-lock.yaml', 'package-lock.json'], manager: Manager.Npm, why: 'package.json packageManager is npm@10.8.0', notice: null },
+  { name: 'a lockfile at the repo root, app in a folder', texts: { 'package.json': { name: 'root' }, 'web/package.json': VITE_APP }, names: ['pnpm-lock.yaml'], manager: Manager.Pnpm, why: 'found pnpm-lock.yaml', notice: null },
+  { name: 'the nearest lockfile wins', texts: { 'package.json': { name: 'root' }, 'web/package.json': VITE_APP }, names: ['pnpm-lock.yaml', 'web/package-lock.json'], manager: Manager.Npm, why: 'found web/package-lock.json', notice: null },
+  { name: 'the field at the repo root, app in a folder', texts: { 'package.json': { name: 'root', packageManager: 'pnpm@9.15.0' }, 'web/package.json': VITE_APP }, names: [], manager: Manager.Pnpm, why: 'package.json packageManager is pnpm@9.15.0', notice: null },
+  { name: 'yarn berry beside its marker', texts: { 'package.json': VITE_APP }, names: ['yarn.lock', '.yarnrc.yml'], manager: Manager.YarnBerry, why: 'found yarn.lock', notice: null }
+];
+
+describe('which package manager a project uses, and why', () => {
+  it.each(PICKS)('$name', ({ texts, names, mtimes, manager, why, notice }) => {
+    const facts = { ...repo(texts, names), mtimes };
+
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: true, manager, why, notice });
+  });
+});
+
