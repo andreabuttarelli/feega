@@ -14,9 +14,9 @@ export enum NoteTone {
 
 export type StepRect = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string };
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string; value?: string };
 
-export type Flow = { name: string; slug: string; steps: Step[] };
+export type Flow = { name: string; slug: string; start: string; steps: Step[] };
 
 export type Note = { id: string; x: number; y: number; w: number; h: number; text: string; tone: NoteTone };
 
@@ -107,7 +107,7 @@ function isRect(value: unknown): value is StepRect | null {
 function isStep(value: unknown): value is Step {
   const step = value as Step;
 
-  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isText(step.image);
+  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isText(step.image) && (step.value === undefined || isText(step.value));
 }
 
 function jsonOf(text: string): unknown {
@@ -120,11 +120,11 @@ function jsonOf(text: string): unknown {
 
 export function parseFlow(text: string): Flow | null {
   const found = jsonOf(text) as Flow | null;
-  if (!found || !isText(found.name) || !isText(found.slug) || !Array.isArray(found.steps) || !found.steps.every(isStep)) {
+  if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !Array.isArray(found.steps) || !found.steps.every(isStep)) {
     return null;
   }
 
-  return { name: found.name, slug: found.slug, steps: found.steps };
+  return { name: found.name, slug: found.slug, start: found.start, steps: found.steps };
 }
 
 export const newNote = (id: string, at: { x: number; y: number }): Note => ({ id, x: at.x, y: at.y, ...NOTE_SIZE, text: '', tone: NoteTone.Neutral });

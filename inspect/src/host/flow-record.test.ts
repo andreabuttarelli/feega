@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, type Flow } from './flow-record';
 
-const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, image: 'onboarding/01.webp' }] });
+const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, image: 'onboarding/01.webp' }] });
 
 describe('slugOf', () => {
   it('lowercases and joins words with hyphens', () => {
@@ -78,7 +78,13 @@ describe('a flow file', () => {
     expect(text).toContain('\n  "name": "Onboarding"');
   });
 
-  it.each(['', 'nope', '{}', '{"name":"x","slug":"x","steps":[{"url":1}]}', '{"name":"x","slug":"x","steps":[{"url":"/","kind":"fly","label":"l","src":null,"rect":null,"image":"i"}]}'])('refuses %s', (text) => {
+  it('keeps the value typed in a field', () => {
+    const typed: Flow = { ...flow(), steps: [{ ...flow().steps[0], kind: StepKind.Input, value: 'Acme' }] };
+
+    expect(parseFlow(serializeFlow(typed))).toEqual(typed);
+  });
+
+  it.each(['', 'nope', '{}', '{"name":"x","slug":"x","start":"/","steps":[{"url":1}]}', '{"name":"x","slug":"x","start":"/","steps":[{"url":"/","kind":"fly","label":"l","src":null,"rect":null,"image":"i"}]}'])('refuses %s', (text) => {
     expect(parseFlow(text)).toBeNull();
   });
 });

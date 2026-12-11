@@ -10,6 +10,7 @@ import { watchPageMount } from './page-mount.js';
 import { watchLinks } from './links.js';
 import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
+import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -56,6 +57,7 @@ export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';
 export const LINKS = 'feega:links';
 export const KEY = 'feega:key';
+export { RECORD, STEP, STEP_QUIET };
 
 export const Mode = { Navigate: 'navigate', Design: 'design' };
 
@@ -89,6 +91,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const scroll = nested ? { restored: false, leave: () => undefined } : keepScroll(win);
   const tab = focusTab(win, { install: (inner) => installBridge(inner, { nested: true, twin: (element) => tab.twin(element), emit: (message) => win.parent?.postMessage({ ...message, focus: true }, '*') }), prepare: () => stampSources(doc), report: (message) => win.parent?.postMessage(message, '*') });
   const refreshLinks = nested ? () => undefined : watchLinks(win, (paths) => toParent({ type: LINKS, paths }));
+  const recorder = nested ? { start: () => undefined, stop: () => undefined } : recorderOf(win, (message) => toParent(message));
   const motion = nested ? {} : motionBridge(win, (message) => (stampSources(doc), toParent(message)));
   const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }));
 
@@ -163,6 +166,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
         (error) => answer({ type: BRANCHED, id: request.id, error: error?.message ?? String(error) })
       );
     },
+    [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
     [TREE]: () => {
       treeWanted = true;
