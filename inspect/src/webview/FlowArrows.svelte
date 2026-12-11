@@ -1,10 +1,16 @@
 <script lang="ts">
-  import { countLabelsOf, navLabelsOf, type Arrow, type Rect } from './flows';
+  import { countLabelsOf, navLabelsOf, sourcesOf, type Arrow, type Rect } from './flows';
 
   type Props = { arrows: Arrow[]; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
   let { arrows, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
-  const labels = $derived([...navLabelsOf(arrows), ...countLabelsOf(arrows)]);
+  const navLabels = $derived(navLabelsOf(arrows));
+  const countLabels = $derived(countLabelsOf(arrows));
+  const byKey = (key: string | undefined) => arrows.find((arrow) => arrow.key === key) ?? null;
+  const MAX_LISTED = 8;
+  const listed = $derived(active ? active.links.slice(0, active.links.length > MAX_LISTED + 1 ? MAX_LISTED : active.links.length) : []);
+  const hidden = $derived(active ? active.links.length - listed.length : 0);
+  const sources = $derived(active ? sourcesOf(active) : []);
   const CROWDED_ARROWS = 12;
   const CROWDED_ALPHA = 0.28;
   const CALM_ALPHA = 0.55;
@@ -16,12 +22,13 @@
     <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:active={arrow.key === active?.key}>
       <path class="line" d={arrow.d} />
       <path class="head" d={arrow.head} />
+      <path class="hit" data-testid="flow-hit" d={arrow.d} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} />
     </g>
   {/each}
 
-  {#if active?.source}
-    <rect class="outline" data-testid="flow-source" x={active.source.x} y={active.source.y} width={active.source.w} height={active.source.h} />
-  {/if}
+  {#each sources as box (`${box.x},${box.y}`)}
+    <rect class="outline" data-testid="flow-source" x={box.x} y={box.y} width={box.w} height={box.h} />
+  {/each}
   {#if active && ring}
     <rect class="outline target" data-testid="flow-target" x={ring.x} y={ring.y} width={ring.w} height={ring.h} />
   {/if}
@@ -29,9 +36,18 @@
   {#each arrows as arrow (arrow.key)}
     <circle class="dot" class:nav={arrow.nav !== null} data-testid="flow-dot" cx={arrow.dot.x} cy={arrow.dot.y} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} onclick={() => arrow.nav && ontoggle(arrow.nav.id)} />
   {/each}
-  {#each labels as label (`${label.x},${label.y}`)}
+  {#each navLabels as label (`${label.x},${label.y}`)}
     <text class="count" data-testid="flow-nav" x={label.x} y={label.y}>{label.text}</text>
   {/each}
+  {#each countLabels as label (label.key)}
+    <text class="count hot" data-testid="flow-count" x={label.x} y={label.y} role="presentation" onmouseenter={() => onhover(byKey(label.key))} onmouseleave={() => onhover(null)}>{label.text}</text>
+  {/each}
+  {#if active && listed.length > 0}
+    <text class="tip" x={active.dot.x} y={active.dot.y} aria-hidden="true">
+      {#each listed as link, i (i)}<tspan data-testid="flow-link" x={active.dot.x} dy="1.5em">{link.label} → {active.target}</tspan>{/each}
+      {#if hidden > 0}<tspan data-testid="flow-link" x={active.dot.x} dy="1.5em">+{hidden} more</tspan>{/if}
+    </text>
+  {/if}
 </svg>
 
 <style>
@@ -52,6 +68,14 @@
     stroke-linecap: round;
     stroke-opacity: var(--line-alpha);
     vector-effect: non-scaling-stroke;
+  }
+
+  .hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 10px;
+    vector-effect: non-scaling-stroke;
+    pointer-events: stroke;
   }
 
   .quiet g:not(.active):not(.tree) {
@@ -105,6 +129,21 @@
     paint-order: stroke;
     stroke: var(--ui-backdrop);
     stroke-width: calc(2px / var(--zoom));
+    stroke-linejoin: round;
+    vector-effect: none;
+  }
+
+  .count.hot {
+    pointer-events: all;
+  }
+
+  .tip {
+    transform: translate(calc(12px / var(--zoom)), calc(6px / var(--zoom)));
+    fill: var(--ui-text);
+    font-size: calc(11px / var(--zoom));
+    paint-order: stroke;
+    stroke: var(--ui-backdrop);
+    stroke-width: calc(3px / var(--zoom));
     stroke-linejoin: round;
     vector-effect: none;
   }

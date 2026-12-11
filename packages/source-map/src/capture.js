@@ -60,6 +60,11 @@ const hrefPathOf = (win, el) => {
   }
 };
 
+const LABEL_MAX = 40;
+const WHITESPACE = /\s+/g;
+
+const textOf = (el) => (el.textContent ?? '').replace(WHITESPACE, ' ').trim().slice(0, LABEL_MAX);
+
 const withoutLocale = (path) => path.replace(LOCALE_PREFIX, '') || HOME;
 
 const goesTo = (path, wanted) => path !== null && (wanted.has(path) || wanted.has(withoutLocale(path)));
@@ -75,7 +80,10 @@ export function linkAnchors(win, files, paths) {
     const box = el.getBoundingClientRect();
     const place = { src: el.getAttribute(SOURCE_ATTR), tag: el.tagName.toLowerCase(), x: box.left + win.scrollX, y: box.top + win.scrollY, w: box.width, h: box.height };
 
-    return href === null ? place : { ...place, href };
+    const named = href === null ? place : { ...place, href };
+    const text = textOf(el);
+
+    return text === '' ? named : { ...named, text };
   });
 }
 
