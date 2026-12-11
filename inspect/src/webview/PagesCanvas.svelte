@@ -1,13 +1,13 @@
 <script lang="ts">
   import CanvasShell from './CanvasShell.svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
-  import type { CanvasFrame } from './canvas-layout';
+  import type { Bounds, CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { sessionSnaps } from './canvas-session';
   import { SNAP_CONCURRENCY, StateWay, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
-  import type { CanvasView, Viewport } from './canvas-view';
+  import { groupBounds, type CanvasView, type Viewport } from './canvas-view';
   import ExampleField from './ExampleField.svelte';
   import FlowArrows from './FlowArrows.svelte';
   import { columnsOfPages, layoutFlows, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -100,8 +100,27 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => (devices = toggleDevice(devices, route, size));
-  const toggleTree = (route: string) => (open = open.includes(route) ? open.filter((one) => one !== route) : [...open, route]);
-  const toggleEvery = () => (open = toggleAll(open, withTree));
+  let shell = $state<{ focusOn: (bounds: Bounds) => void; unfocus: () => void; fitAll: () => void }>();
+
+  async function toggleTree(route: string) {
+    if (open.includes(route)) {
+      open = open.filter((one) => one !== route);
+      shell?.unfocus();
+      return;
+    }
+    open = [...open, route];
+    await tick();
+    const group = groupBounds(layout.frames, route);
+    if (group) {
+      shell?.focusOn(group);
+    }
+  }
+
+  async function toggleEvery() {
+    open = toggleAll(open, withTree);
+    await tick();
+    shell?.fitAll();
+  }
   const EXPAND_KEY = 'KeyE';
 
   function onkeydown(e: KeyboardEvent) {
@@ -134,6 +153,7 @@
 <svelte:window {onkeydown} />
 
 <CanvasShell
+  bind:this={shell}
   frames={layout.frames}
   bounds={layout.bounds}
   label="Flows"

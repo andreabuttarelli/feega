@@ -11,8 +11,8 @@
   import { shotOf } from './canvas-shot';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
-  import { CanvasKey, actualView, canvasKeyOf, fitView, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import { untrack } from 'svelte';
+  import { CanvasKey, actualView, canvasKeyOf, fitView, glideView, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { onDestroy, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean };
 
@@ -74,6 +74,48 @@
   const cannotRender = (key: string) => failed.includes(key) || unrendered.includes(key);
   const mounted = $derived(new Set([...pool, ...retiring].filter((key) => !failed.includes(key))));
   const settle = settler(() => (settledView = view), SETTLE_MS);
+
+  const GLIDE_MS = 450;
+  let before: { view: CanvasView; touched: boolean } | null = null;
+  let glide = 0;
+
+  function glideTo(goal: CanvasView) {
+    cancelAnimationFrame(glide);
+    const from = view;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = (now - start) / GLIDE_MS;
+      view = glideView(from, goal, t);
+      if (t < 1) {
+        glide = requestAnimationFrame(step);
+      }
+    };
+    glide = requestAnimationFrame(step);
+  }
+
+  export function focusOn(target: Bounds) {
+    before ??= { view, touched };
+    touched = true;
+    glideTo(fitView(target, viewport));
+  }
+
+  export function unfocus() {
+    if (!before) {
+      return;
+    }
+    const back = before;
+    before = null;
+    touched = back.touched;
+    glideTo(back.view);
+  }
+
+  export function fitAll() {
+    before = null;
+    touched = false;
+    glideTo(fitView(bounds, viewport));
+  }
+
+  onDestroy(() => cancelAnimationFrame(glide));
 
   function fit() {
     view = fitView(bounds, viewport);

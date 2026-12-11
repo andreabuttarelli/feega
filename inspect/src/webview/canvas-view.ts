@@ -43,6 +43,25 @@ export function fitView(bounds: Bounds, viewport: Viewport): CanvasView {
   return { scale, x: (viewport.w - bounds.width * scale) / 2 - bounds.x * scale, y: (viewport.h - bounds.height * scale) / 2 - bounds.y * scale };
 }
 
+export function groupBounds(frames: { route: string; x: number; y: number; width: number; height: number }[], route: string): Bounds | null {
+  const own = frames.filter((frame) => frame.route === route);
+  if (own.length === 0) {
+    return null;
+  }
+  const left = Math.min(...own.map((frame) => frame.x));
+  const top = Math.min(...own.map((frame) => frame.y));
+
+  return { x: left, y: top, width: Math.max(...own.map((frame) => frame.x + frame.width)) - left, height: Math.max(...own.map((frame) => frame.y + frame.height)) - top };
+}
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+export function glideView(from: CanvasView, to: CanvasView, t: number): CanvasView {
+  const k = easeOut(Math.min(Math.max(t, 0), 1));
+
+  return { scale: from.scale + (to.scale - from.scale) * k, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+}
+
 type Wheel = { deltaX: number; deltaY: number; ctrlKey: boolean; metaKey: boolean };
 
 export type WheelAction = { kind: 'zoom'; factor: number } | { kind: 'pan'; dx: number; dy: number };
