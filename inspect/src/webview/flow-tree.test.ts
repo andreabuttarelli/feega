@@ -4,7 +4,7 @@ import type { BranchSnap } from './canvas-snaps';
 import { Act } from './branch-path';
 import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
 
-const branch = (id: string, parent: string | null, label = id, extra: Partial<BranchSnap> = {}): BranchSnap => ({ id, parent, label, kind: 'menu', src: null, step: null, x: 10, y: 20, w: 30, h: 40, url: `data:${id}`, height: 700, capped: false, ...extra });
+const branch = (id: string, parent: string | null, label = id, extra: Partial<BranchSnap> = {}): BranchSnap => ({ id, parent, label, kind: 'menu', src: null, step: { src: `${id}.svelte:1:1`, nth: 0, act: Act.Click }, x: 10, y: 20, w: 30, h: 40, url: `data:${id}`, height: 700, capped: false, ...extra });
 
 describe('treeOf', () => {
   it('has nothing for a page with no states and no branches', () => {
@@ -16,7 +16,7 @@ describe('treeOf', () => {
 
     expect(nodes.map((n) => [n.key, n.kind, n.label, n.parent])).toEqual([
       ['/a::state:loading', NodeKind.State, 'Loading', '/a'],
-      ['/a::branch:b1', NodeKind.Branch, 'Menu · Products', '/a']
+      ['/a::branch:b1', NodeKind.Branch, "1 Click 'Products'", '/a']
     ]);
   });
 
@@ -36,6 +36,14 @@ describe('treeOf', () => {
     const [node] = treeOf('/a', undefined, [branch('b1', null, 'M', { src: 'a.svelte:3:1' })]);
 
     expect(node).toMatchObject({ box: { x: 10, y: 20, w: 30, h: 40 }, src: 'a.svelte:3:1', url: 'data:b1', height: 700 });
+  });
+});
+
+describe('step labels', () => {
+  it('numbers each step of a chain and says how it was reached', () => {
+    const nodes = treeOf('/a', undefined, [branch('b1', null, 'Add'), branch('b2', 'b1', 'New event', { step: { src: 'x:1:1', nth: 0, act: Act.Hover } })]);
+
+    expect(nodes.map((n) => n.label)).toEqual(["1 Click 'Add'", "2 Hover 'New event'"]);
   });
 });
 

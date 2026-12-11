@@ -4,6 +4,7 @@ import type { TreeNode } from './flow-tree';
 import { SIZES, Size } from './sizes';
 
 export const FLOW_COLUMN_GAP = 640;
+export const CHAIN_GAP = 320;
 
 const HOME = '/';
 const EXTRA_DEVICES = [Size.Tablet, Size.Phone];
@@ -50,6 +51,30 @@ export type Tree = Record<string, TreeNode[]>;
 
 const childHeight = (node: TreeNode, heights: Heights) => Math.min(heights[node.key] ?? node.height ?? COMPACT_HEIGHT, HEIGHT_CAP_FACTOR * SIZES[Size.Desktop].height!);
 
+type Slot = { node: TreeNode; column: number; row: number };
+
+function slotsOf(route: string, nodes: TreeNode[]): Slot[] {
+  const slots: Slot[] = [];
+  const column = new Map<string, number>([[route, -1]]);
+  const taken = new Set<string>();
+  let row = -1;
+
+  for (const node of nodes) {
+    const depth = column.get(node.parent);
+    if (depth === undefined) {
+      continue;
+    }
+    column.set(node.key, depth + 1);
+    if (depth < 0 || taken.has(node.parent)) {
+      row++;
+    }
+    taken.add(node.parent);
+    slots.push({ node, column: depth + 1, row });
+  }
+
+  return slots;
+}
+
 export function layoutFlows(pages: CanvasPage[], columns: string[][], devices: Devices, heights: Heights, tree: Tree = {}) {
   const byRoute = new Map(pages.map((page) => [page.route, page]));
   const frames: CanvasFrame[] = [];
@@ -64,10 +89,16 @@ export function layoutFlows(pages: CanvasPage[], columns: string[][], devices: D
     for (const { page, example, target, frames: shown } of groups) {
       let height = ROW_HEAD + Math.max(...shown.map((frame) => frame.height));
       const desktop = shown[0];
-      for (const node of tree[page.route] ?? []) {
+      const rowTops: number[] = [];
+      const slots = slotsOf(page.route, tree[page.route] ?? []);
+      const rowHeights = slots.reduce((all, { node, row }) => (all[row] = Math.max(all[row] ?? 0, childHeight(node, heights)), all), [] as number[]);
+      for (const { node, column: depth, row } of slots) {
         const tall = childHeight(node, heights);
-        frames.push({ key: node.key, route: page.route, size: Size.Desktop, dynamic: page.dynamic, target, x, y: y + height + ROW_GAP, width: desktop.width, height: tall, pageHeight: tall, variant: node });
-        height += ROW_GAP + tall;
+        if (rowTops[row] === undefined) {
+          rowTops[row] = y + height + ROW_GAP;
+          height += ROW_GAP + rowHeights[row];
+        }
+        frames.push({ key: node.key, route: page.route, size: Size.Desktop, dynamic: page.dynamic, target, x: x + depth * (desktop.width + CHAIN_GAP), y: rowTops[row], width: desktop.width, height: tall, pageHeight: tall, variant: node });
       }
       let left = x;
       for (const frame of shown) {

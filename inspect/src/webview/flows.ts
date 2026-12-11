@@ -28,6 +28,7 @@ const MIN_NAV_PAGES = 2;
 export const SPINE_GAP = 100;
 export const SPINE_RADIUS = 40;
 export const TREE_START = 60;
+const CHAIN_REACH_MIN = 80;
 export const ENTRY_INSET = 40;
 export const DOT_GAP = 8;
 const HOME_ROUTE = '/';
@@ -179,7 +180,19 @@ export function spinePath(start: Point, end: Point, spineX: number, radius: numb
   return `M ${start.x} ${start.y} H ${spineX + r} Q ${spineX} ${start.y} ${spineX} ${start.y + r} V ${end.y - r} Q ${spineX} ${end.y} ${spineX + r} ${end.y} H ${end.x}`;
 }
 
+function chainArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
+  const source = boxOnCard(edge.box, a);
+  const start = source ? { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 } : { x: a.x + a.width, y: a.y + a.height / 2 };
+  const end = { x: b.x, y: b.y + b.height / 2 };
+  const reach = Math.max(CHAIN_REACH_MIN, (end.x - start.x) / 2);
+
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${start.x + reach} ${start.y} ${end.x - reach} ${end.y} ${end.x} ${end.y}`, head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true };
+}
+
 function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
+  if (a.variant) {
+    return chainArrow(edge, a, b, scale);
+  }
   const source = boxOnCard(edge.box, a);
   const start = source ? { x: source.x + source.w / 2, y: source.y + source.h + DOT_GAP } : { x: a.x, y: a.y + a.height - TREE_START };
   const end = { x: b.x, y: b.y + b.height / 2 };

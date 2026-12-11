@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLUMN_GAP, ROW_GAP, ROW_HEAD } from './canvas-layout';
-import { FLOW_COLUMN_GAP, columnsOfPages, layoutFlows, shownDevices, toggleDevice } from './flow-layout';
+import { CHAIN_GAP, FLOW_COLUMN_GAP, columnsOfPages, layoutFlows, shownDevices, toggleDevice } from './flow-layout';
 import { COMPACT_HEIGHT } from './canvas-layout';
 import { NodeKind, type TreeNode } from './flow-tree';
 import { Size, SIZES } from './sizes';
@@ -145,5 +145,53 @@ describe('layoutFlows with a state tree', () => {
     const { rows } = layoutFlows(pages('/'), [['/']], {}, {});
 
     expect(rows[0].height).toBe(ROW_HEAD + SIZES[Size.Desktop].height!);
+  });
+});
+
+describe('layoutFlows with branch chains', () => {
+  const link = (route: string, key: string, parent: string, height = 700): TreeNode => ({ key, route, kind: NodeKind.Branch, label: key, parent, way: null, box: null, src: null, url: null, height, capped: false, path: null });
+  const at = (frames: ReturnType<typeof layoutFlows>['frames'], key: string) => frames.find((f) => f.key === key)!;
+
+  it('puts a chain on one row, each card to the right of the one that opened it', () => {
+    const tree = { '/': [link('/', 'a', '/'), link('/', 'b', 'a'), link('/', 'c', 'b')] };
+    const { frames } = layoutFlows(pages('/'), [['/']], {}, {}, tree);
+    const [a, b, c] = ['a', 'b', 'c'].map((key) => at(frames, key));
+
+    expect(b.y).toBe(a.y);
+    expect(c.y).toBe(a.y);
+    expect(b.x).toBe(a.x + a.width + CHAIN_GAP);
+    expect(c.x).toBe(b.x + b.width + CHAIN_GAP);
+  });
+
+  it('stacks sibling branches as separate rows under the page', () => {
+    const tree = { '/': [link('/', 'a', '/', 700), link('/', 'b', '/', 500)] };
+    const { frames } = layoutFlows(pages('/'), [['/']], {}, {}, tree);
+    const [a, b] = ['a', 'b'].map((key) => at(frames, key));
+
+    expect(b.x).toBe(a.x);
+    expect(b.y).toBe(a.y + a.height + ROW_GAP);
+  });
+
+  it('starts a second child of a card on a row of its own, in the same column', () => {
+    const tree = { '/': [link('/', 'a', '/'), link('/', 'b', 'a'), link('/', 'c', 'a')] };
+    const { frames } = layoutFlows(pages('/'), [['/']], {}, {}, tree);
+    const [b, c] = ['b', 'c'].map((key) => at(frames, key));
+
+    expect(c.x).toBe(b.x);
+    expect(c.y).toBeGreaterThan(b.y);
+  });
+
+  it('makes a row as tall as its tallest card', () => {
+    const tree = { '/': [link('/', 'a', '/', 500), link('/', 'b', 'a', 900), link('/', 'next', '/', 400)] };
+    const { frames } = layoutFlows(pages('/'), [['/']], {}, {}, tree);
+
+    expect(at(frames, 'next').y).toBe(at(frames, 'a').y + 900 + ROW_GAP);
+  });
+
+  it('widens the bounds to the end of the longest row', () => {
+    const tree = { '/': [link('/', 'a', '/'), link('/', 'b', 'a')] };
+    const { bounds, frames } = layoutFlows(pages('/'), [['/']], {}, {}, tree);
+
+    expect(bounds.width).toBe(at(frames, 'b').x + at(frames, 'b').width);
   });
 });

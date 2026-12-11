@@ -210,17 +210,6 @@ describe('arrowsOf down a state tree', () => {
     expect(arrow.source).toEqual({ x: 600, y: 300, w: 80, h: 20 });
     expect(arrow.d.startsWith(`M 640 ${320 + DOT_GAP} H`)).toBe(true);
   });
-
-  it('shares the spine of the page for a card under a card of the tree', () => {
-    const edge = { from: '/::branch:b1', to: '/::branch:b2', tree: true as const };
-    const frames = [frame('/', 0, 0), under('/::branch:b1', 1100), under('/::branch:b2', 2000)];
-    const [deeper] = arrowsOf([edge], frames, 1);
-    const [first] = arrowsOf([{ ...state, to: '/::branch:b1' }], frames, 1);
-
-    expect(deeper.from).toEqual({ x: 0, y: 1100 + 600 - TREE_START });
-    expect(deeper.d).toContain(`H ${-SPINE_GAP + SPINE_RADIUS}`);
-    expect(first.d).toContain(`H ${-SPINE_GAP + SPINE_RADIUS}`);
-  });
 });
 
 describe('arrowsOf into a page with a tree open', () => {
@@ -262,5 +251,19 @@ describe('which arrows are tree arrows', () => {
     const page = arrowsOf([{ from: '/', to: '/a' }, { from: '/', to: '/::state:loading', tree: true }], [frame('/', 0, 0), frame('/a', 2000, 0), under], 1);
 
     expect(page.map((arrow) => arrow.tree)).toEqual([false, true]);
+  });
+});
+
+describe('arrowsOf along a branch chain', () => {
+  const card = (key: string, x: number, y: number): CanvasFrame => ({ ...frame('/', x, y), key, height: 600, variant: { key } as CanvasFrame['variant'] });
+
+  it('leaves the element that was clicked and enters the next card from the left, with no spine', () => {
+    const box = { x: 100, y: 300, w: 80, h: 20 };
+    const [arrow] = arrowsOf([{ from: '/::branch:a', to: '/::branch:b', tree: true, box }], [frame('/', 0, 0), card('/::branch:a', 0, 1100), card('/::branch:b', 2000, 1100)], 1);
+
+    expect(arrow.from).toEqual({ x: 180 + DOT_GAP, y: 1100 + 310 });
+    expect(arrow.to).toEqual({ x: 2000, y: 1100 + 300 });
+    expect(arrow.d.startsWith(`M ${180 + DOT_GAP} ${1100 + 310} C`)).toBe(true);
+    expect(arrow.d).not.toContain(' V ');
   });
 });

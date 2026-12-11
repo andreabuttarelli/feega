@@ -1,6 +1,6 @@
 import type { PageState } from '../host/route-states';
 import { StateKind, StateWay } from '../host/route-states';
-import { pathOf, type PathStep } from './branch-path';
+import { Act, pathOf, type PathStep } from './branch-path';
 import type { BranchSnap } from './canvas-snaps';
 import type { FlowEdge, Rect } from './flows';
 
@@ -20,7 +20,17 @@ const STATE_LABELS: Record<StateKind, string> = {
   [StateKind.SignedOut]: 'Signed out'
 };
 
-const BRANCH_LABELS: Record<string, string> = { menu: 'Menu', details: 'Details', tab: 'Tab', modal: 'Modal' };
+const ACT_LABELS: Record<Act, string> = { [Act.Click]: 'Click', [Act.Hover]: 'Hover' };
+const DEFAULT_ACT = Act.Click;
+
+function depthOf(all: BranchSnap[], one: BranchSnap): number {
+  let depth = 1;
+  for (let at = one.parent; at !== null; depth++) {
+    at = all.find((b) => b.id === at)?.parent ?? null;
+  }
+
+  return depth;
+}
 
 const stateKey = (route: string, kind: StateKind) => `${route}::state:${kind}`;
 
@@ -32,7 +42,7 @@ const branchNode = (route: string, one: BranchSnap, all: BranchSnap[]): TreeNode
   key: branchKey(route, one.id),
   route,
   kind: NodeKind.Branch,
-  label: `${BRANCH_LABELS[one.kind] ?? 'Branch'} · ${one.label}`,
+  label: `${depthOf(all, one)} ${ACT_LABELS[one.step?.act ?? DEFAULT_ACT]} '${one.label}'`,
   parent: one.parent === null ? route : branchKey(route, one.parent),
   way: null,
   box: { x: one.x, y: one.y, w: one.w, h: one.h },
