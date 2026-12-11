@@ -9,6 +9,7 @@ import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js'
 import { watchPageMount } from './page-mount.js';
 import { watchLinks } from './links.js';
 import { branchesOf } from './branches.js';
+import { installDataStates } from './data-states.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -72,6 +73,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     return;
   }
   win[INSTALLED] = true;
+  installDataStates(win);
   watchScheme(win);
 
   const doc = win.document;

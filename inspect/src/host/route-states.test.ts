@@ -61,4 +61,20 @@ describe('how a state is shown', () => {
   it('can only name a state it cannot force', () => {
     expect(wayOf(StateKind.Loading, '<p>plain</p>')).toBe(StateWay.None);
   });
+
+  it('fakes the data requests of a page that fetches, for loading, error and empty', () => {
+    const text = "const r = await fetch('/api/items'); if (r.length === 0) return";
+
+    expect([StateKind.Loading, StateKind.Empty].map((kind) => wayOf(kind, text))).toEqual([StateWay.Data, StateWay.Data]);
+  });
+
+  it('cannot fake a signed in state with data requests', () => {
+    const found = statesOf('app/page.tsx', [], "<SignedIn/>; fetch('/api/me')");
+
+    expect(found.find((state) => state.kind === StateKind.SignedIn)?.way).toBe(StateWay.None);
+  });
+
+  it('prefers the library switch over faking the requests', () => {
+    expect(wayOf(StateKind.Loading, "import { useQuery } from '@tanstack/react-query'; fetch('/x')")).toBe(StateWay.Force);
+  });
 });

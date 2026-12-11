@@ -85,7 +85,7 @@ describe('fullShotOf', () => {
 
     reply({ type: CAPTURED, id: posted[0].id, png: 'iVBORw0K', height: 4200, capped: false });
 
-    expect(await shot).toEqual({ snap: { url: 'data:image/png;base64,iVBORw0K', height: 4200, capped: false, anchors: [] } });
+    expect(await shot).toEqual({ snap: { url: 'data:image/png;base64,iVBORw0K', height: 4200, capped: false, anchors: [], hits: 0 } });
   });
 
   it('asks for the boxes of the link elements in the files it names', () => {

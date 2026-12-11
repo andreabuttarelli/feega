@@ -13,7 +13,7 @@ export type TreeNode = { key: string; route: string; kind: NodeKind; label: stri
 const STATE_LABELS: Record<StateKind, string> = {
   [StateKind.Loading]: 'Loading',
   [StateKind.Error]: 'Error',
-  [StateKind.NotFound]: 'Not found',
+  [StateKind.NotFound]: 'Not found (whole project)',
   [StateKind.Empty]: 'Empty',
   [StateKind.SignedIn]: 'Signed in',
   [StateKind.SignedOut]: 'Signed out'

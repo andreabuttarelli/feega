@@ -79,7 +79,7 @@ describe('capturing the whole document', () => {
 
     const shot = await captureFull(win, { full: true, scale: 0.5, maxHeight: 15000 }, render);
 
-    expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [] });
+    expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [], hits: 0 });
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
     expect(drawn[0].options.style).toBeUndefined();
@@ -125,6 +125,15 @@ describe('the link anchors of a capture', () => {
     expect(shot.anchors).toEqual([{ src: `${NAV}:2:3`, tag: 'a', x: 10, y: 70, w: 80, h: 24 }]);
   });
 
+  it('counts the data requests the page made that were faked', async () => {
+    const win = withLinks();
+    Object.defineProperty(win, '__feegaData', { value: { hits: 3 } });
+
+    const shot = await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, renderer().render);
+
+    expect(shot.hits).toBe(3);
+  });
+
   it('reports none when no files are asked for', async () => {
     const shot = await captureFull(withLinks(), { full: true, scale: 1, maxHeight: 15000 }, renderer().render);
 
@@ -159,7 +168,7 @@ describe('the bridge answering a capture', () => {
     send({ type: 'feega:capture', id: 6, full: true, scale: 0.5, maxHeight: 15000 });
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    expect(up).toContainEqual({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [] });
+    expect(up).toContainEqual({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [], hits: 0 });
   });
 
   it('replies with the branches of the page and the id it was asked for', async () => {

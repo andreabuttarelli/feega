@@ -12,7 +12,7 @@ const NO_ANSWER = 'the page did not answer the capture';
 
 type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 
-type Answer = { branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; error?: string };
+type Answer = { branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; error?: string };
 
 export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[] };
 
@@ -57,7 +57,7 @@ export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, s
     return { reason: answer.error ?? 'the page returned no picture' };
   }
 
-  return { snap: { url: `${PNG_PREFIX}${answer.png}`, height: answer.height ?? 0, capped: answer.capped ?? false, anchors: answer.anchors ?? [] } };
+  return { snap: { url: `${PNG_PREFIX}${answer.png}`, height: answer.height ?? 0, capped: answer.capped ?? false, anchors: answer.anchors ?? [], hits: answer.hits ?? 0 } };
 }
 
 export async function branchesOfFrame(frame: HTMLIFrameElement, { scale, maxHeight }: FullShotAsk): Promise<BranchSnap[]> {

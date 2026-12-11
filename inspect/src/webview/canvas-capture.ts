@@ -26,6 +26,7 @@ const loaded = (frame: HTMLIFrameElement) =>
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const DEFAULT_STATE = 'default';
+const DATA_PREFIX = 'feega-data:';
 
 let forcing: Promise<unknown> = Promise.resolve();
 
@@ -53,6 +54,9 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
   if (job.state?.way === StateWay.Force) {
     tell(frame, DEFAULT_STATE);
   }
+  if (job.state?.way === StateWay.Data && !shot.snap.hits) {
+    return null;
+  }
 
   return job.branches ? { ...shot.snap, branches: await branchesOfFrame(frame, ask) } : shot.snap;
 }
@@ -60,6 +64,9 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
 function capture(base: string, job: SnapJob): Promise<Snap | null> {
   const frame = document.createElement('iframe');
   hide(frame, job);
+  if (job.state?.way === StateWay.Data) {
+    frame.name = `${DATA_PREFIX}${job.state.kind}`;
+  }
   const ready = loaded(frame);
   frame.src = pageUrlOf(targetOf(job), base);
   document.body.appendChild(frame);
