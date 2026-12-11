@@ -11,8 +11,8 @@
   import { shotOf } from './canvas-shot';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
-  import { CanvasKey, actualView, canvasKeyOf, fitView, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import { untrack } from 'svelte';
+  import { CanvasKey, actualView, canvasKeyOf, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { onDestroy, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean };
 
@@ -37,10 +37,13 @@
     unrendered?: string[];
     onview?: (view: CanvasView, viewport: Viewport) => void;
     world?: Snippet;
+    overlay?: Snippet;
+    bar?: Snippet;
+    onhover?: (frame: F | null) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, onstatus, reload = {}, snapshots, unrendered = [], onview, world, card }: Props = $props();
+  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, bar, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -71,6 +74,51 @@
   const cannotRender = (key: string) => failed.includes(key) || unrendered.includes(key);
   const mounted = $derived(new Set([...pool, ...retiring].filter((key) => !failed.includes(key))));
   const settle = settler(() => (settledView = view), SETTLE_MS);
+
+  const GLIDE_MS = 450;
+  let before: { view: CanvasView; touched: boolean } | null = null;
+  let glide = 0;
+
+  function glideTo(goal: CanvasView) {
+    cancelAnimationFrame(glide);
+    const from = view;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = (now - start) / GLIDE_MS;
+      view = glideView(from, goal, t);
+      if (t < 1) {
+        glide = requestAnimationFrame(step);
+      }
+    };
+    glide = requestAnimationFrame(step);
+  }
+
+  export function remember() {
+    before ??= { view, touched };
+  }
+
+  export function focusOn(target: Bounds) {
+    touched = true;
+    glideTo(fitView(target, viewport));
+  }
+
+  export function unfocus() {
+    if (!before) {
+      return;
+    }
+    const back = before;
+    before = null;
+    touched = back.touched;
+    glideTo(back.view);
+  }
+
+  export function fitAll() {
+    before = null;
+    touched = false;
+    glideTo(fitView(bounds, viewport));
+  }
+
+  onDestroy(() => cancelAnimationFrame(glide));
 
   function fit() {
     view = fitView(bounds, viewport);
@@ -244,7 +292,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.target instanceof HTMLInputElement) {
+    if (isTyping(e.target as HTMLElement | null)) {
       return;
     }
     if (e.code === SPACE_CODE) {
@@ -304,9 +352,10 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key reload[frame.key] ?? 0}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onclick={() => onopen(frame)}></button>
+        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onclick={() => onopen(frame)}></button>
       </div>
     {/each}
+    {@render overlay?.()}
   </div>
 
   {#if held}<div class="panner" class:grabbing={panning} data-testid="canvas-panner"></div>{/if}
@@ -317,6 +366,7 @@
     <span class="percent" data-testid="canvas-percent">{percentOf(view.scale)}</span>
     <button type="button" aria-label="Zoom in" title="Zoom in (+)" onclick={() => step(1)}><Plus size={14} /></button>
     <button type="button" aria-label="Zoom to fit" title="Zoom to fit (0)" data-testid="canvas-fit" onclick={fit}><Maximize size={14} /></button>
+    {@render bar?.()}
   </div>
 </div>
 

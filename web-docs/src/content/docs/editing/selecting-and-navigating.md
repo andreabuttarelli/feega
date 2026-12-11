@@ -47,6 +47,7 @@ Use `Ctrl` instead of `⌘` on Windows and Linux. Shortcuts are ignored while yo
 | Select the parent | `Shift+Enter` |
 | Next sibling | `Tab` |
 | Previous sibling | `Shift+Tab` |
+| Switch between the page and Flows | `G` |
 
 ## Preview size
 

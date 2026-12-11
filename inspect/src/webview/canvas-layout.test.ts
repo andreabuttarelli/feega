@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_COLUMNS, COLUMN_GAP, COMPACT_HEIGHT, DEFAULT_CELL, FLOW_GAP_X, FLOW_GAP_Y, GROUP_GAP, HEIGHT_CAP_FACTOR, MAX_CELL, MIN_CELL, ROW_GAP, ROW_HEAD, ROW_WIDTH, columnsFor, groupWidth, layoutCanvas, layoutFlow } from './canvas-layout';
+import { CANVAS_COLUMNS, COLUMN_GAP, COMPACT_HEIGHT, DEFAULT_CELL, FLOW_GAP_X, FLOW_GAP_Y, GROUP_GAP, HEIGHT_CAP_FACTOR, MAX_CELL, MIN_CELL, ROW_GAP, ROW_HEAD, ROW_WIDTH, columnsFor, groupWidth, layoutCanvas, layoutFlow, unionOf } from './canvas-layout';
 import { Size, SIZES } from './sizes';
 
 describe('layoutFlow', () => {
@@ -268,5 +268,15 @@ describe('columnsFor', () => {
     for (let c = 1; c <= heights.length; c++) {
       expect(scaleOf(best)).toBeGreaterThanOrEqual(scaleOf(c) - 1e-12);
     }
+  });
+});
+
+describe('unionOf', () => {
+  it('wraps both boxes', () => {
+    expect(unionOf({ x: 0, y: 0, width: 10, height: 10 }, { x: 5, y: 20, width: 10, height: 10 })).toEqual({ x: 0, y: 0, width: 15, height: 30 });
+  });
+
+  it('is the first box when there is no second', () => {
+    expect(unionOf({ x: 1, y: 2, width: 3, height: 4 }, null)).toEqual({ x: 1, y: 2, width: 3, height: 4 });
   });
 });

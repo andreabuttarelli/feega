@@ -79,7 +79,7 @@ describe('capturing the whole document', () => {
 
     const shot = await captureFull(win, { full: true, scale: 0.5, maxHeight: 15000 }, render);
 
-    expect(shot).toEqual({ png: PNG, height: 4200, capped: false });
+    expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [], hits: 0 });
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
     expect(drawn[0].options.style).toBeUndefined();
@@ -102,6 +102,42 @@ describe('capturing the whole document', () => {
     await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, async () => (order.push('draw'), URL_PNG));
 
     expect(order).toEqual(['fonts', 'draw']);
+  });
+});
+
+describe('the link anchors of a capture', () => {
+  const NAV = 'src/Nav.svelte';
+  const withLinks = () => {
+    const win = new JSDOM(`<!doctype html><body><nav data-feega-src="${NAV}:1:1"><a data-feega-src="${NAV}:2:3" href="/a">A</a><a data-feega-src="other.svelte:5:1" href="/b">B</a><p data-feega-src="${NAV}:3:3">text</p></nav></body>`, { pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
+    Object.defineProperty(win, 'innerWidth', { value: 1440 });
+    Object.defineProperty(win, 'scrollX', { value: 0 });
+    Object.defineProperty(win, 'scrollY', { value: 50 });
+    Object.defineProperty(win.document.documentElement, 'scrollHeight', { value: 2000 });
+    win.document.querySelectorAll('a, p').forEach((el) => {
+      (el as Element).getBoundingClientRect = () => ({ left: 10, top: 20, width: 80, height: 24 }) as DOMRect;
+    });
+    return win;
+  };
+
+  it('reports the box of each link element in the asked files, from the top of the page', async () => {
+    const shot = await captureFull(withLinks(), { full: true, scale: 1, maxHeight: 15000, sources: [NAV] }, renderer().render);
+
+    expect(shot.anchors).toEqual([{ src: `${NAV}:2:3`, tag: 'a', x: 10, y: 70, w: 80, h: 24 }]);
+  });
+
+  it('counts the data requests the page made that were faked', async () => {
+    const win = withLinks();
+    Object.defineProperty(win, '__feegaData', { value: { hits: 3 } });
+
+    const shot = await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, renderer().render);
+
+    expect(shot.hits).toBe(3);
+  });
+
+  it('reports none when no files are asked for', async () => {
+    const shot = await captureFull(withLinks(), { full: true, scale: 1, maxHeight: 15000 }, renderer().render);
+
+    expect(shot.anchors).toEqual([]);
   });
 });
 
@@ -132,7 +168,17 @@ describe('the bridge answering a capture', () => {
     send({ type: 'feega:capture', id: 6, full: true, scale: 0.5, maxHeight: 15000 });
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    expect(up).toContainEqual({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false });
+    expect(up).toContainEqual({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [], hits: 0 });
+  });
+
+  it('replies with the branches of the page and the id it was asked for', async () => {
+    const { render } = renderer();
+    const { up, send } = bridged(render);
+
+    send({ type: 'feega:branches', id: 9, scale: 1, maxHeight: 15000, settle: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(up).toContainEqual({ type: 'feega:branched', id: 9, branches: [] });
   });
 
   it('replies with the reason when the page cannot be drawn', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CloudComment, CloudRevisions } from '../host/cloud-api';
 import type { Pick } from '../messages';
-import { CommentsTab, PIN_SLOT_PREFIX, draftOf, seenAfter, unreadOf, pinIdOf, pinSlot, pinsOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
+import { CommentsTab, PIN_SLOT_PREFIX, draftOf, pageDraftOf, seenAfter, unreadOf, pinIdOf, pinSlot, pinsOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
 
 const comment = (over: Partial<CloudComment>): CloudComment => ({ id: 'c1', sessionId: 's1', authorId: 'u1', authorName: 'Ada', body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2, parentId: null, createdAt: '2026-11-21T10:00:00Z', resolvedAt: null, resolvedBy: null, ...over });
 
@@ -77,6 +77,15 @@ describe('comment drafts', () => {
     const root = comment({ id: 'c1' });
 
     expect(draftOf(null, 'Agreed', root)).toEqual({ body: 'Agreed', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2, parentId: 'c1' });
+  });
+
+  it('anchors a page comment at the top of the page file, named by the route', () => {
+    expect(pageDraftOf({ route: '/pricing', file: 'src/routes/pricing/+page.svelte' }, ' Too long ')).toEqual({ body: 'Too long', selector: 'page /pricing', sourceFile: 'src/routes/pricing/+page.svelte', sourceLine: 1, sourceCol: 1 });
+  });
+
+  it('writes no page comment for blank text or a page with no file', () => {
+    expect(pageDraftOf({ route: '/', file: 'a.svelte' }, '  ')).toBeNull();
+    expect(pageDraftOf({ route: '/', file: null }, 'Hi')).toBeNull();
   });
 
   it('turns a comment back into a source', () => {

@@ -1,3 +1,4 @@
+import type { TreeNode } from './flow-tree';
 import { SIZES, Size } from './sizes';
 
 export const CANVAS_COLUMNS = [Size.Desktop, Size.Tablet, Size.Phone];
@@ -10,7 +11,7 @@ export type CanvasExample = { path: string; label: string };
 
 export type CanvasPage = { route: string; dynamic: boolean; examples?: CanvasExample[] };
 
-export type CanvasFrame = { key: string; route: string; size: Size; dynamic: boolean; target: string | null; x: number; y: number; width: number; height: number; pageHeight: number };
+export type CanvasFrame = { key: string; route: string; size: Size; dynamic: boolean; target: string | null; x: number; y: number; width: number; height: number; pageHeight: number; variant?: TreeNode };
 
 export type CanvasRow = { route: string; dynamic: boolean; example: CanvasExample | null; x: number; y: number; height: number };
 
@@ -66,13 +67,15 @@ function framesOf(page: CanvasPage, columns: Size[], heights: Heights, target: s
   });
 }
 
-export function layoutCanvas(pages: CanvasPage[], columns: Size[], heights: Heights = {}, viewport: { w: number; h: number } | null = null) {
-  const groups = pages.map((page) => {
-    const example = page.dynamic ? (page.examples?.[0] ?? null) : null;
-    const target = page.dynamic ? (example?.path ?? null) : page.route;
+export function groupOf(page: CanvasPage, columns: Size[], heights: Heights) {
+  const example = page.dynamic ? (page.examples?.[0] ?? null) : null;
+  const target = page.dynamic ? (example?.path ?? null) : page.route;
 
-    return { page, example, target, frames: framesOf(page, columns, heights, target) };
-  });
+  return { page, example, target, frames: framesOf(page, columns, heights, target) };
+}
+
+export function layoutCanvas(pages: CanvasPage[], columns: Size[], heights: Heights = {}, viewport: { w: number; h: number } | null = null) {
+  const groups = pages.map((page) => groupOf(page, columns, heights));
   const tallest = groups.map((g) => Math.max(...g.frames.map((f) => f.height)));
   const perRow = columnsFor(tallest.map((h) => ROW_HEAD + h), groupWidth(columns), viewport);
   const frames: CanvasFrame[] = [];
@@ -136,4 +139,14 @@ export function layoutFlow(items: FlowItem[], rowWidth: number) {
   const bounds = frames.length === 0 ? { x: 0, y: 0, width: 0, height: 0 } : { x: 0, y: 0, width: Math.max(...frames.map((f) => f.x + f.width)), height: Math.max(...frames.map((f) => f.y + f.height)) };
 
   return { frames, bounds };
+}
+
+export function unionOf(a: Bounds, b: Bounds | null): Bounds {
+  if (!b) {
+    return a;
+  }
+  const left = Math.min(a.x, b.x);
+  const top = Math.min(a.y, b.y);
+
+  return { x: left, y: top, width: Math.max(a.x + a.width, b.x + b.width) - left, height: Math.max(a.y + a.height, b.y + b.height) - top };
 }

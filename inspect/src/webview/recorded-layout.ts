@@ -1,0 +1,58 @@
+import type { LoadedFlow, StepRect, Viewport } from '../host/flow-record';
+import type { Bounds } from './canvas-layout';
+import { ARROW_HEAD, DOT_GAP, headOf, type Arrow } from './flows';
+
+export const RECORDED_CARD = { w: 720, h: 450 };
+export const RECORDED_GAP = 160;
+export const RECORDED_ROW_GAP = 240;
+const TITLE_SHARE = 2;
+const CURVE_REACH_MIN = 80;
+
+export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; failed: boolean; rect: StepRect | null; viewport: Viewport };
+
+export type RecordedRow = { slug: string; name: string; x: number; y: number; height: number };
+
+export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: number }, failed: ReadonlySet<string>): { cards: RecordedCard[]; rows: RecordedRow[]; bounds: Bounds | null } {
+  const cards: RecordedCard[] = [];
+  const rows: RecordedRow[] = [];
+
+  let rowTop = origin.y;
+  for (const { flow, images } of flows) {
+    const cardHeight = Math.round((RECORDED_CARD.w * flow.viewport.h) / flow.viewport.w);
+    rows.push({ slug: flow.slug, name: flow.name, x: origin.x, y: rowTop, height: cardHeight });
+    flow.steps.forEach((step, index) => {
+      const key = `${flow.slug}#${index}`;
+      cards.push({ key, flow: flow.slug, index, step: index + 1, x: origin.x + index * (RECORDED_CARD.w + RECORDED_GAP), y: rowTop + RECORDED_ROW_GAP / TITLE_SHARE, width: RECORDED_CARD.w, height: cardHeight, label: step.label, url: step.url, image: images[step.image] ?? null, failed: failed.has(key), rect: step.rect, viewport: flow.viewport });
+    });
+    rowTop += cardHeight + RECORDED_ROW_GAP;
+  }
+  if (cards.length === 0) {
+    return { cards, rows, bounds: null };
+  }
+  const left = Math.min(...cards.map((c) => c.x));
+  const top = Math.min(...rows.map((r) => r.y));
+  const right = Math.max(...cards.map((c) => c.x + c.width));
+  const bottom = Math.max(...cards.map((c) => c.y + c.height));
+
+  return { cards, rows, bounds: { x: left, y: top, width: right - left, height: bottom - top } };
+}
+
+export function recordedArrows(cards: RecordedCard[], scale: number): Arrow[] {
+  const arrows: Arrow[] = [];
+
+  for (const card of cards) {
+    const next = cards.find((c) => c.flow === card.flow && c.index === card.index + 1);
+    if (!next) {
+      continue;
+    }
+    const k = card.width / card.viewport.w;
+    const source = card.rect ? { x: card.x + card.rect.x * k, y: card.y + card.rect.y * k, w: card.rect.w * k, h: card.rect.h * k } : null;
+    const from = source ? { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 } : { x: card.x + card.width, y: card.y + card.height / 2 };
+    const to = { x: next.x, y: next.y + next.height / 2 };
+    const reach = Math.max(CURVE_REACH_MIN, (to.x - from.x) / 2);
+
+    arrows.push({ key: `${card.key}>${next.key}`, from, to, d: `M ${from.x} ${from.y} C ${from.x + reach} ${from.y} ${to.x - reach} ${to.y} ${to.x} ${to.y}`, head: headOf(to, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: from, source, target: next.key, nav: null, tree: false });
+  }
+
+  return arrows;
+}

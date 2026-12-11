@@ -8,6 +8,10 @@ import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
 import { watchPageMount } from './page-mount.js';
 import { watchLinks } from './links.js';
+import { branchesOf } from './branches.js';
+import { installDataStates } from './data-states.js';
+import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
+import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -38,6 +42,8 @@ export const MODE = 'feega:mode';
 export const TEXT_EDIT = 'feega:text:edit';
 export const SET_COOKIE = 'feega:cookie:set';
 export const PAGE_STATE = 'feega:page-state';
+export const BRANCHES = 'feega:branches';
+export const BRANCHED = 'feega:branched';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
@@ -52,6 +58,7 @@ export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';
 export const LINKS = 'feega:links';
 export const KEY = 'feega:key';
+export { RECORD, STEP, STEP_QUIET, REPLAY, REPLAYED, OPEN_PATH, PATH_OPENED };
 
 export const Mode = { Navigate: 'navigate', Design: 'design' };
 
@@ -69,6 +76,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     return;
   }
   win[INSTALLED] = true;
+  installDataStates(win);
   watchScheme(win);
 
   const doc = win.document;
@@ -84,6 +92,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const scroll = nested ? { restored: false, leave: () => undefined } : keepScroll(win);
   const tab = focusTab(win, { install: (inner) => installBridge(inner, { nested: true, twin: (element) => tab.twin(element), emit: (message) => win.parent?.postMessage({ ...message, focus: true }, '*') }), prepare: () => stampSources(doc), report: (message) => win.parent?.postMessage(message, '*') });
   const refreshLinks = nested ? () => undefined : watchLinks(win, (paths) => toParent({ type: LINKS, paths }));
+  const recorder = nested ? { start: () => undefined, stop: () => undefined } : recorderOf(win, (message) => toParent(message));
   const motion = nested ? {} : motionBridge(win, (message) => (stampSources(doc), toParent(message)));
   const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }));
 
@@ -151,6 +160,22 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
         (error) => answer({ type: CAPTURED, id: request.id, error: error?.message ?? String(error) })
       );
     },
+    [BRANCHES]: (request) => {
+      const answer = reply;
+      loadedRenderer(render).then((draw) => branchesOf(win, request, draw)).then(
+        (branches) => answer({ type: BRANCHED, id: request.id, branches }),
+        (error) => answer({ type: BRANCHED, id: request.id, error: error?.message ?? String(error) })
+      );
+    },
+    [REPLAY]: (request) => {
+      const answer = reply;
+      replayStep(win, request.step, (result) => answer({ type: REPLAYED, id: request.id, ...result }));
+    },
+    [OPEN_PATH]: (request) => {
+      const answer = reply;
+      openPath(win, request.steps, (result) => answer({ type: PATH_OPENED, ...result }));
+    },
+    [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
     [TREE]: () => {
       treeWanted = true;
@@ -223,8 +248,10 @@ function forwardUndo(win, e, send) {
   send({ type: KEY, key: e.key, code: e.code, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
 }
 
+const loadedRenderer = async (render) => render ?? (await loadRenderer());
+
 async function captured(win, request, render) {
-  const draw = render ?? (await loadRenderer());
+  const draw = await loadedRenderer(render);
   if (request.full) {
     return captureFull(win, request, draw);
   }

@@ -1,5 +1,6 @@
 import type { CloudComment } from '../host/cloud-api';
 import type { Pick, Source } from '../messages';
+import { targetLines, targetOfSelector } from './snapshot-target';
 
 export type FocusedComponent = { name: string; source: Source };
 
@@ -32,13 +33,18 @@ export function agentContexts(picks: Pick[], view: AgentView): string {
 }
 
 export function commentContext(comment: CloudComment, replies: CloudComment[] = []): string {
+  const snapshot = targetOfSelector(comment.selector);
   const lines = [
     'Feega comment',
     `author: ${comment.authorName}`,
     `comment: ${comment.body}`,
     ...replies.map((reply) => `reply from ${reply.authorName}: ${reply.body}`),
     `source: ${place({ file: comment.sourceFile, line: comment.sourceLine, col: comment.sourceCol })}`,
-    `selector: ${comment.selector}`
+    ...(snapshot ? targetLines(snapshot) : [`selector: ${comment.selector}`])
   ];
   return lines.join('\n');
 }
+
+const COMMENT_ASK = 'Apply this review comment in the code, at the source below. Change only what it asks.';
+
+export const commentPrompt = (comment: CloudComment, replies: CloudComment[] = []): string => [COMMENT_ASK, commentContext(comment, replies)].join('\n\n');

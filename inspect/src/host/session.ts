@@ -1,3 +1,4 @@
+import { flowsHost } from './flows-host';
 import { redactorOf } from './redact';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -46,6 +47,7 @@ import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
+import { appendDesignRule } from './design-rule';
 import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
 import { searchProject } from './share/project-search';
@@ -662,7 +664,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       role: async () => (teams?.invite ? (await teams.invite.status()).role : null)
     });
   };
-  const comments = commentsHost(platform.cloud, post, () => edits.history());
+  const saveRule = async (line: string) => {
+    await appendDesignRule(root, line);
+    await post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) });
+  };
+  const comments = commentsHost(platform.cloud, post, () => edits.history(), saveRule);
   const contentNow = () =>
     contentHost({
       root,
@@ -674,6 +680,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       today: () => new Date().toISOString().slice(0, DATE_CHARS),
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
+  const flowsNow = flowsHost({ root: () => root, post });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
@@ -1355,8 +1362,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,
+    [ToHost.FlowsShow]: flowsNow.show,
+    [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images),
+    [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
-    [ToHost.CommentResolve]: (m) => comments.resolve(m.id),
+    [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
     [ToHost.RevisionPublish]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'revision_publish' }), comments.publish(m.summary)),
     [ToHost.ShareShow]: sharing.show,
     [ToHost.ShareStart]: (m) => (usage?.track(UsageKind.ShareAction, { action: 'share_start' }), sharing.start(m.name, m.visibility)),

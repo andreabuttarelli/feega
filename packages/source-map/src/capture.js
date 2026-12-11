@@ -1,8 +1,12 @@
+import { SOURCE_ATTR } from './runtime.js';
+
 export const CAPTURE = 'feega:capture';
 export const CAPTURED = 'feega:captured';
 
 const PNG_PREFIX = 'data:image/png;base64,';
 const PAPER = '#ffffff';
+const LINK_TAGS = new Set(['A', 'BUTTON', 'FORM', 'AREA']);
+const SOURCE_FILE = /^(.*):\d+:\d+$/;
 const TRANSPARENT = new Set(['', 'transparent', 'rgba(0, 0, 0, 0)']);
 
 export const loadRenderer = async () => (await import('./capture-lib.js')).domToPng;
@@ -36,6 +40,18 @@ export async function captureTab(win, request, render) {
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;
 }
 
+const fileOf = (src) => src.match(SOURCE_FILE)?.[1];
+
+export function linkAnchors(win, files) {
+  const wanted = new Set(files ?? []);
+  const found = [...win.document.querySelectorAll(`[${SOURCE_ATTR}]`)].filter((el) => LINK_TAGS.has(el.tagName) && wanted.has(fileOf(el.getAttribute(SOURCE_ATTR))));
+
+  return found.map((el) => {
+    const box = el.getBoundingClientRect();
+    return { src: el.getAttribute(SOURCE_ATTR), tag: el.tagName.toLowerCase(), x: box.left + win.scrollX, y: box.top + win.scrollY, w: box.width, h: box.height };
+  });
+}
+
 export async function captureFull(win, request, render) {
   const doc = win.document;
   await doc.fonts?.ready;
@@ -43,5 +59,5 @@ export async function captureFull(win, request, render) {
   const height = Math.min(document, request.maxHeight);
   const url = await render(doc.documentElement, { width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win) });
 
-  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height };
+  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources), hits: win.__feegaData?.hits ?? 0 };
 }

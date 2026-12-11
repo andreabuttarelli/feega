@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, panBy, percentOf, stepView, wheelOf, zoomAround } from './canvas-view';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, isTyping, glideView, groupBounds, panBy, percentOf, stepView, wheelOf, zoomAround } from './canvas-view';
 
 const press = (over: Partial<Parameters<typeof canvasKeyOf>[0]> = {}) => ({ key: '', code: '', shiftKey: false, metaKey: false, ctrlKey: false, ...over });
 const wheel = (over: Partial<Parameters<typeof wheelOf>[0]> = {}) => ({ deltaX: 0, deltaY: 0, ctrlKey: false, metaKey: false, ...over });
@@ -104,5 +104,58 @@ describe('canvasKeyOf', () => {
     [press({ key: 'a', code: 'KeyA' }), null]
   ])('%o', (e, key) => {
     expect(canvasKeyOf(e)).toBe(key);
+  });
+});
+
+describe('groupBounds', () => {
+  const at = (route: string, x: number, y: number) => ({ route, x, y, width: 100, height: 200 });
+
+  it('wraps the page and every card of its tree', () => {
+    const frames = [at('/', 0, 0), at('/', 0, 300), at('/', 0, 700), at('/a', 500, 0)];
+
+    expect(groupBounds(frames, '/', 5000)).toEqual({ x: 0, y: 0, width: 100, height: 900 });
+  });
+
+  it('stops at the cards that fit within reach, so a tall tree stays readable', () => {
+    const frames = [at('/', 0, 0), at('/', 0, 300), at('/', 0, 700), at('/', 0, 1100)];
+
+    expect(groupBounds(frames, '/', 1000)).toEqual({ x: 0, y: 0, width: 100, height: 900 });
+  });
+
+  it('always keeps the page and the first card under it', () => {
+    const frames = [at('/', 0, 0), at('/', 0, 5000)];
+
+    expect(groupBounds(frames, '/', 100)).toEqual({ x: 0, y: 0, width: 100, height: 5200 });
+  });
+
+  it('is empty for a route with no frame', () => {
+    expect(groupBounds([at('/', 0, 0)], '/x', 1000)).toBeNull();
+  });
+});
+
+describe('glideView', () => {
+  const from = { scale: 0.2, x: 0, y: 0 };
+  const to = { scale: 0.6, x: -400, y: -200 };
+
+  it('starts at the first view and ends at the second', () => {
+    expect(glideView(from, to, 0)).toEqual(from);
+    expect(glideView(from, to, 1)).toEqual(to);
+  });
+
+  it('eases out, so it is past halfway at half the time', () => {
+    expect(glideView(from, to, 0.5).scale).toBeGreaterThan(0.4);
+  });
+});
+
+describe('isTyping', () => {
+  it('is true in a text input, a textarea and an editable element', () => {
+    expect(isTyping({ tagName: 'INPUT' })).toBe(true);
+    expect(isTyping({ tagName: 'TEXTAREA' })).toBe(true);
+    expect(isTyping({ tagName: 'DIV', isContentEditable: true })).toBe(true);
+  });
+
+  it('is false anywhere else', () => {
+    expect(isTyping({ tagName: 'DIV' })).toBe(false);
+    expect(isTyping(null)).toBe(false);
   });
 });

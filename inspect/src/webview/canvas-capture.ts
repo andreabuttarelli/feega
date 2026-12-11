@@ -1,6 +1,8 @@
-import { fullShotOf } from './canvas-shot';
+import { PAGE_STATE } from '../messages';
+import { branchesOfFrame, fullShotOf } from './canvas-shot';
+import { NOT_FOUND_ROUTE } from './page-states';
 import { pageUrlOf } from './app-address';
-import type { Snap, SnapJob } from './canvas-snaps';
+import { StateWay, type Snap, type SnapJob } from './canvas-snaps';
 
 export const THUMB_WIDTH = 720;
 export const MAX_SNAP_HEIGHT = 15000;
@@ -23,29 +25,63 @@ const loaded = (frame: HTMLIFrameElement) =>
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const DEFAULT_STATE = 'default';
+const DATA_PREFIX = 'feega-data:';
+
+let forcing: Promise<unknown> = Promise.resolve();
+
+const targetOf = (job: SnapJob) => (job.state?.way === StateWay.Visit ? NOT_FOUND_ROUTE : job.target);
+
+const tell = (frame: HTMLIFrameElement, state: string) => frame.contentWindow?.postMessage({ type: PAGE_STATE, state }, new URL(frame.src).origin);
+
+async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>): Promise<Snap | null> {
+  if (!(await ready)) {
+    console.warn(`[feega] Pages canvas: ${job.target} did not finish loading`);
+    return null;
+  }
+  if (job.state?.way === StateWay.Force) {
+    const again = loaded(frame);
+    tell(frame, job.state.kind);
+    await again;
+  }
+  await pause(SETTLE_MS);
+  const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  const shot = await fullShotOf(frame, { ...ask, sources: job.sources });
+  if ('reason' in shot) {
+    console.warn(`[feega] Pages canvas: could not capture ${job.target}: ${shot.reason}`);
+    return null;
+  }
+  if (job.state?.way === StateWay.Force) {
+    tell(frame, DEFAULT_STATE);
+  }
+  if (job.state?.way === StateWay.Data && !shot.snap.hits) {
+    return null;
+  }
+
+  return job.branches ? { ...shot.snap, branches: await branchesOfFrame(frame, ask) } : shot.snap;
+}
+
+function capture(base: string, job: SnapJob): Promise<Snap | null> {
+  const frame = document.createElement('iframe');
+  hide(frame, job);
+  if (job.state?.way === StateWay.Data) {
+    frame.name = `${DATA_PREFIX}${job.state.kind}`;
+  }
+  const ready = loaded(frame);
+  frame.src = pageUrlOf(targetOf(job), base);
+  document.body.appendChild(frame);
+
+  return draw(frame, job, ready).finally(() => frame.remove());
+}
+
 export function capturer(base: string) {
-  return async (job: SnapJob): Promise<Snap | null> => {
-    const frame = document.createElement('iframe');
-    hide(frame, job);
-    const ready = loaded(frame);
-    frame.src = pageUrlOf(job.target, base);
-    document.body.appendChild(frame);
-
-    try {
-      if (!(await ready)) {
-        console.warn(`[feega] Pages canvas: ${job.target} did not finish loading`);
-        return null;
-      }
-      await pause(SETTLE_MS);
-      const shot = await fullShotOf(frame, { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT });
-      if ('reason' in shot) {
-        console.warn(`[feega] Pages canvas: could not capture ${job.target}: ${shot.reason}`);
-        return null;
-      }
-
-      return shot.snap;
-    } finally {
-      frame.remove();
+  return (job: SnapJob): Promise<Snap | null> => {
+    if (job.state?.way !== StateWay.Force) {
+      return capture(base, job);
     }
+    const turn = forcing.then(() => capture(base, job));
+    forcing = turn.catch(() => null);
+
+    return turn;
   };
 }

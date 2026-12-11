@@ -96,7 +96,7 @@
   import { historyRows, pageDots, trailOf } from './page-trail';
   import { Input } from '../host/content/field-types';
   import EditorModes from './EditorModes.svelte';
-  import { DEFAULT_EDITOR_MODE, EditorMode, editorModeOf, tabsOfMode } from './editor-mode';
+  import { DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, SwitchMode, editorModeOf, switchOf, tabsOfMode } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { nextKindAfter, type BlockKind } from '../host/content/blocks';
   import { Placement, MediaAttribute, type Probe } from '../host/content/agency-types';
@@ -132,7 +132,7 @@
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
   import TabBar from './TabBar.svelte';
-  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, tabsOf } from './views';
+  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
@@ -171,6 +171,16 @@
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
+  import { PATH_SETTLE_MS, type PathStep } from './branch-path';
+  import type { CanvasOpen } from './canvas-open';
+  import { RecordPhase, flowsState } from './flows-state.svelte';
+  import { FocusKind, type FlowsFocus } from './flows-focus';
+  import type { SnapTarget } from './snapshot-target';
+  import { uniqueSlug } from '../host/flow-record';
+  import RecordingBar from './RecordingBar.svelte';
+  import { hiddenDriver } from './flow-driver';
+  import { webpOf } from './flow-image';
+  import { shotOf } from './canvas-shot';
   import { sessionSnaps } from './canvas-session';
   import { forgetPages } from './canvas-stale';
   import ComponentsCanvas from './ComponentsCanvas.svelte';
@@ -180,7 +190,6 @@
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
   import type { ComponentRow } from '../host/component-list';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage } from './pages';
   import type { PageRoute } from '../host/page-route';
   import { fontCss } from './fonts';
@@ -205,7 +214,7 @@
   import PageAddress from './PageAddress.svelte';
   import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
-  import { agentContexts, commentContext, type AgentView } from './agent-context';
+  import { agentContexts, commentContext, commentPrompt, type AgentView } from './agent-context';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
   import CloudAgentPanel from './CloudAgentPanel.svelte';
@@ -219,7 +228,7 @@
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
-  import { CommentsTab, pinIdOf, pinSlot, pinsOf, seenAfter, sourceOfComment, threadsOf, unreadOf } from './comments';
+  import { CommentsTab, pinIdOf, pinSlot, pinsOf, seenAfter, sourceOfComment, threadsOf, unreadOf, type PageTarget } from './comments';
   import { HOST_PEER, type Point, type Present } from '../../../packages/share-protocol/src/frame';
   import PeerLayer from './PeerLayer.svelte';
   import PeerAvatars from './PeerAvatars.svelte';
@@ -402,7 +411,6 @@
 
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
-  let pagesOpen = $state(false);
   let componentsOpen = $state(false);
   let canvasShown = $state<CanvasKind | null>(null);
   let projectRoutes = $state<PageRoute[]>([]);
@@ -421,6 +429,7 @@
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
+  let commentPage = $state<PageTarget | null>(null);
   let pinRects = $state<Record<string, Pick['rect'] | null>>({});
   let lostSlots = $state<Record<string, boolean>>({});
   let pinned = new Set<string>();
@@ -859,8 +868,27 @@
     flashTimer = setTimeout(() => (bridge.track(AGENT_FLASH_SLOT, null), (agentFlash = null)), AGENT_FLASH_MS);
   });
 
+  const flows = flowsState({
+    shot: () => (frame ? shotOf(frame) : Promise.resolve(null)),
+    convert: webpOf,
+    record: (on) => bridge.record(on),
+    save: (flow, images) => toHost({ kind: ToHost.FlowSave, flow, images }),
+    saveNotes: (notes) => toHost({ kind: ToHost.NotesSave, notes }),
+    driver: (viewport) => hiddenDriver(url, viewport)
+  });
+  let lastPath = '/';
+
   const bridge = pageBridge(() => frame, {
+    step: (step) => flows.step(step),
+    stepQuiet: (at, size) => void flows.quiet(at, size),
     ready: (path, restored) => {
+      lastPath = path;
+      if (pendingPath) {
+        const steps = pendingPath;
+        setTimeout(() => bridge.openPath(steps), PATH_SETTLE_MS);
+        pendingPath = null;
+      }
+      flows.resume();
       if (restored && !quietReload) {
         showToast('Page reloaded · scroll and selection kept');
       }
@@ -883,7 +911,7 @@
     },
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
-    moved: (path) => (visited(routeOf(path, url)), askLocales(), bridge.tree()),
+    moved: (path) => ((lastPath = path), visited(routeOf(path, url)), askLocales(), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
     mounted: (status) => {
@@ -1066,6 +1094,7 @@
       showToast('Comments need a shared session');
       return;
     }
+    commentPage = null;
     leftClosed = false;
     leftTab = LeftTab.Comments;
     composing = true;
@@ -1074,6 +1103,48 @@
   function sendComment(draft: CommentDraft) {
     toHost({ kind: ToHost.CommentAdd, draft });
     composing = false;
+    commentPage = null;
+  }
+
+  function cancelComment() {
+    composing = false;
+    commentPage = null;
+  }
+
+  let activePin = $state<string | null>(null);
+
+  function sendSnapComment(draft: CommentDraft) {
+    toHost({ kind: ToHost.CommentAdd, draft });
+  }
+
+  function openSnapThread(id: string, target: SnapTarget) {
+    activePin = id;
+    landing = { kind: FocusKind.Card, key: target.card };
+    showView(ViewKind.PagesCanvas);
+  }
+
+  function openSnapPin(id: string) {
+    activePin = id;
+    showView(ViewKind.Editor);
+    leftClosed = false;
+    leftTab = LeftTab.Comments;
+  }
+
+  function commentOnPage(page: PageTarget) {
+    if (!cloud.enabled) {
+      showToast('Comments need a shared session');
+      return;
+    }
+    showView(ViewKind.Editor);
+    go(page.route);
+    commentPage = page;
+    leftClosed = false;
+    leftTab = LeftTab.Comments;
+    composing = true;
+  }
+
+  function sendCommentToAgent(comment: CloudComment, replies: CloudComment[]) {
+    askAgentToHandoff(commentPrompt(comment, replies));
   }
 
   function heardStep(step: OnboardingStep) {
@@ -1139,13 +1210,11 @@
 
   function openCanvas(kind: CanvasKind) {
     toHost({ kind: kind === CanvasKind.Pages ? ToHost.Routes : ToHost.Components });
-    pagesOpen ||= kind === CanvasKind.Pages;
     componentsOpen ||= kind === CanvasKind.Components;
     canvasShown = kind;
   }
 
   function closeCanvas(kind: CanvasKind) {
-    pagesOpen &&= kind !== CanvasKind.Pages;
     componentsOpen &&= kind !== CanvasKind.Components;
     canvasShown = canvasShown === kind ? null : canvasShown;
   }
@@ -1159,9 +1228,34 @@
     savePrefs();
   }
 
-  function openFromCanvas(target: { route: string; size: Size }) {
+  function recordFlow() {
+    showView(ViewKind.Editor);
+    setMode(Mode.Navigate);
+    flows.start(routeOf(lastPath, url), { w: pageBox.width, h: pageBox.height });
+  }
+
+  function saveFlowAs(name: string) {
+    const slug = uniqueSlug(name, flows.state.flows.map((f) => f.flow.slug));
+    if (flows.save(name)) {
+      landing = { kind: FocusKind.Flow, slug };
+      showView(ViewKind.PagesCanvas);
+    }
+  }
+
+  $effect(() => {
+    if (shown === ViewKind.PagesCanvas) {
+      toHost({ kind: ToHost.FlowsShow });
+    }
+  });
+
+  let landing = $state<FlowsFocus | null>(null);
+
+  let pendingPath: PathStep[] | null = null;
+
+  function openFromCanvas(target: CanvasOpen) {
     showView(ViewKind.Editor);
     pickSize(target.size);
+    pendingPath = target.path ?? null;
     go(target.route);
   }
 
@@ -1484,6 +1578,7 @@
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
+    [ToView.Flows]: (m) => flows.show(m.flows, m.notes),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
     [ToView.Support]: (m) => (support = m.done),
@@ -1549,6 +1644,18 @@
   toHost({ kind: ToHost.Content });
   toHost({ kind: ToHost.Data });
   toHost({ kind: ToHost.Routes });
+
+  function pickSwitch(next: SwitchMode) {
+    if (next === SwitchMode.Flows) {
+      showView(ViewKind.PagesCanvas);
+      return;
+    }
+    const wanted = EDITOR_OF[next];
+    showView(ViewKind.Editor);
+    if (wanted !== editorMode) {
+      setEditorMode(wanted);
+    }
+  }
 
   function setEditorMode(next: EditorMode) {
     editorMode = next;
@@ -2303,23 +2410,23 @@
     }
   }
 
-  const CANVAS_RELEASED = false;
+  const COMPONENTS_CANVAS_RELEASED = false;
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
-  const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, pages: pagesOpen, components: componentsOpen }, shown));
+  const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, components: componentsOpen }, shown));
 
   const SHOW_VIEW: Record<ViewKind, () => void> = {
     [ViewKind.Editor]: () => ((canvasShown = null), showTab(View.Page)),
-    [ViewKind.PagesCanvas]: () => (canvasShown = CanvasKind.Pages),
+    [ViewKind.PagesCanvas]: () => openCanvas(CanvasKind.Pages),
     [ViewKind.ComponentsCanvas]: () => (canvasShown = CanvasKind.Components),
     [ViewKind.Focus]: () => ((canvasShown = null), showTab(View.Focus))
   };
 
   const CLOSE_VIEW: Record<ViewKind, () => void> = {
     [ViewKind.Editor]: () => undefined,
-    [ViewKind.PagesCanvas]: () => closeCanvas(CanvasKind.Pages),
+    [ViewKind.PagesCanvas]: () => undefined,
     [ViewKind.ComponentsCanvas]: () => closeCanvas(CanvasKind.Components),
     [ViewKind.Focus]: exitFocus
   };
@@ -2396,6 +2503,14 @@
     applyHeld();
   }
 
+  function showInFlows() {
+    if (!picked) {
+      return;
+    }
+    landing = { kind: FocusKind.Source, route: routeOf(lastPath, url), file: picked.source.file, line: picked.source.line };
+    showView(ViewKind.PagesCanvas);
+  }
+
   function pickMenu(id: string) {
     if (runPluginItem(id, picked?.source ?? null)) {
       return;
@@ -2408,7 +2523,8 @@
       [Command.Wrap]: () => chosen.command === Command.Wrap && wrapWith(chosen.tag),
       [Command.Detach]: detach,
       [Command.Focus]: () => picked && viewing === View.Page && enterFocus(focusOf(picked)),
-      [Command.Content]: addToContent
+      [Command.Content]: addToContent,
+      [Command.Flows]: showInFlows
     };
     run[chosen.command]();
   }
@@ -2594,6 +2710,11 @@
       escapeHeldByPopover = false;
       return;
     }
+    if (isFlowsKey(e) && !typing(e) && !editing) {
+      e.preventDefault();
+      showView(shown === ViewKind.PagesCanvas ? ViewKind.Editor : ViewKind.PagesCanvas);
+      return;
+    }
     if (canvasShown) {
       return;
     }
@@ -2657,12 +2778,12 @@
 <svelte:window onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:cms class:preview={showPreview}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:flows={shown === ViewKind.PagesCanvas} class:cms class:preview={showPreview}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
     <button type="button" class="icon" class:on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} aria-label="Toggle sidebar" data-testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())}><PanelLeft size={15} /></button>
-    {#if !hides(Part.ModeSwitch)}<EditorModes mode={editorMode} onmode={setEditorMode} />{/if}
+    {#if !hides(Part.ModeSwitch)}<EditorModes mode={switchOf(editorMode, shown === ViewKind.PagesCanvas)} onmode={pickSwitch} />{/if}
     </div>
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
@@ -2673,7 +2794,6 @@
       <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
     </div>
     {/if}
-    {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
@@ -2719,13 +2839,13 @@
     </div>
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Pages}>
-      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
+      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
-      <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
+      <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Comments}>
-      <CommentsList {cloud} {picked} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={() => (composing = false)} onresolve={(id) => toHost({ kind: ToHost.CommentResolve, id })} onselect={select} oncopy={copyComment} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+      <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
     </Tabs.Content>
     </Tabs.Root>
     {/if}
@@ -2739,9 +2859,10 @@
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} replayFailed={flows.state.failed} replaying={flows.state.replaying} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onnotes={flows.setNotes} rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
+    {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
     <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />
     <div class="backdrop" role="presentation" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
@@ -3217,7 +3338,13 @@
     visibility: hidden;
   }
 
-  main.bare .toolbar {
+  main.bare:not(.flows) .toolbar {
+    display: none;
+  }
+
+  main.flows .tb-center,
+  main.flows .tb-right,
+  main.flows [data-testid='left-toggle'] {
     display: none;
   }
 

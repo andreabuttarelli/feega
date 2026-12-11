@@ -1,0 +1,69 @@
+---
+title: Flows and review
+description: See how your pages link together, comment on a page or element, send a comment to your agent and keep decisions as design rules.
+sidebar:
+  order: 27
+---
+
+## Flows
+
+Choose Flows in the switch at the top left, between Design and CMS, or press `G` when you are not typing. `G` switches between Design and Flows. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
+
+Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click a card to open the page in the editor.
+
+Arrows come from a static scan of each page file, the script next to it and the layouts above it: `href`, `to`, `action` and `url` values, `goto(...)`, `push(...)`, `redirect(...)` and Markdown links that point to a path. A link to a dynamic page such as `/blog/hello` points to `/blog/[slug]`. Navigation calls count only when the path is a literal string.
+
+An arrow starts at a dot on the element that holds the link, found through its source file and line. Hover the dot to outline that element and the page the arrow points to. When the element cannot be found, for example a `goto(...)` call or an element below the part of the page shown, the arrow starts at the edge of the card.
+
+A link that sits in a shared layout, such as the main navigation, is drawn once as a dashed nav arrow with the number of pages that carry it. Click its dot to draw it from every page, and click again to fold it.
+
+Two more ways in: right-click an element and choose Show in flows to land on the arrows that leave it, and click a comment pinned to a snapshot to land on that snapshot. A project without a recorded flow shows one button, Record your first flow. Saving a recording lands on its new row.
+
+## States and branches under a page
+
+Horizontal is navigation. Vertical, under a page, is what the page can become without changing its address. A chip on the page name, such as `3 states · 2 branches`, says what is under it. Click the chip to open that page, and click it again to fold it. Opening a chip zooms the canvas to that page and its tree, and folding it returns to the view you had. The expand all button in the zoom bar, or `E`, opens or folds every page and fits them all. A branch, such as a menu or a modal, opens on the same row as the card that led to it. Each card is numbered and says how it was reached, such as `1 Click 'Add'` and `2 Click 'New event'`, and an arrow leaves the clicked element for the next card. Branches of different triggers are separate rows, entered from the right of the page.
+
+States come from your code: SvelteKit `+error.svelte` and `{#await}` blocks, Next `loading`, `error` and `not-found` files and `Suspense`, `{#each}` blocks with an `{:else}` branch, empty list checks and signed in or signed out gates. When the page uses a library Feega can switch, such as Clerk, TanStack Query or SWR, loading, empty, error and signed in or out states are drawn with that library.
+
+A page that fetches its data needs no library. For loading, error and empty, Feega loads a hidden copy of the page and answers its data requests (`fetch`, `XMLHttpRequest`, SvelteKit `__data.json`, Next data requests) itself: a request that never finishes for loading, a 500 for error, and the real answer with its lists emptied for empty. This happens only in that hidden copy and never in the page you edit. If the page makes no data request, the state stays a labelled card with no picture. The not found card shows your not found page for the whole project, and says so.
+
+Branches come from the page itself. Feega finds the buttons that open something, such as menus (`aria-expanded`, `aria-haspopup`), `<details>`, tabs and buttons that open a dialog, clicks each one in a hidden copy of the page, draws the result and puts the page back. Each result is a card under the page, with an arrow from the element that opened it. A submenu is one level further down, and no branch goes deeper. Links and form buttons are never clicked, and at most eight branches are drawn per page.
+
+## Comments
+
+Comments need a shared session. They anchor to an element or to a page.
+
+- On an element: select it, then press `C` or click Comment. The comment keeps the file, line and selector of the element.
+- On a page: in Flows, hover the page and click Comment next to its name. The comment is anchored to the top of the page file. Error pages such as 404 have no Comment button.
+
+Visitors who can comment in a shared session can add and reply from the Comments tab. Only the person running Feega can resolve.
+
+## Send to agent
+
+Send to agent in the Comments tab gives your agent the comment, its replies, the file, line and column and the selector, in the Agent tab. Copy for agent copies the same text.
+
+## Save as design rule
+
+When you resolve a comment, tick Save as design rule. Feega appends one line to `DESIGN.md` at the project root, creating the file if it is missing: the comment text and its file and line. The Add DESIGN.md check then passes.
+
+## Recorded flows
+
+A recorded flow is a storyboard of a real journey, such as onboarding. Click the record button in the Flows toolbar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
+
+Each flow is a row on the canvas, left to right. Every snapshot has its step number and a label such as `Click 'Get started'` above it, and an arrow runs from the element that was used to the next snapshot. Click a snapshot to open its page in the preview.
+
+Flows are plain files, so a team shares them through git: `.feega/flows/<name>.json` holds the steps (address, kind of action, source file and line of the element, label, position, picture) and `.feega/flows/<name>/01.webp` and the following files hold the pictures.
+
+The replay button on a row runs the steps again in a hidden copy of the page and refreshes the pictures. A step whose element can no longer be found is outlined in red with the label Element not found, so the team sees what a change broke. The replay stops at the first broken step.
+
+Sticky notes are free text on the canvas. Press `N`, double-click empty space, or use the note button in the zoom bar. Drag a note by its top edge, resize it from the bottom right corner, and click the round button to cycle its colour between neutral, orange and blue. Notes are saved in `.feega/flows/notes.json`.
+
+## Menus on hover and click
+
+Flows opens the dropdowns of a page for you: menus that open on click, nav items that open on hover (by style or by script), and the modals that a menu item opens. Each one is a card under the page, with an arrow from the element that opened it. Items that delete or sign out are never pressed.
+
+Click a card, and the preview opens the page in that same state, replaying the hover and clicks that lead to it, and keeps it open so you can select and edit the dropdown.
+
+## Comments on snapshots
+
+In a shared session, press `C` (or the comment button in the canvas bar), then drag an area or click a point on a recorded step or a branch card. Write the comment; a numbered pin stays on the snapshot. Click the pin to open its thread. Sending it to your agent includes the step, the page URL, the area and the source file under it.

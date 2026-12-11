@@ -12,7 +12,7 @@ const { page } = panel;
 
 await page.locator('[data-testid="pages-tab"]').click();
 await page.locator('[data-testid="page-row"]').first().waitFor();
-await page.locator('[data-testid="canvas-open-pages"]').click();
+await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();
 
 const frames = page.locator('[data-testid="canvas-frame"]');
