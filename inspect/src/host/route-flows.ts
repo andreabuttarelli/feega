@@ -1,15 +1,37 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { pageOfFile, type PageRoute } from './page-route';
+import { dirname, join } from 'node:path';
+import { pageOfFile, type PageLink, type PageRoute } from './page-route';
 import { generatorFiles } from './route-examples';
-import { flowLinksOf } from './route-links';
+import { flowRefsOf } from './route-links';
+
+const LAYOUT_FILE = /(^|\/)(\+layout\.svelte|layout\.[jt]sx?)$/;
+const ROOT = '.';
 
 const firstFileOf = (files: string[], route: string): string | undefined => files.find((file) => pageOfFile(file)?.route === route);
 
-async function linksOfPage(appRoot: string, file: string): Promise<string[]> {
-  const found = await Promise.all(generatorFiles(file).map(async (one) => flowLinksOf(await readFile(join(appRoot, one), 'utf8').catch(() => ''))));
+function layoutsAbove(file: string, files: string[]): string[] {
+  const layouts = new Set(files.filter((one) => LAYOUT_FILE.test(one)));
+  const found: string[] = [];
 
-  return [...new Set(found.flat())];
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    found.unshift(...[...layouts].filter((one) => dirname(one) === dir));
+    if (dir === ROOT) {
+      return found;
+    }
+  }
+}
+
+async function refsOfFile(appRoot: string, file: string): Promise<PageLink[]> {
+  const text = await readFile(join(appRoot, file), 'utf8').catch(() => '');
+
+  return flowRefsOf(text).map((ref) => ({ ...ref, file }));
+}
+
+async function refsOfPage(appRoot: string, file: string, files: string[]): Promise<PageLink[]> {
+  const sources = [...layoutsAbove(file, files), ...generatorFiles(file)];
+  const found = await Promise.all(sources.map((one) => refsOfFile(appRoot, one)));
+
+  return found.flat();
 }
 
 export async function withLinks(appRoot: string, files: string[], routes: PageRoute[]): Promise<PageRoute[]> {
@@ -19,9 +41,12 @@ export async function withLinks(appRoot: string, files: string[], routes: PageRo
       if (!file) {
         return page;
       }
-      const links = await linksOfPage(appRoot, file);
+      const refs = await refsOfPage(appRoot, file, files);
+      if (refs.length === 0) {
+        return { ...page, file };
+      }
 
-      return links.length > 0 ? { ...page, file, links } : { ...page, file };
+      return { ...page, file, links: [...new Set(refs.map((ref) => ref.to))], refs };
     })
   );
 }

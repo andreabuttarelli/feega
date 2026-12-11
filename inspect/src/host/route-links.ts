@@ -9,18 +9,37 @@ const PATH_GROUP = 2;
 const MARKDOWN_GROUP = 1;
 
 const COMMENTS = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm;
+const NON_NEWLINE = /[^\n]/g;
 
-const pathsOf = (text: string, pattern: RegExp, group: number): string[] => [...text.matchAll(pattern)].map((match) => match[group].replace(TRAILING_SLASH, ''));
+export enum LinkKind {
+  Attribute = 'attribute',
+  Call = 'call',
+  Markdown = 'markdown'
+}
+
+export type LinkRef = { to: string; line: number; kind: LinkKind };
 
 const HOME = '/';
 
-function foundIn(source: string): string[] {
-  const text = source.replace(COMMENTS, '');
-  const found = [...pathsOf(text, ATTRIBUTE, PATH_GROUP), ...pathsOf(text, CALL, PATH_GROUP), ...pathsOf(text, MARKDOWN, MARKDOWN_GROUP)];
+const blanked = (source: string): string => source.replace(COMMENTS, (comment) => comment.replace(NON_NEWLINE, ' '));
 
-  return found.filter((path) => !PROTOCOL_RELATIVE.test(path) && !ASSET.test(path));
+const lineAt = (text: string, index: number): number => text.slice(0, index).split('\n').length;
+
+function refsMatching(text: string, pattern: RegExp, group: number, kind: LinkKind): LinkRef[] {
+  return [...text.matchAll(pattern)].map((match) => ({ to: match[group].replace(TRAILING_SLASH, ''), line: lineAt(text, match.index), kind }));
 }
 
-export const linksOf = (source: string): string[] => [...new Set(foundIn(source).filter((path) => path !== ''))];
+const isFlowPath = ({ to }: LinkRef) => !PROTOCOL_RELATIVE.test(to) && !ASSET.test(to);
 
-export const flowLinksOf = (source: string): string[] => [...new Set(foundIn(source).map((path) => path || HOME))];
+function refsIn(source: string): LinkRef[] {
+  const text = blanked(source);
+  const found = [...refsMatching(text, ATTRIBUTE, PATH_GROUP, LinkKind.Attribute), ...refsMatching(text, CALL, PATH_GROUP, LinkKind.Call), ...refsMatching(text, MARKDOWN, MARKDOWN_GROUP, LinkKind.Markdown)];
+
+  return found.filter(isFlowPath);
+}
+
+export const linksOf = (source: string): string[] => [...new Set(refsIn(source).map(({ to }) => to).filter((path) => path !== ''))];
+
+export const flowLinksOf = (source: string): string[] => [...new Set(refsIn(source).map(({ to }) => to || HOME))];
+
+export const flowRefsOf = (source: string): LinkRef[] => refsIn(source).map((ref) => ({ ...ref, to: ref.to || HOME }));

@@ -43,4 +43,33 @@ describe('the links a page carries', () => {
 
     expect((await routeOf(root, '/'))?.links).toBeUndefined();
   });
+
+  it('names the file and line of each link', async () => {
+    const root = project({ 'src/routes/+page.svelte': '<p>hi</p>\n<a href="/about">About</a>', 'src/routes/about/+page.svelte': '' });
+
+    expect((await routeOf(root, '/'))?.refs).toEqual([{ to: '/about', file: 'src/routes/+page.svelte', line: 2, kind: 'attribute' }]);
+  });
+
+  it('adds the links of the layouts above the page', async () => {
+    const root = project({
+      'src/routes/+layout.svelte': '<nav><a href="/about">About</a></nav>',
+      'src/routes/+page.svelte': '',
+      'src/routes/docs/+layout.svelte': '<a href="/docs/start">Start</a>',
+      'src/routes/docs/+page.svelte': '',
+      'src/routes/docs/start/+page.svelte': '',
+      'src/routes/about/+page.svelte': ''
+    });
+
+    expect((await routeOf(root, '/docs'))?.refs?.map((ref) => [ref.file, ref.to])).toEqual([
+      ['src/routes/+layout.svelte', '/about'],
+      ['src/routes/docs/+layout.svelte', '/docs/start']
+    ]);
+    expect((await routeOf(root, '/'))?.links).toEqual(['/about']);
+  });
+
+  it('reads the app router layouts', async () => {
+    const root = project({ 'app/layout.tsx': '<Link href="/team">Team</Link>', 'app/page.tsx': '', 'app/team/page.tsx': '' });
+
+    expect((await routeOf(root, '/team'))?.refs?.map((ref) => ref.to)).toEqual(['/team']);
+  });
 });
