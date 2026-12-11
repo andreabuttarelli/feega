@@ -132,7 +132,7 @@
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
   import TabBar from './TabBar.svelte';
-  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
+  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, besideOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
@@ -217,6 +217,8 @@
   import { agentContexts, commentContext, commentPrompt, type AgentView } from './agent-context';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
+  import FlowsSidebar from './FlowsSidebar.svelte';
+  import { aiDraft } from './ai-state.svelte';
   import CloudAgentPanel from './CloudAgentPanel.svelte';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
@@ -888,6 +890,10 @@
         setTimeout(() => bridge.openPath(steps), PATH_SETTLE_MS);
         pendingPath = null;
       }
+      if (pendingState) {
+        bridge.pageState(pendingState);
+        pendingState = null;
+      }
       flows.resume();
       if (restored && !quietReload) {
         showToast('Page reloaded · scroll and selection kept');
@@ -1250,12 +1256,47 @@
 
   let landing = $state<FlowsFocus | null>(null);
 
+  function askAiAbout(prompt: string) {
+    tab = Tab.Ai;
+    barClosed = false;
+    aiDraft(prompt);
+  }
+
+  let beforeFlows: { tab: string; barClosed: boolean; leftClosed: boolean } | null = null;
+
+  $effect(() => {
+    const on = beside;
+    untrack(() => {
+      if (on) {
+        beforeFlows ??= { tab, barClosed, leftClosed };
+        tab = Tab.Ai;
+        barClosed = false;
+        leftClosed = false;
+        return;
+      }
+      if (beforeFlows) {
+        ({ tab, barClosed, leftClosed } = beforeFlows);
+        beforeFlows = null;
+      }
+    });
+  });
+
   let pendingPath: PathStep[] | null = null;
 
+  let pendingState: PageStateChoice | null = null;
+
   function openFromCanvas(target: CanvasOpen) {
+    const state = target.state ?? PageStateChoice.Default;
     showView(ViewKind.Editor);
     pickSize(target.size);
     pendingPath = target.path ?? null;
+    pageState = state;
+    if (wayOf(state) === Way.Visit) {
+      routeBeforeVisit = target.route;
+      go(NOT_FOUND_ROUTE);
+      return;
+    }
+    pendingState = state === PageStateChoice.Default ? null : state;
     go(target.route);
   }
 
@@ -2415,6 +2456,7 @@
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
+  const beside = $derived(besideOf(shown));
   const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, components: componentsOpen }, shown));
 
   const SHOW_VIEW: Record<ViewKind, () => void> = {
@@ -2778,7 +2820,7 @@
 <svelte:window onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:flows={shown === ViewKind.PagesCanvas} class:cms class:preview={showPreview}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare && !beside ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare && !beside ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:beside class:flows={shown === ViewKind.PagesCanvas} class:cms class:preview={showPreview}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
@@ -2824,6 +2866,8 @@
   <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
     {#if cms}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
+    {:else if beside}
+      <FlowsSidebar flows={flows.state.flows} rows={pages} onfocus={(focus) => (landing = focus)} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">
@@ -2859,7 +2903,7 @@
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} replayFailed={flows.state.failed} replaying={flows.state.replaying} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onnotes={flows.setNotes} rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} replayFailed={flows.state.failed} replaying={flows.state.replaying} onask={askAiAbout} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onnotes={flows.setNotes} rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
     {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
@@ -3337,8 +3381,8 @@
     color: var(--ui-text-3);
   }
 
-  main.bare .left,
-  main.bare .right {
+  main.bare:not(.beside) .left,
+  main.bare:not(.beside) .right {
     visibility: hidden;
   }
 

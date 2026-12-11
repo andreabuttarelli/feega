@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, isFlowsKey, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf } from './views';
+import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, isFlowsKey, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf, besideOf } from './views';
 import { TabRow } from '../messages';
 
 const NONE = { focus: null, components: false };
@@ -175,5 +175,12 @@ describe('isFlowsKey', () => {
     expect(isFlowsKey(press({ ctrlKey: true }))).toBe(false);
     expect(isFlowsKey(press({ shiftKey: true, metaKey: true }))).toBe(false);
     expect(isFlowsKey(press({ key: 'f' }))).toBe(false);
+  });
+});
+
+describe('besideOf', () => {
+  it('keeps the side bars next to Flows only', () => {
+    expect(besideOf(ViewKind.PagesCanvas)).toBe(true);
+    expect([ViewKind.Editor, ViewKind.ComponentsCanvas, ViewKind.Focus].map(besideOf)).toEqual([false, false, false]);
   });
 });

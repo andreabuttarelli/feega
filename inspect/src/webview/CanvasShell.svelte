@@ -39,12 +39,13 @@
     onview?: (view: CanvasView, viewport: Viewport) => void;
     world?: Snippet;
     overlay?: Snippet;
+    hud?: Snippet;
     bar?: Snippet;
     onhover?: (frame: F | null) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, bar, onhover, card }: Props = $props();
+  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, hud, bar, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -370,6 +371,7 @@
     {#if bar}<span class="sep" aria-hidden="true"></span>{/if}
     {@render bar?.()}
   </div>
+  {@render hud?.()}
 </div>
 
 <style>
