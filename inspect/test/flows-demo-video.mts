@@ -189,7 +189,7 @@ async function cut<T>(work: () => Promise<T>): Promise<T> {
 
 await page.evaluate(() => {
   document.documentElement.style.overflow = 'hidden';
-  document.documentElement.style.background = '#000';
+  document.documentElement.style.background = '#262626';
   const cur = document.createElement('div');
   cur.id = 'demo-cursor';
   cur.style.cssText = 'position:fixed;left:0;top:0;width:34px;height:34px;z-index:2147483646;pointer-events:none;transform:translate(-100px,-100px);transition:transform 800ms cubic-bezier(.77,0,.18,1);filter:drop-shadow(0 3px 6px #0008)';
@@ -382,7 +382,7 @@ await wide();
 const dot = page.locator('[data-testid=flow-dot]').first();
 await fz(dot, 0.3, 2.4);
 await hover(dot);
-await settle(1100);
+await settle(800);
 
 await wide(350);
 await click(chipOf('/calendar'));
@@ -406,13 +406,13 @@ await click(item);
 await settle(500);
 await wide(350);
 
-await page.locator('[data-testid=address]').fill('/');
-await page.keyboard.press('Enter');
-await cut(() => sleep(2500));
-await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-await page.keyboard.press('g');
-await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: 2500 }).catch(() => click(page.locator('[data-testid=flows-mode]')));
 await cut(async () => {
+  await page.locator('[data-testid=address]').fill('/');
+  await page.keyboard.press('Enter');
+  await sleep(2500);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('g');
+  await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: 2500 }).catch(() => page.locator('[data-testid=flows-mode]').click());
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await sleep(2200);
 });
@@ -495,7 +495,7 @@ await page.evaluate(() => {
   const el = document.getElementById('demo-title')!;
   el.style.transition = 'opacity 400ms cubic-bezier(.87,0,.13,1)';
 });
-await showTitle('flows · feega.app', 1500);
+await showTitle('flows · feega.app', 1800);
 const endedAt = now();
 await cdp.send('Page.stopScreencast');
 await sleep(300);
