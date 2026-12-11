@@ -104,7 +104,7 @@
     place-items: center;
     width: 44px;
     height: 44px;
-    transform: translate(-60%, -85%);
+    transform: translate(-90%, -90%);
     border: 0;
     border-radius: 50%;
     background: var(--ui-orange);

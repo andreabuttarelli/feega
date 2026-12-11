@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageLink, PageRoute } from '../host/page-route';
 import { LinkKind } from '../host/route-links';
-import { ARROW_HEAD, DOT_GAP, navLabelsOf, ENTRY_INSET, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, spinePath } from './flows';
+import { ARROW_HEAD, DOT_GAP, navLabelsOf, ENTRY_INSET, ROW_ENTRY_RISE, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, spinePath } from './flows';
 import type { Arrow } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
@@ -202,13 +202,17 @@ describe('arrowsOf down a state tree', () => {
     expect(arrow.d).toBe(spinePath(arrow.from, arrow.to, -SPINE_GAP, SPINE_RADIUS));
   });
 
-  it('starts under the trigger, below its text, and keeps the box to outline', () => {
+  it('leaves the right of the trigger, drops down a spine right of the page and enters the row from the top', () => {
     const box = { x: 100, y: 300, w: 80, h: 20 };
     const [arrow] = arrowsOf([{ ...state, to: '/::branch:b1', box }], [frame('/', 500, 0), under('/::branch:b1', 1100)], 1);
+    const spineX = 500 + 1280 + SPINE_GAP;
 
-    expect(arrow.from).toEqual({ x: 640, y: 320 + DOT_GAP });
+    expect(arrow.from).toEqual({ x: 680 + DOT_GAP, y: 310 });
     expect(arrow.source).toEqual({ x: 600, y: 300, w: 80, h: 20 });
-    expect(arrow.d.startsWith(`M 640 ${320 + DOT_GAP} H`)).toBe(true);
+    expect(arrow.to).toEqual({ x: 500 + 1280 - ENTRY_INSET, y: 1100 });
+    expect(arrow.d).toContain(`H ${spineX - SPINE_RADIUS}`);
+    expect(arrow.d).toContain(`V ${1100 - ROW_ENTRY_RISE - SPINE_RADIUS}`);
+    expect(arrow.d.endsWith(`V 1100`)).toBe(true);
   });
 });
 

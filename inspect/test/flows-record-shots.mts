@@ -149,11 +149,11 @@ const field = saved.steps[1].rect;
 const dragOnSnapshot = async () => {
   const card = (await second.boundingBox())!;
   const unit = card.width / saved.viewport.w;
-  const from = { x: card.x + field.x * unit + 10, y: card.y + field.y * unit + 4 };
+  const from = { x: card.x + field.x * unit, y: card.y + field.y * unit };
   await page.locator('[data-testid=canvas-snap-comment]').click();
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  await page.mouse.move(from.x + field.w * unit - 20, from.y + field.h * unit - 8, { steps: 6 });
+  await page.mouse.move(from.x + field.w * unit, from.y + field.h * unit, { steps: 6 });
   await page.mouse.up();
 };
 await dragOnSnapshot();

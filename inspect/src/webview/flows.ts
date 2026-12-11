@@ -29,6 +29,7 @@ export const SPINE_GAP = 100;
 export const SPINE_RADIUS = 40;
 export const TREE_START = 60;
 const CHAIN_REACH_MIN = 80;
+export const ROW_ENTRY_RISE = 60;
 export const ENTRY_INSET = 40;
 export const DOT_GAP = 8;
 const HOME_ROUTE = '/';
@@ -189,11 +190,25 @@ function chainArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: numbe
   return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${start.x + reach} ${start.y} ${end.x - reach} ${end.y} ${end.x} ${end.y}`, head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true };
 }
 
+function rowEntryArrow(edge: FlowEdge, source: Rect, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
+  const start = { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 };
+  const end = { x: b.x + b.width - ENTRY_INSET, y: b.y };
+  const spine = a.x + a.width + SPINE_GAP;
+  const rise = b.y - ROW_ENTRY_RISE;
+  const r = SPINE_RADIUS;
+  const d = `M ${start.x} ${start.y} H ${spine - r} Q ${spine} ${start.y} ${spine} ${start.y + r} V ${rise - r} Q ${spine} ${rise} ${spine - r} ${rise} H ${end.x + r} Q ${end.x} ${rise} ${end.x} ${rise + r} V ${end.y}`;
+
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d, head: headOf(end, { x: 0, y: 1 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true };
+}
+
 function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
   if (a.variant) {
     return chainArrow(edge, a, b, scale);
   }
   const source = boxOnCard(edge.box, a);
+  if (source) {
+    return rowEntryArrow(edge, source, a, b, scale);
+  }
   const start = source ? { x: source.x + source.w / 2, y: source.y + source.h + DOT_GAP } : { x: a.x, y: a.y + a.height - TREE_START };
   const end = { x: b.x, y: b.y + b.height / 2 };
 
