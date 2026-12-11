@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { PageRoute } from '../host/page-route';
-import { ARROW_HEAD, arrowsOf, edgesOf } from './flows';
+import type { PageLink, PageRoute } from '../host/page-route';
+import { LinkKind } from '../host/route-links';
+import { ARROW_HEAD, arrowsOf, edgesOf, isErrorPage } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
@@ -32,6 +33,52 @@ describe('edgesOf', () => {
 });
 
 const frame = (route: string, x: number, y: number, size = Size.Desktop): CanvasFrame => ({ key: `${route}::${size}`, route, size, dynamic: false, target: route, x, y, width: 1280, height: 800, pageHeight: 800 });
+
+const ref = (to: string, file: string, line: number, kind = LinkKind.Attribute): PageLink => ({ to, file, line, kind });
+const withRefs = (route: string, refs: PageLink[]): PageRoute => ({ route, dynamic: false, links: refs.map((r) => r.to), refs });
+
+describe('edgesOf with the place of each link', () => {
+  it('keeps the file and line of the link an edge comes from', () => {
+    const pages = [withRefs('/', [ref('/a', 'src/routes/+page.svelte', 3)]), page('/a')];
+
+    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/a', link: { file: 'src/routes/+page.svelte', line: 3, kind: LinkKind.Attribute } }]);
+  });
+
+  it('prefers a link element over a navigation call to the same page', () => {
+    const pages = [withRefs('/', [ref('/a', 'p.svelte', 9, LinkKind.Call), ref('/a', 'p.svelte', 2)]), page('/a')];
+
+    expect(edgesOf(pages)[0].link?.line).toBe(2);
+  });
+
+  it('folds a link that several pages share into one nav edge from the first page', () => {
+    const nav = ref('/c', 'src/routes/+layout.svelte', 4);
+    const pages = [withRefs('/', [nav]), withRefs('/a', [nav]), withRefs('/b', [nav]), page('/c')];
+
+    expect(edgesOf(pages)).toEqual([{ from: '/', to: '/c', link: { file: nav.file, line: 4, kind: LinkKind.Attribute }, nav: { id: 'src/routes/+layout.svelte:4>/c', count: 3, expanded: false } }]);
+  });
+
+  it('draws the nav link from every page once it is expanded', () => {
+    const nav = ref('/c', 'src/routes/+layout.svelte', 4);
+    const pages = [withRefs('/', [nav]), withRefs('/a', [nav]), page('/c')];
+
+    const edges = edgesOf(pages, new Set(['src/routes/+layout.svelte:4>/c']));
+
+    expect(edges.map((e) => [e.from, e.to, e.nav?.expanded])).toEqual([['/', '/c', true], ['/a', '/c', true]]);
+  });
+
+  it('keeps a link on one page alone', () => {
+    const pages = [withRefs('/', [ref('/c', 'a.svelte', 1)]), withRefs('/a', [ref('/c', 'b.svelte', 1)]), page('/c')];
+
+    expect(edgesOf(pages).map((e) => e.nav)).toEqual([undefined, undefined]);
+  });
+
+  it('lets a link of its own win over the same edge from a nav', () => {
+    const nav = ref('/c', 'layout.svelte', 1);
+    const pages = [withRefs('/', [nav, ref('/c', 'home.svelte', 7)]), withRefs('/a', [nav]), page('/c')];
+
+    expect(edgesOf(pages).filter((e) => e.from === '/')).toEqual([{ from: '/', to: '/c', link: { file: 'home.svelte', line: 7, kind: LinkKind.Attribute } }]);
+  });
+});
 
 describe('arrowsOf', () => {
   it('runs from the right side of the source to the left side of a page to its right', () => {
@@ -68,5 +115,65 @@ describe('arrowsOf', () => {
 
     expect(span(at(0.25))).toBeCloseTo(span(at(1)) * 4, 5);
     expect(span(at(1))).toBeCloseTo(ARROW_HEAD, 5);
+  });
+});
+
+describe('arrowsOf from the element of the link', () => {
+  const FILE = 'p.svelte';
+  const edge = { from: '/', to: '/a', link: { file: FILE, line: 2, kind: LinkKind.Attribute } };
+  const at = (y: number, x = 100) => ({ '/': [{ src: `${FILE}:2:1`, tag: 'a', x, y, w: 80, h: 20 }] });
+
+  it('starts at the right edge of the element for a page to the right', () => {
+    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, at(300));
+
+    expect(arrow.from).toEqual({ x: 180, y: 310 });
+    expect(arrow.dot).toEqual({ x: 180, y: 310 });
+    expect(arrow.source).toEqual({ x: 100, y: 300, w: 80, h: 20 });
+    expect(arrow.d.startsWith('M 180 310 C')).toBe(true);
+  });
+
+  it('starts at the left edge of the element for a page to the left', () => {
+    const [arrow] = arrowsOf([edge], [frame('/', 3000, 0), frame('/a', 0, 0)], 1, at(300));
+
+    expect(arrow.from).toEqual({ x: 3100, y: 310 });
+  });
+
+  it('places the element on the card it was found in', () => {
+    const [arrow] = arrowsOf([edge], [frame('/', 500, 1000), frame('/a', 3000, 1000)], 1, at(300));
+
+    expect(arrow.source).toEqual({ x: 600, y: 1300, w: 80, h: 20 });
+  });
+
+  it('falls back to the side of the card when the element is below the part of the page shown', () => {
+    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, at(900));
+
+    expect(arrow.from).toEqual({ x: 1280, y: 400 });
+    expect(arrow.source).toBeNull();
+    expect(arrow.dot).toEqual({ x: 1280, y: 400 });
+  });
+
+  it('falls back when the edge has no link or the page no boxes', () => {
+    const plain = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, at(300));
+    const empty = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], 1);
+
+    expect([plain[0].source, empty[0].source]).toEqual([null, null]);
+  });
+
+  it('names the page it points to and the nav it stands for', () => {
+    const nav = { id: 'n', count: 3, expanded: false };
+    const [arrow] = arrowsOf([{ ...edge, nav }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1);
+
+    expect(arrow.target).toBe('/a');
+    expect(arrow.nav).toEqual(nav);
+  });
+});
+
+describe('isErrorPage', () => {
+  it.each(['/404', '/500', '/_error', '/not-found', '/feega-not-found', '/blog/feega-not-found', '/docs/404'])('%s is an error page', (route) => {
+    expect(isErrorPage(route)).toBe(true);
+  });
+
+  it.each(['/', '/pricing', '/error-handling', '/blog/[slug]', '/404-tips'])('%s is a page to comment on', (route) => {
+    expect(isErrorPage(route)).toBe(false);
   });
 });

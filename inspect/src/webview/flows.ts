@@ -1,17 +1,32 @@
-import type { PageRoute } from '../host/page-route';
+import type { PageLink, PageRoute } from '../host/page-route';
+import { LinkKind } from '../host/route-links';
+import { anchorOf } from './flow-anchors';
+import type { SnapAnchor } from './canvas-snaps';
+import { NOT_FOUND_VALUE } from './pages';
 import { matchRoute } from '../route-match';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
-export type FlowEdge = { from: string; to: string };
+export type LinkSite = { file: string; line: number; kind: LinkKind };
+
+export type NavInfo = { id: string; count: number; expanded: boolean };
+
+export type FlowEdge = { from: string; to: string; link?: LinkSite; nav?: NavInfo };
 
 export type Point = { x: number; y: number };
 
-export type Arrow = { key: string; from: Point; to: Point; d: string; head: string };
+export type Rect = { x: number; y: number; w: number; h: number };
+
+export type Arrow = { key: string; from: Point; to: Point; d: string; head: string; dot: Point; source: Rect | null; target: string; nav: NavInfo | null };
+
+export type Anchors = Record<string, SnapAnchor[]>;
 
 export const ARROW_HEAD = 18;
 const HEAD_HALF_WIDTH_RATIO = 0.4;
 const MIN_REACH = 80;
+const MIN_NAV_PAGES = 2;
+const HOME_ROUTE = '/';
+const ERROR_PAGE = new RegExp(`(^|/)(404|500|_error|not-found|${NOT_FOUND_VALUE})$`);
 const CARD_SIZE = Size.Desktop;
 
 const targetOf = (pages: PageRoute[], path: string): string | null => {
@@ -23,14 +38,74 @@ const targetOf = (pages: PageRoute[], path: string): string | null => {
   return pages.find((page) => page.dynamic && matchRoute(page.route, path))?.route ?? null;
 };
 
-export function edgesOf(pages: PageRoute[]): FlowEdge[] {
-  const edges = new Map<string, FlowEdge>();
+export const isErrorPage = (route: string): boolean => ERROR_PAGE.test(route);
+
+type Site = { from: string; to: string; link?: LinkSite };
+
+const siteOf = (from: string, to: string, ref?: PageLink): Site => (ref ? { from, to, link: { file: ref.file, line: ref.line, kind: ref.kind } } : { from, to });
+
+const keyOf = (site: Site) => `${site.from}>${site.to}`;
+
+const navIdOf = (link: LinkSite, to: string) => `${link.file}:${link.line}>${to}`;
+
+function sitesOf(pages: PageRoute[]): Site[] {
+  const sites: Site[] = [];
 
   for (const page of pages) {
-    for (const link of page.links ?? []) {
-      const to = targetOf(pages, link);
+    const refs: (PageLink | undefined)[] = page.refs ?? (page.links ?? []).map(() => undefined);
+    const paths = page.refs ? page.refs.map((r) => r.to) : (page.links ?? []);
+
+    paths.forEach((path, i) => {
+      const to = targetOf(pages, path);
       if (to !== null && to !== page.route) {
-        edges.set(`${page.route}>${to}`, { from: page.route, to });
+        sites.push(siteOf(page.route, to, refs[i]));
+      }
+    });
+  }
+
+  return sites;
+}
+
+function ownLinks(sites: Site[], shared: Set<string>): Map<string, FlowEdge> {
+  const edges = new Map<string, FlowEdge>();
+
+  for (const site of sites) {
+    if (site.link && shared.has(navIdOf(site.link, site.to))) {
+      continue;
+    }
+    const kept = edges.get(keyOf(site));
+    if (!kept || (kept.link?.kind !== LinkKind.Attribute && site.link?.kind === LinkKind.Attribute)) {
+      edges.set(keyOf(site), site);
+    }
+  }
+
+  return edges;
+}
+
+function sharedLinks(sites: Site[]): Map<string, Site[]> {
+  const groups = new Map<string, Site[]>();
+
+  for (const site of sites) {
+    if (site.link) {
+      const id = navIdOf(site.link, site.to);
+      groups.set(id, [...(groups.get(id) ?? []), site]);
+    }
+  }
+
+  return new Map([...groups].filter(([, group]) => new Set(group.map((site) => site.from)).size >= MIN_NAV_PAGES));
+}
+
+export function edgesOf(pages: PageRoute[], expanded: ReadonlySet<string> = new Set()): FlowEdge[] {
+  const sites = sitesOf(pages);
+  const shared = sharedLinks(sites);
+  const edges = ownLinks(sites, new Set(shared.keys()));
+
+  for (const [id, group] of shared) {
+    const open = expanded.has(id);
+    const first = group.find((site) => site.from === HOME_ROUTE) ?? group[0];
+    for (const site of open ? group : [first]) {
+      if (!edges.has(keyOf(site))) {
+        edges.set(keyOf(site), { ...site, nav: { id, count: group.length, expanded: open } });
       }
     }
   }
@@ -68,25 +143,42 @@ function headOf(tip: Point, travel: Point, size: number): string {
   return `M ${tip.x} ${tip.y} L ${a.x} ${a.y} L ${b.x} ${b.y} Z`;
 }
 
-export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number): Arrow[] {
+function sourceRect(edge: FlowEdge, card: CanvasFrame, anchors: Anchors): Rect | null {
+  const found = edge.link ? anchorOf(edge.link, anchors[edge.from] ?? []) : null;
+  if (!found || found.y + found.h / 2 > card.height) {
+    return null;
+  }
+
+  return { x: card.x + found.x, y: card.y + found.y, w: found.w, h: found.h };
+}
+
+function fromElement(rect: Rect, side: Side): Side {
+  const out = side.out.x === 0 ? { x: 1, y: 0 } : side.out;
+
+  return { point: { x: out.x > 0 ? rect.x + rect.w : rect.x, y: rect.y + rect.h / 2 }, out };
+}
+
+export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number, anchors: Anchors = {}): Arrow[] {
   const cards = new Map(frames.filter((f) => f.size === CARD_SIZE).map((f) => [f.route, f]));
   const arrows: Arrow[] = [];
 
-  for (const { from, to } of edges) {
-    const a = cards.get(from);
-    const b = cards.get(to);
+  for (const edge of edges) {
+    const a = cards.get(edge.from);
+    const b = cards.get(edge.to);
     if (!a || !b) {
       continue;
     }
     const sides = sidesOf(a, b);
-    const reach = Math.max(MIN_REACH, Math.hypot(sides.to.point.x - sides.from.point.x, sides.to.point.y - sides.from.point.y) / 2);
-    const c1 = along(sides.from.point, sides.from.out, reach);
+    const source = sourceRect(edge, a, anchors);
+    const from = source ? fromElement(source, sides.from) : sides.from;
+    const reach = Math.max(MIN_REACH, Math.hypot(sides.to.point.x - from.point.x, sides.to.point.y - from.point.y) / 2);
+    const c1 = along(from.point, from.out, reach);
     const c2 = along(sides.to.point, sides.to.out, reach);
-    const { point: start } = sides.from;
+    const { point: start } = from;
     const { point: end } = sides.to;
     const travel = { x: -sides.to.out.x, y: -sides.to.out.y };
 
-    arrows.push({ key: `${from}>${to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`, head: headOf(end, travel, ARROW_HEAD / scale) });
+    arrows.push({ key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`, head: headOf(end, travel, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: edge.nav ?? null });
   }
 
   return arrows;
