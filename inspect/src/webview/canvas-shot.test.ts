@@ -85,7 +85,25 @@ describe('fullShotOf', () => {
 
     reply({ type: CAPTURED, id: posted[0].id, png: 'iVBORw0K', height: 4200, capped: false });
 
-    expect(await shot).toEqual({ snap: { url: 'data:image/png;base64,iVBORw0K', height: 4200, capped: false } });
+    expect(await shot).toEqual({ snap: { url: 'data:image/png;base64,iVBORw0K', height: 4200, capped: false, anchors: [] } });
+  });
+
+  it('asks for the boxes of the link elements in the files it names', () => {
+    const { frame, posted } = setup();
+
+    void fullShotOf(frame, { ...ASK, sources: ['src/Nav.svelte'] });
+
+    expect(posted[0]).toMatchObject({ sources: ['src/Nav.svelte'] });
+  });
+
+  it('hands back the boxes the page reported', async () => {
+    const { frame, posted, reply } = setup();
+    const shot = fullShotOf(frame, ASK);
+    const anchors = [{ src: 'src/Nav.svelte:2:3', tag: 'a', x: 1, y: 2, w: 3, h: 4 }];
+
+    reply({ type: CAPTURED, id: posted[0].id, png: 'p', height: 10, capped: false, anchors });
+
+    expect(await shot).toMatchObject({ snap: { anchors } });
   });
 
   it('says why the page could not be drawn', async () => {

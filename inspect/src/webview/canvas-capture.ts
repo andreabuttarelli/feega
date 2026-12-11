@@ -37,7 +37,7 @@ export function capturer(base: string) {
         return null;
       }
       await pause(SETTLE_MS);
-      const shot = await fullShotOf(frame, { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT });
+      const shot = await fullShotOf(frame, { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, sources: job.sources });
       if ('reason' in shot) {
         console.warn(`[feega] Pages canvas: could not capture ${job.target}: ${shot.reason}`);
         return null;

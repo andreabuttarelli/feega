@@ -1,5 +1,5 @@
 import { CAPTURE, CAPTURED } from '../messages';
-import type { Snap } from './canvas-snaps';
+import type { Snap, SnapAnchor } from './canvas-snaps';
 
 export const SHOT_TIMEOUT_MS = 10000;
 export const FULL_SHOT_TIMEOUT_MS = 90000;
@@ -8,9 +8,9 @@ const PNG_PREFIX = 'data:image/png;base64,';
 const NO_WINDOW = 'the frame has no window';
 const NO_ANSWER = 'the page did not answer the capture';
 
-type Answer = { png?: string; height?: number; capped?: boolean; error?: string };
+type Answer = { png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; error?: string };
 
-export type FullShotAsk = { scale: number; maxHeight: number };
+export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[] };
 
 export type FullShot = { snap: Snap } | { reason: string };
 
@@ -44,8 +44,8 @@ export async function shotOf(frame: HTMLIFrameElement): Promise<string | null> {
   return answer?.png ? `${PNG_PREFIX}${answer.png}` : null;
 }
 
-export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight }: FullShotAsk): Promise<FullShot> {
-  const answer = await ask(frame, { full: true, scale, maxHeight }, FULL_SHOT_TIMEOUT_MS);
+export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, sources }: FullShotAsk): Promise<FullShot> {
+  const answer = await ask(frame, { full: true, scale, maxHeight, sources }, FULL_SHOT_TIMEOUT_MS);
   if (!answer) {
     return { reason: NO_WINDOW };
   }
@@ -53,5 +53,5 @@ export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight }:
     return { reason: answer.error ?? 'the page returned no picture' };
   }
 
-  return { snap: { url: `${PNG_PREFIX}${answer.png}`, height: answer.height ?? 0, capped: answer.capped ?? false } };
+  return { snap: { url: `${PNG_PREFIX}${answer.png}`, height: answer.height ?? 0, capped: answer.capped ?? false, anchors: answer.anchors ?? [] } };
 }

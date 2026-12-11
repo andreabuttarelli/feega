@@ -5,9 +5,11 @@ export const SNAP_CONCURRENCY = 2;
 const OFF_SCREEN_PENALTY = 1e9;
 const NO_MARGIN = 0;
 
-export type SnapJob = Placed & { target: string; device: Viewport };
+export type SnapJob = Placed & { target: string; device: Viewport; sources?: string[] };
 
-export type Snap = { url: string; height: number; capped: boolean };
+export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number };
+
+export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[] };
 
 export type StoredSnap = Snap & { target: string };
 
