@@ -42,13 +42,40 @@ export async function captureTab(win, request, render) {
 
 const fileOf = (src) => src.match(SOURCE_FILE)?.[1];
 
-export function linkAnchors(win, files) {
-  const wanted = new Set(files ?? []);
-  const found = [...win.document.querySelectorAll(`[${SOURCE_ATTR}]`)].filter((el) => LINK_TAGS.has(el.tagName) && wanted.has(fileOf(el.getAttribute(SOURCE_ATTR))));
+const TRAILING_SLASH = /\/$/;
+const LOCALE_PREFIX = /^\/[a-z]{2}(-[A-Za-z]{2})?(?=\/|$)/;
+const HOME = '/';
 
-  return found.map((el) => {
+const hrefPathOf = (win, el) => {
+  const raw = el.tagName === 'A' ? el.getAttribute('href') : null;
+  if (raw === null) {
+    return null;
+  }
+  try {
+    const url = new URL(raw, win.location.href);
+
+    return url.origin === win.location.origin ? url.pathname.replace(TRAILING_SLASH, '') || HOME : null;
+  } catch {
+    return null;
+  }
+};
+
+const withoutLocale = (path) => path.replace(LOCALE_PREFIX, '') || HOME;
+
+const goesTo = (path, wanted) => path !== null && (wanted.has(path) || wanted.has(withoutLocale(path)));
+
+export function linkAnchors(win, files, paths) {
+  const wantedFiles = new Set(files ?? []);
+  const wantedPaths = new Set(paths ?? []);
+  const found = [...win.document.querySelectorAll(`[${SOURCE_ATTR}]`)]
+    .map((el) => ({ el, href: hrefPathOf(win, el) }))
+    .filter(({ el, href }) => LINK_TAGS.has(el.tagName) && (wantedFiles.has(fileOf(el.getAttribute(SOURCE_ATTR))) || goesTo(href, wantedPaths)));
+
+  return found.map(({ el, href }) => {
     const box = el.getBoundingClientRect();
-    return { src: el.getAttribute(SOURCE_ATTR), tag: el.tagName.toLowerCase(), x: box.left + win.scrollX, y: box.top + win.scrollY, w: box.width, h: box.height };
+    const place = { src: el.getAttribute(SOURCE_ATTR), tag: el.tagName.toLowerCase(), x: box.left + win.scrollX, y: box.top + win.scrollY, w: box.width, h: box.height };
+
+    return href === null ? place : { ...place, href };
   });
 }
 
@@ -59,5 +86,5 @@ export async function captureFull(win, request, render) {
   const height = Math.min(document, request.maxHeight);
   const url = await render(doc.documentElement, { width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win) });
 
-  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources), hits: win.__feegaData?.hits ?? 0 };
+  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0 };
 }

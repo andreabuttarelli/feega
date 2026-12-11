@@ -12,9 +12,9 @@ export enum StateWay {
   Data = 'data'
 }
 
-export type SnapJob = Placed & { target: string; device: Viewport; sources?: string[]; branches?: boolean; state?: { way: StateWay; kind: string } };
+export type SnapJob = Placed & { target: string; device: Viewport; sources?: string[]; paths?: string[]; branches?: boolean; state?: { way: StateWay; kind: string } };
 
-export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number };
+export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number; href?: string };
 
 export type BranchSnap = { id: string; parent: string | null; label: string; kind: string; src: string | null; step: PathStep | null; x: number; y: number; w: number; h: number; url: string; height: number; capped: boolean };
 

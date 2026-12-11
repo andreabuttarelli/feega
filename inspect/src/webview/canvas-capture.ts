@@ -46,7 +46,7 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
   }
   await pause(SETTLE_MS);
   const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
-  const shot = await fullShotOf(frame, { ...ask, sources: job.sources });
+  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths });
   if ('reason' in shot) {
     console.warn(`[feega] Pages canvas: could not capture ${job.target}: ${shot.reason}`);
     return null;

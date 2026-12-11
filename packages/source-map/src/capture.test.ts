@@ -122,7 +122,19 @@ describe('the link anchors of a capture', () => {
   it('reports the box of each link element in the asked files, from the top of the page', async () => {
     const shot = await captureFull(withLinks(), { full: true, scale: 1, maxHeight: 15000, sources: [NAV] }, renderer().render);
 
-    expect(shot.anchors).toEqual([{ src: `${NAV}:2:3`, tag: 'a', x: 10, y: 70, w: 80, h: 24 }]);
+    expect(shot.anchors).toEqual([{ src: `${NAV}:2:3`, tag: 'a', x: 10, y: 70, w: 80, h: 24, href: '/a' }]);
+  });
+
+  it('reports a link to a wanted path from any file, with the path it goes to', async () => {
+    const win = new JSDOM(`<!doctype html><body><a data-feega-src="src/Crumb.svelte:9:3" href="https://site.test/it/wiki/?x=1">W</a><a data-feega-src="src/Crumb.svelte:10:3" href="https://elsewhere.test/wiki">X</a><a data-feega-src="src/Crumb.svelte:11:3" href="/other">O</a></body>`, { pretendToBeVisual: true, url: 'https://site.test/' }).window as unknown as Window;
+    Object.defineProperty(win.document.documentElement, 'scrollHeight', { value: 2000 });
+    win.document.querySelectorAll('a').forEach((el) => {
+      (el as Element).getBoundingClientRect = () => ({ left: 10, top: 20, width: 80, height: 24 }) as DOMRect;
+    });
+
+    const shot = await captureFull(win, { full: true, scale: 1, maxHeight: 15000, paths: ['/wiki'] }, renderer().render);
+
+    expect(shot.anchors).toEqual([{ src: 'src/Crumb.svelte:9:3', tag: 'a', x: 10, y: 20, w: 80, h: 24, href: '/it/wiki' }]);
   });
 
   it('counts the data requests the page made that were faked', async () => {
