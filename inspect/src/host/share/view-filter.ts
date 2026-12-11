@@ -93,6 +93,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Wiring]: Show.Everyone,
   [ToView.Classes]: Show.Everyone,
   [ToView.Comments]: Show.Everyone,
+  [ToView.Flows]: Show.Editors,
   [ToView.Routes]: Show.Everyone,
   [ToView.Components]: Show.Everyone,
   [ToView.ComponentExamples]: Show.Everyone,

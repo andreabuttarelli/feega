@@ -1,3 +1,4 @@
+import { flowsHost } from '../src/host/flows-host.ts';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -125,6 +126,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const saves: unknown[] = [];
   const copied: string[] = [];
   const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
+  const flows = flowsHost({ root: () => appRoot, post: reply });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const history = () => reply({ kind: ToView.History, changes: edits.history(), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   const runPlugin = pluginCalls({
