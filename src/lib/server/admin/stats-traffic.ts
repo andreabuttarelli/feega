@@ -1,5 +1,7 @@
 import { ADMIN_HOME, adminHref } from '$lib/admin/pages';
-import { shiftDay, type StatsRange } from './stats-range';
+import { isoDay, shiftDay, type StatsRange } from './stats-range';
+import { readHeader } from './traffic-header-load';
+import { dailyPoints, deltaOf, DEFAULT_PERIOD, Period, PERIOD_PARAM, periodOf, periodWindows, type DayPoint, type Delta } from './traffic-header';
 import { weeklySeries, type Metric, type Series, type Weekly } from './traffic-growth';
 import { SITES, TRAFFIC_TOKEN_ENV, Site } from './traffic-sites';
 import { TrafficStatus, type TrafficDim, type TrafficResult, type TrafficRow, type TrafficSource } from './traffic-vercel';
@@ -14,6 +16,12 @@ type Chip = { id: Site; label: string; selected: boolean; href: string };
 
 type MetricToggle = { id: Metric; label: string; active: boolean; href: string };
 
+type PeriodToggle = { id: Period; label: string; active: boolean; href: string };
+
+type Tile = MetricToggle & { value: number; delta: Delta };
+
+type Header = { periods: PeriodToggle[]; tiles: Tile[]; points: DayPoint[] };
+
 export type TrafficData =
   | { status: 'no-token'; envVar: string }
   | {
@@ -22,6 +30,7 @@ export type TrafficData =
       metrics: MetricToggle[];
       sites: Chip[];
       notices: Notice[];
+      header: Header | null;
       series: Series | null;
       pages: Ranked[] | null;
       referrers: Ranked[] | null;
@@ -47,6 +56,17 @@ const DAY_LENGTH = 10;
 const METRICS: { id: Metric; label: string }[] = [
   { id: 'visitors', label: 'Visitors' },
   { id: 'pageviews', label: 'Pageviews' }
+];
+
+const TILES: { id: Metric; label: string }[] = [
+  { id: 'visitors', label: 'Visitors' },
+  { id: 'pageviews', label: 'Page views' }
+];
+
+const PERIODS: { id: Period; label: string }[] = [
+  { id: Period.Last7, label: 'Last 7 days' },
+  { id: Period.ThisWeek, label: 'This week' },
+  { id: Period.Last30, label: 'Last 30 days' }
 ];
 
 const LISTS = { pages: 'requestPath', referrers: 'referrerHostname', countries: 'country', devices: 'deviceType' } as const satisfies Record<string, TrafficDim>;
@@ -92,11 +112,12 @@ function metricOf(params: URLSearchParams): Metric {
   return METRICS.find((entry) => entry.id === params.get(METRIC_PARAM))?.id ?? DEFAULT_METRIC;
 }
 
-function hrefOf(search: string, sites: Site[], metric: Metric) {
+function hrefOf(search: string, sites: Site[], metric: Metric, period: Period) {
   const base = adminHref(TRAFFIC_HREF, search);
   const extra = [
     sites.join() === DEFAULT_SITES.join() ? '' : `${SITES_PARAM}=${sites.join()}`,
-    metric === DEFAULT_METRIC ? '' : `${METRIC_PARAM}=${metric}`
+    metric === DEFAULT_METRIC ? '' : `${METRIC_PARAM}=${metric}`,
+    period === DEFAULT_PERIOD ? '' : `${PERIOD_PARAM}=${period}`
   ].filter(Boolean);
 
   return extra.length ? `${base}${base.includes('?') ? '&' : '?'}${extra.join('&')}` : base;
@@ -140,6 +161,23 @@ async function lists(source: TrafficSource, projectIds: string[], range: StatsRa
   return { pages: own.pages, referrers: own.referrers, countries: countries(own.countries, metric), devices: own.devices };
 }
 
+const totalOf = (sites: TrafficRow[][], metric: Metric) => sites.flat().reduce((sum, row) => sum + row[metric], 0);
+
+async function headerOf(source: TrafficSource, projectIds: string[], today: string, metric: Metric, period: Period, links: (metric: Metric, period: Period) => string): Promise<Header> {
+  const { current, previous } = periodWindows(period, today);
+  const reads = await readHeader(source, projectIds, current, previous);
+
+  return {
+    periods: PERIODS.map((entry) => ({ ...entry, active: entry.id === period, href: links(metric, entry.id) })),
+    tiles: TILES.map((entry) => {
+      const value = totalOf(reads.current, entry.id);
+
+      return { ...entry, value, delta: deltaOf(value, totalOf(reads.previous, entry.id)), active: entry.id === metric, href: links(entry.id, period) };
+    }),
+    points: dailyPoints(reads.daily, current, today, metric)
+  };
+}
+
 const NO_LISTS = { pages: null, referrers: null, countries: null, devices: null };
 
 const noticeOf = (label: string, result: TrafficResult): Notice | null => {
@@ -150,10 +188,11 @@ const noticeOf = (label: string, result: TrafficResult): Notice | null => {
   return { label, state: result.status === TrafficStatus.Disabled ? TrafficStatus.Disabled : TrafficStatus.Failed };
 };
 
-export async function loadTraffic(source: TrafficSource, range: StatsRange, search: string): Promise<TrafficData> {
+export async function loadTraffic(source: TrafficSource, range: StatsRange, search: string, today = isoDay(new Date())): Promise<TrafficData> {
   const params = new URLSearchParams(search);
   const selected = selectedSites(params);
   const metric = metricOf(params);
+  const period = periodOf(params);
   const chosen = SITES.filter((site) => selected.includes(site.id));
   const grid = chartWeeks(range);
   const since = `${grid[0]}${START_OF_DAY}`;
@@ -166,14 +205,17 @@ export async function loadTraffic(source: TrafficSource, range: StatsRange, sear
 
   const live = chosen.filter((_, index) => results[index].status === TrafficStatus.Ok);
   const weeks = results.flatMap((result) => (result.status === TrafficStatus.Ok ? [weeklyOf(grid, result.rows)] : []));
-  const own = live.length ? await lists(source, live.map((site) => site.projectId), range, metric) : NO_LISTS;
+  const liveIds = live.map((site) => site.projectId);
+  const header = live.length ? await headerOf(source, liveIds, today, metric, period, (nextMetric, nextPeriod) => hrefOf(search, selected, nextMetric, nextPeriod)) : null;
+  const own = live.length ? await lists(source, liveIds, range, metric) : NO_LISTS;
 
   return {
     status: 'ok',
     metric,
-    metrics: METRICS.map((entry) => ({ ...entry, active: entry.id === metric, href: hrefOf(search, selected, entry.id) })),
-    sites: SITES.map((site) => ({ id: site.id, label: site.label, selected: selected.includes(site.id), href: hrefOf(search, toggled(selected, site.id), metric) })),
+    metrics: METRICS.map((entry) => ({ ...entry, active: entry.id === metric, href: hrefOf(search, selected, entry.id, period) })),
+    sites: SITES.map((site) => ({ id: site.id, label: site.label, selected: selected.includes(site.id), href: hrefOf(search, toggled(selected, site.id), metric, period) })),
     notices: chosen.flatMap((site, index) => noticeOf(site.label, results[index]) ?? []),
+    header,
     series: live.length ? weeklySeries(sumWeeks(grid, weeks), metric, range.to) : null,
     ...own
   };
