@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { childEnvOf } from './child-env';
 
 export type Spawnable = { argv: string[]; env: Record<string, string> };
 
@@ -33,7 +34,7 @@ export function viaCorepack(argv: string[], available: boolean): Spawnable {
 let found: boolean | null = null;
 
 export function corepackAvailable(): boolean {
-  found ??= spawnSync('corepack', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' }).status === 0;
+  found ??= spawnSync('corepack', ['--version'], { env: childEnvOf(process.env), shell: process.platform === 'win32', stdio: 'ignore' }).status === 0;
 
   return found;
 }

@@ -593,7 +593,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       {
         command: plan.install.join(' '),
         confirm: (question, yes) => platform.confirm(question, yes),
-        install: () => install(join(root, plan.installDir), plan.install, hooks),
+        install: () => install(join(root, plan.installDir), plan.install, hooks, plan.why),
         say: (text) => post({ kind: ToView.Status, text })
       },
       packages

@@ -31,11 +31,11 @@ export enum PlanRefusal {
   ChooseApp = 'choose_app'
 }
 
-export type RepoFacts = { files: readonly string[]; texts: Readonly<Record<string, string>> };
+export type RepoFacts = { files: readonly string[]; texts: Readonly<Record<string, string>>; mtimes?: Readonly<Record<string, number>> };
 
 export type Listen = { host: string; port: number };
 
-export type RunPlan = { ok: true; framework: Framework; manager: Manager; appDir: string; installDir: string; install: string[]; exec: string[]; dev: string[]; env: Record<string, string>; node: NodeLine; port: number; defaultPort: number };
+export type RunPlan = { ok: true; framework: Framework; manager: Manager; why: string; notice: string | null; appDir: string; installDir: string; install: string[]; exec: string[]; dev: string[]; env: Record<string, string>; node: NodeLine; port: number; defaultPort: number };
 
 export type PlanRefused = { ok: false; refusal: PlanRefusal; reason: string; apps: string[]; framework?: Framework; appDir?: string; scripts?: string[]; run?: string[] };
 
@@ -117,6 +117,8 @@ const MAX_APP_PATH = 200;
 const baseOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 const inDir = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+
+export const lockfileFile = (path: string): boolean => Object.values(MANAGERS).some((m) => m.lockfiles.includes(baseOf(path)));
 
 export const planFile = (path: string): boolean => !SKIPPED.test(path) && (PLAN_NAMES.has(baseOf(path)) || Object.values(FRAMEWORKS).some((f) => f.config?.test(baseOf(path))));
 
@@ -214,15 +216,50 @@ function appDirOf(manifests: Map<string, Manifest>, apps: string[], asked: strin
   return any.length === 1 ? any[0] : refused(PlanRefusal.NoPackage, any.length ? 'no folder of this repository holds an app with a dev server' : 'no package.json in this repository', any);
 }
 
-function managerOf(names: Set<string>, manifest: Manifest | undefined): { manager: Manager; version: string | null } {
-  const pinned = manifest?.packageManager?.match(PINNED);
-  if (pinned) {
+type Chosen = { manager: Manager; version: string | null; why: string; notice: string | null };
+
+const NO_MANAGER_REASON = 'no lockfile and no packageManager field';
+
+const ancestors = (dir: string): string[] => (dir ? [dir, ...ancestors(dirOf(dir))] : ['']);
+
+function pinnedIn(manifests: Map<string, Manifest>, chain: string[]): Chosen | null {
+  for (const dir of chain) {
+    const pinned = manifests.get(dir)?.packageManager?.match(PINNED);
+    if (!pinned) {
+      continue;
+    }
     const berry = pinned[1] === Manager.Yarn && Number(pinned[2].split('.')[0]) >= FIRST_BERRY_MAJOR;
-    return { manager: berry ? Manager.YarnBerry : (pinned[1] as Manager), version: pinned[2] };
+    return { manager: berry ? Manager.YarnBerry : (pinned[1] as Manager), version: pinned[2], why: `${inDir(dir, MANIFEST)} packageManager is ${pinned[1]}@${pinned[2]}`, notice: null };
   }
-  const locked = (Object.entries(MANAGERS) as [Manager, ManagerRow][]).find(([, row]) => row.lockfiles.some((l) => names.has(l)))?.[0] ?? Manager.Npm;
-  return { manager: locked === Manager.Yarn && names.has(BERRY_MARKER) ? Manager.YarnBerry : locked, version: null };
+
+  return null;
 }
+
+function lockedIn(facts: RepoFacts, chain: string[]): Chosen | null {
+  for (const dir of chain) {
+    const names = namesIn(facts.files, dir);
+    const found = (Object.entries(MANAGERS) as [Manager, ManagerRow][]).flatMap(([manager, row]) => {
+      const file = row.lockfiles.find((l) => names.has(l));
+      return file ? [{ manager, path: inDir(dir, file) }] : [];
+    });
+    if (found.length === 0) {
+      continue;
+    }
+    const newest = [...found].sort((a, b) => (facts.mtimes?.[b.path] ?? 0) - (facts.mtimes?.[a.path] ?? 0))[0];
+    const listed = found.map((f) => f.path).sort((a, b) => facts.files.indexOf(a) - facts.files.indexOf(b));
+    const manager = newest.manager === Manager.Yarn && names.has(BERRY_MARKER) ? Manager.YarnBerry : newest.manager;
+
+    return { manager, version: null, why: `found ${newest.path}`, notice: found.length > 1 ? `found ${listed.join(' and ')}, using the newest: ${newest.path}` : null };
+  }
+
+  return null;
+}
+
+const managerOf = (facts: RepoFacts, manifests: Map<string, Manifest>, dir: string): Chosen => {
+  const chain = ancestors(dir);
+
+  return pinnedIn(manifests, chain) ?? lockedIn(facts, chain) ?? { manager: Manager.Npm, version: null, why: NO_MANAGER_REASON, notice: null };
+};
 
 function majorOf(raw: string | undefined): number | null {
   const text = raw?.trim().toLowerCase() ?? '';
@@ -265,7 +302,7 @@ export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen, 
   const row = FRAMEWORKS[framework];
   const script = scriptOf(manifest, framework, picked);
   const installDir = workspace && root ? '' : appDir;
-  const { manager, version } = managerOf(namesIn(facts.files, installDir), manifests.get(installDir) ?? manifest);
+  const { manager, version, why, notice } = managerOf(facts, manifests, installDir);
   const inferred = script ? null : inferredBin(manifest, framework);
   if (!script && !inferred) {
     const reason = `${appDir || 'the repository root'} has no ${row.scripts.join(' or ')} script in package.json`;
@@ -283,6 +320,8 @@ export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen, 
     ok: true,
     framework,
     manager,
+    why,
+    notice,
     appDir,
     installDir,
     install: [...bin, ...pm.install, ...(pm.lockfiles.some((l) => installNames.has(l)) ? [] : pm.noLockfile)],
