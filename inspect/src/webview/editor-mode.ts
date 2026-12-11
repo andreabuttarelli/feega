@@ -35,6 +35,8 @@ export const SWITCH_LABEL: Record<SwitchMode, string> = {
   [SwitchMode.Cms]: 'CMS'
 };
 
+export const SWITCH_SHOWN: SwitchMode[] = [SwitchMode.Design, SwitchMode.Cms];
+
 const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.Cms]: SwitchMode.Cms };
 
 export const switchOf = (mode: EditorMode, flowsShown: boolean): SwitchMode => (flowsShown ? SwitchMode.Flows : SWITCH_OF[mode]);
