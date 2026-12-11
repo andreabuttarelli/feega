@@ -43,11 +43,15 @@ export function fitView(bounds: Bounds, viewport: Viewport): CanvasView {
   return { scale, x: (viewport.w - bounds.width * scale) / 2 - bounds.x * scale, y: (viewport.h - bounds.height * scale) / 2 - bounds.y * scale };
 }
 
-export function groupBounds(frames: { route: string; x: number; y: number; width: number; height: number }[], route: string): Bounds | null {
-  const own = frames.filter((frame) => frame.route === route);
-  if (own.length === 0) {
+const KEPT_ALWAYS = 2;
+
+export function groupBounds(frames: { route: string; x: number; y: number; width: number; height: number }[], route: string, reach: number): Bounds | null {
+  const all = frames.filter((frame) => frame.route === route).sort((a, b) => a.y - b.y);
+  if (all.length === 0) {
     return null;
   }
+  const top0 = all[0].y;
+  const own = all.filter((frame, index) => index < KEPT_ALWAYS || frame.y + frame.height - top0 <= reach);
   const left = Math.min(...own.map((frame) => frame.x));
   const top = Math.min(...own.map((frame) => frame.y));
 

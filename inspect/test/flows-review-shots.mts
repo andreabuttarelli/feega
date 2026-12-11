@@ -24,10 +24,11 @@ write('src/routes/signup/+page.svelte', '<main><h1>Sign up</h1><a href="/">Home<
 write('src/routes/about/+page.svelte', '<main><h1>About</h1><a href="/signup">Join us</a></main>');
 write('src/routes/+error.svelte', '<h1>Nothing here</h1>');
 write('src/routes/menu/+page.svelte', `<script>
+  import { browser } from '$app/environment';
   let open = $state(false);
   let sub = $state(false);
   let dlg;
-  const slow = new Promise((resolve) => setTimeout(() => resolve('Ready'), 100));
+  const items = browser ? fetch('/api/items').then((r) => (r.ok ? r.json() : Promise.reject(new Error('failed')))) : new Promise(() => {});
 </script>
 <main>
   <h1>Menu</h1>
@@ -37,8 +38,9 @@ write('src/routes/menu/+page.svelte', `<script>
   {/if}
   <button type="button" aria-haspopup="dialog" aria-controls="dlg" onclick={() => dlg.showModal()}>Open modal</button>
   <dialog id="dlg" bind:this={dlg}><p>Are you sure?</p><button type="button" onclick={() => dlg.close()}>Close</button></dialog>
-  {#await slow}<p>Loading</p>{:then v}<p>{v}</p>{:catch e}<p>Failed</p>{/await}
+  {#await items}<p>Loading</p>{:then list}{#if list.length === 0}<p>Nothing yet</p>{:else}<ul>{#each list as item}<li>{item}</li>{/each}</ul>{/if}{:catch e}<p>Failed</p>{/await}
 </main>`);
+write('src/routes/api/items/+server.ts', "import { json } from '@sveltejs/kit';\nexport const GET = () => json(['Apples', 'Pears']);");
 write('src/routes/contact/+page.svelte', '<main><h1>Contact</h1><p>hi@northwind.test</p></main>');
 write('src/routes/+layout.svelte', '<script>\n  let { children } = $props();\n</script>\n\n{@render children()}\n<footer style="margin-top:200px"><a href="/contact">Contact</a></footer>');
 
@@ -112,22 +114,30 @@ await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-na
 
 const chip = page.locator('[data-testid=canvas-row]', { hasText: '/menu' }).locator('[data-testid=canvas-chip]');
 await chip.waitFor();
-await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-row]')].some((r) => r.textContent?.includes('/menu') && /3 states · \d+ branch/.test(r.textContent)), undefined, { timeout: 60_000 });
+await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-row]')].some((r) => r.textContent?.includes('/menu') && /\d+ states · \d+ branch/.test(r.textContent)), undefined, { timeout: 60_000 });
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count(), 0, 'nothing is shown under a page until its chip is opened');
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::branch:"]').count(), 0);
 await page.locator('[data-testid=canvas-fit]').click();
 await shot('8-state-chip');
 
+const percent = async () => parseInt(await page.locator('[data-testid=canvas-percent]').innerText());
+const fitPercent = await percent();
 await chip.click();
+await page.waitForTimeout(800);
+const zoomedPercent = await percent();
+assert.ok(zoomedPercent > fitPercent, `opening a chip zooms in: ${fitPercent}% to ${zoomedPercent}%`);
 await page.locator('[data-testid=canvas-frame][data-key="/menu::state:loading"]').waitFor();
 for (const kind of ['loading', 'error', 'not-found']) {
   await page.locator(`[data-testid=canvas-frame][data-key="/menu::state:${kind}"]`).waitFor();
 }
-assert.equal(await page.locator('[data-testid=canvas-frame][data-key="/menu::state:loading"]').getAttribute('data-snap'), 'false', 'a state that cannot be forced has no picture');
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="/::state:"]').count(), 0, 'only the opened page grows');
 const branchKeys = await page.locator('[data-testid=canvas-frame][data-key^="/menu::branch:"]').evaluateAll((els) => els.map((el) => el.getAttribute('data-key')));
 assert.ok(branchKeys.length >= 3, `a menu, its submenu and a modal: ${branchKeys}`);
-await page.waitForFunction(() => document.querySelector('[data-testid=canvas-frame][data-key="/menu::state:not-found"]')?.getAttribute('data-snap') === 'true', undefined, { timeout: 60_000 });
+for (const kind of ['loading', 'error', 'not-found']) {
+  await page.waitForFunction((key) => document.querySelector(`[data-testid=canvas-frame][data-key="${key}"]`)?.getAttribute('data-snap') === 'true', `/menu::state:${kind}`, { timeout: 90_000 });
+}
+await page.waitForTimeout(800);
+await shot('12-zoom-opened');
 assert.ok((await edgesNow()).some((e) => e?.startsWith('/menu>/menu::branch:')), 'an arrow runs from the page to each menu it opens');
 await page.locator('[data-testid=canvas-fit]').click();
 await shot('9-state-tree-expanded');
@@ -146,7 +156,12 @@ await page.waitForTimeout(1500);
 await shot('10-menu-submenu');
 await page.locator('[data-testid=canvas-fit]').click();
 await chip.click();
+await page.waitForTimeout(800);
+assert.ok(Math.abs((await percent()) - fitPercent) <= 2, `folding returns to the view before: ${fitPercent}% and ${await percent()}%`);
 await page.locator('[data-testid=canvas-expand-all]').click();
+await page.waitForTimeout(800);
+const everyPercent = await percent();
+assert.ok(everyPercent < zoomedPercent, `expand all fits everything: ${everyPercent}% below ${zoomedPercent}%`);
 assert.ok((await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count()) > 3, 'expand all opens every page');
 await page.locator('[data-testid=canvas-expand-all]').click();
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count(), 0, 'and folds them again');

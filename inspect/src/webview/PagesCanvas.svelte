@@ -100,7 +100,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => (devices = toggleDevice(devices, route, size));
-  let shell = $state<{ focusOn: (bounds: Bounds) => void; unfocus: () => void; fitAll: () => void }>();
+  let shell = $state<{ remember: () => void; focusOn: (bounds: Bounds) => void; unfocus: () => void; fitAll: () => void }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -108,9 +108,10 @@
       shell?.unfocus();
       return;
     }
+    shell?.remember();
     open = [...open, route];
     await tick();
-    const group = groupBounds(layout.frames, route);
+    const group = groupBounds(layout.frames, route, FOCUS_REACH);
     if (group) {
       shell?.focusOn(group);
     }
@@ -122,6 +123,7 @@
     shell?.fitAll();
   }
   const EXPAND_KEY = 'KeyE';
+  const FOCUS_REACH = 2200;
 
   function onkeydown(e: KeyboardEvent) {
     if (e.code === EXPAND_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {

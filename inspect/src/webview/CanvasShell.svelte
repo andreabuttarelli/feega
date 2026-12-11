@@ -93,8 +93,11 @@
     glide = requestAnimationFrame(step);
   }
 
-  export function focusOn(target: Bounds) {
+  export function remember() {
     before ??= { view, touched };
+  }
+
+  export function focusOn(target: Bounds) {
     touched = true;
     glideTo(fitView(target, viewport));
   }

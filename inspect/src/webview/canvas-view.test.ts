@@ -113,11 +113,23 @@ describe('groupBounds', () => {
   it('wraps the page and every card of its tree', () => {
     const frames = [at('/', 0, 0), at('/', 0, 300), at('/', 0, 700), at('/a', 500, 0)];
 
-    expect(groupBounds(frames, '/')).toEqual({ x: 0, y: 0, width: 100, height: 900 });
+    expect(groupBounds(frames, '/', 5000)).toEqual({ x: 0, y: 0, width: 100, height: 900 });
+  });
+
+  it('stops at the cards that fit within reach, so a tall tree stays readable', () => {
+    const frames = [at('/', 0, 0), at('/', 0, 300), at('/', 0, 700), at('/', 0, 1100)];
+
+    expect(groupBounds(frames, '/', 1000)).toEqual({ x: 0, y: 0, width: 100, height: 900 });
+  });
+
+  it('always keeps the page and the first card under it', () => {
+    const frames = [at('/', 0, 0), at('/', 0, 5000)];
+
+    expect(groupBounds(frames, '/', 100)).toEqual({ x: 0, y: 0, width: 100, height: 5200 });
   });
 
   it('is empty for a route with no frame', () => {
-    expect(groupBounds([at('/', 0, 0)], '/x')).toBeNull();
+    expect(groupBounds([at('/', 0, 0)], '/x', 1000)).toBeNull();
   });
 });
 
