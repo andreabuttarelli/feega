@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DOWNLOADS } from '$lib/desktop-downloads';
 import { EmailKind, renderEmail, type EmailData } from './templates';
 
 const XSS = '<img src=x onerror=alert(1)>"';
@@ -56,19 +55,6 @@ describe.each(KINDS)('%s', (kind) => {
 });
 
 describe('links', () => {
-  it('welcome points to the quick start', () => {
-    const mail = renderEmail(EmailKind.Welcome, { name: 'Ada' });
-    expect(mail.html).toContain('href="https://docs.feega.app/getting-started/quick-start/"');
-    expect(mail.text).toContain('https://docs.feega.app/getting-started/quick-start/');
-  });
-
-  it('welcome names the three ways and marks the desktop app as beta', () => {
-    const mail = renderEmail(EmailKind.Welcome, {});
-    expect(mail.text).toContain('VS Code extension');
-    expect(mail.text).toContain('npx feega');
-    expect(mail.text).toMatch(/desktop app \(beta\)/i);
-  });
-
   it('action links keep their query string, escaped in html and raw in text', () => {
     const mail = renderEmail(EmailKind.OrgInvite, { inviter: 'Ada', org: 'Acme', role: 'viewer', url: URL_ });
     expect(mail.html).toContain('href="https://oh.feega.app/app/x?a=1&amp;b=2"');
@@ -84,15 +70,23 @@ describe('links', () => {
 describe('welcome', () => {
   const mail = renderEmail(EmailKind.Welcome, { name: 'Ada' });
 
-  it.each(DOWNLOADS)('links the $label download in html and text', ({ href, label }) => {
-    expect(mail.html).toContain(`href="${href}"`);
-    expect(mail.html).toContain(`>${label}<`);
-    expect(mail.text).toContain(`${label}: ${href}`);
+  it('opens as a note from Andrea, the solo founder', () => {
+    expect(mail.text).toMatch(/^Hi Ada,\s+I'm Andrea, the only founder of Feega/m);
   });
 
-  it('shows the npx command and says what Feega does', () => {
-    expect(mail.text).toContain('Or run npx feega in any project folder.');
-    expect(mail.text).toContain('the change lands in your code');
+  it.each([
+    ['invite the team', 'https://oh.feega.app/app/team'],
+    ['read the docs', 'https://docs.feega.app/getting-started/quick-start/'],
+    ['download Feega', 'https://www.feega.app/download'],
+    ['star it on GitHub', 'https://github.com/andreabuttarelli/feega']
+  ])('links %s', (_, url) => {
+    expect(mail.html).toContain(`href="${url}"`);
+    expect(mail.text).toContain(url);
+  });
+
+  it('asks if they need help and to reply', () => {
+    expect(mail.text).toMatch(/need help/i);
+    expect(mail.text).toMatch(/reply to this email/i);
   });
 
   it('can be unsubscribed from', () => {

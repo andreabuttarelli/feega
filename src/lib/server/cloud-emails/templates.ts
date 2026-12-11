@@ -1,4 +1,3 @@
-import { DOWNLOADS, NPX_COMMAND } from '$lib/desktop-downloads';
 
 export enum EmailKind {
   Welcome = 'welcome',
@@ -29,6 +28,9 @@ export type RenderedEmail = { subject: string; html: string; text: string; heade
 const LOGO_URL = 'https://www.feega.app/email/logo.png';
 const MANAGE_URL = 'https://oh.feega.app/app/settings/profile';
 const QUICK_START_URL = 'https://docs.feega.app/getting-started/quick-start/';
+const TEAM_URL = 'https://oh.feega.app/app/team';
+const DOWNLOAD_URL = 'https://www.feega.app/download';
+const REPO_URL = 'https://github.com/andreabuttarelli/feega';
 const LOGO_SIZE_PX = 24;
 const CENTS_PER_UNIT = 100;
 const UNSUBSCRIBE_MAILTO = 'mailto:support@feega.app?subject=unsubscribe';
@@ -66,15 +68,20 @@ function plural(count: number, noun: string): string {
 
 const CONTENT: { [K in EmailKind]: (data: EmailData[K]) => Content } = {
   [EmailKind.Welcome]: ({ name }) => ({
-    subject: 'Welcome to Feega',
+    subject: 'Welcome to Feega, from Andrea',
     reason: 'you signed in to Feega',
     blocks: [
       paragraph(name ? `Hi ${name},` : 'Hi,'),
-      paragraph('Feega lets you select an element in your running app, edit it, and the change lands in your code.'),
-      paragraph('Feega runs on your computer. Download the desktop app (beta):'),
-      links(DOWNLOADS.map(({ label, href }) => ({ label, url: href }))),
-      paragraph(`Or run ${NPX_COMMAND} in any project folder. It also works as a VS Code extension.`),
-      link('Open the quick start', QUICK_START_URL)
+      paragraph("I'm Andrea, the only founder of Feega. Thanks for signing up."),
+      paragraph('Do you need help getting started? Reply to this email and I will answer myself.'),
+      links([
+        { label: 'Invite your team', url: TEAM_URL },
+        { label: 'Read the docs', url: QUICK_START_URL },
+        { label: 'Download Feega', url: DOWNLOAD_URL }
+      ]),
+      paragraph('If you like it, a star on GitHub helps me grow it:'),
+      link('Star Feega on GitHub', REPO_URL),
+      paragraph('Andrea')
     ]
   }),
 
