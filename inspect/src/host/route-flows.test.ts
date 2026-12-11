@@ -72,4 +72,16 @@ describe('the links a page carries', () => {
 
     expect((await routeOf(root, '/team'))?.refs?.map((ref) => ref.to)).toEqual(['/team']);
   });
+
+  it('lists the states of a page', async () => {
+    const root = project({ 'src/routes/+page.svelte': '{#await load()}..{:then x}{x}{/await}', 'src/routes/+error.svelte': '<h1>Oops</h1>' });
+
+    expect((await routeOf(root, '/'))?.states?.map((state) => state.kind)).toEqual(['loading', 'error', 'not-found']);
+  });
+
+  it('lists no states for a plain page', async () => {
+    const root = project({ 'src/routes/+page.svelte': '<p>hi</p>' });
+
+    expect((await routeOf(root, '/'))?.states).toBeUndefined();
+  });
 });

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { pageOfFile, type PageLink, type PageRoute } from './page-route';
 import { generatorFiles } from './route-examples';
 import { flowRefsOf } from './route-links';
+import { statesOf } from './route-states';
 
 const LAYOUT_FILE = /(^|\/)(\+layout\.svelte|layout\.[jt]sx?)$/;
 const ROOT = '.';
@@ -21,18 +22,15 @@ function layoutsAbove(file: string, files: string[]): string[] {
   }
 }
 
-async function refsOfFile(appRoot: string, file: string): Promise<PageLink[]> {
-  const text = await readFile(join(appRoot, file), 'utf8').catch(() => '');
+type Source = { file: string; text: string };
 
-  return flowRefsOf(text).map((ref) => ({ ...ref, file }));
+async function sourcesOfPage(appRoot: string, file: string, files: string[]): Promise<Source[]> {
+  const names = [...layoutsAbove(file, files), ...generatorFiles(file)];
+
+  return Promise.all(names.map(async (one) => ({ file: one, text: await readFile(join(appRoot, one), 'utf8').catch(() => '') })));
 }
 
-async function refsOfPage(appRoot: string, file: string, files: string[]): Promise<PageLink[]> {
-  const sources = [...layoutsAbove(file, files), ...generatorFiles(file)];
-  const found = await Promise.all(sources.map((one) => refsOfFile(appRoot, one)));
-
-  return found.flat();
-}
+const refsOf = (sources: Source[]): PageLink[] => sources.flatMap(({ file, text }) => flowRefsOf(text).map((ref) => ({ ...ref, file })));
 
 export async function withLinks(appRoot: string, files: string[], routes: PageRoute[]): Promise<PageRoute[]> {
   return Promise.all(
@@ -41,12 +39,11 @@ export async function withLinks(appRoot: string, files: string[], routes: PageRo
       if (!file) {
         return page;
       }
-      const refs = await refsOfPage(appRoot, file, files);
-      if (refs.length === 0) {
-        return { ...page, file };
-      }
+      const sources = await sourcesOfPage(appRoot, file, files);
+      const refs = refsOf(sources);
+      const states = statesOf(file, files, sources.map((source) => source.text).join('\n'));
 
-      return { ...page, file, links: [...new Set(refs.map((ref) => ref.to))], refs };
+      return { ...page, file, ...(refs.length > 0 ? { links: [...new Set(refs.map((ref) => ref.to))], refs } : {}), ...(states.length > 0 ? { states } : {}) };
     })
   );
 }

@@ -1,10 +1,11 @@
 import type { LinkKind } from './route-links';
+import type { PageState } from './route-states';
 
 type Convention = { pattern: RegExp; index: RegExp | null };
 
 export type PageLink = { to: string; file: string; line: number; col: number; kind: LinkKind };
 
-export type PageRoute = { route: string; dynamic: boolean; sourced?: string[]; file?: string; links?: string[]; refs?: PageLink[] };
+export type PageRoute = { route: string; dynamic: boolean; sourced?: string[]; file?: string; links?: string[]; refs?: PageLink[]; states?: PageState[] };
 
 const CONVENTIONS: Convention[] = [
   { pattern: /^(?:src\/)?routes\/(.*?)\/?\+page\.svelte$/, index: null },
