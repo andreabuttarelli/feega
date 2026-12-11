@@ -96,4 +96,121 @@ describe('branchesOf', () => {
 
     expect((await run(page(many))).length).toBe(MAX_BRANCHES);
   });
+
+  it('records how to reach each branch: the source, which one of a list, and click or hover', async () => {
+    const row = `<li><button aria-expanded="false" data-feega-src="list.svelte:1:1" onclick="this.setAttribute('aria-expanded', String(this.getAttribute('aria-expanded') !== 'true'))">Row</button></li>`;
+    const found = await run(page(`<ul>${row}${row}</ul>`));
+    const rows = found.filter((b) => b.src === 'list.svelte:1:1');
+
+    expect(rows.map((b) => b.step)).toEqual([
+      { src: 'list.svelte:1:1', nth: 0, act: 'click' },
+      { src: 'list.svelte:1:1', nth: 1, act: 'click' }
+    ]);
+  });
+});
+
+const CALENDAR = `
+  <header>
+    <button id="add" aria-haspopup="true" aria-expanded="false" data-feega-src="cal.svelte:2:3">Add</button>
+    <div id="menu" role="menu" hidden>
+      <button role="menuitem" id="event" data-feega-src="cal.svelte:4:5">New event</button>
+      <button role="menuitem" id="allday" data-feega-src="cal.svelte:5:5">All-day event</button>
+      <button role="menuitem" id="delete" data-feega-src="cal.svelte:6:5">Delete all</button>
+    </div>
+  </header>
+  <dialog id="dlg"><form><input name="title"><button type="submit">Save</button></form></dialog>
+  <script>
+    const add = document.getElementById('add');
+    const menu = document.getElementById('menu');
+    const dlg = document.getElementById('dlg');
+    const closeMenu = () => { menu.hidden = true; add.setAttribute('aria-expanded', 'false'); };
+    add.onclick = () => { const open = menu.hidden; menu.hidden = !open; add.setAttribute('aria-expanded', String(open)); };
+    document.getElementById('event').onclick = () => { closeMenu(); dlg.setAttribute('open', ''); };
+    window.__deleted = false;
+    document.getElementById('delete').onclick = () => { window.__deleted = true; };
+  </script>`;
+
+const calendarPage = () =>
+  new JSDOM(`<body>${CALENDAR}</body>`, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
+
+describe('branchesOf: menu items', () => {
+  it('opens the menu, then the modal a menu item opens, as a branch of the menu', async () => {
+    const found = await run(calendarPage());
+
+    expect(found.map((b) => [b.id, b.parent, b.label, b.kind])).toEqual([
+      ['b1', null, 'Add', 'menu'],
+      ['b2', 'b1', 'New event', 'menu']
+    ]);
+  });
+
+  it('gives the modal the click path through the menu', async () => {
+    const found = await run(calendarPage());
+
+    expect(found[1].step).toEqual({ src: 'cal.svelte:4:5', nth: 0, act: 'click' });
+  });
+
+  it('never presses an item that destroys something', async () => {
+    const win = calendarPage();
+
+    await run(win);
+
+    expect((win as unknown as { __deleted: boolean }).__deleted).toBe(false);
+  });
+
+  it('puts the calendar back as it found it', async () => {
+    const win = calendarPage();
+    const before = win.document.body.innerHTML;
+
+    await run(win);
+
+    expect(win.document.body.innerHTML).toBe(before);
+  });
+});
+
+const NAV = `
+  <style>
+    .menu{display:none}
+    li:hover > .menu{display:block}
+    .plain{display:inline}
+  </style>
+  <nav>
+    <ul>
+      <li><a href="/products" id="products" data-feega-src="nav.svelte:3:5">Products</a><ul class="menu"><li><a href="/a">Alpha</a></li><li><a href="/b">Beta</a></li></ul></li>
+      <li><a href="/pricing" id="pricing" data-feega-src="nav.svelte:4:5">Pricing</a></li>
+      <li><a href="/docs" id="docs" data-feega-src="nav.svelte:5:5">Docs</a><div class="mega" id="mega" hidden><a href="/guide">Guide</a></div></li>
+    </ul>
+  </nav>
+  <script>
+    const docs = document.getElementById('docs');
+    docs.addEventListener('mouseenter', () => { document.getElementById('mega').hidden = false; });
+    docs.addEventListener('mouseleave', () => { document.getElementById('mega').hidden = true; });
+  </script>`;
+
+const navPage = () => new JSDOM(`<body>${NAV}</body>`, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
+
+describe('branchesOf: hover menus', () => {
+  it('opens a menu that a :hover rule shows and one that a script shows on mouseenter', async () => {
+    const found = await run(navPage());
+
+    expect(found.map((b) => [b.label, b.step?.act])).toEqual([
+      ['Products', 'hover'],
+      ['Docs', 'hover']
+    ]);
+  });
+
+  it('skips an item with nothing to reveal', async () => {
+    const found = await run(navPage());
+
+    expect(found.map((b) => b.label)).not.toContain('Pricing');
+  });
+
+  it('leaves no hover behind', async () => {
+    const win = navPage();
+    const before = win.document.body.innerHTML;
+
+    await run(win);
+
+    expect(win.document.body.innerHTML).toBe(before);
+    expect(win.document.getElementById('mega')!.hidden).toBe(true);
+  });
 });

@@ -129,7 +129,9 @@ function render(doc, state) {
   }
 }
 
-export function forceState(doc, source, state) {
+const elementsOf = (doc, now) => now.element ?? sourced(doc, now.source);
+
+function force(doc, source, state, element) {
   const before = forced.get(doc);
   before?.reached.forEach((e) => e.removeAttribute(FORCE_ATTR));
   forced.delete(doc);
@@ -137,17 +139,21 @@ export function forceState(doc, source, state) {
     doc.getElementById(FORCED_STYLE_ID)?.remove();
     return;
   }
-  const elements = sourced(doc, source);
+  const elements = element ? [element] : sourced(doc, source);
   const reached = mark(elements, state);
-  forced.set(doc, { source, state, reached });
+  forced.set(doc, { source, state, reached, element: element ? [element] : null });
   render(doc, state);
   settleTransitions(doc, elements);
 }
 
+export const forceState = (doc, source, state) => force(doc, source, state, null);
+
+export const forceElement = (doc, element, state) => force(doc, '', state, element);
+
 export function settleForced(doc) {
   const now = forced.get(doc);
   if (now) {
-    settleTransitions(doc, sourced(doc, now.source));
+    settleTransitions(doc, elementsOf(doc, now));
   }
 }
 
@@ -156,7 +162,7 @@ export function keepForced(doc) {
   if (!now) {
     return;
   }
-  const elements = sourced(doc, now.source);
+  const elements = elementsOf(doc, now);
   now.reached.forEach((e) => e.removeAttribute(FORCE_ATTR));
   now.reached = mark(elements, now.state);
   render(doc, now.state);

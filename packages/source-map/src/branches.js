@@ -1,13 +1,18 @@
 import { captureFull } from './capture.js';
+import { hiddenNear, hoverOff, hoverOn, settleMotion, shown } from './hover.js';
 import { SOURCE_ATTR } from './runtime.js';
 
 export const MAX_BRANCHES = 8;
-export const MAX_DEPTH = 2;
+export const MAX_DEPTH = 3;
 const LABEL_LENGTH = 40;
-const CANDIDATES = '[aria-expanded], [aria-haspopup]:not([aria-haspopup="false"]), summary, [role="tab"], button[aria-controls], [commandfor]';
+const CANDIDATES = '[aria-expanded], [aria-haspopup]:not([aria-haspopup="false"]), summary, [role="tab"], button[aria-controls], [commandfor], [role="menuitem"]';
+const HOVER_HOSTS = 'a, button, [role="menuitem"], [aria-haspopup], [tabindex], li > span';
+const NAV_AREAS = 'nav, header, [role="menubar"], [role="navigation"], [role="menu"]';
+const DESTRUCTIVE = /delete|remove|sign.?out|log.?out|destroy|archive/i;
 const SUBMITTERS = new Set(['submit', 'image']);
 
 const Kind = { Menu: 'menu', Details: 'details', Tab: 'tab', Modal: 'modal' };
+const Act = { Click: 'click', Hover: 'hover' };
 
 const visible = (el) => (el.checkVisibility ? el.checkVisibility() : !el.closest('[hidden]'));
 
@@ -24,11 +29,28 @@ function navigates(el) {
 
 const alreadyOpen = (el) => el.getAttribute('aria-expanded') === 'true' || el.getAttribute('aria-selected') === 'true' || el.closest('details')?.open === true;
 
-const safe = (el) => !el.disabled && visible(el) && !navigates(el) && !alreadyOpen(el);
+const harmless = (el) => !DESTRUCTIVE.test(el.textContent) && !DESTRUCTIVE.test(el.getAttribute('aria-label') ?? '');
+
+const safe = (el) => !el.disabled && visible(el) && !navigates(el) && !alreadyOpen(el) && harmless(el);
 
 const shownCandidates = (doc) => [...doc.querySelectorAll(CANDIDATES)].filter(visible);
 
 export const triggersIn = (doc) => shownCandidates(doc).filter(safe);
+
+const hoverHostsIn = (win) => [...win.document.querySelectorAll(HOVER_HOSTS)].filter((el) => el.closest(NAV_AREAS) && visible(el) && hiddenNear(win, el).length > 0);
+
+const candidatesIn = (win) => [...new Set([...shownCandidates(win.document), ...hoverHostsIn(win)])];
+
+const clickable = (el) => el.matches(CANDIDATES) && safe(el);
+
+function stepOf(doc, el, act) {
+  const src = el.getAttribute(SOURCE_ATTR);
+  if (!src) {
+    return null;
+  }
+
+  return { src, nth: [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)].indexOf(el), act };
+}
 
 function kindOf(el, doc) {
   if (el.tagName === 'SUMMARY') {
@@ -60,8 +82,12 @@ function closeDialogs(doc) {
   }
 }
 
-function putBack(win, trigger, kind, selectedTab) {
+function putBack(win, trigger, kind, selectedTab, act) {
   closeDialogs(win.document);
+  if (act === Act.Hover) {
+    hoverOff(win, trigger);
+    return;
+  }
   if (kind === Kind.Tab) {
     selectedTab?.click();
     return;
@@ -80,37 +106,71 @@ export async function branchesOf(win, { scale, maxHeight, settle, depth = MAX_DE
   const found = [];
   let broken = false;
 
-  async function visit(trigger, parent, level) {
+  async function reveal(trigger, before) {
+    const menus = hiddenNear(win, trigger);
+    if (menus.length > 0) {
+      hoverOn(win, trigger);
+      await pause(win, settle);
+      if (menus.some((menu) => shown(win, menu))) {
+        settleMotion(trigger);
+        return Act.Hover;
+      }
+      hoverOff(win, trigger);
+    }
+    if (!clickable(trigger)) {
+      return null;
+    }
+    trigger.click();
+    await pause(win, settle);
+
+    return signatureOf(doc) === before ? null : Act.Click;
+  }
+
+  async function reopen(trigger, act) {
+    if (act === Act.Hover) {
+      hoverOn(win, trigger);
+    } else if (trigger.getAttribute('aria-expanded') !== 'true') {
+      trigger.click();
+    }
+    await pause(win, settle);
+  }
+
+  async function visit(trigger, parent, level, again) {
     if (broken || found.length >= MAX_BRANCHES) {
       return;
     }
     const before = signatureOf(doc);
     const kind = kindOf(trigger, doc);
-    const known = new Set(shownCandidates(doc));
+    const known = new Set(candidatesIn(win));
     const selectedTab = kind === Kind.Tab ? trigger.parentElement?.querySelector('[role="tab"][aria-selected="true"]') : null;
     const box = boxOf(win, trigger);
-
-    trigger.click();
-    await pause(win, settle);
-    if (signatureOf(doc) === before) {
+    const act = await reveal(trigger, before);
+    if (act === null) {
       return;
     }
     const shot = await captureFull(win, { scale, maxHeight }, render);
     const id = `b${found.length + 1}`;
-    found.push({ id, parent, label: labelOf(trigger), kind, src: trigger.getAttribute(SOURCE_ATTR), ...box, png: shot.png, height: shot.height, capped: shot.capped });
+    found.push({ id, parent, label: labelOf(trigger), kind, src: trigger.getAttribute(SOURCE_ATTR), step: stepOf(doc, trigger, act), ...box, png: shot.png, height: shot.height, capped: shot.capped });
 
     if (level < depth) {
-      for (const child of triggersIn(doc).filter((el) => !known.has(el))) {
-        await visit(child, id, level + 1);
+      const reopenThis = () => reopen(trigger, act);
+      for (const child of candidatesIn(win).filter((el) => !known.has(el))) {
+        if (!visible(child)) {
+          await reopenThis();
+        }
+        await visit(child, id, level + 1, reopenThis);
       }
     }
-    putBack(win, trigger, kind, selectedTab);
+    putBack(win, trigger, kind, selectedTab, act);
     await pause(win, settle);
+    if (signatureOf(doc) !== before && again) {
+      await again();
+    }
     broken = signatureOf(doc) !== before;
   }
 
-  for (const trigger of triggersIn(doc)) {
-    await visit(trigger, null, 1);
+  for (const trigger of candidatesIn(win)) {
+    await visit(trigger, null, 1, null);
   }
 
   return found;

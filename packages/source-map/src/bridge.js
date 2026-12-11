@@ -11,7 +11,7 @@ import { watchLinks } from './links.js';
 import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
 import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
-import { REPLAY, REPLAYED, replayStep } from './replay.js';
+import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -58,7 +58,7 @@ export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';
 export const LINKS = 'feega:links';
 export const KEY = 'feega:key';
-export { RECORD, STEP, STEP_QUIET, REPLAY, REPLAYED };
+export { RECORD, STEP, STEP_QUIET, REPLAY, REPLAYED, OPEN_PATH, PATH_OPENED };
 
 export const Mode = { Navigate: 'navigate', Design: 'design' };
 
@@ -170,6 +170,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [REPLAY]: (request) => {
       const answer = reply;
       replayStep(win, request.step, (result) => answer({ type: REPLAYED, id: request.id, ...result }));
+    },
+    [OPEN_PATH]: (request) => {
+      const answer = reply;
+      openPath(win, request.steps, (result) => answer({ type: PATH_OPENED, ...result }));
     },
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),

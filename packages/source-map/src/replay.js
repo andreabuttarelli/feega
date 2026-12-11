@@ -1,21 +1,25 @@
+import { hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
 
 export const REPLAY = 'feega:replay';
 export const REPLAYED = 'feega:replayed';
+export const OPEN_PATH = 'feega:open-path';
+export const PATH_OPENED = 'feega:path-opened';
 
-const Kind = { Input: 'input', Navigate: 'navigate' };
+const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover' };
 
 function visible(element) {
   return !element.hidden && element.getAttribute('aria-hidden') !== 'true' && !element.closest('[hidden]');
 }
 
-function elementOf(doc, src) {
+function elementOf(doc, src, nth) {
   if (!src) {
     return null;
   }
+  const same = [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)];
 
-  return [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)].find(visible) ?? null;
+  return Number.isInteger(nth) ? (same[nth] ?? null) : (same.find(visible) ?? null);
 }
 
 function type(win, element, value) {
@@ -29,12 +33,16 @@ export function performStep(win, step) {
   if (step.kind === Kind.Navigate) {
     return true;
   }
-  const element = elementOf(win.document, step.src);
+  const element = elementOf(win.document, step.src, step.nth);
   if (!element) {
     return false;
   }
   if (step.kind === Kind.Input) {
     type(win, element, step.value ?? '');
+    return true;
+  }
+  if (step.kind === Kind.Hover) {
+    hoverOn(win, element);
     return true;
   }
   element.click();
@@ -49,4 +57,17 @@ export function replayStep(win, step, done) {
     return;
   }
   waitQuiet(win, () => done({ ok, url: `${win.location.pathname}${win.location.search}` }));
+}
+
+export function openPath(win, steps, done) {
+  const [step, ...rest] = steps;
+  if (!step) {
+    done({ ok: true });
+    return;
+  }
+  if (!performStep(win, step)) {
+    done({ ok: false });
+    return;
+  }
+  waitQuiet(win, () => openPath(win, rest, done));
 }
