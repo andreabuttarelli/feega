@@ -88,7 +88,7 @@
   const watch = (next: CanvasView, size: Viewport) => ((view = next), (viewport = size));
   const anchors = $derived(Object.fromEntries(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => [f.route, snaps[f.key]?.anchors ?? []])));
   const edges = $derived([...edgesOf(rows, new Set(navOpen)), ...Object.values(shownTrees).flatMap(treeEdgesOf)]);
-  const arrows = $derived(arrowsOf(edges, layout.frames, view.scale, anchors));
+  const arrows = $derived(arrowsOf(edges, layout.frames, view.scale, anchors, new Set(open)));
   const active = $derived(arrows.find((arrow) => arrow.key === activeKey) ?? null);
   const ring = $derived.by(() => {
     const card = layout.frames.find((f) => (f.variant ? f.key : f.route) === active?.target && f.size === Size.Desktop);

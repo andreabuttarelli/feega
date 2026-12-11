@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageLink, PageRoute } from '../host/page-route';
 import { LinkKind } from '../host/route-links';
-import { ARROW_HEAD, TREE_REACH_CAP, arrowsOf, edgesOf, isErrorPage } from './flows';
+import { ARROW_HEAD, ENTRY_INSET, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, spinePath } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
@@ -178,17 +178,27 @@ describe('isErrorPage', () => {
   });
 });
 
+describe('spinePath', () => {
+  it('goes left to the spine, down it and back right with rounded corners', () => {
+    expect(spinePath({ x: 0, y: 100 }, { x: 0, y: 500 }, -100, 20)).toBe('M 0 100 H -80 Q -100 100 -100 120 V 480 Q -100 500 -80 500 H 0');
+  });
+
+  it('shrinks the corners when the cards are close', () => {
+    expect(spinePath({ x: 0, y: 100 }, { x: 0, y: 110 }, -100, 20)).toBe('M 0 100 H -95 Q -100 100 -100 105 V 105 Q -100 110 -95 110 H 0');
+  });
+});
+
 describe('arrowsOf down a state tree', () => {
   const under = (key: string, y: number, height = 600): CanvasFrame => ({ ...frame('/', 0, y), key, height, variant: { key } as CanvasFrame['variant'] });
   const state = { from: '/', to: '/::state:loading', tree: true as const };
 
-  it('runs from the left edge of the page to the left edge of the card under it', () => {
+  it('leaves the bottom of the left edge of the page, down a spine, into the left edge of the card under it', () => {
     const [arrow] = arrowsOf([state], [frame('/', 0, 0), under('/::state:loading', 1100)], 1);
 
-    expect(arrow.from).toEqual({ x: 0, y: 400 });
+    expect(arrow.from).toEqual({ x: 0, y: 800 - TREE_START });
     expect(arrow.to).toEqual({ x: 0, y: 1400 });
     expect(arrow.target).toBe('/::state:loading');
-    expect(arrow.d.startsWith('M 0 400 C -')).toBe(true);
+    expect(arrow.d).toBe(spinePath(arrow.from, arrow.to, -SPINE_GAP, SPINE_RADIUS));
   });
 
   it('starts at the left edge of the trigger and keeps the box to outline', () => {
@@ -197,20 +207,32 @@ describe('arrowsOf down a state tree', () => {
 
     expect(arrow.from).toEqual({ x: 600, y: 310 });
     expect(arrow.source).toEqual({ x: 600, y: 300, w: 80, h: 20 });
+    expect(arrow.d.startsWith('M 600 310 H')).toBe(true);
   });
 
-  it('goes down from a card of the tree to the card under it', () => {
+  it('shares the spine of the page for a card under a card of the tree', () => {
     const edge = { from: '/::branch:b1', to: '/::branch:b2', tree: true as const };
-    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), under('/::branch:b1', 1100), under('/::branch:b2', 2000)], 1);
+    const frames = [frame('/', 0, 0), under('/::branch:b1', 1100), under('/::branch:b2', 2000)];
+    const [deeper] = arrowsOf([edge], frames, 1);
+    const [first] = arrowsOf([{ ...state, to: '/::branch:b1' }], frames, 1);
 
-    expect(arrow.from).toEqual({ x: 0, y: 1400 });
-    expect(arrow.to).toEqual({ x: 0, y: 2300 });
-  });
-
-  it('keeps the bend within reach however far the cards are apart', () => {
-    const [arrow] = arrowsOf([state], [frame('/', 0, 0), under('/::state:loading', 20000)], 1);
-    const firstControl = Number(arrow.d.split(' ')[4]);
-
-    expect(firstControl).toBe(-TREE_REACH_CAP);
+    expect(deeper.from).toEqual({ x: 0, y: 1100 + 600 - TREE_START });
+    expect(deeper.d).toContain(`H ${-SPINE_GAP + SPINE_RADIUS}`);
+    expect(first.d).toContain(`H ${-SPINE_GAP + SPINE_RADIUS}`);
   });
 });
+
+describe('arrowsOf into a page with a tree open', () => {
+  it('enters near the top of the card so the arrow stays above the tree', () => {
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, {}, new Set(['/a']));
+
+    expect(arrow.to).toEqual({ x: 2000, y: ENTRY_INSET });
+  });
+
+  it('keeps the middle of the card for a page without a tree', () => {
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, {}, new Set(['/b']));
+
+    expect(arrow.to).toEqual({ x: 2000, y: 400 });
+  });
+});
+

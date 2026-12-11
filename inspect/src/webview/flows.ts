@@ -25,7 +25,10 @@ export const ARROW_HEAD = 18;
 const HEAD_HALF_WIDTH_RATIO = 0.4;
 const MIN_REACH = 80;
 const MIN_NAV_PAGES = 2;
-export const TREE_REACH_CAP = 320;
+export const SPINE_GAP = 100;
+export const SPINE_RADIUS = 40;
+export const TREE_START = 60;
+export const ENTRY_INSET = 40;
 const HOME_ROUTE = '/';
 const ERROR_PAGE = new RegExp(`(^|/)(404|500|_error|not-found|${NOT_FOUND_VALUE})$`);
 const CARD_SIZE = Size.Desktop;
@@ -169,18 +172,21 @@ function boxOnCard(box: Rect | undefined, card: CanvasFrame): Rect | null {
   return { x: card.x + box.x, y: card.y + box.y, w: box.w, h: box.h };
 }
 
-function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
-  const source = boxOnCard(edge.box, a);
-  const start = source ? { x: source.x, y: source.y + source.h / 2 } : { x: a.x, y: a.y + a.height / 2 };
-  const end = { x: b.x, y: b.y + b.height / 2 };
-  const reach = Math.min(TREE_REACH_CAP, Math.max(MIN_REACH, Math.hypot(end.x - start.x, end.y - start.y) / 2));
-  const c1 = along(start, { x: -1, y: 0 }, reach);
-  const c2 = along(end, { x: -1, y: 0 }, reach);
+export function spinePath(start: Point, end: Point, spineX: number, radius: number): string {
+  const r = Math.min(radius, (end.y - start.y) / 2, start.x - spineX);
 
-  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`, head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null };
+  return `M ${start.x} ${start.y} H ${spineX + r} Q ${spineX} ${start.y} ${spineX} ${start.y + r} V ${end.y - r} Q ${spineX} ${end.y} ${spineX + r} ${end.y} H ${end.x}`;
 }
 
-export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number, anchors: Anchors = {}): Arrow[] {
+function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
+  const source = boxOnCard(edge.box, a);
+  const start = source ? { x: source.x, y: source.y + source.h / 2 } : { x: a.x, y: a.y + a.height - TREE_START };
+  const end = { x: b.x, y: b.y + b.height / 2 };
+
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: spinePath(start, end, Math.min(a.x, b.x) - SPINE_GAP, SPINE_RADIUS), head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null };
+}
+
+export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number, anchors: Anchors = {}, entryTop: ReadonlySet<string> = new Set()): Arrow[] {
   const cards = new Map(frames.filter((f) => f.variant || f.size === CARD_SIZE).map((f) => [cardId(f), f]));
   const arrows: Arrow[] = [];
 
@@ -195,6 +201,9 @@ export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number
       continue;
     }
     const sides = sidesOf(a, b);
+    if (entryTop.has(edge.to) && sides.to.out.x !== 0) {
+      sides.to.point = { x: sides.to.point.x, y: b.y + ENTRY_INSET };
+    }
     const source = sourceRect(edge, a, anchors);
     const from = source ? fromElement(source, sides.from) : sides.from;
     const reach = Math.max(MIN_REACH, Math.hypot(sides.to.point.x - from.point.x, sides.to.point.y - from.point.y) / 2);
