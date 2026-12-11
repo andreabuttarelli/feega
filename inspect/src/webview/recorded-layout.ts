@@ -2,10 +2,10 @@ import type { LoadedFlow, StepRect, Viewport } from '../host/flow-record';
 import type { Bounds } from './canvas-layout';
 import { ARROW_HEAD, DOT_GAP, headOf, type Arrow } from './flows';
 
-export const RECORDED_CARD = { w: 900, h: 560 };
-export const RECORDED_GAP = 260;
+export const RECORDED_CARD = { w: 720, h: 450 };
+export const RECORDED_GAP = 160;
 export const RECORDED_ROW_GAP = 240;
-const TITLE_SHARE = 4;
+const TITLE_SHARE = 2;
 const CURVE_REACH_MIN = 80;
 
 export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; failed: boolean; rect: StepRect | null; viewport: Viewport };
@@ -16,14 +16,16 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
   const cards: RecordedCard[] = [];
   const rows: RecordedRow[] = [];
 
-  flows.forEach(({ flow, images }, row) => {
-    const top = origin.y + row * (RECORDED_CARD.h + RECORDED_ROW_GAP);
-    rows.push({ slug: flow.slug, name: flow.name, x: origin.x, y: top, height: RECORDED_CARD.h });
+  let rowTop = origin.y;
+  for (const { flow, images } of flows) {
+    const cardHeight = Math.round((RECORDED_CARD.w * flow.viewport.h) / flow.viewport.w);
+    rows.push({ slug: flow.slug, name: flow.name, x: origin.x, y: rowTop, height: cardHeight });
     flow.steps.forEach((step, index) => {
       const key = `${flow.slug}#${index}`;
-      cards.push({ key, flow: flow.slug, index, step: index + 1, x: origin.x + index * (RECORDED_CARD.w + RECORDED_GAP), y: top + RECORDED_ROW_GAP / TITLE_SHARE, width: RECORDED_CARD.w, height: RECORDED_CARD.h, label: step.label, url: step.url, image: images[step.image] ?? null, failed: failed.has(key), rect: step.rect, viewport: flow.viewport });
+      cards.push({ key, flow: flow.slug, index, step: index + 1, x: origin.x + index * (RECORDED_CARD.w + RECORDED_GAP), y: rowTop + RECORDED_ROW_GAP / TITLE_SHARE, width: RECORDED_CARD.w, height: cardHeight, label: step.label, url: step.url, image: images[step.image] ?? null, failed: failed.has(key), rect: step.rect, viewport: flow.viewport });
     });
-  });
+    rowTop += cardHeight + RECORDED_ROW_GAP;
+  }
   if (cards.length === 0) {
     return { cards, rows, bounds: null };
   }

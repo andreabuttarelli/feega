@@ -58,7 +58,7 @@ export function recorderOf(win, report) {
 
   function awaitQuiet() {
     cancelQuiet();
-    cancelQuiet = waitQuiet(win, () => report({ type: STEP_QUIET, url: urlOf() }));
+    cancelQuiet = waitQuiet(win, () => report({ type: STEP_QUIET, url: urlOf(), viewport: { w: win.innerWidth, h: win.innerHeight } }));
   }
 
   function step(kind, text, element, value) {

@@ -10,10 +10,17 @@ describe('layoutRecorded', () => {
   it('puts the snapshots of a flow in a row, left to right, numbered from one', () => {
     const { cards } = layoutRecorded([flow('a')], ORIGIN, new Set());
 
-    expect(cards.map((c) => [c.step, c.x, c.y])).toEqual([[1, 0, 5000 + RECORDED_ROW_GAP / 4], [2, RECORDED_CARD.w + RECORDED_GAP, 5000 + RECORDED_ROW_GAP / 4], [3, 2 * (RECORDED_CARD.w + RECORDED_GAP), 5000 + RECORDED_ROW_GAP / 4]]);
+    expect(cards.map((c) => [c.step, c.x, c.y])).toEqual([[1, 0, 5000 + RECORDED_ROW_GAP / 2], [2, RECORDED_CARD.w + RECORDED_GAP, 5000 + RECORDED_ROW_GAP / 2], [3, 2 * (RECORDED_CARD.w + RECORDED_GAP), 5000 + RECORDED_ROW_GAP / 2]]);
     expect(cards[0].label).toBe("Click 'Step 1'");
     expect(cards[0].image).toBe('data:a');
     expect(cards[1].image).toBeNull();
+  });
+
+  it('gives a snapshot the proportions of the viewport it was taken in, so an element rect lands on it', () => {
+    const tall = flow('a');
+    tall.flow.viewport = { w: 400, h: 800 };
+
+    expect(layoutRecorded([tall], ORIGIN, new Set()).cards[0].height).toBe(RECORDED_CARD.w * 2);
   });
 
   it('stacks flows in rows, in order', () => {

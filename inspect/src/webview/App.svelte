@@ -874,7 +874,7 @@
 
   const bridge = pageBridge(() => frame, {
     step: (step) => flows.step(step),
-    stepQuiet: (at) => void flows.quiet(at),
+    stepQuiet: (at, size) => void flows.quiet(at, size),
     ready: (path, restored) => {
       lastPath = path;
       flows.resume();
@@ -1202,6 +1202,7 @@
 
   function recordFlow() {
     showView(ViewKind.Editor);
+    setMode(Mode.Navigate);
     flows.start(routeOf(lastPath, url), { w: pageBox.width, h: pageBox.height });
   }
 

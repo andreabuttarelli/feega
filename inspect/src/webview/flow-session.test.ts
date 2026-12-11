@@ -24,6 +24,13 @@ describe('flow session', () => {
     expect([first.capture, acted.capture]).toEqual([0, 1]);
   });
 
+  it('takes the viewport the page reports on its first quiet, not the one guessed at the start', () => {
+    const first = onQuiet(begin('/', VIEWPORT), '/', { w: 1000, h: 600 });
+
+    expect(first.rec.viewport).toEqual({ w: 1000, h: 600 });
+    expect(onQuiet(onStep(onImage(first.rec, 0, 'a'), click('Go')), '/n', { w: 5, h: 5 }).rec.viewport).toEqual({ w: 1000, h: 600 });
+  });
+
   it('asks for nothing when the page goes quiet with no action pending', () => {
     const first = onQuiet(begin('/', VIEWPORT), '/');
 

@@ -1,4 +1,4 @@
-import type { StepKind, StepRect } from '../host/flow-record';
+import type { StepKind, StepRect, Viewport } from '../host/flow-record';
 import type { PropControl, Variant } from './prop-controls';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
@@ -34,7 +34,7 @@ export type PageEvents = {
   moved: (path: string) => void;
   links: (paths: string[]) => void;
   step?: (step: StepEvent) => void;
-  stepQuiet?: (url: string) => void;
+  stepQuiet?: (url: string, viewport: Viewport) => void;
   scrolled: () => void;
   tree: (tree: LayerNode[]) => void;
   palette: (palette: Palette) => void;
@@ -121,7 +121,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     if (data?.type === STEP_QUIET) {
-      on.stepQuiet?.(data.url);
+      on.stepQuiet?.(data.url, data.viewport);
       return;
     }
     if (data?.type === LINKS) {

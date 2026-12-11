@@ -221,7 +221,7 @@
   {/snippet}
   {#snippet bar()}
     <button type="button" aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><Circle size={14} /></button>
-    <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={addNote}><StickyNote size={14} /></button>
+    <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={14} /></button>
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={14} /></button>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}

@@ -41,11 +41,11 @@ export function flowsState(deps: FlowsDeps) {
         state.rec = onStep(state.rec, step);
       }
     },
-    async quiet(url: string) {
+    async quiet(url: string, viewport?: Viewport) {
       if (state.phase !== RecordPhase.Recording || !state.rec) {
         return;
       }
-      const next = onQuiet(state.rec, url);
+      const next = onQuiet(state.rec, url, viewport);
       state.rec = next.rec;
       if (next.capture !== null) {
         await capture(next.capture);

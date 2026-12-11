@@ -64,7 +64,7 @@ describe('recorderOf', () => {
 
     expect(sent).toEqual([
       { type: STEP, step: { kind: 'click', text: 'Sign up', src: 'src/a.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, url: '/' } },
-      { type: STEP_QUIET, url: '/' }
+      { type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }
     ]);
   });
 
@@ -134,6 +134,6 @@ describe('recorderOf', () => {
     recorder.start({ quiet: true });
     vi.advanceTimersByTime(QUIET_MS + 10);
 
-    expect(sent).toEqual([{ type: STEP_QUIET, url: '/' }]);
+    expect(sent).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }]);
   });
 });

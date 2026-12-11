@@ -12,8 +12,11 @@ export const begin = (url: string, viewport: Viewport): Recording => ({ start: u
 
 export const onStep = (rec: Recording, action: Action): Recording => ({ ...rec, actions: [...rec.actions, action], waiting: true });
 
-export function onQuiet(rec: Recording, url: string): { rec: Recording; capture: number | null } {
+export function onQuiet(rec: Recording, url: string, viewport?: Viewport): { rec: Recording; capture: number | null } {
   const last = rec.screens.at(-1);
+  if (viewport && rec.screens.length === 0) {
+    rec = { ...rec, viewport };
+  }
   if (!rec.waiting && last?.url === url) {
     return { rec, capture: null };
   }
