@@ -1,5 +1,5 @@
 import { fieldsOf, setField } from '@feega/md-collections/frontmatter';
-import { FieldType, isOpaque, type Collection, type Entry, type Field, type Value } from '@feega/md-collections/types';
+import { FieldType, isOpaque, type Collection, type CollectionView, type Entry, type Field, type Value } from '@feega/md-collections/types';
 import { inferFields } from '@feega/md-collections/infer';
 
 export enum Order {
@@ -29,6 +29,12 @@ export function shown(entries: Entry[], query: string, order: Order): Entry[] {
 
   return [...found].sort(ORDERS[order]);
 }
+
+export const firstLocale = (collection: Collection): string | null => collection.locales[0]?.code ?? null;
+
+export const entriesIn = (collection: Collection, entries: Entry[], locale: string | null): Entry[] => (collection.locales.length > 0 ? entries.filter((entry) => entry.locale === locale) : entries);
+
+export const countOf = (collection: CollectionView): number => entriesIn(collection, collection.entries, firstLocale(collection)).length;
 
 export const previewPath = (route: string | null, slug: string): string | null => (route ? route.replace('{slug}', slug) : null);
 

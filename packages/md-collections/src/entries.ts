@@ -37,12 +37,18 @@ export function summaryOf(path: string, text: string): Entry {
   const fields = fieldsOf(text);
   const slug = slugOf(path);
 
-  return { path, slug, title: firstOf(fields, TITLE_KEYS) || headingOf(text) || slug, date: firstOf(fields, DATE_KEYS), draft: draftOf(fields) };
+  return { path, slug, title: firstOf(fields, TITLE_KEYS) || headingOf(text) || slug, date: firstOf(fields, DATE_KEYS), draft: draftOf(fields), locale: null };
 }
 
+export const dirsOf = (collection: Collection): string[] => (collection.locales.length > 0 ? collection.locales.map((one) => one.dir) : [collection.dir]);
+
+export const ownsPath = (collection: Collection, path: string): boolean => dirsOf(collection).some((dir) => path.startsWith(`${dir}/`));
+
+const localeOf = (collection: Collection, path: string): string | null => collection.locales.find((one) => path.startsWith(`${one.dir}/`))?.code ?? null;
+
 export async function entriesOf(collection: Collection, paths: string[], read: (path: string) => Promise<string>): Promise<Entry[]> {
-  const own = paths.filter((path) => isContentFile(path) && path.startsWith(`${collection.dir}/`));
-  const all = await Promise.all(own.map(async (path) => summaryOf(path, await read(path))));
+  const own = paths.filter((path) => isContentFile(path) && ownsPath(collection, path));
+  const all = await Promise.all(own.map(async (path) => ({ ...summaryOf(path, await read(path)), locale: localeOf(collection, path) })));
 
   return all.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
 }
@@ -85,8 +91,11 @@ const extensionOf = (siblings: string[]): string => {
   return mdx * 2 > siblings.length ? 'mdx' : DEFAULT_EXTENSION;
 };
 
-export function newEntry(collection: Collection, title: string, siblings: string[], today: string): { path: string; text: string } {
-  const own = siblings.filter((path) => isContentFile(path) && path.startsWith(`${collection.dir}/`));
+const dirFor = (collection: Collection, locale: string | undefined): string => collection.locales.find((one) => one.code === locale)?.dir ?? collection.dir;
+
+export function newEntry(collection: Collection, title: string, siblings: string[], today: string, locale?: string): { path: string; text: string } {
+  const dir = dirFor(collection, locale);
+  const own = siblings.filter((path) => isContentFile(path) && path.startsWith(`${dir}/`));
   const taken = new Set(own.map(slugOf));
   const base = slugify(title);
   let slug = base;
@@ -95,7 +104,7 @@ export function newEntry(collection: Collection, title: string, siblings: string
   }
 
   const ext = extensionOf(own);
-  const path = folderStyle(own) ? join(collection.dir, slug, `index.${ext}`) : join(collection.dir, `${slug}.${ext}`);
+  const path = folderStyle(own) ? join(dir, slug, `index.${ext}`) : join(dir, `${slug}.${ext}`);
   const titleKey = (collection.fields.find((field) => TITLE_KEYS.includes(field.key)) ?? collection.fields.find((field) => field.type === FieldType.Text))?.key ?? 'title';
   const fields = collection.fields.some((field) => field.key === titleKey) ? collection.fields : [{ key: titleKey, type: FieldType.Text, required: true }, ...collection.fields];
 

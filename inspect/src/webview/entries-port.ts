@@ -40,8 +40,8 @@ export function entriesPort({ send, encode, refusal }: Deps) {
 
       return reply.ok ? { ok: true } : { ok: false, error: reply.reason };
     },
-    async create(collection, title) {
-      const reply = await ask({ op: EntryOp.Create, collection, title });
+    async create(collection, title, locale) {
+      const reply = await ask({ op: EntryOp.Create, collection, title, locale });
 
       return reply.ok && reply.path !== undefined ? { ok: true, path: reply.path, text: reply.text ?? '' } : { ok: false, error: failure(reply) };
     },

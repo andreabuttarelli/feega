@@ -31,7 +31,7 @@ describe('collectionsHost', () => {
 
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ name: 'blog', dir: 'src/content/blog' });
-    expect(list[0].entries).toEqual([{ path: 'src/content/blog/hello.md', slug: 'hello', title: 'Hello', date: '2024-01-02', draft: false }]);
+    expect(list[0].entries).toEqual([{ path: 'src/content/blog/hello.md', slug: 'hello', title: 'Hello', date: '2024-01-02', draft: false, locale: null }]);
   });
 
   it('reads and writes an entry of a collection', async () => {
@@ -67,5 +67,56 @@ describe('collectionsHost', () => {
 
   it('saves an uploaded image through the existing image path', async () => {
     expect(await host().answer({ op: EntryOp.Upload, name: 'a.png', data: 'AAAA' })).toEqual({ ok: true, url: '/uploads/a.png' });
+  });
+});
+
+describe('collectionsHost with locales', () => {
+  beforeEach(async () => {
+    for (const code of ['en', 'it']) {
+      for (const slug of ['a', 'b']) {
+        await put(`wiki/${code}/cultura/${slug}.md`, `---\ntitle: ${slug} ${code}\ndate: 2024-01-02\n---\n\nBody\n`);
+      }
+    }
+  });
+
+  it('lists one collection per name with every locale entry tagged', async () => {
+    const wiki = (await host().list()).filter((one) => one.name === 'cultura');
+
+    expect(wiki).toHaveLength(1);
+    expect(wiki[0].entries.map((one) => one.locale).sort()).toEqual(['en', 'en', 'it', 'it']);
+  });
+
+  it('reads an entry of a secondary locale', async () => {
+    expect(await host().answer({ op: EntryOp.Read, path: 'wiki/it/cultura/a.md' })).toMatchObject({ ok: true });
+  });
+
+  it('creates a post in the asked locale', async () => {
+    const reply = await host().answer({ op: EntryOp.Create, collection: 'wiki/en/cultura', title: 'Nuovo', locale: 'it' });
+
+    expect(reply).toMatchObject({ ok: true, path: 'wiki/it/cultura/nuovo.md' });
+  });
+});
+
+describe('collectionsHost speed', () => {
+  const SETS = 20;
+  const FILES = 150;
+  const READS = 10;
+  const BUDGET_MS = 300;
+
+  it('opens entries without detecting the collections again each time', async () => {
+    for (let set = 0; set < SETS; set += 1) {
+      for (let file = 0; file < FILES; file += 1) {
+        await put(`content/set${set}/post-${file}.md`, `---\ntitle: P${file}\ndate: 2024-01-02\n---\n\nBody\n`);
+      }
+    }
+    const h = host();
+    await h.answer({ op: EntryOp.Read, path: 'content/set0/post-0.md' });
+
+    const started = Date.now();
+    for (let n = 0; n < READS; n += 1) {
+      await h.answer({ op: EntryOp.Read, path: `content/set${n}/post-${n}.md` });
+    }
+
+    expect(Date.now() - started).toBeLessThan(BUDGET_MS);
   });
 });

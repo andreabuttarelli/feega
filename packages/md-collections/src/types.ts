@@ -29,6 +29,8 @@ export type Opaque = { raw: string };
 
 export type Value = string | number | boolean | null | string[] | Opaque;
 
+export type Locale = { code: string; dir: string };
+
 export type Collection = {
   id: string;
   name: string;
@@ -37,6 +39,7 @@ export type Collection = {
   fields: Field[];
   route: string | null;
   schema: boolean;
+  locales: Locale[];
 };
 
 export type Entry = {
@@ -45,6 +48,7 @@ export type Entry = {
   title: string;
   date: string;
   draft: boolean | null;
+  locale: string | null;
 };
 
 export type ProjectFiles = {
@@ -67,7 +71,7 @@ export enum EntryOp {
 export type EntryAsk =
   | { op: EntryOp.Read; path: string }
   | { op: EntryOp.Write; path: string; text: string }
-  | { op: EntryOp.Create; collection: string; title: string }
+  | { op: EntryOp.Create; collection: string; title: string; locale?: string }
   | { op: EntryOp.Remove; path: string }
   | { op: EntryOp.Upload; name: string; data: string };
 
