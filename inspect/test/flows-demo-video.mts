@@ -11,8 +11,8 @@ const OUT = process.env.VIDEO_DIR!;
 const SITE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
 const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
 const SNAP_TIMEOUT_MS = 150_000;
-const WIDTH = 1440;
-const HEIGHT = 810;
+const WIDTH = 1600;
+const HEIGHT = 900;
 const OUT_W = 1920;
 const OUT_H = 1080;
 const SCALE = 2;
@@ -25,7 +25,7 @@ symlinkSync(MODULES, join(root, 'node_modules'));
 const write = (file: string, text: string) => (mkdirSync(dirname(join(root, file)), { recursive: true }), writeFileSync(join(root, file), text));
 
 const BASE = `
-:global(body){margin:0;font-family:Inter,system-ui,sans-serif;background:#0b1020;color:#e8ecf7}
+:global(body){margin:0;font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf7}
 :global(a){color:inherit;text-decoration:none}
 :global(button){font-family:inherit}
 :global(.bar){display:flex;align-items:center;gap:28px;padding:26px 56px;border-bottom:1px solid #222a44;font-size:22px}
@@ -182,15 +182,10 @@ cdp.on('Page.screencastFrame', async (f: { data: string; metadata: { timestamp: 
   await cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => undefined);
 });
 const now = () => Date.now() / 1000;
-async function cut<T>(work: () => Promise<T>): Promise<T> {
+async function fast<T>(work: () => Promise<T>): Promise<T> {
   const from = now();
   const out = await work();
   cuts.push({ from, to: now() });
-  await page.evaluate(() => {
-    const cur = document.getElementById('demo-cursor')!;
-    cur.style.opacity = cur.style.opacity === '0.99' ? '1' : '0.99';
-  });
-  await sleep(RESUME_PAD_MS);
   return out;
 }
 
@@ -199,25 +194,10 @@ await page.evaluate(() => {
   document.documentElement.style.background = '#262626';
   const cur = document.createElement('div');
   cur.id = 'demo-cursor';
-  cur.style.cssText = 'position:fixed;left:0;top:0;width:36px;height:36px;z-index:2147483646;pointer-events:none;transform:translate(-100px,-100px);filter:drop-shadow(0 3px 6px #0008)';
-  cur.innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.9L21 10.5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  cur.style.cssText = 'position:fixed;left:0;top:0;width:40px;height:40px;z-index:2147483646;pointer-events:none;transform:translate(-100px,-100px);filter:drop-shadow(0 3px 6px #0008)';
+  cur.innerHTML = '<svg width="40" height="40" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.9L21 10.5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
   document.documentElement.appendChild(cur);
-  const title = document.createElement('div');
-  title.id = 'demo-title';
-  title.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;color:#fff;display:grid;place-items:center;font:600 172px/1 -apple-system,"SF Pro Display",Inter,system-ui,sans-serif;letter-spacing:-0.05em;opacity:1;transition:opacity 900ms cubic-bezier(.87,0,.13,1);pointer-events:none';
-  document.documentElement.appendChild(title);
 });
-
-const showTitle = async (text: string | null, hold: number) => {
-  await page.evaluate((t) => {
-    const el = document.getElementById('demo-title')!;
-    if (t !== null) {
-      el.textContent = t;
-    }
-    el.style.opacity = t === null ? '0' : '1';
-  }, text);
-  await sleep(hold);
-};
 
 const HOLD_MS = 1200;
 const CURSOR_PX_PER_S = 700;
@@ -226,8 +206,8 @@ const CURSOR_MAX_MS = 1800;
 const DWELL_MS = 150;
 const BEND = 0.07;
 const HUMAN_MS = 60;
-const FADE_MS = 200;
-const RESUME_PAD_MS = 150;
+const LONG_WAIT_S = 3;
+const FAST_FACTOR = 3;
 
 type Box = { x: number; y: number; width: number; height: number };
 const CANVAS_PAN_GAIN = 0.8;
@@ -236,7 +216,7 @@ const CENTER_TRIES = 40;
 let at = { x: 1000, y: 480 };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const place = (x: number, y: number) => page.evaluate(([cx, cy]) => {
-  document.getElementById('demo-cursor')!.style.transform = `translate(${cx - 4.5}px,${cy - 3}px)`;
+  document.getElementById('demo-cursor')!.style.transform = `translate(${cx - 5}px,${cy - 3.3}px)`;
 }, [x, y] as const);
 async function jumpTo(x: number, y: number) {
   await place(x, y);
@@ -307,17 +287,6 @@ async function drag(from: { x: number; y: number }, to: { x: number; y: number }
   await page.mouse.up();
   at = to;
 }
-const percentNow = async () => parseInt(await page.locator('[data-testid=canvas-percent]').innerText());
-async function canvasZoom(target: number, around: { x: number; y: number }) {
-  await moveTo(around.x, around.y);
-  await page.keyboard.down('Control');
-  for (let i = 0; i < 120 && Math.abs((await percentNow()) - target) > 3; i++) {
-    await page.mouse.wheel(0, (await percentNow()) < target ? -12 : 12);
-    await sleep(34);
-  }
-  await page.keyboard.up('Control');
-  await sleep(500);
-}
 const type = (loc: Target, text: string) => loc.pressSequentially(text, { delay: HUMAN_MS });
 
 const routeFor = (route: string) => page.locator('[data-testid=canvas-row]').filter({ hasText: route });
@@ -348,117 +317,78 @@ await page.locator('[data-testid=pages-canvas]').waitFor({ state: 'detached' });
 recording = true;
 await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: OUT_W, maxHeight: OUT_H, everyNthFrame: 1 });
 const startedAt = now();
-await sleep(200);
+await sleep(800);
 
 const settle = (ms: number) => sleep(ms);
-const unionOf = (a: Box, b: Box): Box => {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
-};
-async function centerOn(boxOf: () => Promise<Box>) {
-  await jumpTo(WIDTH / 2, HEIGHT / 2);
-  for (let i = 0; i < CENTER_TRIES; i++) {
-    const b = await boxOf();
-    const dx = b.x + b.width / 2 - WIDTH / 2;
-    const dy = b.y + b.height / 2 - HEIGHT / 2;
-    if (Math.abs(dx) < CENTER_TOLERANCE_PX && Math.abs(dy) < CENTER_TOLERANCE_PX) {
-      return;
-    }
-    await page.mouse.wheel(dx * CANVAS_PAN_GAIN, dy * CANVAS_PAN_GAIN);
-    await sleep(60);
-  }
-}
-async function frameAt(boxOf: () => Promise<Box>, percent: number) {
-  await centerOn(boxOf);
-  await canvasZoom(percent, { x: WIDTH / 2, y: HEIGHT / 2 });
-  await centerOn(boxOf);
-}
-const OVERVIEW_ZOOM = 50;
-const ROW_ZOOM = 40;
 const whenSnapped = async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: SNAP_TIMEOUT_MS });
   await chipsReady('/calendar');
   await chipsReady('/');
 };
-
-await jumpTo(1000, 480);
-await showTitle('flows', 1500);
-await showTitle(null, 500);
+const typeInto = async (loc: Target, text: string) => {
+  await click(loc);
+  await page.keyboard.press('ControlOrMeta+a');
+  await type(loc, text);
+};
 
 await click(page.locator('[data-testid=flows-mode]'));
-await cut(async () => {
+await fast(async () => {
   await whenSnapped();
-  await sleep(500);
-  await frameAt(() => centerOf(page.locator('[data-testid=canvas-frame]').first()), OVERVIEW_ZOOM);
+  await sleep(400);
 });
+await settle(HOLD_MS);
+
 const dot = page.locator('[data-testid=flow-dot]').first();
-await settle(500);
 await hover(dot);
 await settle(HOLD_MS);
 
-await cut(() => centerOn(() => centerOf(chipOf('/calendar'))));
 await click(chipOf('/calendar'));
 let calendarKeys: string[] = [];
-await cut(async () => {
+await fast(async () => {
   await framesSnapped('/calendar', 2);
   calendarKeys = await page.evaluate(() => [...document.querySelectorAll('[data-testid=canvas-frame][data-key^="/calendar::branch:"]')].map((f) => f.getAttribute('data-key')!));
-  await frameAt(async () => unionOf(await centerOf(frameOf(calendarKeys[0])), await centerOf(frameOf(calendarKeys[1]))), ROW_ZOOM);
 });
-await settle(HOLD_MS + 800);
+await settle(HOLD_MS * 2);
 
 await click(frameOf(calendarKeys[0]).locator('[data-testid=canvas-open]'));
-await cut(async () => {
+await fast(async () => {
   await app.locator('.menu[role=menu]').waitFor({ state: 'visible', timeout: 60_000 });
-  await sleep(900);
+  await sleep(600);
 });
-const item = app.getByRole('menuitem', { name: 'New event' });
 await settle(HOLD_MS);
-await click(item);
+await click(app.getByRole('menuitem', { name: 'New event' }));
 await settle(HOLD_MS);
 
-await cut(async () => {
-  await page.locator('[data-testid=address]').fill('/');
-  await page.keyboard.press('Enter');
-  await sleep(2500);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.keyboard.press('g');
-  await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: 2500 }).catch(() => page.locator('[data-testid=flows-mode]').click());
-  await page.locator('[data-testid=pages-canvas]').waitFor();
-  await sleep(2200);
-});
-await settle(500);
+await typeInto(page.locator('[data-testid=address]'), '/');
+await page.keyboard.press('Enter');
+await fast(() => sleep(2500));
+await click(page.locator('[data-testid=flows-mode]'));
+await page.locator('[data-testid=pages-canvas]').waitFor();
+await settle(HOLD_MS);
 
 await click(page.locator('[data-testid=canvas-record-first]'));
 await page.locator('[data-testid=record-bar]').waitFor();
-await cut(() => sleep(1200));
+await settle(HOLD_MS);
 await click(app.getByText('Get started'));
-await cut(async () => {
-  await app.getByLabel('Company').waitFor({ timeout: 30_000 });
-  await sleep(700);
-});
-await click(app.getByLabel('Company'));
-await type(app.getByLabel('Company'), 'Acme');
+await app.getByLabel('Company').waitFor({ timeout: 30_000 });
+await settle(HOLD_MS);
+await typeInto(app.getByLabel('Company'), 'Acme');
 await settle(500);
 await click(app.getByRole('button', { name: 'Create account' }));
-await cut(async () => {
-  await app.getByText('Welcome aboard').waitFor({ timeout: 30_000 });
-  await sleep(900);
-});
-await settle(800);
+await app.getByText('Welcome aboard').waitFor({ timeout: 30_000 });
+await settle(HOLD_MS);
 await click(page.locator('[data-testid=record-stop]'));
-await type(page.locator('[data-testid=record-name]'), 'Onboarding');
+await typeInto(page.locator('[data-testid=record-name]'), 'Onboarding');
 await settle(400);
 await click(page.locator('[data-testid=record-save]'));
-const snaps = page.locator('[data-testid=flow-snap]');
-await cut(async () => {
+await fast(async () => {
   await page.locator('[data-testid=pages-canvas]').waitFor();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-snap]').length === 4, undefined, { timeout: SNAP_TIMEOUT_MS });
-  await sleep(900);
-  await frameAt(async () => unionOf(await centerOf(snaps.first()), await centerOf(snaps.last())), ROW_ZOOM);
+  await sleep(600);
 });
-await settle(HOLD_MS + 800);
+const snaps = page.locator('[data-testid=flow-snap]');
+await settle(HOLD_MS * 2);
 
 await page.locator('[data-testid=canvas-snap-comment]').waitFor();
 await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -472,61 +402,42 @@ await type(page.locator('[data-testid=comment-input]'), 'Make this field taller'
 await settle(300);
 await click(page.locator('[data-testid=comment-send]'));
 await page.locator('[data-testid=snap-pin]').first().waitFor({ timeout: 15_000 });
-await settle(HOLD_MS + 600);
+await settle(HOLD_MS * 2);
 
 write('src/routes/signup/+page.svelte', `<header class="bar"><b>Northwind</b><a href="/">Home</a></header><section style="padding:90px 56px 40px"><h1 style="font-size:84px;margin:0">Create your account</h1></section><form style="display:grid;gap:20px;max-width:560px;padding:0 56px"><input name="firm" aria-label="Firm" placeholder="Firm" /><div class="btn">Create account</div></form>`);
-await cut(() => sleep(4500));
+await fast(() => sleep(4500));
 await hover(page.locator('[data-testid=flow-replay]'));
 await ripple();
 await page.locator('[data-testid=flow-replay]').evaluate((el) => (el as HTMLElement).click());
-await cut(async () => {
+await fast(async () => {
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-broken]').length > 0, undefined, { timeout: 120_000 });
   await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Replay', undefined, { timeout: 60_000 });
-  await sleep(600);
+  await sleep(400);
 });
-await settle(2200);
-
-await page.evaluate(() => {
-  const el = document.getElementById('demo-title')!;
-  el.style.transition = 'opacity 400ms cubic-bezier(.87,0,.13,1)';
-});
-await showTitle('flows · feega.app', 1800);
+await settle(HOLD_MS * 3);
+await page.evaluate(() => { document.getElementById('demo-cursor')!.style.opacity = '0.99'; });
+await sleep(300);
 const endedAt = now();
 await cdp.send('Page.stopScreencast');
 await sleep(300);
 
 const ff = (args: string[]) => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' });
-const fadeCuts = cuts.filter((c) => c.to - c.from > 0.15);
-const inCut = (t: number) => fadeCuts.some((c) => t >= c.from && t <= c.to);
-const segOf = (t: number) => fadeCuts.filter((c) => c.to < t).length;
-const kept = shots.filter((s) => s.t >= startedAt - 1 && s.t <= endedAt + 5 && !inCut(s.t));
-const BLEND_FRAMES = Math.round((FADE_MS / 1000) * FPS);
-const entries: string[] = [];
-let blendId = 0;
-for (let i = 0; i < kept.length; i++) {
-  const cur = kept[i];
+const longWaits = cuts.filter((c) => c.to - c.from > LONG_WAIT_S);
+const effective = (from: number, to: number) => {
+  const sped = longWaits.reduce((sum, c) => sum + Math.max(0, Math.min(to, c.to) - Math.max(from, c.from)), 0);
+  return to - from - sped + sped / FAST_FACTOR;
+};
+const kept = shots.filter((s) => s.t >= startedAt - 0.5 && s.t <= endedAt);
+const entries = kept.map((cur, i) => {
   const next = kept[i + 1];
-  if (!next) {
-    entries.push(`file '${cur.file}'\nduration 0.5`);
-    break;
-  }
-  if (segOf(cur.t) === segOf(next.t)) {
-    entries.push(`file '${cur.file}'\nduration ${Math.max(1 / FPS, next.t - cur.t).toFixed(4)}`);
-    continue;
-  }
-  entries.push(`file '${cur.file}'\nduration ${(1 / FPS).toFixed(4)}`);
-  for (let k = 1; k <= BLEND_FRAMES; k++) {
-    const w = k / (BLEND_FRAMES + 1);
-    const out = join(frameDir, `blend-${blendId++}.jpg`);
-    ff(['-i', cur.file, '-i', next.file, '-filter_complex', `[0:v][1:v]blend=all_expr='A*(1-${w.toFixed(4)})+B*${w.toFixed(4)}'`, '-frames:v', '1', '-q:v', '2', out]);
-    entries.push(`file '${out}'\nduration ${(1 / FPS).toFixed(4)}`);
-  }
-}
+  const seconds = next ? effective(cur.t, next.t) : effective(cur.t, endedAt) + 0.4;
+  return `file '${cur.file}'\nduration ${Math.max(1 / FPS, seconds).toFixed(4)}`;
+});
 entries.push(`file '${kept.at(-1)!.file}'`);
 writeFileSync(join(frameDir, 'list.txt'), entries.join('\n') + '\n');
-const base = join(OUT, 'flows-demo-16x9.mp4');
+const base = join(OUT, 'flows-demo-raw-16x9.mp4');
 ff(['-f', 'concat', '-safe', '0', '-i', join(frameDir, 'list.txt'), '-vf', `fps=${FPS},scale=${OUT_W}:${OUT_H}:flags=lanczos,format=yuv420p`, '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', '-movflags', '+faststart', base]);
-ff(['-i', base, '-filter_complex', '[0:v]split[a][b];[a]scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350,boxblur=40:10,eq=brightness=-0.25[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p', '-c:v', 'libx264', '-crf', '15', '-preset', 'slow', '-movflags', '+faststart', join(OUT, 'flows-demo-4x5.mp4')]);
+ff(['-i', base, '-filter_complex', '[0:v]split[a][b];[a]scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350,boxblur=40:10,eq=brightness=-0.25[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p', '-c:v', 'libx264', '-crf', '15', '-preset', 'slow', '-movflags', '+faststart', join(OUT, 'flows-demo-raw-4x5.mp4')]);
 rmSync(frameDir, { recursive: true, force: true });
 console.log('done', kept.length, 'frames');
 process.exit(0);
