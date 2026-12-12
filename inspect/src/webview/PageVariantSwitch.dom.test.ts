@@ -12,11 +12,11 @@ afterEach(() => {
 });
 
 const ROWS = [
-  { id: 'variant-a', name: 'Variant A', routes: ['/'], files: 1, components: 1, url: 'http://p/a/' },
-  { id: 'variant-b', name: 'Variant B', routes: ['/'], files: 0, components: 0, url: 'http://p/b/' }
+  { id: 'variant-a', name: 'Variant A', routes: ['/'], files: 1, components: 1, url: 'http://p/a/', shared: false },
+  { id: 'variant-b', name: 'Variant B', routes: ['/'], files: 0, components: 0, url: 'http://p/b/', shared: true }
 ];
 
-const handlers = () => ({ onuse: vi.fn(), onnew: vi.fn(), onapply: vi.fn(), ondiscard: vi.fn(), onsave: vi.fn() });
+const handlers = () => ({ onuse: vi.fn(), onnew: vi.fn(), onapply: vi.fn(), ondiscard: vi.fn(), onshare: vi.fn(), onsave: vi.fn() });
 
 function show(view: VariantsView | null, extra: Partial<{ refused: string }> = {}) {
   const on = handlers();
@@ -123,5 +123,73 @@ describe('the page variant switch in the editor top bar', () => {
     await open();
 
     expect(document.querySelector('[data-testid="variant-save-page"]')).toBeNull();
+  });
+
+  it('offers to share a local variant with the team', async () => {
+    const on = show({ rows: ROWS, active: null, supported: true });
+    await open();
+
+    const toggle = document.querySelector('[data-testid="variant-share"][data-variant="variant-a"]') as HTMLElement;
+    expect(toggle.textContent?.trim()).toBe('Share with team');
+    toggle.click();
+
+    expect(on.onshare).toHaveBeenCalledWith('variant-a', true);
+    expect(on.onuse).not.toHaveBeenCalled();
+  });
+
+  it('shows a shared variant as Shared and takes it back from the same toggle', async () => {
+    const on = show({ rows: ROWS, active: null, supported: true });
+    await open();
+
+    const toggle = document.querySelector('[data-testid="variant-share"][data-variant="variant-b"]') as HTMLElement;
+    expect(toggle.textContent?.trim()).toBe('Shared');
+    expect(toggle.querySelector('svg')).not.toBeNull();
+    toggle.click();
+
+    expect(on.onshare).toHaveBeenCalledWith('variant-b', false);
+  });
+
+  it('puts a team icon on shared variants in the menu', async () => {
+    show({ rows: ROWS, active: null, supported: true });
+    await open();
+
+    expect(document.querySelector('[data-variant="variant-a"][data-testid="variant-item"] [data-testid="variant-shared-icon"]')).toBeNull();
+    expect(document.querySelector('[data-variant="variant-b"][data-testid="variant-item"] [data-testid="variant-shared-icon"]')).not.toBeNull();
+  });
+
+  it('discards a local variant right away', async () => {
+    const on = show({ rows: ROWS, active: 'variant-a', supported: true });
+    await open();
+
+    (document.querySelector('[data-testid="variant-discard"]') as HTMLElement).click();
+
+    expect(on.ondiscard).toHaveBeenCalledWith('variant-a');
+    expect(document.querySelector('[data-testid="discard-shared-dialog"]')).toBeNull();
+  });
+
+  it('asks before discarding a shared variant for everyone', async () => {
+    const on = show({ rows: ROWS, active: 'variant-b', supported: true });
+    await open();
+
+    (document.querySelector('[data-testid="variant-discard"]') as HTMLElement).click();
+    flushSync();
+
+    expect(on.ondiscard).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="discard-shared-dialog"]')?.textContent).toContain('Discard for everyone?');
+    (document.querySelector('[data-testid="discard-shared-confirm"]') as HTMLElement).click();
+    expect(on.ondiscard).toHaveBeenCalledWith('variant-b');
+  });
+
+  it('keeps a shared variant when the discard is cancelled', async () => {
+    const on = show({ rows: ROWS, active: 'variant-b', supported: true });
+    await open();
+    (document.querySelector('[data-testid="variant-discard"]') as HTMLElement).click();
+    flushSync();
+
+    (document.querySelector('[data-testid="discard-shared-cancel"]') as HTMLElement).click();
+    flushSync();
+
+    expect(on.ondiscard).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="discard-shared-dialog"]')).toBeNull();
   });
 });

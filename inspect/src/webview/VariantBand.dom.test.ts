@@ -11,11 +11,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const card = (id: string | null, label: string, x: number): BandCard => ({ key: `variant:/:${id ?? 'base'}`, id, label, route: '/', x, y: 0, width: 1440, height: 900, url: `http://p/${id ?? 'base'}/` });
+const card = (id: string | null, label: string, x: number, shared = false): BandCard => ({ key: `variant:/:${id ?? 'base'}`, id, label, route: '/', x, y: 0, width: 1440, height: 900, url: `http://p/${id ?? 'base'}/`, shared });
 
 function show(active: string | null) {
   const onpick = vi.fn();
-  mounted = mount(VariantBand, { target: document.body, props: { cards: [card(null, 'Base', 0), card('a', 'Variant A', 1600), card('b', 'Variant B', 3200)], active, onpick } });
+  mounted = mount(VariantBand, { target: document.body, props: { cards: [card(null, 'Base', 0), card('a', 'Variant A', 1600, true), card('b', 'Variant B', 3200)], active, onpick } });
   flushSync();
 
   return onpick;
@@ -41,5 +41,11 @@ describe('the design variants band', () => {
     (document.querySelectorAll('[data-testid="variant-pick"]')[1] as HTMLButtonElement).click();
 
     expect(onpick).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+  });
+
+  it('shows the team icon on shared variants only', () => {
+    show(null);
+
+    expect([...document.querySelectorAll('[data-testid="variant-card"]')].map((el) => el.querySelector('[data-testid="variant-shared-icon"]') !== null)).toEqual([false, true, false]);
   });
 });

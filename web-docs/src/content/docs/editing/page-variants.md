@@ -21,6 +21,8 @@ Flows lists each page that has variants as a row of live frames: the base first,
 
 Apply to the real files writes the variant into your code as one change. It shows in Changes and can be undone. If a file changed after the variant began, Feega refuses and names the file: discard the variant or redo it on the new page.
 
+Discard this variant deletes it. Nothing else changes. On a shared variant Feega first asks Discard for everyone?, because the deletion reaches your team through Git.
+
 ## Save as a new page
 
 Save as new page turns the active variant into a page of its own and leaves the original page as it is. The route defaults to the page route plus the variant name, like `/pricing-variant-a`, and you can change it before confirming. Feega refuses a route that already exists, and a file that changed after the variant began, the same as Apply.
@@ -36,11 +38,17 @@ Files the new page does not import, such as a layout or a stylesheet, are always
 
 The whole save is one change: it shows in Changes and can be undone. The variant is then discarded and the preview opens the new page.
 
-Discard this variant deletes it. Nothing else changes.
+## Share with your team
+
+A new variant is only on your machine. Open the layers menu and pick Share with team next to a variant. The row then reads Shared and shows a small people icon, here and in Flows. Pick it again to take the variant back.
+
+While a variant is active the bottom bar says shared or only you.
+
+Feega never commits for you. A shared variant is a folder like any other: it appears in Changes, you commit and push it, and teammates see it in their layers menu a moment after they pull. A variant an agent creates appears the same way, without a reload.
 
 ## Where variants live
 
-In `.feega/variants/<name>/` in your project, ignored by Git. Each variant holds the full contents of the files it changes.
+In `.feega/variants/<name>/` in your project. Each variant holds the full contents of the files it changes. `.feega/variants/.gitignore` lists the variants that are not shared, one per line, and Feega rewrites it whenever you share or unshare. Projects that still have the old file ignoring everything are updated the first time the variants load.
 
 ## Supported apps
 
@@ -50,4 +58,6 @@ A new variant reloads open previews the first time it changes a file. Images you
 
 ## With an agent
 
-The Feega MCP server can create, list, write into, apply and discard variants: `feega_variant_create`, `feega_variant_list`, `feega_variant_write`, `feega_variant_apply`, `feega_variant_discard`. `feega_variant_to_page` saves a variant as a new page; it takes the variant `id`, an optional `route` and, when components changed, `shared` as `copy` (default) or `everywhere`.
+The Feega MCP server can create, list, share, write into, apply and discard variants: `feega_variant_create`, `feega_variant_list`, `feega_variant_share`, `feega_variant_write`, `feega_variant_apply`, `feega_variant_discard`. `feega_variant_create` takes `shared`, and `feega_variant_list` returns it for each variant.
+
+`feega_variant_to_page` saves a variant as a new page; it takes the variant `id`, an optional `route` and, when components changed, `components` as `copy` (default) or `everywhere`.

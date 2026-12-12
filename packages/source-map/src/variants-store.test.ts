@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyPlan, createVariant, discardVariant, listVariants, overrideOf, overridesOf, VariantError, writeOverride } from './variants-store.ts';
+import { applyPlan, createVariant, discardVariant, listVariants, overrideOf, overridesOf, setShared, VariantError, writeOverride } from './variants-store.ts';
 
 function project(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'variants-'));
@@ -22,7 +23,77 @@ describe('design variants store', () => {
     expect(made).toMatchObject({ name: 'Bold hero', routes: ['/'], base: {} });
     expect(made.id).toBe('bold-hero');
     expect(await listVariants(root)).toEqual([made]);
-    expect(readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8')).toBe('*\n');
+    expect(made.shared).toBe(false);
+    expect(readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8')).toBe('/bold-hero/\n');
+  });
+
+  it('starts a variant shared when asked, leaving it out of the gitignore', async () => {
+    const root = project({});
+    const made = await createVariant(root, { name: 'Team', routes: ['/'], shared: true });
+
+    expect(made.shared).toBe(true);
+    expect((await listVariants(root))[0].shared).toBe(true);
+    expect(readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8')).toBe('');
+  });
+
+  it('lists only the local variants in the gitignore, and rewrites it on every share change', async () => {
+    const root = project({});
+    const a = await createVariant(root, { name: 'a', routes: ['/'] });
+    const b = await createVariant(root, { name: 'b', routes: ['/'] });
+    const ignore = () => readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8');
+
+    await setShared(root, a.id, true);
+    expect(ignore()).toBe('/b/\n');
+    expect((await listVariants(root)).map((m) => m.shared)).toEqual([true, false]);
+
+    await setShared(root, b.id, true);
+    await setShared(root, a.id, false);
+    expect(ignore()).toBe('/a/\n');
+  });
+
+  it('lets git see a shared variant and keeps a local one out', async () => {
+    const root = project({});
+    const local = await createVariant(root, { name: 'local', routes: ['/'] });
+    const team = await createVariant(root, { name: 'team', routes: ['/'] });
+    await setShared(root, team.id, true);
+    await writeOverride(root, team.id, 'src/a.svelte', 'x');
+    await writeOverride(root, local.id, 'src/a.svelte', 'x');
+    execFileSync('git', ['init', '-q'], { cwd: root });
+
+    const status = execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: root }).toString();
+
+    expect(status).toContain('.feega/variants/team/manifest.json');
+    expect(status).toContain('.feega/variants/team/files/src/a.svelte');
+    expect(status).not.toContain('local');
+  });
+
+  it('rewrites the old ignore-everything gitignore', async () => {
+    const root = project({});
+    const made = await createVariant(root, { name: 'old', routes: ['/'] });
+    writeFileSync(join(root, '.feega/variants/.gitignore'), '*\n');
+    const manifest = JSON.parse(readFileSync(join(root, '.feega/variants', made.id, 'manifest.json'), 'utf8'));
+    delete manifest.shared;
+    writeFileSync(join(root, '.feega/variants', made.id, 'manifest.json'), JSON.stringify(manifest));
+
+    expect((await listVariants(root))[0].shared).toBe(false);
+
+    expect(readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8')).toBe('/old/\n');
+  });
+
+  it('keeps a pulled shared variant out of the ignore list of a teammate who has local ones', async () => {
+    const root = project({});
+    const mine = await createVariant(root, { name: 'mine', routes: ['/'] });
+    writeFileSync(join(root, '.feega/variants/.gitignore'), '');
+
+    await listVariants(root);
+
+    expect(readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8')).toBe(`/${mine.id}/\n`);
+  });
+
+  it('refuses to share a variant that does not exist', async () => {
+    const root = project({});
+
+    await expect(setShared(root, 'nope', true)).rejects.toThrow(VariantError.Unknown);
   });
 
   it('gives a second variant with the same name its own id', async () => {
@@ -99,5 +170,14 @@ describe('design variants store', () => {
 
     expect(existsSync(join(root, '.feega/variants', made.id))).toBe(false);
     expect(await listVariants(root)).toEqual([]);
+  });
+
+  it('drops a discarded variant from the gitignore', async () => {
+    const root = project({});
+    const a = await createVariant(root, { name: 'a', routes: [] });
+    await createVariant(root, { name: 'b', routes: [] });
+    await discardVariant(root, a.id);
+
+    expect(readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8')).toBe('/b/\n');
   });
 });

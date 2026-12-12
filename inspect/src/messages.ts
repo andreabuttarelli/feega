@@ -398,6 +398,7 @@ export enum ToHost {
   PageVariantApply = 'page-variant-apply',
   PageVariantToPage = 'page-variant-to-page',
   PageVariantDiscard = 'page-variant-discard',
+  PageVariantShare = 'page-variant-share',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
   PluginRemove = 'plugin-remove',
@@ -822,6 +823,7 @@ export type HostMessage =
   | { kind: ToHost.PageVariantApply; id: string }
   | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice }
   | { kind: ToHost.PageVariantDiscard; id: string }
+  | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }
   | { kind: ToHost.PluginRemove; id: string }
