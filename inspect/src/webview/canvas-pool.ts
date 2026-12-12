@@ -2,7 +2,7 @@ export const POOL_CAP = 14;
 export const MAX_LOADING = 4;
 export const SETTLE_MS = 250;
 export const PAINT_DELAY_MS = 150;
-export const LOAD_TIMEOUT_MS = 15000;
+export const LOAD_TIMEOUT_MS = 3000;
 
 type PoolAsk = { pool: string[]; wanted: string[]; settled: Set<string>; cap: number; maxLoading: number };
 

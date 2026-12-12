@@ -112,7 +112,16 @@
 
   $effect(() => () => queue.want([], view, viewport));
 
-  const watch = (next: CanvasView, size: Viewport) => ((view = next), (viewport = size));
+  const INTERACTION_QUIET_MS = 600;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+
+  function watch(next: CanvasView, size: Viewport) {
+    view = next;
+    viewport = size;
+    queue.hold(true);
+    clearTimeout(quiet);
+    quiet = setTimeout(() => queue.hold(false), INTERACTION_QUIET_MS);
+  }
   const anchors = $derived(Object.fromEntries(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => [f.route, snaps[f.key]?.anchors ?? []])));
   const edges = $derived([...edgesOf(rows, new Set(navOpen)), ...Object.values(shownTrees).flatMap(treeEdgesOf)]);
   const arrows = $derived(arrowsOf(edges, layout.frames, view.scale, anchors, new Set(open)));

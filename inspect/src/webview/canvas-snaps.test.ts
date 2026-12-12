@@ -188,3 +188,27 @@ describe('snapFor', () => {
     expect(snapFor({ '/blog/[slug]::desktop': stored('/blog/a') }, '/blog/[slug]::desktop', '/blog/b')).toBeUndefined();
   });
 });
+
+describe('snapQueue holding', () => {
+  it('starts nothing while held, and resumes when released', () => {
+    const { queue, started } = setup();
+    queue.hold(true);
+    queue.want([job('a', 0), job('b', 100)], VIEW, VIEWPORT);
+
+    expect(started).toEqual([]);
+
+    queue.hold(false);
+
+    expect([...started].sort()).toEqual(['a', 'b']);
+  });
+
+  it('lets a running capture finish while held', async () => {
+    const { queue, started, finish } = setup(1);
+    queue.want([job('a', 0), job('b', 100)], VIEW, VIEWPORT);
+    queue.hold(true);
+    await finish(started[0]);
+
+    expect(started).toHaveLength(1);
+    expect(queue.snaps.has(started[0])).toBe(true);
+  });
+});

@@ -1864,3 +1864,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## Flows cards stay placeholders on a heavy site
 
 **Signal:** every Flows card shows "/route Desktop · 1440 × 900" and no picture on a large project, while a small fixture renders. **Cause:** pictures came only from `domToPng` on a hidden iframe, two at a time; on a heavy page that takes 10 to 100 s per page (the iframe `load` itself fires in under 150 ms), so the 90 s shot timeout left every card empty. A card also kept the old picture after the value picker moved to another path. **Move:** `CanvasShell` mounts live iframes (12, waves of 4, visible first) even when `snapshots` are given, and `snapFor` hides a picture whose `target` is not the card's current path. Tests: `canvas-shell-live.dom.test.ts`, `snapFor`, `starts the next one as soon as one of the wave finishes`.
+
+## Dynamic Flows cards stay thin strips though their pages are live
+
+**Signal:** `/blog/[slug]`-style cards show "dynamic" and no page while their index pages render. **Cause:** `pageBridge` drops any message whose source is not the main preview frame, so links reported by card pages never reached `linked` and no concrete path was ever found. **Move:** `PagesCanvas` listens for `LINKS` from its own card frames (`cardLinks`) and hands them to `onlinks`. Test: `cardLinks`.
