@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Buy, Price, aggregateOf, parseVerdict, type Verdict } from './verdict';
+import { Buy, Price, aggregateOf, hasObjection, parseVerdict, type Verdict } from './verdict';
 
 const wire = { would_buy: 'maybe', would_sign_up: 'no', need_fit: 4, price_reaction: { reaction: 'expensive', reason: '39 a month for a team of two' }, trust: 3, top_objection: 'No price on the home page', what_would_change_my_mind: 'A free plan', quote: 'Looks nice but I could not tell what it costs, so I left.', nps: 6 };
 
@@ -44,5 +44,20 @@ describe('aggregateOf', () => {
 
   it('has no averages without verdicts', () => {
     expect(aggregateOf([])).toMatchObject({ needFit: null, nps: null, objection: null, count: 0 });
+  });
+});
+
+describe('empty objections', () => {
+  it('treats none-style answers as no objection', () => {
+    expect(['None', 'none.', 'None really', 'No objections', 'N/A', 'nothing', ' '].map(hasObjection)).toEqual([false, false, false, false, false, false, false]);
+    expect(hasObjection('Nothing on the page says what it costs')).toBe(true);
+    expect(hasObjection('No price on the home page')).toBe(true);
+  });
+
+  it('keeps them out of the aggregate', () => {
+    const all = aggregateOf([verdict({ topObjection: 'None' }), verdict({ topObjection: 'None' }), verdict({ topObjection: 'Price' })]);
+
+    expect(all.objection).toBe('Price');
+    expect(aggregateOf([verdict({ topObjection: 'None.' })]).objection).toBeNull();
   });
 });

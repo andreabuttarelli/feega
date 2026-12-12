@@ -38,3 +38,13 @@ describe('reportMarkdown', () => {
     expect(text).toContain('- Ada on /pricing (blocker): The price is hidden');
   });
 });
+
+describe('reportMarkdown without objections', () => {
+  it('skips the objection line when the persona had none', () => {
+    const quiet = { ...summary, personas: [{ ...summary.personas[0], verdict: { ...verdict, topObjection: 'None.' } }] };
+    const text = reportMarkdown(quiet);
+
+    expect(text).not.toContain('Top objection');
+    expect(text).not.toContain('Most common objection');
+  });
+});

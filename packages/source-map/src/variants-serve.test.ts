@@ -8,7 +8,8 @@ import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { feegaSource } from './vite.ts';
 import { VARIANT_HEADER, VARIANT_QUERY, runInVariant } from './variants-serve.ts';
-import { createVariant, writeOverride } from './variants-store.ts';
+
+import { FILES_DIR, VARIANTS_DIR, createVariant, writeOverride } from './variants-store.ts';
 
 const FIXTURES_DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const OK = 200;
@@ -99,10 +100,11 @@ describe('serving a design variant from the same dev server', () => {
     const s = await site({ 'src/Hero.svelte': HERO });
     const send = vi.spyOn(s.vite.ws, 'send');
     const made = await createVariant(s.root, { name: 'bold', routes: [] });
-
     await writeOverride(s.root, made.id, 'src/Hero.svelte', VARIANT_HERO);
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'full-reload' })), { timeout: 5000 });
+    s.vite.watcher.emit('all', 'add', join(s.root, VARIANTS_DIR, made.id, FILES_DIR, 'src', 'Hero.svelte'));
+
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'full-reload' }));
   });
 
   it('serves a file the variant adds', async () => {

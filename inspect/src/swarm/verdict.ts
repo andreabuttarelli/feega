@@ -40,6 +40,10 @@ function priceOf(raw: unknown): Verdict['price'] | undefined {
   return reaction && isObject(raw) && isText(raw.reason) ? { reaction, reason: raw.reason } : undefined;
 }
 
+const NO_OBJECTION = /^(none|no objections?|nothing|n\/a|na|no)\b[\s.!]*(really|in particular|major|significant)?[\s.!]*$/i;
+
+export const hasObjection = (text: string): boolean => text.trim() !== '' && !NO_OBJECTION.test(text.trim());
+
 export function parseVerdict(raw: unknown): Verdict | null {
   if (!isObject(raw)) {
     return null;
@@ -61,7 +65,7 @@ const mean = (values: number[]) => (values.length === 0 ? null : Math.round((val
 
 export function aggregateOf(verdicts: Verdict[]): Aggregate {
   const objections = new Map<string, number>();
-  verdicts.forEach((v) => objections.set(v.topObjection, (objections.get(v.topObjection) ?? 0) + 1));
+  verdicts.filter((v) => hasObjection(v.topObjection)).forEach((v) => objections.set(v.topObjection, (objections.get(v.topObjection) ?? 0) + 1));
   const top = [...objections].sort((a, b) => b[1] - a[1])[0];
 
   return {
