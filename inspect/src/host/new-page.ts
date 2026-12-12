@@ -20,7 +20,7 @@ const NOT_ROUTE = /[^a-z0-9/_-]+/g;
 const EDGE_SLASH = /^\/+|\/+$/g;
 const DUPLICATE_SLASH = /\/{2,}/g;
 const MAIN_OPEN = '<main>';
-const NEEDS_ROUTER = 'this project routes pages in a router config, which Feega does not edit yet: add the route there';
+export const NEEDS_ROUTER = 'this project routes pages in a router config, which Feega does not edit yet: add the route there';
 
 const heading = (title: string) => `<h1>${title}</h1>`;
 
@@ -57,6 +57,11 @@ const SHAPES: Partial<Record<Layout, Shape>> = {
 };
 
 export const routeOf = (typed: string): string => typed.trim().toLowerCase().replace(/\s+/g, '-').replace(NOT_ROUTE, '').replace(DUPLICATE_SLASH, '/').replace(EDGE_SLASH, '');
+
+export const typedRoute = (typed: string): string | null => {
+  const route = routeOf(typed);
+  return !route || DYNAMIC.test(typed) || route.split('/').some((part) => !part || part.startsWith('_')) ? null : route;
+};
 
 const titleOf = (route: string) => {
   const last = route.split('/').at(-1) ?? route;
@@ -102,8 +107,8 @@ async function filled(read: ReadFile, file: string, text: string, catalog: Catal
 }
 
 export async function newPage(read: ReadFile, { route: typed, item, catalog, pro }: NewPageAsk): Promise<NewPageOut> {
-  const route = routeOf(typed);
-  if (!route || DYNAMIC.test(typed) || route.split('/').some((part) => !part || part.startsWith('_'))) {
+  const route = typedRoute(typed);
+  if (!route) {
     return { ok: false, reason: 'type a route name, like about or blog/first' };
   }
 
