@@ -47,6 +47,9 @@ export type ShellState = { tabs: TabInfo[]; active: string | null; email: string
 
 export enum Link {
   Account = 'account',
+  Billing = 'billing',
+  Studios = 'studios',
+  Links = 'links',
   Github = 'github',
   Docs = 'docs',
   Community = 'community',

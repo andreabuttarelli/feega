@@ -3,6 +3,9 @@ import { Link } from './types';
 
 export const LINKS: Record<Link, string> = {
   [Link.Account]: 'https://oh.feega.app/app/settings/profile',
+  [Link.Billing]: 'https://oh.feega.app/app/settings/billing',
+  [Link.Studios]: 'https://oh.feega.app/app/studios',
+  [Link.Links]: 'https://oh.feega.app/app/links',
   [Link.Github]: 'https://oh.feega.app/app/settings/github',
   [Link.Docs]: 'https://docs.feega.app',
   [Link.Community]: DISCORD_URL,

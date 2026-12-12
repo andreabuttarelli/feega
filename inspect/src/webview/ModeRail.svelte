@@ -5,7 +5,7 @@
   import Database from '@lucide/svelte/icons/database';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Users from '@lucide/svelte/icons/users';
-  import Search from '@lucide/svelte/icons/search';
+  import Palette from '@lucide/svelte/icons/palette';
   import History from '@lucide/svelte/icons/history';
   import { Tooltip } from 'bits-ui';
   import RailTip from './RailTip.svelte';
@@ -21,7 +21,7 @@
     [RailIcon.Cms]: Database,
     [RailIcon.Agents]: Sparkles,
     [RailIcon.Personas]: Users,
-    [RailIcon.Seo]: Search,
+    [RailIcon.DesignSystem]: Palette,
     [RailIcon.Changes]: History
   };
 </script>

@@ -9,7 +9,12 @@ import { PIXELS, pixelSvg } from './pixel';
 
 export type HomeNav = { newProject: () => void; home: () => void };
 
-export type HomeOptions = { kicker: string; lead: string | null; folder: FolderEntry };
+export enum HeadActions {
+  Shown = 'shown',
+  Hidden = 'hidden'
+}
+
+export type HomeOptions = { kicker: string; lead: string | null; folder: FolderEntry; actions?: HeadActions };
 
 export type Draft = { stack: Stack; template: Template; name: string; parent: string };
 
@@ -139,11 +144,12 @@ export const dashboardView = (model: HomeModel, host: HomeHost, nav: HomeNav, op
     const entry = ENTRY[options.folder];
     const alone = model.rows.length === 0;
     const lead = options.lead ? [el('p', { class: 'lead', text: options.lead })] : [];
+    const actions = options.actions === HeadActions.Hidden ? [] : [...entry.head(host), pill('new project', 'primary', nav.newProject)];
 
     return el(
       'div',
       { class: 'dash' },
-      el('div', { class: 'dash-head' }, el('div', {}, ...heading(options, 'projects'), ...lead), el('div', { class: 'actions' }, ...entry.head(host), pill('new project', 'primary', nav.newProject))),
+      el('div', { class: 'dash-head' }, el('div', {}, ...heading(options, 'projects'), ...lead), ...(actions.length ? [el('div', { class: 'actions' }, ...actions)] : [])),
       el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(nav, alone), entry.openCard(host, alone)), ...model.rows.map(homeCard(host)))
     );
   }

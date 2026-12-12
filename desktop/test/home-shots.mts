@@ -52,7 +52,7 @@ const STATES: Record<string, object> = {
 
 const browser = await chromium.launch();
 for (const [name, state] of Object.entries(STATES)) {
-  const page = await browser.newPage({ viewport: { width: 1180, height: 1250 }, colorScheme: 'dark' });
+  const page = await browser.newPage({ viewport: { width: 1180, height: 760 }, colorScheme: 'dark' });
   page.on('pageerror', (error) => console.log('pageerror', error.message));
   page.on('console', (m) => console.log('console', m.text()));
   await page.addInitScript('window.__name = (target) => target');
@@ -72,7 +72,7 @@ for (const [name, state] of Object.entries(STATES)) {
         createTeam: async (n: string) => (calls.push(['createTeam', n]), ''),
         acceptInvite: async (t: string) => (calls.push(['acceptInvite', t]), ''),
         chooseTeam: async (id: string) => (calls.push(['chooseTeam', id]), undefined),
-        manageTeam: noop, signIn: noop, openLink: noop, overlay: noop, menu: noop, activate: noop, checkNode: async () => true, detectAgents: async () => [], refreshProjects: noop
+        manageTeam: noop, signOut: noop, replayOnboarding: noop, signIn: noop, openLink: noop, overlay: noop, menu: noop, activate: noop, checkNode: async () => true, detectAgents: async () => [], refreshProjects: noop
       };
     },
     { state }
@@ -84,18 +84,24 @@ for (const [name, state] of Object.entries(STATES)) {
   console.log('dbg', await page.evaluate(() => [typeof (window as any).feega, document.getElementById('bar')?.innerHTML.length, document.getElementById('main')?.innerHTML.length]));
   await page.screenshot({ path: join(SHOTS, `${LABEL}-${name}.png`) });
 
-  if (name === 'signed-in-team' && LABEL === 'after') {
+  if (name === 'signed-in-team') {
     await page.getByTestId('team-switcher').click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOTS, `${LABEL}-${name}-switcher.png`) });
     await page.getByTestId('team-option').nth(1).click();
     await page.keyboard.press('Escape');
+    await page.getByTestId('nav-team').click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: join(SHOTS, `${LABEL}-${name}-members.png`), fullPage: true });
     await page.locator('[data-field=invite-email]').fill('new@acme.co');
-    await page.getByRole('button', { name: 'invite', exact: true }).click();
-    await page.getByRole('button', { name: 'resend' }).click();
-    await page.getByRole('button', { name: 'revoke' }).click();
+    await page.getByRole('button', { name: 'Send invite' }).click();
+    await page.getByRole('button', { name: 'Resend' }).click();
+    await page.getByRole('button', { name: 'Revoke' }).click();
     await page.locator('[data-field=join]').fill('https://oh.feega.app/login?invite_token=abc123');
-    await page.getByRole('button', { name: 'join team' }).click();
+    await page.getByRole('button', { name: 'Join team' }).click();
+    await page.getByTestId('account-menu').click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(SHOTS, `${LABEL}-${name}-account.png`) });
     console.log(JSON.stringify(await page.evaluate(() => (window as any).__calls)));
     console.log('members', await page.getByTestId('member').count(), 'invites', await page.getByTestId('invite').count());
   }
