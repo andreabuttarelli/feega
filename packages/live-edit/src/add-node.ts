@@ -1,7 +1,7 @@
 import { offsetOf, type LiveAt } from './class-patch';
 import { elementRange } from './element-range';
 import type { ReadFile } from './files';
-import { indentOf, placed, type Structured } from './move-into';
+import { indentOf, placed, reindented, type Structured } from './move-into';
 import { hiddenOut, parentOf, repeated } from './move-node';
 import { UNTRACKED_ELEMENT } from './refusal';
 
@@ -90,14 +90,15 @@ export async function addMarkup(read: ReadFile, at: LiveAt, markup: string, requ
   const lineEnd = source.indexOf('\n', selected.end);
   const alone = !source.slice(lineStart, selected.start).trim() && !source.slice(selected.end, lineEnd < 0 ? source.length : lineEnd).trim();
   const mode = place === AddPlace.Auto ? (CONTAINER_TAGS.has(selected.tag) && holds ? AddPlace.Child : AddPlace.After) : place;
+  const piece = reindented(markup, indent);
   const spots: Record<Exclude<AddPlace, AddPlace.Auto>, { at: number; text: string }> = {
     [AddPlace.Child]: placed(source, selected.closeStart, markup),
-    [AddPlace.Before]: alone ? { at: lineStart, text: `${indent}${markup}\n` } : { at: selected.start, text: `${markup}\n${indent}` },
-    [AddPlace.After]: alone ? { at: lineEnd + 1 || source.length, text: `${indent}${markup}\n` } : { at: selected.end, text: `\n${indent}${markup}` }
+    [AddPlace.Before]: alone ? { at: lineStart, text: `${piece}\n` } : { at: selected.start, text: `${piece.trimStart()}\n${indent}` },
+    [AddPlace.After]: alone ? { at: lineEnd + 1 || source.length, text: `${piece}\n` } : { at: selected.end, text: `\n${piece}` }
   };
   const spot = spots[mode];
   const glue = mode === AddPlace.After && alone && lineEnd < 0 ? '\n' : '';
   const after = source.slice(0, spot.at) + glue + spot.text + source.slice(spot.at);
-  const start = spot.at + glue.length + spot.text.indexOf(markup);
+  const start = spot.at + glue.length + spot.text.indexOf(piece.trimStart());
   return { ok: true, changes: [{ path: at.file, before: source, after }], selected: { file: at.file, ...lineCol(after, start) } };
 }
