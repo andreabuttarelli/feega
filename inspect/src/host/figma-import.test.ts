@@ -114,6 +114,14 @@ describe('figmaHost', () => {
     expect(last(views).step).toBe(FigmaStep.Disconnected);
   });
 
+  it('says Figma is limiting reads instead of asking to retry in a minute', async () => {
+    const { host, views } = setup({ tokens: async () => { throw new Error('figma_rate_limited'); } });
+
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    expect(last(views).error).toBe('Figma is limiting file reads for this account. Try again later.');
+  });
+
   it('says a bad link is not a Figma file', async () => {
     const { host, views } = setup({ tokens: async () => { throw new Error('bad_file_link'); } });
 

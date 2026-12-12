@@ -6,6 +6,7 @@ const memberships = vi.hoisted(() => ({
   byUser: {
     ada: [{ org: { id: 'org-a', name: 'Team A', slug: 'a' }, role: 'developer' }],
     bob: [{ org: { id: 'org-b', name: 'Team B', slug: 'b' }, role: 'developer' }],
+    lia: [{ org: { id: 'org-limited', name: 'Team L', slug: 'l' }, role: 'developer' }],
     eve: [{ org: { id: 'org-a', name: 'Team A', slug: 'a' }, role: 'content_editor' }]
   } as Record<string, unknown[]>
 }));
@@ -21,6 +22,9 @@ const port: FigmaPort = {
   startConnect: async (org, by) => ({ redirectUrl: `https://connect.test/${org}/${by}` }),
   disconnect: async (org) => void delete connections.byOrg[org],
   extractStyles: async (org) => {
+    if (org === 'org-limited') {
+      throw new FigmaPortError('Rate limit exceeded', 429);
+    }
     if (!connections.byOrg[org]) {
       throw new FigmaPortError('none', 409);
     }
@@ -92,6 +96,13 @@ describe('/api/v1/figma', () => {
 
   it('refuses a file link that is not Figma', async () => {
     expect((await call(tokens.POST, 'POST', 'ada', '/tokens', { file: 'https://example.com/x' })).status).toBe(400);
+  });
+
+  it('says Figma is limiting the team rather than unreachable', async () => {
+    const res = await call(tokens.POST, 'POST', 'lia', '/tokens', { file: LINK });
+
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'figma_rate_limited' });
   });
 
   it('tells the user variables need Enterprise when it fell back to styles', async () => {

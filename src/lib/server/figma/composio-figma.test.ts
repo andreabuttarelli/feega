@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { composioFigma } from './composio-figma';
 import { FigmaPortError } from './port';
+import { tokensOfStyles } from './figma-tokens';
+import { TokenKind } from './token-names';
 
 type Call = { url: string; method: string; body: unknown };
 
@@ -40,15 +42,60 @@ describe('composioFigma', () => {
     expect(await port.connection('org-b')).toBeNull();
   });
 
-  it('runs the extraction tool as the org', async () => {
+  it('reads the local styles of the file, published or not, as the org', async () => {
+    const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+    const GREY = { r: 0.8509804010391235, g: 0.8509804010391235, b: 0.8509804010391235, a: 1 };
     const { port, calls } = fakeApi({
       'GET https://backend.composio.dev/api/v3.1/connected_accounts': { body: { items: [{ id: 'ca_1', alias: 'Ada' }] } },
-      'POST https://backend.composio.dev/api/v3.1/tools/execute/FIGMA_EXTRACT_DESIGN_TOKENS': { body: { successful: true, data: { colors: {} } } }
+      'tools/execute/FIGMA_GET_FILE_JSON': {
+        body: {
+          successful: true,
+          data: {
+            styles: {
+              '101:2': { name: 'ciao', styleType: 'TEXT' },
+              '101:3': { name: 'prova', styleType: 'FILL' },
+              '101:4': { name: 'proviamo', styleType: 'EFFECT' }
+            }
+          }
+        }
+      },
+      'tools/execute/FIGMA_GET_FILE_NODES': {
+        body: {
+          successful: true,
+          data: {
+            nodes: {
+              '101:2': { document: { fills: [{ type: 'SOLID', color: BLACK }], style: { fontFamily: 'Inter', fontSize: 12 } } },
+              '101:3': { document: { fills: [{ type: 'SOLID', color: GREY }] } },
+              '101:4': { document: { fills: [{ type: 'SOLID', color: GREY }], effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.25 }, offset: { x: 0, y: 4 }, radius: 4 }] } }
+            }
+          }
+        }
+      }
     });
 
-    expect(await port.extractStyles('org-a', 'KEY123')).toEqual({ colors: {} });
-    const run = calls.find((c) => c.method === 'POST');
-    expect(run?.body).toMatchObject({ user_id: 'org-a', connected_account_id: 'ca_1', arguments: { file_key: 'KEY123', include_variables: false } });
+    const tokens = tokensOfStyles(await port.extractStyles('org-a', 'KEY123'));
+
+    expect(tokens).toEqual(
+      expect.arrayContaining([
+        { name: '--color-prova', kind: TokenKind.Color, value: '#d9d9d9' },
+        { name: '--font-ciao', kind: TokenKind.Font, value: 'Inter' },
+        { name: '--text-ciao', kind: TokenKind.Size, value: '12px' },
+        { name: '--shadow-proviamo', kind: TokenKind.Shadow, value: '0px 4px 4px rgba(0, 0, 0, 0.25)' }
+      ])
+    );
+    expect(tokens).toHaveLength(4);
+    const nodes = calls.find((c) => c.url.endsWith('FIGMA_GET_FILE_NODES'));
+    expect(nodes?.body).toMatchObject({ user_id: 'org-a', connected_account_id: 'ca_1', arguments: { file_key: 'KEY123', ids: '101:2,101:3,101:4' } });
+  });
+
+  it('asks for no nodes when the file has no local styles', async () => {
+    const { port, calls } = fakeApi({
+      'GET https://backend.composio.dev/api/v3.1/connected_accounts': { body: { items: [{ id: 'ca_1', alias: 'Ada' }] } },
+      'tools/execute/FIGMA_GET_FILE_JSON': { body: { successful: true, data: { styles: {} } } }
+    });
+
+    expect(tokensOfStyles(await port.extractStyles('org-a', 'KEY123'))).toEqual([]);
+    expect(calls.some((c) => c.url.endsWith('FIGMA_GET_FILE_NODES'))).toBe(false);
   });
 
   it('turns a forbidden variables answer into a port error with its status', async () => {
@@ -58,6 +105,15 @@ describe('composioFigma', () => {
     });
 
     await expect(port.localVariables('org-a', 'KEY123')).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('keeps the rate limit of Figma as a 429', async () => {
+    const { port } = fakeApi({
+      'GET https://backend.composio.dev/api/v3.1/connected_accounts': { body: { items: [{ id: 'ca_1', alias: 'Ada' }] } },
+      'tools/execute/FIGMA_GET_FILE_JSON': { body: { successful: false, error: 'Failed to fetch file data. Status code: 429. Response: {"status":429,"err":"Rate limit exceeded"}' } }
+    });
+
+    await expect(port.extractStyles('org-a', 'KEY123')).rejects.toMatchObject({ status: 429 });
   });
 
   it('refuses to run without a connection', async () => {

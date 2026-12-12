@@ -19,11 +19,16 @@ export type WriteResult = { ok: true; count: number; skipped: Skipped[] } | { ok
 
 enum Failure {
   NotConnected = 'not_connected',
-  BadFile = 'bad_file_link'
+  BadFile = 'bad_file_link',
+  RateLimited = 'figma_rate_limited'
 }
 
-const BAD_FILE_TEXT = 'That is not a Figma file link.';
 const UNAVAILABLE_TEXT = 'Figma could not be reached. Try again in a minute.';
+
+const TEXT_OF_FAILURE: Record<string, string> = {
+  [Failure.BadFile]: 'That is not a Figma file link.',
+  [Failure.RateLimited]: 'Figma is limiting file reads for this account. Try again later.'
+};
 
 
 export type FigmaHostDeps = {
@@ -81,7 +86,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write }: F
         await shown({ ...base(), step: FigmaStep.Disconnected });
         return;
       }
-      await shown({ ...base(), step: FigmaStep.Connected, error: message === Failure.BadFile ? BAD_FILE_TEXT : UNAVAILABLE_TEXT });
+      await shown({ ...base(), step: FigmaStep.Connected, error: TEXT_OF_FAILURE[message] ?? UNAVAILABLE_TEXT });
     }
   }
 

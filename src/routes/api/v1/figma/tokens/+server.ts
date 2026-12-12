@@ -10,7 +10,12 @@ import { FigmaPortError } from '$lib/server/figma/port';
 const BAD_REQUEST = 400;
 const BAD_GATEWAY = 502;
 const NOT_CONNECTED = 409;
-const NOT_CONNECTED_CODE = 'not_connected';
+const RATE_LIMITED = 429;
+
+const ANSWER_OF_STATUS: Record<number, { error: string; status: number }> = {
+  [NOT_CONNECTED]: { error: 'not_connected', status: NOT_CONNECTED },
+  [RATE_LIMITED]: { error: 'figma_rate_limited', status: RATE_LIMITED }
+};
 
 export const POST: RequestHandler = async ({ request, url }) => {
   const access = await teamAccessOf(request, url, OrgAction.Edit);
@@ -30,8 +35,9 @@ export const POST: RequestHandler = async ({ request, url }) => {
     if (!(error instanceof FigmaPortError)) {
       throw error;
     }
-    if (error.status === NOT_CONNECTED) {
-      return json({ error: NOT_CONNECTED_CODE }, { status: NOT_CONNECTED });
+    const answer = ANSWER_OF_STATUS[error.status];
+    if (answer) {
+      return json({ error: answer.error }, { status: answer.status });
     }
 
     return json({ error: 'figma_unavailable', detail: error.status }, { status: error.status === BAD_REQUEST ? BAD_REQUEST : BAD_GATEWAY });

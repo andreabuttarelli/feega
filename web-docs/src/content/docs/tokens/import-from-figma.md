@@ -1,6 +1,6 @@
 ---
 title: Import tokens from Figma
-description: Bring colours, text styles, radii, spacing and shadows from a Figma file into your project, review the diff, and write it as one change you can undo.
+description: Bring colours, text styles and shadows from a Figma file into your project, review the diff, and write it as one change you can undo.
 sidebar:
   order: 1
 ---
@@ -32,9 +32,11 @@ Everything is written as a single change. **Undo** or the **Changes** list rever
 
 ## What is imported
 
-Figma styles: colours, text styles (the font family and the size), corner radii, spacing and shadows. If the file has local variables and your Figma plan allows reading them, variables are imported too, with a row for each mode that differs from the default, for example `Dark`.
+The file's local styles, published or not: colour styles, text styles (the font family and the size) and effect styles as shadows. If the file has local variables and your Figma plan allows reading them, variables are imported too, with a row for each mode that differs from the default, for example `Dark`.
 
 Reading variables needs a Figma Enterprise plan. On any other plan Feega imports the styles and shows the note "Variables need Figma Enterprise, imported styles."
+
+Figma limits how often an account can read a file, and the limit depends on the plan and the seat. When it is reached, Feega says "Figma is limiting file reads for this account" and you can read the file again later.
 
 ## Names
 
