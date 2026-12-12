@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { dismissIntro } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -27,7 +28,6 @@ const CLI = here('../dist/cli.cjs');
 const PORT = Number(process.env.FEEGA_E2E_PORT ?? 4723);
 const READY_MS = 180_000;
 const SETTLE_MS = 2500;
-const ONBOARDING_MS = 10_000;
 const SELECT_MS = 10_000;
 const ARTIFACTS = process.env.FEEGA_E2E_ARTIFACTS;
 const NEW_TITLE = 'Ship faster than planned';
@@ -74,39 +74,11 @@ try {
   cli = launched.cli;
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
-  const startedAt = Date.now();
-  const trail = [];
-  page.on('framenavigated', (navigated) => trail.push(`${Date.now() - startedAt}ms navigated ${navigated.url()}`));
-  page.on('console', (message) => trail.push(`${Date.now() - startedAt}ms console.${message.type()} ${message.text().slice(0, 200)}`));
-  await page.addInitScript(() => {
-    if (window !== window.top) {
-      return;
-    }
-    window.__wire = [];
-    const stamp = () => Math.round(performance.now());
-    addEventListener('message', (event) => window.__wire.push(`${stamp()} in ${event.data?.type}${event.data?.id ? '#' + event.data.id : ''}${event.data?.result === null ? ' null' : ''}`));
-    addEventListener('click', (event) => window.__wire.push(`${stamp()} click ${event.target?.className?.toString().slice(0, 30)} :: ${(event.target?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 160)}`), true);
-    const original = window.postMessage;
-    document.addEventListener('DOMContentLoaded', () => {
-      const frameEl = () => document.querySelector('[data-testid="app-frame"]');
-      const watch = setInterval(() => {
-        const target = frameEl()?.contentWindow;
-        if (!target || target.__wrapped) {
-          return;
-        }
-        const send = target.postMessage.bind(target);
-        target.postMessage = (message, origin) => (window.__wire.push(`${stamp()} out ${message?.type}${message?.id ? '#' + message.id : ''}`), send(message, origin));
-        target.__wrapped = true;
-      }, 20);
-      setTimeout(() => clearInterval(watch), 60000);
-    });
-  });
   await page.goto(launched.url);
   const frame = page.frameLocator('[data-testid="app-frame"]');
   await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
-  await page.getByRole('alertdialog').waitFor({ timeout: ONBOARDING_MS }).then(() => page.getByTestId('onboarding-close').click(), () => undefined);
-  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await dismissIntro(page);
   await page.waitForTimeout(SETTLE_MS);
   results.push('PASS launch');
 
@@ -146,22 +118,7 @@ try {
         layersVisible: Boolean(document.querySelector('[data-testid="layers"]')?.offsetParent)
       };
     }, at);
-    const wire = await page.evaluate(() => window.__wire ?? []);
-    const toasts = await page.locator('[role="status"], [data-testid*="toast"]').allInnerTexts();
-    await frame.locator('h1').first().click();
-    const retrySelected = await page.locator('[data-layer][aria-selected="true"]').first().waitFor({ timeout: 5000 }).then(() => true, () => false);
-    const probe = await page.evaluate(() => new Promise((resolve) => {
-      const target = document.querySelector('[data-testid="app-frame"]');
-      const timer = setTimeout(() => resolve('no reply in 4s'), 4000);
-      addEventListener('message', (event) => {
-        if (event.data?.type === 'feega:inspect:result') {
-          clearTimeout(timer);
-          resolve(JSON.stringify(event.data).slice(0, 300));
-        }
-      });
-      target.contentWindow.postMessage({ type: 'feega:inspect', id: 987654, x: 100, y: 100 }, '*');
-    }));
-    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box, toasts, retrySelected, probe, wire, trail }, null, 2));
+    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box }, null, 2));
     writeFileSync(join(ARTIFACTS, `${name}.html`), await page.content());
   };
 

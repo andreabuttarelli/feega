@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { dismissIntro } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -12,7 +13,6 @@ const CLI = here('../dist/cli.cjs');
 const PORT = Number(process.env.FEEGA_E2E_PORT ?? 4731);
 const READY_MS = 120_000;
 const SETTLE_MS = 2500;
-const ONBOARDING_MS = 10_000;
 const LABEL_MS = 15_000;
 const CODE_BINARIES = ['code', 'code.cmd'];
 const SHOTS = process.env.FEEGA_E2E_SHOTS ?? join(homedir(), 'Documents/feega-videos/impact-label');
@@ -72,8 +72,7 @@ try {
   const frame = page.frameLocator('[data-testid="app-frame"]');
   await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
-  await page.getByRole('alertdialog').waitFor({ timeout: ONBOARDING_MS }).then(() => page.getByTestId('onboarding-close').click(), () => undefined);
-  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await dismissIntro(page);
   await page.getByTestId('address').fill('/');
   await page.getByTestId('address').press('Enter');
   await page.waitForTimeout(SETTLE_MS);

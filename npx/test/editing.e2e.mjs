@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { dismissIntro } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -24,7 +25,6 @@ const SETTLE_MS = 2500;
 const TAILWIND = /tailwind/.test(APP);
 const NEXT = /next/.test(APP);
 const HAS_ICON = !TAILWIND || /react/.test(APP);
-const ONBOARDING_MS = 10_000;
 const NEW_TITLE = 'Ship faster than planned';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const MAX_UNDOS = 10;
@@ -102,8 +102,7 @@ try {
   const frame = page.frameLocator('[data-testid="app-frame"]');
   await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
-  await page.getByRole('alertdialog').waitFor({ timeout: ONBOARDING_MS }).then(() => page.getByTestId('onboarding-close').click(), () => undefined);
-  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await dismissIntro(page);
   await page.waitForTimeout(SETTLE_MS);
   const undo = async () => {
     await page.getByRole('button', { name: /^Undo/ }).first().click();

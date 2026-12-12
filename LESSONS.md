@@ -1909,3 +1909,13 @@ locale verde: `changedFiles()` contiene `.feega/swarm.json` cancellato. `editor.
 non tracciati (`git clean -fdx -- .feega`); per riprodurre, lanciare i due e2e in sequenza sulla
 stessa fixture, come la CI. E un'attesa di prontezza su un testo (`getByText('Loading the page')`)
 passa a vuoto se il testo cambia (`phase ?? …`): attendere il `data-testid="preview-loading"`.
+
+## Su macOS un dialogo modale arriva dopo il caricamento e si mangia il primo clic
+Segnale: solo macOS, "select to source" in `frameworks.e2e` scade a 10 s su più stack mentre
+Ubuntu e Windows passano; l'artefatto mostra `elementFromPoint` sullo `.overlay`, nessuna selezione,
+e il primo clic della pagina cade su `.scrim` con il testo "Use your browser sign-in?". Causa: sui
+runner macOS c'è un browser installato, quindi `SignInDialog` (`dialogKind` = `First`) compare
+dopo l'onboarding; sugli altri OS `installed` è vuoto e non compare mai. Mossa: gli e2e chiudono
+l'intro con `dismissIntro` (`npx/test/intro.mjs`), che salta anche il dialogo di accesso; e per
+capire cosa copre un clic, registrare nel punto del fallimento `elementFromPoint` e il testo del
+bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
