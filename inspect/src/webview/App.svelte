@@ -3474,6 +3474,7 @@
 
   .shell {
     --rail-w: 44px;
+    --rail-top: 40px;
     --topbar-control-h: 28px;
     display: flex;
     height: calc(100vh - var(--row, 0px));
