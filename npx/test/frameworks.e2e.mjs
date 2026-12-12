@@ -123,7 +123,21 @@ try {
         layersVisible: Boolean(document.querySelector('[data-testid="layers"]')?.offsetParent)
       };
     }, at);
-    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box, trail }, null, 2));
+    const toasts = await page.locator('[role="status"], [data-testid*="toast"]').allInnerTexts();
+    await frame.locator('h1').first().click();
+    const retrySelected = await page.locator('[data-layer][aria-selected="true"]').first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const probe = await page.evaluate(() => new Promise((resolve) => {
+      const target = document.querySelector('[data-testid="app-frame"]');
+      const timer = setTimeout(() => resolve('no reply in 4s'), 4000);
+      addEventListener('message', (event) => {
+        if (event.data?.type === 'feega:inspect:result') {
+          clearTimeout(timer);
+          resolve(JSON.stringify(event.data).slice(0, 300));
+        }
+      });
+      target.contentWindow.postMessage({ type: 'feega:inspect', id: 987654, x: 100, y: 100 }, '*');
+    }));
+    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box, toasts, retrySelected, probe, trail }, null, 2));
     writeFileSync(join(ARTIFACTS, `${name}.html`), await page.content());
   };
 
