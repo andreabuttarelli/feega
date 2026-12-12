@@ -32,7 +32,7 @@ const AI_TELLS = [
 const prose = (t: Topic) => [topicText(t), t.title, t.description, t.hook].join('\n');
 
 describe('topic pages', () => {
-  it('batch 1 has five frameworks and four editors', () => {
+  it('has five frameworks, four editors and three features', () => {
     expect(pages.map(([path]) => path)).toEqual([
       '/for/react',
       '/for/nextjs',
@@ -42,7 +42,10 @@ describe('topic pages', () => {
       '/integrations/vscode',
       '/integrations/cursor',
       '/integrations/windsurf',
-      '/integrations/vscodium'
+      '/integrations/vscodium',
+      '/features/git-based-cms',
+      '/features/live-share',
+      '/features/realtime-collaboration'
     ]);
   });
 
@@ -97,7 +100,7 @@ describe('topic pages', () => {
     for (const tell of AI_TELLS) {
       expect(prose(t)).not.toMatch(tell);
     }
-    expect(prose(t).replace(/npx feega|feega\.app|feegaInspect|data-feega-src|\.feega-inspect|andreabuttarelli\.feega|AndreaButtarelli\/feega|github\.com\/andreabuttarelli\/feega/g, '')).not.toMatch(/\bfeega\b/);
+    expect(prose(t).replace(/npx feega|feega\.app|feegaInspect|data-feega-src|\.feega-inspect|andreabuttarelli\.feega|AndreaButtarelli\/feega|github\.com\/andreabuttarelli\/feega|feega\.content\.json|\.feega\/views/g, '')).not.toMatch(/\bfeega\b/);
   });
 
   it.each(pages)('%s declares an article, a breadcrumb and the organization', (path, t) => {
@@ -132,11 +135,15 @@ describe('topic hubs', () => {
     }
   });
 
-  it('the two hubs do not share their wording', () => {
+  it('no two hubs share their wording', () => {
     const bag = (hub: (typeof HUBS)[number]) => new Set([hub.intro, ...hub.body].join(' ').toLowerCase().split(/\W+/).filter((w) => w.length > 4));
-    const [a, b] = HUBS.map(bag);
-    const shared = [...a].filter((w) => b.has(w)).length;
-    expect(shared / Math.min(a.size, b.size)).toBeLessThan(MAX_SHARED_WORDS);
+    const bags = HUBS.map(bag);
+    for (const [i, a] of bags.entries()) {
+      for (const b of bags.slice(i + 1)) {
+        const shared = [...a].filter((w) => b.has(w)).length;
+        expect(shared / Math.min(a.size, b.size)).toBeLessThan(MAX_SHARED_WORDS);
+      }
+    }
   });
 
   it.each(HUBS.map((h) => [h.path, h] as const))('%s fits the meta limits', (_, hub) => {

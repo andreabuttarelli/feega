@@ -11,6 +11,9 @@ import { VSCODE } from './integrations/vscode';
 import { CURSOR } from './integrations/cursor';
 import { WINDSURF } from './integrations/windsurf';
 import { VSCODIUM } from './integrations/vscodium';
+import { CMS } from './features/cms';
+import { LIVE_SHARE } from './features/live-share';
+import { COLLABORATION } from './features/collaboration';
 
 export const FOR_HUB: Hub = {
   path: '/for',
@@ -42,7 +45,23 @@ export const INTEGRATIONS_HUB: Hub = {
   topics: { vscode: VSCODE, cursor: CURSOR, windsurf: WINDSURF, vscodium: VSCODIUM }
 };
 
-export const HUBS: readonly Hub[] = [FOR_HUB, INTEGRATIONS_HUB];
+export const FEATURES_HUB: Hub = {
+  path: '/features',
+  title: 'Feega features: CMS, live share, collaboration | Feega',
+  description: 'Three parts of the Feega editor beyond visual editing: a git-based CMS, live links to your local app, and real-time work with your team on real code.',
+  heading: 'What Feega does besides visual editing',
+  menuLabel: 'features',
+  intro: 'The editor changes how a page looks. These three features cover everything around that: the words, the people and the link you send.',
+  body: [
+    'The CMS page covers the second mode of the editor. Pages, Markdown collections and views of your data sit in a list, each one edited as a form next to the live page, and clients get the same screen in Studio. Nothing is stored outside your repository.',
+    'The live share page is about getting your running app in front of someone else. You press a button, send a link, and a relay passes the traffic to the machine you work on. It says who can join, what is refused, how many people fit and what a remote agent may do.',
+    'The collaboration page picks up once people are inside. It describes presence, the lock on an element, the roles, comments and review rounds, and why every change ends up as an ordinary diff.',
+    'Each page names its limits and what it costs, with a date on every price. Where another tool is the better fit, the alternatives section says so.'
+  ],
+  topics: { 'git-based-cms': CMS, 'live-share': LIVE_SHARE, 'realtime-collaboration': COLLABORATION }
+};
+
+export const HUBS: readonly Hub[] = [FOR_HUB, INTEGRATIONS_HUB, FEATURES_HUB];
 
 const FIXED_LABELS: Readonly<Record<string, string>> = {
   '/': 'Feega home',
