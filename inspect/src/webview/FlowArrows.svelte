@@ -1,9 +1,9 @@
 <script lang="ts">
   import { countLabelsOf, navLabelsOf, sourcesOf, type Arrow, type Rect } from './flows';
 
-  type Props = { arrows: Arrow[]; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
+  type Props = { lit?: Record<string, string[]>; arrows: Arrow[]; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
-  let { arrows, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
+  let { lit = {}, arrows, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
   const navLabels = $derived(navLabelsOf(arrows));
   const countLabels = $derived(countLabelsOf(arrows));
   const byKey = (key: string | undefined) => arrows.find((arrow) => arrow.key === key) ?? null;
@@ -19,7 +19,7 @@
 
 <svg class="flows" style={`--line-alpha:${alpha}`} class:quiet class:focus={active !== null && !quiet} data-testid="flow-arrows" aria-hidden="true">
   {#each arrows as arrow (arrow.key)}
-    <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:cross={arrow.cross} class:active={arrow.key === active?.key}>
+    <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:cross={arrow.cross} class:active={arrow.key === active?.key} class:lit={lit[arrow.key] !== undefined} style={lit[arrow.key] ? `--lit:${lit[arrow.key].at(-1)}` : undefined}>
       <path class="line" d={arrow.d} />
       <path class="head" d={arrow.head} />
       <path class="hit" data-testid="flow-hit" d={arrow.d} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} />
@@ -78,11 +78,11 @@
     pointer-events: stroke;
   }
 
-  .quiet g:not(.active):not(.tree) {
+  .quiet g:not(.active):not(.tree):not(.lit) {
     opacity: 0.15;
   }
 
-  .focus g:not(.active) {
+  .focus g:not(.active):not(.lit) {
     opacity: 0.12;
   }
 
@@ -98,6 +98,17 @@
   .active .line {
     stroke-width: 2px;
     stroke-opacity: 1;
+  }
+
+  .lit .line {
+    stroke: var(--lit);
+    stroke-width: 3px;
+    stroke-opacity: 1;
+  }
+
+  .lit .head {
+    fill: var(--lit);
+    fill-opacity: 1;
   }
 
   .head {

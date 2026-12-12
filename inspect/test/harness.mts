@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { stylingOf } from '../src/host/styling.ts';
-import { Attach, startDev } from '../src/host/dev-server.ts';
+import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
-import { ResolveAs, ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
+import { Browser, ResolveAs, ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -46,6 +46,10 @@ import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
+import { startBridge } from '../src/host/local-bridge/server.ts';
+import { mailbox } from '../src/swarm/mailbox.ts';
+import { signIn, type Choice } from '../src/host/chrome-session/sign-in.ts';
+import type { Password } from '../src/host/chrome-session/read.ts';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
 import { copyImage, previewImage } from '../src/host/image-copy.ts';
@@ -60,6 +64,9 @@ import { viewForVisitor } from '../src/host/share/view-filter.ts';
 import { nodeGit } from '../src/host/node-git.ts';
 import { aiChat, type ChatRecord } from '../src/host/ai/ai-chat.ts';
 import { imageStore } from '../src/host/ai/image-store.ts';
+import { PageBridge } from '../src/host/dev-proxy.ts';
+import { pageVariants } from '../src/host/page-variants.ts';
+import { variantPreviews } from '../src/host/variant-proxy.ts';
 import { tmpdir } from 'node:os';
 import { Policy } from '../src/host/ai/permission-policy.ts';
 import type { AgentEnv } from '../src/host/agents.ts';
@@ -81,17 +88,21 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent };
 
-export type PanelOptions = { content?: 'client' };
+export type PanelOptions = { content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
 
 export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsCloud, aiOverride?: AiOverride, options: PanelOptions = {}) {
-  const running = await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
+  const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
   if ('refused' in running) {
     throw new Error(running.refused);
   }
-  const edits = fileEdits(appRoot);
+  let variants: ReturnType<typeof pageVariants>;
+  const edits = fileEdits(appRoot, undefined, undefined, undefined, () => variants?.active() ?? null);
+  const preview = variantPreviews({ root: () => appRoot, plan: () => running.plan, launcher: () => launcher, bridge: () => PageBridge.Inject });
+  variants = pageVariants({ root: () => appRoot, upstream: () => running.upstream, supported: () => true, proxy: preview.proxy, previews: preview.previews, write: (route, changes) => edits.page(route, changes) });
+  const variantsWatching = variants.watch(() => undefined);
   const classes = classIndex(appRoot, {});
   const styling = await stylingOf(appRoot);
 
@@ -132,7 +143,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const flows = flowsHost({ root: () => appRoot, post: reply });
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
-  const showApp = async () => reply({ kind: ToView.App, url: (await front.url()) ?? running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const history = () => reply({ kind: ToView.History, changes: edits.history(), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   const runPlugin = pluginCalls({
@@ -174,11 +185,19 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     : null;
   const previewIcons = previewQueue(fetch, (name, svg) => reply({ kind: ToView.IconPreview, name, svg }));
 
+  let signedChoice: Choice | null = null;
+  const browserSession = options.signIn
+    ? signIn({ ...options.signIn, target: () => (running.jar ? { jar: running.jar, upstream: running.upstream } : null), choice: { get: () => signedChoice, set: async (value) => void (signedChoice = value) }, post: (sign) => reply({ kind: ToView.BrowserSignIn, sign }) })
+    : null;
+
   let audience = Audience.Agency;
   const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto });
   const agency = agencyContent({ root: appRoot, edits });
   const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage, showImage: previewImage });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
+
+  const swarmBox = mailbox({ send: (persona, action) => void reply({ kind: ToView.SwarmAct, persona, action }), waitMs: 20000 });
+  const swarmBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, swarm: { next: swarmBox.next, act: swarmBox.act } });
 
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
     if (visitor && !gate.check(visitor, m).ok) {
@@ -192,11 +211,66 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (await content.handle(m as unknown as Parameters<typeof content.handle>[0])) {
       return;
     }
+    const swarmMessage = m as unknown as Extract<HostMessage, { kind: ToHost.SwarmBegin | ToHost.SwarmTurn | ToHost.SwarmFinish | ToHost.SwarmStop }>;
+    if (swarmMessage.kind === ToHost.SwarmBegin) {
+      swarmBox.begin(swarmMessage.personas);
+    }
+    if (swarmMessage.kind === ToHost.SwarmTurn) {
+      swarmBox.offer(swarmMessage.turn);
+    }
+    if (swarmMessage.kind === ToHost.SwarmFinish) {
+      swarmBox.finish(swarmMessage.result);
+    }
+    if (swarmMessage.kind === ToHost.SwarmStop) {
+      swarmBox.stop();
+    }
+    const variantsShown = async (refused?: string) => reply({ kind: ToView.PageVariants, view: await variants.view(), refused });
+    const appShown = showApp;
+    if (m.kind === ToHost.PageVariantsList) {
+      await variantsShown();
+    }
+    if (m.kind === ToHost.PageVariantNew || m.kind === ToHost.PageVariantUse) {
+      await (m.kind === ToHost.PageVariantNew ? variants.create(m.name as string, m.route as string) : variants.use(m.id as string | null));
+      await appShown();
+      await variantsShown();
+    }
+    if (m.kind === ToHost.PageVariantApply) {
+      const out = await variants.apply(m.id as string);
+      await history();
+      await appShown();
+      await variantsShown(out.ok ? undefined : out.reason);
+    }
+    if (m.kind === ToHost.PageVariantShare) {
+      await variants.share(m.id as string, m.shared as boolean);
+      await variantsShown();
+    }
+    if (m.kind === ToHost.PageVariantToPage) {
+      const out = await variants.toPage(m.id as string, m.route as string, m.shared as never, (m as { dynamic?: never }).dynamic);
+      saves.push(out);
+      await history();
+      await appShown();
+      out.ok && (await reply({ kind: ToView.PageCreated, route: out.route }));
+      await variantsShown(out.ok ? undefined : out.reason);
+    }
     if (m.kind === ToHost.Ready) {
       await showApp();
       await reply({ kind: ToView.Server, state: ServerState.Running });
+      await browserSession?.attach();
+      running.onLogin?.(() => void browserSession?.loginSeen());
       await comments.show();
       await settingsShown();
+    }
+    if (m.kind === ToHost.SignInSync) {
+      await browserSession?.sync((m as unknown as { browser: Browser }).browser);
+    }
+    if (m.kind === ToHost.SignInLogin) {
+      await browserSession?.loginSeen();
+    }
+    if (m.kind === ToHost.SignInForget) {
+      await browserSession?.forget();
+    }
+    if (m.kind === ToHost.SignInSkip) {
+      await browserSession?.skip();
     }
     if (m.kind === ToHost.Setting) {
       settingValues.set(m.key as SettingKey, m.value);
@@ -471,6 +545,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     closed = true;
     externals.stop();
     front.stop();
+    variantsWatching.dispose();
     await browser.close();
     server.close();
     running.stop();
@@ -480,7 +555,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     audience = Audience.Client;
   };
 
-  return { page, frame, reply, edits, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient };
+  return { page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge };
 }
 
 export type Panel = Awaited<ReturnType<typeof openPanel>>;

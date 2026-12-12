@@ -99,7 +99,7 @@ function rowsOf(expression: string, lookup: Lookup): Resolved {
   if (!Array.isArray(items) || arrow < 0) {
     return UNRESOLVED;
   }
-  const names = call.args.slice(0, arrow).split(':')[0].match(IDENTIFIER) ?? [];
+  const names: string[] = call.args.slice(0, arrow).split(':')[0].match(IDENTIFIER) ?? [];
   const destructured = call.args.trimStart().replace(/^\(\s*/, '').startsWith('{');
   const body = unwrapped(call.args.slice(arrow + ARROW.length));
 
@@ -146,7 +146,11 @@ export function entriesOf(script: string, lookup: Lookup): Record<string, string
     const expression = start && returned(script, start.index + start[0].length);
     const rows = expression ? rowsOf(expression, lookup) : UNRESOLVED;
     if (Array.isArray(rows)) {
-      return rows.flatMap((row) => (row === null ? [] : (paramsOf(row) ?? [])));
+      return rows.flatMap((row) => {
+        const params = row === null ? null : paramsOf(row);
+
+        return params ? [params] : [];
+      });
     }
   }
 

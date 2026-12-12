@@ -15,6 +15,28 @@ export function nextName(rows: VariantRow[]): string {
   }
 }
 
+const HOME_BASE = '/home';
+const NOT_SLUG = /[^a-z0-9]+/g;
+const EDGE_DASH = /^-+|-+$/g;
+
+export function pageRouteOf(route: string, name: string): string {
+  const slug = name.toLowerCase().replace(NOT_SLUG, '-').replace(EDGE_DASH, '');
+
+  return `${route === '/' ? HOME_BASE : route}-${slug}`;
+}
+
 export const activeRow = (view: VariantsView | null): VariantRow | null => view?.rows.find((r) => r.id === view.active) ?? null;
 
 export const labelOf = (view: VariantsView | null): string => activeRow(view)?.name ?? BASE_LABEL;
+
+const FIRST_STATIC = /^\/([^/[]+)(\/|$)/;
+
+export function dynamicPageRouteOf(pattern: string, name: string): string {
+  const slug = name.toLowerCase().replace(NOT_SLUG, '-').replace(EDGE_DASH, '');
+  const first = FIRST_STATIC.exec(pattern);
+  if (!first) {
+    return `/${slug}${pattern}`;
+  }
+
+  return `/${first[1]}-${slug}${pattern.slice(first[0].length - first[2].length)}`;
+}

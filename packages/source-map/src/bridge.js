@@ -10,6 +10,7 @@ import { watchPageMount } from './page-mount.js';
 import { watchLinks } from './links.js';
 import { watchErrors } from './site-errors.js';
 import { CHECK, CHECKED, CHECK_LINKS, LINKS_CHECKED, checkReport, linkStatuses } from './site-check.js';
+import { OUTLINE, OUTLINED, outlineOf } from './outline.js';
 import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
 import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
@@ -182,6 +183,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       checkRules = request.rules;
       request.fresh && siteErrors.clear();
       checkedNow(reply);
+    },
+    [OUTLINE]: (request) => {
+      stampSources(doc);
+      reply({ type: OUTLINED, outline: outlineOf(win, { cap: request.cap }) });
     },
     [CHECK_LINKS]: (request) => {
       const answer = reply;

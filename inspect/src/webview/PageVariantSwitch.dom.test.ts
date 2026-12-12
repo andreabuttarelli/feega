@@ -11,12 +11,14 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+const PAGE = { files: [], pattern: '/', params: [], value: false };
+
 const ROWS = [
-  { id: 'variant-a', name: 'Variant A', routes: ['/'], files: 1, url: 'http://p/a/', shared: false },
-  { id: 'variant-b', name: 'Variant B', routes: ['/'], files: 0, url: 'http://p/b/', shared: true }
+  { id: 'variant-a', name: 'Variant A', routes: ['/'], files: 1, components: 1, url: 'http://p/a/', shared: false, page: PAGE },
+  { id: 'variant-b', name: 'Variant B', routes: ['/'], files: 0, components: 0, url: 'http://p/b/', shared: true, page: PAGE }
 ];
 
-const handlers = () => ({ onuse: vi.fn(), onnew: vi.fn(), onapply: vi.fn(), ondiscard: vi.fn(), onshare: vi.fn() });
+const handlers = () => ({ onuse: vi.fn(), onnew: vi.fn(), onapply: vi.fn(), ondiscard: vi.fn(), onshare: vi.fn(), onsave: vi.fn() });
 
 function show(view: VariantsView | null, extra: Partial<{ refused: string }> = {}) {
   const on = handlers();
@@ -87,6 +89,44 @@ describe('the page variant switch in the editor top bar', () => {
     expect(document.querySelector('[data-testid="variant-refused"]')?.textContent).toContain('changed since');
   });
 
+  it('saves the active variant as a new page on the route typed, after confirming', async () => {
+    const on = show({ rows: ROWS, active: 'variant-b', supported: true });
+    await open();
+
+    (document.querySelector('[data-testid="variant-save-page"]') as HTMLElement).click();
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="variant-page-route"]')).not.toBeNull());
+    const route = document.querySelector('[data-testid="variant-page-route"]') as HTMLInputElement;
+    expect(route.value).toBe('/home-variant-b');
+    route.value = '/home-b';
+    route.dispatchEvent(new Event('input', { bubbles: true }));
+    (document.querySelector('[data-testid="variant-page-save"]') as HTMLElement).click();
+
+    flushSync();
+
+    expect(on.onsave).toHaveBeenCalledWith('variant-b', '/home-b', 'copy', 'route');
+    expect(document.querySelector('[data-testid="variant-page-dialog"]')).toBeNull();
+  });
+
+  it('asks what to do with changed components only when the variant has some', async () => {
+    const on = show({ rows: ROWS, active: 'variant-a', supported: true });
+    await open();
+
+    (document.querySelector('[data-testid="variant-save-page"]') as HTMLElement).click();
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="variant-page-shared"]')).not.toBeNull());
+    expect(document.querySelector('[data-testid="variant-page-shared"]')?.textContent).toContain('Copy changed components for this page');
+    (document.querySelector('[data-testid="variant-page-everywhere"]') as HTMLInputElement).click();
+    (document.querySelector('[data-testid="variant-page-save"]') as HTMLElement).click();
+
+    expect(on.onsave).toHaveBeenCalledWith('variant-a', '/home-variant-a', 'everywhere', 'route');
+  });
+
+  it('offers saving as a page only while a variant is active', async () => {
+    show({ rows: ROWS, active: null, supported: true });
+    await open();
+
+    expect(document.querySelector('[data-testid="variant-save-page"]')).toBeNull();
+  });
+
   it('offers to share a local variant with the team', async () => {
     const on = show({ rows: ROWS, active: null, supported: true });
     await open();
@@ -153,5 +193,54 @@ describe('the page variant switch in the editor top bar', () => {
 
     expect(on.ondiscard).not.toHaveBeenCalled();
     expect(document.querySelector('[data-testid="discard-shared-dialog"]')).toBeNull();
+  });
+});
+
+describe('saving a variant of a dynamic page', () => {
+  const dynamicRow = { ...ROWS[0], routes: ['/blog/primo-post'], page: { files: ['src/routes/blog/[slug]/+page.svelte'], pattern: '/blog/[slug]', params: ['slug'], value: true } };
+  const dialog = async (row: typeof dynamicRow) => {
+    const on = show({ rows: [row], active: row.id, supported: true });
+    await open();
+    (document.querySelector('[data-testid="variant-save-page"]') as HTMLElement).click();
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="variant-page-route"]')).not.toBeNull());
+
+    return on;
+  };
+  const routeInput = () => document.querySelector('[data-testid="variant-page-route"]') as HTMLInputElement;
+  const pick = (testid: string) => {
+    (document.querySelector(`[data-testid="${testid}"]`) as HTMLInputElement).click();
+    flushSync();
+  };
+
+  it('offers a new dynamic route with the same params by default', async () => {
+    const on = await dialog(dynamicRow);
+
+    expect(routeInput().value).toBe('/blog-variant-a/[slug]');
+    (document.querySelector('[data-testid="variant-page-save"]') as HTMLElement).click();
+
+    expect(on.onsave).toHaveBeenCalledWith('variant-a', '/blog-variant-a/[slug]', 'copy', 'route');
+  });
+
+  it('offers a static page for the current value and moves the route with the choice', async () => {
+    const on = await dialog(dynamicRow);
+
+    pick('variant-page-value');
+
+    expect(routeInput().value).toBe('/blog/primo-post-variant-a');
+    (document.querySelector('[data-testid="variant-page-save"]') as HTMLElement).click();
+    expect(on.onsave).toHaveBeenCalledWith('variant-a', '/blog/primo-post-variant-a', 'copy', 'value');
+  });
+
+  it('offers only the dynamic route when the page cannot be inlined', async () => {
+    await dialog({ ...dynamicRow, page: { ...dynamicRow.page, value: false } });
+
+    expect(document.querySelector('[data-testid="variant-page-value"]')).toBeNull();
+    expect(document.querySelector('[data-testid="variant-page-dynamic"]')).not.toBeNull();
+  });
+
+  it('shows no choice for a page without params', async () => {
+    await dialog({ ...dynamicRow, page: PAGE });
+
+    expect(document.querySelector('[data-testid="variant-page-dynamic"]')).toBeNull();
   });
 });

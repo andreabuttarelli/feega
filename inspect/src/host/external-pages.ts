@@ -1,4 +1,4 @@
-import { cookieJar } from './cookie-jar';
+import { originCookies } from './origin-cookies';
 import { stampControls } from './external-stamp';
 import { devProxy, ProxyRole } from './dev-proxy';
 import { externalTarget, refusedOf, sharedOrigins, type ExternalOrigins, type ExternalTarget, type Refused } from './external-origins';
@@ -17,7 +17,7 @@ export function externalPages({ bridgeDir, origins = sharedOrigins, start = devP
   const running = new Map<string, Running>();
 
   async function open(target: ExternalTarget) {
-    const proxy = await start(target.origin, bridgeDir(), async (html) => stampControls(html), { role: ProxyRole.External, jar: cookieJar(), externals: origins });
+    const proxy = await start(target.origin, bridgeDir(), async (html) => stampControls(html), { role: ProxyRole.External, cookies: originCookies(), externals: origins });
     const made = { id: target.id, origin: target.origin, proxy: originOf(proxy.url), close: proxy.close };
     origins.set(target.origin, made.proxy);
     running.set(target.origin, made);

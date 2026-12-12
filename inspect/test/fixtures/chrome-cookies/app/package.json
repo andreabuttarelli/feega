@@ -1,0 +1,1 @@
+{ "name": "chrome-session-app", "private": true, "scripts": { "dev": "vite" }, "devDependencies": { "vite": "*" } }

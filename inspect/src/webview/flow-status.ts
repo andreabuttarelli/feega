@@ -1,4 +1,5 @@
 import type { Flow } from '../host/flow-record';
+import { isLoginPath } from '../login-page';
 
 export enum StepStatus {
   NotRun = 'not-run',
@@ -21,7 +22,7 @@ export enum FlowMark {
 
 export type Failure = { index: number; fault: Fault; expected?: string; got?: string };
 
-export type StepResult = { status: StepStatus; reason?: string };
+export type StepResult = { status: StepStatus; reason?: string; login?: boolean };
 
 export type Results = Record<string, StepResult>;
 
@@ -45,7 +46,7 @@ function resultAt(index: number, failure: Failure | null): StepResult {
     return { status: StepStatus.Passed };
   }
   if (index === failure.index) {
-    return { status: StepStatus.Broken, reason: REASONS[failure.fault](failure) };
+    return { status: StepStatus.Broken, reason: REASONS[failure.fault](failure), ...(failure.fault === Fault.WrongRoute && failure.got !== undefined && isLoginPath(failure.got) ? { login: true } : {}) };
   }
 
   return { status: StepStatus.NotRun };

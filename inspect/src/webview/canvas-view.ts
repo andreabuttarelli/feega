@@ -58,10 +58,12 @@ export function groupBounds(frames: { route: string; x: number; y: number; width
   return { x: left, y: top, width: Math.max(...own.map((frame) => frame.x + frame.width)) - left, height: Math.max(...own.map((frame) => frame.y + frame.height)) - top };
 }
 
-const easeOut = (t: number) => 1 - (1 - t) ** 3;
+export const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
-export function glideView(from: CanvasView, to: CanvasView, t: number): CanvasView {
-  const k = easeOut(Math.min(Math.max(t, 0), 1));
+export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+export function glideView(from: CanvasView, to: CanvasView, t: number, curve: (t: number) => number = easeOut): CanvasView {
+  const k = curve(Math.min(Math.max(t, 0), 1));
 
   return { scale: from.scale + (to.scale - from.scale) * k, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
 }

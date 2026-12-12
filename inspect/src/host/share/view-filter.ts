@@ -77,6 +77,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Apps]: Show.Nobody,
   [ToView.Account]: toSelf,
   [ToView.Server]: toVisitorServer,
+  [ToView.BrowserSignIn]: Show.Nobody,
   [ToView.Preview]: toAuthor,
   [ToView.PropsPreview]: toAuthor,
   [ToView.Peers]: toOthers,
@@ -167,6 +168,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.ShowChat]: Show.Nobody,
   [ToView.AgentAsk]: Show.Nobody,
   [ToView.AgentFile]: Show.Nobody,
+  [ToView.SwarmAct]: Show.Nobody,
   [ToView.RemoteWrite]: Show.Nobody
 };
 

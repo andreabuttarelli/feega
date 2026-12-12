@@ -1,3 +1,4 @@
+import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
 import type { CachedSnap } from './host/flows-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
@@ -5,6 +6,7 @@ import type { ExternalOffer } from './host/external-offers';
 import type { ExternalSync } from './host/external-pages';
 import type { StartCause } from './host/start-cause';
 import type { VariantsView } from './host/page-variants';
+import type { DynamicChoice, SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
@@ -171,6 +173,27 @@ export enum ServerReach {
   LaunchOnly = 'launch-only'
 }
 
+export enum Browser {
+  Chrome = 'chrome',
+  Safari = 'safari',
+  Firefox = 'firefox',
+  Brave = 'brave',
+  Edge = 'edge',
+  Arc = 'arc',
+  Opera = 'opera',
+  Vivaldi = 'vivaldi',
+  Chromium = 'chromium'
+}
+
+export enum Problem {
+  NoCookies = 'no-cookies',
+  KeychainRefused = 'keychain-refused',
+  NoneForApp = 'none-for-app',
+  FullDiskAccess = 'full-disk-access'
+}
+
+export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; icons: Partial<Record<Browser, string>> };
+
 export enum ServerAction {
   Start = 'start',
   Restart = 'restart',
@@ -295,6 +318,11 @@ export enum ToHost {
   Detach = 'detach',
   AddImage = 'add-image',
   Server = 'server',
+  SignInSync = 'sign-in-sync',
+  SignInForget = 'sign-in-forget',
+  SignInSkip = 'sign-in-skip',
+  SignInOpenAccess = 'sign-in-open-access',
+  SignInLogin = 'sign-in-login',
   Redo = 'redo',
   Font = 'font',
   FontReplace = 'font-replace',
@@ -399,6 +427,7 @@ export enum ToHost {
   PageVariantNew = 'page-variant-new',
   PageVariantUse = 'page-variant-use',
   PageVariantApply = 'page-variant-apply',
+  PageVariantToPage = 'page-variant-to-page',
   PageVariantDiscard = 'page-variant-discard',
   PageVariantShare = 'page-variant-share',
   Plugin = 'plugin',
@@ -427,6 +456,10 @@ export enum ToHost {
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
   AgentFile = 'agent-file',
+  SwarmBegin = 'swarm-begin',
+  SwarmTurn = 'swarm-turn',
+  SwarmFinish = 'swarm-finish',
+  SwarmStop = 'swarm-stop',
   AiRetry = 'ai-retry',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
@@ -556,6 +589,7 @@ export enum ToView {
   Pick = 'pick',
   Change = 'change',
   Server = 'server',
+  BrowserSignIn = 'browser-sign-in',
   Phase = 'phase',
   Settings = 'settings',
   History = 'history',
@@ -610,6 +644,7 @@ export enum ToView {
   ShowChat = 'show-chat',
   AgentAsk = 'agent-ask',
   AgentFile = 'agent-file',
+  SwarmAct = 'swarm-act',
   RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
@@ -723,6 +758,11 @@ export type HostMessage =
   | { kind: ToHost.Detach; at: string; usage: string; which: { index: number; count: number } }
   | { kind: ToHost.AddImage; at: string; place?: AddPlace }
   | { kind: ToHost.Server; action: ServerAction }
+  | { kind: ToHost.SignInSync; browser: Browser }
+  | { kind: ToHost.SignInForget }
+  | { kind: ToHost.SignInSkip }
+  | { kind: ToHost.SignInOpenAccess }
+  | { kind: ToHost.SignInLogin }
   | { kind: ToHost.Redo }
   | { kind: ToHost.Font; ask: EditAsk; google: boolean }
   | { kind: ToHost.FontReplace; from: string; to: string; google: boolean }
@@ -827,6 +867,7 @@ export type HostMessage =
   | { kind: ToHost.PageVariantNew; name: string; route: string }
   | { kind: ToHost.PageVariantUse; id: string | null }
   | { kind: ToHost.PageVariantApply; id: string }
+  | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice; dynamic?: DynamicChoice }
   | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
@@ -869,6 +910,10 @@ export type HostMessage =
   | { kind: ToHost.GitOpen; open: boolean }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.AgentFile; id: number; ask: AgentAsk.Read | AgentAsk.Write; file: AgentFileAsk }
+  | { kind: ToHost.SwarmBegin; personas: LivePersona[] }
+  | { kind: ToHost.SwarmTurn; turn: Turn }
+  | { kind: ToHost.SwarmFinish; result: SwarmResult }
+  | { kind: ToHost.SwarmStop }
   | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
@@ -876,6 +921,7 @@ export type Authored = HostMessage & { by?: Author };
 export type ViewMessage =
   | { kind: ToView.App; startNote?: string; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
+  | { kind: ToView.BrowserSignIn; sign: SignInView }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
@@ -903,7 +949,7 @@ export type ViewMessage =
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
-  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[] }
+  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; swarm: string | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
@@ -964,6 +1010,7 @@ export type ViewMessage =
   | { kind: ToView.ShowChat; chat: string }
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
+  | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Git; view: GitView }

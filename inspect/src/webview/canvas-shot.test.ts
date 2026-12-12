@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRANCHED, CAPTURED } from '../messages';
+import { BRANCHED, CAPTURED, REPLAYED } from '../messages';
 import { BRANCHES_TIMEOUT_MS, FULL_SHOT_TIMEOUT_MS, SHOT_TIMEOUT_MS, branchesOfFrame, fullShotOf, replayOnFrame, shotOf } from './canvas-shot';
 import { setExternalOrigins } from './external-pages';
-import { REPLAYED } from '../messages';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -187,5 +186,14 @@ describe('replayOnFrame', () => {
     reply({ type: REPLAYED, id: posted[0].id, ok: true, url: '/about' });
 
     expect(await done).toEqual({ ok: true, url: '/about' });
+  });
+
+  it('hands back where the page found the element it was asked to locate', async () => {
+    const { frame, posted, reply } = setup();
+    const located = replayOnFrame(frame, { kind: 'locate', text: 'Pricing' });
+
+    reply({ type: REPLAYED, id: posted[0].id, ok: true, url: '/', rect: { x: 4, y: 8, w: 40, h: 20 } });
+
+    expect(await located).toEqual({ ok: true, url: '/', rect: { x: 4, y: 8, w: 40, h: 20 } });
   });
 });

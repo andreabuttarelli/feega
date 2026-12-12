@@ -10,7 +10,7 @@ export type PageRoute = { route: string; dynamic: boolean; sourced?: string[]; f
 const CONVENTIONS: Convention[] = [
   { pattern: /^(?:src\/)?routes\/(.*?)\/?\+page\.svelte$/, index: null },
   { pattern: /^(?:src\/)?app\/(.*?)\/?page\.[jt]sx?$/, index: null },
-  { pattern: /^(?:src\/)?pages\/(.*)\.(?:[jt]sx?|vue|astro|svelte)$/, index: /(^|\/)index$/ },
+  { pattern: /^(?:src\/|app\/)?pages\/(.*)\.(?:[jt]sx?|vue|astro|svelte)$/, index: /(^|\/)index$/ },
   { pattern: /^(?:public\/)?(?!(?:src\/)?(?:routes|app|pages)\/)(.*\.html)$/, index: /(^|\/)index\.html$/ }
 ];
 

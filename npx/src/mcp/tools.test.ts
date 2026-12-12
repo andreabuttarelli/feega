@@ -54,7 +54,7 @@ describe('feega mcp tools', () => {
 
     const { tools } = await client.listTools();
 
-    expect(tools.map((t) => t.name).sort()).toEqual(['feega_changes', 'feega_comments', 'feega_context', 'feega_editors', 'feega_resolve', 'feega_review', 'feega_review_link', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_share', 'feega_snapshot', 'feega_stop', 'feega_variant_apply', 'feega_variant_create', 'feega_variant_discard', 'feega_variant_list', 'feega_variant_share', 'feega_variant_write']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['feega_changes', 'feega_check', 'feega_comments', 'feega_compare', 'feega_context', 'feega_design_brief', 'feega_editors', 'feega_look', 'feega_resolve', 'feega_review', 'feega_review_link', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_share', 'feega_snapshot', 'feega_stop', 'feega_swarm_act', 'feega_swarm_next', 'feega_variant_apply', 'feega_variant_create', 'feega_variant_discard', 'feega_variant_list', 'feega_variant_share', 'feega_variant_to_page', 'feega_variant_write']);
     expect(tools.find((t) => t.name === 'feega_share')!.inputSchema.properties).not.toHaveProperty('visitorsCanEdit');
     expect(tools.find((t) => t.name === 'feega_snapshot')!.inputSchema.required).toEqual(['sessionId', 'name']);
   });

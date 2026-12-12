@@ -6,6 +6,7 @@ const FLOWS_DIR = join('.feega', 'flows');
 const DATA_URL = /^data:[^;]+;base64,/;
 const IMAGE_TYPE = 'image/webp';
 const NOTES_NAME = 'notes.json';
+const SWARM_FILE = join('.feega', 'swarm.json');
 
 function insideFlows(root: string, path: string): string {
   const full = normalize(join(root, FLOWS_DIR, path));
@@ -71,3 +72,5 @@ export const saveNotes = (root: string, notes: Note[]) => write(join(root, notes
 export async function loadNotes(root: string): Promise<Note[]> {
   return parseNotes((await readText(join(root, notesFile()))) ?? '');
 }
+
+export const loadSwarm = (root: string): Promise<string | null> => readText(join(root, SWARM_FILE));

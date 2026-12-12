@@ -44,11 +44,13 @@ import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
 import { startRouteOf, statusOf } from './start-route';
 import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
-import { PageBridge, devProxy } from './dev-proxy';
+import { PageBridge } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { externalOffers } from './external-offers';
 import { externalPages } from './external-pages';
 import { externalFront } from './external-front';
+import { variantPreviews } from './variant-proxy';
+import type { DynamicChoice, SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
@@ -112,6 +114,7 @@ import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
 import { editorMcp } from './ai/editor-mcp';
 import { viewAsker } from './view-ask';
+import { mailbox } from '../swarm/mailbox';
 import { machineEnv } from './agents';
 import { listRoutes, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
@@ -129,7 +132,16 @@ import { diskFiles } from './invite/disk-files';
 import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
+import { homedir } from 'node:os';
+import { browserIcons } from './chrome-session/browser-icons';
+import { appDirsOf } from './chrome-session/browsers';
+import { runTool } from './chrome-session/keychain';
+import { defaultBrowser } from './chrome-session/default-browser';
+import { keychainPassword } from './chrome-session/keychain';
+import { signIn as browserSignInOf, type Choice } from './chrome-session/sign-in';
+import { secretKeys } from './chrome-session/secret-keys';
 import { answerEmail, noticesFor } from './whats-new';
+import { sessionLoop } from './agent-loop/session-loop';
 
 const ADAPTER_DIR = 'feega-adapters';
 const CHAT_IMAGES_DIR = 'feega-chat-images';
@@ -142,6 +154,7 @@ const CONTENT_EMAIL = 'content@feega.app';
 const SHARE_ATTEMPTS = 4;
 const SHARE_RETRY_MS = 5000;
 const SYNC_SELECTION_DELAY_MS = 200;
+const SWARM_WAIT_MS = 20000;
 const REMOTE_AGENT = 'Claude (remote)';
 const INVITE_AGENT = 'Feega invite';
 const VIEW_CONTEXT_MS = 4000;
@@ -209,6 +222,8 @@ const guessedRefusal = (server: Running | null): string | null => {
 };
 
 export const appOf = (platform: Platform, workspace: string, root: string) => (root === workspace ? (platform.stored<string>(Stored.App) ?? null) : relative(workspace, root));
+
+const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
 
 export const memoOf = (platform: Platform): Memo => ({ get: (key) => platform.stored(key as Stored), update: (key, value) => platform.store(key as Stored, value).then(() => undefined) });
 
@@ -320,6 +335,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
+  const swarmBox = mailbox({ send: (persona, action) => void post({ kind: ToView.SwarmAct, persona, action }), waitMs: SWARM_WAIT_MS });
   let signedIn = false;
   let editKind = EditKind.Other;
   const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
@@ -502,11 +518,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const appRootNow = () => join(root, running?.plan.appDir ?? '');
+  const variantPreview = variantPreviews({ root: () => root, plan: () => running?.plan ?? null, launcher: () => join(appRootNow(), LAUNCHER_DIR), bridge: () => (running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject) });
   pageVariantsNow = pageVariants({
     root: () => root,
     upstream: () => running?.upstream ?? null,
     supported: () => running !== null && variantsSupported(running.plan.framework),
-    proxy: (upstream, variant) => devProxy(upstream, join(appRootNow(), LAUNCHER_DIR), undefined, { variant, bridge: running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject }),
+    proxy: variantPreview.proxy,
+    previews: variantPreview.previews,
     write: (route, changes) => edits.page(route, changes)
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
@@ -544,6 +562,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     await showApp();
     await pageVariantsShown(out.ok ? undefined : out.reason);
+  };
+  const pageVariantSaved = async (id: string, route: string, shared: SharedChoice, dynamic?: DynamicChoice) => {
+    const out = await pageVariantsNow.toPage(id, route, shared, dynamic);
+    if (!out.ok) {
+      await pageVariantsShown(out.reason);
+      return;
+    }
+    await postHistory();
+    await showApp();
+    await post({ kind: ToView.PageCreated, route: out.route });
+    await routesShown();
+    await pageVariantsShown();
   };
   const runtime = routeRuntime({
     base: () => running?.upstream ?? null,
@@ -894,12 +924,15 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   });
 
   let agentContext: string | null = null;
+  const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
   const published = platform
     .localBridge?.(workspace, {
       selection: () => agentContext,
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
-      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null
+      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
+      swarm: { next: swarmBox.next, act: swarmBox.act },
+      loop: designLoop.loop
     })
     ?.catch(() => null);
 
@@ -1077,6 +1110,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     route = start.route;
     await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
+    await browserSession.attach();
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
   }
@@ -1147,6 +1181,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     pageVariantsNow.stop();
     externalsFront.stop();
     running = started;
+    void browserSession.attach();
+    started.onLogin?.(() => void browserSession.loginSeen());
     projects.start();
     started.exited((exit) => {
       lastExit = exit;
@@ -1351,6 +1387,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await startServer(Attach.Never, Install.Yes);
   }
 
+  const browserSession = browserSignInOf({
+    home: platform.browserSignIn?.home ?? homedir(),
+    appDirs: platform.browserSignIn?.appDirs,
+    defaultBrowser: platform.browserSignIn?.defaultBrowser ?? (() => defaultBrowser(platform.browserSignIn?.home ?? homedir())),
+    password: platform.browserSignIn?.password ?? keychainPassword,
+    target: () => (running?.jar ? { jar: running.jar, upstream: running.upstream } : null),
+    icons: (browsers) => browserIcons(browsers, { appDirs: platform.browserSignIn?.appDirs ?? appDirsOf(platform.browserSignIn?.home ?? homedir()), cacheDir: platform.iconsDir ?? join(tmpdir(), 'feega-browser-icons'), run: runTool }),
+    keys: platform.secrets ? secretKeys(platform.secrets) : undefined,
+    choice: { get: () => platform.stored<Choice>(Stored.SignInChoice) ?? null, set: (value) => platform.store(Stored.SignInChoice, value) },
+    post: (sign) => post({ kind: ToView.BrowserSignIn, sign })
+  });
+
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
     [ServerAction.Start]: () => startServer(),
     [ServerAction.Restart]: () => startServer(),
@@ -1392,6 +1440,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
+    [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
+    [ToHost.SignInForget]: () => browserSession.forget(),
+    [ToHost.SignInSkip]: () => browserSession.skip(),
+    [ToHost.SignInLogin]: () => browserSession.loginSeen(),
+    [ToHost.SignInOpenAccess]: () => platform.openExternal(FULL_DISK_ACCESS_PANE),
     [ToHost.SaveVariable]: (m) => edits.saveVariable(m.ask, m.name).then((out) => edited(out, m.ask)),
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),
     [ToHost.FontReplace]: (m) => edits.replaceFont(m.from, m.to, m.google).then((out) => edited(out, null)),
@@ -1529,6 +1582,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PageVariantNew]: (m) => pageVariantChosen(() => pageVariantsNow.create(m.name, m.route)),
     [ToHost.PageVariantUse]: (m) => pageVariantChosen(() => pageVariantsNow.use(m.id)),
     [ToHost.PageVariantApply]: (m) => pageVariantApplied(m.id),
+    [ToHost.PageVariantToPage]: (m) => pageVariantSaved(m.id, m.route, m.shared, m.dynamic),
     [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
     [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
@@ -1548,6 +1602,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.AiPickImage]: aiImagePicked,
     [ToHost.AiImageGet]: (m) => void ai.image(m.image),
     [ToHost.AgentAnswer]: viewAsks.answer,
+    [ToHost.SwarmBegin]: (m) => swarmBox.begin(m.personas),
+    [ToHost.SwarmTurn]: (m) => swarmBox.offer(m.turn),
+    [ToHost.SwarmFinish]: (m) => swarmBox.finish(m.result),
+    [ToHost.SwarmStop]: swarmBox.stop,
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
       await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });
@@ -1646,6 +1704,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       pluginList?.stop();
       await sharing.stop();
       await (await published)?.stop();
+      await designLoop.close();
       aiStats?.ended();
       await usage?.end();
     },
