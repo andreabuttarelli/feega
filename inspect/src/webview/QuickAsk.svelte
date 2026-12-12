@@ -2,12 +2,11 @@
   import { onMount, tick, untrack } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
   import { ToHost, type HostMessage, type Rect } from '../messages';
   import type { AcpId } from '../host/ai/acp-agents';
   import { ai, aiSaid } from './ai-state.svelte';
   import { defaultAgent } from './ai-view';
-  import { Phase, QUICK_ASK_COPIED, QUICK_ASK_FAILED, QUICK_ASK_PLACEHOLDER, connectorOf, phaseOf, promptOf, type Pending } from './quick-ask';
+  import { Phase, QUICK_ASK_COPIED, QUICK_ASK_FAILED, QUICK_ASK_PLACEHOLDER, phaseOf, placeOf, promptOf, type Pending } from './quick-ask';
 
   type Props = {
     rect: Rect | null;
@@ -34,7 +33,7 @@
 
   const empty = $derived(text.trim() === '');
   const visible = $derived(rect !== null && !hidden && closedFor !== selection);
-  const connector = $derived(rect ? connectorOf(rect, scale) : null);
+  const place = $derived(rect ? placeOf(rect, scale) : null);
   const running = $derived(thread !== null && ai.chats.some((chat) => chat.id === thread && chat.running));
 
   onMount(() => {
@@ -141,17 +140,13 @@
 </script>
 
 <div class="layer">
-  {#if visible}
-    <div class="quick-ask" data-testid="quick-ask">
+  {#if visible && place}
+    <div class="quick-ask" data-testid="quick-ask" data-side={place.side} style={`--centre:${place.centre}px;--top:${place.top}px`}>
       <div class="inner">
-        <Sparkles size={14} />
         <textarea bind:this={input} bind:value={text} rows="1" data-testid="quick-ask-input" placeholder={QUICK_ASK_PLACEHOLDER} aria-label={QUICK_ASK_PLACEHOLDER} {onkeydown}></textarea>
         <button type="button" class="send" data-testid="quick-ask-send" aria-label="Send" disabled={empty} onclick={submit}><ArrowUp size={14} /></button>
       </div>
     </div>
-    {#if connector}
-      <svg class="connector" data-testid="quick-ask-connector" aria-hidden="true"><line x1="50%" y1={connector.y1} x2={connector.x2} y2={connector.y2} /></svg>
-    {/if}
   {/if}
 
   {#if running}
@@ -174,22 +169,6 @@
     pointer-events: auto;
   }
 
-  .connector {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    pointer-events: none;
-  }
-
-  .connector line {
-    stroke: var(--ui-accent);
-    stroke-width: 1;
-    opacity: 0.6;
-    stroke-dasharray: 3 3;
-  }
-
   @property --quick-ask-angle {
     syntax: '<angle>';
     inherits: false;
@@ -199,10 +178,9 @@
   .quick-ask {
     --ring: conic-gradient(from var(--quick-ask-angle), var(--ui-orange), var(--ui-accent), var(--ui-orange), var(--ui-accent), var(--ui-orange));
     position: absolute;
-    top: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(420px, calc(100% - 24px));
+    top: min(var(--top), calc(100% - 48px));
+    left: clamp(8px, calc(var(--centre) - 210px), calc(100% - 428px));
+    width: min(420px, calc(100% - 16px));
     box-sizing: border-box;
     padding: 1.5px;
     border-radius: var(--ui-radius-full);
@@ -225,15 +203,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 6px 6px 14px;
+    padding: 4.5px 4.5px 4.5px 14px;
     border-radius: var(--ui-radius-full);
     background-color: var(--ui-panel);
     background-image: linear-gradient(var(--ui-float), var(--ui-float));
     color: var(--ui-text);
-  }
-
-  .inner > :global(svg) {
-    flex: none;
   }
 
   @keyframes quick-ask-turn {
@@ -272,14 +246,16 @@
     flex: 1;
     min-width: 0;
     resize: none;
-    padding: 4px 0;
+    align-self: center;
+    padding: 0;
+    margin: 0;
     border: 0;
     outline: 0;
     background: transparent;
     color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-sm, 12px);
-    line-height: 1.4;
+    line-height: 20px;
   }
 
   .running {

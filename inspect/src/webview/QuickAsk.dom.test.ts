@@ -126,10 +126,10 @@ describe('quick ask field', () => {
     expect(field()!.placeholder).toBe(QUICK_ASK_PLACEHOLDER);
   });
 
-  it('draws a connector from the bar to the selection', () => {
+  it('sits above the selection, or below it when there is no room', () => {
     show();
 
-    expect(document.querySelector('[data-testid="quick-ask-connector"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-ask"]')!.getAttribute('data-side')).toBe('above');
   });
 
   it('is gone when nothing is selected', () => {

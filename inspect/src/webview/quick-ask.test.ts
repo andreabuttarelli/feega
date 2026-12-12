@@ -1,25 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { AiState } from '../messages';
-import { Phase, connectorOf, phaseOf, promptOf, unionOf } from './quick-ask';
+import { Phase, Side, phaseOf, placeOf, promptOf, unionOf } from './quick-ask';
 
-describe('quick ask connector', () => {
-  it('runs from the bar to the top centre of the selection', () => {
-    const line = connectorOf({ x: 100, y: 400, width: 200, height: 40 }, 1)!;
-
-    expect(line.x2).toBe(200);
-    expect(line.y2).toBe(400);
-    expect(line.y1).toBeLessThan(line.y2);
+describe('quick ask placement', () => {
+  it('sits 8px above the selection, centred on it', () => {
+    expect(placeOf({ x: 100, y: 200, width: 50, height: 40 }, 1)).toEqual({ centre: 125, top: 152, side: Side.Above });
   });
 
   it('follows the preview scale', () => {
-    const line = connectorOf({ x: 100, y: 400, width: 200, height: 40 }, 0.5)!;
-
-    expect(line.x2).toBe(100);
-    expect(line.y2).toBe(200);
+    expect(placeOf({ x: 100, y: 400, width: 50, height: 40 }, 0.5)).toEqual({ centre: 62.5, top: 152, side: Side.Above });
   });
 
-  it('is absent when the selection reaches the bar', () => {
-    expect(connectorOf({ x: 100, y: 10, width: 200, height: 40 }, 1)).toBeNull();
+  it('drops just below the selection when there is no room above', () => {
+    expect(placeOf({ x: 10, y: 20, width: 50, height: 40 }, 1)).toEqual({ centre: 35, top: 68, side: Side.Below });
   });
 });
 
