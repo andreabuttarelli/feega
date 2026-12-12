@@ -66,6 +66,31 @@ describe('agent tools for page variants', () => {
     await expect(tools.feega_variant_write.run({ id: made.id, file: '../x', content: 'x' })).rejects.toThrow('outside the project');
   });
 
+  it('turns a variant into a new page and removes the variant, leaving the original page', async () => {
+    const { root, tools } = project({ 'package.json': '{"devDependencies":{"@sveltejs/kit":"2"}}', 'src/routes/+page.svelte': '<h1>Hi</h1>\n', 'src/lib/Header.svelte': '<nav>a</nav>\n' });
+    const made = (await tools.feega_variant_create.run({ name: 'Variant B', route: '/' })) as { id: string };
+    await tools.feega_variant_write.run({ id: made.id, file: 'src/routes/+page.svelte', content: '<script>\nimport Header from "$lib/Header.svelte";\n</script>\n<h1>Bold</h1>\n' });
+    await tools.feega_variant_write.run({ id: made.id, file: 'src/lib/Header.svelte', content: '<nav>b</nav>\n' });
+
+    const out = await tools.feega_variant_to_page.run({ id: made.id });
+
+    expect(out).toEqual({ route: '/home-variant-b', written: ['src/routes/home-variant-b/+page.svelte', 'src/lib/HeaderVariantB.svelte'] });
+    expect(readFileSync(join(root, 'src/routes/home-variant-b/+page.svelte'), 'utf8')).toContain('$lib/HeaderVariantB.svelte');
+    expect(readFileSync(join(root, 'src/routes/+page.svelte'), 'utf8')).toBe('<h1>Hi</h1>\n');
+    expect(readFileSync(join(root, 'src/lib/Header.svelte'), 'utf8')).toBe('<nav>a</nav>\n');
+    expect(await tools.feega_variant_list.run({})).toEqual({ variants: [] });
+  });
+
+  it('applies component changes everywhere when asked, and keeps the variant when the route exists', async () => {
+    const { root, tools } = project({ 'package.json': '{"devDependencies":{"@sveltejs/kit":"2"}}', 'src/routes/+page.svelte': '<h1>Hi</h1>\n', 'src/routes/about/+page.svelte': '<h1>About</h1>\n' });
+    const made = (await tools.feega_variant_create.run({ name: 'Variant B', route: '/' })) as { id: string };
+    await tools.feega_variant_write.run({ id: made.id, file: 'src/routes/+page.svelte', content: '<h1>Bold</h1>\n' });
+
+    await expect(tools.feega_variant_to_page.run({ id: made.id, route: '/about', components: 'everywhere' })).rejects.toThrow('/about already exists');
+    expect(readFileSync(join(root, 'src/routes/about/+page.svelte'), 'utf8')).toBe('<h1>About</h1>\n');
+    expect(((await tools.feega_variant_list.run({})) as { variants: unknown[] }).variants).toHaveLength(1);
+  });
+
   it('creates a variant already shared and lists the flag', async () => {
     const { tools } = project({});
 

@@ -60,6 +60,8 @@ import { viewForVisitor } from '../src/host/share/view-filter.ts';
 import { nodeGit } from '../src/host/node-git.ts';
 import { aiChat, type ChatRecord } from '../src/host/ai/ai-chat.ts';
 import { imageStore } from '../src/host/ai/image-store.ts';
+import { PageBridge, devProxy } from '../src/host/dev-proxy.ts';
+import { pageVariants } from '../src/host/page-variants.ts';
 import { tmpdir } from 'node:os';
 import { Policy } from '../src/host/ai/permission-policy.ts';
 import type { AgentEnv } from '../src/host/agents.ts';
@@ -91,7 +93,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   if ('refused' in running) {
     throw new Error(running.refused);
   }
-  const edits = fileEdits(appRoot);
+  let variants: ReturnType<typeof pageVariants>;
+  const edits = fileEdits(appRoot, undefined, undefined, undefined, () => variants?.active() ?? null);
+  variants = pageVariants({ root: () => appRoot, upstream: () => running.upstream, supported: () => true, proxy: (upstream, variant) => devProxy(upstream, launcher, undefined, { variant, bridge: PageBridge.Inject }), write: (route, changes) => edits.page(route, changes) });
   const classes = classIndex(appRoot, {});
   const styling = await stylingOf(appRoot);
 
@@ -204,6 +208,24 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (swarmMessage.kind === ToHost.SwarmStop) {
       swarmBox.stop();
+    }
+    const variantsShown = async (refused?: string) => reply({ kind: ToView.PageVariants, view: await variants.view(), refused });
+    const appShown = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+    if (m.kind === ToHost.PageVariantsList) {
+      await variantsShown();
+    }
+    if (m.kind === ToHost.PageVariantNew || m.kind === ToHost.PageVariantUse) {
+      await (m.kind === ToHost.PageVariantNew ? variants.create(m.name as string, m.route as string) : variants.use(m.id as string | null));
+      await appShown();
+      await variantsShown();
+    }
+    if (m.kind === ToHost.PageVariantToPage) {
+      const out = await variants.toPage(m.id as string, m.route as string, m.shared as never);
+      saves.push(out);
+      await history();
+      await appShown();
+      out.ok && (await reply({ kind: ToView.PageCreated, route: out.route }));
+      await variantsShown(out.ok ? undefined : out.reason);
     }
     if (m.kind === ToHost.Ready) {
       await reply({ kind: ToView.App, url: running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
@@ -481,7 +503,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     audience = Audience.Client;
   };
 
-  return { page, frame, reply, edits, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge };
+  return { page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge };
 }
 
 export type Panel = Awaited<ReturnType<typeof openPanel>>;
