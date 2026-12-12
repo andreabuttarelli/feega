@@ -3,6 +3,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { ChangeRow } from '../../messages';
 import { parseAction } from '../../swarm/action';
 import type { ActReply, NextReply } from '../../swarm/mailbox';
+import type { AgentLoop } from '../agent-loop/loop-host';
+import { loopRoutes } from '../agent-loop/loop-routes';
 
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
@@ -13,9 +15,9 @@ const LOCAL = 'local';
 const BAD_ACTION = 'The action is not valid. Use click(ref), type(ref, text), scroll(dy), go(url), note(text, severity) or done(success, summary).';
 const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in the Pages view.';
 
-export type BridgeState = { selection: () => string | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; swarm?: SwarmState };
-
 export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply };
+
+export type BridgeState = { selection: () => string | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; swarm?: SwarmState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -36,7 +38,8 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
       const action = parseAction(JSON.parse(query.get('action') ?? 'null'));
 
       return !state.swarm ? { ok: false, error: NO_SWARM } : action ? state.swarm.act(query.get('persona') ?? '', action) : { ok: false, error: BAD_ACTION };
-    }
+    },
+    ...(state.loop ? loopRoutes(state.loop) : {})
   };
 
   const server = createServer(async (request, response) => {
