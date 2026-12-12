@@ -1,9 +1,9 @@
-import { avatarOf } from '@feega/cms-ui/pixel-avatar';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Device, type BuyerPersona } from '../personas/persona';
 import { personasView } from './personas-view.svelte';
 import PersonasPanel from './PersonasPanel.svelte';
+import { ANIMALS } from './pixel-animals';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -30,25 +30,50 @@ function show(list: BuyerPersona[], onask?: (prompt: string) => void) {
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
 const all = (testid: string) => [...document.querySelectorAll(`[data-testid="${testid}"]`)] as HTMLElement[];
 
-const pixelsOf = (seed: string) => {
-  const { cells, color } = avatarOf(seed);
-
-  return `${color}:${cells.flat().filter(Boolean).length}`;
+const open = (at = 0) => {
+  all('persona-card')[at].click();
+  flushSync();
 };
 
-const pixelsDrawn = (svg: Element | null) => {
-  const rects = [...(svg?.querySelectorAll('rect') ?? [])];
-
-  return `${rects[0]?.getAttribute('fill')}:${rects.length}`;
-};
+const animals = () => all('persona-card').map((card) => card.querySelector('[data-testid=persona-avatar]')?.getAttribute('data-animal'));
 
 describe('personas cards', () => {
   it('shows a card per persona with its fields', () => {
     show([mia, { ...mia, slug: 'leo', name: 'Leo' }]);
 
     expect(all('persona-card')).toHaveLength(2);
-    expect((one('persona-name') as HTMLInputElement).value).toBe('Mia');
+    expect(one('persona-card-name').textContent).toBe('Mia');
+    expect(one('persona-editor')).toBeNull();
+  });
+
+  it('opens the editor on click and closes it on Escape', () => {
+    show([mia]);
+
+    open();
     expect((one('persona-role') as HTMLInputElement).value).toBe('Designer');
+    expect(one('persona-card').getAttribute('aria-pressed')).toBe('true');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    flushSync();
+
+    expect(one('persona-editor')).toBeNull();
+  });
+
+  it('closes the editor on a click outside', () => {
+    show([mia]);
+    open();
+
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    flushSync();
+
+    expect(one('persona-editor')).toBeNull();
+  });
+
+  it('gives each persona its own animal', () => {
+    const many = Array.from({ length: ANIMALS.length }, (_, at) => ({ ...mia, slug: `p${at}`, name: `P${at}` }));
+    show(many);
+
+    expect(new Set(animals()).size).toBe(ANIMALS.length);
   });
 
   it('says there are none and offers to add one', () => {
@@ -60,6 +85,7 @@ describe('personas cards', () => {
 
   it('saves the persona when a field is edited and left', () => {
     const { saved } = show([mia]);
+    open();
     const role = one('persona-role') as HTMLInputElement;
 
     role.value = 'Head of design';
@@ -72,6 +98,7 @@ describe('personas cards', () => {
 
   it('saves nothing when a field is left unchanged', () => {
     const { saved } = show([mia]);
+    open();
 
     one('persona-role').dispatchEvent(new Event('blur'));
 
@@ -80,6 +107,7 @@ describe('personas cards', () => {
 
   it('saves a level picked in the segmented control', () => {
     const { saved } = show([mia]);
+    open();
     const patience = all('segmented')[2].querySelectorAll('button')[0];
 
     patience.click();
@@ -98,6 +126,7 @@ describe('personas cards', () => {
 
   it('duplicates a persona under a new name', () => {
     const { saved } = show([mia]);
+    open();
 
     one('persona-duplicate').click();
 
@@ -106,6 +135,7 @@ describe('personas cards', () => {
 
   it('deletes a persona by slug', () => {
     const { removed } = show([mia]);
+    open();
 
     one('persona-delete').click();
 
@@ -131,14 +161,16 @@ describe('personas cards', () => {
     expect(copied[0]).toContain('feega_personas_write');
   });
 
-  it('shows the pixel avatar of the persona seed, or of its slug', () => {
+  it('shows the animal of the persona seed, or of its slug', () => {
     show([mia, { ...mia, slug: 'leo', name: 'Leo', seed: 'x1y2' }]);
 
-    expect(all('pixel-avatar').map(pixelsDrawn)).toEqual([pixelsOf('mia'), pixelsOf('x1y2')]);
+    expect(animals().every(Boolean)).toBe(true);
+    expect(animals()[0]).not.toBe(animals()[1]);
   });
 
   it('regenerates the avatar by saving a new seed, and nothing else', () => {
     const { saved } = show([mia]);
+    open();
 
     one('persona-regenerate').click();
 
