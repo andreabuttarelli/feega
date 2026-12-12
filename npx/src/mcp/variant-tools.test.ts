@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { overrideOf } from '../../../packages/source-map/src/variants-store';
+import { overrideOf, listVariants } from '../../../packages/source-map/src/variants-store';
 import { variantTools } from './variant-tools';
 
 function project(files: Record<string, string>) {
@@ -64,5 +64,45 @@ describe('agent tools for page variants', () => {
     const made = (await tools.feega_variant_create.run({ name: 'Bold', route: '/' })) as { id: string };
 
     await expect(tools.feega_variant_write.run({ id: made.id, file: '../x', content: 'x' })).rejects.toThrow('outside the project');
+  });
+
+  it('creates a variant already shared and lists the flag', async () => {
+    const { tools } = project({});
+
+    const made = (await tools.feega_variant_create.run({ name: 'Team', route: '/', shared: true })) as { id: string; shared: boolean };
+
+    expect(made.shared).toBe(true);
+    expect(await tools.feega_variant_list.run({})).toEqual({ variants: [expect.objectContaining({ id: made.id, shared: true })] });
+  });
+
+  it('keeps a new variant local unless told otherwise', async () => {
+    const { tools } = project({});
+
+    const made = (await tools.feega_variant_create.run({ name: 'Mine', route: '/' })) as { shared: boolean };
+
+    expect(made.shared).toBe(false);
+  });
+
+  it('shares a variant with the team and takes it back', async () => {
+    const { root, tools } = project({});
+    const made = (await tools.feega_variant_create.run({ name: 'Bold', route: '/' })) as { id: string };
+
+    expect(await tools.feega_variant_share.run({ id: made.id, shared: true })).toEqual({ id: made.id, shared: true });
+    expect((await listVariants(root))[0].shared).toBe(true);
+    expect(await tools.feega_variant_share.run({ id: made.id, shared: false })).toEqual({ id: made.id, shared: false });
+    expect((await listVariants(root))[0].shared).toBe(false);
+  });
+
+  it('shares when the flag is left out', async () => {
+    const { tools } = project({});
+    const made = (await tools.feega_variant_create.run({ name: 'Bold', route: '/' })) as { id: string };
+
+    expect(await tools.feega_variant_share.run({ id: made.id })).toEqual({ id: made.id, shared: true });
+  });
+
+  it('refuses to share a variant that does not exist', async () => {
+    const { tools } = project({});
+
+    await expect(tools.feega_variant_share.run({ id: 'nope' })).rejects.toThrow('unknown variant');
   });
 });

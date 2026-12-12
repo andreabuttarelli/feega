@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 export const VARIANTS_DIR = join('.feega', 'variants');
 const MANIFEST = 'manifest.json';
 export const FILES_DIR = 'files';
-const IGNORE_ALL = '*\n';
+const IGNORE = '.gitignore';
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const ID_MAX = 40;
 const FALLBACK_ID = 'variant';
@@ -16,7 +16,7 @@ export enum VariantError {
   Unknown = 'unknown variant'
 }
 
-export type Manifest = { id: string; name: string; routes: string[]; base: Record<string, string | null>; createdAt: number };
+export type Manifest = { id: string; name: string; routes: string[]; base: Record<string, string | null>; createdAt: number; shared: boolean };
 
 export type PlanChange = { path: string; before: string; after: string };
 
@@ -49,19 +49,54 @@ const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').
 
 async function manifestOf(root: string, id: string): Promise<Manifest | null> {
   const text = await read(join(dirOf(root, id), MANIFEST));
-  return text === null ? null : (JSON.parse(text) as Manifest);
+  if (text === null) {
+    return null;
+  }
+  const parsed = JSON.parse(text) as Manifest;
+
+  return { ...parsed, shared: parsed.shared === true };
 }
 
 const saveManifest = async (root: string, manifest: Manifest) => writeFile(join(dirOf(root, manifest.id), MANIFEST), JSON.stringify(manifest, null, 2));
 
-export async function listVariants(root: string): Promise<Manifest[]> {
-  const ids = await readdir(join(root, VARIANTS_DIR)).catch(() => [] as string[]);
+async function readAll(root: string, ids: string[]): Promise<Manifest[]> {
   const found = await Promise.all(ids.filter((id) => ID_PATTERN.test(id)).map((id) => manifestOf(root, id).catch(() => null)));
 
   return found.filter((m): m is Manifest => m !== null).sort((a, b) => a.createdAt - b.createdAt);
 }
 
-export async function createVariant(root: string, { name, routes }: { name: string; routes: string[] }): Promise<Manifest> {
+async function syncIgnore(root: string, manifests: Manifest[]): Promise<void> {
+  const wanted = manifests.filter((m) => !m.shared).map((m) => `/${m.id}/\n`).join('');
+  const file = join(root, VARIANTS_DIR, IGNORE);
+  if ((await read(file)) !== wanted) {
+    await writeFile(file, wanted);
+  }
+}
+
+export async function listVariants(root: string): Promise<Manifest[]> {
+  const ids = await readdir(join(root, VARIANTS_DIR)).catch(() => null);
+  if (ids === null) {
+    return [];
+  }
+  const manifests = await readAll(root, ids);
+  await syncIgnore(root, manifests);
+
+  return manifests;
+}
+
+export async function setShared(root: string, id: string, shared: boolean): Promise<Manifest> {
+  const manifest = await manifestOf(root, id);
+  if (!manifest) {
+    throw new Error(VariantError.Unknown);
+  }
+  const next = { ...manifest, shared };
+  await saveManifest(root, next);
+  await listVariants(root);
+
+  return next;
+}
+
+export async function createVariant(root: string, { name, routes, shared = false }: { name: string; routes: string[]; shared?: boolean }): Promise<Manifest> {
   const taken = new Set((await listVariants(root)).map((m) => m.id));
   const slug = slugOf(name);
   let id = slug;
@@ -69,10 +104,10 @@ export async function createVariant(root: string, { name, routes }: { name: stri
     id = `${slug}-${n}`;
   }
 
-  const manifest: Manifest = { id, name, routes, base: {}, createdAt: Date.now() };
+  const manifest: Manifest = { id, name, routes, base: {}, createdAt: Date.now(), shared };
   await mkdir(join(dirOf(root, id), FILES_DIR), { recursive: true });
-  await writeFile(join(root, VARIANTS_DIR, '.gitignore'), IGNORE_ALL);
   await saveManifest(root, manifest);
+  await listVariants(root);
 
   return manifest;
 }
@@ -113,6 +148,7 @@ export async function removeOverride(root: string, id: string, file: string): Pr
 
 export async function discardVariant(root: string, id: string): Promise<void> {
   await rm(dirOf(root, id), { recursive: true, force: true });
+  await listVariants(root);
 }
 
 export async function applyPlan(root: string, id: string): Promise<Plan> {

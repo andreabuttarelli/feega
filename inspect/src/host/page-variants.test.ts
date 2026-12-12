@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { overrideOf, writeOverride, listVariants } from '../../../packages/source-map/src/variants-store';
+import { describe, expect, it, vi } from 'vitest';
+import { createVariant, overrideOf, writeOverride, listVariants } from '../../../packages/source-map/src/variants-store';
 import { pageVariants } from './page-variants';
 
 function project(): string {
@@ -42,7 +42,7 @@ describe('page variants of a project', () => {
     const view = await made.view();
 
     expect(made.active()).toBe(row.id);
-    expect(view.rows).toEqual([expect.objectContaining({ id: row.id, name: 'Bold hero', url: `http://proxy/${row.id}/`, files: 0 })]);
+    expect(view.rows).toEqual([expect.objectContaining({ id: row.id, name: 'Bold hero', url: `http://proxy/${row.id}/`, files: 0, shared: false })]);
     expect(view.supported).toBe(true);
   });
 
@@ -108,5 +108,86 @@ describe('page variants of a project', () => {
 
     await expect(made.create('a', '/')).rejects.toThrow('not available');
     expect((await made.view()).supported).toBe(false);
+  });
+
+  it('shares a variant with the team and shows the flag in the view', async () => {
+    const root = project();
+    const { made } = manager(root);
+    const row = await made.create('a', '/');
+
+    await made.share(row.id, true);
+
+    expect((await made.view()).rows[0].shared).toBe(true);
+    expect((await listVariants(root))[0].shared).toBe(true);
+  });
+
+  it('refuses to share a variant that does not exist', async () => {
+    const { made } = manager(project());
+
+    await expect(made.share('nope', true)).rejects.toThrow('unknown variant');
+  });
+
+  it('discards a shared variant like a local one', async () => {
+    const root = project();
+    const { made, closed } = manager(root);
+    const row = await made.create('a', '/');
+    await made.share(row.id, true);
+
+    await made.discard(row.id);
+
+    expect(await listVariants(root)).toEqual([]);
+    expect(closed).toEqual([row.id]);
+  });
+
+  it('tells the editor when a variant appears in the folder, as after a pull or an agent run', async () => {
+    const root = project();
+    const { made } = manager(root);
+    const changed = vi.fn();
+    const watching = made.watch(changed);
+
+    await createVariant(root, { name: 'From a teammate', routes: ['/'], shared: true });
+
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect((await made.view()).rows.map((r) => r.name)).toEqual(['From a teammate']);
+    watching.dispose();
+  });
+
+  it('tells the editor when a variant folder is removed by a pull', async () => {
+    const root = project();
+    const row = await createVariant(root, { name: 'Gone', routes: ['/'], shared: true });
+    const { made } = manager(root);
+    const changed = vi.fn();
+    const watching = made.watch(changed);
+
+    rmSync(join(root, '.feega/variants', row.id), { recursive: true });
+
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    watching.dispose();
+  });
+
+  it('stays quiet about files outside the variants folder', async () => {
+    const root = project();
+    const { made } = manager(root);
+    const changed = vi.fn();
+    const watching = made.watch(changed);
+
+    writeFileSync(join(root, 'src/Page.svelte'), '<h1>Other</h1>\n');
+    await new Promise((done) => setTimeout(done, 400));
+
+    expect(changed).not.toHaveBeenCalled();
+    watching.dispose();
+  });
+
+  it('leaves a variant that a pull removed while it was open', async () => {
+    const root = project();
+    const { made, closed } = manager(root);
+    const row = await made.create('a', '/');
+    rmSync(join(root, '.feega/variants', row.id), { recursive: true });
+
+    const view = await made.view();
+
+    expect(view.active).toBeNull();
+    expect(made.active()).toBeNull();
+    expect(closed).toEqual([row.id]);
   });
 });
