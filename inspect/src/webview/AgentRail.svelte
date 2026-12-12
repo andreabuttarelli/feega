@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tooltip } from 'bits-ui';
+  import { ContextMenu, DropdownMenu, Tooltip } from 'bits-ui';
   import Plus from '@lucide/svelte/icons/plus';
   import type { AgentDef } from '../agents/agent-def';
   import type { ChatRow } from '../messages';
@@ -7,25 +7,48 @@
   import RailTip from './RailTip.svelte';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
 
-  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; onpick: (def: AgentDef) => void; onnew: () => void };
+  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onnew: () => void; onall: () => void };
 
-  let { defs, chats, unread, needsReply, current, onpick, onnew }: Props = $props();
+  let { defs, chats, unread, needsReply, current, onpick, onedit, onnew, onall }: Props = $props();
 </script>
 
 <Tooltip.Provider delayDuration={250}>
 <div class="agents" data-testid="rail-agents">
   {#each defs as def (def.slug)}
     {@const status = statusOf(def.slug, chats, unread, needsReply)}
-    <RailTip label={def.name} detail={lastTitle(def.slug, chats)}>
-      <button type="button" class="agent" class:on={current === def.slug} aria-label={def.name} data-testid="rail-agent" data-slug={def.slug} data-status={status} onclick={() => onpick(def)}>
-        <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={26} />
-        {#if status !== AgentStatus.Idle}<span class="dot {status}" data-testid="agent-dot"></span>{/if}
-      </button>
-    </RailTip>
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>
+        {#snippet child({ props })}
+          <span {...props} class="tip-wrap">
+            <RailTip label={def.name} detail={lastTitle(def.slug, chats)}>
+              <button type="button" class="agent" class:on={current === def.slug} aria-label={def.name} data-testid="rail-agent" data-slug={def.slug} data-status={status} onclick={() => onpick(def)}>
+                <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={26} />
+                {#if status !== AgentStatus.Idle}<span class="dot {status}" data-testid="agent-dot"></span>{/if}
+              </button>
+            </RailTip>
+          </span>
+        {/snippet}
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content class="rail-menu" data-testid="agent-menu">
+          <ContextMenu.Item class="rail-menu-item" data-testid="agent-edit" onSelect={() => onedit(def)}>Edit agent</ContextMenu.Item>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
   {/each}
-  <RailTip label="New agent">
-    <button type="button" class="add" aria-label="New agent" data-testid="rail-agent-new" onclick={onnew}><Plus size={14} /></button>
-  </RailTip>
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <button {...props} type="button" class="add" aria-label="Add" data-testid="rail-agent-new"><Plus size={14} /></button>
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content class="rail-menu" side="right" sideOffset={8} data-testid="rail-add-menu">
+        <DropdownMenu.Item class="rail-menu-item" data-testid="agent-add" onSelect={onnew}>New agent</DropdownMenu.Item>
+        <DropdownMenu.Item class="rail-menu-item" data-testid="all-chats" onSelect={onall}>All chats</DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>
 </div>
 </Tooltip.Provider>
 
@@ -39,6 +62,32 @@
     margin-top: 8px;
     padding-top: 8px;
     border-top: 1px solid var(--ui-divider);
+  }
+
+  .tip-wrap {
+    display: inline-flex;
+  }
+
+  :global(.rail-menu) {
+    z-index: 45;
+    min-width: 140px;
+    padding: 4px;
+    border-radius: var(--ui-radius-md, 8px);
+    background: var(--ui-panel);
+    border: 1px solid var(--ui-divider);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
+
+  :global(.rail-menu-item) {
+    padding: 6px 8px;
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
+  }
+
+  :global(.rail-menu-item[data-highlighted]) {
+    background: var(--ui-hover);
   }
 
   .agent {

@@ -339,7 +339,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       ai?.list();
     }
     if (m.kind === ToHost.AiStart) {
-      await ai?.start((m as unknown as { agent: AcpId }).agent);
+      const slug = (m as unknown as { slug?: string }).slug;
+      await ai?.start((m as unknown as { agent: AcpId }).agent, slug ? { slug, prompt: '' } : null);
     }
     if (m.kind === ToHost.AiSend) {
       const sending = m as unknown as { context: string | null; images: Picture[] };

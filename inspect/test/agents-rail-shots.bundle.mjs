@@ -61568,7 +61568,8 @@ async function openPanel(appRoot, theme2 = DARK3, cloud, aiOverride, options = {
       ai?.list();
     }
     if (m.kind === "ai-start" /* AiStart */) {
-      await ai?.start(m.agent);
+      const slug2 = m.slug;
+      await ai?.start(m.agent, slug2 ? { slug: slug2, prompt: "" } : null);
     }
     if (m.kind === "ai-send" /* AiSend */) {
       const sending = m;
@@ -61839,20 +61840,27 @@ await snap(8);
 await page.locator("[data-testid=ai-state][aria-label=Ready]").waitFor({ timeout: 1e4 });
 await shot("design-overlay");
 await snap(4);
-await page.locator("[data-testid=ai-input]").fill("echo make the headline calmer");
+await page.locator("[data-testid=ai-input]").fill("hello");
 await snap(4);
 await page.locator("[data-testid=ai-send]").click();
 await snap(14, 150);
 await shot("design-overlay-sent");
+await page.locator("[data-testid=ai-history]").click();
+await shot("panel-history");
+await page.locator("[data-testid=ai-history]").click();
+await snap(3);
+await page.locator("[data-testid=overlay-settings]").click();
+await shot("panel-settings");
+await page.locator("[data-testid=overlay-settings]").click();
 await page.locator("[data-testid=overlay-pin]").click();
-await shot("design-overlay-pinned");
+await shot("panel-pinned");
 await snap(4);
 await page.locator("[data-testid=overlay-pin]").click();
 await page.locator("[data-testid=overlay-close]").click();
-await snap(4);
-await page.locator("[data-testid=agents-mode]").click();
-await shot("agents-slim");
-await page.locator("[data-testid=rail-agent][data-slug=copy-editor]").click();
-await shot("agents-slim-switched");
+await snap(3);
+await page.locator("[data-testid=rail-agent][data-slug=copy-editor]").click({ button: "right" });
+await shot("rail-context-menu");
+await page.locator("[data-testid=agent-edit]").click();
+await shot("edit-from-rail");
 await panel.close();
 execFileSync("ffmpeg", ["-y", "-framerate", "7", "-i", join54(FRAMES2, "f%04d.png"), "-vf", "scale=1440:-2,format=yuv420p", "-c:v", "libx264", "-crf", "20", join54(SHOTS, "open-agent-from-design.mp4")], { stdio: "ignore" });

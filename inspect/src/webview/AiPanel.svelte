@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
@@ -39,7 +39,7 @@
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { onconnect?: () => void; context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
+  type Props = { slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; actions?: Snippet; onconnect?: () => void; context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -48,7 +48,7 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  let { context, tohost, capture, onconnect = () => undefined }: Props = $props();
+  let { slug, panel, panelOpen = false, title, seed, actions, context, tohost, capture, onconnect = () => undefined }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -66,6 +66,8 @@
   let chipOpen = $state(false);
   let chipSheet = $state(Sheet.Models);
   let chatsOpen = $state(false);
+  let chatQuery = $state('');
+  const listed = $derived(ai.chats.filter((chat) => (slug === undefined || chat.slug === slug) && chat.title.toLowerCase().includes(chatQuery.trim().toLowerCase())));
   let renaming = $state<string | null>(null);
   let draft = $state('');
   const now = $derived(ai.chats.length ? Date.now() : 0);
@@ -311,10 +313,14 @@
   <header>
     <Popover.Root bind:open={menu}>
       <Popover.Trigger class="agent-trigger" data-testid="ai-agent" aria-label="Agent">
-        {#if current}<AgentAvatar seed={current.id} provider={current.id} label={current.label} size={26} />{/if}
-        <span class="agent-name">{current ? current.label : 'Choose an agent'}</span>
-        <span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span>
-        <ChevronDown size={12} />
+        {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={26} />{/if}
+        {#if title}
+          <span class="titled"><span class="agent-title" data-testid="overlay-name">{title}</span><span class="sub"><span class="agent-name" data-testid="overlay-provider">{current ? current.label : 'Choose an agent'}</span><span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span><ChevronDown size={12} /></span></span>
+        {:else}
+          <span class="agent-name">{current ? current.label : 'Choose an agent'}</span>
+          <span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span>
+          <ChevronDown size={12} />
+        {/if}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content class="agent-menu" align="start" sideOffset={4} data-testid="ai-agent-menu">
@@ -346,8 +352,9 @@
       <Popover.Portal>
         <Popover.Content class="agent-menu chats-menu" align="end" sideOffset={4} data-testid="ai-chats-menu">
           <button type="button" class="agent-option" data-testid="ai-new-chat" onclick={newChat}><Plus size={14} /><span class="agent-name">New chat</span></button>
-          {#if ai.chats.length}<p class="menu-label">Chats</p>{/if}
-          {#each ai.chats as chat (chat.id)}
+          <input type="search" class="chat-search" placeholder="Search chats" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />
+          {#if listed.length}<p class="menu-label">Chats</p>{:else}<p class="menu-note" data-testid="ai-chat-none">{chatQuery ? 'No match.' : 'No chats yet.'}</p>{/if}
+          {#each listed as chat (chat.id)}
             {@const agent = ai.agents.find((a) => a.id === chat.agent)}
             <div class="chat-row" class:current={chat.id === ai.chat} data-testid="ai-chat-row" data-chat={chat.id}>
               {#if renaming === chat.id}
@@ -367,8 +374,12 @@
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+    {@render actions?.()}
   </header>
 
+  {#if panelOpen && panel}
+    {@render panel()}
+  {:else}
   <div class="thread" data-testid="ai-thread">
     {#if ai.state === AiState.Starting && !ai.items.length}
       <div class="empty" data-testid="ai-connecting">
@@ -586,6 +597,7 @@
       {/if}
     </div>
   </div>
+  {/if}
 </div>
 
 {#if zoomed}
@@ -622,10 +634,46 @@
     color: var(--ui-text);
   }
 
+  .chat-search {
+    width: 100%;
+    box-sizing: border-box;
+    height: var(--ui-hit, 28px);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+  }
+
+  .titled {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.2;
+  }
+
+  .agent-title {
+    font-weight: 600;
+  }
+
+  .sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--ui-text-xs);
+    color: var(--ui-text-3);
+  }
+
   header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 2px;
+  }
+
+  header :global(.history) {
+    margin-left: auto;
   }
 
   .chat-row {

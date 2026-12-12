@@ -16,10 +16,12 @@ const chat = (id: string, slug: string, running: boolean) => ({ id, agent: 'clau
 const rail = (props: Partial<Parameters<typeof mount<typeof AgentRail>>[1]['props']> = {}) => {
   const onpick = vi.fn();
   const onnew = vi.fn();
-  mounted = mount(AgentRail, { target: document.body, props: { defs: DEFAULT_AGENTS, chats: [], unread: {}, needsReply: null, current: null, onpick, onnew, ...props } });
+  const onedit = vi.fn();
+  const onall = vi.fn();
+  mounted = mount(AgentRail, { target: document.body, props: { defs: DEFAULT_AGENTS, chats: [], unread: {}, needsReply: null, current: null, onpick, onedit, onnew, onall, ...props } });
   flushSync();
 
-  return { onpick, onnew };
+  return { onpick, onnew, onedit, onall };
 };
 
 const agent = (slug: string) => document.querySelector(`[data-testid="rail-agent"][data-slug="${slug}"]`) as HTMLElement;
@@ -42,13 +44,11 @@ describe('the agents in the rail', () => {
     expect(agent('ui-polisher').querySelector('[data-testid="agent-dot"]')).toBeNull();
   });
 
-  it('picks an agent and asks for a new one', () => {
-    const { onpick, onnew } = rail();
+  it('picks an agent', () => {
+    const { onpick } = rail();
 
     agent('copy-editor').click();
-    (document.querySelector('[data-testid="rail-agent-new"]') as HTMLElement).click();
 
     expect(onpick).toHaveBeenCalledWith(DEFAULT_AGENTS[2]);
-    expect(onnew).toHaveBeenCalled();
   });
 });

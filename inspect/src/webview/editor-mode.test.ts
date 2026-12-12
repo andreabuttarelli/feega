@@ -26,7 +26,7 @@ describe('the mode table', () => {
   });
 
   it('shows the modes in the order of the rail', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Design system', 'Flows', 'CMS', 'Agents', 'Personas', 'Changes']);
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Design system', 'Flows', 'CMS', 'Personas', 'Changes']);
   });
 
   it('gives every mode its own icon', () => {
@@ -41,7 +41,6 @@ describe('the mode table', () => {
     expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
     expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Flows, RightPanel.None]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
-    expect(panels(SwitchMode.Agents)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Personas)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);
@@ -52,7 +51,6 @@ describe('switching', () => {
   it('shows the editor mode when Flows is not on screen', () => {
     expect(switchOf(EditorMode.Design, false)).toBe(SwitchMode.Design);
     expect(switchOf(EditorMode.Cms, false)).toBe(SwitchMode.Cms);
-    expect(switchOf(EditorMode.Agents, false)).toBe(SwitchMode.Agents);
     expect(switchOf(EditorMode.Personas, false)).toBe(SwitchMode.Personas);
     expect(switchOf(EditorMode.DesignSystem, false)).toBe(SwitchMode.DesignSystem);
     expect(switchOf(EditorMode.Changes, false)).toBe(SwitchMode.Changes);
@@ -63,7 +61,6 @@ describe('switching', () => {
   });
 
   it('maps every editor switch back to its editor mode', () => {
-    expect(EDITOR_OF[SwitchMode.Agents]).toBe(EditorMode.Agents);
     expect(EDITOR_OF[SwitchMode.Cms]).toBe(EditorMode.Cms);
     expect(EDITOR_OF[SwitchMode.Design]).toBe(EditorMode.Design);
   });
@@ -72,7 +69,6 @@ describe('switching', () => {
     const on = (editor: EditorMode, flows: boolean) => SWITCH_SHOWN.filter((s) => modeOn(s, editor, flows));
 
     expect(on(EditorMode.Design, true)).toEqual([SwitchMode.Flows]);
-    expect(on(EditorMode.Agents, false)).toEqual([SwitchMode.Agents]);
     expect(on(EditorMode.Cms, false)).toEqual([SwitchMode.Cms]);
   });
 });
@@ -83,7 +79,7 @@ describe('tabsOfSwitch', () => {
     expect(tabsOfSwitch(EditorMode.Changes, false)).toEqual([Tab.Properties]);
   });
 
-  it.each([[EditorMode.Cms, false], [EditorMode.Agents, false], [EditorMode.Personas, false], [EditorMode.Design, true]] as const)('shows no tab in %s, flows %s', (mode, flows) => {
+  it.each([[EditorMode.Cms, false], [EditorMode.Personas, false], [EditorMode.Design, true]] as const)('shows no tab in %s, flows %s', (mode, flows) => {
     expect(tabsOfSwitch(mode, flows)).toEqual([]);
   });
 });
