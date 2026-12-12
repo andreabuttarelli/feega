@@ -32,7 +32,7 @@ const AI_TELLS = [
 const prose = (t: Topic) => [topicText(t), t.title, t.description, t.hook].join('\n');
 
 describe('topic pages', () => {
-  it('has five frameworks, four editors and three features', () => {
+  it('has five frameworks, four editors and three features and four best-CMS lists', () => {
     expect(pages.map(([path]) => path)).toEqual([
       '/for/react',
       '/for/nextjs',
@@ -45,7 +45,11 @@ describe('topic pages', () => {
       '/integrations/vscodium',
       '/features/git-based-cms',
       '/features/live-share',
-      '/features/realtime-collaboration'
+      '/features/realtime-collaboration',
+      '/best/cms-for-astro',
+      '/best/cms-for-nextjs',
+      '/best/cms-for-sveltekit',
+      '/best/cms-for-nuxt'
     ]);
   });
 

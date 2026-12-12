@@ -104,6 +104,15 @@ export const articleJsonLd = (article: { title: string; description: string; pat
     publisher: { '@type': 'Organization', name: 'Feega', url: SITE }
   });
 
+const itemListJsonLd = (names: readonly string[]) =>
+  script({
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    itemListOrder: 'https://schema.org/ItemListOrderAscending',
+    numberOfItems: names.length,
+    itemListElement: names.map((name, i) => ({ '@type': 'ListItem', position: i + 1, name }))
+  });
+
 export const topicJsonLd = (topic: Topic, path: string) =>
   script({
     '@context': 'https://schema.org',
@@ -119,6 +128,7 @@ export const topicJsonLd = (topic: Topic, path: string) =>
     publisher: { '@type': 'Organization', name: 'Feega', url: SITE }
   }) +
   script(ORGANIZATION) +
+  (topic.ranking ? itemListJsonLd(topic.ranking) : '') +
   faqJsonLd(topic.questions);
 
 export const howToJsonLd = (name: string, steps: readonly { name: string; text: string }[]) =>

@@ -24,6 +24,7 @@ export type Topic = {
   readonly questions: readonly Question[];
   readonly sources: readonly Source[];
   readonly readNext: readonly string[];
+  readonly ranking?: readonly string[];
 };
 
 export type Hub = {
