@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADMIN_PAGES, AdminExtra, AdminPage, activeAdminPage, adminHref, isAdminPath } from './pages';
+import { ADMIN_PAGES, AdminExtra, AdminPage, CRM_PAGES, CrmPage, activeAdminPage, activeCrmPage, adminHref, isAdminPath } from './pages';
 
 describe('admin pages', () => {
   it('lists the sixteen pages in order', () => {
@@ -27,6 +27,7 @@ describe('admin pages', () => {
   it('recognizes admin paths only', () => {
     expect(isAdminPath('/app/admin/stats')).toBe(true);
     expect(isAdminPath('/app/admin/stats/retention')).toBe(true);
+    expect(isAdminPath('/app/admin/crm/contacts/abc')).toBe(true);
     expect(isAdminPath('/app')).toBe(false);
     expect(isAdminPath('/app/links')).toBe(false);
   });
@@ -62,5 +63,13 @@ describe('admin pages', () => {
 
   it('says which pages leave internal devices out', () => {
     expect(ADMIN_PAGES.filter((page) => page.internal).map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Retention, AdminPage.Usage, AdminPage.Funnel, AdminPage.Errors, AdminPage.Sources]);
+  });
+
+  it('lists the crm pages in order and finds the current one, contact pages counting as contacts', () => {
+    expect(CRM_PAGES.map((page) => page.href)).toEqual(['/app/admin/crm', '/app/admin/crm/contacts', '/app/admin/crm/pipeline', '/app/admin/crm/import']);
+    expect(activeCrmPage('/app/admin/crm')).toBe(CrmPage.Today);
+    expect(activeCrmPage('/app/admin/crm/contacts/abc')).toBe(CrmPage.Contacts);
+    expect(activeCrmPage('/app/admin/crm/pipeline/')).toBe(CrmPage.Pipeline);
+    expect(activeCrmPage('/app/admin/stats')).toBeNull();
   });
 });

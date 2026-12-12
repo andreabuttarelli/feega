@@ -59,6 +59,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['usage_events']
   },
   {
+    path: 'src/lib/server/crm/supabase-repo.ts — crmRepo (page /app/admin/crm)',
+    why: "crm_contacts and crm_events are the founder's outreach list: they grant nothing to anon/authenticated, and no org policy can express an ADMIN_EMAILS allowlist. The layout load and every form action check the signed-in email against that allowlist before any call. The org_id of every row is the admin's own first org (orgs_members of the signed-in user), never a request value. It lists, inserts and updates contacts and lists and inserts timeline events of that org, and reads only the admin's own orgs_members row.",
+    tables: ['crm_contacts', 'crm_events', 'orgs_members']
+  },
+  {
     path: 'src/lib/server/admin/internal-devices-db.ts — internalDevicesDb (page /app/admin/stats/devices)',
     why: "admin_internal_devices keeps the hashed ids of the team's own machines so the admin numbers leave them out; it grants nothing to anon/authenticated and its rows are not the viewer's org. The page load and both form actions check the signed-in email against the ADMIN_EMAILS allowlist before any call. It lists the rows with their event counts through admin_internal_devices_overview, upserts one row (a 32 hex device id and a label of at most 60 characters, both validated before the call) and deletes one row by id. It never returns events, install ids or any other user's data.",
     tables: ['admin_internal_devices', 'usage_events']

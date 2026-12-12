@@ -5,7 +5,7 @@ import { isAdmin } from './admins';
 const SEE_OTHER = 303;
 const NOT_FOUND = 404;
 
-export async function requireAdmin(safeGetSession: () => Promise<{ user: { email?: string | null } | null }>) {
+export async function requireAdmin<User extends { email?: string | null }>(safeGetSession: () => Promise<{ user: User | null }>) {
   const { user } = await safeGetSession();
   if (!user) {
     throw redirect(SEE_OTHER, '/login');
