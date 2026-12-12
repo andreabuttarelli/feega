@@ -113,6 +113,18 @@ export const modeFor = ({ event, before, reachable, full, target }) => {
 	return MODE_DIFF;
 };
 
+const listOf = (text) => text.split(',').map((item) => item.trim()).filter(Boolean);
+
+export const narrowed = (result, onlyOs, onlyFixtures) => {
+	const oses = listOf(onlyOs);
+	const fixtures = listOf(onlyFixtures);
+	if (oses.length === 0 && fixtures.length === 0) {
+		return result;
+	}
+	const matrix = result.matrix.filter((row) => (oses.length === 0 || oses.includes(row.os)) && (fixtures.length === 0 || fixtures.includes(row.fixture)));
+	return { matrix, unit: false, relay: false };
+};
+
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
 
 const isReachable = (sha) => {
@@ -132,7 +144,7 @@ const main = () => {
 	const reachable = !base || isReachable(base);
 	const mode = modeFor({ event, before: base ?? '', reachable, full, target });
 	const files = mode === MODE_DIFF || mode === MODE_LINUX ? changedFiles(base, head) : [];
-	const result = scope(files, mode);
+	const result = narrowed(scope(files, mode), process.env.ONLY_OS ?? '', process.env.ONLY_FIXTURES ?? '');
 
 	const lines = [
 		`matrix=${JSON.stringify({ include: result.matrix })}`,

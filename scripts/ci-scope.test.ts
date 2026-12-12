@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXTURES, MODE_DIFF, MODE_FULL, MODE_LINUX, MODE_SMOKE, OS_FULL, OS_UBUNTU, modeFor, scope } from './ci-scope.mjs';
+import { FIXTURES, MODE_DIFF, MODE_FULL, MODE_LINUX, MODE_SMOKE, OS_FULL, OS_UBUNTU, modeFor, narrowed, scope } from './ci-scope.mjs';
 
 const cell = (os: string, fixture: string) => ({ os, fixture });
 
@@ -102,5 +102,21 @@ describe('modeFor', () => {
 
 	it('dispatch senza full: smoke', () => {
 		expect(modeFor({ event: 'workflow_dispatch', before: '', reachable: true, full: 'false' })).toBe(MODE_SMOKE);
+	});
+});
+
+describe('narrowed', () => {
+	const full = scope([], MODE_FULL);
+
+	it('sin filtri lascia tutto', () => {
+		expect(narrowed(full, '', '')).toBe(full);
+	});
+
+	it('un solo OS e una fixture: una cella, niente unit e relay', () => {
+		expect(narrowed(full, 'macos-latest', 'vite-vanilla')).toEqual({ matrix: [cell('macos-latest', 'vite-vanilla')], unit: false, relay: false });
+	});
+
+	it('piu fixture separate da virgola', () => {
+		expect(narrowed(full, 'macos-latest', 'vite-vanilla, astro-css').matrix).toEqual([cell('macos-latest', 'vite-vanilla'), cell('macos-latest', 'astro-css')]);
 	});
 });

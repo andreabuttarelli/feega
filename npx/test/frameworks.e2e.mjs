@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -29,6 +29,7 @@ const READY_MS = 180_000;
 const SETTLE_MS = 2500;
 const ONBOARDING_MS = 10_000;
 const SELECT_MS = 10_000;
+const ARTIFACTS = process.env.FEEGA_E2E_ARTIFACTS;
 const NEW_TITLE = 'Ship faster than planned';
 const COLOUR = '#0078d4';
 
@@ -93,9 +94,41 @@ try {
     assert.ok(!text.includes('data-feega'), 'the page shows stamped attributes as text');
   });
 
+  const keepEvidence = async (name) => {
+    if (!ARTIFACTS) {
+      return;
+    }
+    mkdirSync(ARTIFACTS, { recursive: true });
+    await page.screenshot({ path: join(ARTIFACTS, `${name}.png`), fullPage: true });
+    const box = await frame.locator('h1').first().boundingBox();
+    const at = box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const facts = await page.evaluate((point) => {
+      const top = point ? document.elementFromPoint(point.x, point.y) : null;
+      const outer = (el) => (el ? el.outerHTML.slice(0, 400) : null);
+      const iframe = document.querySelector('[data-testid="app-frame"]');
+      const rect = iframe?.getBoundingClientRect();
+      const inner = point && rect && iframe.contentDocument ? iframe.contentDocument.elementFromPoint(point.x - rect.left, point.y - rect.top) : null;
+      return {
+        viewport: { w: innerWidth, h: innerHeight },
+        iframeRect: rect && { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
+        point,
+        topElementAtPoint: outer(top),
+        frameElementAtPoint: outer(inner),
+        layersRows: document.querySelectorAll('[data-testid="layers"] [data-layer]').length,
+        selectedRows: document.querySelectorAll('[data-layer][aria-selected="true"]').length,
+        layersVisible: Boolean(document.querySelector('[data-testid="layers"]')?.offsetParent)
+      };
+    }, at);
+    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box }, null, 2));
+    writeFileSync(join(ARTIFACTS, `${name}.html`), await page.content());
+  };
+
   await check('select to source: the picked element has a layer', async () => {
     await frame.locator('h1').first().click();
-    await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').first().waitFor({ timeout: SELECT_MS });
+    await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').first().waitFor({ timeout: SELECT_MS }).catch(async (error) => {
+      await keepEvidence('select-to-source');
+      throw error;
+    });
     assert.equal(await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').count(), 1, 'a layer is selected');
   });
 
