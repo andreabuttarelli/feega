@@ -74,6 +74,10 @@ try {
   cli = launched.cli;
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+  const startedAt = Date.now();
+  const trail = [];
+  page.on('framenavigated', (navigated) => trail.push(`${Date.now() - startedAt}ms navigated ${navigated.url()}`));
+  page.on('console', (message) => trail.push(`${Date.now() - startedAt}ms console.${message.type()} ${message.text().slice(0, 200)}`));
   await page.goto(launched.url);
   const frame = page.frameLocator('[data-testid="app-frame"]');
   await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
@@ -119,7 +123,7 @@ try {
         layersVisible: Boolean(document.querySelector('[data-testid="layers"]')?.offsetParent)
       };
     }, at);
-    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box }, null, 2));
+    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box, trail }, null, 2));
     writeFileSync(join(ARTIFACTS, `${name}.html`), await page.content());
   };
 
