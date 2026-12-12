@@ -75,7 +75,31 @@ export function resizedBox(box: FrameBox, handle: Handle, dx: number, dy: number
 
 export const movedBox = (box: FrameBox, dx: number, dy: number): FrameBox => ({ ...box, x: box.x + dx, y: box.y + dy });
 
-export const besideBox = (source: FrameBox, size: Size): FrameBox => ({ x: source.x + source.w + NEIGHBOUR_GAP, y: source.y, ...presetOf(size) });
+const meets = (a: FrameBox, b: FrameBox) => a.x < b.x + b.w + NEIGHBOUR_GAP && b.x < a.x + a.w + NEIGHBOUR_GAP && a.y < b.y + b.h + NEIGHBOUR_GAP && b.y < a.y + a.h + NEIGHBOUR_GAP;
+
+const SCAN_LIMIT = 200;
+
+export function freeBox(source: FrameBox, size: Size, others: FrameBox[]): FrameBox {
+  const dims = presetOf(size);
+  const right = { x: source.x + source.w + NEIGHBOUR_GAP, y: source.y };
+  const spots = [right, { x: source.x, y: source.y + source.h + NEIGHBOUR_GAP }, { x: source.x - dims.w - NEIGHBOUR_GAP, y: source.y }];
+  for (const spot of spots) {
+    const box = { ...spot, ...dims };
+    if (!others.some((one) => meets(box, one))) {
+      return box;
+    }
+  }
+  let box = { ...right, ...dims };
+  for (let i = 0; i < SCAN_LIMIT; i++) {
+    const blocker = others.find((one) => meets(box, one));
+    if (!blocker) {
+      return box;
+    }
+    box = { ...box, x: blocker.x + blocker.w + NEIGHBOUR_GAP };
+  }
+
+  return box;
+}
 
 export const snappedBox = (box: FrameBox, size: Size): FrameBox => ({ x: box.x, y: box.y, ...presetOf(size) });
 

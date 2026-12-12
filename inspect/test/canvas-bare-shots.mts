@@ -33,6 +33,7 @@ assert.equal(box!.width, 1440, 'the pages canvas fills the width');
 await page.screenshot({ path: SHOT.replace(/\.png$/, '-pages.png') });
 
 await page.locator('[data-testid="canvas-frame"] [data-testid="canvas-open"]:not([disabled])').first().click();
+await page.locator('[data-testid="frame-edit"]').click();
 await pages.waitFor({ state: 'detached' });
 await shown();
 

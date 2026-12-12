@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Handle, MIN_SIDE, PickKind, besideBox, pickDevice, placedFrames, resizedBox, sizeOfBox } from './flow-boxes';
+import { Handle, MIN_SIDE, PickKind, freeBox, pickDevice, placedFrames, resizedBox, sizeOfBox } from './flow-boxes';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
@@ -38,7 +38,7 @@ describe('pickDevice', () => {
 
   it('creates a phone frame from the desktop frame, beside it', () => {
     expect(pickDevice(desktop, [], Size.Phone, [], '/')).toEqual({ kind: PickKind.Create, key: '/::phone', size: Size.Phone });
-    expect(besideBox(desktop.box, Size.Phone)).toMatchObject({ x: 1600, y: 0, w: 390, h: 844 });
+    expect(freeBox(desktop.box, Size.Phone, [desktop.box])).toMatchObject({ x: 1600, y: 0, w: 390, h: 844 });
   });
 
   it('selects the frame that already has the size', () => {
@@ -62,5 +62,23 @@ describe('pickDevice', () => {
   it('knows the size of a preset box', () => {
     expect(sizeOfBox({ w: 768, h: 1024 })).toBe(Size.Tablet);
     expect(sizeOfBox({ w: 700, h: 1024 })).toBeNull();
+  });
+});
+
+describe('freeBox', () => {
+  const source = { x: 0, y: 0, w: 1440, h: 900 };
+  const intersects = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it('takes the spot beside the source when it is free', () => {
+    expect(freeBox(source, Size.Tablet, [source])).toMatchObject({ x: 1600, y: 0, w: 768, h: 1024 });
+  });
+
+  it('never lands on a neighbour', () => {
+    const blog = { x: 1500, y: 0, w: 1440, h: 900 };
+    const below = { x: 0, y: 1000, w: 1440, h: 900 };
+    const box = freeBox(source, Size.Phone, [source, blog, below]);
+
+    expect(intersects(box, blog) || intersects(box, below) || intersects(box, source)).toBe(false);
+    expect([box.w, box.h]).toEqual([390, 844]);
   });
 });

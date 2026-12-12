@@ -53,7 +53,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
-  import { DEVICE_SIZES, GestureKind, Handle, PickKind, besideBox, boxOfFrame, frameKey, isPage, layoutOf, movedBox, pickDevice, placedFrames, resizedBox, sizeOfBox, snappedBox } from './flow-boxes';
+  import { DEVICE_SIZES, GestureKind, Handle, PickKind, freeBox, boxOfFrame, frameKey, isPage, layoutOf, movedBox, pickDevice, placedFrames, resizedBox, sizeOfBox, snappedBox } from './flow-boxes';
   import { FLOW_ROW_HEAD, columnsOfPages, layoutFlows, shownDevices, toggleDevice, type Devices } from './flow-layout';
   import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
   import { arrowsOf, edgesOf, isErrorPage, type Arrow } from './flows';
@@ -84,11 +84,6 @@
   const rows = $derived(withReached(rowsIn, reached));
 
   const FLOWS_MIN_LIVE_WIDTH = 40;
-
-  const EXTRA_DEVICES = [
-    { size: Size.Tablet, icon: Tablet },
-    { size: Size.Phone, icon: Smartphone }
-  ];
 
   let snaps = $state<Record<string, { target: string; url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[] }>>({});
   let open = $state<string[]>(untrack(() => restored.open));
@@ -166,7 +161,7 @@
   const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
 
   const pathsOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.to))] : []);
-  const deviceOf = (f: CanvasFrame) => (boxes[f.key] ? { w: f.width, h: f.height } : { w: SIZES[f.size].width ?? f.width, h: SIZES[f.size].height ?? f.height });
+  const deviceOf = (f: CanvasFrame) => (boxes[f.key] && f.width !== SIZES[f.size].width ? { w: f.width, h: f.height } : { w: SIZES[f.size].width ?? f.width, h: SIZES[f.size].height ?? f.height });
   const jobOf = (f: CanvasFrame): SnapJob => ({ key: f.key, target: f.target!, x: f.x, y: f.y, width: f.width, height: f.height, device: deviceOf(f), sources: sourcesOf(f), paths: pathsOf(f), ...extrasOf(f) });
 
   const WAYS: Record<string, StateWay> = { force: StateWay.Force, visit: StateWay.Visit, data: StateWay.Data };
@@ -589,7 +584,7 @@
 
   const LAYOUT_QUIET_MS = 300;
   const DRAG_THRESHOLD_PX = 3;
-  const PILL_MIN_SCREEN_PX = 180;
+  const PILL_MIN_SCREEN_PX = 120;
   const HANDLES = [Handle.NorthWest, Handle.North, Handle.NorthEast, Handle.East, Handle.SouthEast, Handle.South, Handle.SouthWest, Handle.West];
   const DEVICE_ICONS = [
     { size: Size.Desktop, icon: Monitor },
@@ -658,9 +653,12 @@
       if (!gesture) {
         return;
       }
+      const resized = kind === GestureKind.Resize;
       boxes = { ...boxes, [key]: gesture.box };
       gesture = null;
-      queue.invalidate([key]);
+      if (resized) {
+        queue.invalidate([key]);
+      }
       planLayout();
     };
     window.addEventListener('pointermove', move);
@@ -690,7 +688,7 @@
       selected = pick.key;
       return;
     }
-    const box = pick.kind === PickKind.Create ? besideBox(boxOfFrame(frame), size) : snappedBox(boxOfFrame(frame), size);
+    const box = pick.kind === PickKind.Create ? freeBox(boxOfFrame(frame), size, pageFrames.map(boxOfFrame)) : snappedBox(boxOfFrame(frame), size);
     if (pick.kind === PickKind.Create) {
       devices = toggleDevice(devices, frame.route, size);
     }
@@ -794,7 +792,7 @@
   startView={restored.view}
   onview={watch}
   {hitOf}
-  onopen={(frame) => isPage(frame) && (selected = frame.key)}
+  onopen={(frame) => (isPage(frame) ? (selected = frame.key) : openFrame(frame))}
   ondblopen={openFrame}
   onframedown={pressFrame}
   onclose={closeOrDeselect}
@@ -807,7 +805,7 @@
     <StickyNotes {notes} scale={view.scale} onchange={onnotes} />
     <VariantBand cards={band.cards} active={pageVariants?.active ?? null} onpick={pickedVariant} />
     {#each layout.rows as row (row.route)}
-      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{externalLabel(row.route)}</button>{/if}{#if isExternal(row.route)}<span class="tag" data-testid="canvas-external" title="A web page from outside this project">external</span>{/if}{#if problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
+      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${deskOf(row.route)?.x ?? row.x}px;top:${deskOf(row.route)?.y ?? row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{externalLabel(row.route)}</button>{/if}{#if isExternal(row.route)}<span class="tag" data-testid="canvas-external" title="A web page from outside this project">external</span>{/if}{#if problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}
@@ -822,7 +820,9 @@
               {#each DEVICE_ICONS as { size, icon: Icon } (size)}
                 <button type="button" class:on={sizeOfBox(boxOfFrame(f)) === size} data-testid="frame-device" data-size={size} title={`${SIZES[size].label}: ${SIZES[size].width} × ${SIZES[size].height}`} aria-label={`${SIZES[size].label} frame`} onpointerdown={(e) => e.stopPropagation()} onclick={() => pickSize(f, size)}><Icon size="1em" /></button>
               {/each}
+              {#if f.key === selected}
               <button type="button" class="delete" data-testid="frame-delete" title="Delete this frame (Delete)" aria-label="Delete frame" onpointerdown={(e) => e.stopPropagation()} onclick={() => removeFrame(f)}><Trash2 size="1em" /></button>
+              {/if}
             </div>
             {#if f.key === selected}
               <div class="outline" data-testid="frame-outline"></div>
@@ -905,28 +905,27 @@
 
   .pill {
     position: absolute;
-    top: 0.6em;
-    right: 0.6em;
+    right: 0;
+    bottom: calc(100% + 0.5em);
     display: flex;
-    gap: 0.15em;
-    padding: 0.2em;
+    gap: 0.1em;
+    padding: 0.1em;
     border-radius: var(--ui-radius-full);
-    background: color-mix(in srgb, var(--ui-panel) 92%, transparent);
-    box-shadow: 0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 14%, transparent);
+    background: var(--ui-input);
     pointer-events: auto;
   }
 
   .pill button {
     display: grid;
     place-items: center;
-    width: 2em;
-    height: 2em;
+    width: 1.7em;
+    height: 1.7em;
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-full);
     background: none;
     color: var(--ui-text-2);
-    font-size: inherit;
+    font-size: 0.9em;
     cursor: pointer;
   }
 
