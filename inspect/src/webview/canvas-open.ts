@@ -5,7 +5,7 @@ import { NodeKind } from './flow-tree';
 import { PageStateChoice } from './page-states';
 import type { Size } from './sizes';
 
-export type CanvasOpen = { route: string; size: Size; path?: PathStep[]; state?: PageStateChoice };
+export type CanvasOpen = { route: string; size: Size; path?: PathStep[]; state?: PageStateChoice; select?: string };
 
 const CHOICES: Record<StateKind, PageStateChoice> = {
   [StateKind.Loading]: PageStateChoice.Loading,

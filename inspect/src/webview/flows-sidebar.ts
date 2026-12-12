@@ -2,6 +2,7 @@ import type { LoadedFlow } from '../host/flow-record';
 import { Size } from './sizes';
 import { FocusKind, type FlowsFocus } from './flows-focus';
 import type { PageRow } from './pages';
+import { PageOrder, sortByProblems, type PageProblems } from './site-issues';
 
 export enum ItemKind {
   Header = 'header',
@@ -30,3 +31,12 @@ const FOCUS: Record<ItemKind, (item: SidebarItem) => FlowsFocus | null> = {
 };
 
 export const focusOfItem = (item: SidebarItem): FlowsFocus | null => FOCUS[item.kind](item);
+
+export function pagesInOrder(rows: PageRow[], problems: PageProblems[], order: PageOrder): PageRow[] {
+  if (order === PageOrder.Canvas) {
+    return rows;
+  }
+  const ranked = sortByProblems(problems).flatMap((page) => rows.find((row) => row.route === page.route) ?? []);
+
+  return [...ranked, ...rows.filter((row) => !ranked.includes(row))];
+}
