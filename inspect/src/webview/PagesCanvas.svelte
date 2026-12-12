@@ -132,7 +132,7 @@
   });
 
   const heights = $derived(Object.fromEntries(Object.entries(snaps).filter(([, snap]) => snap.height > 0).map(([key, snap]) => [key, snap.height])));
-  const columns = $derived(columnsOfPages(rows.map((r) => r.route), edgesOf(rows)));
+  const columns = $derived(columnsOfPages(rows.map((r) => r.route)));
   const treeOfRow = (route: string, states: PageRow['states']) => treeOf(route, states, snaps[`${route}::${Size.Desktop}`]?.branches);
   const trees = $derived(Object.fromEntries(rows.map((r) => [r.route, treeOfRow(r.route, r.states)])));
   const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));

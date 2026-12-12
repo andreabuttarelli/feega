@@ -9,32 +9,28 @@ const edge = (from: string, to: string) => ({ from, to });
 const pages = (...routes: string[]) => routes.map((route) => ({ route, dynamic: false }));
 
 describe('columnsOfPages', () => {
-  it('puts the home page first and each page one column after the page that links to it', () => {
-    const edges = [edge('/', '/pricing'), edge('/', '/about'), edge('/pricing', '/signup')];
-
-    expect(columnsOfPages(['/signup', '/about', '/pricing', '/'], edges)).toEqual([['/'], ['/pricing', '/about'], ['/signup']]);
+  it('puts the home page alone in the first column', () => {
+    expect(columnsOfPages(['/a', '/', '/b'])[0]).toEqual(['/']);
   });
 
-  it('takes the shortest way to a page', () => {
-    const edges = [edge('/', '/a'), edge('/a', '/b'), edge('/', '/b')];
+  it('groups pages by their first path segment, parent first', () => {
+    const columns = columnsOfPages(['/', '/blog/b', '/blog', '/alternatives/x', '/blog/a', '/alternatives']);
 
-    expect(columnsOfPages(['/', '/a', '/b'], edges)).toEqual([['/'], ['/a', '/b']]);
+    expect(columns).toEqual([['/'], ['/alternatives', '/alternatives/x'], ['/blog', '/blog/a', '/blog/b']]);
   });
 
-  it('puts pages nothing links to in a last column', () => {
-    expect(columnsOfPages(['/', '/a', '/lost'], [edge('/', '/a')])).toEqual([['/'], ['/a'], ['/lost']]);
+  it('shares columns between top-level pages that have no children', () => {
+    expect(columnsOfPages(['/', '/cookies', '/agencies', '/terms'])).toEqual([['/'], ['/agencies', '/cookies', '/terms']]);
   });
 
-  it('survives a loop', () => {
-    expect(columnsOfPages(['/', '/a'], [edge('/', '/a'), edge('/a', '/')])).toEqual([['/'], ['/a']]);
-  });
+  it('splits a long group into several columns', () => {
+    const blog = Array.from({ length: 8 }, (_, i) => `/blog/p${i}`);
 
-  it('starts from the first page when there is no home page', () => {
-    expect(columnsOfPages(['/a', '/b'], [edge('/a', '/b')])).toEqual([['/a'], ['/b']]);
+    expect(columnsOfPages(['/', ...blog]).map((c) => c.length)).toEqual([1, 6, 2]);
   });
 
   it('has no columns without pages', () => {
-    expect(columnsOfPages([], [])).toEqual([]);
+    expect(columnsOfPages([])).toEqual([]);
   });
 });
 
@@ -62,6 +58,14 @@ describe('devices on a card', () => {
 });
 
 describe('layoutFlows', () => {
+  it('wraps many columns into rows so the shape stays wide', () => {
+    const routes = Array.from({ length: 12 }, (_, i) => `/g${i}/${i}`).flatMap((r) => [r.split('/').slice(0, 2).join('/'), r]);
+    const { bounds } = layoutFlows(pages('/', ...routes), columnsOfPages(['/', ...routes]), {}, {});
+
+    expect(bounds.width / bounds.height).toBeLessThan(3);
+    expect(bounds.width / bounds.height).toBeGreaterThan(1);
+  });
+
   const desktop = SIZES[Size.Desktop].width!;
   const two = [['/'], ['/a', '/b']];
 
