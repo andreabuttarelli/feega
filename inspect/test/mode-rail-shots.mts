@@ -37,6 +37,11 @@ const shot = async (name: string) => {
 
 await panel.pickAt('h1');
 await shot('design');
+const centres = await page.evaluate(() => {
+  const mid = (el: Element | null) => { const r = el!.getBoundingClientRect(); return r.y + r.height / 2; };
+  return { logo: mid(document.querySelector('[data-testid=rail-logo] > *')), toggle: mid(document.querySelector('.toolbar button')) };
+});
+console.log('centres', JSON.stringify(centres));
 
 await page.locator('[data-testid=flows-mode]').click();
 await shot('flows');
