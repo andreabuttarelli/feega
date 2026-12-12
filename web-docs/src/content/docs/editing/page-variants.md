@@ -75,9 +75,11 @@ In `.feega/variants/<name>/` in your project. Each variant holds the full conten
 
 ## Supported apps
 
-Vite based apps: SvelteKit, Astro, React Router and plain Vite (React, Vue, Svelte). Next.js, Nuxt, Gatsby, Angular and other frameworks do not show the button yet. The agent tool `feega_variant_to_page` already saves a variant as a page in Next.js, Nuxt, Gatsby and Remix projects.
+Vite based apps: SvelteKit, Astro, React Router and plain Vite (React, Vue, Svelte), and Next.js with the app router or the pages router. Nuxt, Gatsby, Angular and other frameworks do not show the button yet. The agent tool `feega_variant_to_page` already saves a variant as a page in Next.js, Nuxt, Gatsby and Remix projects.
 
 Saving as a page is not available for Angular routes, for Nuxt 2 style `_slug` pages, for Remix routes kept in folders (`app/routes/blog/route.tsx`), or for routes that only a custom `flatRoutes` option or a router plugin produces.
+
+In a Next.js app each variant runs its own `next dev` server on a copy of your source, kept in `.feega/preview/<name>/` and deleted when the variant goes away or the editor closes. The first preview takes a few seconds to start and each running server uses its own memory, so Feega keeps at most three variant previews alive at once, the active one first. Compare shows the others when you switch to them.
 
 A new variant reloads open previews the first time it changes a file. Images you add while editing a variant are written to the real project.
 

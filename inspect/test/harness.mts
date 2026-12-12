@@ -62,8 +62,9 @@ import { viewForVisitor } from '../src/host/share/view-filter.ts';
 import { nodeGit } from '../src/host/node-git.ts';
 import { aiChat, type ChatRecord } from '../src/host/ai/ai-chat.ts';
 import { imageStore } from '../src/host/ai/image-store.ts';
-import { PageBridge, devProxy } from '../src/host/dev-proxy.ts';
+import { PageBridge } from '../src/host/dev-proxy.ts';
 import { pageVariants } from '../src/host/page-variants.ts';
+import { variantPreviews } from '../src/host/variant-proxy.ts';
 import { tmpdir } from 'node:os';
 import { Policy } from '../src/host/ai/permission-policy.ts';
 import type { AgentEnv } from '../src/host/agents.ts';
@@ -97,7 +98,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   }
   let variants: ReturnType<typeof pageVariants>;
   const edits = fileEdits(appRoot, undefined, undefined, undefined, () => variants?.active() ?? null);
-  variants = pageVariants({ root: () => appRoot, upstream: () => running.upstream, supported: () => true, proxy: (upstream, variant) => devProxy(upstream, launcher, undefined, { variant, bridge: PageBridge.Inject }), write: (route, changes) => edits.page(route, changes) });
+  const preview = variantPreviews({ root: () => appRoot, plan: () => running.plan, launcher: () => launcher, bridge: () => PageBridge.Inject });
+  variants = pageVariants({ root: () => appRoot, upstream: () => running.upstream, supported: () => true, proxy: preview.proxy, previews: preview.previews, write: (route, changes) => edits.page(route, changes) });
+  const variantsWatching = variants.watch(() => undefined);
   const classes = classIndex(appRoot, {});
   const styling = await stylingOf(appRoot);
 
@@ -224,6 +227,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.PageVariantNew || m.kind === ToHost.PageVariantUse) {
       await (m.kind === ToHost.PageVariantNew ? variants.create(m.name as string, m.route as string) : variants.use(m.id as string | null));
       await appShown();
+      await variantsShown();
+    }
+    if (m.kind === ToHost.PageVariantApply) {
+      const out = await variants.apply(m.id as string);
+      await history();
+      await appShown();
+      await variantsShown(out.ok ? undefined : out.reason);
+    }
+    if (m.kind === ToHost.PageVariantShare) {
+      await variants.share(m.id as string, m.shared as boolean);
       await variantsShown();
     }
     if (m.kind === ToHost.PageVariantToPage) {
@@ -515,6 +528,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const close = async () => {
     closed = true;
+    variantsWatching.dispose();
     await browser.close();
     server.close();
     running.stop();
