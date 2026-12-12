@@ -14,9 +14,9 @@ export enum Side {
 
 export type Place = { centre: number; top: number; side: Side };
 
-export function placeOf(box: Rect, scale: number): Place {
+export function placeOf(box: Rect, scale: number, clearance: number): Place {
   const centre = (box.x + box.width / 2) * scale;
-  const above = box.y * scale - BAR_HEIGHT_PX - GAP_PX;
+  const above = box.y * scale - clearance - BAR_HEIGHT_PX - GAP_PX;
   if (above >= 0) {
     return { centre, top: above, side: Side.Above };
   }

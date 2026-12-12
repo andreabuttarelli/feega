@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { ToHost, type HostMessage, type Rect } from '../messages';
   import type { AcpId } from '../host/ai/acp-agents';
   import { ai, aiSaid } from './ai-state.svelte';
+  import { quickAsk } from './quick-ask-state.svelte';
   import { defaultAgent } from './ai-view';
   import { Phase, QUICK_ASK_COPIED, QUICK_ASK_FAILED, QUICK_ASK_PLACEHOLDER, phaseOf, placeOf, promptOf, type Pending } from './quick-ask';
 
@@ -18,23 +18,42 @@
     tohost: (message: HostMessage) => void;
     oncopy: (text: string) => void;
     onnote: (text: string) => void;
-    onopenchat: () => void;
   };
 
   const FIELD_MAX_PX = 120;
 
-  let { rect, scale, hidden, selection, focusTick, context, tohost, oncopy, onnote, onopenchat }: Props = $props();
+  let { rect, scale, hidden, selection, focusTick, context, tohost, oncopy, onnote }: Props = $props();
 
   let text = $state('');
   let closedFor = $state<string | null>(null);
   let input = $state<HTMLTextAreaElement>();
+  let layer = $state<HTMLElement>();
+  let clearance = $state(0);
   let ask = $state<{ text: string; context: string | null; pending: Pending } | null>(null);
-  let thread = $state<string | null>(null);
 
   const empty = $derived(text.trim() === '');
   const visible = $derived(rect !== null && !hidden && closedFor !== selection);
-  const place = $derived(rect ? placeOf(rect, scale) : null);
-  const running = $derived(thread !== null && ai.chats.some((chat) => chat.id === thread && chat.running));
+  const place = $derived(rect ? placeOf(rect, scale, clearance) : null);
+
+  function measureLabel() {
+    if (!layer || !rect) {
+      clearance = 0;
+      return;
+    }
+    const tops = [...(layer.parentElement?.querySelectorAll('.picked .tags') ?? [])].map((tag) => tag.getBoundingClientRect().top);
+    if (tops.length === 0) {
+      clearance = 0;
+      return;
+    }
+    clearance = Math.max(0, rect.y * scale - (Math.min(...tops) - layer.getBoundingClientRect().top));
+  }
+
+  $effect(() => {
+    void rect;
+    void scale;
+    void selection;
+    void tick().then(measureLabel);
+  });
 
   onMount(() => {
     if (!ai.listed) {
@@ -86,7 +105,7 @@
       if (step.phase === Phase.Send) {
         aiSaid(ask.text, ask.context);
         tohost({ kind: ToHost.AiSend, text: ask.text, context: ask.context, images: [] });
-        thread = step.thread;
+        quickAsk.thread = step.thread;
         ask = null;
       }
     });
@@ -130,16 +149,9 @@
       submit();
     }
   }
-
-  function openChat() {
-    if (thread !== null) {
-      tohost({ kind: ToHost.AiOpen, chat: thread });
-    }
-    onopenchat();
-  }
 </script>
 
-<div class="layer">
+<div class="layer" bind:this={layer}>
   {#if visible && place}
     <div class="quick-ask" data-testid="quick-ask" data-side={place.side} style={`--centre:${place.centre}px;--top:${place.top}px`}>
       <div class="inner">
@@ -147,13 +159,6 @@
         <button type="button" class="send" data-testid="quick-ask-send" aria-label="Send" disabled={empty} onclick={submit}><ArrowUp size={14} /></button>
       </div>
     </div>
-  {/if}
-
-  {#if running}
-    <button type="button" class="running" data-testid="quick-ask-running" title="Open the agent chat" onclick={openChat}>
-      <span class="spin"><LoaderCircle size={14} /></span>
-      Agent working
-    </button>
   {/if}
 </div>
 
@@ -176,7 +181,7 @@
   }
 
   .quick-ask {
-    --ring: conic-gradient(from var(--quick-ask-angle), var(--ui-orange), var(--ui-accent), var(--ui-orange), var(--ui-accent), var(--ui-orange));
+    --ring: conic-gradient(from var(--quick-ask-angle), transparent 0deg, transparent 180deg, var(--ui-accent) 340deg, transparent 360deg);
     position: absolute;
     top: min(var(--top), calc(100% - 48px));
     left: clamp(8px, calc(var(--centre) - 210px), calc(100% - 428px));
@@ -256,34 +261,5 @@
     font: inherit;
     font-size: var(--ui-text-sm, 12px);
     line-height: 20px;
-  }
-
-  .running {
-    position: absolute;
-    left: 12px;
-    bottom: 12px;
-    z-index: 4;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border: 0;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-float);
-    box-shadow: 0 0 0 1px var(--ui-divider), 0 4px 12px rgb(0 0 0 / 0.15);
-    color: var(--ui-text);
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-  }
-
-  .spin {
-    display: inline-flex;
-    animation: quick-ask-spin 1s linear infinite;
-  }
-
-  @keyframes quick-ask-spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
 </style>

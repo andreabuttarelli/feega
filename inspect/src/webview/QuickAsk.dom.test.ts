@@ -14,6 +14,8 @@ import { agentContexts, type AgentView } from './agent-context';
 import { ai, aiHeard } from './ai-state.svelte';
 import { QUICK_ASK_PLACEHOLDER } from './quick-ask';
 import QuickAsk from './QuickAsk.svelte';
+import QuickAskRunning from './QuickAskRunning.svelte';
+import { quickAsk } from './quick-ask-state.svelte';
 
 const FAKE = resolve(process.cwd(), 'inspect/src/host/ai/fake-acp-agent.mjs');
 const WAIT_MS = 5000;
@@ -76,16 +78,19 @@ function realHost(installed: boolean) {
 }
 
 let mounted: ReturnType<typeof mount> | null = null;
+let mountedChip: ReturnType<typeof mount> | null = null;
 
 type Setup = { rects?: boolean; hidden?: boolean; context?: string | null; installed?: boolean; selection?: string; real?: ReturnType<typeof realHost> };
 
 function show({ rects = true, hidden = false, context, installed = true, selection = 'a', real = realHost(installed) }: Setup = {}) {
   mounted && unmount(mounted);
+  mountedChip && unmount(mountedChip);
   const on = { oncopy: vi.fn(), onnote: vi.fn(), onopenchat: vi.fn() };
   mounted = mount(QuickAsk, {
     target: document.body,
     props: { rect: rects ? { x: 100, y: 200, width: 80, height: 40 } : null, scale: 1, hidden, selection, focusTick: 0, context: context === undefined ? agentContexts([CARD], VIEW) : context, tohost: real.tohost, ...on }
   });
+  mountedChip = mount(QuickAskRunning, { target: document.body, props: { tohost: real.tohost, onopenchat: on.onopenchat } });
   flushSync();
 
   return { ...real, ...on };
@@ -110,11 +115,14 @@ const echoed = () => ai.items.flatMap((item) => (item.kind === ItemKind.Agent ? 
 
 beforeEach(() => {
   Object.assign(ai, { agents: [], state: AiState.Idle, agent: null, items: [], chats: [], chat: null, listed: false });
+  quickAsk.thread = null;
 });
 
 afterEach(() => {
   mounted && unmount(mounted);
+  mountedChip && unmount(mountedChip);
   mounted = null;
+  mountedChip = null;
   document.body.innerHTML = '';
 });
 
@@ -124,6 +132,40 @@ describe('quick ask field', () => {
 
     expect(field()).not.toBeNull();
     expect(field()!.placeholder).toBe(QUICK_ASK_PLACEHOLDER);
+  });
+
+  it('keeps the running chip out of the page layer', async () => {
+    show();
+    typeIn('write a.txt');
+
+    press('Enter');
+    await eventually(() => chip() !== null);
+
+    expect(chip()!.closest('[data-testid="quick-ask"]')).toBeNull();
+    expect(document.querySelector('.layer')!.contains(chip())).toBe(false);
+  });
+
+  it('never covers the breadcrumb label of the selection', async () => {
+    const host = document.createElement('div');
+    const label = document.createElement('div');
+    label.className = 'picked';
+    label.innerHTML = '<span class="tags"></span>';
+    host.append(label);
+    document.body.append(host);
+    const LABEL_TOP = 182;
+    label.querySelector('.tags')!.getBoundingClientRect = () => ({ top: LABEL_TOP, bottom: LABEL_TOP + 18, left: 0, right: 100, width: 100, height: 18, x: 0, y: LABEL_TOP, toJSON: () => ({}) });
+    mounted && unmount(mounted);
+    const real = realHost(true);
+    mounted = mount(QuickAsk, { target: host, props: { rect: { x: 100, y: 200, width: 80, height: 40 }, scale: 1, hidden: false, selection: 'a', focusTick: 0, context: null, tohost: real.tohost, oncopy: vi.fn(), onnote: vi.fn() } });
+    flushSync();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flushSync();
+
+    const style = document.querySelector('[data-testid="quick-ask"]')!.getAttribute('style')!;
+    const top = Number(/--top:\s*(-?[\d.]+)px/.exec(style)![1]);
+    const PILL_HEIGHT = 40;
+
+    expect(top + PILL_HEIGHT).toBeLessThanOrEqual(LABEL_TOP - 8);
   });
 
   it('sits above the selection, or below it when there is no room', () => {

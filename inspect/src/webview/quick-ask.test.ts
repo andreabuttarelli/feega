@@ -3,16 +3,22 @@ import { AiState } from '../messages';
 import { Phase, Side, phaseOf, placeOf, promptOf, unionOf } from './quick-ask';
 
 describe('quick ask placement', () => {
+  const box = { x: 100, y: 200, width: 50, height: 40 };
+
   it('sits 8px above the selection, centred on it', () => {
-    expect(placeOf({ x: 100, y: 200, width: 50, height: 40 }, 1)).toEqual({ centre: 125, top: 152, side: Side.Above });
+    expect(placeOf(box, 1, 0)).toEqual({ centre: 125, top: 152, side: Side.Above });
+  });
+
+  it('sits 8px above the label that rises over the selection', () => {
+    expect(placeOf(box, 1, 18).top).toBe(134);
   });
 
   it('follows the preview scale', () => {
-    expect(placeOf({ x: 100, y: 400, width: 50, height: 40 }, 0.5)).toEqual({ centre: 62.5, top: 152, side: Side.Above });
+    expect(placeOf({ ...box, y: 400 }, 0.5, 0)).toEqual({ centre: 62.5, top: 152, side: Side.Above });
   });
 
   it('drops just below the selection when there is no room above', () => {
-    expect(placeOf({ x: 10, y: 20, width: 50, height: 40 }, 1)).toEqual({ centre: 35, top: 68, side: Side.Below });
+    expect(placeOf({ x: 10, y: 20, width: 50, height: 40 }, 1, 18)).toEqual({ centre: 35, top: 68, side: Side.Below });
   });
 });
 
