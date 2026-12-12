@@ -2,6 +2,7 @@
   import CanvasShell from './CanvasShell.svelte';
   import { tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
+  import { cardLinks } from './canvas-links';
     import { pageUrlOf } from './app-address';
   import { startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
@@ -39,9 +40,9 @@
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
 
-  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   const FLOWS_MIN_LIVE_WIDTH = 40;
 
@@ -226,6 +227,14 @@
     }
   });
 
+  function heardCard(event: MessageEvent) {
+    const cards = [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] iframe')].flatMap((frame) => (frame.contentWindow ? [frame.contentWindow] : []));
+    const paths = cardLinks(event, cards);
+    if (paths) {
+      onlinks(paths);
+    }
+  }
+
   const COMMENT_KEY = 'KeyC';
 
   function onkeydown(e: KeyboardEvent) {
@@ -265,7 +274,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {ondblclick} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
+<svelte:window {onkeydown} {ondblclick} onmessage={heardCard} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
 
 <CanvasShell
   bind:this={shell}
@@ -278,6 +287,7 @@
   frameLabel={frameTitle}
   snapshots={shown}
   srcOf={liveSrcOf}
+  adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
   onview={watch}

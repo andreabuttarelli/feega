@@ -3,6 +3,7 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import CanvasShell from './CanvasShell.svelte';
 import { LIVE_CAP } from './canvas-live';
+import { BUDGET, type Sample } from './canvas-budget';
 
 class FakeObserver {
   observe() {}
@@ -23,11 +24,11 @@ afterEach(() => {
 const SIDE = 400;
 const frameAt = (i: number, target: string | null) => ({ key: `k${i}`, route: `/p${i}`, size: 'desktop', dynamic: false, target, x: (i % 5) * (SIDE + 20), y: Math.floor(i / 5) * (SIDE + 20), width: SIDE, height: SIDE, pageHeight: SIDE });
 
-const show = (frames: ReturnType<typeof frameAt>[], srcOf: (f: ReturnType<typeof frameAt>) => string | null) => {
+const show = (frames: ReturnType<typeof frameAt>[], srcOf: (f: ReturnType<typeof frameAt>) => string | null, extra: object = {}) => {
   const snapshots = Object.fromEntries(frames.map((f) => [f.key, { url: 'data:image/png;base64,AA', capped: false }]));
   const card = createRawSnippet(() => ({ render: () => '<i></i>' }));
   const bounds = { x: 0, y: 0, width: 5 * (SIDE + 20), height: 4 * (SIDE + 20) };
-  mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf, hitOf: () => ({ label: '', title: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card } });
+  mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf, hitOf: () => ({ label: '', title: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card, ...extra } });
   flushSync();
 };
 
@@ -48,5 +49,32 @@ describe('a canvas drawn from snapshots', () => {
     expect(liveKeys().length).toBeLessThanOrEqual(LIVE_CAP);
     expect(liveKeys()).not.toContain('k18');
     expect(document.querySelectorAll('.shot').length).toBe(20);
+  });
+});
+
+describe('an adaptive live budget', () => {
+  const TICK_MS = 15;
+  const frames = Array.from({ length: 30 }, (_, i) => frameAt(i, `/p${i}`));
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let current: Sample = { fps: 60, longTasks: 0, heapRatio: 0.2 };
+
+  const run = async (ms: number) => {
+    await wait(ms);
+    flushSync();
+
+    return liveKeys().length;
+  };
+
+  it('starts with one wave, grows wave by wave to the ceiling, and shrinks when the page struggles', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 8000 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 8000 });
+    current = { fps: 60, longTasks: 0, heapRatio: 0.2 };
+    show(frames, (f) => `http://x${f.target}`, { adaptive: true, sampler: () => current, tickMs: TICK_MS });
+    expect(liveKeys().length).toBeLessThanOrEqual(BUDGET.wave);
+    expect(await run(1500)).toBe(BUDGET.ceiling);
+
+    current = { fps: 10, longTasks: 5, heapRatio: 0.2 };
+
+    expect(await run(1500)).toBe(BUDGET.wave);
   });
 });

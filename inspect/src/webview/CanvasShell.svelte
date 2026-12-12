@@ -9,6 +9,9 @@
   import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_DELAY_MS, POOL_CAP, SETTLE_MS, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
+  import { FREEZE } from '../messages';
+  import { BUDGET, nextBudget, type Sample } from './canvas-budget';
+  import { TICK_MS, meter } from './canvas-meter';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { CanvasKey, actualView, canvasKeyOf, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
@@ -31,6 +34,9 @@
     stale?: { keys: string[] } | null;
     snug?: boolean;
     liveCap?: number;
+    adaptive?: boolean;
+    sampler?: () => Sample;
+    tickMs?: number;
     frameBadge?: (frame: F) => string | null;
     frameLabels?: 'always' | 'hover';
     onstatus?: (key: string, status: MountStatus) => void;
@@ -46,12 +52,13 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, hud, bar, onhover, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, hud, bar, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
   const FIRST_SHOT_DELAY_MS = 800;
   const RECAPTURE_DELAY_MS = 1200;
+  const FREEZE_DELAY_MS = 1500;
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
@@ -65,6 +72,10 @@
   let shots = $state<Record<string, string>>({});
   let retiring = $state<string[]>([]);
   let settledView = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
+  let budget = $state(BUDGET.wave);
+  let lastSample = $state<Sample | null>(null);
+  const cap = $derived(adaptive ? budget : liveCap);
+  const debug = typeof localStorage?.getItem === 'function' && localStorage.getItem('feega.debug') === '1';
   let live = $state<string[]>([]);
   let pool = $state<string[]>([]);
   let loaded = $state(new Set<string>());
@@ -191,10 +202,23 @@
   });
 
   $effect(() => {
-    const next = liveSet(frames.filter((f) => srcOf(f) !== null), settledView, viewport, untrack(() => live), minLiveWidth, liveCap);
+    const next = liveSet(frames.filter((f) => srcOf(f) !== null), settledView, viewport, untrack(() => live), minLiveWidth, cap);
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }
+  });
+
+  $effect(() => {
+    if (!adaptive) {
+      return;
+    }
+    const gauge = sampler ? { sample: sampler, stop: () => undefined } : meter();
+    const timer = setInterval(() => {
+      lastSample = gauge.sample();
+      budget = nextBudget(budget, lastSample);
+    }, tickMs);
+
+    return () => (clearInterval(timer), gauge.stop());
   });
 
   function forget(key: string) {
@@ -211,7 +235,7 @@
   }
 
   $effect(() => {
-    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: Math.max(POOL_CAP, liveCap), maxLoading: MAX_LOADING });
+    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading: MAX_LOADING });
     if (plan.pool.join() !== untrack(() => pool).join()) {
       pool = plan.pool;
     }
@@ -224,9 +248,19 @@
     }
   }
 
+  function freeze(key: string) {
+    const win = frameEls[key]?.contentWindow;
+    if (win && frameEls[key]?.src) {
+      win.postMessage({ type: FREEZE }, new URL(frameEls[key]!.src).origin);
+    }
+  }
+
   function onload(key: string) {
     settled(key);
     setTimeout(() => (ready = new Set([...ready, key])), PAINT_DELAY_MS);
+    if (snapshots) {
+      setTimeout(() => freeze(key), FREEZE_DELAY_MS);
+    }
     setTimeout(() => void shoot(key), FIRST_SHOT_DELAY_MS);
   }
 
@@ -377,6 +411,7 @@
     {@render bar?.()}
   </div>
   {@render hud?.()}
+  {#if debug && adaptive}<div class="debug" data-testid="canvas-debug">live {live.length}/{budget} · {Math.round(lastSample?.fps ?? 0)} fps · long {lastSample?.longTasks ?? 0} · heap {lastSample === null || lastSample.heapRatio === null ? 'n/a' : Math.round(lastSample.heapRatio * 100) + '%'}</div>{/if}
 </div>
 
 <style>
@@ -542,6 +577,18 @@
     visibility: visible;
     opacity: 1;
     transition: opacity 160ms ease-out;
+  }
+
+  .debug {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 70%);
+    color: #fff;
+    font: 11px monospace;
+    pointer-events: none;
   }
 
   .card {
