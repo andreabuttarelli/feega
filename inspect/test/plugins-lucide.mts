@@ -35,7 +35,7 @@ const shot = async (name: string) => {
 try {
   await settle(2500);
   await panel.pickAt('.hero');
-  await page.locator('[data-testid=add-button]').click();
+  await page.locator('[data-testid=insert-button]').click();
   await settle(400);
   await shot('lucide-00-add-menu');
   await page.locator(MENU_ITEM).click();

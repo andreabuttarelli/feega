@@ -56,7 +56,7 @@ try {
   await page.screenshot({ path: join(SHOTS, '02-edited.png') });
 
   await panel.pickAt('#hero h1');
-  await page.locator('[data-testid=add-button]').click();
+  await page.locator('[data-testid=insert-button]').click();
   await page.locator('[data-testid=add-menu] [role=menuitem]', { hasText: 'ShaderGradient' }).click();
   await settle(5000);
   check('the wrapper component is written', existsSync(join(APP, 'src/feega/ShaderGradientBackground.jsx')));

@@ -19,7 +19,7 @@ const { page } = panel;
 
 await panel.pickAt('h1');
 await page.waitForTimeout(400);
-await page.locator('[data-testid=ai-tab]').click();
+await page.locator('[data-testid=agents-mode]').click();
 await page.locator('[data-testid=ai-agent]').click();
 assert.equal(await page.locator('[data-testid=ai-agent-missing]').count(), 16, 'agents that are not installed sit dimmed inside the menu');
 await page.screenshot({ path: join(SHOTS, '2-dropdown.png') });
@@ -76,8 +76,8 @@ assert.equal(readFileSync(join(APP, TARGET), 'utf8'), 'written by the agent\n');
 await page.locator('[data-testid=ai-tool]').last().locator('summary').click();
 await page.screenshot({ path: join(SHOTS, '7-tool-done.png') });
 
-await page.locator('[data-testid=changes-tab]').click();
+await page.locator('[data-testid=changes-button]').click();
 await page.waitForTimeout(300);
-assert.match(await page.locator('[data-testid=changes-tab]').innerText(), /Changes\s*1/);
+assert.match(await page.locator('[data-testid=changes-button]').innerText(), /Changes\s*1/);
 await panel.close();
 process.exit(0);

@@ -18,7 +18,7 @@ const { page } = panel;
 
 await panel.pickAt('h1');
 await page.waitForTimeout(400);
-await page.locator('[data-testid=ai-tab]').click();
+await page.locator('[data-testid=agents-mode]').click();
 await page.locator('[data-testid=ai-agent]').click();
 await page.screenshot({ path: join(SHOTS, '1-picker.png') });
 await page.locator('[data-testid=ai-agent-option][data-agent=claude]').click();

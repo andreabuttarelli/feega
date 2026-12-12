@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ShareMenu from './ShareMenu.svelte';
-import { ShareItem } from './share-menu';
+import { ShareItem, ShareLook } from './share-menu';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -32,6 +32,15 @@ describe('Share menu in the top bar', () => {
 
     expect(document.querySelectorAll('button')).toHaveLength(1);
     expect(trigger()?.textContent).toContain('Share');
+  });
+
+  it('shows an icon without the word when asked for the icon look', () => {
+    mounted = mount(ShareMenu, { target: document.body, props: { items: [ShareItem.Share], onpick: vi.fn(), look: ShareLook.Icon } });
+    flushSync();
+
+    expect(trigger()?.textContent?.trim()).toBe('');
+    expect(trigger()?.querySelector('svg')).not.toBeNull();
+    expect(trigger()?.getAttribute('aria-label')).toBe('Share this app');
   });
 
   it('lists share, invite and handoff', async () => {

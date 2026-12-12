@@ -110,7 +110,8 @@ reset();
 await settle(1500);
 
 await (await reveal(TARGET)).click({ position: { x: 60, y: 10 } });
-const item = page.locator('[data-testid=add-kind-heading]');
+await page.locator('[data-testid=insert-button]').click();
+const item = page.locator('[data-op=heading]');
 const layerRow = await reveal(TARGET);
 const box = (await layerRow.boundingBox())!;
 const itemBox = (await item.boundingBox())!;
@@ -133,7 +134,8 @@ reset();
 await settle(1500);
 
 await (await reveal(TARGET)).click({ position: { x: 60, y: 10 } });
-const item2 = page.locator('[data-testid=add-kind-button]');
+await page.locator('[data-testid=insert-button]').click();
+const item2 = page.locator('[data-op=button]');
 const itemBox2 = (await item2.boundingBox())!;
 const overlay = (await page.locator('.overlay').boundingBox())!;
 await page.mouse.move(itemBox2.x + 20, itemBox2.y + 10);

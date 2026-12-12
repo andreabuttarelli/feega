@@ -51,7 +51,7 @@ const after = readFileSync(join(process.env.INSPECT_APP_ROOT!, SHEET), 'utf8');
 console.log(after.split('\n').slice(0, 0).join(''));
 assert.notEqual(after, before, 'the class rule changed');
 assert.match(after, new RegExp(`\\.${CLASS} \\{[^}]*padding: ${next}px`), 'the padding landed in the class rule');
-await page.locator('[data-testid=changes-tab]').click();
+await page.locator('[data-testid=changes-button]').click();
 await page.waitForTimeout(300);
 const changes = await page.locator('aside.right').innerText();
 assert.match(changes, new RegExp(`class \\.${CLASS}`), 'Changes lists the class edit');

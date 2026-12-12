@@ -20,7 +20,8 @@ const shot = (name: string) => page.screenshot({ path: join(SHOTS, `editor-${nam
 const settle = () => page.waitForTimeout(2500);
 
 await panel.pickAt('h1');
-await page.locator('[data-testid=library-button]').click();
+await page.locator('[data-testid=insert-button]').click();
+await page.locator('[data-op=library]').click();
 await page.locator('[data-testid=library-item]').first().waitFor();
 await page.locator('[data-testid=library-tier-pro]').click();
 await settle();

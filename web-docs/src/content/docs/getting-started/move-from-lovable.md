@@ -27,7 +27,7 @@ A Lovable project is code. Feega edits that code visually, so you stop re-prompt
 
    There is no setup step for a Vite app. When Feega starts the dev server itself it maps elements to source. The `feega-source-map` plugin is only needed if you start the dev server yourself and want Feega to attach to it. See [Map elements to source](/integrations/source-map/).
 4. **Edit visually.** Click an element, change it, and the edit is written to the component. Check **Changes** for the diff. See [React with Vite](/frameworks/react-vite/) for what is written and the limits. If the project uses Tailwind, see [Tailwind](/styling/tailwind/).
-5. **Commit and push.** Use **Commit & push** in the Changes tab. See [Commit and push](/editing/commit-and-push/). Push to the branch Lovable syncs.
+5. **Commit and push.** Use **Commit & push** in the Changes list. See [Commit and push](/editing/commit-and-push/). Push to the branch Lovable syncs.
 6. **Hand it to the client.** Connect your team's GitHub, then register the site under **Studios** with its address, repository and branch. See [Team GitHub](/more/team-github/) and [Feega Studio](/more/site-editor-extension/). The **Handoff** button writes the script and header for Next.js, Astro, SvelteKit and plain HTML. Vite is not on its list, so for a Vite app add the line to `index.html` yourself, before you deploy:
 
    ```html

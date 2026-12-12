@@ -1,6 +1,6 @@
 import type { Contributed } from '@feega/plugin-api/host';
 import { addMenuItems } from './plugin-menus';
-import type { MenuItem } from './structure-menu';
+import { ADD_ITEMS, type MenuItem } from './structure-menu';
 
 export enum AddSection {
   Graphics = 'Graphics',
@@ -45,3 +45,15 @@ function sectionItems(section: AddSection, contributed: Contributed[]): MenuItem
 }
 
 export const moreMenu = (base: MenuItem[], contributed: Contributed[]): MenuItem[] => [...base, ...Object.values(AddSection).flatMap((section) => sectionItems(section, contributed))];
+
+export const LIBRARY_ID = 'library';
+
+const NEEDS_SELECTION = 'Select an element first';
+
+type InsertMenu = { canAdd: boolean; base: MenuItem[]; contributed: Contributed[] };
+
+export const insertMenu = ({ canAdd, base, contributed }: InsertMenu): MenuItem[] => [
+  ...ADD_ITEMS.map((item) => (canAdd ? item : { ...item, disabled: NEEDS_SELECTION })),
+  { id: LIBRARY_ID, label: 'Library' },
+  ...moreMenu(base, contributed)
+];

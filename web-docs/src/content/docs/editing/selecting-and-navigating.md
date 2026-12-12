@@ -5,6 +5,24 @@ sidebar:
   order: 1
 ---
 
+## The mode rail
+
+A thin rail at the far left switches the editor's mode. Hover an icon for its name and shortcut. From the top: the Feega menu (settings and account), Design, Flows, CMS, Agents, Personas, SEO and Changes. **Share** sits at the bottom.
+
+| Mode | Left bar | Right bar |
+|---|---|---|
+| Design | Layers, Pages, Components, Tokens | Style |
+| Flows (`G`) | Pages and problems | none |
+| CMS | Collections | Preview |
+| Agents | none, threads list in the view | none, context in the view |
+| Personas | none | none |
+| SEO | Page checks and Page SEO | Style |
+| Changes | The edits, with revert, diff and commit | Style |
+
+SEO and Changes show a count when there are checks to fix or edits to review.
+
+In Design the left bar header has one segmented control, Layers, Pages, Components and Tokens, and a **+** button that opens the insert menu with elements, Library and plugin items.
+
 ## Design and Navigate
 
 - **Design** (`D`): clicks select elements.

@@ -11,7 +11,7 @@ Every page has a SEO panel. It reads the page's metadata from your code and writ
 
 ## Where it is
 
-- Design mode: the SEO tab in the right bar shows Page SEO, with or without a selection.
+- Design mode: the SEO entry in the rail opens the page checks and Page SEO in the left bar, with or without a selection.
 - Social video: an og:video address, written as openGraph.videos, ogVideo or an og:video tag. The previews switch between Google, X, LinkedIn, Facebook, WhatsApp and iMessage, and Slack and Discord.
 - CMS mode: the page form ends with a SEO section.
 - Studio: the page form has the same SEO section. Changes save as a draft and go live when you publish. Picture upload is not available there yet, so the social image takes an address.
@@ -55,7 +55,7 @@ If the value is a translation call, such as `{$_('home.title')}`, the field show
 
 ## Checks
 
-The checks badge inside the address bar, next to the server dot, counts what can be improved on the open page and in the project. Its colour follows the worst finding, and click it to see the list, in three groups:
+The badge on the SEO entry of the rail counts what can be improved on the open page and in the project. Click it to see the list, in three groups:
 
 | Group | Checks |
 |---|---|
@@ -63,4 +63,4 @@ The checks badge inside the address bar, next to the server dot, counts what can
 | Warnings | title over 60 characters, description over 160, no share image, more than one `h1` |
 | Suggestions | no share video; no `AGENTS.md` or `CLAUDE.md`, `DESIGN.md`, `LESSONS.md`, `CONTEXT.md`; no `llms.txt`, `robots.txt` or sitemap |
 
-Fix opens the SEO tab. Click outside or press Esc to close the list.
+Fix scrolls to Page SEO in the same panel.

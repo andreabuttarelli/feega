@@ -14,7 +14,7 @@ A collection is a set of items that share one style. Every item belongs to one. 
 ## Insert an item
 
 1. Select an element in the preview.
-2. Open **+ Add** in the Layers header and choose **Library**.
+2. Press **+** in the left bar header and choose **Library**.
 3. The Library opens as a large dialog. Search, or filter by **Kind** (Sections, Components, App, Pages), **Collection**, **Plan** (All, Free, Pro) and **Preview** (Light or Dark).
 4. Click a card to open its live preview: switch Desktop, Tablet or Mobile, type a width, toggle Light and Dark, or **Open full screen** in the browser.
 5. Click **Insert** to place the item after the selection. Esc goes back to the grid, then closes the dialog.

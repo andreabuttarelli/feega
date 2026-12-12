@@ -1,6 +1,5 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Check from '@lucide/svelte/icons/check';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
@@ -39,13 +38,12 @@
 
 <div class="menu">
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="mark" title="Feega" data-testid="feega-menu">
+    <DropdownMenu.Trigger class="mark" aria-label="Feega menu" data-testid="feega-menu">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
-      <ChevronDown size={12} />
     </DropdownMenu.Trigger>
 
     <DropdownMenu.Portal>
-      <DropdownMenu.Content class="dropdown-menu fm-menu" sideOffset={6} align="start" aria-label="Feega">
+      <DropdownMenu.Content class="dropdown-menu fm-menu" side="right" sideOffset={8} align="end" aria-label="Feega">
         <div class="account">
           <CircleUser size={20} />
           {#if account.state === AccountState.SignedIn}
@@ -171,13 +169,13 @@
   }
 
   .menu :global(.mark) {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: var(--topbar-control-h);
-    padding: 0 6px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: var(--ui-radius-md, 8px);
     background: none;
     color: var(--ui-text-2);
     cursor: pointer;

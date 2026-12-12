@@ -4,6 +4,7 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
   import Check from '@lucide/svelte/icons/check';
+  import AgentAvatar from './AgentAvatar.svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -38,7 +39,7 @@
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
+  type Props = { onconnect?: () => void; context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -47,7 +48,7 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  let { context, tohost, capture }: Props = $props();
+  let { context, tohost, capture, onconnect = () => undefined }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -310,7 +311,7 @@
   <header>
     <Popover.Root bind:open={menu}>
       <Popover.Trigger class="agent-trigger" data-testid="ai-agent" aria-label="Agent">
-        {#if current}{@render glyph(current.id, current.label, 14)}{/if}
+        {#if current}<AgentAvatar seed={current.id} provider={current.id} label={current.label} size={26} />{/if}
         <span class="agent-name">{current ? current.label : 'Choose an agent'}</span>
         <span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span>
         <ChevronDown size={12} />
@@ -319,7 +320,7 @@
         <Popover.Content class="agent-menu" align="start" sideOffset={4} data-testid="ai-agent-menu">
           {#each available as agent (agent.id)}
             <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => pick(agent.id)}>
-              {@render glyph(agent.id, agent.label, 14)}
+              <AgentAvatar seed={agent.id} provider={agent.id} label={agent.label} size={22} />
               <span class="agent-name">{agent.label}</span>
               {#if agent.id === ai.agent}<span class="dot {status.dot}"></span>{/if}
             </button>
@@ -373,6 +374,16 @@
       <div class="empty" data-testid="ai-connecting">
         {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
         <p>Connecting…</p>
+      </div>
+    {:else if !current}
+      <div class="empty" data-testid="ai-no-agent">
+        <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
+        <p>{available.length ? 'Choose the coding agent that will make your changes.' : 'Feega uses the agent installed on your machine, with your own login. None was found yet.'}</p>
+        {#if available.length}
+          <button type="button" class="connect" data-testid="ai-pick-agent" onclick={() => (menu = true)}>Choose an agent</button>
+        {:else}
+          <button type="button" class="connect" data-testid="ai-install-agent" onclick={onconnect}>Install or connect an agent</button>
+        {/if}
       </div>
     {:else if !ai.items.length}
       <div class="empty" data-testid="ai-empty">
@@ -830,6 +841,12 @@
 
   .empty p {
     margin: 0;
+  }
+
+  .empty .empty-title {
+    color: var(--ui-text);
+    font-size: var(--ui-text-lg, 15px);
+    font-weight: 600;
   }
 
   .empty-mark {

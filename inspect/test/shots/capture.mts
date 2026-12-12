@@ -94,7 +94,7 @@ const STEPS: Record<Step, (panel: Panel, shot: Shot) => Promise<void>> = {
   [Step.Changes]: async (panel) => {
     const row: ChangeRow = { id: 1, at: CHANGED_FILE, prop: 'border-radius', value: `${RADIUS_VALUE}px`, scope: 'This element', files: [CHANGED_FILE], time: Date.now() };
     await panel.reply({ kind: ToView.History, changes: [row], canUndo: true, canRedo: false });
-    await panel.page.getByTestId('changes-tab').click();
+    await panel.page.getByTestId('changes-button').click();
     await panel.page.waitForTimeout(SHORT_MS);
   },
   [Step.Menu]: async (panel) => {

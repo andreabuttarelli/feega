@@ -1,11 +1,11 @@
 ---
 title: Chat with your coding agent
-description: Talk to Claude Code, Codex, OpenCode, Gemini CLI, Grok Build and other ACP agents from the Agent tab, with the selected element attached.
+description: Talk to Claude Code, Codex, OpenCode, Gemini CLI, Grok Build and other ACP agents from Agents mode, with the selected element attached.
 sidebar:
   order: 7
 ---
 
-The **Agent** tab, first in the right bar, next to Style, Tokens and Changes, is a chat with the coding agent already installed on your machine. Feega uses your own subscription and login: it adds no model, key or billing.
+**Agents** mode, the sparkle icon in the rail at the far left, is a chat with the coding agent already installed on your machine. Feega uses your own subscription and login: it adds no model, key or billing.
 
 It works in the VS Code extension and in `npx feega`.
 
@@ -84,7 +84,7 @@ Turn them off in the Feega menu under Settings, or with [`feegaInspect.notificat
 
 Every chat is saved on your machine, per project, with its agent, mode and messages. Close Feega and reopen it: the chats are still there.
 
-The clock icon at the top right of the Agent tab opens the list. Each row shows the agent, the first prompt as the title, how long ago it was active, and a green dot while the agent is working. **New chat** starts another one; hover a row to rename or delete it. Deleting asks first.
+The clock icon at the top right of the chat opens the list. Each row shows the agent, the first prompt as the title, how long ago it was active, and a green dot while the agent is working. **New chat** starts another one; hover a row to rename or delete it. Deleting asks first.
 
 Chats run in parallel. Switching to another chat does not stop the one that is working. At most four agents run at once; an idle one is parked to make room, and if all four are busy Feega says so.
 

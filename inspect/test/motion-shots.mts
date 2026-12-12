@@ -242,7 +242,7 @@ await settle(300);
 await page.locator('[data-testid=close-timeline]').click();
 assert.equal(await page.locator('[data-testid=motion-panel]').count(), 0);
 await shot('19-timeline-closed-back-to-style');
-await page.locator('[data-testid=changes-tab]').click();
+await page.locator('[data-testid=changes-button]').click();
 await snap('12-changes');
 
 await panel.close();
