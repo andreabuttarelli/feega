@@ -219,6 +219,7 @@ async function fakeAgent() {
 
 const agent = VIA_AGENT ? fakeAgent().catch((error) => console.log('AGENT LOOP FAILED', String(error))) : Promise.resolve();
 await browser.locator(VIA_AGENT ? '[data-testid=swarm-start]' : '[data-testid=swarm-start-demo]').click();
+await browser.locator('[data-testid=swarm-follow]').click();
 await sleep(7000);
 await shot('03-start');
 const lane = async (name: string) => {

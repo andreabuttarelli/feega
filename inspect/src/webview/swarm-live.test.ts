@@ -5,6 +5,7 @@ import { RunPhase } from './swarm-run.svelte';
 import { Screen, Severity } from './swarm-scenario';
 import { Trait } from '../swarm/mood';
 import { Buy } from '../swarm/verdict';
+import { CameraMode } from './swarm-camera-mode';
 import { cardOf, rankFindings, swarmLive, type LivePort } from './swarm-live.svelte';
 
 const ada: LivePersona = { id: 'ada', name: 'Ada', goal: 'sign up', screen: Screen.Desktop, color: '#f60', initial: 'A', start: '/', maxSteps: 4 };
@@ -13,7 +14,7 @@ const CARD = { x: 100, y: 200, width: 1000, height: 800 };
 const observation: Observation = { url: '/', title: 'Home', text: 'hi', screenshot: null, elements: [{ ref: 'e0', text: 'Start free', role: Role.Link, rect: { x: 400, y: 100, w: 200, h: 40 } }] };
 const linkTo = (href: string, url = '/'): Observation => ({ ...observation, url, elements: [{ ...observation.elements[0], href }] });
 
-function fake(opts: { seen?: Observation; seenAt?: (card: { route: string }) => Observation | null; missing?: string[] } = {}) {
+function fake(opts: { camera?: CameraMode; seen?: Observation; seenAt?: (card: { route: string }) => Observation | null; missing?: string[] } = {}) {
   const acted: [string, Doing][] = [];
   const followed: { x: number; y: number }[] = [];
   const restored: string[] = [];
@@ -37,6 +38,7 @@ function fake(opts: { seen?: Observation; seenAt?: (card: { route: string }) => 
     ready: async () => true,
     edge: () => null,
     track: (point) => void tracked.push(point),
+    camera: () => opts.camera ?? CameraMode.Follow,
     act: async (card, move) => (acted.push([card.route, move]), { ok: true }),
     follow: (point) => void followed.push(point),
     restore: (card) => void restored.push(card.route),
@@ -80,6 +82,18 @@ describe('swarmLive', () => {
     await run.start([ada], scripted({ kind: ActionKind.Click, ref: 'e0' }, { kind: ActionKind.Done, success: true, summary: 'ok' }), ALLOW);
 
     expect(world.followed).toEqual([{ x: CARD.x + 400 + 100, y: CARD.y + 100 + 20 }]);
+  });
+
+  it('never moves the camera on its own while the camera mode is off', async () => {
+    const world = fake({ camera: CameraMode.Off, seenAt: (card) => (card.route === '/' ? linkTo('/pricing') : { ...observation, url: card.route }) });
+    const run = swarmLive(world.port);
+    const pilot = scripted({ kind: ActionKind.Click, ref: 'e0' }, { kind: ActionKind.Done, success: true, summary: 'ok' });
+
+    await run.start([ada], pilot, ALLOW);
+
+    expect(world.followed).toEqual([]);
+    expect(world.tracked).toEqual([]);
+    expect(run.phase).toBe(RunPhase.Done);
   });
 
   it('does not act on an element that is not on the page, and says so', async () => {

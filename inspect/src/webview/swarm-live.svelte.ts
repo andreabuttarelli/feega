@@ -9,6 +9,7 @@ import { SWARM_ZOOM } from './swarm-camera';
 import { RunPhase, type Box, type Cursor } from './swarm-run.svelte';
 import { bridgeBetween, crumbsOf, flightMs, lengthOf, pointAlong } from './swarm-travel';
 import { spotlight } from './swarm-spotlight';
+import { CameraMode, movesCamera } from './swarm-camera-mode';
 
 export type CardRef = { route: string; size: Size };
 
@@ -38,6 +39,7 @@ export type LivePort = {
   ready: (card: CardRef) => Promise<boolean>;
   edge: (from: string, to: string) => Point[] | null;
   track: (point: Point) => void;
+  camera: () => CameraMode;
   done: (result: Result) => void;
 };
 
@@ -94,7 +96,7 @@ export function swarmLive(port: LivePort) {
 
   const pinAll = () => port.pin([...cards.values()]);
 
-  const holdsCamera = (persona: LivePersona): boolean => light.claim(persona.id, port.now(), [...personas.keys()].filter((id) => phases.get(id) !== Phase.Done));
+  const holdsCamera = (persona: LivePersona): boolean => movesCamera(port.camera()) && light.claim(persona.id, port.now(), [...personas.keys()].filter((id) => phases.get(id) !== Phase.Done));
 
   function watch(persona: LivePersona, point: Point) {
     if (holdsCamera(persona)) {
@@ -315,6 +317,11 @@ export function swarmLive(port: LivePort) {
     },
     get summary() {
       return summary;
+    },
+    startOf: (id: string): CardRef | null => {
+      const persona = personas.get(id);
+
+      return persona ? cardOf(persona) : null;
     },
     async start(list: LivePersona[], pilot: Pilot, allowed: (url: string) => boolean) {
       clear();

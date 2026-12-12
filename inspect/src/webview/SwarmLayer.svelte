@@ -8,11 +8,11 @@
   import { SWARM_ZOOM } from './swarm-camera';
   import { Size } from './sizes';
 
-  type Props = { cursors: Cursor[]; notes: (Noted | LiveNote)[]; trails?: Trail[]; boxOf: (route: string, size: Size) => Box | null };
+  type Props = { cursors: Cursor[]; notes: (Noted | LiveNote)[]; trails?: Trail[]; boxOf: (route: string, size: Size) => Box | null; onfocus?: (id: string) => void };
 
   const BUBBLE_SCALE = 0.72 / SWARM_ZOOM;
 
-  let { cursors, notes, trails = [], boxOf }: Props = $props();
+  let { cursors, notes, trails = [], boxOf, onfocus = () => undefined }: Props = $props();
 
   const pathOf = (trail: Trail) => `M ${trail.points.map((p) => `${p.x} ${p.y}`).join(' L ')}`;
 
@@ -50,7 +50,7 @@
   {#each cursors as cursor (cursor.persona.id)}
     <div class="cursor" class:resting={cursor.phase === Phase.Done} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(calc(0.85 / var(--zoom)));--tone:${cursor.persona.color}`} data-testid="swarm-cursor" data-persona={cursor.persona.id}>
       <svg class="arrow" width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14.2 22.4 L10.8 14.9 L17.6 14.6 Z" fill={cursor.persona.color} stroke="#fff" stroke-width="1.6" stroke-linejoin="round" /></svg>
-      <span class="tag" title={cursor.mood ? moodTitle(cursor.mood) : undefined}><span class="avatar" style={`background:${cursor.persona.color};color:${inkOf(cursor.persona.color)}`}>{cursor.persona.initial}</span>{cursor.persona.name}{#if cursor.crumbs && cursor.crumbs.length > 1}<span class="crumbs" data-testid="swarm-crumbs">{cursor.crumbs.join(' › ')}</span>{/if}{#if cursor.mood}<span class="meters" data-testid="swarm-meters">{#each METERS as meter (meter)}<i style={`height:${Math.max(2, Math.round((cursor.mood[meter] / 100) * 14))}px;background:${METER_COLOR[meter]}`} data-meter={meter}></i>{/each}</span>{/if}</span>
+      <button type="button" class="tag" data-testid="swarm-tag" title={cursor.mood ? moodTitle(cursor.mood) : undefined} onclick={() => onfocus(cursor.persona.id)}><span class="avatar" style={`background:${cursor.persona.color};color:${inkOf(cursor.persona.color)}`}>{cursor.persona.initial}</span>{cursor.persona.name}{#if cursor.crumbs && cursor.crumbs.length > 1}<span class="crumbs" data-testid="swarm-crumbs">{cursor.crumbs.join(' › ')}</span>{/if}{#if cursor.mood}<span class="meters" data-testid="swarm-meters">{#each METERS as meter (meter)}<i style={`height:${Math.max(2, Math.round((cursor.mood[meter] / 100) * 14))}px;background:${METER_COLOR[meter]}`} data-meter={meter}></i>{/each}</span>{/if}</button>
     </div>
   {/each}
 </div>
@@ -88,6 +88,10 @@
   }
 
   .tag {
+    pointer-events: auto;
+    cursor: pointer;
+    border: 0;
+    font: inherit;
     position: absolute;
     top: 22px;
     left: 14px;

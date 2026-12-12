@@ -9,6 +9,7 @@
   import { swarmLive, type CardRef, type LivePort } from './swarm-live.svelte';
   import { PilotKind, personasOf, type GoalRow } from './swarm-setup';
   import { SWARM_ZOOM } from './swarm-camera';
+  import { CameraEvent, CameraMode, movesCamera, nextMode } from './swarm-camera-mode';
   import { withReached } from './swarm-reached';
   import { agentLink } from './swarm-agent';
   import { allowedOrigin } from '../swarm/origin';
@@ -17,6 +18,7 @@
   import { LOCATE, OBSERVE, moveStep, replayOf } from './swarm-replay';
   import { Act, Screen, type Scenario } from './swarm-scenario';
   import Users from '@lucide/svelte/icons/users';
+  import Crosshair from '@lucide/svelte/icons/crosshair';
   import { onDestroy, tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
   import { cardLinks } from './canvas-links';
@@ -376,16 +378,33 @@
     }
   };
 
+  let cameraMode = $state(CameraMode.Off);
+  const turnCamera = (event: CameraEvent) => (cameraMode = nextMode(cameraMode, event));
+
+  function focusPersona(id: string) {
+    const point = swarmNow.cursors.find((cursor) => cursor.persona.id === id)?.point;
+    const start = live.startOf(id);
+    const frame = start ? swarmFrame(start.route, start.size) : null;
+    const target = point ?? (frame ? { x: frame.x + frame.width / 2, y: frame.y + frame.height / 3 } : null);
+    if (!target) {
+      return;
+    }
+    turnCamera(CameraEvent.Focus);
+    shell?.follow(target, SWARM_ZOOM);
+    turnCamera(CameraEvent.Focused);
+  }
+
   const livePort: LivePort = {
     now: () => performance.now(),
     frames: swarmPort.frames,
     sleep: swarmPort.sleep,
     box: swarmFrame,
     boxes: () => layout.frames.map((f) => ({ x: f.x, y: f.y, width: f.width, height: f.height })),
+    camera: () => cameraMode,
     async prepare(personas) {
       await prepareCards(personas.map((persona) => ({ route: persona.start.split('?')[0], size: persona.screen === Screen.Phone ? Size.Phone : Size.Desktop })));
       const first = swarmFrame(personas[0].start.split('?')[0], personas[0].screen === Screen.Phone ? Size.Phone : Size.Desktop);
-      if (first) {
+      if (first && movesCamera(cameraMode)) {
         shell?.follow({ x: first.x + first.width / 2, y: first.y + first.height / 3 }, SWARM_ZOOM);
       }
     },
@@ -444,6 +463,7 @@
   const staticRoutes = $derived(rows.filter((row) => !row.dynamic && !isErrorPage(row.route)).map((row) => row.route).sort((a, b) => Number(b === '/') - Number(a === '/')));
 
   function stopSwarm() {
+    cameraMode = CameraMode.Off;
     swarmLink?.stop();
     swarmNow.stop();
     setupOpen = false;
@@ -583,6 +603,7 @@
   onopen={openFrame}
   {onclose}
   onhover={hoverFrame}
+  onuser={() => turnCamera(CameraEvent.Gesture)}
   reload={reloads}
 >
   {#snippet world()}
@@ -596,16 +617,17 @@
   {#snippet overlay()}
     <PinLayer boxes={pinTargets.map((t) => t.box)} {threads} {commenting} active={activePin} oncompose={composeSnap} {onpin} />
     <FlowArrows lit={swarmNow.lit} arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
-    <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} />
+    <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
   {/snippet}
   {#snippet hud()}
-    {#if swarmNow.phase === RunPhase.Done && swarmNow.summary}<SwarmPanel summary={swarmNow.summary} onfix={fixSwarm} onclose={stopSwarm} oncopy={(text) => void navigator.clipboard.writeText(text)} />{/if}
+    {#if swarmNow.phase === RunPhase.Done && swarmNow.summary}<SwarmPanel summary={swarmNow.summary} onfix={fixSwarm} onclose={stopSwarm} oncopy={(text) => void navigator.clipboard.writeText(text)} onfocus={focusPersona} />{/if}
     {#if setupOpen}<SwarmSetup routes={staticRoutes} onstart={startLive} onreplay={swarm ? replaySaved : null} onclose={() => (setupOpen = false)} />{/if}
     {#if hintShown({ flows: flows.length, pages: rows.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
   {/snippet}
   {#snippet bar()}
     <button type="button" class="record" class:labelled={flows.length === 0} aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><span class="rec" aria-hidden="true"></span>{#if flows.length === 0}<span class="record-label" data-testid="canvas-record-first">Record a flow</span>{/if}</button>
     {#if flows.length > 0}<button type="button" class="replay-all" aria-label="Replay all flows" title="Replay every recorded flow and check each step" data-testid="canvas-replay-all" disabled={replaying !== null} onclick={onreplayall}><Play size={14} strokeWidth={1.5} /><span class="record-label">Replay all</span></button>{/if}
+    {#if swarming}<button type="button" class="swarm-follow" class:on={cameraMode === CameraMode.Follow} aria-pressed={cameraMode === CameraMode.Follow} aria-label="Follow the active agent" title="Move the camera along with the active agent. Any pan or zoom turns it off" data-testid="swarm-follow" onclick={() => turnCamera(CameraEvent.Toggle)}><Crosshair size={14} strokeWidth={1.5} /><span class="record-label">Follow</span></button>{/if}
     <button type="button" class="swarm-run" class:on={swarming} aria-label="Test with agents" title="Test the site with a swarm of agents: each one has a goal, and leaves notes where it struggled" data-testid="canvas-swarm" onclick={toggleSwarm}><Users size={14} strokeWidth={1.5} /><span class="record-label">{swarming ? 'Stop test' : 'Test with agents'}</span></button>
     <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
@@ -636,6 +658,7 @@
     padding: 0 10px 0 8px;
   }
 
+  :global(.zoombar .swarm-follow.swarm-follow),
   :global(.zoombar .swarm-run.swarm-run),
   :global(.zoombar .replay-all.replay-all) {
     display: inline-flex;
