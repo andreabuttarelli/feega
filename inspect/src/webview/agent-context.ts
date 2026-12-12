@@ -10,10 +10,21 @@ const place = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
 export const selectorOf = (pick: Pick) => [pick.tag, ...pick.classes.split(/\s+/).filter(Boolean)].join('.');
 
+const TEXT_MAX = 120;
+
+const textLine = (pick: Pick): string | null => {
+  const text = (pick.rendered ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) {
+    return null;
+  }
+
+  return `text: "${text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX).trimEnd()}…` : text}"`;
+};
+
 const present = (lines: (string | null)[]): string[] => lines.filter((line): line is string => line !== null);
 
 const elementLines = (pick: Pick): string[] =>
-  present([`source: ${place(pick.source)}`, `selector: ${selectorOf(pick)}`, pick.component ? `component: ${place(pick.component)}` : null, pick.instances > 1 ? `instance: ${pick.instanceIndex + 1} of ${pick.instances}` : null]);
+  present([`source: ${place(pick.source)}`, `selector: ${selectorOf(pick)}`, textLine(pick), pick.component ? `component: ${place(pick.component)}` : null, pick.instances > 1 ? `instance: ${pick.instanceIndex + 1} of ${pick.instances}` : null]);
 
 const viewLines = (view: AgentView): string[] =>
   present([`page: ${view.route}`, `preview: ${view.width}px`, view.breakpoint ? `breakpoint: ${view.breakpoint}` : null, view.theme ? `theme: ${view.theme}` : null, view.scheme ? `color scheme: ${view.scheme}` : null, view.state ? `state: ${view.state}` : null, view.focus ? `focused component: ${view.focus.name} (${place(view.focus.source)})` : null]);
