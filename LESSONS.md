@@ -1860,3 +1860,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## A collection listed once per language, and every open re-scanning the project
 
 **Signal:** the CMS sidebar shows each collection N times (one per locale folder such as `wiki/en/x`, `wiki/it/x`), and opening an entry takes longer the bigger the project. **Cause:** detection treated each locale folder as its own collection, and every read or write re-listed and re-detected the whole project. **Move:** `mergeLocales` (`packages/md-collections/src/locales.ts`) folds locale-only differences into one collection; the host keeps the scan for 10 s. Tests: `lists each name once with its locales`, `opens entries without detecting the collections again each time`.
+
+## Flows cards stay placeholders on a heavy site
+
+**Signal:** every Flows card shows "/route Desktop · 1440 × 900" and no picture on a large project, while a small fixture renders. **Cause:** pictures came only from `domToPng` on a hidden iframe, two at a time; on a heavy page that takes 10 to 100 s per page (the iframe `load` itself fires in under 150 ms), so the 90 s shot timeout left every card empty. A card also kept the old picture after the value picker moved to another path. **Move:** `CanvasShell` mounts live iframes (12, waves of 4, visible first) even when `snapshots` are given, and `snapFor` hides a picture whose `target` is not the card's current path. Tests: `canvas-shell-live.dom.test.ts`, `snapFor`, `starts the next one as soon as one of the wave finishes`.

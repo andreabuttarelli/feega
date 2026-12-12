@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { snapQueue, type Snap, type SnapJob } from './canvas-snaps';
+import { snapFor, snapQueue, type Snap, type SnapJob, type StoredSnap } from './canvas-snaps';
 
 const job = (key: string, x: number, target = `/${key}`): SnapJob => ({ key, target, device: { w: 100, h: 100 }, x, y: 0, width: 100, height: 100 });
 
@@ -174,5 +174,17 @@ describe('snapQueue invalidation', () => {
     queue.invalidate(['a']);
 
     expect(started).toEqual(['a', 'a']);
+  });
+});
+
+describe('snapFor', () => {
+  const stored = (target: string): StoredSnap => ({ url: 'u', height: 1, capped: false, target });
+
+  it('gives the picture of the concrete path the card now shows', () => {
+    expect(snapFor({ '/blog/[slug]::desktop': stored('/blog/a') }, '/blog/[slug]::desktop', '/blog/a')?.url).toBe('u');
+  });
+
+  it('never gives the picture of a value the picker has moved away from', () => {
+    expect(snapFor({ '/blog/[slug]::desktop': stored('/blog/a') }, '/blog/[slug]::desktop', '/blog/b')).toBeUndefined();
   });
 });

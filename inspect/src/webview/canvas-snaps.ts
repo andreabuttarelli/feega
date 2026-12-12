@@ -22,6 +22,8 @@ export type Snap = { url: string; height: number; capped: boolean; anchors?: Sna
 
 export type StoredSnap = Snap & { target: string };
 
+export const snapFor = <T extends { target: string }>(snaps: Record<string, T>, key: string, target: string | null): T | undefined => (snaps[key]?.target === target ? snaps[key] : undefined);
+
 type Props = {
   max: number;
   capture: (job: SnapJob) => Promise<Snap | null>;

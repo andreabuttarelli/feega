@@ -1,7 +1,7 @@
 import type { CanvasFrame } from './canvas-layout';
 import type { CanvasView, Viewport } from './canvas-view';
 
-export const LIVE_CAP = 6;
+export const LIVE_CAP = 12;
 export const VISIBLE_MARGIN = 200;
 export const MIN_LIVE_WIDTH = 240;
 export const STICKY_MARGIN = 300;

@@ -136,6 +136,9 @@
   });
 
   function shoot(key: string): Promise<void> {
+    if (snapshots) {
+      return queue;
+    }
     queue = queue.then(async () => {
       const el = frameEls[key];
       const png = el ? await shotOf(el) : null;
@@ -188,7 +191,7 @@
   });
 
   $effect(() => {
-    const next = snapshots ? [] : liveSet(frames, settledView, viewport, untrack(() => live), minLiveWidth, liveCap);
+    const next = liveSet(frames.filter((f) => srcOf(f) !== null), settledView, viewport, untrack(() => live), minLiveWidth, liveCap);
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }
@@ -229,6 +232,7 @@
 
   function register(node: HTMLIFrameElement, key: string) {
     frameEls[key] = node;
+    forget(key);
     const giveUp = setTimeout(() => settled(key), LOAD_TIMEOUT_MS);
 
     return { destroy: () => (clearTimeout(giveUp), delete frameEls[key]) };
@@ -353,7 +357,7 @@
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key reload[frame.key] ?? 0}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
         <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onclick={() => onopen(frame)}></button>
       </div>

@@ -7,6 +7,10 @@ const { frames } = layoutCanvas(pages, CANVAS_COLUMNS);
 const viewport = { w: 1000, h: 800 };
 const home = { scale: 1, x: 0, y: 0 };
 
+it('caps live frames at twelve', () => {
+  expect(LIVE_CAP).toBe(12);
+});
+
 describe('visibleKeys', () => {
   it('lists the frames that touch the viewport', () => {
     const keys = visibleKeys(frames, home, viewport, 0);
