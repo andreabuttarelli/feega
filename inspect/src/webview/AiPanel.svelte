@@ -4,6 +4,7 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
   import Check from '@lucide/svelte/icons/check';
+  import PixelAvatar from '@feega/cms-ui/PixelAvatar.svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -310,7 +311,7 @@
   <header>
     <Popover.Root bind:open={menu}>
       <Popover.Trigger class="agent-trigger" data-testid="ai-agent" aria-label="Agent">
-        {#if current}{@render glyph(current.id, current.label, 14)}{/if}
+        {#if current}<PixelAvatar seed={current.id} size={20} label={current.label} />{/if}
         <span class="agent-name">{current ? current.label : 'Choose an agent'}</span>
         <span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span>
         <ChevronDown size={12} />

@@ -41,7 +41,7 @@ describe('the mode table', () => {
     expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
     expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Flows, RightPanel.None]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
-    expect(panels(SwitchMode.Agents)).toEqual([LeftPanel.Tests, RightPanel.None]);
+    expect(panels(SwitchMode.Agents)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Personas)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Seo)).toEqual([LeftPanel.Seo, RightPanel.Style]);
     expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);

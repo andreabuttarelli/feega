@@ -48,6 +48,16 @@ if (PHASE === 'before') {
   await page.locator('[data-testid=agents-mode]').click();
 }
 await shot('agents');
+if (PHASE === 'after') {
+  const T = Date.now();
+  await page.evaluate((now) => window.postMessage({ kind: 'ai-chats', active: 'c1', chats: [
+    { id: 'c1', agent: 'claude', title: 'Make cards same height', updatedAt: now - 120000, running: true },
+    { id: 'c2', agent: 'claude', title: 'Fix the footer links', updatedAt: now - 3 * 3600000, running: false },
+    { id: 'c3', agent: 'codex', title: 'Quick ask: shorten the hero', updatedAt: now - 26 * 3600000, running: false }
+  ] }, '*'), T);
+  await page.waitForTimeout(400);
+  await shot('agents-threads');
+}
 
 await page.locator('[data-testid=cms-mode]').click();
 await shot('cms');

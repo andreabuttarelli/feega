@@ -14,7 +14,7 @@ A thin rail at the far left switches the editor's mode. Hover an icon for its na
 | Design | Layers, Pages, Components, Tokens | Style |
 | Flows (`G`) | Pages and problems | none |
 | CMS | Collections | Preview |
-| Agents | Test runs | none, the chat fills the view |
+| Agents | none, threads list in the view | none, context in the view |
 | Personas | none | none |
 | SEO | Page checks and Page SEO | Style |
 | Changes | The edits, with revert, diff and commit | Style |

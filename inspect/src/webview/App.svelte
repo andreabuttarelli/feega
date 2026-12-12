@@ -161,7 +161,7 @@
   import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL } from './tabs';
   import { tabCount } from './tab-badge';
   import TabComments from '@lucide/svelte/icons/message-square';
-  import SwarmTests from './SwarmTests.svelte';
+  import AgentsScreen from './AgentsScreen.svelte';
   import { runCmd } from './swarm-command';
   import { dock as swarmDock } from './swarm-dock.svelte';
   import MotionPanel from './MotionPanel.svelte';
@@ -3052,8 +3052,6 @@
   <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
     {#if cms}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
-    {:else if agentsOn}
-      <SwarmTests />
     {:else if seoOn}
       <ChecksPanel {findings} onfix={() => document.querySelector('[data-testid=seo-bar]')?.scrollIntoView({ block: 'start' })} />
       {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
@@ -3380,7 +3378,7 @@
       {#if agentPanel}
         <CloudAgentPanel agent={cloudAgentView} {phone} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onpause={(on) => toHost({ kind: ToHost.AgentPause, on })} ondisconnect={() => external.link(ACCOUNT_URL)} onlocal={() => external.link(LOCAL_AGENT_URL)} onreview={() => pickSwitch(SwitchMode.Changes)} onfix={() => external.link(ACCOUNT_URL)} />
       {:else}
-        <AiPanel onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
+        <AgentsScreen onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} onreveal={() => pickSwitch(SwitchMode.Design)} />
       {/if}
     </div>
   {/if}
@@ -3469,7 +3467,6 @@
 
   .agents-main > :global(*) {
     width: 100%;
-    max-width: 760px;
     flex: 1 1 0;
     min-height: 0;
   }

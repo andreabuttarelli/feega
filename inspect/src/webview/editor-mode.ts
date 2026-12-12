@@ -39,7 +39,6 @@ export enum LeftPanel {
   Editor = 'editor',
   Flows = 'flows',
   Collections = 'collections',
-  Tests = 'tests',
   Seo = 'seo',
   Changes = 'changes',
   None = 'none'
@@ -57,7 +56,7 @@ export const MODES: Record<SwitchMode, ModeSpec> = {
   [SwitchMode.Design]: { label: 'Design', icon: RailIcon.Design, left: LeftPanel.Editor, right: RightPanel.Style, tabs: [Tab.Properties], released: true },
   [SwitchMode.Flows]: { label: 'Flows', icon: RailIcon.Flows, left: LeftPanel.Flows, right: RightPanel.None, tabs: [], shortcut: 'G', released: true },
   [SwitchMode.Cms]: { label: 'CMS', icon: RailIcon.Cms, left: LeftPanel.Collections, right: RightPanel.Preview, tabs: [], released: true },
-  [SwitchMode.Agents]: { label: 'Agents', icon: RailIcon.Agents, left: LeftPanel.Tests, right: RightPanel.None, tabs: [], released: true },
+  [SwitchMode.Agents]: { label: 'Agents', icon: RailIcon.Agents, left: LeftPanel.None, right: RightPanel.None, tabs: [], released: true },
   [SwitchMode.Personas]: { label: 'Personas', icon: RailIcon.Personas, left: LeftPanel.None, right: RightPanel.None, tabs: [], released: true },
   [SwitchMode.Seo]: { label: 'SEO', icon: RailIcon.Seo, left: LeftPanel.Seo, right: RightPanel.Style, tabs: [Tab.Properties], released: true },
   [SwitchMode.Changes]: { label: 'Changes', icon: RailIcon.Changes, left: LeftPanel.Changes, right: RightPanel.Style, tabs: [Tab.Properties], released: true }
