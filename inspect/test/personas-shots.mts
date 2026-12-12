@@ -67,8 +67,8 @@ await shot('5-personas-gallery');
 const card = page.locator('[data-testid=persona-card]').first();
 await card.hover();
 const box = (await card.boundingBox())!;
-const FRAME_MS = 200;
-const FRAMES = 40;
+const FRAME_MS = 20;
+const FRAMES = 90;
 const framesDir = join(SHOTS, 'idle-frames');
 mkdirSync(framesDir, { recursive: true });
 for (let i = 0; i < FRAMES; i++) {

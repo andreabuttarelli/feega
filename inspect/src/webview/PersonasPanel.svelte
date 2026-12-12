@@ -1,6 +1,7 @@
 <script lang="ts">
   import Plus from '@lucide/svelte/icons/plus';
   import Sparkles from '@lucide/svelte/icons/sparkles';
+  import { avatarSeedOf } from '../personas/persona';
   import { suggestPrompt } from '../personas/prompts';
   import { personasShared } from './personas-view.svelte';
   import PersonaCard from './PersonaCard.svelte';
@@ -58,7 +59,7 @@
     </div>
   </div>
   {#if selected}
-    <PersonaEditor persona={selected} onchange={view.save} onduplicate={() => view.duplicate(selected)} onremove={() => remove(selected.slug)} onclose={() => (selectedSlug = null)} />
+    <PersonaEditor persona={selected} seeds={view.personas.map(avatarSeedOf)} at={view.personas.indexOf(selected)} onchange={view.save} onduplicate={() => view.duplicate(selected)} onremove={() => remove(selected.slug)} onclose={() => (selectedSlug = null)} />
   {/if}
 </section>
 

@@ -9,9 +9,9 @@
   import PersonaAvatar from './PersonaAvatar.svelte';
   import Segmented from './Segmented.svelte';
 
-  type Props = { persona: BuyerPersona; onchange: (persona: BuyerPersona) => void; onduplicate: () => void; onremove: () => void; onclose: () => void };
+  type Props = { persona: BuyerPersona; seeds: string[]; at: number; onchange: (persona: BuyerPersona) => void; onduplicate: () => void; onremove: () => void; onclose: () => void };
 
-  let { persona, onchange, onduplicate, onremove, onclose }: Props = $props();
+  let { persona, seeds, at, onchange, onduplicate, onremove, onclose }: Props = $props();
 
   const AVATAR_SIZE = 96;
   const LEVEL_OPTIONS = LEVELS.map((level) => ({ value: String(level), label: String(level) }));
@@ -44,7 +44,7 @@
   <div class="body">
     <div class="look">
       <PersonaAvatar {seed} size={AVATAR_SIZE} />
-      <button type="button" class="quiet" title="Pick another character" data-testid="persona-regenerate" onclick={() => onchange({ ...draft, seed: nextSeed(seed) })}><RefreshCw size={13} strokeWidth={1.5} />New character</button>
+      <button type="button" class="quiet" title="Pick another character" data-testid="persona-regenerate" onclick={() => onchange({ ...draft, seed: nextSeed(seeds, at) })}><RefreshCw size={13} strokeWidth={1.5} />New character</button>
     </div>
 
     <label>Name<input data-testid="persona-name" bind:value={draft.name} onblur={commit} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
