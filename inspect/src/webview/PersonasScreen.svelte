@@ -14,7 +14,6 @@
 <style>
   .personas {
     height: 100%;
-    overflow: auto;
-    padding: 16px 24px;
+    min-height: 0;
   }
 </style>
