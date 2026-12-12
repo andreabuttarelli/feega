@@ -57,6 +57,7 @@ if (PHASE === 'after') {
   ] }, '*'), T);
   await page.waitForTimeout(400);
   await shot('agents-threads');
+  console.log(await page.evaluate(() => { const c = document.querySelector('[data-testid=provider-badge]')!; const v = c.querySelector('svg')!; const a = c.getBoundingClientRect(), b = v.getBoundingClientRect(), p = v.querySelector('path')!.getBoundingClientRect(); return JSON.stringify({ chip: [a.x, a.y, a.width, a.height], svg: [b.x, b.y, b.width, b.height], path: [p.x, p.y, p.width, p.height], vb: v.getAttribute('viewBox') }); }));
   await page.screenshot({ path: join(SHOTS, 'after-agents-list-2x.png'), clip: { x: 40, y: 50, width: 260, height: 160 }, scale: 'device' });
 }
 

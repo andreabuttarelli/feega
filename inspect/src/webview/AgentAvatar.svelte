@@ -18,7 +18,7 @@
   <PixelAvatar {seed} {size} />
   <span class="chip" style:width="{chip}px" style:height="{chip}px" data-testid="provider-badge" title={mark.logo?.label ?? label}>
     {#if mark.logo}
-      <svg width={LOGO_PX} height={LOGO_PX} viewBox={mark.logo.viewBox} fill="currentColor" aria-hidden="true"><path d={mark.logo.path} /></svg>
+      <svg width={LOGO_PX} height={LOGO_PX} viewBox={mark.logo.viewBox} fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d={mark.logo.path} /></svg>
     {:else}
       <span class="initial" style:font-size="{chip * 0.6}px">{mark.initial}</span>
     {/if}
@@ -37,12 +37,19 @@
     right: -2px;
     bottom: -2px;
     box-sizing: border-box;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
     border-radius: 50%;
     border: 1.5px solid var(--ui-panel);
-    background: var(--ui-input-hover);
-    color: var(--ui-text);
+    background: #ffffff;
+    color: #111111;
+  }
+
+  svg {
+    display: block;
+    flex: none;
   }
 
   .initial {
