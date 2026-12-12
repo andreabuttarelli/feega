@@ -1,16 +1,12 @@
 import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Problem } from '../../messages';
 import { Browser, BROWSERS, cookieFile, safariFile } from './browsers';
 import { safariCookies } from './binarycookies';
 import { cookiesOf, type Cookie } from './cookies';
 
-export enum Problem {
-  NoCookies = 'no-cookies',
-  KeychainRefused = 'keychain-refused',
-  NoneForApp = 'none-for-app',
-  FullDiskAccess = 'full-disk-access'
-}
+export { Problem };
 
 export type SignIn = { cookies: Cookie[] } | { problem: Problem };
 

@@ -22,7 +22,7 @@
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, toHost } from './host';
   import SessionEnded from './SessionEnded.svelte';
   import { imageSaved } from './image-file.svelte';
@@ -127,6 +127,9 @@
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
+  import SignInDialog from './SignInDialog.svelte';
+  import SignInMenu from './SignInMenu.svelte';
+  import { asksFirst, syncChanged } from './sign-in-view';
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
@@ -294,6 +297,7 @@
   let serverReason = $state('');
   let serverReach = $state(ServerReach.Any);
   let serverInfo = $state<ServerInfo | null>(null);
+  let sign = $state<SignInView | null>(null);
   let bridged = $state(false);
   let everBridged = $state(false);
   let pageLoaded = $state(false);
@@ -1582,6 +1586,7 @@
         sendProps();
       }
     },
+    [ToView.SignIn]: (m) => (syncChanged(sign, m.sign) && go(route), (sign = m.sign)),
     [ToView.Status]: (m) => (problem = { text: m.text }),
     [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
@@ -2887,6 +2892,7 @@
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <ChecksMenu {findings} onfix={fixCheck} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
+      {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
@@ -3016,6 +3022,7 @@
       <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
       {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
       {#if figmaOpen}<FigmaImport view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => toHost({ kind: ToHost.FigmaDiff, file })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onclose={() => (figmaOpen = false)} />{/if}
+      {#if sign && asksFirst(sign)}<SignInDialog {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onskip={() => toHost({ kind: ToHost.SignInSkip })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
       {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}

@@ -30,9 +30,11 @@ export enum Stored {
   SkillHintShown = 'feegaInspect.skillHintShown',
   SkillInstalledSent = 'feegaInspect.skillInstalledSent',
   AiPolicy = 'feegaInspect.aiPolicy',
-  AiChats = 'feegaInspect.aiChats'
+  AiChats = 'feegaInspect.aiChats',
+  SignInAnswered = 'feegaInspect.signInAnswered'
 }
 
+import type { Password } from './chrome-session/read';
 import type { Watch } from './file-watch';
 import type { NoticeHost } from './whats-new';
 
@@ -81,6 +83,7 @@ export type Platform = Transport & {
   support?: SupportStore;
   plugins?: PluginsHost;
   skillHint?: SkillHintHost;
+  browserSignIn?: { home: string; apps?: string; password: Password };
   agents?: () => AgentId[];
   adapterDir?: string;
   chatImagesDir?: string;

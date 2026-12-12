@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { stylingOf } from '../src/host/styling.ts';
-import { Attach, startDev } from '../src/host/dev-server.ts';
+import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
-import { ResolveAs, ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
+import { Browser, ResolveAs, ServerState, ToHost, ToView, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -44,6 +44,8 @@ import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
+import { signIn } from '../src/host/chrome-session/sign-in.ts';
+import type { Password } from '../src/host/chrome-session/read.ts';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
 import { copyImage, previewImage } from '../src/host/image-copy.ts';
@@ -79,13 +81,13 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent };
 
-export type PanelOptions = { content?: 'client' };
+export type PanelOptions = { content?: 'client'; signIn?: { home: string; apps?: string; password: Password }; attach?: string };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
 
 export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsCloud, aiOverride?: AiOverride, options: PanelOptions = {}) {
-  const running = await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
+  const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
   if ('refused' in running) {
     throw new Error(running.refused);
   }
@@ -169,6 +171,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     : null;
   const previewIcons = previewQueue(fetch, (name, svg) => reply({ kind: ToView.IconPreview, name, svg }));
 
+  let signedAnswer = false;
+  const browserSession = options.signIn
+    ? signIn({ ...options.signIn, target: () => (running.jar ? { jar: running.jar, upstream: running.upstream } : null), answered: { get: () => signedAnswer, set: async (value) => void (signedAnswer = value) }, post: (sign) => reply({ kind: ToView.SignIn, sign }) })
+    : null;
+
   let audience = Audience.Agency;
   const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto });
   const agency = agencyContent({ root: appRoot, edits });
@@ -190,8 +197,18 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.Ready) {
       await reply({ kind: ToView.App, url: running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
       await reply({ kind: ToView.Server, state: ServerState.Running });
+      await browserSession?.attach();
       await comments.show();
       await settingsShown();
+    }
+    if (m.kind === ToHost.SignInSync) {
+      await browserSession?.sync((m as unknown as { browser: Browser }).browser);
+    }
+    if (m.kind === ToHost.SignInForget) {
+      await browserSession?.forget();
+    }
+    if (m.kind === ToHost.SignInSkip) {
+      await browserSession?.skip();
     }
     if (m.kind === ToHost.Setting) {
       settingValues.set(m.key as SettingKey, m.value);

@@ -124,6 +124,9 @@ import { diskFiles } from './invite/disk-files';
 import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
+import { homedir } from 'node:os';
+import { keychainPassword } from './chrome-session/keychain';
+import { signIn as browserSignInOf } from './chrome-session/sign-in';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -204,6 +207,8 @@ const guessedRefusal = (server: Running | null): string | null => {
 };
 
 export const appOf = (platform: Platform, workspace: string, root: string) => (root === workspace ? (platform.stored<string>(Stored.App) ?? null) : relative(workspace, root));
+
+const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
 
 export const memoOf = (platform: Platform): Memo => ({ get: (key) => platform.stored(key as Stored), update: (key, value) => platform.store(key as Stored, value).then(() => undefined) });
 
@@ -1015,6 +1020,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     route = start.route;
     await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
+    await browserSession.attach();
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
   }
@@ -1081,6 +1087,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   function adopt(started: Running, current: () => boolean) {
     running = started;
+    void browserSession.attach();
     projects.start();
     started.exited((exit) => {
       lastExit = exit;
@@ -1285,6 +1292,15 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await startServer(Attach.Never, Install.Yes);
   }
 
+  const browserSession = browserSignInOf({
+    home: platform.browserSignIn?.home ?? homedir(),
+    apps: platform.browserSignIn?.apps,
+    password: platform.browserSignIn?.password ?? keychainPassword,
+    target: () => (running?.jar ? { jar: running.jar, upstream: running.upstream } : null),
+    answered: { get: () => platform.stored<boolean>(Stored.SignInAnswered) ?? false, set: (value) => platform.store(Stored.SignInAnswered, value) },
+    post: (sign) => post({ kind: ToView.SignIn, sign })
+  });
+
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
     [ServerAction.Start]: () => startServer(),
     [ServerAction.Restart]: () => startServer(),
@@ -1326,6 +1342,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
+    [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
+    [ToHost.SignInForget]: () => browserSession.forget(),
+    [ToHost.SignInSkip]: () => browserSession.skip(),
+    [ToHost.SignInOpenAccess]: () => platform.openExternal(FULL_DISK_ACCESS_PANE),
     [ToHost.SaveVariable]: (m) => edits.saveVariable(m.ask, m.name).then((out) => edited(out, m.ask)),
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),
     [ToHost.FontReplace]: (m) => edits.replaceFont(m.from, m.to, m.google).then((out) => edited(out, null)),
