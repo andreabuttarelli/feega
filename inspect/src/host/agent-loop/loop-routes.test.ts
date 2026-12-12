@@ -49,7 +49,15 @@ describe('bridge routes of the design loop', () => {
 
     await get('/check');
 
-    expect(calls).toEqual([['check', { route: undefined, device: undefined }]]);
+    expect(calls).toEqual([['check', { route: undefined, device: undefined, variant: undefined }]]);
+  });
+
+  it('/check can look at a variant', async () => {
+    calls.length = 0;
+
+    await get('/check?route=/&variant=v1');
+
+    expect(calls).toEqual([['check', { route: '/', device: undefined, variant: 'v1' }]]);
   });
 
   it('/compare needs a variant', async () => {

@@ -17,7 +17,7 @@ export type LoopDeps = {
 
 export type LookAsk = { route: string; device: Device; variant?: string };
 
-export type CheckAsk = { route?: string; device?: Device };
+export type CheckAsk = { route?: string; device?: Device; variant?: string };
 
 export type CompareAsk = { route: string; variant: string; device: Device };
 
@@ -81,10 +81,10 @@ export function agentLoop({ probe, base, variantUrl, routes, root }: LoopDeps): 
       return { png, look: { route: ask.route, device: ask.device, variant: ask.variant ?? null, ...outlineView(outline) } };
     });
 
-  async function checkRoute(route: string, devices: Device[], found: Seen[], checked: { route: string; device: Device }[]) {
+  async function checkRoute(route: string, devices: Device[], variant: string | undefined, found: Seen[], checked: { route: string; device: Device }[]) {
     for (const device of devices) {
       checked.push({ route, device });
-      const at = await resolve(route);
+      const at = await resolve(route, variant);
       try {
         if ('error' in at) {
           throw new Error(at.error);
@@ -104,7 +104,7 @@ export function agentLoop({ probe, base, variantUrl, routes, root }: LoopDeps): 
       const found: Seen[] = [];
       const checked: { route: string; device: Device }[] = [];
       for (const route of targets) {
-        await checkRoute(route, devices, found, checked);
+        await checkRoute(route, devices, ask.variant, found, checked);
       }
       const issues = found.map(({ route, issue, devices: on }) => ({ route, kind: issue.kind, severity: issue.severity, message: issue.message, src: issue.src === null ? null : sourceOf(issue.src), count: issue.count, on }));
 

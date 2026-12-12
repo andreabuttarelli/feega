@@ -70,8 +70,9 @@ describe('feega_check', () => {
 
     expect(await tools.feega_check.run({ route: '/about', device: 'phone' })).toEqual({ check });
     await tools.feega_check.run({});
+    await tools.feega_check.run({ variant: 'v1' });
 
-    expect(asked).toEqual(['http://127.0.0.1:4001/check?route=%2Fabout&device=phone', 'http://127.0.0.1:4001/check']);
+    expect(asked).toEqual(['http://127.0.0.1:4001/check?route=%2Fabout&device=phone', 'http://127.0.0.1:4001/check', 'http://127.0.0.1:4001/check?variant=v1']);
   });
 });
 

@@ -26,7 +26,7 @@ export const loopRoutes = (loop: AgentLoop): Record<string, Route> => ({
   '/check': async (query) => {
     const device = deviceOf(query);
 
-    return device === null ? { error: BAD_DEVICE } : loop.check({ route: query.get('route') ?? undefined, device });
+    return device === null ? { error: BAD_DEVICE } : loop.check({ route: query.get('route') ?? undefined, device: device as Device | undefined, variant: query.get('variant') ?? undefined });
   },
   '/compare': async (query) => {
     const device = deviceOf(query, Device.Desktop);

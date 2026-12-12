@@ -13,6 +13,7 @@ type LoopInput = Ask & { route?: string; device?: Device; variant?: string };
 const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
 const ROUTE = z.string().optional().describe('Route of the page, like /pricing. Default: /');
 const DEVICE = z.nativeEnum(Device).optional().describe('desktop (1440), tablet (768) or phone (390)');
+const VARIANT = z.string().optional().describe('Variant id from feega_variant_list or feega_variant_create; default: the base page');
 const DEFAULT_ROUTE = '/';
 
 const pathOf = (path: string, query: Record<string, string | undefined>): string => {
@@ -39,15 +40,15 @@ export function loopTools(answer: Answer, cwd: string): Record<string, Tool> {
     feega_look: {
       description:
         'See a page the way a visitor does: a screenshot at the chosen device width, plus an outline of the visible elements, one line each: role, text, size, position, text and background colour, font, and the source file:line it comes from. Flags text with low contrast. Pass variant to look at a design variant instead of the base page. Use it after every edit, on desktop and phone, then critique what you see. Needs Feega open in this project with feega-source-map; no sign-in.',
-      input: { route: ROUTE, device: DEVICE, variant: z.string().optional().describe('Variant id from feega_variant_list or feega_variant_create; default: the base page'), project: PROJECT },
+      input: { route: ROUTE, device: DEVICE, variant: VARIANT, project: PROJECT },
       run: ({ project, route = DEFAULT_ROUTE, device = Device.Desktop, variant }: LoopInput) => shots(pathOf('/look', { route, device, variant }), { project }, 'look')
     },
     feega_check: {
       description:
-        'Check the running app for problems: broken links, uncaught errors, failed requests, sideways scroll on a phone, clipped text. Each issue has its route, severity, message and the source file:line when the element is mapped. Pass route for one page (checked on phone and desktop), or leave it out to check every static route on phone. Fix errors first, then run it again.',
-      input: { route: ROUTE, device: DEVICE, project: PROJECT },
-      run: async ({ project, route, device }: LoopInput) => {
-        const reply = await answer(pathOf('/check', { route, device }), { project });
+        'Check the running app for problems: broken links, uncaught errors, failed requests, sideways scroll on a phone, clipped text. Each issue has its route, severity, message and the source file:line when the element is mapped. Pass route for one page (checked on phone and desktop), or leave it out to check every static route on phone. Pass variant to check a design variant instead of the base page. Fix errors first, then run it again.',
+      input: { route: ROUTE, device: DEVICE, variant: VARIANT, project: PROJECT },
+      run: async ({ project, route, device, variant }: LoopInput) => {
+        const reply = await answer(pathOf('/check', { route, device, variant }), { project });
         refused(reply);
 
         return { check: reply.check };

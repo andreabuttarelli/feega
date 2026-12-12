@@ -118,6 +118,14 @@ describe('check', () => {
     expect(out.check.checked.map((c) => c.route)).toEqual(['/', '/about']);
   });
 
+  it('checks the variant instead of the base when it is asked for', async () => {
+    const { loop, opened } = rig();
+
+    await loop.check({ route: '/', variant: 'bold', device: Device.Phone });
+
+    expect(opened).toEqual(['http://127.0.0.1:5999/']);
+  });
+
   it('reports a route that would not load and goes on', async () => {
     const { loop } = rig({ check: async (url) => (url.endsWith('/about') ? Promise.reject(new Error('net::ERR_FAILED')) : { report: cleanReport(), statuses: {} }) });
 
