@@ -9,7 +9,7 @@ Install:
 /plugin install feega@feega
 ```
 
-The same folder is a plugin for other tools. The manifests share one skill (`skills/feega`) and one MCP URL:
+The same folder is a plugin for other tools. The manifests share two skills (`skills/feega`, `skills/feega-test`) and one MCP URL:
 
 | Tool | Manifest | Docs |
 |---|---|---|
@@ -22,7 +22,8 @@ The same folder is a plugin for other tools. The manifests share one skill (`ski
 ## What it does
 
 - A skill that sets up Next.js, Vite, SvelteKit, Nuxt, Astro and React Router projects for Feega, starts the editor with `npx feega`, and teaches Claude to write markup Feega can edit back into source.
-- A `/feega` command that runs `npx feega` on the current repo.
+- A `feega-test` skill that tests your app with AI personas: it opens Feega on the project, finds the main flows, uses the personas in `.feega/personas/` or drafts some, runs a few teams with Feega's swarm tools, and reports blockers, buy verdicts and top fixes. Runs use your agent tokens.
+- A `/feega` command that runs `npx feega` on the current repo, and `/feega-test` that starts the persona test.
 - The Feega connector, a remote MCP server at `https://oh.feega.app/mcp`. Claude can list your projects, see who is working on one, read files from its GitHub repo, commit edits, and ask an open Feega session for the selected element, its changes and a screenshot.
 
 ## Data

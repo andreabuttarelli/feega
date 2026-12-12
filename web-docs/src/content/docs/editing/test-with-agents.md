@@ -9,6 +9,10 @@ Test with agents runs a few personas on the real pages of your project. Each has
 
 Feega spends no model credits. The thinking is done by your own coding agent (Claude Code, Codex, Cursor) over Feega's MCP.
 
+## Let the plugin run it
+
+The Feega plugin ships a `feega-test` skill, and the `/feega-test` command in Claude Code. Ask "test my app with AI personas" and the agent opens Feega on the project, finds the main flows, uses the personas in `.feega/personas/` or drafts three or four from your landing page and README, runs a few teams one after the other (at most three runs), and reports the blockers, where each persona got stuck, who would buy, and the top fixes with page and element. It offers to fix them. Runs use your agent tokens.
+
 ## Start a test
 
 Ask your agent. In the Agent tab or in Claude Code, say for example:
