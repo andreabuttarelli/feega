@@ -43,8 +43,8 @@
     line-height: 0;
     border-radius: 50%;
     border: 1.5px solid var(--ui-panel);
-    background: #ffffff;
-    color: #111111;
+    background: var(--ui-input);
+    color: var(--ui-text);
   }
 
   svg {
