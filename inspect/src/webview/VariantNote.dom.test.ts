@@ -11,7 +11,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const ROWS = [{ id: 'variant-a', name: 'Variant A', routes: ['/'], files: 1, url: 'http://p/a/' }];
+const ROWS = [{ id: 'variant-a', name: 'Variant A', routes: ['/'], files: 1, url: 'http://p/a/', shared: false }];
 
 function show(view: VariantsView | null) {
   mounted = mount(VariantNote, { target: document.body, props: { view } });
@@ -29,5 +29,17 @@ describe('the variant note in the editor bottom bar', () => {
     show({ rows: ROWS, active: 'variant-a', supported: true });
 
     expect(document.querySelector('[data-testid="variant-note"]')?.textContent).toBe('Editing Variant A: a copy, not the real file');
+  });
+
+  it('says the variant is only on this machine', () => {
+    show({ rows: ROWS, active: 'variant-a', supported: true });
+
+    expect(document.querySelector('[data-testid="variant-sharing"]')?.textContent).toBe('only you');
+  });
+
+  it('says the variant is shared with the team', () => {
+    show({ rows: [{ ...ROWS[0], shared: true }], active: 'variant-a', supported: true });
+
+    expect(document.querySelector('[data-testid="variant-sharing"]')?.textContent).toBe('shared');
   });
 });

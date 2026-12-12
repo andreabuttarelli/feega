@@ -4,14 +4,32 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Layers from '@lucide/svelte/icons/layers';
   import Plus from '@lucide/svelte/icons/plus';
+  import Users from '@lucide/svelte/icons/users';
+  import Dialog from './Dialog.svelte';
+  import { DialogSize } from './dialog';
   import type { VariantsView } from '../host/page-variants';
   import { BASE_LABEL, activeRow, labelOf, nextName } from './page-variant-menu';
 
-  type Props = { view: VariantsView | null; refused?: string | null; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void };
+  type Props = { view: VariantsView | null; refused?: string | null; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void; onshare: (id: string, shared: boolean) => void };
 
-  let { view, refused = null, onuse, onnew, onapply, ondiscard }: Props = $props();
+  let { view, refused = null, onuse, onnew, onapply, ondiscard, onshare }: Props = $props();
 
   const active = $derived(activeRow(view));
+
+  let confirming = $state(false);
+
+  function discard(id: string) {
+    if (active?.shared) {
+      confirming = true;
+      return;
+    }
+    ondiscard(id);
+  }
+
+  function discardForEveryone(id: string) {
+    confirming = false;
+    ondiscard(id);
+  }
 </script>
 
 {#if view?.supported}
@@ -25,9 +43,14 @@
           <span class="check">{#if !active}<Check size={12} />{/if}</span>{BASE_LABEL}
         </DropdownMenu.Item>
         {#each view.rows as row (row.id)}
-          <DropdownMenu.Item class="dropdown-item" onSelect={() => onuse(row.id)} data-testid="variant-item" data-variant={row.id}>
-            <span class="check">{#if row.id === active?.id}<Check size={12} />{/if}</span>{row.name}
-          </DropdownMenu.Item>
+          <div class="variant-row">
+            <DropdownMenu.Item class="dropdown-item grow" onSelect={() => onuse(row.id)} data-testid="variant-item" data-variant={row.id}>
+              <span class="check">{#if row.id === active?.id}<Check size={12} />{/if}</span>{row.name}{#if row.shared}<span class="team" title="Shared with the team" data-testid="variant-shared-icon"><Users size={12} /></span>{/if}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item class="dropdown-item share" onSelect={() => onshare(row.id, !row.shared)} data-testid="variant-share" data-variant={row.id} aria-label={`${row.shared ? 'Stop sharing' : 'Share'} ${row.name} with the team`}>
+              {#if row.shared}<Check size={12} />Shared{:else}Share with team{/if}
+            </DropdownMenu.Item>
+          </div>
         {/each}
         <DropdownMenu.Item class="dropdown-item" onSelect={() => onnew(nextName(view.rows))} data-testid="variant-new">
           <span class="check"><Plus size={12} /></span>New variant
@@ -35,11 +58,21 @@
         {#if active}
           <DropdownMenu.Separator class="variant-sep" />
           <DropdownMenu.Item class="dropdown-item" onSelect={() => onapply(active.id)} data-testid="variant-apply"><span class="check"></span>Apply to the real files</DropdownMenu.Item>
-          <DropdownMenu.Item class="dropdown-item" onSelect={() => ondiscard(active.id)} data-testid="variant-discard"><span class="check"></span>Discard this variant</DropdownMenu.Item>
+          <DropdownMenu.Item class="dropdown-item" onSelect={() => discard(active.id)} data-testid="variant-discard"><span class="check"></span>Discard this variant</DropdownMenu.Item>
         {/if}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
+{/if}
+{#if confirming && active}
+  <Dialog label="Discard for everyone?" testid="discard-shared-dialog" size={DialogSize.Small} onescape={() => (confirming = false)} onclose={() => (confirming = false)}>
+    <h2>Discard for everyone?</h2>
+    <p>{active.name} is shared with the team. Discarding deletes its folder, and the deletion shows in Git for everyone once you commit it.</p>
+    <footer>
+      <button type="button" class="cancel" data-testid="discard-shared-cancel" onclick={() => (confirming = false)}>Cancel</button>
+      <button type="button" class="confirm" data-testid="discard-shared-confirm" onclick={() => discardForEveryone(active.id)}>Discard for everyone</button>
+    </footer>
+  </Dialog>
 {/if}
 {#if refused}<span class="variant-refused" role="alert" data-testid="variant-refused">{refused}</span>{/if}
 
@@ -94,6 +127,64 @@
     height: 1px;
     margin: 4px 0;
     background: var(--ui-divider);
+  }
+
+  :global(.variant-menu .variant-row) {
+    display: flex;
+    align-items: center;
+  }
+
+  :global(.variant-menu .dropdown-item.grow) {
+    flex: 1;
+  }
+
+  :global(.variant-menu .dropdown-item.share) {
+    flex: none;
+    gap: 4px;
+    color: var(--ui-text-3, var(--ui-text-2));
+    font-size: var(--ui-text-xs);
+  }
+
+  .team {
+    display: inline-flex;
+    color: var(--ui-text-3, var(--ui-text-2));
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--ui-text-md, 14px);
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0;
+    color: var(--ui-text-2, var(--ui-text));
+  }
+
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--ui-space-3);
+  }
+
+  footer button {
+    height: 30px;
+    padding: 0 var(--ui-space-4);
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .cancel {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .confirm {
+    background: var(--ui-text);
+    color: var(--ui-panel);
+    font-weight: 500;
   }
 
   .check {

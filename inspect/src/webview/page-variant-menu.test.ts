@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VariantRow, VariantsView } from '../host/page-variants';
 import { BASE_LABEL, activeRow, labelOf, nextName } from './page-variant-menu';
 
-const row = (id: string, name: string): VariantRow => ({ id, name, routes: ['/'], files: 0, url: null });
+const row = (id: string, name: string): VariantRow => ({ id, name, routes: ['/'], files: 0, url: null, shared: false });
 
 describe('the page variant menu', () => {
   it('names new variants A, B, C in order', () => {

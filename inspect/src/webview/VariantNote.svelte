@@ -11,6 +11,7 @@
 
 {#if active}
   <span class="editing-note" role="status" data-testid="variant-note">Editing {active.name}: a copy, not the real file</span>
+  <span class="editing-note sharing" data-testid="variant-sharing">{active.shared ? 'shared' : 'only you'}</span>
 {/if}
 
 <style>

@@ -19,6 +19,11 @@ export enum AdminPage {
   Sources = 'sources'
 }
 
+export enum AdminSection {
+  Stats = 'stats',
+  Crm = 'crm'
+}
+
 export enum AdminExtra {
   InsightsActive = 'insightsActive',
   InsightsCountries = 'insightsCountries',
@@ -51,7 +56,9 @@ export type StatsKey =
 
 type AdminPageEntry = { id: AdminPage; href: string; label: string; stats: readonly StatsKey[]; extras: readonly AdminExtra[]; ranged: boolean; internal: boolean };
 
-export const ADMIN_HOME = '/app/admin/stats';
+export const ADMIN_ROOT = '/app/admin';
+export const ADMIN_HOME = `${ADMIN_ROOT}/stats`;
+export const CRM_HOME = `${ADMIN_ROOT}/crm`;
 
 const RANGE_PARAMS = ['range', 'from', 'to'];
 const KEPT_PARAMS = [...RANGE_PARAMS, INTERNAL_PARAM];
@@ -86,7 +93,7 @@ export const ADMIN_PAGES: readonly AdminPageEntry[] = [
 
 const trimmed = (pathname: string) => (pathname.length > 1 ? pathname.replace(TRAILING_SLASHES, '') : pathname);
 
-export const isAdminPath = (pathname: string) => trimmed(pathname).startsWith(ADMIN_HOME);
+export const isAdminPath = (pathname: string) => trimmed(pathname).startsWith(ADMIN_ROOT);
 
 export const activeAdminPage = (pathname: string): AdminPage | null => ADMIN_PAGES.find((page) => page.href === trimmed(pathname))?.id ?? null;
 
@@ -98,4 +105,29 @@ export function adminHref(href: string, search: string) {
   const query = kept.toString();
 
   return query ? `${href}?${query}` : href;
+}
+
+export enum CrmPage {
+  Today = 'today',
+  Contacts = 'contacts',
+  Pipeline = 'pipeline',
+  Import = 'import'
+}
+
+type CrmPageEntry = { id: CrmPage; href: string; label: string };
+
+export const CRM_PAGES: readonly CrmPageEntry[] = [
+  { id: CrmPage.Today, href: CRM_HOME, label: 'Today' },
+  { id: CrmPage.Contacts, href: `${CRM_HOME}/contacts`, label: 'Contacts' },
+  { id: CrmPage.Pipeline, href: `${CRM_HOME}/pipeline`, label: 'Pipeline' },
+  { id: CrmPage.Import, href: `${CRM_HOME}/import`, label: 'Import' }
+];
+
+export const CONTACT_PATH = /^\/app\/admin\/crm\/contacts\/[^/]+$/;
+
+export function activeCrmPage(pathname: string): CrmPage | null {
+  const path = trimmed(pathname);
+  const nested = [...CRM_PAGES].reverse().find((page) => page.id !== CrmPage.Today && path.startsWith(page.href));
+
+  return nested?.id ?? (path === CRM_HOME ? CrmPage.Today : null);
 }
