@@ -1868,3 +1868,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## Dynamic Flows cards stay thin strips though their pages are live
 
 **Signal:** `/blog/[slug]`-style cards show "dynamic" and no page while their index pages render. **Cause:** `pageBridge` drops any message whose source is not the main preview frame, so links reported by card pages never reached `linked` and no concrete path was ever found. **Move:** `PagesCanvas` listens for `LINKS` from its own card frames (`cardLinks`) and hands them to `onlinks`. Test: `cardLinks`.
+
+## The preview shows "Not found" on every page: attached to a sibling app's server
+
+**Signal:** popover says "Attached to a server Feega did not start", the port in "already running on" is not the proxy's, every path 404s; another app of the same repo (e.g. `landing/`) has a dev server running. **Cause:** `portsServing`/`servesWorkspace` accepted any listener whose cwd was anywhere under the opened folder, and Vite's `/@fs` proof passes for a parent folder, so the root app attached to the subfolder app's server. **Move:** a listener belongs to an app only if no `package.json` lies between its cwd and the app root (`ownedBy`, `listener.ts`). Tests: `non e il server del workspace se parte da una sottocartella con un package.json proprio`, `con due tab aperte, ognuno vede solo il server della propria app`; end to end: `inspect/test/attach-two-tabs-e2e.mts`.
