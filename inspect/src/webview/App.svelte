@@ -3140,7 +3140,7 @@
           {/each}
           </div>
         {/if}
-        <QuickAsk rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} onopenchat={() => ((tab = hides(Part.Agent) ? tab : Tab.Ai), (barClosed = false))} />
+        <QuickAsk rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} onopenchat={() => !hides(Part.Agent) && openAgents()} />
         </div>
         {#if deviceFrame}<DeviceChrome frame={deviceFrame} scale={fit.scale} landscape={fit.width > fit.height} />{/if}
         </div>
