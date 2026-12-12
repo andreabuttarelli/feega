@@ -1,31 +1,38 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
-  import { FLOWS_EMPTY_BODY, FLOWS_EMPTY_TITLE, FLOWS_PROMPT } from './flows-ask';
+  import { ai } from './ai-state.svelte';
+  import { markOf } from './ai-view';
+  import { FLOWS_ASK_LABEL, FLOWS_EMPTY_TITLE, FLOWS_PROMPT, hintAgentOf } from './flows-ask';
 
   type Props = { onask: (prompt: string) => void; ondismiss: () => void };
 
   let { onask, ondismiss }: Props = $props();
+
+  const agent = $derived(hintAgentOf(ai.agents, ai.agent));
+  const mark = $derived(markOf(agent.id, agent.label));
 </script>
 
-<div class="empty" data-testid="flows-empty">
-  <button type="button" class="close" aria-label="Dismiss" title="Dismiss" data-testid="flows-empty-dismiss" onclick={ondismiss}><X size={12} /></button>
-  <b>{FLOWS_EMPTY_TITLE}</b>
-  <span>{FLOWS_EMPTY_BODY}</span>
-  <button type="button" class="ask" data-testid="flows-empty-ask" onclick={() => onask(FLOWS_PROMPT)}>{FLOWS_PROMPT}</button>
+<div class="empty" data-testid="flows-empty" data-place="top-center">
+  <span class="logo" title={agent.label} aria-label={agent.label} data-testid="flows-empty-logo">
+    {#if mark.logo}<svg viewBox={mark.logo.viewBox} width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d={mark.logo.path} /></svg>{:else}{mark.initial}{/if}
+  </span>
+  <span class="title">{FLOWS_EMPTY_TITLE}</span>
+  <button type="button" class="ask" data-testid="flows-empty-ask" onclick={() => onask(FLOWS_PROMPT)}>{FLOWS_ASK_LABEL}</button>
+  <button type="button" class="close" aria-label="Dismiss" title="Dismiss" data-testid="flows-empty-dismiss" onclick={ondismiss}><X size={14} strokeWidth={1.5} /></button>
 </div>
 
 <style>
   .empty {
     position: absolute;
-    bottom: 72px;
-    left: 16px;
+    top: 12px;
+    left: 50%;
     z-index: 5;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    max-width: 220px;
-    padding: 10px 12px;
+    align-items: center;
+    gap: 10px;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 4px 4px 4px 12px;
     border-radius: var(--ui-radius-lg);
     background: var(--ui-panel);
     box-shadow:
@@ -33,48 +40,57 @@
       0 6px 20px color-mix(in srgb, #000 28%, transparent);
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
-    line-height: 1.35;
+    transform: translateX(-50%);
   }
 
-  b {
+  .logo {
+    display: grid;
+    place-items: center;
+    flex: none;
     color: var(--ui-text);
-    font-weight: 600;
+  }
+
+  .title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ui-text);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ask {
-    padding: 5px 9px;
+    flex: none;
+    padding: 6px 12px;
     border: 0;
-    border-radius: var(--ui-radius-full);
-    background: color-mix(in srgb, var(--ui-accent) 20%, transparent);
-    color: var(--ui-accent-text, var(--ui-accent));
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
     font: inherit;
     font-weight: 500;
-    text-align: left;
     cursor: pointer;
   }
 
   .ask:hover {
-    background: color-mix(in srgb, var(--ui-accent) 30%, transparent);
+    filter: brightness(1.1);
   }
 
   .close {
-    position: absolute;
-    top: 6px;
-    right: 6px;
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
+    flex: none;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: var(--ui-radius-md);
     background: none;
     color: var(--ui-text-3);
     cursor: pointer;
   }
 
   .close:hover {
-    background: var(--ui-input);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     color: var(--ui-text);
   }
 </style>
