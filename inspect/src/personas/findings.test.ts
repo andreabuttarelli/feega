@@ -17,7 +17,7 @@ describe('findings', () => {
   });
 
   it('keeps the colour of a test persona and gives a review persona a stable one', () => {
-    const [test, review] = findingsOf([tested], [reviewed]);
+    const [test, review] = findingsOf([tested], [reviewed], { mia: "Mia" });
 
     expect(test.look.color).toBe('#f60');
     expect(review.look).toEqual(lookOf('Mia', 'mia'));

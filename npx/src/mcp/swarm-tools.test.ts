@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Next } from '../../../inspect/src/swarm/mailbox';
 import { Screen } from '../../../inspect/src/webview/swarm-scenario';
@@ -165,5 +168,52 @@ describe('start, stop and report', () => {
     const { tools } = rig({ '/swarm/report': { ok: true, report: '# UX test' } });
 
     expect(await tools.feega_swarm_report.run({})).toEqual({ report: '# UX test' });
+  });
+});
+
+describe('feega_swarm_start with saved personas', () => {
+  const miaFile = '---\nname: "Mia"\nrole: "Designer"\ncompany_type: "Agency"\ngoals: "Find the price"\nfrustrations: "Hidden fees"\ndevice: phone\npatience: 1\ntech_savvy: 5\nprice_sensitivity: 5\nwould_pay: "20 a month"\n---\n';
+
+  function withPersonas() {
+    const root = mkdtempSync(join(tmpdir(), 'swarm-personas-'));
+    mkdirSync(join(root, '.feega/personas'), { recursive: true });
+    writeFileSync(join(root, '.feega/personas/mia.md'), miaFile);
+    const asked: string[] = [];
+    const tools = swarmTools(async (path) => (asked.push(path), { ok: true }), root);
+
+    return { asked, tools };
+  }
+
+  const sent = (asked: string[]) => JSON.parse(new URL(asked[0], 'http://x').searchParams.get('personas')!);
+
+  it('runs the swarm with the saved persona: name, goal, device, starting mood and brief', async () => {
+    const { asked, tools } = withPersonas();
+
+    await tools.feega_swarm_start.run({ slugs: ['mia'] });
+
+    const [mia] = sent(asked);
+    expect(mia).toMatchObject({ name: 'Mia', goal: 'Find the price', device: 'phone' });
+    expect(mia.mood.patience).toBeLessThan(40);
+    expect(mia.brief).toContain('Hidden fees');
+  });
+
+  it('adds the saved personas to the goals given', async () => {
+    const { asked, tools } = withPersonas();
+
+    await tools.feega_swarm_start.run({ slugs: ['mia'], personas: [{ goal: 'Sign up' }] });
+
+    expect(sent(asked).map((p: { goal: string }) => p.goal)).toEqual(['Find the price', 'Sign up']);
+  });
+
+  it('refuses a slug that is not saved and names the saved ones', async () => {
+    const { tools } = withPersonas();
+
+    await expect(tools.feega_swarm_start.run({ slugs: ['zed'] })).rejects.toThrow(/mia/);
+  });
+
+  it('refuses a start with neither goals nor slugs', async () => {
+    const { tools } = withPersonas();
+
+    await expect(tools.feega_swarm_start.run({})).rejects.toThrow(/goal/);
   });
 });
