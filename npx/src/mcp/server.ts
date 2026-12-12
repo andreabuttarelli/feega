@@ -1,10 +1,20 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Shots } from './shots';
 import { cloudTools, failureText, Picture, type CloudDeps, type Tool } from './tools';
 
 export { BILLING_URL } from './tools';
 
-const asContent = (value: unknown) =>
-  value instanceof Picture ? { content: [{ type: 'image' as const, data: value.png, mimeType: 'image/png' }] } : { content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
+const image = (png: string) => ({ type: 'image' as const, data: png, mimeType: 'image/png' });
+
+const text = (value: unknown) => ({ type: 'text' as const, text: JSON.stringify(value) });
+
+const asContent = (value: unknown) => {
+  if (value instanceof Shots) {
+    return { content: [text(value.data), image(value.png)] };
+  }
+
+  return { content: [value instanceof Picture ? image(value.png) : text(value)] };
+};
 
 const asFailure = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: failureText(error) }] });
 

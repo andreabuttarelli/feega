@@ -1,0 +1,69 @@
+import { z } from 'zod';
+import { designBrief } from '../../../inspect/src/host/agent-loop/design-brief';
+import { Device } from '../../../inspect/src/host/agent-loop/frames';
+import { Shots } from './shots';
+import type { Tool } from './tools';
+
+export type Ask = { project?: string };
+
+export type Answer = (path: string, ask: Ask) => Promise<Record<string, unknown>>;
+
+type LoopInput = Ask & { route?: string; device?: Device; variant?: string };
+
+const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
+const ROUTE = z.string().optional().describe('Route of the page, like /pricing. Default: /');
+const DEVICE = z.nativeEnum(Device).optional().describe('desktop (1440), tablet (768) or phone (390)');
+const DEFAULT_ROUTE = '/';
+
+const pathOf = (path: string, query: Record<string, string | undefined>): string => {
+  const params = new URLSearchParams(Object.entries(query).flatMap(([key, value]) => (value === undefined ? [] : [[key, value]])));
+
+  return params.size === 0 ? path : `${path}?${params}`;
+};
+
+const refused = (answer: Record<string, unknown>): void => {
+  if (typeof answer.error === 'string') {
+    throw new Error(answer.error);
+  }
+};
+
+export function loopTools(answer: Answer, cwd: string): Record<string, Tool> {
+  async function shots(path: string, ask: Ask, key: string): Promise<Shots> {
+    const reply = await answer(path, ask);
+    refused(reply);
+
+    return new Shots(reply.png as string, { [key]: reply[key] });
+  }
+
+  return {
+    feega_look: {
+      description:
+        'See a page the way a visitor does: a screenshot at the chosen device width, plus an outline of the visible elements, one line each: role, text, size, position, text and background colour, font, and the source file:line it comes from. Flags text with low contrast. Pass variant to look at a design variant instead of the base page. Use it after every edit, on desktop and phone, then critique what you see. Needs Feega open in this project with feega-source-map; no sign-in.',
+      input: { route: ROUTE, device: DEVICE, variant: z.string().optional().describe('Variant id from feega_variant_list or feega_variant_create; default: the base page'), project: PROJECT },
+      run: ({ project, route = DEFAULT_ROUTE, device = Device.Desktop, variant }: LoopInput) => shots(pathOf('/look', { route, device, variant }), { project }, 'look')
+    },
+    feega_check: {
+      description:
+        'Check the running app for problems: broken links, uncaught errors, failed requests, sideways scroll on a phone, clipped text. Each issue has its route, severity, message and the source file:line when the element is mapped. Pass route for one page (checked on phone and desktop), or leave it out to check every static route on phone. Fix errors first, then run it again.',
+      input: { route: ROUTE, device: DEVICE, project: PROJECT },
+      run: async ({ project, route, device }: LoopInput) => {
+        const reply = await answer(pathOf('/check', { route, device }), { project });
+        refused(reply);
+
+        return { check: reply.check };
+      }
+    },
+    feega_compare: {
+      description:
+        'Put the base page and a design variant side by side as one image, with the source lines the variant changes. Use it once at the end of the loop, to show the human what changed. The variant is left for the human to apply: never apply it yourself.',
+      input: { variant: z.string().describe('Variant id from feega_variant_list or feega_variant_create'), route: ROUTE, device: DEVICE, project: PROJECT },
+      run: ({ project, route = DEFAULT_ROUTE, device = Device.Desktop, variant }: LoopInput) => shots(pathOf('/compare', { route, variant, device }), { project }, 'compare')
+    },
+    feega_design_brief: {
+      description:
+        'The design context of this project, to keep edits consistent: colour, font, text style, spacing, radius and shadow tokens with their uses, the type scale, the breakpoints, the themes, and the contents of DESIGN.md when the project has one. Read it before the first edit and reuse these values instead of inventing new ones. Reads the project folder; no editor needed.',
+      input: { project: PROJECT },
+      run: ({ project }: Ask) => designBrief(project ?? cwd)
+    }
+  };
+}

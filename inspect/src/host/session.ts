@@ -127,6 +127,7 @@ import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
 import { answerEmail, noticesFor } from './whats-new';
+import { sessionLoop } from './agent-loop/session-loop';
 
 const ADAPTER_DIR = 'feega-adapters';
 const CHAT_IMAGES_DIR = 'feega-chat-images';
@@ -862,12 +863,14 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   });
 
   let agentContext: string | null = null;
+  const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
   const published = platform
     .localBridge?.(workspace, {
       selection: () => agentContext,
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
-      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null
+      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
+      loop: designLoop.loop
     })
     ?.catch(() => null);
 
@@ -1604,6 +1607,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       pluginList?.stop();
       await sharing.stop();
       await (await published)?.stop();
+      await designLoop.close();
       aiStats?.ended();
       await usage?.end();
     },
