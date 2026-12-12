@@ -22,7 +22,7 @@ describe('platform table', () => {
   it('Windows draws native controls over the tab bar and stops through stdin and taskkill', () => {
     const row = platformRow('win32');
 
-    expect(row.chrome).toMatchObject({ titleBarStyle: 'hidden', titleBarOverlay: { height: 38 } });
+    expect(row.chrome).toMatchObject({ titleBarStyle: 'hidden', titleBarOverlay: { height: 36 } });
     expect(row.chrome).not.toHaveProperty('vibrancy');
     expect(row.detached).toBe(false);
     expect(row.windowsHide).toBe(true);
@@ -34,7 +34,7 @@ describe('platform table', () => {
   it('Linux shares the overlay chrome and uses group signals', () => {
     const row = platformRow('linux');
 
-    expect(row.chrome).toMatchObject({ titleBarStyle: 'hidden', titleBarOverlay: { height: 38 } });
+    expect(row.chrome).toMatchObject({ titleBarStyle: 'hidden', titleBarOverlay: { height: 36 } });
     expect(row.detached).toBe(true);
     expect(row.graceful).toBe(GracefulStop.Signal);
   });
