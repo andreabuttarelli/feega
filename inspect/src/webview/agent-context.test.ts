@@ -23,6 +23,34 @@ describe('agentContext', () => {
   });
 });
 
+describe('element text', () => {
+  it('adds the visible text of the element', () => {
+    expect(agentContext({ ...pick, rendered: 'Get started' } as Pick, view)).toContain('text: "Get started"');
+  });
+
+  it('collapses whitespace and trims to 120 characters', () => {
+    const long = `  Plan\n  your   ${'launch '.repeat(40)}`;
+    const line = agentContext({ ...pick, rendered: long } as Pick, view).split('\n').find((l) => l.startsWith('text: '))!;
+
+    expect(line).toMatch(/^text: "Plan your launch/);
+    expect(line.length).toBeLessThanOrEqual('text: "…"'.length + 120);
+    expect(line.endsWith('…"')).toBe(true);
+  });
+
+  it('says nothing for an element without text', () => {
+    expect(agentContext({ ...pick, rendered: '  \n ' } as Pick, view)).not.toContain('text:');
+  });
+
+  it('lists the text of every selected element', () => {
+    const second = { ...pick, source: { file: 'src/Hero.tsx', line: 20, col: 5 }, rendered: 'Read docs' } as Pick;
+
+    const block = agentContexts([{ ...pick, rendered: 'Start free' } as Pick, second], view);
+
+    expect(block).toContain('text: "Start free"');
+    expect(block).toContain('text: "Read docs"');
+  });
+});
+
 describe('color scheme', () => {
   it('tells Claude the user previews the dark scheme', () => {
     expect(agentContexts([], { route: '/', width: 1280, scheme: 'dark' })).toContain('color scheme: dark');

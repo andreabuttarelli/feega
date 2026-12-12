@@ -3,27 +3,22 @@ import { AiState } from '../messages';
 import { Phase, Side, phaseOf, placeOf, promptOf, unionOf } from './quick-ask';
 
 describe('quick ask placement', () => {
-  it('sits above the selection, left aligned', () => {
-    const place = placeOf({ x: 100, y: 200, width: 50, height: 40 }, 1);
+  const box = { x: 100, y: 200, width: 50, height: 40 };
 
-    expect(place.side).toBe(Side.Above);
-    expect(place.left).toBe(100);
-    expect(place.top).toBeLessThan(200);
+  it('sits 8px above the selection, centred on it', () => {
+    expect(placeOf(box, 1, 0)).toEqual({ centre: 125, top: 152, side: Side.Above });
+  });
+
+  it('sits 8px above the label that rises over the selection', () => {
+    expect(placeOf(box, 1, 18).top).toBe(134);
   });
 
   it('follows the preview scale', () => {
-    expect(placeOf({ x: 100, y: 400, width: 50, height: 40 }, 0.5).left).toBe(50);
+    expect(placeOf({ ...box, y: 400 }, 0.5, 0)).toEqual({ centre: 62.5, top: 152, side: Side.Above });
   });
 
-  it('drops below the selection when there is no room above', () => {
-    const place = placeOf({ x: 10, y: 4, width: 50, height: 40 }, 1);
-
-    expect(place.side).toBe(Side.Below);
-    expect(place.top).toBeGreaterThan(44);
-  });
-
-  it('never leaves the left edge', () => {
-    expect(placeOf({ x: -30, y: 300, width: 50, height: 40 }, 1).left).toBe(0);
+  it('drops just below the selection when there is no room above', () => {
+    expect(placeOf({ x: 10, y: 20, width: 50, height: 40 }, 1, 18)).toEqual({ centre: 35, top: 68, side: Side.Below });
   });
 });
 
