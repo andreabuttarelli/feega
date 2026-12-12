@@ -1778,188 +1778,506 @@ pre {
   color: var(--sx-ink);
 }
 
-.team-switch {
-  position: relative;
+.app-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  height: 100%;
 }
 
-.team-trigger {
+.app-shell.enter {
+  animation: none;
+}
+
+.app-shell.enter .shell-content > * {
+  animation: rise 360ms var(--ease) both;
+}
+
+.shell-content {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.side-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 40px;
-  padding: 0 12px 0 8px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-xl);
-  background: var(--card);
-  font-size: 15px;
+  gap: var(--sx-s2);
+  height: 34px;
+  margin: var(--sx-s4) var(--sx-s4) var(--sx-s2);
+  padding-left: var(--sx-s2);
 }
 
-.team-trigger:hover {
-  background: var(--card-hover);
+.side-brand svg {
+  width: 20px;
+  height: 20px;
 }
 
-.team-trigger .avatar {
-  width: 24px;
-  height: 24px;
-  font-size: 12px;
+.side-brand .wordmark {
+  font-size: 22px;
+  font-weight: var(--sx-w-body);
+  letter-spacing: var(--sx-track-title);
 }
 
-.team-trigger .team-name {
-  max-width: 180px;
+.side-slot {
+  position: relative;
+  margin: 0 var(--sx-s3) var(--sx-s4);
+}
+
+.account-slot {
+  margin-top: auto;
+  margin-bottom: var(--sx-s4);
+}
+
+.side-team,
+.side-account {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 34px;
+  border-radius: 999px;
+  color: var(--sx-ink-2);
+  text-align: left;
+  text-transform: none;
+}
+
+.side-team {
+  justify-content: space-between;
+  gap: var(--sx-s2);
+  padding: 0 14px;
+}
+
+.side-account {
+  gap: var(--sx-s2);
+  padding: 0 14px 0 5px;
+}
+
+.side-team:hover,
+.side-account:hover {
+  background: var(--sx-hover);
+  color: #fff;
+}
+
+.side-team:focus-visible,
+.side-account:focus-visible,
+.side-link:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.side-team-name,
+.side-account-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.team-trigger .chev {
+.side-team .chev {
   display: flex;
+  flex: none;
   width: 14px;
-  color: var(--sx-ink-3);
 }
 
-.team-menu {
-  position: absolute;
-  top: 48px;
-  right: 0;
-  z-index: 20;
-  width: 280px;
-  padding: 8px;
-  border: 1px solid rgb(255 255 255 / 0.1);
-  border-radius: 16px;
-  background: #161616;
-  box-shadow: 0 24px 64px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
-  animation: rise 200ms var(--ease) both;
+.side-team .chev svg {
+  width: 14px;
+  height: 14px;
 }
 
-.team-menu.hidden {
-  display: none;
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sx-s1);
+  padding: 0 var(--sx-s3);
 }
 
-.team-menu-label {
-  padding: 6px 12px 8px;
-  color: var(--sx-ink-3);
-  font-size: 13px;
-}
-
-.team-option {
+.side-link {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--sx-s2);
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--sx-ink-2);
+  text-align: left;
+  text-transform: lowercase;
+  transition: background 150ms var(--ease), color 150ms var(--ease);
+}
+
+.side-link:hover {
+  background: var(--sx-hover);
+  color: #fff;
+}
+
+.side-link[aria-current='page'] {
+  background: var(--sx-pill);
+  color: #fff;
+}
+
+.side-icon {
+  display: flex;
+  flex: none;
+  width: 18px;
+}
+
+.side-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: #000;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.face.guest {
+  background: var(--sx-pill);
+  color: var(--sx-ink-2);
+}
+
+.fd-menu {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  z-index: 30;
+  display: none;
   width: 100%;
-  height: 40px;
+  padding: var(--sx-s2);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: var(--sx-radius-xl);
+  background: #161616;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+}
+
+.fd-menu.open {
+  display: block;
+  animation: rise 160ms var(--ease) both;
+}
+
+.fd-menu.up {
+  top: auto;
+  bottom: 40px;
+}
+
+.fd-menu-label {
+  padding: 6px 12px;
+  color: var(--sx-ink-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fd-menu-label .email {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.fd-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sx-s2);
+  width: 100%;
+  min-height: 40px;
   padding: 0 12px;
   border-radius: 10px;
   font-size: 15px;
   text-align: left;
+  text-transform: none;
 }
 
-.team-option:hover {
+.fd-item:hover {
   background: var(--sx-pill);
 }
 
-.team-option .tick {
-  display: flex;
-  width: 16px;
-  color: var(--sx-ink-2);
+.fd-item .grow {
+  flex: 1;
 }
 
-.team-menu .divider {
+.fd-item .tick,
+.fd-item .plus {
+  display: flex;
+  width: 16px;
+}
+
+.fd-item svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fd-sep {
   height: 1px;
-  margin: 8px 4px;
+  margin: var(--sx-s1) var(--sx-s1);
   background: rgb(255 255 255 / 0.1);
 }
 
-.team-create {
+.menu-create {
   display: flex;
-  gap: 8px;
-  padding: 0 4px;
+  gap: var(--sx-s2);
+  padding: var(--sx-s1);
 }
 
-.team-create .text-input {
-  flex: 1;
+.menu-create.hidden {
+  display: none;
+}
+
+.app-shell .lead {
+  max-width: 640px;
+  margin: 18px 0 0;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--sx-ink-2);
+}
+
+.app-shell .card .name {
+  text-transform: lowercase;
+}
+
+.app-shell .card.open.wide {
+  grid-column: auto;
+  min-height: 192px;
+  padding: 24px;
+}
+
+.app-shell .card.open.wide .name {
+  font-size: 26px;
+}
+
+.app-shell .card.open.wide .hint {
+  max-width: none;
+  font-size: 14px;
+  line-height: normal;
+  text-wrap: wrap;
+}
+
+.tpanel {
+  margin-bottom: var(--sx-s4);
+  overflow: hidden;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--card);
+}
+
+.tpanel header {
+  padding: var(--sx-s4) 20px 4px;
+}
+
+.tpanel h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tpanel header p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--sx-ink-3);
+}
+
+.tpanel > :not(header) {
+  padding: var(--sx-s4) 20px;
+}
+
+.tpanel > :not(header) + :not(header) {
+  border-top: 1px solid #313131;
+}
+
+.tpanel .rows {
+  margin: 0;
+  list-style: none;
+}
+
+.tpanel .row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sx-s3);
+  padding: var(--sx-s3) 0;
+}
+
+.tpanel .who {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
-.team-panel {
-  margin-top: 48px;
-}
-
-.team-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.team-head .group-title {
-  margin: 0 0 0 6px;
-}
-
-.team-body .member {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 22px;
-}
-
-.team-body .member + .member {
-  border-top: 1px solid var(--sx-line);
-}
-
-.member .who-line {
-  flex: 1;
-  min-width: 0;
-}
-
-.member .who-line .name {
+.tpanel .name,
+.tpanel .email {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.member .who-line .sub {
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--sx-ink-3);
+.tpanel .name {
   font-size: 13px;
 }
 
-.member .member-actions {
+.tpanel .email {
+  font-size: 11px;
+  color: var(--sx-ink-3);
+}
+
+.tpanel .row-end {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sx-s1);
 }
 
-.member .role {
+.tpanel .role {
+  padding: 0 var(--sx-s2);
+  font-size: 12px;
+  color: var(--sx-ink-2);
+}
+
+.tpanel .empty {
+  margin: 0;
+  font-size: 13px;
   color: var(--sx-ink-3);
+}
+
+.face.guest + .who .name {
+  color: var(--sx-ink-2);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--sx-radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-transform: none;
+}
+
+.btn.ghost {
+  color: var(--sx-ink-2);
+}
+
+.btn.ghost:hover {
+  background: var(--sx-pill);
+  color: #fff;
+}
+
+.btn.primary,
+.btn.secondary {
+  height: 32px;
+  padding: 0 12px;
   font-size: 13px;
 }
 
-.invite-form {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
+.btn.primary {
+  background: var(--sx-blue);
+  color: #fff;
 }
 
-.invite-form .text-input {
-  flex: 1;
+.btn.primary:hover {
+  filter: brightness(1.1);
+}
+
+.btn.primary.compact {
+  height: 28px;
+  font-size: 12px;
+}
+
+.btn.secondary {
+  background: #2a2a2a;
+  color: #fff;
+}
+
+.btn.secondary:hover {
+  background: var(--sx-grey-2);
+}
+
+.field-input,
+.field-select {
+  border: 0;
+  border-radius: var(--sx-radius-sm);
+  background: #2a2a2a;
+  color: #fff;
+  font: inherit;
+  user-select: text;
+  color-scheme: dark;
+}
+
+.field-input {
+  width: 100%;
   min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
 }
 
-.team-note {
-  min-height: 18px;
-  margin: 10px 6px 0;
+.field-input::placeholder {
   color: var(--sx-ink-3);
+}
+
+.field-select {
+  height: 28px;
+  padding: 0 var(--sx-s2);
+  font-size: 12px;
+}
+
+.form-row .field-select {
+  height: 32px;
+  font-size: 13px;
+}
+
+.field-input:focus-visible,
+.field-select:focus-visible {
+  outline: 2px solid var(--sx-accent);
+}
+
+.labelled {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.labelled.grow {
+  flex: 1;
+  min-width: 160px;
+}
+
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sx-s3);
+}
+
+.notice {
+  display: none;
+  margin: 0 0 var(--sx-s4);
+  padding: var(--sx-s3) var(--sx-s4);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-tint-blue);
   font-size: 13px;
   user-select: text;
 }
 
-.team-trigger .team-name,
-.team-option,
-.team-body .member .name,
-.team-body .member .sub,
-.team-head .group-title {
-  text-transform: none;
+.notice.shown {
+  display: block;
+}
+
+.fd-menu .notice {
+  margin: var(--sx-s2) var(--sx-s1) 0;
 }
