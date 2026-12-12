@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import { ToHost, type HostMessage, type Rect } from '../messages';
+  import { QUICK_ASK_SLUG } from '../agents/agent-def';
   import type { AcpId } from '../host/ai/acp-agents';
   import { ai, aiSaid } from './ai-state.svelte';
   import { quickAsk } from './quick-ask-state.svelte';
@@ -125,7 +126,7 @@
       return;
     }
     ask = { text: instruction, context, pending: { before: ai.chat, thread: null } };
-    tohost({ kind: ToHost.AiStart, agent: agent as AcpId });
+    tohost({ kind: ToHost.AiStart, agent: agent as AcpId, slug: QUICK_ASK_SLUG });
   }
 
   function close() {

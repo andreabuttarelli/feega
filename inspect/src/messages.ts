@@ -1,3 +1,4 @@
+import type { AgentDef } from './agents/agent-def';
 import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
@@ -446,6 +447,9 @@ export enum ToHost {
   Cursor = 'cursor',
   View = 'view',
   AiList = 'ai-list',
+  AgentDefsList = 'agent-defs-list',
+  AgentDefSave = 'agent-def-save',
+  AgentDefRemove = 'agent-def-remove',
   AiStart = 'ai-start',
   AiSend = 'ai-send',
   AiPickImage = 'ai-pick-image',
@@ -538,7 +542,7 @@ export type ChangeRow = { id: number; at: string; prop: string; value: string; s
 
 export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
-export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
+export type ChatRow = { id: string; agent: AcpId; slug: string | null; title: string; updatedAt: number; running: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -635,6 +639,7 @@ export enum ToView {
   AgentPresence = 'agent-presence',
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
+  AgentDefs = 'agent-defs',
   AgentStep = 'agent-step',
   AgentPause = 'agent-pause',
   AiState = 'ai-state',
@@ -888,7 +893,10 @@ export type HostMessage =
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
-  | { kind: ToHost.AiStart; agent: AcpId }
+  | { kind: ToHost.AgentDefsList }
+  | { kind: ToHost.AgentDefSave; agent: AgentDef }
+  | { kind: ToHost.AgentDefRemove; slug: string }
+  | { kind: ToHost.AiStart; agent: AcpId; slug?: string }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[] }
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
@@ -1004,6 +1012,7 @@ export type ViewMessage =
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
+  | { kind: ToView.AgentDefs; agents: AgentDef[] }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }

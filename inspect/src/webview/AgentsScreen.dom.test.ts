@@ -11,7 +11,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiState, ToHost } from '../messages';
 import AgentsScreen from './AgentsScreen.svelte';
 import { ai } from './ai-state.svelte';
+import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { dock } from './swarm-dock.svelte';
+import { roster } from './roster.svelte';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -19,6 +21,7 @@ afterEach(() => {
   mounted && unmount(mounted);
   mounted = null;
   document.body.innerHTML = '';
+  roster.defs = [];
   ai.chats = [];
   ai.chat = null;
   ai.agent = null;

@@ -107,7 +107,9 @@ import { install } from './dev-server';
 import { terminalLine } from '../source-missing';
 import { SUPPORT_ITEMS } from '../support';
 import { adapters, runNpm } from './ai/adapters';
-import { aiChat, type ChatRecord } from './ai/ai-chat';
+import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
+import { loadAgents, removeAgent, saveAgent } from './agent-files';
+import { rolePrompt } from '../agents/agent-def';
 import { imageStore } from './ai/image-store';
 import { alerts } from './ai/agent-alert';
 import { policyOf } from './ai/permission-policy';
@@ -292,6 +294,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     settings: () => platform.settings(),
     opened: (chat) => (ai.open(chat), post({ kind: ToView.ShowChat, chat }))
   });
+  const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await loadAgents(root) });
+  const roleOf = async (slug: string | undefined): Promise<RoleStart | null> => {
+    const agent = slug ? (await loadAgents(root)).find((each) => each.slug === slug) : undefined;
+
+    return agent ? { slug: agent.slug, prompt: rolePrompt(agent) } : null;
+  };
+
   const ai = aiChat({
     alerts: agentAlerts,
     root: () => root,
@@ -1599,7 +1608,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
     [ToHost.AiList]: ai.list,
-    [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent, await roleOf(m.slug))),
+    [ToHost.AgentDefsList]: () => void sendAgentDefs(),
+    [ToHost.AgentDefSave]: async (m) => (await saveAgent(root, m.agent), sendAgentDefs()),
+    [ToHost.AgentDefRemove]: async (m) => (await removeAgent(root, m.slug), sendAgentDefs()),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void ai.send(m.text, m.context, m.images)),
     [ToHost.AiPickImage]: aiImagePicked,
     [ToHost.AiImageGet]: (m) => void ai.image(m.image),

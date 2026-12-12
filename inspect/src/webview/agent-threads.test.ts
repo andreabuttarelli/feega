@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
-import { ThreadKind, filterThreads, threadsOf } from './agent-threads';
+import { ThreadKind, agentRows, filterAgents, filterThreads, loose, threadsOf } from './agent-threads';
+import { DEFAULT_AGENTS } from '../agents/agent-def';
 
 const NOW = 10 * 3_600_000;
-const chat = (id: string, title: string, updatedAt: number, running = false): ChatRow => ({ id, agent: 'claude' as never, title, updatedAt, running });
+const chat = (id: string, title: string, updatedAt: number, running = false, slug: string | null = null): ChatRow => ({ id, agent: 'claude' as never, slug, title, updatedAt, running });
 const run = { at: NOW - 2 * 3_600_000, names: ['Ana', 'Bo'], yes: 1, total: 2, report: '' };
 
 describe('agent threads', () => {
@@ -36,5 +37,19 @@ describe('agent threads', () => {
 
     expect(filterThreads(rows, 'CARDS').map((row) => row.id)).toEqual(['a']);
     expect(filterThreads(rows, '  ')).toHaveLength(2);
+  });
+
+  it('groups chats under their agent, newest first, with the latest as the preview', () => {
+    const rows = agentRows(DEFAULT_AGENTS, [chat('a', 'Old', NOW - 7_200_000, false, 'copy-editor'), chat('b', 'Shorten hero', NOW - 60_000, true, 'copy-editor')], NOW);
+
+    const editor = rows.find((row) => row.slug === 'copy-editor')!;
+    expect(editor.chats.map((c) => c.id)).toEqual(['b', 'a']);
+    expect(editor).toMatchObject({ preview: 'Shorten hero', ago: '1m', running: true });
+    expect(rows.find((row) => row.slug === 'ux-reviewer')).toMatchObject({ preview: DEFAULT_AGENTS[0].role, ago: '', running: false });
+  });
+
+  it('keeps chats without an agent apart and filters agents by name', () => {
+    expect(loose([chat('a', 'x', NOW), chat('b', 'y', NOW, false, 'copy-editor')]).map((c) => c.id)).toEqual(['a']);
+    expect(filterAgents(agentRows(DEFAULT_AGENTS, [], NOW), 'copy').map((row) => row.slug)).toEqual(['copy-editor']);
   });
 });

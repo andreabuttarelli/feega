@@ -1,3 +1,4 @@
+import type { AgentDef } from '../agents/agent-def';
 import type { ChatRow } from '../messages';
 import { agoOf } from './ai-view';
 import type { PastRun } from './swarm-runs';
@@ -49,3 +50,20 @@ export const filterThreads = (rows: ThreadRow[], query: string): ThreadRow[] => 
 
   return needle ? rows.filter((row) => row.title.toLowerCase().includes(needle)) : rows;
 };
+
+export type AgentRow = { slug: string; name: string; role: string; provider: string; preview: string; ago: string; running: boolean; chats: ChatRow[] };
+
+export const agentRows = (defs: AgentDef[], chats: ChatRow[], now: number): AgentRow[] =>
+  defs.map((def) => {
+    const own = chats.filter((chat) => chat.slug === def.slug).sort((a, b) => b.updatedAt - a.updatedAt);
+
+    return { slug: def.slug, name: def.name, role: def.role, provider: def.provider, preview: own[0]?.title || def.role, ago: own[0] ? agoOf(now, own[0].updatedAt) : '', running: own.some((chat) => chat.running), chats: own };
+  });
+
+export const filterAgents = (rows: AgentRow[], query: string): AgentRow[] => {
+  const needle = query.trim().toLowerCase();
+
+  return needle ? rows.filter((row) => `${row.name} ${row.role}`.toLowerCase().includes(needle)) : rows;
+};
+
+export const loose = (chats: ChatRow[]): ChatRow[] => chats.filter((chat) => !chat.slug);

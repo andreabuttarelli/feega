@@ -21,7 +21,11 @@ const KEPT_CHATS = 50;
 
 export const MAX_LIVE = 4;
 
-export type ChatRecord = { id: string; agent: AcpId; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[] };
+export type RoleStart = { slug: string; prompt: string };
+
+const withRole = (role: string | null | undefined, items: Item[], text: string): string => (role && !items.some((item) => item.kind === ItemKind.User) ? `${role}\n\n${text}` : text);
+
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; role?: string | null; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[] };
 
 export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
 
@@ -89,7 +93,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map(({ record, busy }) => ({ id: record.id, agent: record.agent, title: record.title, updatedAt: record.updatedAt, running: busy }));
+      .map(({ record, busy }) => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, updatedAt: record.updatedAt, running: busy }));
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
@@ -260,10 +264,10 @@ export function aiChat(deps: AiChatDeps) {
       .filter((r) => r.agent === agent && Object.keys(r.chosen).length)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.chosen ?? {};
 
-  async function start(agent: AcpId) {
+  async function start(agent: AcpId, role: RoleStart | null = null) {
     load();
     const now = deps.now();
-    const chat: Chat = { record: { id: deps.newId(), agent, title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [] }, live: null, busy: false, opening: true, watch: null, settling: Promise.resolve() };
+    const chat: Chat = { record: { id: deps.newId(), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [] }, live: null, busy: false, opening: true, watch: null, settling: Promise.resolve() };
     chats.set(chat.record.id, chat);
     active = chat.record.id;
     snapshot(chat);
@@ -294,6 +298,7 @@ export function aiChat(deps: AiChatDeps) {
       state(chat);
       return;
     }
+    const prompted = withRole(record.role, record.items, context ? `${context}\n${deps.where()}\n\n${text}` : text);
     record.items = said(record.items, text, context, refs);
     record.title ||= titleOf(text);
     record.updatedAt = deps.now();
@@ -308,7 +313,7 @@ export function aiChat(deps: AiChatDeps) {
     const session = chat.live!;
     chat.watch = turnWatch(deps.root());
     await chat.watch.begin();
-    await session.send(context ? `${context}\n${deps.where()}\n\n${text}` : text, images);
+    await session.send(prompted, images);
     await chat.settling;
   }
 
