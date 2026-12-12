@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Device, type BuyerPersona } from '../personas/persona';
 import { personasView } from './personas-view.svelte';
 import PersonasPanel from './PersonasPanel.svelte';
-import { ANIMALS } from './pixel-animals';
+import { ANIMAL_COUNT } from './pixel-animals';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -70,10 +70,10 @@ describe('personas cards', () => {
   });
 
   it('gives each persona its own animal', () => {
-    const many = Array.from({ length: ANIMALS.length }, (_, at) => ({ ...mia, slug: `p${at}`, name: `P${at}` }));
+    const many = Array.from({ length: ANIMAL_COUNT }, (_, at) => ({ ...mia, slug: `p${at}`, name: `P${at}` }));
     show(many);
 
-    expect(new Set(animals()).size).toBe(ANIMALS.length);
+    expect(new Set(animals()).size).toBe(ANIMAL_COUNT);
   });
 
   it('starts testing from the hero button and links to the docs', () => {

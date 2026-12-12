@@ -1,15 +1,14 @@
 <script lang="ts">
-  import { dock } from './swarm-dock.svelte';
   import PersonasPanel from './PersonasPanel.svelte';
   import { personasShared } from './personas-view.svelte';
 
-  type Props = { view?: typeof personasShared; onask?: (prompt: string) => void };
+  type Props = { view?: typeof personasShared; onask?: (prompt: string) => void; onstart?: () => void };
 
-  let { view = personasShared, onask }: Props = $props();
+  let { view = personasShared, onask, onstart }: Props = $props();
 </script>
 
 <section class="personas" data-testid="personas-screen">
-  <PersonasPanel {view} {onask} onstart={() => dock.open()} />
+  <PersonasPanel {view} {onask} {onstart} />
 </section>
 
 <style>
