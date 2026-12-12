@@ -1,12 +1,15 @@
 <script lang="ts">
   import CanvasShell from './CanvasShell.svelte';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
   import { cardLinks } from './canvas-links';
     import { pageUrlOf } from './app-address';
   import { startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
+  import { unsavedSnaps } from './canvas-cache';
   import { sessionSnaps } from './canvas-session';
+  import type { CachedSnap } from '../host/flows-cache';
+  import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, type CanvasView, type Viewport } from './canvas-view';
@@ -40,9 +43,9 @@
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
 
-  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   const FLOWS_MIN_LIVE_WIDTH = 40;
 
@@ -52,9 +55,10 @@
   ];
 
   let snaps = $state<Record<string, { target: string; url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[] }>>({});
-  let open = $state<string[]>([]);
-  let devices = $state<Devices>({});
-  let navOpen = $state<string[]>([]);
+  let open = $state<string[]>(untrack(() => restored.open));
+  let devices = $state<Devices>(untrack(() => restored.devices));
+  let navOpen = $state<string[]>(untrack(() => restored.navOpen));
+  let touched = $state(false);
   let activeKey = $state<string | null>(null);
   let hovered = $state<string | null>(null);
   let failed = $state<string[]>([]);
@@ -63,12 +67,38 @@
 
   const queue = snapQueue({ max: SNAP_CONCURRENCY, store: sessionSnaps, capture: (job) => capturer(base)(job), changed: publish });
 
+  const SAVE_QUIET_MS = 300;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let snapTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const filesOfKey = (key: string): string[] => {
+    const route = layout.frames.find((f) => f.key === key)?.route ?? key.split('::')[0];
+    const row = rows.find((r) => r.route === route);
+
+    return [...new Set([...(row?.file ? [row.file] : []), ...(row?.sourced ?? [])])];
+  };
+
+  const sendSnaps = () => {
+    const entries = unsavedSnaps(queue.snaps, filesOfKey);
+    if (entries.length > 0) {
+      onsnaps(entries);
+    }
+  };
+
   function publish() {
     snaps = Object.fromEntries(queue.snaps);
     failed = [...queue.failed];
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(sendSnaps, SAVE_QUIET_MS);
   }
 
   publish();
+
+  $effect(() => {
+    if (cacheStamp > 0) {
+      untrack(publish);
+    }
+  });
 
   const heights = $derived(Object.fromEntries(Object.entries(snaps).filter(([, snap]) => snap.height > 0).map(([key, snap]) => [key, snap.height])));
   const columns = $derived(columnsOfPages(rows.map((r) => r.route), edgesOf(rows)));
@@ -115,8 +145,28 @@
   const INTERACTION_QUIET_MS = 600;
   let quiet: ReturnType<typeof setTimeout> | undefined;
 
-  function watch(next: CanvasView, size: Viewport) {
+  const stateNow = (): FlowsViewState => prunedView({ ...emptyFlowsView(), view: touched ? $state.snapshot(view) : null, devices: $state.snapshot(devices), open: $state.snapshot(open), navOpen: $state.snapshot(navOpen) }, rows.map((r) => r.route));
+
+  const flushState = () => (clearTimeout(saveTimer), (saveTimer = undefined), onstate(stateNow()));
+
+  const planSave = () => (clearTimeout(saveTimer), (saveTimer = setTimeout(flushState, SAVE_QUIET_MS)));
+
+  $effect(() => {
+    void [devices, open, navOpen, view, touched];
+    untrack(planSave);
+  });
+
+  onDestroy(() => {
+    if (saveTimer !== undefined) {
+      flushState();
+    }
+    clearTimeout(snapTimer);
+    sendSnaps();
+  });
+
+  function watch(next: CanvasView, size: Viewport, moved: boolean) {
     view = next;
+    touched = moved;
     viewport = size;
     queue.hold(true);
     clearTimeout(quiet);
@@ -299,6 +349,7 @@
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
+  startView={restored.view}
   onview={watch}
   {hitOf}
   onopen={openFrame}
