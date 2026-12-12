@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import type { RecordedCard, RecordedRow } from './recorded-layout';
 
   type Props = { cards: RecordedCard[]; rows: RecordedRow[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void };
@@ -9,13 +10,14 @@
 {#each rows as row (row.slug)}
   <h2 class="row-label" style={`left:${row.x}px;top:${row.y}px`} data-testid="flow-row">
     {row.name}
+    {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
     <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} onclick={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
   </h2>
 {/each}
 
 {#each cards as card (card.key)}
-  <figure class="snap" class:failed={card.failed} data-testid="flow-snap" data-key={card.key} data-failed={card.failed} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
-    <figcaption><b>{card.step}</b> {card.label}{#if card.failed}<span class="broken" data-testid="flow-broken">Element not found</span>{/if}</figcaption>
+  <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
+    <figcaption><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
       {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">No picture</span>{/if}
     </button>
@@ -58,7 +60,7 @@
       0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
   }
 
-  .snap.failed {
+  .snap[data-status='broken'] {
     box-shadow:
       0 0 0 calc(2px / var(--zoom)) var(--ui-danger, #e5484d),
       0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
@@ -84,8 +86,48 @@
   }
 
   .broken {
+    display: none;
     margin-left: 1em;
-    color: #e5484d;
+    color: var(--ui-danger, #e5484d);
+  }
+
+  .snap:hover .broken {
+    display: inline;
+  }
+
+  .snap[data-status='broken'] figcaption b {
+    background: color-mix(in srgb, var(--ui-danger, #e5484d) 22%, transparent);
+    color: var(--ui-danger, #e5484d);
+  }
+
+  .snap[data-status='passed'] figcaption b {
+    background: color-mix(in srgb, var(--ui-success, #30a46c) 22%, transparent);
+    color: var(--ui-success, #30a46c);
+  }
+
+  .mark {
+    margin-left: 0.8em;
+    padding: 0.1em 0.7em;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font-size: 0.7em;
+    font-weight: 500;
+  }
+
+  .mark[data-mark='broken'] {
+    background: color-mix(in srgb, var(--ui-danger, #e5484d) 20%, transparent);
+    color: var(--ui-danger, #e5484d);
+  }
+
+  .mark[data-mark='passed'] {
+    background: color-mix(in srgb, var(--ui-success, #30a46c) 20%, transparent);
+    color: var(--ui-success, #30a46c);
+  }
+
+  .mark[data-mark='recheck'] {
+    background: color-mix(in srgb, var(--ui-orange) 20%, transparent);
+    color: var(--ui-orange);
   }
 
   .open {

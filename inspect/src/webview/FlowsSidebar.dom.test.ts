@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import FlowsSidebar from './FlowsSidebar.svelte';
+import { FlowMark } from './flow-status';
 import { FocusKind } from './flows-focus';
 import { Size } from './sizes';
 
@@ -14,8 +15,8 @@ afterEach(() => {
 
 const page = (route: string) => ({ route, dynamic: false, current: false, examples: [] }) as never;
 
-const show = (onfocus = vi.fn()) => {
-  mounted = mount(FlowsSidebar, { target: document.body, props: { flows: [{ flow: { slug: 'signup', name: 'Sign up' } } as never], rows: [page('/'), page('/pricing')], onfocus } });
+const show = (onfocus = vi.fn(), marks = {}) => {
+  mounted = mount(FlowsSidebar, { target: document.body, props: { flows: [{ flow: { slug: 'signup', name: 'Sign up' } } as never], rows: [page('/'), page('/pricing')], marks, onfocus } });
   flushSync();
 
   return onfocus;
@@ -51,5 +52,17 @@ describe('the Flows sidebar', () => {
     (document.querySelector('[data-slug="signup"]') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
     expect(onfocus).toHaveBeenCalledWith({ kind: FocusKind.Flow, slug: 'signup' });
+  });
+
+  it('badges a flow that needs a recheck and one that is broken', () => {
+    show(vi.fn(), { signup: FlowMark.Recheck });
+
+    expect(document.querySelector('[data-slug="signup"] [data-testid="flows-side-mark"]')?.textContent?.trim()).toBe('Needs recheck');
+  });
+
+  it('shows no badge for a flow without a mark', () => {
+    show(vi.fn(), { signup: FlowMark.None });
+
+    expect(document.querySelector('[data-testid="flows-side-mark"]')).toBeNull();
   });
 });

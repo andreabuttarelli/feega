@@ -1,4 +1,4 @@
-import { pageUrlOf } from './app-address';
+import { pageUrlOf, routeOf } from './app-address';
 import { replayOnFrame, shotOf } from './canvas-shot';
 import type { ReplayDriver } from './flow-replay';
 import type { Viewport } from '../host/flow-record';
@@ -33,7 +33,7 @@ export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & {
       const done = await replayOnFrame(frame, step);
       await Promise.race([ready, pause(SETTLE_MS)]);
 
-      return done;
+      return done.url ? { ...done, url: routeOf(done.url, base) } : done;
     },
     shot: () => shotOf(frame),
     close: () => frame.remove()
