@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBridge, LINKS } from './bridge.js';
-import { LINKS_CAP, LINKS_REFRESH_MS, linksOf } from './links.js';
+import { LINKS_CAP, LINKS_REFRESH_MS, linkSitesOf, linksOf } from './links.js';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -85,5 +85,28 @@ describe('the bridge reports the links of the page', () => {
     vi.advanceTimersByTime(LINKS_REFRESH_MS);
 
     expect(links()).toEqual([]);
+  });
+});
+
+describe('linkSitesOf', () => {
+  it('says where each link was written', () => {
+    const { document } = domOf('<nav data-feega-src="src/Nav.tsx:3:1"><a href="/pricing?x=1">Pricing</a></nav><a data-feega-src="src/Foot.tsx:9:5" href="/about">About us</a>');
+
+    expect(linkSitesOf(document, ORIGIN, LINKS_CAP)).toEqual([
+      { path: '/pricing', src: 'src/Nav.tsx:3:1', text: 'Pricing' },
+      { path: '/about', src: 'src/Foot.tsx:9:5', text: 'About us' }
+    ]);
+  });
+
+  it('keeps one entry for the same link written twice in the same place', () => {
+    const { document } = domOf('<ul data-feega-src="src/List.tsx:1:1"><li><a href="/a">a</a></li><li><a href="/a">a</a></li></ul>');
+
+    expect(linkSitesOf(document, ORIGIN, LINKS_CAP)).toHaveLength(1);
+  });
+
+  it('leaves out other origins and anchors, like linksOf', () => {
+    const { document } = domOf('<a href="https://example.com/x">x</a><a href="#top">t</a>');
+
+    expect(linkSitesOf(document, ORIGIN, LINKS_CAP)).toEqual([]);
   });
 });
