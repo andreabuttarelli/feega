@@ -40,7 +40,7 @@ function priceOf(raw: unknown): Verdict['price'] | undefined {
   return reaction && isObject(raw) && isText(raw.reason) ? { reaction, reason: raw.reason } : undefined;
 }
 
-const NO_OBJECTION = /^(none|no objections?|nothing|n\/a|na|no)\b[\s.!]*(really|in particular|major|significant)?[\s.!]*$/i;
+const NO_OBJECTION = /^(none|no objections?|nothing|n\/a|na)(\s+(really|in particular|major|significant))?\s*([,.:;!\u2013\u2014-].*)?$/i;
 
 export const hasObjection = (text: string): boolean => text.trim() !== '' && !NO_OBJECTION.test(text.trim());
 

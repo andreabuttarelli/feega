@@ -50,6 +50,7 @@ describe('aggregateOf', () => {
 describe('empty objections', () => {
   it('treats none-style answers as no objection', () => {
     expect(['None', 'none.', 'None really', 'No objections', 'N/A', 'nothing', ' '].map(hasObjection)).toEqual([false, false, false, false, false, false, false]);
+    expect(['None, it did what I came for', 'None. Everything worked', 'Nothing, it was clear', 'No objections, looks good'].map(hasObjection)).toEqual([false, false, false, false]);
     expect(hasObjection('Nothing on the page says what it costs')).toBe(true);
     expect(hasObjection('No price on the home page')).toBe(true);
   });

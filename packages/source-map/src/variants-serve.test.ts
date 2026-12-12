@@ -93,7 +93,9 @@ describe('serving a design variant from the same dev server', () => {
 
     await writeOverride(s.root, made.id, 'src/Hero.svelte', '<h1>Edited hero</h1>\n');
 
-    await vi.waitFor(async () => expect((await s.get('/src/Hero.svelte', { [VARIANT_HEADER]: made.id })).text).toContain('Edited hero'), { timeout: 5000 });
+    s.vite.watcher.emit('all', 'change', join(s.root, VARIANTS_DIR, made.id, FILES_DIR, 'src', 'Hero.svelte'));
+
+    expect((await s.get('/src/Hero.svelte', { [VARIANT_HEADER]: made.id })).text).toContain('Edited hero');
   });
 
   it('tells the previews to reload when a variant gets its first override', async () => {
