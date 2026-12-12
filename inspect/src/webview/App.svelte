@@ -86,6 +86,7 @@
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import PageStateSwitch from './PageStateSwitch.svelte';
   import PageVariantSwitch from './PageVariantSwitch.svelte';
+  import VariantNote from './VariantNote.svelte';
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
   import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
@@ -192,6 +193,8 @@
   import { ExampleProps } from './component-props.svelte';
   import ComponentsList from './ComponentsList.svelte';
   import type { FilesChange } from './files-change';
+  import { adoptCache } from './canvas-cache';
+  import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
   import type { ComponentRow } from '../host/component-list';
@@ -224,11 +227,14 @@
   import AiPanel from './AiPanel.svelte';
   import FlowsSidebar from './FlowsSidebar.svelte';
   import { aiDraft } from './ai-state.svelte';
+  import { siteChecks } from './site-checks.svelte';
+  import { openOfIssue } from './site-fix';
+  import type { Issue, PageProblems } from './site-issues';
   import CloudAgentPanel from './CloudAgentPanel.svelte';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
-  import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, Preview, previewOf, stallCause } from './preview-load';
+  import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiSaid } from './ai-state.svelte';
@@ -437,6 +443,8 @@
   let linked = $state<string[]>([]);
   let manual = $state<Record<string, string[]>>({});
   let chosenExamples = $state<Record<string, string>>({});
+  let flowsView = $state<FlowsViewState>(emptyFlowsView());
+  let flowsCacheStamp = $state(0);
   const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
   const pages = $derived(withErrorPage(listedPages, route));
   const flowsPages = $derived(withChosen(pages, chosenExamples));
@@ -830,6 +838,9 @@
     return () => clearTimeout(timer);
   });
   const previewState = $derived(previewOf({ bridged, pageLoaded, graceOver, stalled }));
+  $effect(() => {
+    server = serverAfterLoad(server, previewState);
+  });
   $effect(() => {
     const cause = stalled ? stallCause(previewState) : null;
     if (cause && !stallReported) {
@@ -1308,9 +1319,15 @@
 
   let pendingState: PageStateChoice | null = null;
 
+  function openIssue(page: PageProblems, issue: Issue) {
+    siteChecks.seen(page.route);
+    openFromCanvas(openOfIssue(page, issue));
+  }
+
   function openFromCanvas(target: CanvasOpen) {
     const state = target.state ?? PageStateChoice.Default;
     showView(ViewKind.Editor);
+    target.select && selectText(target.select, (source) => (pendingSelect = source));
     pickSize(target.size);
     pendingPath = target.path ?? null;
     pageState = state;
@@ -1498,8 +1515,22 @@
 
   const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
+  let flowsCacheAsked = false;
+
+  function askFlowsCache() {
+    if (!flowsCacheAsked) {
+      flowsCacheAsked = true;
+      toHost({ kind: ToHost.FlowsCacheShow });
+    }
+  }
+
+  function saveFlowsView(state: FlowsViewState) {
+    flowsView = state;
+    savePrefs();
+  }
+
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, flowsHintDismissed, route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -1511,6 +1542,7 @@
     custom = prefs.custom;
     barClosed = prefs.barClosed;
     flowsHintDismissed = prefs.flowsHintDismissed ?? false;
+    flowsView = parseFlowsView(prefs.flowsView);
     route = prefs.route ?? route;
     barWidth = prefs.barWidth ?? barWidth;
     leftWidth = prefs.leftWidth ?? leftWidth;
@@ -1544,7 +1576,7 @@
 
   const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList })),
+    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
@@ -1647,6 +1679,7 @@
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (flows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => flows.show(m.flows, m.notes),
+    [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
     [ToView.Support]: (m) => (support = m.done),
@@ -2907,7 +2940,7 @@
     {#if cms}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else if beside}
-      <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} />
+      <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} problems={siteChecks.problems(pages)} order={siteChecks.order} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={openIssue} onfix={askAiAbout} onorder={(order) => (siteChecks.order = order)} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">
@@ -2943,7 +2976,7 @@
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onreplayall={() => void flows.replayAll()} onnotes={flows.setNotes} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onreplayall={() => void flows.replayAll()} onnotes={flows.setNotes} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
     {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
@@ -3091,6 +3124,7 @@
       <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>
       <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>
       <span class="spacer"></span>
+      <VariantNote view={pageVariantView} />
       {#if runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
       {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
       <button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>

@@ -41,9 +41,6 @@
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
 {/if}
-{#if active}
-  <span class="editing-note" role="status" data-testid="variant-note">Editing {active.name}: a copy, not the real file</span>
-{/if}
 {#if refused}<span class="variant-refused" role="alert" data-testid="variant-refused">{refused}</span>{/if}
 
 <style>
@@ -102,17 +99,6 @@
   .check {
     display: inline-grid;
     width: 12px;
-  }
-
-  .editing-note {
-    flex: none;
-    padding: 2px 8px;
-    border-radius: var(--ui-radius-full);
-    background: color-mix(in srgb, var(--ui-orange, var(--ui-accent)) 20%, transparent);
-    color: var(--ui-orange, var(--ui-accent));
-    font-size: var(--ui-text-xs);
-    font-weight: 500;
-    white-space: nowrap;
   }
 
   .variant-refused {

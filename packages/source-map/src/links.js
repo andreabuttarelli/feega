@@ -17,6 +17,26 @@ function pathOf(anchor, base, origin) {
   return WEB_PROTOCOLS.has(url.protocol) && url.origin === origin ? url.pathname : null;
 }
 
+const SOURCE_ATTR = 'data-feega-src';
+const TEXT_CAP = 60;
+
+export function linkSitesOf(doc, origin, cap) {
+  const sites = new Map();
+
+  for (const anchor of doc.querySelectorAll('a[href]')) {
+    const path = pathOf(anchor, doc.baseURI, origin);
+    const src = anchor.closest(`[${SOURCE_ATTR}]`)?.getAttribute(SOURCE_ATTR) ?? null;
+    if (path !== null && !sites.has(`${path}|${src}`)) {
+      sites.set(`${path}|${src}`, { path, src, text: (anchor.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, TEXT_CAP) });
+    }
+    if (sites.size >= cap) {
+      break;
+    }
+  }
+
+  return [...sites.values()];
+}
+
 export function linksOf(doc, origin, cap) {
   const paths = new Set();
 

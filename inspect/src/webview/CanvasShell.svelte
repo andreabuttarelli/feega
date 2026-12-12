@@ -43,7 +43,8 @@
     reload?: Record<string, number>;
     snapshots?: Record<string, Snapshot>;
     unrendered?: string[];
-    onview?: (view: CanvasView, viewport: Viewport) => void;
+    startView?: CanvasView | null;
+    onview?: (view: CanvasView, viewport: Viewport, touched: boolean) => void;
     world?: Snippet;
     overlay?: Snippet;
     hud?: Snippet;
@@ -52,7 +53,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, hud, bar, onhover, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -62,8 +63,8 @@
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
-  let view = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
-  let touched = $state(false);
+  let view = $state<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
+  let touched = $state(untrack(() => startView) !== null);
   let fitted = false;
   let failed = $state<string[]>([]);
   let reasons = $state<Record<string, string>>({});
@@ -198,7 +199,7 @@
   });
 
   $effect(() => {
-    onview?.(view, viewport);
+    onview?.(view, viewport, touched);
   });
 
   $effect(() => {

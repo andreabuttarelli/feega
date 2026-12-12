@@ -40,19 +40,18 @@ describe('the page variant switch in the editor top bar', () => {
     expect(document.querySelector('[data-testid="variant-switch"]')).toBeNull();
   });
 
-  it('shows plain on the base, with no editing note', () => {
+  it('shows plain on the base', () => {
     show({ rows: ROWS, active: null, supported: true });
 
     expect(document.querySelector('[data-testid="variant-switch"]')?.classList.contains('editing')).toBe(false);
-    expect(document.querySelector('[data-testid="variant-note"]')).toBeNull();
   });
 
-  it('says clearly that a variant is being edited, not the real file', () => {
+  it('marks the switch while a variant is being edited, and leaves the note to the bottom bar', () => {
     show({ rows: ROWS, active: 'variant-b', supported: true });
 
     expect(document.querySelector('[data-testid="variant-switch"]')?.classList.contains('editing')).toBe(true);
     expect(document.querySelector('[data-testid="variant-current"]')?.textContent).toBe('Variant B');
-    expect(document.querySelector('[data-testid="variant-note"]')?.textContent).toContain('not the real file');
+    expect(document.querySelector('[data-testid="variant-note"]')).toBeNull();
   });
 
   it('lists the base and every variant, and switches on a pick', async () => {

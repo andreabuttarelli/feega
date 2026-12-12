@@ -19,6 +19,10 @@ A link that sits in a shared layout, such as the main navigation, is drawn once 
 
 Two more ways in: right-click an element and choose Show in flows to land on the arrows that leave it, and click a comment pinned to a snapshot to land on that snapshot. A project without a recorded flow shows one button, Record your first flow. Saving a recording lands on its new row.
 
+## Where you left it
+
+Flows reopens as you left it, per project: the zoom and position, the tablet and phone cards you showed, the pages you opened or folded and the value you picked for a dynamic page. This holds when you switch to Design or CMS and back, and after you restart VS Code. The pictures on the cards are kept too, so they show at once and the live pages replace them as they load. A picture is taken again when a file of its page changes. Zoom to fit, or a project you never moved around in, starts fitted to all pages. The pictures are kept in the extension's storage, not in your project.
+
 ## States and branches under a page
 
 Horizontal is navigation. Vertical, under a page, is what the page can become without changing its address. A chip on the page name, such as `3 states · 2 branches`, says what is under it. Click the chip to open that page, and click it again to fold it. Opening a chip zooms the canvas to that page and its tree, and folding it returns to the view you had. The expand all button in the zoom bar, or `E`, opens or folds every page and fits them all. A branch, such as a menu or a modal, opens on the same row as the card that led to it. Each card is numbered and says how it was reached, such as `1 Click 'Add'` and `2 Click 'New event'`, and an arrow leaves the clicked element for the next card. Branches of different triggers are separate rows, entered from the right of the page.
@@ -28,6 +32,22 @@ States come from your code: SvelteKit `+error.svelte` and `{#await}` blocks, Nex
 A page that fetches its data needs no library. For loading, error and empty, Feega loads a hidden copy of the page and answers its data requests (`fetch`, `XMLHttpRequest`, SvelteKit `__data.json`, Next data requests) itself: a request that never finishes for loading, a 500 for error, and the real answer with its lists emptied for empty. This happens only in that hidden copy and never in the page you edit. If the page makes no data request, the state stays a labelled card with no picture. The not found card shows your not found page for the whole project, and says so.
 
 Branches come from the page itself. Feega finds the buttons that open something, such as menus (`aria-expanded`, `aria-haspopup`), `<details>`, tabs and buttons that open a dialog, clicks each one in a hidden copy of the page, draws the result and puts the page back. Each result is a card under the page, with an arrow from the element that opened it. A submenu is one level further down, and no branch goes deeper. Links and form buttons are never clicked, and at most eight branches are drawn per page.
+
+## Problems
+
+Flows checks every page for what is broken, without recording anything. The checks run in the live cards already on the canvas. A page with no live card is loaded once in a hidden phone-sized frame, one page at a time and only while the canvas is not moving.
+
+Three things are checked:
+
+- **Broken links.** Each link to the same site is requested from your dev server. A link is reported when the server answers 404 or 5xx, or does not answer. Links to other sites are not checked.
+- **Errors.** Console errors, uncaught errors and unhandled promise rejections, images and scripts that fail to load, and `fetch` or `XMLHttpRequest` calls that answer 4xx or 5xx or never answer.
+- **Phone problems.** In a phone-width page, a page that scrolls sideways, elements that stick out past the screen, and text cut off by a box with `overflow: hidden`. Menus waiting off screen, fixed elements, boxes that scroll and text with an ellipsis are left out.
+
+Each page name on the canvas carries a badge with its number of problems, red when one is an error and orange when all are warnings. A page that was checked and has none shows a quiet check.
+
+The Problems list sits at the top of the Flows list on the left. It lists the pages with problems, the page with most problems first. Click a page to see its problems, with the file and line of the element when Feega knows it. Click a problem to open that page in Design with the element selected; a phone problem opens at phone size. Fix with agent writes a prompt in the Agent tab with the page, the problem and the file and line. It is not sent. Sort pages, in the Problems header, orders the Pages list by problems instead of by the canvas.
+
+When you save a page file, that page is marked changed and checked again. The mark stays until you open one of its problems.
 
 ## Comments
 
