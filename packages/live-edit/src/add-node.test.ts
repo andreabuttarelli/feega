@@ -151,4 +151,14 @@ describe('structure Add with given markup', () => {
 
     expect(out.ok && out.changes[0].after).toContain('<h1>Title</h1>\n  <h1 class="big">Next</h1>\n  <section>');
   });
+
+  it('indents every line of markup that spans several lines, after or before the element', async () => {
+    const markup = '<div>\n  <p>One</p>\n</div>';
+    const after = await structure(read, { op: StructureOp.Add, at, style: AddStyle.Plain, add: { kind: AddKind.Text, style: AddStyle.Plain, place: AddPlace.After, markup } });
+    const before = await structure(read, { op: StructureOp.Add, at, style: AddStyle.Plain, add: { kind: AddKind.Text, style: AddStyle.Plain, place: AddPlace.Before, markup } });
+
+    expect(after.ok && after.changes[0].after).toContain('<h1>Title</h1>\n  <div>\n    <p>One</p>\n  </div>\n  <section>');
+    expect(before.ok && before.changes[0].after).toContain('<main>\n  <div>\n    <p>One</p>\n  </div>\n  <h1>Title</h1>');
+    expect(after.ok && after.selected).toEqual({ file: 'a.svelte', line: 3, col: 3 });
+  });
 });

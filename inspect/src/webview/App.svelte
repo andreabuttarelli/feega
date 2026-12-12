@@ -261,6 +261,8 @@
   import { contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
   import PluginPopover from './PluginPopover.svelte';
 
+  const HTML_TYPE = 'text/html';
+  const FIGMA_MARK = '(figma)';
   const SETTLE_MS = 1200;
   const BAR_DEFAULT_PX = 340;
   const BAR_MIN_PX = 240;
@@ -2217,6 +2219,16 @@
     toHost(kind === AddKind.Image ? { kind: ToHost.AddImage, at, place } : { kind: ToHost.Structure, op: StructureOp.Add, at, add: { kind, place } });
   }
 
+  function pasted(e: ClipboardEvent) {
+    const html = e.clipboardData?.getData(HTML_TYPE) ?? '';
+    if (!picked || editing || canvasShown || mode !== Mode.Design || typingIn(e.target as HTMLElement | null) || !html.includes(FIGMA_MARK)) {
+      return;
+    }
+
+    e.preventDefault();
+    toHost({ kind: ToHost.FigmaPaste, at: sourceText(picked.source), html });
+  }
+
   function addElement(kind: AddKind, place = AddPlace.Auto) {
     if (picked) {
       insertElement(kind, picked.source, place);
@@ -2829,7 +2841,7 @@
   const fileName = (s: Source) => `${s.file.split('/').pop()}:${s.line}`;
 </script>
 
-<svelte:window onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onfocusout={fieldBlurred} />
+<svelte:window onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onpaste={pasted} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare && !beside ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare && !beside ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:beside class:flows={shown === ViewKind.PagesCanvas} class:cms class:preview={showPreview}>
