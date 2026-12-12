@@ -52,11 +52,37 @@ assert.ok(await page.locator('[data-testid=frame-outline]').isVisible(), 'a clic
 assert.ok(await page.locator('[data-testid=pages-canvas]').isVisible(), 'a click does not open the editor');
 await still('02-selected-edit-button');
 
+await frameOf(KEY).locator('iframe[data-ready=true]').waitFor({ timeout: 60_000 });
+await page.evaluate((key) => {
+  const w = window as unknown as { __loads: number; __keys: string[] };
+  w.__loads = 0;
+  w.__keys = [];
+  document.addEventListener('load', (e) => e.target instanceof HTMLIFrameElement && e.target.closest('[data-testid=canvas-frame]') && ((w.__loads += 1), w.__keys.push(e.target.closest('[data-key]')!.getAttribute('data-key')!)), true);
+  (document.querySelector(`[data-key="${key}"] iframe`) as HTMLElement & { __mark?: boolean }).__mark = true;
+}, KEY);
+const loadsNow = () => page.evaluate(() => (window as unknown as { __loads: number }).__loads);
+const loadKeys = () => page.evaluate(() => (window as unknown as { __keys: string[] }).__keys);
+const sameIframe = (key: string) => page.evaluate((k) => (document.querySelector(`[data-key="${k}"] iframe`) as (HTMLElement & { __mark?: boolean }) | null)?.__mark === true, key);
+const headGap = async () => {
+  const head = (await page.locator('[data-testid=canvas-row]').filter({ hasText: '/about' }).first().boundingBox())!;
+  const frame = await boxOf(KEY);
+
+  return { dx: Math.round(head.x - frame.x), dy: Math.round(frame.y - (head.y + head.height)) };
+};
+const headBefore = await headGap();
+const snapSrc = () => frameOf(KEY).locator('img.shot').evaluate((el) => el.getAttribute('src')?.slice(-64) ?? null).catch(() => null);
+const snapBefore = await snapSrc();
 const before = await worldBox(KEY);
 const grab = centre(await boxOf(KEY));
 await dragBy(grab, 180, 120);
 const moved = await worldBox(KEY);
 assert.ok(moved.x > before.x + 20 && moved.y > before.y + 20, `moved ${JSON.stringify(before)} -> ${JSON.stringify(moved)}`);
+assert.deepEqual(await headGap(), headBefore, 'the header moves with the frame');
+await page.waitForTimeout(2500);
+assert.equal(await snapSrc(), snapBefore, 'moving keeps the snapshot as it was');
+console.log('loaded during drag', await loadKeys());
+assert.equal(await loadsNow(), 0, 'dragging never reloads the page inside');
+assert.ok(await sameIframe(KEY), 'dragging keeps the same iframe element');
 await still('03-moved');
 
 const se = await page.locator(`[data-testid=frame-slot][data-key="${KEY}"] [data-handle=se]`).boundingBox();
@@ -72,11 +98,15 @@ await still('04-resizing-label');
 await page.mouse.up();
 const grown = await worldBox(KEY);
 assert.ok(grown.w > moved.w && grown.h > moved.h, 'the corner resize changed both sides');
+assert.equal(await loadsNow(), 0, 'resizing never reloads the page inside');
+assert.ok(await sameIframe(KEY), 'resizing keeps the same iframe element');
 
 const east = centre((await page.locator(`[data-testid=frame-slot][data-key="${KEY}"] [data-handle=e]`).boundingBox())!);
 await dragBy(east, -160, 0, 16);
 const narrower = await worldBox(KEY);
 assert.ok(narrower.w < grown.w && narrower.h === grown.h, 'a side resize changes one dimension');
+assert.equal(await loadsNow(), 0, 'a side resize never reloads the page inside');
+assert.equal((await headGap()).dx, headBefore.dx, 'the header tracks the left edge');
 const iframeW = await frameOf(KEY).locator('iframe').evaluate((el) => parseFloat(el.style.width)).catch(() => null);
 console.log('iframe width after resize', iframeW, 'frame', narrower.w);
 await still('05-resized');
@@ -101,7 +131,16 @@ await page.locator(`[data-testid=frame-slot][data-key="${KEY}"] [data-testid=fra
 await frameOf('/about::tablet').waitFor();
 const tablet = await worldBox('/about::tablet');
 assert.deepEqual([tablet.w, tablet.h], [768, 1024], 'the tablet frame has the preset size');
-assert.ok(tablet.x >= reloaded.x + reloaded.w, 'the new frame sits beside the source');
+assert.ok(tablet.x >= reloaded.x + reloaded.w || tablet.y >= reloaded.y + reloaded.h, 'the new frame sits beside the source');
+const overlaps = async () => {
+  const all = await page.evaluate(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].map((f) => ({ k: f.getAttribute('data-key'), x: parseFloat((f as HTMLElement).style.left), y: parseFloat((f as HTMLElement).style.top), w: parseFloat((f as HTMLElement).style.width), h: parseFloat((f as HTMLElement).style.height) })));
+  const mine = all.find((f) => f.k === '/about::tablet')!;
+
+  return all.filter((o) => o.k !== mine.k && mine.x < o.x + o.w && o.x < mine.x + mine.w && mine.y < o.y + o.h && o.y < mine.y + mine.h).map((o) => o.k);
+};
+assert.deepEqual(await overlaps(), [], 'a new device frame overlaps nothing');
+await still('06b-new-tablet');
+assert.equal(await page.locator('[data-testid=canvas-device]').count(), 0, 'no second set of device buttons in the page header');
 await slotOf('/about::tablet').locator('[data-testid=frame-device][data-size=phone]').click();
 assert.deepEqual([(await worldBox('/about::tablet')).w, (await worldBox('/about::tablet')).h], [390, 844], 'a frame snaps to a preset from its own buttons');
 await slotOf('/about::tablet').locator('[data-testid=frame-device][data-size=desktop]').click();

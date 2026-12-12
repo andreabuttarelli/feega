@@ -26,7 +26,7 @@ assert.equal(await page.locator('[data-testid="canvas-example"]').first().textCo
 await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"][data-snap="true"]').length > 0, undefined, { timeout: 60000 });
 assert.equal(await page.locator('[data-testid="canvas-frame"] iframe').count(), 0, 'the canvas holds snapshots, not live frames');
 const blogOpen = page.locator('[data-testid="canvas-frame"][data-key="/blog/[slug]::desktop"] [data-testid="canvas-open"]');
-assert.equal(await blogOpen.getAttribute('aria-label'), 'Open /blog/primo-post at Desktop');
+assert.equal(await blogOpen.getAttribute('aria-label'), 'Select /blog/primo-post at Desktop');
 assert.equal(await blogOpen.isDisabled(), false);
 
 const docsInput = page.locator('[data-testid="canvas-frame"][data-key="/docs/[...rest]::desktop"] [data-testid="example-input"]');
@@ -61,6 +61,7 @@ assert.ok(after!.y < before!.y, 'plain wheel pans');
 
 await page.locator('[data-testid="canvas-fit"]').click();
 await page.locator('[data-testid="canvas-frame"][data-key="/about::phone"] [data-testid="canvas-open"]').click();
+await page.locator('[data-testid="frame-edit"]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor({ state: 'detached' });
 await page.locator('[data-testid="page-row"][data-route="/about"][aria-current="page"]').waitFor();
 await page.waitForTimeout(1500);
