@@ -10,13 +10,16 @@ import { cardOf, rankFindings, swarmLive, type LivePort } from './swarm-live.sve
 const ada: LivePersona = { id: 'ada', name: 'Ada', goal: 'sign up', screen: Screen.Desktop, color: '#f60', initial: 'A', start: '/', maxSteps: 4 };
 const bo: LivePersona = { ...ada, id: 'bo', name: 'Bo', start: '/pricing', screen: Screen.Phone };
 const CARD = { x: 100, y: 200, width: 1000, height: 800 };
-const observation: Observation = { url: '/', title: 'Home', text: 'hi', screenshot: null, elements: [{ ref: 'e0', text: 'Start free', role: Role.Link, rect: { x: 400, y: 100, w: 200, h: 40 }, href: '/signup' }] };
+const observation: Observation = { url: '/', title: 'Home', text: 'hi', screenshot: null, elements: [{ ref: 'e0', text: 'Start free', role: Role.Link, rect: { x: 400, y: 100, w: 200, h: 40 } }] };
+const linkTo = (href: string, url = '/'): Observation => ({ ...observation, url, elements: [{ ...observation.elements[0], href }] });
 
-function fake(opts: { seen?: Observation } = {}) {
+function fake(opts: { seen?: Observation; seenAt?: (card: { route: string }) => Observation | null; missing?: string[] } = {}) {
   const acted: [string, Doing][] = [];
   const followed: { x: number; y: number }[] = [];
   const restored: string[] = [];
   const done: string[] = [];
+  const ensured: string[] = [];
+  const tracked: { x: number; y: number }[] = [];
   const port: LivePort = {
     now: () => performance.now(),
     frames: (next) => {
@@ -28,14 +31,17 @@ function fake(opts: { seen?: Observation } = {}) {
     box: (route) => (route === '/' ? CARD : { x: 1400, y: 200, width: 400, height: 800 }),
     boxes: () => [CARD, { x: 1400, y: 200, width: 400, height: 800 }],
     prepare: async () => undefined,
-    observe: async () => opts.seen ?? observation,
+    observe: async (card) => (opts.seenAt ? opts.seenAt(card) : (opts.seen ?? { ...observation, url: card.route })),
+    ensure: async (card) => (ensured.push(card.route), opts.missing?.includes(card.route) ? null : (port.box(card.route, card.size) ?? null)),
+    edge: () => null,
+    track: (point) => void tracked.push(point),
     act: async (card, move) => (acted.push([card.route, move]), { ok: true }),
     follow: (point) => void followed.push(point),
     restore: (card) => void restored.push(card.route),
     done: (result) => void done.push(result.persona)
   };
 
-  return { port, acted, followed, restored, done };
+  return { port, acted, followed, restored, done, ensured, tracked };
 }
 
 const scripted = (...moves: Move[]): Pilot => {
@@ -190,5 +196,85 @@ describe('rankFindings', () => {
     const note = (route: string) => ({ route }) as never;
 
     expect(rankFindings([note('/a'), note('/b'), note('/c')], ['/b?x=1']).map((n: { route: string }) => n.route)).toEqual(['/b', '/a', '/c']);
+  });
+});
+
+const PRICING: Observation = { ...observation, url: '/pricing', title: 'Pricing' };
+const at = (route: string) => (route === '/' ? observation : { ...PRICING, url: route });
+
+describe('travelling between cards', () => {
+  const script = () => scripted({ kind: ActionKind.Click, ref: 'e0' }, { kind: ActionKind.Scroll, dy: 100 }, { kind: ActionKind.Done, success: true, summary: 'ok' });
+
+  it('carries the persona to the card of the page it landed on and acts there', async () => {
+    let clicked = false;
+    const world = fake({ seenAt: (card) => (card.route === '/' && clicked ? PRICING : at(card.route)) });
+    const act = world.port.act;
+    world.port.act = async (card, move) => ((clicked = true), act(card, move));
+    const run = swarmLive(world.port);
+
+    await run.start([ada], script(), ALLOW);
+
+    expect(world.acted.map(([route, move]) => [route, move.kind])).toEqual([['/', ActionKind.Click], ['/pricing', ActionKind.Scroll]]);
+  });
+
+  it('flies the cursor over the card boundary in 0.8 to 1.2 seconds, lights the edge and leaves a trail', async () => {
+    let clicked = false;
+    const world = fake({ seenAt: (card) => (card.route === '/' && clicked ? PRICING : at(card.route)) });
+    const act = world.port.act;
+    world.port.act = async (card, move) => ((clicked = true), act(card, move));
+    const run = swarmLive(world.port);
+    const edges: string[][] = [];
+    const trails: number[] = [];
+    const inner = script();
+    const pilot: Pilot = { decide: async (turn) => (edges.push(Object.keys(run.lit)), trails.push(run.trails.length), inner.decide(turn, async () => undefined)) };
+    const began = performance.now();
+
+    await run.start([ada], pilot, ALLOW);
+
+    expect(world.tracked.length).toBeGreaterThan(5);
+    expect(world.tracked.some((point) => point.x > CARD.x + CARD.width)).toBe(true);
+    expect(edges.at(-1)).toContain('/>/pricing');
+    expect(trails.at(-1)).toBe(1);
+    expect(performance.now() - began).toBeLessThan(6000);
+  });
+
+  it('keeps a breadcrumb of the routes the persona visited', async () => {
+    let clicked = false;
+    const world = fake({ seenAt: (card) => (card.route === '/' && clicked ? PRICING : at(card.route)) });
+    const act = world.port.act;
+    world.port.act = async (card, move) => ((clicked = true), act(card, move));
+    const run = swarmLive(world.port);
+    let crumbs: string[] | undefined;
+    const inner = script();
+    const pilot: Pilot = { decide: async (turn) => ((crumbs = run.cursors[0]?.crumbs), inner.decide(turn, async () => undefined)) };
+
+    await run.start([ada], pilot, ALLOW);
+
+    expect(crumbs).toEqual(['/', '/pricing']);
+  });
+
+  it('asks the port for a card when the page has none, and stays put if none can be made', async () => {
+    let clicked = false;
+    const world = fake({ missing: ['/pricing'], seenAt: (card) => (card.route === '/' && clicked ? PRICING : at(card.route)) });
+    const act = world.port.act;
+    world.port.act = async (card, move) => ((clicked = true), act(card, move));
+    const run = swarmLive(world.port);
+
+    await run.start([ada], script(), ALLOW);
+
+    expect(world.ensured).toEqual(['/pricing']);
+    expect(world.acted.map(([route]) => route)).toEqual(['/', '/']);
+  });
+
+  it('puts the source card back once nobody else is on it', async () => {
+    let clicked = false;
+    const world = fake({ seenAt: (card) => (card.route === '/' && clicked ? PRICING : at(card.route)) });
+    const act = world.port.act;
+    world.port.act = async (card, move) => ((clicked = true), act(card, move));
+    const run = swarmLive(world.port);
+
+    await run.start([ada], script(), ALLOW);
+
+    expect(world.restored[0]).toBe('/');
   });
 });

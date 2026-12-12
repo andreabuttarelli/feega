@@ -7,8 +7,12 @@ import { startMood, worstDrop, type Mood, type MoodPoint } from '../swarm/mood';
 import { bubbleSize, placeBubble } from './swarm-bubble';
 import { SWARM_ZOOM } from './swarm-camera';
 import { RunPhase, type Box, type Cursor } from './swarm-run.svelte';
+import { bridgeBetween, crumbsOf, flightMs, lengthOf, pointAlong } from './swarm-travel';
+import { spotlight } from './swarm-spotlight';
 
 export type CardRef = { route: string; size: Size };
+
+export type Trail = { id: string; color: string; points: Point[]; landed: boolean };
 
 export type LiveNote = Noted & { frame: string; anchor: Point; bubble: Box; heat: number };
 
@@ -29,6 +33,9 @@ export type LivePort = {
   act: (card: CardRef, move: Doing) => Promise<Outcome>;
   follow: (point: Point) => void;
   restore: (card: CardRef) => void;
+  ensure: (card: CardRef, from: CardRef) => Promise<Box | null>;
+  edge: (from: string, to: string) => Point[] | null;
+  track: (point: Point) => void;
   done: (result: Result) => void;
 };
 
@@ -58,6 +65,7 @@ export function swarmLive(port: LivePort) {
   let cursors = $state<Cursor[]>([]);
   let notes = $state<LiveNote[]>([]);
   let lit = $state<Record<string, string[]>>({});
+  let trails = $state<Trail[]>([]);
   let summary = $state<Summary | null>(null);
   let aborter: AbortController | null = null;
   const points = new Map<string, Point>();
@@ -65,14 +73,31 @@ export function swarmLive(port: LivePort) {
   const seen = new Map<string, Element[]>();
   const paths = new Map<string, string>();
   const personas = new Map<string, LivePersona>();
+  const cards = new Map<string, CardRef>();
+  const visited = new Map<string, string[]>();
+  const touched = new Map<string, CardRef>();
+  const light = spotlight();
   const moods = new Map<string, Mood>();
   let results: Result[] = [];
 
   const show = () => {
-    cursors = [...points].flatMap(([id, point]) => (personas.has(id) ? [{ persona: personas.get(id)! as Persona, point, phase: phases.get(id) ?? Phase.Acting, mood: moods.get(id) }] : []));
+    cursors = [...points].flatMap(([id, point]) => (personas.has(id) ? [{ persona: personas.get(id)! as Persona, point, phase: phases.get(id) ?? Phase.Acting, mood: moods.get(id), crumbs: crumbsOf(visited.get(id) ?? []) }] : []));
   };
 
-  const boxOf = (persona: LivePersona): Box => port.box(cardOf(persona).route, cardOf(persona).size) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const cardNow = (persona: LivePersona): CardRef => cards.get(persona.id) ?? cardOf(persona);
+
+  const boxOf = (persona: LivePersona): Box => port.box(cardNow(persona).route, cardNow(persona).size) ?? { x: 0, y: 0, width: 0, height: 0 };
+
+  const keyOf = (card: CardRef) => `${card.route}|${card.size}`;
+
+  const occupied = (card: CardRef, except: string) => [...cards].some(([id, one]) => id !== except && keyOf(one) === keyOf(card));
+
+  function watch(persona: LivePersona, point: Point) {
+    const active = [...personas.keys()].filter((id) => phases.get(id) !== Phase.Done);
+    if (light.claim(persona.id, port.now(), active)) {
+      port.follow(point);
+    }
+  }
 
   const entryOf = (persona: LivePersona): Point => {
     const box = boxOf(persona);
@@ -101,6 +126,55 @@ export function swarmLive(port: LivePort) {
     });
   }
 
+  function fly(persona: LivePersona, path: Point[]): Promise<void> {
+    const ms = flightMs(lengthOf(path));
+    phases.set(persona.id, Phase.Moving);
+    const id = `${persona.id}:${trails.length}`;
+    trails = [...trails, { id, color: persona.color, points: [path[0]], landed: false }];
+
+    return new Promise((resolve) => {
+      const start = port.now();
+      const stop = port.frames((at) => {
+        const t = Math.min(1, (at - start) / ms);
+        const here = pointAlong(path, ease(t));
+        points.set(persona.id, here);
+        trails = trails.map((one) => (one.id === id ? { ...one, points: [...one.points, here], landed: t >= 1 } : one));
+        port.track(here);
+        show();
+        if (t >= 1) {
+          stop();
+          phases.set(persona.id, Phase.Acting);
+          resolve();
+        }
+      });
+    });
+  }
+
+  async function travel(persona: LivePersona, to: CardRef): Promise<boolean> {
+    const from = cardNow(persona);
+    const landing = await port.ensure(to, from);
+    const leaving = port.box(from.route, from.size);
+    if (!landing || !leaving) {
+      return false;
+    }
+    const along = port.edge(from.route, to.route) ?? bridgeBetween(leaving, landing);
+    const here = points.get(persona.id) ?? entryOf(persona);
+    const arrival = { x: landing.x + ENTRY.x * landing.width, y: landing.y + ENTRY.y * landing.height };
+    const edge = `${from.route}>${to.route}`;
+    lit = { ...lit, [edge]: [...(lit[edge] ?? []), persona.color] };
+    cards.set(persona.id, to);
+    touched.set(keyOf(to), to);
+    paths.set(persona.id, to.route);
+    visited.set(persona.id, [...(visited.get(persona.id) ?? [from.route]), to.route]);
+    await fly(persona, [here, ...along, arrival]);
+    if (!occupied(from, persona.id)) {
+      port.restore(from);
+    }
+    port.follow(arrival);
+
+    return true;
+  }
+
   function crossed(persona: LivePersona, url: string) {
     const now = pathOf(url);
     const before = paths.get(persona.id);
@@ -113,7 +187,7 @@ export function swarmLive(port: LivePort) {
   async function typeInto(persona: LivePersona, move: Extract<Doing, { kind: ActionKind.Type }>): Promise<Outcome> {
     let outcome: Outcome = { ok: true };
     for (let i = 1; i <= move.text.length; i++) {
-      outcome = await port.act(cardOf(persona), { ...move, text: move.text.slice(0, i) });
+      outcome = await port.act(cardNow(persona), { ...move, text: move.text.slice(0, i) });
       await port.sleep(PACE.typeCharMs);
     }
 
@@ -121,14 +195,14 @@ export function swarmLive(port: LivePort) {
   }
 
   async function perform(persona: LivePersona, move: Doing): Promise<Outcome> {
-    const card = cardOf(persona);
+    const card = cardNow(persona);
     if (move.kind === ActionKind.Click || move.kind === ActionKind.Type) {
       const element = seen.get(persona.id)?.find((one) => one.ref === move.ref);
       if (!element) {
         return { ok: false, error: `There is no element ${move.ref} on the page. Use a ref from the last turn.` };
       }
       const point = centreOf(boxOf(persona), element.rect);
-      port.follow(point);
+      watch(persona, point);
       await glide(persona, point);
     }
     const outcome = move.kind === ActionKind.Type ? await typeInto(persona, move) : await port.act(card, move);
@@ -138,9 +212,19 @@ export function swarmLive(port: LivePort) {
   }
 
   async function observe(persona: LivePersona): Promise<Observation> {
-    const found = (await port.observe(cardOf(persona))) ?? HIDDEN_SHOT;
+    if (!cards.has(persona.id)) {
+      cards.set(persona.id, cardOf(persona));
+      touched.set(keyOf(cardOf(persona)), cardOf(persona));
+      visited.set(persona.id, [cardOf(persona).route]);
+    }
+    let found = (await port.observe(cardNow(persona))) ?? HIDDEN_SHOT;
+    const landed = found.url === '' ? null : pathOf(found.url);
+    if (landed !== null && landed !== cardNow(persona).route && (await travel(persona, { route: landed, size: cardNow(persona).size }))) {
+      found = (await port.observe(cardNow(persona))) ?? found;
+    } else {
+      crossed(persona, found.url);
+    }
     seen.set(persona.id, found.elements);
-    crossed(persona, found.url);
     if (!points.has(persona.id)) {
       points.set(persona.id, entryOf(persona));
       phases.set(persona.id, Phase.Waiting);
@@ -156,7 +240,7 @@ export function swarmLive(port: LivePort) {
     const bubble = placeBubble({ anchor, size: bubbleSize(SWARM_ZOOM), card: box, taken: [...port.boxes(), ...notes.map((one) => one.bubble)] });
     const spot = { x: box.width === 0 ? 0 : (anchor.x - box.x) / box.width, y: box.height === 0 ? 0 : (anchor.y - box.y) / box.height };
     const route = pathOf(paths.get(persona.id) ?? persona.start);
-    notes = [...notes, { heat: (moods.get(persona.id)?.frustration ?? 0) / 100, afterStep: step, route, at: spot, note: text, severity, id: `${persona.id}:${notes.length}`, persona, size: cardOf(persona).size, frame: cardOf(persona).route, anchor, bubble }];
+    notes = [...notes, { heat: (moods.get(persona.id)?.frustration ?? 0) / 100, afterStep: step, route, at: spot, note: text, severity, id: `${persona.id}:${notes.length}`, persona, size: cardNow(persona).size, frame: cardNow(persona).route, anchor, bubble }];
   }
 
   async function finish(persona: LivePersona, result: Result) {
@@ -193,12 +277,16 @@ export function swarmLive(port: LivePort) {
     cursors = [];
     notes = [];
     lit = {};
+    trails = [];
     summary = null;
     points.clear();
     phases.clear();
     seen.clear();
     paths.clear();
     personas.clear();
+    cards.clear();
+    visited.clear();
+    touched.clear();
     moods.clear();
     results = [];
   }
@@ -215,6 +303,9 @@ export function swarmLive(port: LivePort) {
     },
     get lit() {
       return lit;
+    },
+    get trails() {
+      return trails;
     },
     get summary() {
       return summary;
@@ -234,12 +325,12 @@ export function swarmLive(port: LivePort) {
       if (mine.signal.aborted) {
         return;
       }
-      list.forEach((persona) => port.restore(cardOf(persona)));
+      [...touched.values()].forEach((card) => port.restore(card));
       wrapUp();
     },
     stop() {
       const wasRunning = aborter !== null;
-      [...personas.values()].forEach((persona) => port.restore(cardOf(persona)));
+      [...touched.values()].forEach((card) => port.restore(card));
       clear();
 
       return wasRunning;

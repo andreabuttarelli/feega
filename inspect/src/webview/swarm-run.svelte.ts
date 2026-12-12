@@ -13,7 +13,7 @@ export enum RunPhase {
 }
 
 export type Box = { x: number; y: number; width: number; height: number };
-export type Cursor = { persona: Persona; point: Point; phase: Phase; mood?: Mood };
+export type Cursor = { persona: Persona; point: Point; phase: Phase; mood?: Mood; crumbs?: string[] };
 
 export type SwarmPort = {
   now: () => number;
