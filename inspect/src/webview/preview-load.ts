@@ -1,5 +1,6 @@
 import { PAGE_LOADING } from '../../../packages/share-protocol/src/loading';
 import { StartCause } from '../host/start-cause';
+import { ServerState } from '../messages';
 
 export enum Preview {
   Loading = 'loading',
@@ -40,3 +41,5 @@ export const stallCause = (preview: Preview): StartCause | null => STALL_CAUSES[
 export const emptyText = (preview: Preview): string => EMPTY_TEXT[preview];
 
 export const loadedPage = (notice: unknown): boolean => notice !== PAGE_LOADING;
+
+export const serverAfterLoad = (server: ServerState, preview: Preview): ServerState => (server === ServerState.Reloading && (preview === Preview.NoBridge || preview === Preview.PageNotLoaded) ? ServerState.Running : server);
