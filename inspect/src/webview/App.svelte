@@ -7,8 +7,8 @@
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Clapperboard from '@lucide/svelte/icons/clapperboard';
   import TerminalIcon from '@lucide/svelte/icons/terminal';
-  import PanelRight from '@lucide/svelte/icons/panel-right';
-  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import SideToggle from './SideToggle.svelte';
+  import { Side } from './side-toggle';
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, Pane, Sheet, layoutOf, shiftOf, tapOutside } from './phone';
@@ -96,7 +96,7 @@
   import { historyRows, pageDots, trailOf } from './page-trail';
   import { Input } from '../host/content/field-types';
   import EditorModes from './EditorModes.svelte';
-  import { DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, SwitchMode, editorModeOf, switchOf, tabsOfMode } from './editor-mode';
+  import { DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, SwitchMode, editorModeOf, switchOf, tabsOfMode, tabsOfSwitch, modeOn } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { nextKindAfter, type BlockKind } from '../host/content/blocks';
   import { Placement, MediaAttribute, type Probe } from '../host/content/agency-types';
@@ -132,7 +132,7 @@
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
   import TabBar from './TabBar.svelte';
-  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
+  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, besideOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
@@ -190,7 +190,7 @@
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
   import type { ComponentRow } from '../host/component-list';
-  import { addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage } from './pages';
+  import { addExample, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage } from './pages';
   import type { PageRoute } from '../host/page-route';
   import { fontCss } from './fonts';
   import MissingFont from './MissingFont.svelte';
@@ -217,6 +217,8 @@
   import { agentContexts, commentContext, commentPrompt, type AgentView } from './agent-context';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
+  import FlowsSidebar from './FlowsSidebar.svelte';
+  import { aiDraft } from './ai-state.svelte';
   import CloudAgentPanel from './CloudAgentPanel.svelte';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
@@ -420,8 +422,10 @@
   let seen = $state<string[]>([]);
   let linked = $state<string[]>([]);
   let manual = $state<Record<string, string[]>>({});
+  let chosenExamples = $state<Record<string, string>>({});
   const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
   const pages = $derived(withErrorPage(listedPages, route));
+  const flowsPages = $derived(withChosen(pages, chosenExamples));
   const pageBar = $derived(pageBarOf(listedPages, shownRoute));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let sessionEnded = $state(false);
@@ -526,7 +530,7 @@
   let contentAdded = false;
   let probeId = 0;
   const probes = new Map<number, (probe: Probe) => void>();
-  const shows = (t: Tab) => tabsOfMode(editorMode).includes(t);
+  const shows = (t: Tab) => tabsOfSwitch(editorMode, shown === ViewKind.PagesCanvas).includes(t);
   let devStop = $state<DevStop | null>(null);
   let thanking = $state(false);
   let savedEdits = $state(0);
@@ -630,7 +634,7 @@
   const role = $derived(roleOfVisitor(account.visitor?.role));
   const look = $derived(looksOf(editorMode, role));
   const hides = (part: Part) => look.hidden.includes(part);
-  const cms = $derived(editorMode === EditorMode.Cms);
+  const cms = $derived(modeOn(SwitchMode.Cms, editorMode, shown === ViewKind.PagesCanvas));
   const contentPages = $derived(pageEntries(listedPages, linked, route, localeCodes));
   const tagAt = $derived(new Map(outline.map((item) => [outlineKey(item), item.tag])));
   const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route, localeCodes) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route, localeCodes) }) })));
@@ -887,6 +891,10 @@
         const steps = pendingPath;
         setTimeout(() => bridge.openPath(steps), PATH_SETTLE_MS);
         pendingPath = null;
+      }
+      if (pendingState) {
+        bridge.pageState(pendingState);
+        pendingState = null;
       }
       flows.resume();
       if (restored && !quietReload) {
@@ -1223,6 +1231,11 @@
     enterFocus(componentFocus(row));
   }
 
+  function chooseExample(pattern: string, path: string) {
+    chosenExamples = { ...chosenExamples, [pattern]: path };
+    savePrefs();
+  }
+
   function typedExample(pattern: string, path: string) {
     manual = addExample(manual, pattern, path);
     savePrefs();
@@ -1248,14 +1261,50 @@
     }
   });
 
+  let flowsHintDismissed = $state(false);
   let landing = $state<FlowsFocus | null>(null);
+
+  function askAiAbout(prompt: string) {
+    tab = Tab.Ai;
+    barClosed = false;
+    aiDraft(prompt);
+  }
+
+  let beforeFlows: { tab: string; barClosed: boolean; leftClosed: boolean } | null = null;
+
+  $effect(() => {
+    const on = beside;
+    untrack(() => {
+      if (on) {
+        beforeFlows ??= { tab, barClosed, leftClosed };
+        tab = Tab.Ai;
+        barClosed = false;
+        leftClosed = false;
+        return;
+      }
+      if (beforeFlows) {
+        ({ tab, barClosed, leftClosed } = beforeFlows);
+        beforeFlows = null;
+      }
+    });
+  });
 
   let pendingPath: PathStep[] | null = null;
 
+  let pendingState: PageStateChoice | null = null;
+
   function openFromCanvas(target: CanvasOpen) {
+    const state = target.state ?? PageStateChoice.Default;
     showView(ViewKind.Editor);
     pickSize(target.size);
     pendingPath = target.path ?? null;
+    pageState = state;
+    if (wayOf(state) === Way.Visit) {
+      routeBeforeVisit = target.route;
+      go(NOT_FOUND_ROUTE);
+      return;
+    }
+    pendingState = state === PageStateChoice.Default ? null : state;
     go(target.route);
   }
 
@@ -1435,7 +1484,7 @@
   const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, flowsHintDismissed, route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -1446,6 +1495,7 @@
     size = savedSize(prefs.size);
     custom = prefs.custom;
     barClosed = prefs.barClosed;
+    flowsHintDismissed = prefs.flowsHintDismissed ?? false;
     route = prefs.route ?? route;
     barWidth = prefs.barWidth ?? barWidth;
     leftWidth = prefs.leftWidth ?? leftWidth;
@@ -1453,6 +1503,7 @@
     cmsLeftClosed = prefs.cmsLeftClosed ?? cmsLeftClosed;
     previewChoice = prefs.cmsPreview ?? previewChoice;
     manual = prefs.examples ?? manual;
+    chosenExamples = prefs.chosenExamples ?? chosenExamples;
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     editorMode = editorModeOf(prefs.editorMode);
     tab = tabsOfMode(editorMode)[0];
@@ -2415,6 +2466,7 @@
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
+  const beside = $derived(besideOf(shown));
   const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, components: componentsOpen }, shown));
 
   const SHOW_VIEW: Record<ViewKind, () => void> = {
@@ -2778,11 +2830,11 @@
 <svelte:window onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:flows={shown === ViewKind.PagesCanvas} class:cms class:preview={showPreview}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : bare && !beside ? 0 : leftPx}px minmax(0, 1fr) ${cms ? previewPx : bare && !beside ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:beside class:flows={shown === ViewKind.PagesCanvas} class:cms class:preview={showPreview}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
-    <button type="button" class="icon" class:on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} aria-label="Toggle sidebar" data-testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())}><PanelLeft size={15} /></button>
+    <SideToggle side={Side.Left} on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
     {#if !hides(Part.ModeSwitch)}<EditorModes mode={switchOf(editorMode, shown === ViewKind.PagesCanvas)} onmode={pickSwitch} />{/if}
     </div>
     <div class="tb-center">
@@ -2818,12 +2870,14 @@
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
-    <button type="button" class="icon" class:on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} data-testid="bar-toggle"><PanelRight size={15} /></button>
+    <SideToggle side={Side.Right} on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} testid="bar-toggle" onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} />
     </div>
   </header>
   <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
     {#if cms}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
+    {:else if beside}
+      <FlowsSidebar flows={flows.state.flows} rows={pages} onfocus={(focus) => (landing = focus)} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">
@@ -2859,7 +2913,7 @@
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} replayFailed={flows.state.failed} replaying={flows.state.replaying} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onnotes={flows.setNotes} rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} replayFailed={flows.state.failed} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onnotes={flows.setNotes} rows={flowsPages} base={url} onexample={chooseExample} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
     {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
@@ -2871,7 +2925,7 @@
         {#if url}<iframe bind:this={frame} src={start} title="App" data-testid="app-frame" onload={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
-        {#if editorMode === EditorMode.Cms && bridged}
+        {#if cms && bridged}
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} />
         {:else if mode === Mode.Design && bridged && !editing}
           <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
@@ -3024,7 +3078,7 @@
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
-        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
+        {#if shows(Tab.Changes)}<Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
       <Tabs.Content value={Tab.Properties}>
@@ -3337,8 +3391,8 @@
     color: var(--ui-text-3);
   }
 
-  main.bare .left,
-  main.bare .right {
+  main.bare:not(.beside) .left,
+  main.bare:not(.beside) .right {
     visibility: hidden;
   }
 
@@ -3347,8 +3401,7 @@
   }
 
   main.flows .tb-center,
-  main.flows .tb-right,
-  main.flows [data-testid='left-toggle'] {
+  main.flows .tb-right > :global(:not([data-testid='bar-toggle'])) {
     display: none;
   }
 
@@ -3424,7 +3477,8 @@
     width: 24px;
   }
 
-  .icon {
+  .icon,
+  :global(.side-toggle) {
     display: grid;
     place-items: center;
     width: var(--topbar-control-h);
@@ -3438,7 +3492,9 @@
   }
 
   .icon:hover:not(:disabled),
-  .icon.on {
+  .icon.on,
+  :global(.side-toggle:hover:not(:disabled)),
+  :global(.side-toggle.on) {
     background: var(--ui-input);
     color: var(--ui-text);
   }
@@ -3463,7 +3519,8 @@
     text-align: center;
   }
 
-  .icon:disabled {
+  .icon:disabled,
+  :global(.side-toggle:disabled) {
     opacity: 0.35;
     cursor: default;
   }
@@ -4326,8 +4383,8 @@
   main.phone .pill,
   main.phone .notice,
   main.phone :global(.add-bar),
-  main.phone [data-testid='left-toggle'],
-  main.phone [data-testid='bar-toggle'] {
+  main.phone :global([data-testid='left-toggle']),
+  main.phone :global([data-testid='bar-toggle']) {
     display: none;
   }
 

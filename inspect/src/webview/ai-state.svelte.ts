@@ -4,7 +4,7 @@ import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '..
 import { Policy } from '../host/ai/permission-policy';
 import { answered, heard, said, type Item } from '../host/ai/transcript';
 
-export const ai = $state<{ agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture> }>({ agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {} });
+export const ai = $state<{ agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null }>({ agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null });
 
 const mine = (chat: string | undefined): boolean => chat === undefined || chat === ai.chat;
 
@@ -46,3 +46,5 @@ export function aiHeard(message: ViewMessage) {
 export const aiSaid = (text: string, context: string | null) => (ai.items = said(ai.items, text, context));
 
 export const aiAnswered = (id: string, answer: string) => (ai.items = answered(ai.items, id, answer));
+
+export const aiDraft = (text: string) => (ai.draft = text);

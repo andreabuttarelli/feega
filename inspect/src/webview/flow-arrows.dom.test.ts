@@ -11,7 +11,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const arrow = (key: string, extra: Partial<Arrow> = {}): Arrow => ({ key, from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, d: 'M 0 0 C 5 0 5 0 10 0', head: 'M 10 0 L 0 2 L 0 -2 Z', dot: { x: 0, y: 0 }, source: null, target: key.split('>')[1], nav: null, ...extra });
+const arrow = (key: string, extra: Partial<Arrow> = {}): Arrow => ({ key, from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, d: 'M 0 0 C 5 0 5 0 10 0', head: 'M 10 0 L 0 2 L 0 -2 Z', dot: { x: 0, y: 0 }, source: null, target: key.split('>')[1], nav: null, tree: false, links: [], ...extra });
 
 const show = (arrows: Arrow[], props: Partial<{ active: Arrow | null; ring: { x: number; y: number; w: number; h: number } | null; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void }> = {}) => {
   mounted = mount(FlowArrows, { target: document.body, props: { arrows, active: null, ring: null, onhover: () => undefined, ontoggle: () => undefined, ...props } });
@@ -24,7 +24,7 @@ describe('flow arrows', () => {
 
     const drawn = [...document.querySelectorAll('[data-testid="flow-arrow"]')];
     expect(drawn.map((el) => el.getAttribute('data-edge'))).toEqual(['/>/pricing', '/>/about']);
-    expect(drawn[0].querySelectorAll('path')).toHaveLength(2);
+    expect(drawn[0].querySelectorAll('path.line, path.head')).toHaveLength(2);
   });
 
   it('puts a dot where each arrow starts', () => {
@@ -79,5 +79,46 @@ describe('flow arrows', () => {
 
     expect(ontoggle).not.toHaveBeenCalled();
     expect(document.querySelector('[data-testid="flow-nav"]')).toBeNull();
+  });
+
+  it('lists the links behind an arrow while it is active, each with the page it goes to', () => {
+    const one = arrow('/>/pricing', { count: 2, links: [{ label: 'Pricing', source: null }, { label: 'a src/Hero.svelte:9', source: null }] });
+    show([one], { active: one });
+
+    const lines = [...document.querySelectorAll('[data-testid="flow-link"]')].map((el) => el.textContent);
+    expect(lines).toEqual(['Pricing → /pricing', 'a src/Hero.svelte:9 → /pricing']);
+  });
+
+  it('lists nothing while the arrow is not active', () => {
+    show([arrow('/>/pricing', { links: [{ label: 'Pricing', source: null }] })]);
+
+    expect(document.querySelector('[data-testid="flow-link"]')).toBeNull();
+  });
+
+  it('folds a long list into a count of the rest', () => {
+    const many = arrow('/>/a', { links: Array.from({ length: 12 }, (_, i) => ({ label: `L${i}`, source: null })) });
+    show([many], { active: many });
+
+    const lines = [...document.querySelectorAll('[data-testid="flow-link"]')].map((el) => el.textContent);
+    expect(lines).toHaveLength(9);
+    expect(lines[8]).toBe('+4 more');
+  });
+
+  it('outlines the element of every link of the active arrow', () => {
+    const one = arrow('/>/a', { source: { x: 1, y: 2, w: 30, h: 10 }, links: [{ label: 'a', source: { x: 1, y: 2, w: 30, h: 10 } }, { label: 'b', source: { x: 50, y: 60, w: 20, h: 10 } }] });
+    show([one], { active: one });
+
+    expect(document.querySelectorAll('[data-testid="flow-source"]')).toHaveLength(2);
+  });
+
+  it('reports the arrow when the pointer is over its line or its count', () => {
+    const onhover = vi.fn();
+    const one = arrow('/>/a', { count: 3 });
+    show([one], { onhover });
+
+    document.querySelector('[data-testid="flow-hit"]')!.dispatchEvent(new MouseEvent('mouseenter'));
+    document.querySelector('[data-testid="flow-count"]')!.dispatchEvent(new MouseEvent('mouseenter'));
+
+    expect(onhover.mock.calls).toEqual([[one], [one]]);
   });
 });
