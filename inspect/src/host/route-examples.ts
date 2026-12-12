@@ -56,11 +56,14 @@ async function entryPaths(appRoot: string, route: string, files: string[]): Prom
     }
     const lookup = await scopes.lookup(file, text, 0, [file]);
     for (const params of entriesOf(script, lookup)) {
-      found.push(fillRoute(route, params) ?? []);
+      const path = fillRoute(route, params);
+      if (path !== null) {
+        found.push(path);
+      }
     }
   }
 
-  return found.flat();
+  return found;
 }
 
 export async function withSourced(appRoot: string, files: string[], routes: PageRoute[]): Promise<PageRoute[]> {
