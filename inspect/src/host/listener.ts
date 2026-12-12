@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -32,13 +33,26 @@ export const listenerCwd: CwdOf = async (port) => {
   }
 };
 
+const MANIFEST = 'package.json';
+
+function ownedBy(cwd: string, root: string): boolean {
+  for (let dir = cwd; dir !== root; dir = dirname(dir)) {
+    if (existsSync(join(dir, MANIFEST))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const within = (dir: string, root: string) => (dir === root || dir.startsWith(root + sep)) && ownedBy(dir, root);
+
 export async function servesWorkspace(port: number, appRoot: string, cwdOf: CwdOf = listenerCwd): Promise<boolean> {
   const cwd = await cwdOf(port);
   if (!cwd) {
     return false;
   }
   const root = await realpath(appRoot).catch(() => appRoot);
-  return cwd === root || cwd.startsWith(root + sep);
+  return within(cwd, root);
 }
 
 export type Lsof = { listening: () => Promise<string>; cwds: (pids: number[]) => Promise<string> };
@@ -62,8 +76,6 @@ function byPid(out: string): [number, string][] {
   }
   return rows;
 }
-
-const within = (dir: string, root: string) => dir === root || dir.startsWith(root + sep);
 
 export async function portsServing(appRoot: string, lsof: Lsof = SYSTEM_LSOF, own: ReadonlySet<number>): Promise<number[]> {
   const ports = byPid(await lsof.listening())

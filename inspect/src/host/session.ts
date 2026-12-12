@@ -42,6 +42,7 @@ import { previewQueue } from './icon-previews';
 import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
+import { startRouteOf, statusOf } from './start-route';
 import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
@@ -999,12 +1000,21 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   async function showApp() {
-    if (!running) {
+    const shown = running;
+    if (!shown) {
       return;
     }
+
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
-    await post({ kind: ToView.App, url: running.url, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
-    await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(running) });
+    const origin = shown.url;
+    const start = await startRouteOf(route ?? '/', await routesNow().catch(() => []), (path) => statusOf(origin, path));
+    if (running !== shown) {
+      return;
+    }
+
+    route = start.route;
+    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
   }
