@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { editorFor, missingText, type EditorEntry, type EditorRegistry, type Want } from '../../../inspect/src/host/local-bridge/editors';
 import { LinkMode, liveOf, reviewLinkOf, type Git } from '../../../inspect/src/host/review-link';
 import { Picture, type Tool } from './tools';
+import { variantTools } from './variant-tools';
 
 export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string };
 
@@ -81,6 +82,7 @@ export function localTools({ registry, send, cwd, git, cloud }: LocalDeps): Reco
       input: { project: PROJECT, mode: z.nativeEnum(LinkMode).optional().describe('live (the connect room) or branch (the pushed branch); default: live when a session is active') },
       run: reviewLink
     },
+    ...variantTools(cwd),
     feega_editors: {
       description: 'The Feega editors running on this machine, with the project of each and when it was last used.',
       input: {},

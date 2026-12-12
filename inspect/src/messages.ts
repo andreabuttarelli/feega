@@ -2,6 +2,7 @@ import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
 import type { CachedSnap } from './host/flows-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
 import type { StartCause } from './host/start-cause';
+import type { VariantsView } from './host/page-variants';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
@@ -390,6 +391,11 @@ export enum ToHost {
   LibraryInsert = 'library-insert',
   FigmaPaste = 'figma-paste',
   NewPage = 'new-page',
+  PageVariantsList = 'page-variants-list',
+  PageVariantNew = 'page-variant-new',
+  PageVariantUse = 'page-variant-use',
+  PageVariantApply = 'page-variant-apply',
+  PageVariantDiscard = 'page-variant-discard',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
   PluginRemove = 'plugin-remove',
@@ -600,6 +606,7 @@ export enum ToView {
   RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
+  PageVariants = 'page-variants',
   Git = 'git',
   GitResult = 'git-result',
   ContentState = 'content-state',
@@ -807,6 +814,11 @@ export type HostMessage =
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
   | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
+  | { kind: ToHost.PageVariantsList }
+  | { kind: ToHost.PageVariantNew; name: string; route: string }
+  | { kind: ToHost.PageVariantUse; id: string | null }
+  | { kind: ToHost.PageVariantApply; id: string }
+  | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }
   | { kind: ToHost.PluginRemove; id: string }
@@ -916,6 +928,7 @@ export type ViewMessage =
   | { kind: ToView.Reload }
   | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
+  | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }

@@ -17,6 +17,15 @@ const POLICY_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^
 
 export type Stamp = (html: string) => Promise<string>;
 
+export enum PageBridge {
+  Inject = 'inject',
+  Present = 'present'
+}
+
+export type ProxyOptions = { variant?: string; bridge?: PageBridge };
+
+export const VARIANT_HEADER = 'x-feega-variant';
+
 const PLACEMENTS: { find: RegExp; place: (found: string) => string }[] = [
   { find: /<\/head>/i, place: (found) => `${SCRIPT}${found}` },
   { find: /<body[^>]*>/i, place: (found) => `${found}${SCRIPT}` },
@@ -45,9 +54,9 @@ async function serveBridge(dir: string, name: string, res: ServerResponse) {
   res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
 }
 
-function forward(origins: Origins, stamp: Stamp, req: IncomingMessage, res: ServerResponse) {
+function forward(origins: Origins, stamp: Stamp, options: ProxyOptions, req: IncomingMessage, res: ServerResponse) {
   const target = origins.app;
-  const headers = { ...requestHeaders(req.headers, origins), host: target.host, 'accept-encoding': 'identity' };
+  const headers = { ...requestHeaders(req.headers, origins), host: target.host, 'accept-encoding': 'identity', ...(options.variant ? { [VARIANT_HEADER]: options.variant } : {}) };
   const upstream = request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers }, (reply) => {
     const replyHeaders = responseHeaders(reply.headers, origins);
     if (!HTML.test(String(reply.headers['content-type'] ?? ''))) {
@@ -61,7 +70,7 @@ function forward(origins: Origins, stamp: Stamp, req: IncomingMessage, res: Serv
       const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...feegaHeaders(FeegaServer.Proxy) };
       const page = Buffer.concat(chunks).toString('utf8');
       const stamped = await stamp(page).catch(() => page);
-      res.writeHead(reply.statusCode ?? 200, headers).end(withBridge(stamped));
+      res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });
   });
   upstream.on('error', () => res.writeHead(502, feegaHeaders(FeegaServer.Proxy)).end());
@@ -70,7 +79,7 @@ function forward(origins: Origins, stamp: Stamp, req: IncomingMessage, res: Serv
 
 const unstamped: Stamp = async (html) => html;
 
-export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stamp = unstamped): Promise<{ url: string; close: () => void }> {
+export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stamp = unstamped, options: ProxyOptions = {}): Promise<{ url: string; close: () => void }> {
   const target = new URL(targetUrl);
   const origins: Origins = { app: target, preview: '' };
   const server = createServer((req, res) => {
@@ -79,7 +88,7 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
       serveBridge(bridgeDir, bridgeFile, res);
       return;
     }
-    forward(origins, stamp, req, res);
+    forward(origins, stamp, options, req, res);
   });
 
   server.on('upgrade', (req, socket, head) => {
