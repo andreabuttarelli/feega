@@ -1,0 +1,20 @@
+import type { VariantRow, VariantsView } from '../host/page-variants';
+
+const FIRST_LETTER = 65;
+const LETTERS = 26;
+
+export const BASE_LABEL = 'Base';
+
+export function nextName(rows: VariantRow[]): string {
+  const taken = new Set(rows.map((r) => r.name));
+  for (let n = rows.length; ; n++) {
+    const name = `Variant ${String.fromCharCode(FIRST_LETTER + (n % LETTERS))}${n >= LETTERS ? Math.floor(n / LETTERS) : ''}`;
+    if (!taken.has(name)) {
+      return name;
+    }
+  }
+}
+
+export const activeRow = (view: VariantsView | null): VariantRow | null => view?.rows.find((r) => r.id === view.active) ?? null;
+
+export const labelOf = (view: VariantsView | null): string => activeRow(view)?.name ?? BASE_LABEL;
