@@ -693,7 +693,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   async function proposed(proposal: Proposal, appDir: string): Promise<Written> {
     const first = proposal.ops.find((op) => 'at' in op);
-    meta = { at: first && 'at' in first ? first.at : '', prop: 'plugin', value: proposal.label, scope: '' };
+    meta = { at: first && 'at' in first ? (first.at ?? '') : '', prop: 'plugin', value: proposal.label, scope: '' };
     const out = await proposalChanges(proposal.ops, proposalDeps(appDir));
     return out.ok ? writtenAll(out.changes, '') : out;
   }
