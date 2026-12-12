@@ -1,4 +1,5 @@
 import type { TeamApi } from './content/team-mode';
+import type { FigmaApi } from './figma-import';
 import type { GithubApi } from './github-account';
 import type { ProfileApi } from './onboarding-profile';
 import type { InviteApi } from './invite/invite-api';
@@ -13,6 +14,7 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   chooseTeam: (orgId: string) => Promise<unknown>;
   invite?: InviteApi;
   siteEdit?: TeamApi;
+  figma?: FigmaApi;
 };
 
 export const teamPageUrl = (base: string): string => `${base}${TEAM_PAGE_PATH}`;

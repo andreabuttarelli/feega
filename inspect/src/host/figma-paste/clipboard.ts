@@ -6,7 +6,7 @@ import type { Vec } from './vector-network';
 export type Guid = { sessionID: number; localID: number };
 export type Matrix = { m00: number; m01: number; m02: number; m10: number; m11: number; m12: number };
 export type Rgba = { r: number; g: number; b: number; a: number };
-export type Paint = { type: string; color?: Rgba; opacity?: number; visible?: boolean };
+export type Paint = { type: string; color?: Rgba; opacity?: number; visible?: boolean; transform?: Matrix; stops?: { color: Rgba; position: number }[] };
 export type Effect = { type: string; color?: Rgba; offset?: Vec; radius?: number; spread?: number; visible?: boolean };
 
 export type FigmaNode = {

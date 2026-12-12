@@ -10,6 +10,7 @@ const SECTION_TITLES = {
   '': 'Overview',
   'getting-started': 'Getting started',
   editing: 'Editing',
+  tokens: 'Tokens',
   frameworks: 'Frameworks',
   styling: 'Styling systems',
   integrations: 'Integrations',

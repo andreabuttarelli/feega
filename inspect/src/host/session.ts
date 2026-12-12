@@ -115,6 +115,7 @@ import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
 import { githubHost } from './github-account';
+import { figmaHost } from './figma-import';
 import { profileHost } from './onboarding-profile';
 import { teamsHost } from './teams-host';
 import { CLOUD_BASE } from './cloud-api';
@@ -918,6 +919,20 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
   const showMotion = () => edits.motionScan().then((model) => post({ kind: ToView.Motion, model }));
 
+  const figma = figmaHost({
+    api: platform.teams?.figma,
+    signedIn: async () => Boolean(await platform.account.read()),
+    shown: (view) => post({ kind: ToView.Figma, view }),
+    openExternal: platform.openExternal,
+    scan: () => edits.designScan(),
+    write: async (rows) => {
+      const { written, skipped } = await edits.tokensImport(rows);
+      await edited(written, null);
+      await showDesign();
+
+      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
+    }
+  });
   const showDesign = () => edits.designScan().then((items) => post({ kind: ToView.Design, items: viewOf(items) }));
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
@@ -1284,6 +1299,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
     [ToHost.MotionAdd]: (m) => edits.motionAdd(m.at).then((out) => edited(out, null)).then(showMotion),
     [ToHost.DesignRead]: showDesign,
+    [ToHost.FigmaStatus]: figma.status,
+    [ToHost.FigmaConnect]: figma.connect,
+    [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
+    [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
     [ToHost.DesignApply]: ({ kind: _kind, ...edit }) => edits.designApply(edit).then((out) => edited(out, null)).then(showDesign),
     [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),
