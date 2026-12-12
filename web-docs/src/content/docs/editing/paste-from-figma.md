@@ -16,6 +16,7 @@ Select layers in Figma and press Cmd+C. In Feega, select an element on the page 
 | Layers without auto layout | Absolute positions inside a relative parent |
 | Text | A `p` with font, size, weight, colour, line height, letter spacing and alignment |
 | Vector, pie and donut slices | An inline `svg` with the path, fill and stroke |
+| Linear and radial gradient fills | A CSS gradient background, or an SVG gradient on a vector |
 | Rotated layer | A CSS `rotate` |
 | Component instance | The component's layers, with the instance's overrides |
 
@@ -31,7 +32,7 @@ Cmd+Z removes the paste, rules included.
 
 ## Not pasted yet
 
-- Images and gradient fills
+- Images, and angular or diamond gradients
 - Mixed styles inside one text layer: the whole text takes the layer's style
 - Boolean operations
 - Components are expanded into plain markup, not reused

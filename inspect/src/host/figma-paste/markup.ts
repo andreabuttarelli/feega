@@ -2,6 +2,7 @@ import { AddStyle, classAttribute, isJsxFile } from '@feega/live-edit/add-node';
 import { SPACING_STEPS, tailwindToken } from '@feega/live-edit/tailwind-property';
 import type { SheetRule } from '@feega/plugin-api/protocol';
 import type { FigmaMessage, FigmaNode, Guid, Matrix, NodePatch, Paint, Rgba } from './clipboard';
+import { gradientOf, isGradient, svgGradientOf } from './gradient';
 import { FillRule, networkPath } from './vector-network';
 
 export type PasteOptions = { file: string; style: AddStyle };
@@ -81,17 +82,36 @@ const hex = (c: Rgba) => `#${[c.r, c.g, c.b].map((v) => channel(v).toString(16).
 const weightOf = (style: string) => WEIGHTS.find(([re]) => re.test(style))?.[1] ?? REGULAR;
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;' };
 const escaped = (text: string) => text.replace(/[&<>{}]/g, (c) => ENTITIES[c]);
-const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth' };
+const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity' };
 const shown = (n: FigmaNode) => n.visible !== false;
 
-function colourOf(paints: Paint[] | undefined): string | null {
-  const top = paints?.filter((p) => p.visible !== false && p.type === 'SOLID' && p.color).at(-1);
-  if (!top?.color) {
-    return null;
-  }
+function rgbaOf(color: Rgba, opacity: number): string {
+  const alpha = round(color.a * opacity);
+  return alpha < OPAQUE ? `rgba(${channel(color.r)}, ${channel(color.g)}, ${channel(color.b)}, ${alpha})` : hex(color);
+}
 
-  const alpha = round(top.color.a * (top.opacity ?? OPAQUE));
-  return alpha < OPAQUE ? `rgba(${channel(top.color.r)}, ${channel(top.color.g)}, ${channel(top.color.b)}, ${alpha})` : hex(top.color);
+const isSolid = (p: Paint) => p.visible !== false && p.type === 'SOLID' && Boolean(p.color);
+
+function colourOf(paints: Paint[] | undefined): string | null {
+  const top = paints?.filter(isSolid).at(-1);
+  return top?.color ? rgbaOf(top.color, top.opacity ?? OPAQUE) : null;
+}
+
+const covers = (p: Paint) => isSolid(p) && p.color!.a * (p.opacity ?? OPAQUE) >= OPAQUE;
+
+function backgroundOf(n: FigmaNode): Decl[] {
+  const paints = (n.fillPaints ?? []).filter((p) => p.visible !== false);
+  const cover = paints.findLastIndex(covers);
+  const above = paints.slice(cover + 1).filter(isGradient);
+  const decls: Decl[] = [];
+  const fill = colourOf(paints);
+  if (fill) {
+    decls.push(['background-color', fill]);
+  }
+  if (above.length) {
+    decls.push(['background-image', above.reverse().map((p) => gradientOf(p, n.size ?? { x: 0, y: 0 }, rgbaOf)).join(', ')]);
+  }
+  return decls;
 }
 
 function radiusOf(n: FigmaNode): string | null {
@@ -190,11 +210,7 @@ function sizeOf(n: FigmaNode, shape: Shape, layout: Layout): Decl[] {
 }
 
 function lookOf(n: FigmaNode): Decl[] {
-  const decls: Decl[] = [];
-  const fill = colourOf(n.fillPaints);
-  if (fill) {
-    decls.push(['background-color', fill]);
-  }
+  const decls: Decl[] = backgroundOf(n);
   const radius = radiusOf(n);
   if (radius) {
     decls.push(['border-radius', radius]);
@@ -258,7 +274,7 @@ function opacityOf(n: FigmaNode): Decl[] {
 
 const WEIGHT_NAMES: Record<string, string> = { '100': 'thin', '200': 'extralight', '300': 'light', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extrabold', '900': 'black' };
 const KEYWORDS: Record<string, string> = { 'display:flex': 'flex', 'flex-direction:column': 'flex-col', 'flex-wrap:wrap': 'flex-wrap', 'flex-grow:1': 'grow', 'align-self:stretch': 'self-stretch', 'position:absolute': 'absolute', 'position:relative': 'relative', 'overflow:hidden': 'overflow-hidden', 'margin:0': 'm-0', 'max-width:100%': 'max-w-full', 'font-style:italic': 'italic' };
-const PREFIXES: Record<string, string> = { 'background-color': 'bg', color: 'text', 'border-radius': 'rounded', 'font-size': 'text', 'line-height': 'leading', 'letter-spacing': 'tracking', 'text-align': 'text', 'text-decoration': '', 'justify-content': 'justify', 'align-items': 'items', padding: 'p', opacity: 'opacity', 'box-shadow': 'shadow' };
+const PREFIXES: Record<string, string> = { 'background-color': 'bg', 'background-image': 'bg', color: 'text', 'border-radius': 'rounded', 'font-size': 'text', 'line-height': 'leading', 'letter-spacing': 'tracking', 'text-align': 'text', 'text-decoration': '', 'justify-content': 'justify', 'align-items': 'items', padding: 'p', opacity: 'opacity', 'box-shadow': 'shadow' };
 const SCALED: Record<string, string> = { width: 'w', height: 'h', gap: 'gap', left: 'left', top: 'top' };
 const PX_PER_STEP = 4;
 const PIXELS = /^(-?[\d.]+)px$/;
@@ -376,13 +392,16 @@ function sliceOf(n: FigmaNode): Outline {
 
 function svgOf(n: FigmaNode, { path, rule }: Outline, layout: Layout, scene: Scene, pad: string): string[] {
   const size = n.size ?? { x: 0, y: 0 };
-  const fill = colourOf(n.fillPaints) ?? 'none';
-  const stroke = colourOf(n.strokePaints);
   const named = (attribute: string) => (isJsxFile(scene.options.file) ? SVG_JSX[attribute] : attribute);
+  const top = n.fillPaints?.filter((p) => p.visible !== false).at(-1);
+  const id = top && isGradient(top) ? nameFor({ ...n, name: `${n.name ?? FALLBACK_NAME} fill` }, scene) : null;
+  const defs = top && id ? [`${pad}${INDENT}<defs>`, ...svgGradientOf(top, size, id, hex, named).map((line) => `${pad}${INDENT}${INDENT}${line}`), `${pad}${INDENT}</defs>`] : [];
+  const fill = id ? `url(#${id})` : (colourOf(n.fillPaints) ?? 'none');
+  const stroke = colourOf(n.strokePaints);
   const evenOdd = rule === FillRule.EvenOdd ? ` ${named('fill-rule')}="evenodd"` : '';
   const outline = stroke && n.strokeWeight ? ` stroke="${stroke}" ${named('stroke-width')}="${round(n.strokeWeight)}"` : '';
   const attrs = classed(n, [...placementOf(n, layout), ['width', px(size.x)], ['height', px(size.y)], ['overflow', 'visible'], ...opacityOf(n)], scene);
-  return [`${pad}<svg${attrs} viewBox="0 0 ${round(size.x)} ${round(size.y)}" fill="none">`, `${pad}${INDENT}<path d="${path}" fill="${fill}"${evenOdd}${outline} />`, `${pad}</svg>`];
+  return [`${pad}<svg${attrs} viewBox="0 0 ${round(size.x)} ${round(size.y)}" fill="none">`, ...defs, `${pad}${INDENT}<path d="${path}" fill="${fill}"${evenOdd}${outline} />`, `${pad}</svg>`];
 }
 
 function rendered(raw: FigmaNode, layout: Layout, scene: Scene, depth: number, scope: Scope): string[] {
