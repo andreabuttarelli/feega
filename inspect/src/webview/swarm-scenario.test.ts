@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Act, Screen, Severity, parseScenario } from './swarm-scenario';
 
@@ -35,5 +36,14 @@ describe('parseScenario', () => {
 
   it('refuses a scenario without personas', () => {
     expect(parseScenario(text({ personas: [], runs: [] }))).toBeNull();
+  });
+});
+
+describe('the sveltekit-css scenario', () => {
+  it('is one the app accepts, with every persona running', () => {
+    const scenario = parseScenario(readFileSync(new URL('../../test/fixtures/sveltekit-css/.feega/swarm.json', import.meta.url), 'utf8'));
+
+    expect(scenario?.personas.map((p) => p.id)).toEqual(scenario?.runs.map((r) => r.persona));
+    expect(scenario?.personas.length).toBeGreaterThanOrEqual(3);
   });
 });

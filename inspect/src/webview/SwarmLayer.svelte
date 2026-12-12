@@ -20,14 +20,14 @@
   {#each notes as note (note.id)}
     {@const at = placed(note)}
     {#if at}
-      <div class="note" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${at.x}px,${at.y}px) scale(calc(1 / var(--zoom)));--tone:${note.persona.color}`} data-testid="swarm-note">
+      <div class="note" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${at.x}px,${at.y}px) scale(calc(0.72 / var(--zoom)));--tone:${note.persona.color}`} data-testid="swarm-note">
         <span class="avatar" style={`background:${note.persona.color};color:${inkOf(note.persona.color)}`}>{note.persona.initial}</span>
         <span class="text">{note.note}</span>
       </div>
     {/if}
   {/each}
   {#each cursors as cursor (cursor.persona.id)}
-    <div class="cursor" class:resting={cursor.phase === Phase.Done} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(calc(1 / var(--zoom)));--tone:${cursor.persona.color}`} data-testid="swarm-cursor" data-persona={cursor.persona.id}>
+    <div class="cursor" class:resting={cursor.phase === Phase.Done} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(calc(0.85 / var(--zoom)));--tone:${cursor.persona.color}`} data-testid="swarm-cursor" data-persona={cursor.persona.id}>
       <svg class="arrow" width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14.2 22.4 L10.8 14.9 L17.6 14.6 Z" fill={cursor.persona.color} stroke="#fff" stroke-width="1.6" stroke-linejoin="round" /></svg>
       <span class="tag"><span class="avatar" style={`background:${cursor.persona.color};color:${inkOf(cursor.persona.color)}`}>{cursor.persona.initial}</span>{cursor.persona.name}</span>
     </div>
