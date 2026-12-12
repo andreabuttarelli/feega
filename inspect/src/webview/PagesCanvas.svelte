@@ -9,6 +9,7 @@
   import { swarmLive, type CardRef, type LivePort } from './swarm-live.svelte';
   import { PilotKind, personasOf, type GoalRow } from './swarm-setup';
   import { SWARM_ZOOM } from './swarm-camera';
+  import { withReached } from './swarm-reached';
   import { agentLink } from './swarm-agent';
   import { allowedOrigin } from '../swarm/origin';
   import { stubPilot } from '../swarm/stub-pilot';
@@ -67,7 +68,10 @@
 
   type Props = { swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; onvariant?: (id: string | null, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { swarmLink = null, swarm = null, pageVariants = null, onvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { swarmLink = null, swarm = null, pageVariants = null, onvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onreplayall = () => undefined, onnotes = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let pinned = $state<string[]>([]);
+  let reached = $state<{ route: string; from: string }[]>([]);
+  const rows = $derived(withReached(rowsIn, reached));
 
   const FLOWS_MIN_LIVE_WIDTH = 40;
 
@@ -216,7 +220,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => (devices = toggleDevice(devices, route, size));
-  let shell = $state<{ remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void }>();
+  let shell = $state<{ remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -278,6 +282,24 @@
   }
 
   const SWARM_SETTLE_MS = 3000;
+  const ARRIVE_MS = 500;
+  const ARRIVE_TRIES = 60;
+  const EDGE_SAMPLES = 40;
+
+  function edgePoints(key: string): Point[] | null {
+    const line = document.querySelector<SVGPathElement>(`[data-testid=flow-arrow][data-edge="${key}"] .line`);
+    const length = line?.getTotalLength() ?? 0;
+    if (!line || length === 0) {
+      return null;
+    }
+
+    return Array.from({ length: EDGE_SAMPLES + 1 }, (_, i) => {
+      const at = line.getPointAtLength((length * i) / EDGE_SAMPLES);
+
+      return { x: at.x, y: at.y };
+    });
+  }
+
   const SWARM_RESTORE_MS = 1500;
   const OBSERVE_TRY_MS = 1200;
   const OBSERVE_TRIES = 10;
@@ -388,6 +410,27 @@
     },
     follow: (point) => shell?.follow(point, SWARM_ZOOM),
     restore: restoreCard,
+    async ensure(card, from) {
+      if (card.size === Size.Phone && !shownDevices(devices, card.route).includes(Size.Phone) && swarmFrame(card.route, Size.Desktop)) {
+        toggle(card.route, Size.Phone);
+      }
+      if (!swarmFrame(card.route, card.size) && !rows.some((row) => row.route === card.route)) {
+        reached = [...reached, { route: card.route, from: from.route }];
+      }
+      await tick();
+
+      return swarmFrame(card.route, card.size);
+    },
+    async ready(card) {
+      for (let tries = 0; tries < ARRIVE_TRIES && !swarmIframe(card.route, card.size); tries++) {
+        await swarmPort.sleep(ARRIVE_MS);
+      }
+
+      return swarmIframe(card.route, card.size) !== null;
+    },
+    pin: (cards) => (pinned = cards.flatMap((card) => swarmFrame(card.route, card.size)?.key ?? [])),
+    edge: (from, to) => edgePoints(`${from}>${to}`),
+    track: (point) => shell?.track(point, SWARM_ZOOM),
     done: (result) => swarmLink?.finish(result)
   };
 
@@ -412,6 +455,7 @@
     }
     setupOpen = false;
     liveOn = true;
+    reached = [];
     scripted.stop();
     const allowed = (url: string) => allowedOrigin(url, new URL(start, base).href);
     if (pilot === PilotKind.Agent && swarmLink) {
@@ -528,6 +572,7 @@
   frameLabel={frameTitle}
   snapshots={shown}
   srcOf={liveSrcOf}
+  pinned={pinned}
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
@@ -550,7 +595,7 @@
   {#snippet overlay()}
     <PinLayer boxes={pinTargets.map((t) => t.box)} {threads} {commenting} active={activePin} oncompose={composeSnap} {onpin} />
     <FlowArrows lit={swarmNow.lit} arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
-    <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} boxOf={swarmFrame} />
+    <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} />
   {/snippet}
   {#snippet hud()}
     {#if swarmNow.phase === RunPhase.Done && swarmNow.summary}<SwarmPanel summary={swarmNow.summary} onfix={fixSwarm} onclose={stopSwarm} oncopy={(text) => void navigator.clipboard.writeText(text)} />{/if}

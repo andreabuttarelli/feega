@@ -1,5 +1,5 @@
 import { METERS } from '../swarm/mood';
-import { aggregateOf, type Verdict } from '../swarm/verdict';
+import { aggregateOf, hasObjection, type Verdict } from '../swarm/verdict';
 import type { PersonaRow, Summary } from './swarm-engine';
 import { Severity } from './swarm-scenario';
 
@@ -15,7 +15,7 @@ function verdictLines(verdict: Verdict): string[] {
   return [
     `- Would buy: ${verdict.wouldBuy}. Would sign up: ${verdict.wouldSignUp ? 'yes' : 'no'}. Need fit ${verdict.needFit}/5. Trust ${verdict.trust}/5. NPS ${verdict.nps}/10.`,
     ...(verdict.price ? [`- Price: ${verdict.price.reaction}, ${verdict.price.reason}`] : []),
-    `- Top objection: ${verdict.topObjection}`,
+    ...(hasObjection(verdict.topObjection) ? [`- Top objection: ${verdict.topObjection}`] : []),
     `- What would change my mind: ${verdict.changeMyMind}`,
     `> ${verdict.quote}`
   ];
