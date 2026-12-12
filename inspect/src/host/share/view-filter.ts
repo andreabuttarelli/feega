@@ -165,6 +165,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.ShowChat]: Show.Nobody,
   [ToView.AgentAsk]: Show.Nobody,
   [ToView.AgentFile]: Show.Nobody,
+  [ToView.SwarmAct]: Show.Nobody,
   [ToView.RemoteWrite]: Show.Nobody
 };
 

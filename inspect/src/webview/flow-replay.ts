@@ -5,7 +5,7 @@ export type ReplayAction = { kind: StepKind; src: string | null; value?: string 
 
 export type PageRect = { x: number; y: number; w: number; h: number };
 
-export type ActResult = { ok: boolean; url?: string; error?: string; rect?: PageRect };
+export type ActResult = { ok: boolean; url?: string; error?: string; rect?: PageRect; title?: string; text?: string; elements?: unknown[] };
 
 export type ReplayDriver = {
   open: (url: string) => Promise<void>;

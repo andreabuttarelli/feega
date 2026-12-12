@@ -8,7 +8,13 @@ export const REPLAYED = 'feega:replayed';
 export const OPEN_PATH = 'feega:open-path';
 export const PATH_OPENED = 'feega:path-opened';
 
-const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Locate: 'locate' };
+const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Locate: 'locate', Observe: 'observe', Go: 'go' };
+
+const MAX_ELEMENTS = 60;
+
+const ACTIONABLE = 'a[href],button,input,textarea,select,[role=button]';
+
+const ROLE_OF = { A: 'link', BUTTON: 'button', INPUT: 'input', TEXTAREA: 'input', SELECT: 'input' };
 
 const TEXTUAL = 'a,button,input,textarea,select,label,[role=button]';
 
@@ -41,7 +47,43 @@ function elementByText(doc, text, nth) {
   return found[Number.isInteger(nth) ? nth : 0] ?? null;
 }
 
+function actionable(doc) {
+  return [...doc.querySelectorAll(ACTIONABLE)].filter(visible);
+}
+
+function rectOf(win, element) {
+  const box = element.getBoundingClientRect();
+
+  return { x: box.left + (win.scrollX ?? 0), y: box.top + (win.scrollY ?? 0), w: box.width, h: box.height };
+}
+
+const TEXT_CHARS = 900;
+
+function readable(win) {
+  const body = win.document.body;
+
+  return (body.innerText ?? body.textContent ?? '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, TEXT_CHARS);
+}
+
+export function observeStep(win) {
+  return actionable(win.document)
+    .slice(0, MAX_ELEMENTS)
+    .map((element, index) => ({
+      ref: `e${index}`,
+      text: [element.textContent, element.getAttribute('aria-label'), element.getAttribute('placeholder'), element.getAttribute('name')].map((t) => (t ?? '').trim()).find((t) => t !== '') ?? '',
+      role: ROLE_OF[element.tagName] ?? 'button',
+      rect: rectOf(win, element),
+      ...(element.getAttribute('href') ? { href: element.getAttribute('href') } : {}),
+      ...(element.tagName === 'INPUT' ? { type: element.getAttribute('type') ?? 'text' } : {})
+    }));
+}
+
 function elementFor(doc, step) {
+  if (step.ref) {
+    const at = /^e(\d+)$/.exec(step.ref);
+
+    return at ? (actionable(doc)[Number(at[1])] ?? null) : null;
+  }
   if (step.src) {
     return elementOf(doc, step.src, step.nth);
   }
@@ -55,9 +97,8 @@ export function locateStep(win, step) {
   if (!element) {
     return null;
   }
-  const box = element.getBoundingClientRect();
 
-  return { x: box.left + (win.scrollX ?? 0), y: box.top + (win.scrollY ?? 0), w: box.width, h: box.height };
+  return rectOf(win, element);
 }
 
 function type(win, element, value) {
@@ -97,6 +138,15 @@ export function performStep(win, step) {
 }
 
 export function replayStep(win, step, done) {
+  if (step.kind === Kind.Observe) {
+    done({ ok: true, url: `${win.location.pathname}${win.location.search}`, title: win.document.title, text: readable(win), elements: observeStep(win) });
+    return;
+  }
+  if (step.kind === Kind.Go) {
+    done({ ok: true, url: step.url });
+    win.setTimeout(() => win.location.assign(step.url), 0);
+    return;
+  }
   if (step.kind === Kind.Locate) {
     const rect = locateStep(win, step);
     done({ ok: rect !== null, url: `${win.location.pathname}${win.location.search}`, ...(rect ? { rect } : {}) });

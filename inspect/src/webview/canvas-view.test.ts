@@ -159,3 +159,22 @@ describe('isTyping', () => {
     expect(isTyping(null)).toBe(false);
   });
 });
+
+describe('glideView with a curve', () => {
+  it('starts and ends in the same place whatever the curve', async () => {
+    const { easeInOut, glideView } = await import('./canvas-view');
+    const from = { scale: 1, x: 0, y: 0 };
+    const to = { scale: 0.4, x: 500, y: 300 };
+
+    expect(glideView(from, to, 0, easeInOut)).toEqual(from);
+    expect(glideView(from, to, 1, easeInOut)).toEqual(to);
+  });
+
+  it('eases in and out: slow at the start, fast in the middle', async () => {
+    const { easeInOut, easeOut, glideView } = await import('./canvas-view');
+    const from = { scale: 1, x: 0, y: 0 };
+    const to = { scale: 1, x: 1000, y: 0 };
+
+    expect(glideView(from, to, 0.1, easeInOut).x).toBeLessThan(glideView(from, to, 0.1, easeOut).x);
+  });
+});

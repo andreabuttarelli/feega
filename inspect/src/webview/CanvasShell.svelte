@@ -14,7 +14,8 @@
   import { TICK_MS, meter } from './canvas-meter';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
-  import { CanvasKey, actualView, canvasKeyOf, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { SWARM_GLIDE_MS, cameraFor } from './swarm-camera';
+  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
   import { onDestroy, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean };
@@ -94,13 +95,13 @@
   let before: { view: CanvasView; touched: boolean } | null = null;
   let glide = 0;
 
-  function glideTo(goal: CanvasView) {
+  function glideTo(goal: CanvasView, ms = GLIDE_MS, curve = easeOut) {
     cancelAnimationFrame(glide);
     const from = view;
     const start = performance.now();
     const step = (now: number) => {
-      const t = (now - start) / GLIDE_MS;
-      view = glideView(from, goal, t);
+      const t = (now - start) / ms;
+      view = glideView(from, goal, t, curve);
       if (t < 1) {
         glide = requestAnimationFrame(step);
       }
@@ -115,6 +116,15 @@
   export function focusOn(target: Bounds) {
     touched = true;
     glideTo(fitView(target, viewport));
+  }
+
+  export function follow(point: Point, scale: number) {
+    const goal = cameraFor(view, viewport, point, scale);
+    if (!goal) {
+      return;
+    }
+    touched = true;
+    glideTo(goal, SWARM_GLIDE_MS, easeInOut);
   }
 
   export function unfocus() {

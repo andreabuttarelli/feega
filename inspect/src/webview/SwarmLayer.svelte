@@ -3,11 +3,19 @@
   import { inkOf } from './swarm-look';
   import { Severity } from './swarm-scenario';
   import type { Box, Cursor } from './swarm-run.svelte';
+  import type { LiveNote } from './swarm-live.svelte';
+  import { SWARM_ZOOM } from './swarm-camera';
   import { Size } from './sizes';
 
-  type Props = { cursors: Cursor[]; notes: Noted[]; boxOf: (route: string, size: Size) => Box | null };
+  type Props = { cursors: Cursor[]; notes: (Noted | LiveNote)[]; boxOf: (route: string, size: Size) => Box | null };
+
+  const BUBBLE_SCALE = 0.72 / SWARM_ZOOM;
 
   let { cursors, notes, boxOf }: Props = $props();
+
+  const livePlaced = (note: Noted | LiveNote): LiveNote | null => ('bubble' in note ? note : null);
+
+  const edgeOf = (note: LiveNote) => ({ x: Math.min(Math.max(note.anchor.x, note.bubble.x), note.bubble.x + note.bubble.width), y: Math.min(Math.max(note.anchor.y, note.bubble.y), note.bubble.y + note.bubble.height) });
 
   const placed = (note: Noted) => {
     const box = boxOf(note.route, note.size);
@@ -18,8 +26,15 @@
 
 <div class="swarm" data-testid="swarm-layer">
   {#each notes as note (note.id)}
-    {@const at = placed(note)}
-    {#if at}
+    {@const live = livePlaced(note)}
+    {@const at = live ? live.bubble : placed(note)}
+    {#if live}
+      <svg class="link" width="1" height="1" aria-hidden="true"><line x1={live.anchor.x} y1={live.anchor.y} x2={edgeOf(live).x} y2={edgeOf(live).y} stroke={note.persona.color} style="stroke-width:calc(2.5px / var(--zoom))" stroke-linecap="round" /></svg>
+      <div class="note live" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${live.bubble.x}px,${live.bubble.y}px) scale(${BUBBLE_SCALE});--tone:${note.persona.color}`} data-testid="swarm-note">
+        <span class="avatar" style={`background:${note.persona.color};color:${inkOf(note.persona.color)}`}>{note.persona.initial}</span>
+        <span class="text">{note.note}</span>
+      </div>
+    {:else if at}
       <div class="note" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${at.x}px,${at.y}px) scale(calc(0.72 / var(--zoom)));--tone:${note.persona.color}`} data-testid="swarm-note">
         <span class="avatar" style={`background:${note.persona.color};color:${inkOf(note.persona.color)}`}>{note.persona.initial}</span>
         <span class="text">{note.note}</span>
@@ -44,6 +59,13 @@
     overflow: visible;
     pointer-events: none;
     z-index: 30;
+  }
+
+  .link {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
   }
 
   .cursor,
@@ -104,6 +126,10 @@
     line-height: 1.35;
     box-shadow: 0 10px 28px #0007;
     animation: pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .note.live {
+    margin: 0;
   }
 
   .note.blocker {

@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
-import { locateStep, openPath, performStep, replayStep } from './replay.js';
+import { locateStep, observeStep, openPath, performStep, replayStep } from './replay.js';
 
 function page(html: string) {
   const win = new JSDOM(`<body>${html}</body>`, { url: 'http://localhost:5173/' }).window as unknown as Window & typeof globalThis;
@@ -161,5 +161,59 @@ describe('openPath', () => {
 
     expect(order).toEqual([]);
     expect(result).toEqual({ ok: false });
+  });
+});
+
+describe('observeStep', () => {
+  const SHOP = '<a href="/pricing" id="a">Pricing</a><button id="b">Buy</button><input id="i" placeholder="Email"><p>text</p><a href="/x" hidden>Hidden</a>';
+
+  it('lists the visible actionable elements with a ref, text, role and rect', () => {
+    const { win, doc } = page(SHOP);
+    doc.getElementById('a')!.getBoundingClientRect = () => ({ left: 4, top: 5, width: 60, height: 20 }) as DOMRect;
+
+    const seen = observeStep(win);
+
+    expect(seen.map((e: { ref: string; text: string; role: string }) => [e.ref, e.text, e.role])).toEqual([['e0', 'Pricing', 'link'], ['e1', 'Buy', 'button'], ['e2', 'Email', 'input']]);
+    expect(seen[0]).toMatchObject({ rect: { x: 4, y: 5, w: 60, h: 20 }, href: '/pricing' });
+  });
+
+  it('lets a ref be clicked, located and typed into', () => {
+    const { win, doc } = page(SHOP);
+    let clicks = 0;
+    doc.getElementById('b')!.addEventListener('click', () => clicks++);
+
+    expect(performStep(win, { kind: 'click', ref: 'e1' })).toBe(true);
+    expect(performStep(win, { kind: 'input', ref: 'e2', value: 'a@b.co' })).toBe(true);
+    expect(clicks).toBe(1);
+    expect((doc.getElementById('i') as HTMLInputElement).value).toBe('a@b.co');
+    expect(locateStep(win, { kind: 'locate', ref: 'e0' })).toMatchObject({ w: 0 });
+  });
+
+  it('refuses a ref that is not on the page', () => {
+    const { win } = page(SHOP);
+
+    expect(performStep(win, { kind: 'click', ref: 'e99' })).toBe(false);
+  });
+
+  it('answers an observe step with the elements and the url', () => {
+    const { win } = page(SHOP);
+    let answered: any;
+    replayStep(win, { kind: 'observe' }, (result: unknown) => (answered = result));
+
+    expect(answered.ok).toBe(true);
+    expect(answered.elements).toHaveLength(3);
+    expect(answered.url).toBe('/');
+    expect(answered.text).toContain('text');
+  });
+});
+
+describe('go step', () => {
+  it('answers before it navigates, so the answer is not lost with the page', () => {
+    const order: string[] = [];
+    const win = { location: { pathname: '/', search: '', assign: (url: string) => order.push(`assign ${url}`) }, setTimeout: (run: () => void) => run() };
+
+    replayStep(win, { kind: 'go', url: '/signup' }, () => order.push('answered'));
+
+    expect(order).toEqual(['answered', 'assign /signup']);
   });
 });

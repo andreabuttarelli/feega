@@ -109,6 +109,7 @@ import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
 import { editorMcp } from './ai/editor-mcp';
 import { viewAsker } from './view-ask';
+import { mailbox } from '../swarm/mailbox';
 import { machineEnv } from './agents';
 import { listRoutes, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
@@ -139,6 +140,7 @@ const CONTENT_EMAIL = 'content@feega.app';
 const SHARE_ATTEMPTS = 4;
 const SHARE_RETRY_MS = 5000;
 const SYNC_SELECTION_DELAY_MS = 200;
+const SWARM_WAIT_MS = 20000;
 const REMOTE_AGENT = 'Claude (remote)';
 const INVITE_AGENT = 'Feega invite';
 const VIEW_CONTEXT_MS = 4000;
@@ -317,6 +319,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
+  const swarmBox = mailbox({ send: (persona, action) => void post({ kind: ToView.SwarmAct, persona, action }), waitMs: SWARM_WAIT_MS });
   let signedIn = false;
   let editKind = EditKind.Other;
   const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
@@ -884,7 +887,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       selection: () => agentContext,
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
-      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null
+      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
+      swarm: { next: swarmBox.next, act: swarmBox.act }
     })
     ?.catch(() => null);
 
@@ -1529,6 +1533,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.AiPickImage]: aiImagePicked,
     [ToHost.AiImageGet]: (m) => void ai.image(m.image),
     [ToHost.AgentAnswer]: viewAsks.answer,
+    [ToHost.SwarmBegin]: (m) => swarmBox.begin(m.personas),
+    [ToHost.SwarmTurn]: (m) => swarmBox.offer(m.turn),
+    [ToHost.SwarmFinish]: (m) => swarmBox.finish(m.result),
+    [ToHost.SwarmStop]: swarmBox.stop,
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
       await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });

@@ -44,6 +44,8 @@ import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
+import { startBridge } from '../src/host/local-bridge/server.ts';
+import { mailbox } from '../src/swarm/mailbox.ts';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
 import { copyImage, previewImage } from '../src/host/image-copy.ts';
@@ -175,6 +177,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage, showImage: previewImage });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
 
+  const swarmBox = mailbox({ send: (persona, action) => void reply({ kind: ToView.SwarmAct, persona, action }), waitMs: 20000 });
+  const swarmBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, swarm: { next: swarmBox.next, act: swarmBox.act } });
+
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
     if (visitor && !gate.check(visitor, m).ok) {
       refusals.push(m.kind);
@@ -186,6 +191,19 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (await content.handle(m as unknown as Parameters<typeof content.handle>[0])) {
       return;
+    }
+    const swarmMessage = m as unknown as Extract<HostMessage, { kind: ToHost.SwarmBegin | ToHost.SwarmTurn | ToHost.SwarmFinish | ToHost.SwarmStop }>;
+    if (swarmMessage.kind === ToHost.SwarmBegin) {
+      swarmBox.begin(swarmMessage.personas);
+    }
+    if (swarmMessage.kind === ToHost.SwarmTurn) {
+      swarmBox.offer(swarmMessage.turn);
+    }
+    if (swarmMessage.kind === ToHost.SwarmFinish) {
+      swarmBox.finish(swarmMessage.result);
+    }
+    if (swarmMessage.kind === ToHost.SwarmStop) {
+      swarmBox.stop();
     }
     if (m.kind === ToHost.Ready) {
       await reply({ kind: ToView.App, url: running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
@@ -463,7 +481,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     audience = Audience.Client;
   };
 
-  return { page, frame, reply, edits, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient };
+  return { page, frame, reply, edits, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge };
 }
 
 export type Panel = Awaited<ReturnType<typeof openPanel>>;
