@@ -6,6 +6,7 @@ import { NOT_FOUND_VALUE } from './pages';
 import { matchRoute } from '../route-match';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
+import { crossOrigin } from './external-pages';
 import { OBSTACLE_HEAD, ROUTE_MARGIN, clearRow, roundedPath } from './flow-route';
 
 export type LinkSite = { file: string; line: number; col: number; kind: LinkKind; path: string };
@@ -20,7 +21,7 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 export type ArrowLink = { label: string; source: Rect | null };
 
-export type Arrow = { key: string; from: Point; to: Point; d: string; head: string; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[] };
+export type Arrow = { key: string; from: Point; to: Point; d: string; head: string; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[]; cross?: boolean };
 
 export type Anchors = Record<string, SnapAnchor[]>;
 
@@ -342,5 +343,5 @@ export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number
     arrows.push(crossArrow(edge, { from, to: sides.to, source }, obstacles, scale, linksOf(edge, a, anchors)));
   }
 
-  return arrows;
+  return arrows.map((arrow) => (crossOrigin(arrow.key.split('>')[0], arrow.target) ? { ...arrow, cross: true } : arrow));
 }

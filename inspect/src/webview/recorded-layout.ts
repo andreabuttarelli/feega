@@ -1,6 +1,7 @@
 import { isLoginPath } from '../login-page';
 import type { LoadedFlow, StepRect, Viewport } from '../host/flow-record';
 import type { Bounds } from './canvas-layout';
+import { crossOrigin } from './external-pages';
 import { FlowMark, StepStatus, stepKey, type Results } from './flow-status';
 import { ARROW_HEAD, DOT_GAP, headOf, type Arrow } from './flows';
 
@@ -54,7 +55,7 @@ export function recordedArrows(cards: RecordedCard[], scale: number): Arrow[] {
     const to = { x: next.x, y: next.y + next.height / 2 };
     const reach = Math.max(CURVE_REACH_MIN, (to.x - from.x) / 2);
 
-    arrows.push({ key: `${card.key}>${next.key}`, from, to, d: `M ${from.x} ${from.y} C ${from.x + reach} ${from.y} ${to.x - reach} ${to.y} ${to.x} ${to.y}`, head: headOf(to, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: from, source, target: next.key, nav: null, tree: false });
+    arrows.push({ key: `${card.key}>${next.key}`, from, to, d: `M ${from.x} ${from.y} C ${from.x + reach} ${from.y} ${to.x - reach} ${to.y} ${to.x} ${to.y}`, head: headOf(to, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: from, source, target: next.key, nav: null, tree: false, ...(crossOrigin(card.url, next.url) ? { cross: true } : {}) });
   }
 
   return arrows;

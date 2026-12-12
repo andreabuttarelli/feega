@@ -201,6 +201,10 @@
   import type { FilesChange } from './files-change';
   import { adoptCache } from './canvas-cache';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
+  import AddWebPage from './AddWebPage.svelte';
+  import { externalLabel, externalRows, externalRoute, isExternal, setExternalOrigins } from './external-pages';
+  import type { ExternalOffer } from '../host/external-offers';
+  import type { ExternalOrigin } from '../host/external-pages';
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
   import type { ComponentRow } from '../host/component-list';
@@ -476,7 +480,9 @@
   const swarmScenario = $derived(swarmText === null ? null : parseScenario(swarmText));
   const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
   const pages = $derived(withErrorPage(listedPages, route));
-  const flowsPages = $derived(withChosen(pages, chosenExamples));
+  let externalOrigins = $state<ExternalOrigin[]>([]);
+  let externalOffers = $state<ExternalOffer[]>([]);
+  const flowsPages = $derived([...withChosen(pages, chosenExamples), ...externalRows(flowsView.externals, externalOrigins)]);
   const pageBar = $derived(pageBarOf(listedPages, shownRoute));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let sessionEnded = $state(false);
@@ -1244,6 +1250,12 @@
   }
 
   function visited(path: string) {
+    if (isExternal(path)) {
+      address = externalLabel(path);
+      history.visited(path);
+      navTick++;
+      return;
+    }
     route = path;
     address = withoutLocale(path, localeCodes);
     history.visited(path);
@@ -1554,8 +1566,32 @@
   }
 
   function saveFlowsView(state: FlowsViewState) {
-    flowsView = state;
+    flowsView = { ...state, externals: flowsView.externals };
     savePrefs();
+  }
+
+  function setExternals(urls: string[]) {
+    flowsView = { ...flowsView, externals: urls };
+    savePrefs();
+    toHost({ kind: ToHost.Externals, urls });
+  }
+
+  const addExternal = (url: string) => setExternals([...new Set([...flowsView.externals, url])]);
+
+  function landOnExternal(url: string) {
+    const target = externalRoute(url);
+    if (target) {
+      landing = { kind: FocusKind.Card, key: `${target}::${Size.Desktop}` };
+    }
+  }
+
+  const removeExternal = (url: string) => setExternals(flowsView.externals.filter((one) => one !== url));
+
+  function openExternal(url: string) {
+    const target = externalRoute(url);
+    if (target) {
+      openPage(target);
+    }
   }
 
   function savePrefs() {
@@ -1572,6 +1608,7 @@
     barClosed = prefs.barClosed;
     flowsHintDismissed = prefs.flowsHintDismissed ?? false;
     flowsView = parseFlowsView(prefs.flowsView);
+    flowsView.externals.length > 0 && toHost({ kind: ToHost.Externals, urls: flowsView.externals });
     route = prefs.route ?? route;
     barWidth = prefs.barWidth ?? barWidth;
     leftWidth = prefs.leftWidth ?? leftWidth;
@@ -1709,6 +1746,8 @@
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (flows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.notes), (swarmText = m.swarm)),
+    [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
+    [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
@@ -2973,6 +3012,7 @@
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else if beside}
       <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} problems={siteChecks.problems(pages)} order={siteChecks.order} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={openIssue} onfix={askAiAbout} onorder={(order) => (siteChecks.order = order)} />
+      <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={landOnExternal} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">
@@ -2989,6 +3029,7 @@
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Pages}>
       <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
+      <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
       <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />

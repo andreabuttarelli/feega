@@ -1,6 +1,8 @@
+import { externalUrlOf } from './external-pages';
+
 const prefixOf = (app: string) => new URL(app).pathname.replace(/\/$/, '');
 
-export const pageUrlOf = (route: string, app: string): string => new URL(prefixOf(app) + route, app).toString();
+export const pageUrlOf = (route: string, app: string): string => externalUrlOf(route) ?? new URL(prefixOf(app) + route, app).toString();
 
 export function routeOf(path: string, app: string): string {
   const prefix = prefixOf(app);

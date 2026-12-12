@@ -46,6 +46,9 @@ import { startRouteOf, statusOf } from './start-route';
 import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { PageBridge } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
+import { externalOffers } from './external-offers';
+import { externalPages } from './external-pages';
+import { externalFront } from './external-front';
 import { variantPreviews } from './variant-proxy';
 import type { DynamicChoice, SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
@@ -760,6 +763,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
   const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
+  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
+  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
+  const externalsShown = async (urls: string[]) => {
+    const synced = await externalsNow.sync(urls);
+    const fronted = externalsFront.active();
+    await post({ kind: ToView.Externals, ...synced });
+    if (!fronted && (await externalsFront.url())) {
+      await showApp();
+    }
+  };
+  const ownPorts = () => [running?.upstream, running?.url].flatMap((url) => (url && URL.canParse(url) ? [Number(new URL(url).port)] : []));
+  const externalOffersShown = async () => post({ kind: ToView.ExternalOffers, offers: await externalOffers(workspace, await factsOf(workspace), ownPorts()) });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
@@ -1085,6 +1100,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
 
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
+    await externalsNow.sync(prefs?.flowsView?.externals ?? []);
     const origin = shown.url;
     const start = await startRouteOf(route ?? '/', await routesNow().catch(() => []), (path) => statusOf(origin, path));
     if (running !== shown) {
@@ -1092,7 +1108,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
 
     route = start.route;
-    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
@@ -1163,6 +1179,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   function adopt(started: Running, current: () => boolean) {
     pageVariantsNow.stop();
+    externalsFront.stop();
     running = started;
     void browserSession.attach();
     started.onLogin?.(() => void browserSession.loginSeen());
@@ -1498,6 +1515,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images),
     [ToHost.FlowsCacheShow]: flowsNow.showCache,
     [ToHost.FlowsCacheSave]: (m) => flowsNow.saveCache(m.entries),
+    [ToHost.Externals]: (m) => externalsShown(m.urls),
+    [ToHost.ExternalOffersList]: externalOffersShown,
     [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
@@ -1680,6 +1699,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       usages.dispose();
       classes.dispose();
       variantsWatching.dispose();
+      externalsNow.stop();
+      externalsFront.stop();
       pluginList?.stop();
       await sharing.stop();
       await (await published)?.stop();

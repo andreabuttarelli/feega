@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BRANCHED, CAPTURED, REPLAYED } from '../messages';
 import { BRANCHES_TIMEOUT_MS, FULL_SHOT_TIMEOUT_MS, SHOT_TIMEOUT_MS, branchesOfFrame, fullShotOf, replayOnFrame, shotOf } from './canvas-shot';
+import { setExternalOrigins } from './external-pages';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -167,6 +168,26 @@ describe('branchesOfFrame', () => {
 });
 
 describe('replayOnFrame', () => {
+  it('names the page a step landed on by the origin that answered', async () => {
+    setExternalOrigins([{ id: 'localhost-4001', origin: 'http://localhost:4001', proxy: ORIGIN }]);
+    const { frame, posted, reply } = setup();
+    const done = replayOnFrame(frame, { kind: 'click', src: 'a:1' });
+
+    reply({ type: REPLAYED, id: posted[0].id, ok: true, url: '/welcome' });
+
+    expect(await done).toEqual({ ok: true, url: '/@localhost-4001/welcome' });
+    setExternalOrigins([]);
+  });
+
+  it('keeps the path of a page of the project as it is', async () => {
+    const { frame, posted, reply } = setup();
+    const done = replayOnFrame(frame, { kind: 'click', src: 'a:1' });
+
+    reply({ type: REPLAYED, id: posted[0].id, ok: true, url: '/about' });
+
+    expect(await done).toEqual({ ok: true, url: '/about' });
+  });
+
   it('hands back where the page found the element it was asked to locate', async () => {
     const { frame, posted, reply } = setup();
     const located = replayOnFrame(frame, { kind: 'locate', text: 'Pricing' });

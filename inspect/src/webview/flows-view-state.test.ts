@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FLOWS_VIEW_VERSION, emptyFlowsView, parseFlowsView, prunedView, serializeFlowsView, type FlowsViewState } from './flows-view-state';
 import { Size } from './sizes';
 
-const saved: FlowsViewState = { v: FLOWS_VIEW_VERSION, view: { scale: 0.4, x: -120, y: 80 }, devices: { '/': [Size.Phone] }, open: ['/pricing'], navOpen: ['/->/about'] };
+const saved: FlowsViewState = { v: FLOWS_VIEW_VERSION, view: { scale: 0.4, x: -120, y: 80 }, devices: { '/': [Size.Phone] }, open: ['/pricing'], navOpen: ['/->/about'], externals: ['http://localhost:4001/', 'https://www.feega.app/'] };
 
 describe('the Flows canvas state kept per project', () => {
   it('has no camera the first time, so the canvas fits the pages', () => {
@@ -26,6 +26,20 @@ describe('the Flows canvas state kept per project', () => {
     expect(parseFlowsView({ ...saved, view: { scale: 'big', x: 0, y: 0 } }).view).toBeNull();
     expect(parseFlowsView({ ...saved, view: { scale: 1, x: Infinity, y: 0 } }).view).toBeNull();
     expect(parseFlowsView({ ...saved, view: { scale: 0, x: 0, y: 0 } }).view).toBeNull();
+  });
+
+  it('keeps the web pages added from outside the project, per project', () => {
+    expect(parseFlowsView(JSON.parse(JSON.stringify(serializeFlowsView(saved)))).externals).toEqual(['http://localhost:4001/', 'https://www.feega.app/']);
+  });
+
+  it('reads a state saved before external pages existed as having none', () => {
+    const { externals: _, ...older } = saved;
+
+    expect(parseFlowsView(older).externals).toEqual([]);
+  });
+
+  it('keeps only strings in the list of external pages', () => {
+    expect(parseFlowsView({ ...saved, externals: ['http://localhost:4001/', 7, null] }).externals).toEqual(['http://localhost:4001/']);
   });
 
   it('keeps only real extra devices and string lists', () => {
