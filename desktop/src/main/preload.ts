@@ -3,6 +3,7 @@ import { Channel, type Link, type Preferences, type ShellState } from './types';
 import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
 import type { MenuState } from './menu-layer';
 import type { NewProjectAsk } from './project-creator';
+import type { TeamRequest } from './team-api';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -47,6 +48,9 @@ contextBridge.exposeInMainWorld('feega', {
   openInBrowser: (projectId: string) => call(Channel.OpenInBrowser, projectId),
   chooseTeam: (id: string) => call(Channel.ChooseTeam, id),
   manageTeam: () => call(Channel.ManageTeam),
+  teamOp: (request: TeamRequest) => call(Channel.TeamOp, request),
+  createTeam: (name: string) => call(Channel.CreateTeam, name),
+  acceptInvite: (token: string) => call(Channel.AcceptInvite, token),
   cloneProject: (projectId: string) => call(Channel.CloneProject, projectId),
   copy: (text: string) => call(Channel.Copy, text),
   openUrl: (url: string) => call(Channel.OpenUrl, url),
