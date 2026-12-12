@@ -1878,7 +1878,11 @@
   toHost({ kind: ToHost.Data });
   toHost({ kind: ToHost.Routes });
 
+  let modeSwitching = $state(false);
+
   function pickSwitch(next: SwitchMode) {
+    modeSwitching = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => (modeSwitching = false)));
     if (next === SwitchMode.Flows) {
       showView(ViewKind.PagesCanvas);
       return;
@@ -3045,7 +3049,7 @@
   <RailTip label="Feega menu: settings and account"><FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
   {/snippet}
 </ModeRail>
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : (bare && !beside) || panels.left === LeftPanel.None ? 0 : leftPx}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare class:beside class:flows={shown === ViewKind.PagesCanvas} class:cms class:agents={agentsOn} class:personas={personasOn || dsOn} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${cms ? (cmsLeftClosed ? 0 : CMS_LEFT_PX) : (bare && !beside) || panels.left === LeftPanel.None ? 0 : leftPx}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:beside class:flows={shown === ViewKind.PagesCanvas} class:cms class:agents={agentsOn} class:personas={personasOn || dsOn} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
