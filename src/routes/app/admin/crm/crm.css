@@ -1,0 +1,381 @@
+.admin .today {
+  margin-bottom: 8px;
+  padding: 20px 24px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  background: var(--fd-card);
+}
+
+.admin .today h2 {
+  margin: 0 0 12px;
+}
+
+.admin .today .count {
+  margin-left: 6px;
+  color: var(--sx-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin .today ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin .today a {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.admin .today li:first-child a {
+  border-top: 0;
+}
+
+.admin .today a:hover .who {
+  color: var(--sx-accent-soft);
+}
+
+.admin .today .what {
+  color: var(--sx-ink-2);
+}
+
+.admin .when {
+  color: var(--sx-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin .when.overdue {
+  color: var(--sx-accent);
+}
+
+.admin .sub {
+  display: block;
+  color: var(--sx-ink-3);
+  font-size: 13px;
+}
+
+.admin .add {
+  margin: 0 0 20px;
+}
+
+.admin .add summary {
+  padding: 8px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-pill);
+  background: var(--fd-card);
+  color: var(--sx-ink-2);
+  font-size: 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.admin .add[open] summary {
+  border-color: var(--sx-accent);
+  color: var(--sx-ink);
+}
+
+.admin .add .fields {
+  margin-top: 14px;
+}
+
+.admin .import-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin .filters.crm-filters {
+  grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(120px, 1fr)) auto;
+  margin: 20px 0 18px;
+  align-items: end;
+}
+
+.admin .crm-filters .filter input,
+.admin .crm-filters .filter select {
+  height: 38px;
+}
+
+.admin .crm-filters .actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+
+.admin .crm-filters .actions a {
+  color: var(--sx-ink-2);
+  font-size: 14px;
+}
+
+.admin input:not([type='checkbox']):not([type='file']),
+.admin .filter input,
+.admin select,
+.admin textarea {
+  padding: 8px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--fd-card);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.admin input:focus-visible,
+.admin select:focus-visible,
+.admin textarea:focus-visible,
+.admin button:focus-visible {
+  outline: 2px solid var(--sx-blue);
+  outline-offset: 1px;
+}
+
+.admin .crm-filters .primary,
+.admin .fields .save,
+.admin .import-form button {
+  padding: 9px 18px;
+  border: 0;
+  border-radius: var(--sx-pill);
+  background: var(--sx-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.admin .contact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.admin .contact:hover .who {
+  color: var(--sx-accent-soft);
+}
+
+.admin .empty-row {
+  padding: 32px 20px;
+  color: var(--sx-ink-3);
+  text-align: center;
+}
+
+.admin .stage {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--sx-pill);
+  background: var(--sx-pill);
+  color: var(--sx-ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.admin .stage[data-stage='contacted'],
+.admin .stage[data-stage='replied'] {
+  background: rgb(10 92 255 / 0.18);
+  color: #8fb2ff;
+}
+
+.admin .stage[data-stage='call_booked'],
+.admin .stage[data-stage='call_done'] {
+  background: var(--sx-blue);
+  color: #fff;
+}
+
+.admin .stage[data-stage='trial'] {
+  background: rgb(255 81 0 / 0.2);
+  color: var(--sx-accent-soft);
+}
+
+.admin .stage[data-stage='paying'] {
+  background: var(--sx-accent);
+  color: #fff;
+}
+
+.admin .stage[data-stage='lost'] {
+  color: var(--sx-ink-3);
+  text-decoration: line-through;
+}
+
+.admin .next {
+  margin-right: 8px;
+}
+
+.admin .score {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.admin .score i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sx-line-strong);
+}
+
+.admin .score i.on {
+  background: var(--sx-accent);
+}
+
+.admin .fill.lost {
+  background: var(--sx-line-strong);
+}
+
+.admin .funnel li {
+  grid-template-columns: minmax(90px, 140px) 1fr 40px 56px;
+}
+
+.admin .detail {
+  max-width: 720px;
+}
+
+.admin .detail .back-link {
+  color: var(--sx-ink-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.admin .detail header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 0 20px;
+}
+
+.admin .detail h2 {
+  margin: 0;
+  font-size: 28px;
+  text-transform: none;
+}
+
+.admin .detail h3 {
+  margin: 32px 0 12px;
+}
+
+.admin .quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.admin .quick form {
+  display: contents;
+}
+
+.admin .quick form.inline {
+  display: flex;
+  gap: 6px;
+}
+
+.admin .quick button,
+.admin .note-form button {
+  padding: 8px 14px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-pill);
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.admin .quick button:hover,
+.admin .note-form button:hover {
+  border-color: var(--sx-blue);
+}
+
+.admin .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.admin .fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin .fields label span {
+  color: var(--sx-ink-3);
+  font-size: 12px;
+}
+
+.admin .fields .wide,
+.admin .fields .save {
+  grid-column: 1 / -1;
+}
+
+.admin .fields .save {
+  justify-self: start;
+}
+
+.admin .fields textarea {
+  resize: vertical;
+}
+
+.admin .note-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.admin .note-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin .timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin .timeline li {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--sx-line);
+  font-size: 14px;
+}
+
+.admin .timeline .kind {
+  color: var(--sx-ink-2);
+}
+
+.admin .timeline [data-kind='stage_change'] .kind {
+  color: var(--sx-blue);
+}
+
+.admin .timeline [data-kind='reply'] .kind {
+  color: var(--sx-accent);
+}
+
+.admin .timeline time {
+  color: var(--sx-ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .admin .today a {
+    grid-template-columns: 1fr auto;
+  }
+
+  .admin .today .what {
+    display: none;
+  }
+
+  .admin .fields {
+    grid-template-columns: 1fr;
+  }
+}

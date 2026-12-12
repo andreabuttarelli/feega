@@ -8,10 +8,14 @@ import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
 import { watchPageMount } from './page-mount.js';
 import { watchLinks } from './links.js';
+import { watchErrors } from './site-errors.js';
+import { CHECK, CHECKED, CHECK_LINKS, LINKS_CHECKED, checkReport, linkStatuses } from './site-check.js';
+import { OUTLINE, OUTLINED, outlineOf } from './outline.js';
 import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
 import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
+import { FREEZE, freezePage } from './freeze.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -58,7 +62,7 @@ export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';
 export const LINKS = 'feega:links';
 export const KEY = 'feega:key';
-export { RECORD, STEP, STEP_QUIET, REPLAY, REPLAYED, OPEN_PATH, PATH_OPENED };
+export { RECORD, STEP, STEP_QUIET, REPLAY, REPLAYED, OPEN_PATH, PATH_OPENED, CHECK, CHECKED, CHECK_LINKS, LINKS_CHECKED };
 
 export const Mode = { Navigate: 'navigate', Design: 'design' };
 
@@ -67,6 +71,7 @@ const EDITABLE = 'plaintext-only';
 const TREE_REFRESH_MS = 150;
 const TREE_ATTRIBUTES = ['class', 'id', 'style', 'aria-label', 'alt', SOURCE_ATTR];
 const THEME_REBUILD_MS = 100;
+const CHECKED_REFRESH_MS = 500;
 
 export function installBridge(win, { nested = false, emit = null, twin = null, render = null } = {}) {
   if (win[INSTALLED]) {
@@ -92,9 +97,27 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const scroll = nested ? { restored: false, leave: () => undefined } : keepScroll(win);
   const tab = focusTab(win, { install: (inner) => installBridge(inner, { nested: true, twin: (element) => tab.twin(element), emit: (message) => win.parent?.postMessage({ ...message, focus: true }, '*') }), prepare: () => stampSources(doc), report: (message) => win.parent?.postMessage(message, '*') });
   const refreshLinks = nested ? () => undefined : watchLinks(win, (paths) => toParent({ type: LINKS, paths }));
+  let checkRules = null;
+  let checkedTimer = null;
+  const siteErrors = nested ? null : watchErrors(win, () => refreshChecked());
   const recorder = nested ? { start: () => undefined, stop: () => undefined } : recorderOf(win, (message) => toParent(message));
   const motion = nested ? {} : motionBridge(win, (message) => (stampSources(doc), toParent(message)));
   const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }));
+
+  function checkedNow(answer) {
+    stampSources(doc);
+    answer({ type: CHECKED, report: checkReport(win, checkRules, siteErrors.list()) });
+  }
+
+  function refreshChecked() {
+    if (!checkRules || checkedTimer) {
+      return;
+    }
+    checkedTimer = win.setTimeout(() => {
+      checkedTimer = null;
+      checkedNow(toParent);
+    }, CHECKED_REFRESH_MS);
+  }
 
   function sendTree() {
     stampSources(doc);
@@ -153,6 +176,23 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [FOCUS_CANVAS]: (request) => tab.canvas(request),
     [FOCUS_ZOOM]: (request) => tab.zoom(request),
     [LEAVE]: () => scroll.leave(),
+    [CHECK]: (request) => {
+      if (!siteErrors) {
+        return;
+      }
+      checkRules = request.rules;
+      request.fresh && siteErrors.clear();
+      checkedNow(reply);
+    },
+    [OUTLINE]: (request) => {
+      stampSources(doc);
+      reply({ type: OUTLINED, outline: outlineOf(win, { cap: request.cap }) });
+    },
+    [CHECK_LINKS]: (request) => {
+      const answer = reply;
+      siteErrors && linkStatuses(request.paths, { fetchFn: siteErrors.quietFetch, concurrency: request.concurrency }).then((results) => answer({ type: LINKS_CHECKED, results }));
+    },
+    [FREEZE]: () => freezePage(doc),
     [CAPTURE]: (request) => {
       const answer = reply;
       captured(win, request, render).then(

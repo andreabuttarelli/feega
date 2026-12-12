@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { createRawSnippet } from 'svelte';
 import AdminShell from './AdminShell.svelte';
+import { AdminSection } from '$lib/admin/pages';
 
 const children = createRawSnippet(() => ({ render: () => '<p data-testid="page">hello</p>' }));
 
@@ -9,10 +10,10 @@ const shell = (pathname: string, search = '') => render(AdminShell, { props: { p
 const nav = (body: string) => body.match(/<nav[^>]*data-testid="admin-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
 
 describe('admin shell', () => {
-  it('links the sixteen sections in one nav', () => {
+  it('links the sixteen sections and a switch to the CRM in one nav', () => {
     const links = [...nav(shell('/app/admin/stats')).matchAll(/href="([^"]+)"[^>]*>[\s\S]*?<span class="nav-text[^"]*">([^<]+)<\/span>/g)];
 
-    expect(links.map((match) => match[2])).toEqual(['Overview', 'Growth', 'Adoption', 'Collaboration', 'Geography', 'Realtime', 'Retention', 'Usage', 'Projects', 'Billing', 'Sandboxes', 'Traffic', 'Funnel', 'Errors', 'Sources', 'Internal devices']);
+    expect(links.map((match) => match[2])).toEqual(['Overview', 'Growth', 'Adoption', 'Collaboration', 'Geography', 'Realtime', 'Retention', 'Usage', 'Projects', 'Billing', 'Sandboxes', 'Traffic', 'Funnel', 'Errors', 'Sources', 'Internal devices', 'CRM']);
     expect(links[0][1]).toBe('/app/admin/stats');
     expect(links[9][1]).toBe('/app/admin/stats/billing');
   });
@@ -39,5 +40,15 @@ describe('admin shell', () => {
 
   it('renders the page inside the shell', () => {
     expect(shell('/app/admin/stats')).toContain('data-testid="page"');
+  });
+
+  it('shows the crm pages and a switch back to the stats in the crm section', () => {
+    const body = nav(render(AdminShell, { props: { pathname: '/app/admin/crm/contacts/abc', search: '', section: AdminSection.Crm, children } }).body);
+    const links = [...body.matchAll(/href="([^"]+)"[^>]*>[\s\S]*?<span class="nav-text[^"]*">([^<]+)<\/span>/g)];
+
+    expect(links.map((match) => match[2])).toEqual(['Today', 'Contacts', 'Pipeline', 'Import', 'Stats']);
+    expect(links[4][1]).toBe('/app/admin/stats');
+    expect(body.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(body).toMatch(/href="\/app\/admin\/crm\/contacts"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/app\/admin\/crm\/contacts"/);
   });
 });

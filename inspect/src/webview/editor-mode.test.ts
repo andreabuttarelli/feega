@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EDITOR_MODE, EDITOR_MODE_LABEL, EditorMode, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, editorModeOf, switchOf, tabsOfMode } from './editor-mode';
+import { DEFAULT_EDITOR_MODE, EDITOR_MODE_LABEL, EditorMode, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, editorModeOf, switchOf, tabsOfMode, tabsOfSwitch, modeOn } from './editor-mode';
 import { Tab } from './tabs';
 
 describe('editor mode', () => {
@@ -33,8 +33,8 @@ describe('editor mode', () => {
 });
 
 describe('the mode switch', () => {
-  it('reads Design, CMS, with Flows reached by G', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'CMS']);
+  it('reads Design, Flows, CMS', () => {
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS']);
   });
 
   it('shows the editor mode when Flows is not on screen', () => {
@@ -45,5 +45,28 @@ describe('the mode switch', () => {
   it('shows Flows whenever Flows is on screen', () => {
     expect(switchOf(EditorMode.Design, true)).toBe(SwitchMode.Flows);
     expect(switchOf(EditorMode.Cms, true)).toBe(SwitchMode.Flows);
+  });
+});
+
+describe('tabsOfSwitch', () => {
+  it('shows only Agent and Changes in Flows', () => {
+    expect(tabsOfSwitch(EditorMode.Design, true)).toEqual([Tab.Ai, Tab.Tests, Tab.Changes]);
+  });
+
+  it('keeps the tabs of the mode when Flows is not on screen', () => {
+    expect(tabsOfSwitch(EditorMode.Design, false)).toEqual(tabsOfMode(EditorMode.Design));
+    expect(tabsOfSwitch(EditorMode.Cms, false)).toEqual(tabsOfMode(EditorMode.Cms));
+  });
+});
+
+describe('modeOn', () => {
+  it('has one mode on at a time: Flows turns the editor mode off', () => {
+    expect([EditorMode.Design, EditorMode.Cms].map((m) => [SwitchMode.Design, SwitchMode.Flows, SwitchMode.Cms].filter((s) => modeOn(s, m, true)))).toEqual([[SwitchMode.Flows], [SwitchMode.Flows]]);
+  });
+
+  it('turns on the mode of the editor when Flows is not on screen', () => {
+    expect(modeOn(SwitchMode.Cms, EditorMode.Cms, false)).toBe(true);
+    expect(modeOn(SwitchMode.Design, EditorMode.Cms, false)).toBe(false);
+    expect(modeOn(SwitchMode.Design, EditorMode.Design, false)).toBe(true);
   });
 });

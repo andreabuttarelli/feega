@@ -31,6 +31,7 @@ import { motionMeta } from '@feega/live-edit/motion-meta';
 import { DEFAULT_ANIMATION_CSS, declaresKeyframes, keyframed, sheetOf } from '@feega/live-edit/motion-add';
 import { scanMotion } from '@feega/live-edit/motion-scan';
 import { planDesign, scanDesign, type DesignEdit, type Item } from '@feega/live-edit/design-system';
+import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
 import { ElementState } from '@feega/live-edit/element-state';
@@ -51,7 +52,10 @@ import { imagesDirOf } from './image-copy';
 import { imageReplace } from './image-replace';
 import { retag } from '@feega/live-edit/retag';
 import { applyProps, type Applied } from '@feega/live-edit/apply-props';
-import type { Proposal } from '@feega/plugin-api/protocol';
+import { OpKind, type Place as OpPlace, type Proposal } from '@feega/plugin-api/protocol';
+import { figmaMessage } from './figma-paste/clipboard';
+import { figmaMarkup } from './figma-paste/markup';
+import { ownsStyles, withComponentRules } from './figma-paste/style-block';
 import { Styling, type ApplyAsk, type EditAsk, type ImpactAsk } from '../messages';
 import { StylingChoice } from '../settings';
 import { stylingOf } from './styling';
@@ -60,6 +64,7 @@ import { themesOf } from './themes';
 import { proposalChanges } from './proposal';
 import { filesIn } from './wiring';
 import { scanProject } from './project-scan';
+import { overrideOf, removeOverride, writeOverride } from '../../../packages/source-map/src/variants-store';
 
 export type StructureAsk = { op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace; markup?: string }; wrap?: WrapTag };
 
@@ -135,7 +140,7 @@ export enum Commit {
 
 const PROBE_CSS: Css = { 'outline-offset': '7.25px' };
 
-type Step = { full: string; before: string; after: string; encoding?: 'base64' }[];
+type Step = { full: string; before: string; after: string; encoding?: 'base64'; variant?: string }[];
 
 export type Change = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number };
 
@@ -144,13 +149,25 @@ const NOTHING_TO_REDO = 'nothing to redo';
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
+const NOTHING_TO_IMPORT = 'Nothing to import: every selected token already matches.';
 const MOTION_SCOPE = 'motion';
 const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 
 export type Snapshot = { steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
 
-export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined) {
+const FIGMA_LABEL = 'Figma';
+
+export type ActiveVariant = () => string | null;
+
+export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null) {
+  const readNow = (): ReadFile => {
+    const id = activeVariant();
+    const real = reader(root);
+
+    return id ? async (path) => (await overrideOf(root, id, path).catch(() => null)) ?? real(path) : real;
+  };
+
   const paths = new Map<Step, Change>();
   const restore = (list: Snapshot['steps']) => list.map(({ step, change }) => (paths.set(step, change), step));
   const steps: Step[] = restore(saved?.steps ?? []);
@@ -177,17 +194,18 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!moving.length) {
       return { ok: true, path: changes[0]?.path ?? '', written: token, note };
     }
+    const variant = activeVariant() ?? undefined;
     for (const change of moving) {
       const full = await containedFull(root, change.path);
       if (!full) {
         return { ok: false, reason: `${change.path} is outside the workspace` };
       }
-      step.push({ full, before: change.before, after: change.after, encoding: change.encoding });
+      step.push({ full, before: change.before, after: change.after, encoding: change.encoding, variant: change.encoding ? undefined : variant });
     }
     if (mode === Commit.Write) {
-      await Promise.all(step.map((s) => mkdir(dirname(s.full), { recursive: true })));
-      await Promise.all(step.map((s) => staged(s.full, s.before, s.after, s.encoding)));
-      await Promise.all(step.map((s) => writeFile(s.full, s.after, s.encoding)));
+      await Promise.all(step.filter((s) => !s.variant).map((s) => mkdir(dirname(s.full), { recursive: true })));
+      await Promise.all(step.map((s) => staged(s.full, s.before, s.after, s.encoding, s.variant)));
+      await Promise.all(step.map((s) => (s.variant ? put(s.full, s.after, s.encoding, s.variant) : writeFile(s.full, s.after, s.encoding))));
     }
     steps.push(step);
     undone.length = 0;
@@ -199,7 +217,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   const callers = async () => (await scanProject(root, Infinity)).sources.map((full) => relative(root, full));
 
-  async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = reader(root)): Promise<Written> {
+  async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = readNow()): Promise<Written> {
     meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? '') };
     const written = (changes: FileChange[], token: string, note?: string) => writtenAll([...changes, ...extra.filter((e) => !changes.some((c) => c.path === e.path))], token, note, mode);
     const breakpoint = ask.breakpoint === undefined ? undefined : targetOf(await breakpointsOf(root), ask.breakpoint);
@@ -282,20 +300,20 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   }
 
   async function fontEdited(ask: EditAsk, google: boolean): Promise<Written> {
-    const wiring = await fontWiring(reader(root), ask.value ?? '', google);
+    const wiring = await fontWiring(readNow(), ask.value ?? '', google);
     const out = await edited(ask, wiring.changes);
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
 
   async function editedMany(asks: EditAsk[], google: boolean): Promise<Written> {
-    const planned = await editMany(reader(root), asks, async (view, ask): Promise<Planned> => {
+    const planned = await editMany(readNow(), asks, async (view, ask): Promise<Planned> => {
       const out = await edited(ask, [], Commit.Preview, view);
       return out.ok ? { ok: true, changes: out.changes ?? [] } : out;
     });
     if (!planned.ok) {
       return planned;
     }
-    const wiring = await fontWiring(afterChanges(reader(root), planned.changes), asks[0].value ?? '', google);
+    const wiring = await fontWiring(afterChanges(readNow(), planned.changes), asks[0].value ?? '', google);
     meta = { at: `${asks.length} elements`, prop: asks[0].prop, value: asks[0].value ?? '', scope: '' };
     const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
@@ -304,21 +322,31 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   async function projectSources(): Promise<{ path: string; text: string }[]> {
     const scan = await scanProject(root, Infinity);
     const paths = [...new Set([...scan.sheets, ...scan.sources].map((full) => relative(root, full)).concat(FONT_CONFIGS))];
-    const read = reader(root);
+    const read = readNow();
     const files = await Promise.all(paths.map(async (path) => ({ path, text: await read(path) })));
     return files.filter((f): f is { path: string; text: string } => f.text !== null);
   }
 
   async function designApplied(edit: DesignEdit): Promise<Written> {
-    const planned = await planDesign(reader(root), scanDesign(await projectSources()), edit);
+    const planned = await planDesign(readNow(), scanDesign(await projectSources()), edit);
     if (!planned.ok) {
       return planned;
     }
     const [kind] = edit.id.split(':');
     meta = { at: '', prop: kind, value: edit.value ?? Object.values(edit.parts ?? {}).join(' '), scope: DESIGN_SCOPE };
-    const wiring = await fontWiring(afterChanges(reader(root), planned.changes), edit.loads ?? '', edit.loads !== undefined);
+    const wiring = await fontWiring(afterChanges(readNow(), planned.changes), edit.loads ?? '', edit.loads !== undefined);
     const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
+  }
+
+  async function tokensImported(rows: ImportRow[]): Promise<{ written: Written; skipped: ImportSkipped[] }> {
+    const planned = await planImport(await projectSources(), rows);
+    if (!planned.changes.length) {
+      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped };
+    }
+    meta = { at: '', prop: 'tokens', value: `${rows.length} from Figma`, scope: DESIGN_SCOPE };
+
+    return { written: await writtenAll(planned.changes, ''), skipped: planned.skipped };
   }
 
   async function motionScanned() {
@@ -329,7 +357,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   async function motionWritten(edit: MotionEdit): Promise<Written> {
     meta = { ...motionMeta(edit), scope: MOTION_SCOPE };
-    const planned = await planMotion(reader(root), edit);
+    const planned = await planMotion(readNow(), edit);
 
     return planned.ok ? writtenAll(planned.changes, '') : planned;
   }
@@ -352,7 +380,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   async function stylesheetAdded(at: LiveAt): Promise<Written> {
     meta = { ...motionMeta({ op: MotionOp.Add, ...at, sheet: '' }), scope: MOTION_SCOPE };
-    const out = await cssWriterOf(at.file).write(reader(root), at, { animation: DEFAULT_ANIMATION_CSS });
+    const out = await cssWriterOf(at.file).write(readNow(), at, { animation: DEFAULT_ANIMATION_CSS });
     if (!out.ok) {
       return out;
     }
@@ -368,14 +396,14 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!replaced.length) {
       return { ok: false, reason: `${from} is not named in any source file` };
     }
-    const wiring = await fontWiring(afterChanges(reader(root), replaced), to, google);
+    const wiring = await fontWiring(afterChanges(readNow(), replaced), to, google);
     const count = `Replaced ${from} with ${to} in ${replaced.length} ${replaced.length === 1 ? 'file' : 'files'}`;
     return writtenAll(mergedChanges(replaced, wiring.changes), to, wiring.unloaded ? `${count}. ${FONT_NOT_LOADED}` : count);
   }
 
   async function fontLoaded(family: string): Promise<Written> {
     meta = { at: '', prop: 'font-load', value: family, scope: 'project' };
-    const wiring = await fontWiring(reader(root), family, true);
+    const wiring = await fontWiring(readNow(), family, true);
     return writtenAll(wiring.changes, family, wiring.unloaded ? FONT_NOT_LOADED : undefined);
   }
 
@@ -385,11 +413,11 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at || !inside(root, at.file)) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const library = detectLibrary((await reader(root)('package.json')) ?? '');
+    const library = detectLibrary((await readNow()('package.json')) ?? '');
     if (!library) {
       return { ok: false, reason: 'no icon library found in package.json' };
     }
-    const out = await swapIcon(reader(root), at, name, library);
+    const out = await swapIcon(readNow(), at, name, library);
     return out.ok ? writtenAll([out.change], '') : out;
   }
 
@@ -399,7 +427,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at || !inside(root, at.file)) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await svgMarkup(reader(root), at, markup, inner);
+    const out = await svgMarkup(readNow(), at, markup, inner);
     return out.ok ? writtenAll(out.changes, '') : out;
   }
 
@@ -414,7 +442,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await linkWrite(reader(root), at, edit, instance);
+    const out = await linkWrite(readNow(), at, edit, instance);
     return out.ok ? writtenAll(out.changes, '') : out;
   }
 
@@ -424,7 +452,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await attributeWrite(reader(root), at, name, value);
+    const out = await attributeWrite(readNow(), at, name, value);
     return out.ok ? writtenAll([out.change], '') : out;
   }
 
@@ -434,13 +462,13 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await framerWriteAt(reader(root), at, field, value);
+    const out = await framerWriteAt(readNow(), at, field, value);
     return out.ok ? writtenAll([out.change], '') : out;
   }
 
   async function framerShown(rawAt: string) {
     const at = placed(rawAt);
-    return at ? framerAt(reader(root), at) : null;
+    return at ? framerAt(readNow(), at) : null;
   }
 
   async function imageWritten(rawAt: string, name: string, bytes: Uint8Array, appDir: string): Promise<Written> {
@@ -449,7 +477,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const world = { read: reader(root), exists: (path: string) => stat(join(root, path)).then(() => true, () => false), appDir: appDir ? `${appDir}/` : '', imagesDir: await imagesDirOf(root, appDir) };
+    const world = { read: readNow(), exists: (path: string) => stat(join(root, path)).then(() => true, () => false), appDir: appDir ? `${appDir}/` : '', imagesDir: await imagesDirOf(root, appDir) };
     const out = await imageReplace(world, at, name, bytes);
 
     return out.ok ? writtenAll(out.changes, '') : out;
@@ -482,7 +510,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await retag(reader(root), at, to);
+    const out = await retag(readNow(), at, to);
     if (!out.ok) {
       return out;
     }
@@ -495,7 +523,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!usage) {
       return { ok: false, reason: `${ask.usage} is not a file:line:col inside the workspace` };
     }
-    return applyProps(reader(root), { component: ask.component, usage, which: ask.which, set: ask.set, remove: ask.remove });
+    return applyProps(readNow(), { component: ask.component, usage, which: ask.which, set: ask.set, remove: ask.remove });
   }
 
   async function propsWritten(ask: ApplyAsk): Promise<Written> {
@@ -514,16 +542,29 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await addGo(reader(root), at, ask);
+    const out = await addGo(readNow(), at, ask);
     return out.ok ? writtenAll(out.changes, '') : out;
   }
 
-  const put = (full: string, text: string, encoding?: 'base64') => (text === '' ? rm(full, { force: true }) : writeFile(full, text, encoding));
+  const put = (full: string, text: string, encoding?: 'base64', variant?: string) => {
+    if (variant) {
+      const file = relative(root, full);
+      return text === '' ? removeOverride(root, variant, file) : writeOverride(root, variant, file, text);
+    }
 
-  async function staged(full: string, from: string, to: string, encoding?: 'base64') {
+    return text === '' ? rm(full, { force: true }) : writeFile(full, text, encoding);
+  };
+
+  const readStep = async (s: Step[number]) => {
+    const real = () => readFile(s.full, s.encoding ?? 'utf8').catch(() => '');
+
+    return s.variant ? ((await overrideOf(root, s.variant, relative(root, s.full)).catch(() => null)) ?? real()) : real();
+  };
+
+  async function staged(full: string, from: string, to: string, encoding?: 'base64', variant?: string) {
     const first = encoding || !from || !to ? null : stagedOf(full)?.(from, to);
     if (typeof first === 'string') {
-      await put(full, first);
+      await put(full, first, undefined, variant);
       await settle();
     }
   }
@@ -533,13 +574,13 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!step) {
       return { ok: false, reason: empty };
     }
-    const now = await Promise.all(step.map((s) => readFile(s.full, s.encoding ?? 'utf8').catch(() => '')));
+    const now = await Promise.all(step.map(readStep));
     if (now.some((text, i) => text !== step[i][expect])) {
       return { ok: false, reason: CHANGED_SINCE };
     }
     from.pop();
-    await Promise.all(step.map((s) => staged(s.full, s[expect], s[write], s.encoding)));
-    await Promise.all(step.map((s) => put(s.full, s[write], s.encoding)));
+    await Promise.all(step.map((s) => staged(s.full, s[expect], s[write], s.encoding, s.variant)));
+    await Promise.all(step.map((s) => put(s.full, s[write], s.encoding, s.variant)));
     to.push(step);
     return { ok: true, path: step[0]?.full ?? '', written: '' };
   }
@@ -595,7 +636,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!a || !b || !inside(root, a.file)) {
       return { ok: false, reason: `${from} is not a file:line:col inside the workspace` };
     }
-    const out = await moveNode(reader(root), a, b, place);
+    const out = await moveNode(readNow(), a, b, place);
     return out.ok ? writtenAll([out.change], '') : out;
   }
 
@@ -610,9 +651,9 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at || !inside(root, at.file)) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const made = await structure(reader(root), { op, at, to, usage, loop, instance, add, style, wrap });
+    const made = await structure(readNow(), { op, at, to, usage, loop, instance, add, style, wrap });
     const css = tailwind ? {} : op === StructureOp.Wrap ? wrapperCss(wrap) : add ? addedCss(add.kind) : {};
-    const out = made.ok ? await ruled(reader(root), made, css) : made;
+    const out = made.ok ? await ruled(readNow(), made, css) : made;
     const written = out.ok ? await writtenAll(out.changes, '', out.note) : out;
     return out.ok && written.ok ? { ...written, selected: out.selected } : written;
   }
@@ -624,7 +665,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!element || !usage) {
       return { ok: false, reason: `${element ? rawUsage : rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await detachComponent(reader(root), { element, usage, which });
+    const out = await detachComponent(readNow(), { element, usage, which });
     const written = out.ok ? await writtenAll(out.changes, '') : out;
     return out.ok && written.ok ? { ...written, selected: out.selected } : written;
   }
@@ -635,7 +676,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!at) {
       return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
-    const out = await libraryInsert(reader(root), at, place, item, tokens);
+    const out = await libraryInsert(readNow(), at, place, item, tokens);
     if (!out.ok) {
       return out;
     }
@@ -648,16 +689,42 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll(changes, '');
   }
 
+  const proposalDeps = (appDir: string) => ({ root, read: readNow(), files: () => filesIn(root), appDir, style: (read: ReadFile, at: LiveAt, css: Css) => cssWriterOf(at.file).write(read, at, css) });
+
   async function proposed(proposal: Proposal, appDir: string): Promise<Written> {
     const first = proposal.ops.find((op) => 'at' in op);
-    meta = { at: first && 'at' in first ? first.at : '', prop: 'plugin', value: proposal.label, scope: '' };
-    const out = await proposalChanges(proposal.ops, { root, read: reader(root), files: () => filesIn(root), appDir, style: (read, at, css) => cssWriterOf(at.file).write(read, at, css) });
+    meta = { at: first && 'at' in first ? (first.at ?? '') : '', prop: 'plugin', value: proposal.label, scope: '' };
+    const out = await proposalChanges(proposal.ops, proposalDeps(appDir));
     return out.ok ? writtenAll(out.changes, '') : out;
+  }
+
+  async function figmaPasted(rawAt: string, html: string, place: OpPlace): Promise<Written> {
+    const message = figmaMessage(html);
+    const at = liveAtOf(rawAt);
+    if (!message || !at) {
+      return { ok: false, reason: message ? `${rawAt} is not a file:line:col inside the workspace` : 'the clipboard holds no Figma layers' };
+    }
+
+    const style = (await stylingOf(root, choice())) === Styling.Tailwind ? AddStyle.Tailwind : AddStyle.Plain;
+    const pasted = figmaMarkup(message, { file: at.file, style });
+    if (!pasted) {
+      return { ok: false, reason: 'the copied Figma layers have nothing visible to paste' };
+    }
+
+    const op = { kind: OpKind.Markup as const, at: rawAt, place, markup: pasted.markup };
+    const sheet = pasted.sheet;
+    if (!sheet || !ownsStyles(at.file)) {
+      return proposed({ label: FIGMA_LABEL, ops: [{ ...op, sheet }] }, '');
+    }
+
+    meta = { at: rawAt, prop: 'plugin', value: FIGMA_LABEL, scope: '' };
+    const out = await proposalChanges([op], proposalDeps(''));
+    return out.ok ? writtenAll(out.changes.map((c) => (c.path === at.file ? { ...c, after: withComponentRules(c.after, sheet) } : c)), '') : out;
   }
 
   async function agentWritten(path: string, content: string, agent: string): Promise<Written> {
     meta = { at: path, prop: 'agent', value: agent, scope: '' };
-    const before = (await reader(root)(path)) ?? '';
+    const before = (await readNow()(path)) ?? '';
     return writtenAll([{ path, before, after: content }], '');
   }
 
@@ -686,23 +753,23 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       }
       outside.push({ at: { file: target.at, line: 0, col: 0 }, reason: `${target.at} is not a file:line:col inside the workspace` });
     }
-    const made = await structureMany(reader(root), { op, targets, style, wrap });
+    const made = await structureMany(readNow(), { op, targets, style, wrap });
     if (!made.ok) {
       return made;
     }
     const css = tailwind ? {} : op === StructureOp.Wrap ? wrapperCss(wrap) : {};
-    const out = await ruled(reader(root), { ok: true, changes: made.changes, selected: made.selected }, css);
+    const out = await ruled(readNow(), { ok: true, changes: made.changes, selected: made.selected }, css);
     const note = skippedNote(ask.targets.length, [...outside, ...made.skipped]);
     const written = out.ok ? await writtenAll(out.changes, '', note ?? out.note) : out;
     return out.ok && written.ok ? { ...written, selected: out.selected } : written;
   }
 
   async function variableSaved(ask: EditAsk, name: string): Promise<Written> {
-    const sheet = await globalSheetOf(reader(root));
+    const sheet = await globalSheetOf(readNow());
     if (!sheet) {
       return { ok: false, reason: 'no global stylesheet found to hold the variable' };
     }
-    const before = (await reader(root)(sheet)) ?? '';
+    const before = (await readNow()(sheet)) ?? '';
     const tailwind = (await stylingOf(root, choice())) === Styling.Tailwind;
     const home = tailwind && before.includes('tailwindcss') ? VariableHome.Theme : VariableHome.Root;
     const change = { path: sheet, before, after: saveVariable(before, name, ask.value ?? '', home) };
@@ -713,6 +780,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   return {
     proposal: (proposal: Proposal, appDir: string) => inTurn(() => proposed(proposal, appDir)),
+    figma: (at: string, html: string, place: OpPlace) => inTurn(() => figmaPasted(at, html, place)),
     agentWrite: (path: string, content: string, agent: string) => inTurn(() => agentWritten(path, content, agent)),
     agentRecord: (path: string, before: string, after: string, agent: string) => inTurn(() => agentRecorded(path, before, after, agent)),
     saveVariable: (ask: EditAsk, name: string) => inTurn(() => variableSaved(ask, name)),
@@ -729,6 +797,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     motion: (edit: MotionEdit) => inTurn(() => motionWritten(edit)),
     motionAdd: (at: string) => inTurn(() => motionAdded(at)),
     designApply: (edit: DesignEdit) => inTurn(() => designApplied(edit)),
+    tokensImport: (rows: ImportRow[]) => inTurn(() => tokensImported(rows)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

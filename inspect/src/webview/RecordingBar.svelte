@@ -32,11 +32,13 @@
     gap: 10px;
     padding: 6px 10px;
     transform: translateX(-50%);
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-sm);
+    border-radius: var(--ui-radius-lg);
     background: var(--ui-panel);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent),
+      0 6px 20px color-mix(in srgb, #000 28%, transparent);
     color: var(--ui-text);
-    font-size: 12px;
+    font-size: var(--ui-text-sm);
   }
 
   .dot {
@@ -44,19 +46,30 @@
     height: 8px;
     border-radius: 50%;
     background: var(--ui-orange);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.35;
+    }
   }
 
   button,
   input {
     font: inherit;
     color: inherit;
-    border: 1px solid var(--ui-divider);
+    border: 0;
     border-radius: var(--ui-radius-sm);
-    background: none;
-    padding: 2px 8px;
+    background: var(--ui-input);
+    padding: 3px 10px;
   }
 
   button {
     cursor: pointer;
+  }
+
+  button:hover:not(:disabled) {
+    background: var(--ui-input-hover);
   }
 </style>

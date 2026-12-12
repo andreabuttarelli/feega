@@ -1,4 +1,4 @@
-enum Kind {
+export enum Kind {
   Static = 'static',
   Param = 'param',
   Optional = 'optional',
@@ -6,7 +6,7 @@ enum Kind {
   OptionalCatchAll = 'optional-catch-all'
 }
 
-type Segment = { kind: Kind; name: string };
+export type Segment = { kind: Kind; name: string };
 
 export type RouteParam = { name: string; required: boolean };
 
@@ -45,7 +45,7 @@ function segmentOf(part: string): Segment {
   return { kind: Kind.Static, name: part };
 }
 
-const segmentsOf = (pattern: string): Segment[] =>
+export const segmentsOf = (pattern: string): Segment[] =>
   partsOf(pattern)
     .filter((part) => !GROUP.test(part))
     .map(segmentOf);
@@ -132,7 +132,7 @@ function moreSpecific(a: string, b: string): boolean {
   return left.length > right.length;
 }
 
-function bestOf(patterns: string[], path: string): string | null {
+export function bestOf(patterns: string[], path: string): string | null {
   let best: string | null = null;
 
   for (const pattern of patterns) {

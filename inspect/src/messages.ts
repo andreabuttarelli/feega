@@ -1,5 +1,13 @@
+import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
+import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
+import type { CachedSnap } from './host/flows-cache';
+import type { FlowsViewState } from './webview/flows-view-state';
+import type { ExternalOffer } from './host/external-offers';
+import type { ExternalSync } from './host/external-pages';
 import type { StartCause } from './host/start-cause';
+import type { VariantsView } from './host/page-variants';
+import type { DynamicChoice, SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
@@ -18,6 +26,7 @@ import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
+import type { FigmaView } from './host/figma-view';
 import type { InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
@@ -165,6 +174,30 @@ export enum ServerReach {
   LaunchOnly = 'launch-only'
 }
 
+export enum Browser {
+  Chrome = 'chrome',
+  Safari = 'safari',
+  Firefox = 'firefox',
+  Brave = 'brave',
+  Edge = 'edge',
+  Arc = 'arc',
+  Opera = 'opera',
+  Vivaldi = 'vivaldi',
+  Chromium = 'chromium'
+}
+
+export enum Problem {
+  NoCookies = 'no-cookies',
+  KeychainRefused = 'keychain-refused',
+  NoneForApp = 'none-for-app',
+  FullDiskAccess = 'full-disk-access',
+  NoApp = 'no-app',
+  Failed = 'failed',
+  KeychainSlow = 'keychain-slow'
+}
+
+export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; busy: Browser | null; icons: Partial<Record<Browser, string>> };
+
 export enum ServerAction {
   Start = 'start',
   Restart = 'restart',
@@ -271,6 +304,10 @@ export enum ToHost {
   EditMany = 'edit-many',
   DesignRead = 'design-read',
   DesignApply = 'design-apply',
+  FigmaStatus = 'figma-status',
+  FigmaConnect = 'figma-connect',
+  FigmaDiff = 'figma-diff',
+  FigmaApply = 'figma-apply',
   Impact = 'impact',
   Undo = 'undo',
   Open = 'open',
@@ -285,6 +322,11 @@ export enum ToHost {
   Detach = 'detach',
   AddImage = 'add-image',
   Server = 'server',
+  SignInSync = 'sign-in-sync',
+  SignInForget = 'sign-in-forget',
+  SignInSkip = 'sign-in-skip',
+  SignInOpenAccess = 'sign-in-open-access',
+  SignInLogin = 'sign-in-login',
   Redo = 'redo',
   Font = 'font',
   FontReplace = 'font-replace',
@@ -335,6 +377,10 @@ export enum ToHost {
   Comments = 'comments',
   FlowsShow = 'flows-show',
   FlowSave = 'flow-save',
+  FlowsCacheShow = 'flows-cache-show',
+  FlowsCacheSave = 'flows-cache-save',
+  Externals = 'externals',
+  ExternalOffersList = 'external-offers-list',
   NotesSave = 'notes-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
@@ -379,7 +425,15 @@ export enum ToHost {
   Routes = 'routes',
   Components = 'components',
   LibraryInsert = 'library-insert',
+  FigmaPaste = 'figma-paste',
   NewPage = 'new-page',
+  PageVariantsList = 'page-variants-list',
+  PageVariantNew = 'page-variant-new',
+  PageVariantUse = 'page-variant-use',
+  PageVariantApply = 'page-variant-apply',
+  PageVariantToPage = 'page-variant-to-page',
+  PageVariantDiscard = 'page-variant-discard',
+  PageVariantShare = 'page-variant-share',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
   PluginRemove = 'plugin-remove',
@@ -406,6 +460,11 @@ export enum ToHost {
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
   AgentFile = 'agent-file',
+  SwarmBegin = 'swarm-begin',
+  SwarmTurn = 'swarm-turn',
+  SwarmFinish = 'swarm-finish',
+  SwarmStop = 'swarm-stop',
+  SwarmCmdDone = 'swarm-cmd-done',
   AiRetry = 'ai-retry',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
@@ -477,7 +536,7 @@ export type LaterEdit = { file: string; text: string };
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
@@ -535,6 +594,7 @@ export enum ToView {
   Pick = 'pick',
   Change = 'change',
   Server = 'server',
+  BrowserSignIn = 'browser-sign-in',
   Phase = 'phase',
   Settings = 'settings',
   History = 'history',
@@ -544,6 +604,7 @@ export enum ToView {
   Account = 'account',
   Teams = 'teams',
   Github = 'github',
+  Figma = 'figma',
   Profile = 'profile',
   TeamInvited = 'team-invited',
   Onboarding = 'onboarding',
@@ -555,6 +616,9 @@ export enum ToView {
   Classes = 'classes',
   Comments = 'comments',
   Flows = 'flows',
+  FlowsCache = 'flows-cache',
+  Externals = 'externals',
+  ExternalOffers = 'external-offers',
   Share = 'share',
   Library = 'library',
   Plugin = 'plugin',
@@ -585,9 +649,12 @@ export enum ToView {
   ShowChat = 'show-chat',
   AgentAsk = 'agent-ask',
   AgentFile = 'agent-file',
+  SwarmAct = 'swarm-act',
+  SwarmCmd = 'swarm-cmd',
   RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
+  PageVariants = 'page-variants',
   Git = 'git',
   GitResult = 'git-result',
   ContentState = 'content-state',
@@ -673,6 +740,10 @@ export type HostMessage =
   | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.DesignRead }
   | ({ kind: ToHost.DesignApply } & DesignEdit)
+  | { kind: ToHost.FigmaStatus }
+  | { kind: ToHost.FigmaConnect }
+  | { kind: ToHost.FigmaDiff; file: string }
+  | { kind: ToHost.FigmaApply; keys: string[] }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
   | { kind: ToHost.AgentPause; on: boolean }
@@ -693,6 +764,11 @@ export type HostMessage =
   | { kind: ToHost.Detach; at: string; usage: string; which: { index: number; count: number } }
   | { kind: ToHost.AddImage; at: string; place?: AddPlace }
   | { kind: ToHost.Server; action: ServerAction }
+  | { kind: ToHost.SignInSync; browser: Browser }
+  | { kind: ToHost.SignInForget }
+  | { kind: ToHost.SignInSkip }
+  | { kind: ToHost.SignInOpenAccess }
+  | { kind: ToHost.SignInLogin }
   | { kind: ToHost.Redo }
   | { kind: ToHost.Font; ask: EditAsk; google: boolean }
   | { kind: ToHost.FontReplace; from: string; to: string; google: boolean }
@@ -743,6 +819,10 @@ export type HostMessage =
   | { kind: ToHost.Comments }
   | { kind: ToHost.FlowsShow }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[] }
+  | { kind: ToHost.FlowsCacheShow }
+  | { kind: ToHost.FlowsCacheSave; entries: CachedSnap[] }
+  | { kind: ToHost.Externals; urls: string[] }
+  | { kind: ToHost.ExternalOffersList }
   | { kind: ToHost.NotesSave; notes: Note[] }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
@@ -787,7 +867,15 @@ export type HostMessage =
   | { kind: ToHost.Routes }
   | { kind: ToHost.Components }
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
+  | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
+  | { kind: ToHost.PageVariantsList }
+  | { kind: ToHost.PageVariantNew; name: string; route: string }
+  | { kind: ToHost.PageVariantUse; id: string | null }
+  | { kind: ToHost.PageVariantApply; id: string }
+  | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice; dynamic?: DynamicChoice }
+  | { kind: ToHost.PageVariantDiscard; id: string }
+  | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }
   | { kind: ToHost.PluginRemove; id: string }
@@ -828,13 +916,19 @@ export type HostMessage =
   | { kind: ToHost.GitOpen; open: boolean }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.AgentFile; id: number; ask: AgentAsk.Read | AgentAsk.Write; file: AgentFileAsk }
+  | { kind: ToHost.SwarmBegin; personas: LivePersona[] }
+  | { kind: ToHost.SwarmTurn; turn: Turn }
+  | { kind: ToHost.SwarmFinish; result: SwarmResult }
+  | { kind: ToHost.SwarmStop }
+  | { kind: ToHost.SwarmCmdDone; id: number; reply: SwarmCmdReply }
   | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
+  | { kind: ToView.App; startNote?: string; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
+  | { kind: ToView.BrowserSignIn; sign: SignInView }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
@@ -851,6 +945,7 @@ export type ViewMessage =
   | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
+  | { kind: ToView.Figma; view: FigmaView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
   | { kind: ToView.Onboarding; state: Onboarding }
@@ -861,7 +956,10 @@ export type ViewMessage =
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
-  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[] }
+  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; swarm: string | null }
+  | { kind: ToView.FlowsCache; entries: CachedSnap[] }
+  | ({ kind: ToView.Externals } & ExternalSync)
+  | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
@@ -895,6 +993,7 @@ export type ViewMessage =
   | { kind: ToView.Reload }
   | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
+  | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
@@ -918,6 +1017,8 @@ export type ViewMessage =
   | { kind: ToView.ShowChat; chat: string }
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
+  | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
+  | { kind: ToView.SwarmCmd; id: number; cmd: SwarmCmd }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Git; view: GitView }
@@ -933,6 +1034,10 @@ export const PREVIEW_SETTLE = 'feega:preview:settle';
 export const PREVIEW_SETTLED = 'feega:preview:settled';
 export const LOCATION = 'feega:location';
 export const LINKS = 'feega:links';
+export const CHECK = 'feega:check';
+export const CHECKED = 'feega:checked';
+export const CHECK_LINKS = 'feega:check-links';
+export const LINKS_CHECKED = 'feega:links-checked';
 export const RECORD = 'feega:record';
 export const STEP = 'feega:step';
 export const STEP_QUIET = 'feega:step:quiet';
@@ -976,6 +1081,7 @@ export const TRACK = 'feega:track';
 export const TRACKED = 'feega:tracked';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
+export const FREEZE = 'feega:freeze';
 export const THEME = 'feega:theme';
 export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';

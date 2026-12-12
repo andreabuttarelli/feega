@@ -1,4 +1,6 @@
 import { BRANCHED, BRANCHES, CAPTURE, CAPTURED, REPLAY, REPLAYED } from '../messages';
+import { routeFromFrame } from './external-pages';
+import type { ActResult, PageRect } from './flow-replay';
 import type { BranchSnap, Snap, SnapAnchor } from './canvas-snaps';
 
 export const SHOT_TIMEOUT_MS = 10000;
@@ -13,13 +15,21 @@ const NO_ANSWER = 'the page did not answer the capture';
 
 type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 
-type Answer = { branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; ok?: boolean; error?: string };
+type Answer = { origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; ok?: boolean; url?: string; error?: string; rect?: PageRect; title?: string; text?: string; elements?: unknown[] };
 
 export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[]; paths?: string[] };
 
 export type FullShot = { snap: Snap } | { reason: string };
 
 let counter = 0;
+
+const originsHeard = new WeakMap<object, string>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', (event) => event.source && originsHeard.set(event.source, event.origin));
+}
+
+export const originOfFrame = (frame: HTMLIFrameElement): string | null => (frame.contentWindow ? originsHeard.get(frame.contentWindow) : undefined) ?? (frame.src ? new URL(frame.src).origin : null);
 
 function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = CAPTURE, answered = CAPTURED): Promise<Answer | null> {
   const win = frame.contentWindow;
@@ -31,15 +41,15 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = 
   return new Promise((resolve) => {
     const finish = (answer: Answer | null) => (clearTimeout(timer), window.removeEventListener('message', heard), resolve(answer));
     const heard = (event: Event) => {
-      const { data, source } = event as MessageEvent;
+      const { data, source, origin } = event as MessageEvent;
       if (source === win && data?.type === answered && data.id === id) {
-        finish(data);
+        finish({ ...data, origin });
       }
     };
     const timer = setTimeout(() => finish({ error: NO_ANSWER }), timeoutMs);
 
     window.addEventListener('message', heard);
-    win.postMessage({ type, id, ...extra }, new URL(frame.src).origin);
+    win.postMessage({ type, id, ...extra }, originOfFrame(frame) ?? new URL(frame.src).origin);
   });
 }
 
@@ -67,8 +77,11 @@ export async function branchesOfFrame(frame: HTMLIFrameElement, { scale, maxHeig
   return (answer?.branches ?? []).map(({ png, ...rest }) => ({ ...rest, url: `${PNG_PREFIX}${png}` }));
 }
 
-export async function replayOnFrame(frame: HTMLIFrameElement, step: object): Promise<{ ok: boolean }> {
-  const answer = await ask(frame, { step }, REPLAY_TIMEOUT_MS, REPLAY, REPLAYED);
+export async function replayOnFrame(frame: HTMLIFrameElement, step: object, timeoutMs = REPLAY_TIMEOUT_MS): Promise<ActResult> {
+  const answer = await ask(frame, { step }, timeoutMs, REPLAY, REPLAYED);
+  if (answer === null) {
+    return { ok: false, error: NO_WINDOW };
+  }
 
-  return { ok: answer !== null && answer.ok !== false };
+  return { ok: answer.ok !== false, ...(answer.url ? { url: answer.origin ? routeFromFrame(answer.origin, answer.url) : answer.url } : {}), ...(answer.rect ? { rect: answer.rect } : {}), ...(answer.elements ? { elements: answer.elements, title: answer.title ?? '', text: answer.text ?? '' } : {}) };
 }

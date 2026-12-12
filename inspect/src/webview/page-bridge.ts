@@ -1,6 +1,7 @@
 import type { StepKind, StepRect, Viewport } from '../host/flow-record';
 import type { PathStep } from './branch-path';
 import type { PropControl, Variant } from './prop-controls';
+import { frameIsExternal, routeFromFrame } from './external-pages';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
 import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
@@ -63,6 +64,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   let next = 0;
   let inFocus = false;
   let lang = '';
+  let heardFrom: string | null = null;
 
   window.addEventListener('message', (event) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
@@ -73,9 +75,12 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     const data = event.data;
+    if (mine && event.source === mine) {
+      heardFrom = event.origin;
+    }
     if (data?.type === BRIDGE_READY) {
       lang = data.lang ?? lang;
-      data.focus ? on.focusReady() : on.ready(data.path ?? '/', Boolean(data.restored));
+      data.focus ? on.focusReady() : on.ready(routeFromFrame(event.origin, data.path ?? '/'), Boolean(data.restored));
       return;
     }
     if (data?.type === KEY) {
@@ -114,19 +119,19 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     if (data?.type === LOCATION) {
-      on.moved(data.path);
+      on.moved(routeFromFrame(event.origin, data.path));
       return;
     }
     if (data?.type === STEP) {
-      on.step?.(data.step);
+      on.step?.({ ...data.step, url: routeFromFrame(event.origin, data.step.url) });
       return;
     }
     if (data?.type === STEP_QUIET) {
-      on.stepQuiet?.(data.url, data.viewport);
+      on.stepQuiet?.(routeFromFrame(event.origin, data.url), data.viewport);
       return;
     }
     if (data?.type === LINKS) {
-      on.links(data.paths ?? []);
+      on.links(frameIsExternal(event.origin) ? [] : (data.paths ?? []));
       return;
     }
     if (data?.type === PREVIEW_SETTLED) {
@@ -168,7 +173,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
 
   function send(message: Record<string, unknown>, to: Target = inFocus ? Target.Focus : Target.Page) {
     const target = frame();
-    const origin = target?.src ? new URL(target.src).origin : null;
+    const origin = heardFrom ?? (target?.src ? new URL(target.src).origin : null);
     if (target?.contentWindow && origin) {
       target.contentWindow.postMessage(to === Target.Focus ? { ...message, focus: true } : message, origin);
     }

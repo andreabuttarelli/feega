@@ -8,7 +8,17 @@ export const REPLAYED = 'feega:replayed';
 export const OPEN_PATH = 'feega:open-path';
 export const PATH_OPENED = 'feega:path-opened';
 
-const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover' };
+const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Locate: 'locate', Observe: 'observe', Go: 'go' };
+
+const MAX_ELEMENTS = 60;
+
+const ACTIONABLE = 'a[href],button,input,textarea,select,[role=button]';
+
+const ROLE_OF = { A: 'link', BUTTON: 'button', INPUT: 'input', TEXTAREA: 'input', SELECT: 'input' };
+
+const TEXTUAL = 'a,button,input,textarea,select,label,[role=button]';
+
+const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 function visible(element) {
   return !element.hidden && element.getAttribute('aria-hidden') !== 'true' && !element.closest('[hidden]');
@@ -23,6 +33,74 @@ function elementOf(doc, src, nth) {
   return Number.isInteger(nth) ? (same[nth] ?? null) : (same.find(visible) ?? null);
 }
 
+function labelsOf(element) {
+  return [element.textContent, element.getAttribute('placeholder'), element.getAttribute('aria-label'), element.getAttribute('name')].map((label) => (label ?? '').trim().toLowerCase()).filter((label) => label !== '');
+}
+
+function elementByText(doc, text, nth) {
+  const wanted = text.trim().toLowerCase();
+  const shown = [...doc.querySelectorAll(TEXTUAL)].filter(visible);
+  const exact = shown.filter((element) => labelsOf(element).includes(wanted));
+  const partial = shown.filter((element) => labelsOf(element).some((label) => label.includes(wanted)));
+  const found = exact.length > 0 ? exact : partial;
+
+  return found[Number.isInteger(nth) ? nth : 0] ?? null;
+}
+
+function actionable(doc) {
+  return [...doc.querySelectorAll(ACTIONABLE)].filter(visible);
+}
+
+function rectOf(win, element) {
+  const box = element.getBoundingClientRect();
+
+  return { x: box.left + (win.scrollX ?? 0), y: box.top + (win.scrollY ?? 0), w: box.width, h: box.height };
+}
+
+const TEXT_CHARS = 900;
+
+function readable(win) {
+  const body = win.document.body;
+
+  return (body.innerText ?? body.textContent ?? '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, TEXT_CHARS);
+}
+
+export function observeStep(win) {
+  return actionable(win.document)
+    .slice(0, MAX_ELEMENTS)
+    .map((element, index) => ({
+      ref: `e${index}`,
+      text: [element.textContent, element.getAttribute('aria-label'), element.getAttribute('placeholder'), element.getAttribute('name')].map((t) => (t ?? '').trim()).find((t) => t !== '') ?? '',
+      role: ROLE_OF[element.tagName] ?? 'button',
+      rect: rectOf(win, element),
+      ...(element.getAttribute('href') ? { href: element.getAttribute('href') } : {}),
+      ...(element.tagName === 'INPUT' ? { type: element.getAttribute('type') ?? 'text' } : {})
+    }));
+}
+
+function elementFor(doc, step) {
+  if (step.ref) {
+    const at = /^e(\d+)$/.exec(step.ref);
+
+    return at ? (actionable(doc)[Number(at[1])] ?? null) : null;
+  }
+  if (step.src) {
+    return elementOf(doc, step.src, step.nth);
+  }
+
+  return step.text ? elementByText(doc, step.text, step.nth) : null;
+}
+
+export function locateStep(win, step) {
+  stampSources(win.document);
+  const element = elementFor(win.document, step);
+  if (!element) {
+    return null;
+  }
+
+  return rectOf(win, element);
+}
+
 function type(win, element, value) {
   const proto = Object.getPrototypeOf(element);
   Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(element, value);
@@ -34,12 +112,19 @@ export function performStep(win, step) {
   if (step.kind === Kind.Navigate) {
     return true;
   }
+  if (step.kind === Kind.Scroll) {
+    win.scrollBy({ top: step.by ?? 0, behavior: 'smooth' });
+    return true;
+  }
   stampSources(win.document);
-  const element = elementOf(win.document, step.src, step.nth);
+  const element = elementFor(win.document, step);
   if (!element) {
     return false;
   }
   if (step.kind === Kind.Input) {
+    if (!FIELDS.has(element.tagName)) {
+      return false;
+    }
     type(win, element, step.value ?? '');
     return true;
   }
@@ -53,6 +138,20 @@ export function performStep(win, step) {
 }
 
 export function replayStep(win, step, done) {
+  if (step.kind === Kind.Observe) {
+    done({ ok: true, url: `${win.location.pathname}${win.location.search}`, title: win.document.title, text: readable(win), elements: observeStep(win) });
+    return;
+  }
+  if (step.kind === Kind.Go) {
+    done({ ok: true, url: step.url });
+    win.setTimeout(() => win.location.assign(step.url), 0);
+    return;
+  }
+  if (step.kind === Kind.Locate) {
+    const rect = locateStep(win, step);
+    done({ ok: rect !== null, url: `${win.location.pathname}${win.location.search}`, ...(rect ? { rect } : {}) });
+    return;
+  }
   const ok = performStep(win, step);
   if (!ok) {
     done({ ok, url: `${win.location.pathname}${win.location.search}` });

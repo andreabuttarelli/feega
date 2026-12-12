@@ -108,7 +108,8 @@ describe('capturing the whole document', () => {
 describe('the link anchors of a capture', () => {
   const NAV = 'src/Nav.svelte';
   const withLinks = () => {
-    const win = new JSDOM(`<!doctype html><body><nav data-feega-src="${NAV}:1:1"><a data-feega-src="${NAV}:2:3" href="/a">A</a><a data-feega-src="other.svelte:5:1" href="/b">B</a><p data-feega-src="${NAV}:3:3">text</p></nav></body>`, { pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
+    const win = new JSDOM(`<!doctype html><body><nav data-feega-src="${NAV}:1:1"><a data-feega-src="${NAV}:2:3" href="/a">  Pricing
+ plans </a><a data-feega-src="other.svelte:5:1" href="/b">B</a><p data-feega-src="${NAV}:3:3">text</p></nav></body>`, { pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
     Object.defineProperty(win, 'innerWidth', { value: 1440 });
     Object.defineProperty(win, 'scrollX', { value: 0 });
     Object.defineProperty(win, 'scrollY', { value: 50 });
@@ -122,7 +123,7 @@ describe('the link anchors of a capture', () => {
   it('reports the box of each link element in the asked files, from the top of the page', async () => {
     const shot = await captureFull(withLinks(), { full: true, scale: 1, maxHeight: 15000, sources: [NAV] }, renderer().render);
 
-    expect(shot.anchors).toEqual([{ src: `${NAV}:2:3`, tag: 'a', x: 10, y: 70, w: 80, h: 24, href: '/a' }]);
+    expect(shot.anchors).toEqual([{ src: `${NAV}:2:3`, tag: 'a', x: 10, y: 70, w: 80, h: 24, href: '/a', text: 'Pricing plans' }]);
   });
 
   it('reports a link to a wanted path from any file, with the path it goes to', async () => {
@@ -134,7 +135,7 @@ describe('the link anchors of a capture', () => {
 
     const shot = await captureFull(win, { full: true, scale: 1, maxHeight: 15000, paths: ['/wiki'] }, renderer().render);
 
-    expect(shot.anchors).toEqual([{ src: 'src/Crumb.svelte:9:3', tag: 'a', x: 10, y: 20, w: 80, h: 24, href: '/it/wiki' }]);
+    expect(shot.anchors).toEqual([{ src: 'src/Crumb.svelte:9:3', tag: 'a', x: 10, y: 20, w: 80, h: 24, href: '/it/wiki', text: 'W' }]);
   });
 
   it('counts the data requests the page made that were faked', async () => {

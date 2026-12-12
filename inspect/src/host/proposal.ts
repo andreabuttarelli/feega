@@ -107,6 +107,10 @@ const insert: Handler<OpKind.Insert> = async (deps, op) => {
     return refused(`${op.component.file} is outside the workspace`);
   }
   const { name, attributes: props } = op.component;
+  if (op.place === Place.Content) {
+    return refused('a component cannot replace the content of an element');
+  }
+
   const placed = await addMarkup(deps.read, at, `<${name}${props ? ` ${props}` : ''} />`, PLACES[op.place]);
   if (!placed.ok) {
     return placed;

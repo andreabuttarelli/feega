@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ExampleKind, LINKED_CAP, NOT_FOUND_PATH, addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage, type Found } from './pages';
+import { ExampleKind, LINKED_CAP, NOT_FOUND_PATH, addExample, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage, type Found } from './pages';
 
 const found = (route: string, dynamic = false) => ({ route, dynamic });
 const none: Found = { seen: [], linked: [], manual: {} };
@@ -156,3 +156,32 @@ describe('withErrorPage', () => {
   });
 });
 
+
+describe('withChosen', () => {
+  const rowsOf = () => pageRows([found('/'), { ...found('/blog/[slug]', true), sourced: ['/blog/s'] }], knew({ linked: ['/blog/a', '/blog/s'] }), '/');
+  const firstOf = (rows: ReturnType<typeof rowsOf>, at = 1) => rows[at].examples.map((e) => e.path);
+
+  it('shows the value of the content source before one found in links', () => {
+    expect(firstOf(withChosen(rowsOf(), {}))[0]).toBe('/blog/s');
+  });
+
+  it('falls back to the first link when nothing backs the route', () => {
+    const rows = pageRows([found('/blog/[slug]', true)], knew({ linked: ['/blog/a', '/blog/b'] }), '/');
+
+    expect(firstOf(withChosen(rows, {}), 0)).toEqual(['/blog/a', '/blog/b']);
+  });
+
+  it('puts the value picked for the route first and keeps the rest', () => {
+    expect(firstOf(withChosen(rowsOf(), { '/blog/[slug]': '/blog/a' }))).toEqual(['/blog/a', '/blog/s']);
+  });
+
+  it('ignores a pick that is no longer known', () => {
+    expect(firstOf(withChosen(rowsOf(), { '/blog/[slug]': '/blog/gone' }))[0]).toBe('/blog/s');
+  });
+
+  it('leaves static pages and routes without values alone', () => {
+    const rows = pageRows([found('/'), found('/docs/[...rest]', true)], none, '/');
+
+    expect(withChosen(rows, {})).toEqual(rows);
+  });
+});

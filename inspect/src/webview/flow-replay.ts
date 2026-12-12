@@ -1,14 +1,23 @@
 import { StepKind, type Flow } from '../host/flow-record';
+import { Fault, type Failure } from './flow-status';
 
 export type ReplayAction = { kind: StepKind; src: string | null; value?: string };
 
+export type PageRect = { x: number; y: number; w: number; h: number };
+
+export type ActResult = { ok: boolean; url?: string; error?: string; rect?: PageRect; title?: string; text?: string; elements?: unknown[] };
+
 export type ReplayDriver = {
   open: (url: string) => Promise<void>;
-  act: (step: ReplayAction) => Promise<{ ok: boolean }>;
+  act: (step: ReplayAction) => Promise<ActResult>;
   shot: () => Promise<string | null>;
 };
 
-export type Replayed = { images: Record<number, string>; failed: number[] };
+export type Replayed = { images: Record<number, string>; failure: Failure | null };
+
+const QUERY_OR_HASH = /[?#].*$/;
+
+const pathOf = (url: string) => url.replace(QUERY_OR_HASH, '');
 
 export async function replayFlow(flow: Flow, driver: ReplayDriver): Promise<Replayed> {
   const images: Record<number, string> = {};
@@ -17,7 +26,7 @@ export async function replayFlow(flow: Flow, driver: ReplayDriver): Promise<Repl
   for (let i = 0; i < flow.steps.length; i++) {
     const picture = await driver.shot();
     if (picture === null) {
-      return { images, failed: [Math.max(i - 1, 0)] };
+      return { images, failure: { index: Math.max(i - 1, 0), fault: Fault.Error } };
     }
     images[i] = picture;
     const step = flow.steps[i];
@@ -26,9 +35,13 @@ export async function replayFlow(flow: Flow, driver: ReplayDriver): Promise<Repl
     }
     const done = await driver.act({ kind: step.kind, src: step.src, value: step.value });
     if (!done.ok) {
-      return { images, failed: [i] };
+      return { images, failure: { index: i, fault: done.error ? Fault.Error : Fault.NotFound } };
+    }
+    const expected = flow.steps[i + 1]?.url;
+    if (done.url && expected && pathOf(done.url) !== pathOf(expected)) {
+      return { images, failure: { index: i, fault: Fault.WrongRoute, expected: pathOf(expected), got: pathOf(done.url) } };
     }
   }
 
-  return { images, failed: [] };
+  return { images, failure: null };
 }

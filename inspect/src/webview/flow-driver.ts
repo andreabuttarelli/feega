@@ -1,4 +1,6 @@
-import { pageUrlOf } from './app-address';
+import { BRIDGE_READY } from '../messages';
+import { pageUrlOf, routeOf } from './app-address';
+import { routeFromFrame } from './external-pages';
 import { replayOnFrame, shotOf } from './canvas-shot';
 import type { ReplayDriver } from './flow-replay';
 import type { Viewport } from '../host/flow-record';
@@ -13,6 +15,21 @@ const loaded = (frame: HTMLIFrameElement) =>
     const timer = setTimeout(resolve, LOAD_TIMEOUT_MS);
     frame.addEventListener('load', () => (clearTimeout(timer), resolve()), { once: true });
   });
+
+function arrival(frame: HTMLIFrameElement) {
+  let stop = () => undefined as void;
+  const route = new Promise<string>((resolve) => {
+    const heard = (event: MessageEvent) => {
+      if (event.source === frame.contentWindow && event.data?.type === BRIDGE_READY && !event.data.focus) {
+        resolve(routeFromFrame(event.origin, event.data.path ?? '/'));
+      }
+    };
+    window.addEventListener('message', heard);
+    stop = () => window.removeEventListener('message', heard);
+  });
+
+  return { route, stop: () => stop() };
+}
 
 export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & { close: () => void } {
   const frame = document.createElement('iframe');
@@ -30,10 +47,12 @@ export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & {
     },
     async act(step) {
       const ready = loaded(frame);
-      const done = await replayOnFrame(frame, step);
+      const arrived = arrival(frame);
+      const done = await Promise.race([replayOnFrame(frame, step), arrived.route.then((url) => ({ ok: true, url }))]);
+      arrived.stop();
       await Promise.race([ready, pause(SETTLE_MS)]);
 
-      return done;
+      return done.url ? { ...done, url: routeOf(done.url, base) } : done;
     },
     shot: () => shotOf(frame),
     close: () => frame.remove()

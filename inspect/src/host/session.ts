@@ -1,4 +1,5 @@
 import { flowsHost } from './flows-host';
+import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -41,7 +42,15 @@ import { previewQueue } from './icon-previews';
 import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
-import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { startRouteOf, statusOf } from './start-route';
+import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { PageBridge } from './dev-proxy';
+import { pageVariants, variantsSupported } from './page-variants';
+import { externalOffers } from './external-offers';
+import { externalPages } from './external-pages';
+import { externalFront } from './external-front';
+import { variantPreviews } from './variant-proxy';
+import type { DynamicChoice, SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
@@ -90,7 +99,7 @@ import { pluginsSession } from './plugins-session';
 import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
 import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
-import { appSwitch } from './app-root';
+import { appSwitch, plannedRoot } from './app-root';
 import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
@@ -105,6 +114,8 @@ import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
 import { editorMcp } from './ai/editor-mcp';
 import { viewAsker } from './view-ask';
+import { mailbox } from '../swarm/mailbox';
+import { swarmCommands } from './swarm-commands';
 import { machineEnv } from './agents';
 import { listRoutes, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
@@ -114,6 +125,7 @@ import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
 import { githubHost } from './github-account';
+import { figmaHost } from './figma-import';
 import { profileHost } from './onboarding-profile';
 import { teamsHost } from './teams-host';
 import { CLOUD_BASE } from './cloud-api';
@@ -121,7 +133,16 @@ import { diskFiles } from './invite/disk-files';
 import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
+import { homedir } from 'node:os';
+import { browserIcons } from './chrome-session/browser-icons';
+import { appDirsOf } from './chrome-session/browsers';
+import { runTool } from './chrome-session/keychain';
+import { defaultBrowser } from './chrome-session/default-browser';
+import { keychainPassword } from './chrome-session/keychain';
+import { signIn as browserSignInOf, type Choice } from './chrome-session/sign-in';
+import { secretKeys } from './chrome-session/secret-keys';
 import { answerEmail, noticesFor } from './whats-new';
+import { sessionLoop } from './agent-loop/session-loop';
 
 const ADAPTER_DIR = 'feega-adapters';
 const CHAT_IMAGES_DIR = 'feega-chat-images';
@@ -134,6 +155,7 @@ const CONTENT_EMAIL = 'content@feega.app';
 const SHARE_ATTEMPTS = 4;
 const SHARE_RETRY_MS = 5000;
 const SYNC_SELECTION_DELAY_MS = 200;
+const SWARM_WAIT_MS = 20000;
 const REMOTE_AGENT = 'Claude (remote)';
 const INVITE_AGENT = 'Feega invite';
 const VIEW_CONTEXT_MS = 4000;
@@ -202,6 +224,8 @@ const guessedRefusal = (server: Running | null): string | null => {
 
 export const appOf = (platform: Platform, workspace: string, root: string) => (root === workspace ? (platform.stored<string>(Stored.App) ?? null) : relative(workspace, root));
 
+const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
+
 export const memoOf = (platform: Platform): Memo => ({ get: (key) => platform.stored(key as Stored), update: (key, value) => platform.store(key as Stored, value).then(() => undefined) });
 
 enum Recovered {
@@ -259,7 +283,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await new Promise((done) => setTimeout(done, WATCHER_SEES_WRITE_MS));
     await fetch(new URL(route ?? '/', running.upstream), { signal: AbortSignal.timeout(COMPILE_TIMEOUT_MS) }).catch(() => undefined);
   };
-  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled);
+  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled, () => pageVariantsNow?.active() ?? null);
+  let pageVariantsNow: ReturnType<typeof pageVariants>;
   let edits = editsAt(root);
   const queue = editQueue();
   const agentAlerts = alerts({
@@ -311,6 +336,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
+  const swarmCmds = swarmCommands({ send: (id, cmd) => void post({ kind: ToView.SwarmCmd, id, cmd }), waitMs: SWARM_WAIT_MS });
+  const swarmBox = mailbox({ send: (persona, action) => void post({ kind: ToView.SwarmAct, persona, action }), waitMs: SWARM_WAIT_MS });
   let signedIn = false;
   let editKind = EditKind.Other;
   const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
@@ -492,7 +519,64 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await edits.structure({ op: StructureOp.Add, at, add: { kind: AddKind.Image, src: copied.url, place } }).then((out) => edited(out, null));
   }
 
-  const appRootNow = () => join(root, running?.plan.appDir ?? '');
+  const appRootNow = () => plannedRoot(workspace, root, running?.plan.appDir ?? null);
+  const variantPreview = variantPreviews({ root: () => root, plan: () => running?.plan ?? null, launcher: () => join(appRootNow(), LAUNCHER_DIR), bridge: () => (running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject) });
+  pageVariantsNow = pageVariants({
+    root: () => root,
+    upstream: () => running?.upstream ?? null,
+    supported: () => running !== null && variantsSupported(running.plan.framework),
+    proxy: variantPreview.proxy,
+    previews: variantPreview.previews,
+    write: (route, changes) => edits.page(route, changes)
+  });
+  const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
+  const pageVariantsMoved = async () => {
+    const before = pageVariantsNow.active();
+    await pageVariantsShown();
+    if (pageVariantsNow.active() !== before) {
+      await showApp();
+    }
+  };
+  let variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
+  const pageVariantShared = async (id: string, shared: boolean) => {
+    try {
+      await pageVariantsNow.share(id, shared);
+    } catch (error) {
+      await pageVariantsShown((error as Error).message);
+      return;
+    }
+    await pageVariantsShown();
+  };
+  const pageVariantChosen = async (choose: () => Promise<unknown>) => {
+    try {
+      await choose();
+    } catch (error) {
+      await pageVariantsShown((error as Error).message);
+      return;
+    }
+    await showApp();
+    await pageVariantsShown();
+  };
+  const pageVariantApplied = async (id: string) => {
+    const out = await pageVariantsNow.apply(id);
+    if (out.ok) {
+      await postHistory();
+    }
+    await showApp();
+    await pageVariantsShown(out.ok ? undefined : out.reason);
+  };
+  const pageVariantSaved = async (id: string, route: string, shared: SharedChoice, dynamic?: DynamicChoice) => {
+    const out = await pageVariantsNow.toPage(id, route, shared, dynamic);
+    if (!out.ok) {
+      await pageVariantsShown(out.reason);
+      return;
+    }
+    await postHistory();
+    await showApp();
+    await post({ kind: ToView.PageCreated, route: out.route });
+    await routesShown();
+    await pageVariantsShown();
+  };
   const runtime = routeRuntime({
     base: () => running?.upstream ?? null,
     enabled: () => platform.settings()[SettingKey.RouteGenerators] !== false,
@@ -680,7 +764,19 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       today: () => new Date().toISOString().slice(0, DATE_CHARS),
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
-  const flowsNow = flowsHost({ root: () => root, post });
+  const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
+  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
+  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
+  const externalsShown = async (urls: string[]) => {
+    const synced = await externalsNow.sync(urls);
+    const fronted = externalsFront.active();
+    await post({ kind: ToView.Externals, ...synced });
+    if (!fronted && (await externalsFront.url())) {
+      await showApp();
+    }
+  };
+  const ownPorts = () => [running?.upstream, running?.url].flatMap((url) => (url && URL.canParse(url) ? [Number(new URL(url).port)] : []));
+  const externalOffersShown = async () => post({ kind: ToView.ExternalOffers, offers: await externalOffers(workspace, await factsOf(workspace), ownPorts()) });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
@@ -830,12 +926,15 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   });
 
   let agentContext: string | null = null;
+  const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
   const published = platform
     .localBridge?.(workspace, {
       selection: () => agentContext,
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
-      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null
+      context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
+      swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
+      loop: designLoop.loop
     })
     ?.catch(() => null);
 
@@ -917,6 +1016,20 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
   const showMotion = () => edits.motionScan().then((model) => post({ kind: ToView.Motion, model }));
 
+  const figma = figmaHost({
+    api: platform.teams?.figma,
+    signedIn: async () => Boolean(await platform.account.read()),
+    shown: (view) => post({ kind: ToView.Figma, view }),
+    openExternal: platform.openExternal,
+    scan: () => edits.designScan(),
+    write: async (rows) => {
+      const { written, skipped } = await edits.tokensImport(rows);
+      await edited(written, null);
+      await showDesign();
+
+      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
+    }
+  });
   const showDesign = () => edits.designScan().then((items) => post({ kind: ToView.Design, items: viewOf(items) }));
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
@@ -983,12 +1096,23 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   async function showApp() {
-    if (!running) {
+    const shown = running;
+    if (!shown) {
       return;
     }
+
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
-    await post({ kind: ToView.App, url: running.url, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
-    await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(running) });
+    await externalsNow.sync(prefs?.flowsView?.externals ?? []);
+    const origin = shown.url;
+    const start = await startRouteOf(route ?? '/', await routesNow().catch(() => []), (path) => statusOf(origin, path));
+    if (running !== shown) {
+      return;
+    }
+
+    route = start.route;
+    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
+    await browserSession.attach();
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
   }
@@ -1001,6 +1125,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     usages = usagesOf(root);
     classes.dispose();
     classes = classesOf(root);
+    variantsWatching.dispose();
+    variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
     await platform.store(Stored.App, next);
   }
 
@@ -1054,7 +1180,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   function adopt(started: Running, current: () => boolean) {
+    pageVariantsNow.stop();
+    externalsFront.stop();
     running = started;
+    void browserSession.attach();
+    started.onLogin?.(() => void browserSession.loginSeen());
     projects.start();
     started.exited((exit) => {
       lastExit = exit;
@@ -1259,6 +1389,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await startServer(Attach.Never, Install.Yes);
   }
 
+  const browserSession = browserSignInOf({
+    home: platform.browserSignIn?.home ?? homedir(),
+    appDirs: platform.browserSignIn?.appDirs,
+    defaultBrowser: platform.browserSignIn?.defaultBrowser ?? (() => defaultBrowser(platform.browserSignIn?.home ?? homedir())),
+    password: platform.browserSignIn?.password ?? keychainPassword,
+    target: () => (running?.jar ? { jar: running.jar, upstream: running.upstream } : null),
+    icons: (browsers) => browserIcons(browsers, { appDirs: platform.browserSignIn?.appDirs ?? appDirsOf(platform.browserSignIn?.home ?? homedir()), cacheDir: platform.iconsDir ?? join(tmpdir(), 'feega-browser-icons'), run: runTool }),
+    keys: platform.secrets ? secretKeys(platform.secrets) : undefined,
+    choice: { get: () => platform.stored<Choice>(Stored.SignInChoice) ?? null, set: (value) => platform.store(Stored.SignInChoice, value) },
+    post: (sign) => post({ kind: ToView.BrowserSignIn, sign })
+  });
+
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
     [ServerAction.Start]: () => startServer(),
     [ServerAction.Restart]: () => startServer(),
@@ -1283,6 +1425,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
     [ToHost.MotionAdd]: (m) => edits.motionAdd(m.at).then((out) => edited(out, null)).then(showMotion),
     [ToHost.DesignRead]: showDesign,
+    [ToHost.FigmaStatus]: figma.status,
+    [ToHost.FigmaConnect]: figma.connect,
+    [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
+    [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
     [ToHost.DesignApply]: ({ kind: _kind, ...edit }) => edits.designApply(edit).then((out) => edited(out, null)).then(showDesign),
     [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),
@@ -1296,6 +1442,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
+    [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
+    [ToHost.SignInForget]: () => browserSession.forget(),
+    [ToHost.SignInSkip]: () => browserSession.skip(),
+    [ToHost.SignInLogin]: () => browserSession.loginSeen(),
+    [ToHost.SignInOpenAccess]: () => platform.openExternal(FULL_DISK_ACCESS_PANE),
     [ToHost.SaveVariable]: (m) => edits.saveVariable(m.ask, m.name).then((out) => edited(out, m.ask)),
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),
     [ToHost.FontReplace]: (m) => edits.replaceFont(m.from, m.to, m.google).then((out) => edited(out, null)),
@@ -1364,6 +1515,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Comments]: comments.show,
     [ToHost.FlowsShow]: flowsNow.show,
     [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images),
+    [ToHost.FlowsCacheShow]: flowsNow.showCache,
+    [ToHost.FlowsCacheSave]: (m) => flowsNow.saveCache(m.entries),
+    [ToHost.Externals]: (m) => externalsShown(m.urls),
+    [ToHost.ExternalOffersList]: externalOffersShown,
     [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
@@ -1423,7 +1578,15 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Routes]: routesShown,
     [ToHost.Components]: componentsShown,
     [ToHost.LibraryInsert]: libraryInserted,
+    [ToHost.FigmaPaste]: (m) => edits.figma(m.at, m.html, OpPlace.After).then((out) => edited(out, null)),
     [ToHost.NewPage]: pageCreated,
+    [ToHost.PageVariantsList]: () => pageVariantsShown(),
+    [ToHost.PageVariantNew]: (m) => pageVariantChosen(() => pageVariantsNow.create(m.name, m.route)),
+    [ToHost.PageVariantUse]: (m) => pageVariantChosen(() => pageVariantsNow.use(m.id)),
+    [ToHost.PageVariantApply]: (m) => pageVariantApplied(m.id),
+    [ToHost.PageVariantToPage]: (m) => pageVariantSaved(m.id, m.route, m.shared, m.dynamic),
+    [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
+    [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -1441,6 +1604,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.AiPickImage]: aiImagePicked,
     [ToHost.AiImageGet]: (m) => void ai.image(m.image),
     [ToHost.AgentAnswer]: viewAsks.answer,
+    [ToHost.SwarmBegin]: (m) => swarmBox.begin(m.personas),
+    [ToHost.SwarmTurn]: (m) => swarmBox.offer(m.turn),
+    [ToHost.SwarmFinish]: (m) => swarmBox.finish(m.result),
+    [ToHost.SwarmStop]: swarmBox.stop,
+    [ToHost.SwarmCmdDone]: (m) => swarmCmds.answer(m.id, m.reply),
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
       await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });
@@ -1533,9 +1701,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       live.dispose();
       usages.dispose();
       classes.dispose();
+      variantsWatching.dispose();
+      externalsNow.stop();
+      externalsFront.stop();
       pluginList?.stop();
       await sharing.stop();
       await (await published)?.stop();
+      await designLoop.close();
       aiStats?.ended();
       await usage?.end();
     },

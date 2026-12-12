@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sep } from 'node:path';
 import { n } from './test-paths';
-import { appListing, appRootOf, appSwitch, appsUnder, chosenApp, hasDevScript, isWebProject } from './app-root';
+import { appListing, appRootOf, appSwitch, appsUnder, chosenApp, hasDevScript, isWebProject, plannedRoot } from './app-root';
 
 const tree = (posixFiles: string[], scriptless: string[] = []) => {
   const files = posixFiles.map(n);
@@ -158,5 +158,19 @@ describe('the app folder the session works in', () => {
 describe('the list printed when several apps are found', () => {
   it('names the command that opens each one', () => {
     expect(appListing(['apps/web', 'landing'])).toBe('  npx feega ./apps/web\n  npx feega ./landing');
+  });
+});
+
+describe('plannedRoot', () => {
+  it('does not join the app folder twice once the app is picked', () => {
+    expect(plannedRoot('/repo', '/repo/landing', 'landing')).toBe('/repo/landing');
+  });
+
+  it('keeps the opened folder while nothing is planned', () => {
+    expect(plannedRoot('/repo', '/repo/landing', null)).toBe('/repo/landing');
+  });
+
+  it('is the workspace for a single app', () => {
+    expect(plannedRoot('/repo', '/repo', '')).toBe('/repo');
   });
 });

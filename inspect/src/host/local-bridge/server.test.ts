@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChangeRow } from '../../messages';
+import { Next } from '../../swarm/mailbox';
 import { startBridge, type Bridge } from './server';
 
 const row: ChangeRow = { id: 1, at: 'src/Card.svelte:4:2', prop: 'padding', value: '16px', scope: 'element', files: ['src/Card.svelte'], time: 5 };
@@ -15,6 +16,60 @@ async function get(path: string, token?: string) {
   open ??= await startBridge({ selection: () => 'Feega selection\nsource: src/Card.svelte:4:2', changes: () => [row], screenshot: async (selection) => (selection ? 'cropped' : 'whole'), context: async () => 'Feega page\npage: /' });
   return fetch(`http://127.0.0.1:${open.port}${path}`, { headers: token === undefined ? {} : { authorization: `Bearer ${token}` } });
 }
+
+describe('bridge swarm routes', () => {
+  async function swarmGet(path: string) {
+    const acts: unknown[] = [];
+    open = await startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, swarm: { next: async () => ({ kind: Next.Waiting }), act: (persona, action) => (acts.push([persona, action]), { ok: true }), command: async (cmd) => (acts.push(cmd), { ok: true }) } });
+    const reply = await fetch(`http://127.0.0.1:${open.port}${path}`, { headers: { authorization: `Bearer ${open.token}` } });
+
+    return { body: await reply.json(), acts };
+  }
+
+  it('serves the next turn', async () => {
+    expect((await swarmGet('/swarm/next')).body).toEqual({ kind: 'waiting' });
+  });
+
+  it('passes a valid action to the swarm', async () => {
+    const { body, acts } = await swarmGet(`/swarm/act?persona=ada&action=${encodeURIComponent(JSON.stringify({ kind: 'click', ref: 'e1' }))}`);
+
+    expect(body).toEqual({ ok: true });
+    expect(acts).toEqual([['ada', { kind: 'click', ref: 'e1' }]]);
+  });
+
+  it('refuses an action that is not valid', async () => {
+    const { body, acts } = await swarmGet(`/swarm/act?persona=ada&action=${encodeURIComponent(JSON.stringify({ kind: 'rm' }))}`);
+
+    expect(body).toMatchObject({ ok: false });
+    expect(acts).toEqual([]);
+  });
+
+  it('starts a test with the personas and the pilot', async () => {
+    const { body, acts } = await swarmGet(`/swarm/start?pilot=demo&personas=${encodeURIComponent(JSON.stringify([{ goal: 'Find the price' }]))}`);
+
+    expect(body).toEqual({ ok: true });
+    expect(acts).toEqual([{ kind: 'start', pilot: 'demo', personas: [{ goal: 'Find the price' }] }]);
+  });
+
+  it('refuses a start without a goal', async () => {
+    const { body, acts } = await swarmGet(`/swarm/start?personas=${encodeURIComponent(JSON.stringify([{ name: 'Mia' }]))}`);
+
+    expect(body).toMatchObject({ ok: false });
+    expect(acts).toEqual([]);
+  });
+
+  it('stops the test and asks for the report', async () => {
+    expect((await swarmGet('/swarm/stop')).acts).toEqual([{ kind: 'stop' }]);
+    expect((await swarmGet('/swarm/report')).acts).toEqual([{ kind: 'report' }]);
+  });
+
+  it('says there is no test when the editor has no swarm', async () => {
+    open = await startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null });
+    const reply = await fetch(`http://127.0.0.1:${open.port}/swarm/next`, { headers: { authorization: `Bearer ${open.token}` } });
+
+    expect(await reply.json()).toMatchObject({ kind: 'no-run' });
+  });
+});
 
 describe('bridge', () => {
   it('serves the selection to the holder of the token', async () => {

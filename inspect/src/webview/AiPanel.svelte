@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { Popover } from 'bits-ui';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
@@ -235,6 +236,15 @@
     const picked = ai.picked;
     ai.picked = [];
     attachPictures(picked.map((p) => ({ mimeType: mimeOfName(p.name), data: p.data })));
+  });
+
+  $effect(() => {
+    if (ai.draft === null) {
+      return;
+    }
+    text = ai.draft;
+    ai.draft = null;
+    untrack(() => input?.focus());
   });
 
   function suggest(suggestion: string) {

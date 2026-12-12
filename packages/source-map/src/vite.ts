@@ -10,6 +10,7 @@ import { PROVIDERS_QUERY } from './mount-page.ts';
 import { isMountModule, mountRoutes } from './mount-routes.ts';
 import { providersOf } from './providers-module.ts';
 import { routeEntries } from './route-entries-endpoint.ts';
+import { variantServing } from './variants-serve.ts';
 
 const BRIDGE_PATH = fileURLToPath(new URL('./bridge.js', import.meta.url));
 const VITE_CLIENT = /\/vite\/dist\/client\/client\.mjs$/;
@@ -30,6 +31,7 @@ export type SourceOptions = { bridge?: Bridge; root?: string };
 export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: SourceOptions = {}): Plugin {
   let root = process.cwd();
   let mount: ReturnType<typeof mountRoutes> | null = null;
+  let variants: ReturnType<typeof variantServing> | null = null;
 
   return {
     name: 'feega-source-map',
@@ -47,6 +49,7 @@ export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: S
     configureServer(server) {
       mount = mountRoutes(server, { root: () => root, runtimeDir: MOUNT_RUNTIME_DIR });
       routeEntries(server, () => root);
+      variants = variantServing(server, { root: () => root });
     },
 
     resolveId(source) {
@@ -56,7 +59,16 @@ export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: S
       return source.endsWith(PROVIDERS_SUFFIX) ? join(root, source.slice(0, -PROVIDERS_SUFFIX.length)) + PROVIDERS_SUFFIX : null;
     },
 
-    async load(id) {
+    async load(id, options) {
+      const served = await variants?.source(id);
+      if (served) {
+        const text = served.code ?? (await readFile(served.file, 'utf8').catch(() => null));
+        const stamped = text === null ? null : injectSource(text, sourceId(root, served.file));
+        const body = text === null ? null : (gateSource(stamped ?? text, served.file, { serverComponents: false }) ?? stamped ?? text);
+        const code = body === null || !options?.ssr ? body : await variants!.specifiers(body, id, async (spec) => (await this.resolve(spec, served.file))?.id ?? null);
+
+        return code === null ? null : { code, map: null };
+      }
       if (isMountModule(id)) {
         return mount?.moduleFor(id) ?? null;
       }

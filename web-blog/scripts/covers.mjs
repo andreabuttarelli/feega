@@ -56,7 +56,11 @@ const covers = [
   { file: 'public/covers/figma-vs-penpot.png', scene: 'forge', lines: ['Figma or Penpot?', 'Or your code.'], kicker: 'Design tools in 2026' },
   { file: 'public/covers/lovable-vs-claude-design-vs-feega.png', scene: 'dusk', lines: ['Beyond Lovable', 'and Claude Design.'], kicker: 'Tools for vibe coders' },
   { file: 'public/covers/juice-taste-model-review.png', scene: 'sunset', lines: ['Juice, the model', 'trained on taste.'], kicker: 'A product review' },
-  { file: 'public/covers/move-lovable-site-to-feega.png', scene: 'windows', lines: ['Keep the code', 'Lovable wrote.'], kicker: 'Guide: from Lovable to Feega' }
+  { file: 'public/covers/move-lovable-site-to-feega.png', scene: 'windows', lines: ['Keep the code', 'Lovable wrote.'], kicker: 'Guide: from Lovable to Feega' },
+  { file: 'public/covers/edit-content-in-your-repo-without-a-headless-cms.png', scene: 'terminal', lines: ['Edit content in your repo,', 'no headless CMS'], kicker: 'Git-based CMS' },
+  { file: 'public/covers/share-your-localhost-for-design-review.png', scene: 'dusk', lines: ['Share your localhost', 'for design review'], kicker: 'Live share' },
+  { file: 'public/covers/design-with-your-team-on-the-real-code-live.png', scene: 'windows', lines: ['Design with your team', 'on the real code, live'], kicker: 'Real-time collaboration' },
+  { file: 'public/covers/feega-with-cromo.png', scene: 'forge', lines: ['A human confirms', 'before anything ships'], kicker: 'Feega with Cromo' }
 ];
 
 const CURSOR = [

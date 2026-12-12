@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_LOADING } from '../../../packages/share-protocol/src/loading';
 import { StartCause } from '../host/start-cause';
-import { emptyText, loadedPage, Preview, previewOf, stallCause } from './preview-load';
+import { ServerState } from '../messages';
+import { emptyText, loadedPage, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
 
 describe('previewOf', () => {
   it('is loading while the page has not finished loading', () => {
@@ -59,5 +60,19 @@ describe('a preview that stays silent', () => {
     expect(stallCause(Preview.NoBridge)).toBe(StartCause.NoBridge);
     expect(stallCause(Preview.Loading)).toBeNull();
     expect(stallCause(Preview.Ready)).toBeNull();
+  });
+});
+
+describe('serverAfterLoad', () => {
+  it('is running once the page loaded without a bridge, the server answered', () => {
+    expect(serverAfterLoad(ServerState.Reloading, Preview.NoBridge)).toBe(ServerState.Running);
+  });
+
+  it('keeps reloading while the page is still loading', () => {
+    expect(serverAfterLoad(ServerState.Reloading, Preview.Loading)).toBe(ServerState.Reloading);
+  });
+
+  it('leaves other states alone', () => {
+    expect(serverAfterLoad(ServerState.Stopped, Preview.NoBridge)).toBe(ServerState.Stopped);
   });
 });

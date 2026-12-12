@@ -141,6 +141,8 @@ export function layoutFlow(items: FlowItem[], rowWidth: number) {
   return { frames, bounds };
 }
 
+export const startBoundsOf = (all: Bounds, recorded: Bounds | null): Bounds => recorded ?? all;
+
 export function unionOf(a: Bounds, b: Bounds | null): Bounds {
   if (!b) {
     return a;

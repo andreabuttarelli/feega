@@ -33,6 +33,8 @@ export const isWebProject = (manifestText: string): boolean => (hasDevScript(man
 
 export const appSwitch = (current: string | null, planned: string): string | null => (planned && planned !== current ? planned : null);
 
+export const plannedRoot = (workspace: string, root: string, plannedDir: string | null): string => (plannedDir === null ? root : join(workspace, plannedDir));
+
 export const appListing = (apps: string[]): string => apps.map((app) => `  npx feega ./${app}`).join('\n');
 
 export async function appRootOf(clicked: string, workspace: string, has: Exists): Promise<string | null> {

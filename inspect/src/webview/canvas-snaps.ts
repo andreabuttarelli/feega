@@ -14,13 +14,15 @@ export enum StateWay {
 
 export type SnapJob = Placed & { target: string; device: Viewport; sources?: string[]; paths?: string[]; branches?: boolean; state?: { way: StateWay; kind: string } };
 
-export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number; href?: string };
+export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number; href?: string; text?: string };
 
 export type BranchSnap = { id: string; parent: string | null; label: string; kind: string; src: string | null; step: PathStep | null; x: number; y: number; w: number; h: number; url: string; height: number; capped: boolean };
 
 export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[]; branches?: BranchSnap[]; hits?: number };
 
 export type StoredSnap = Snap & { target: string };
+
+export const snapFor = <T extends { target: string }>(snaps: Record<string, T>, key: string, target: string | null): T | undefined => (snaps[key]?.target === target ? snaps[key] : undefined);
 
 type Props = {
   max: number;
@@ -35,6 +37,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const outdated = new Set<string>();
   const running = new Map<string, number>();
   const generation = new Map<string, number>();
+  let held = false;
   let jobs: SnapJob[] = [];
   let view: CanvasView = { scale: 1, x: 0, y: 0 };
   let viewport: Viewport = { w: 0, h: 0 };
@@ -45,7 +48,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const rank = (job: SnapJob) => gapToCentre(job, view, viewport) + (touches(job, view, viewport, NO_MARGIN) ? 0 : OFF_SCREEN_PENALTY);
 
   function pump() {
-    while (running.size < max) {
+    while (!held && running.size < max) {
       const next = jobs.filter(waiting).sort((a, b) => rank(a) - rank(b))[0];
       if (!next) {
         return;
@@ -94,5 +97,10 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     pump();
   }
 
-  return { snaps, failed, want, invalidate };
+  function hold(on: boolean) {
+    held = on;
+    pump();
+  }
+
+  return { snaps, failed, want, invalidate, hold };
 }

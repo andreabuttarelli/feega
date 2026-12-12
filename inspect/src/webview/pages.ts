@@ -74,3 +74,16 @@ export function withErrorPage(rows: PageRow[], current: string): PageRow[] {
 
   return [errorPage, ...rows];
 }
+
+function pickedFor(row: PageRow, chosen: Record<string, string>): PageExample | undefined {
+  const known = (path: string | undefined) => row.examples.find((example) => example.path === path);
+
+  return known(chosen[row.route]) ?? row.examples.find((example) => row.sourced?.includes(example.path)) ?? row.examples[0];
+}
+
+export const withChosen = (rows: PageRow[], chosen: Record<string, string>): PageRow[] =>
+  rows.map((row) => {
+    const pick = row.dynamic ? pickedFor(row, chosen) : undefined;
+
+    return pick ? { ...row, examples: [pick, ...row.examples.filter((example) => example !== pick)] } : row;
+  });

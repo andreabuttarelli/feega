@@ -1,0 +1,119 @@
+---
+title: "Two Italian AI tools, one rule: a human confirms first"
+description: Cromo turns client emails into requests and drafts replies. Feega edits the site code. Both stop for a human before anything goes out.
+date: 2026-12-12
+cover: /covers/feega-with-cromo.png
+coverAlt: "Cover: A human confirms before anything ships"
+tags: [cromo, ai-agents, agencies, studio]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+A small studio gets the same message twenty times a week. "Can you change the opening hours on the site?" It arrives by email, between a contract question and a request for a document.
+
+Two steps hide in that message. Someone has to notice it, answer it and keep track of it. Then someone has to change the site. [Cromo](https://gocromo.com/it/) is built for the first step. Feega Studio is built for the second.
+
+We know the Cromo team personally. They are Italian like us, and we agreed to write about each other's product. This is not a joint product. It is two tools side by side.
+
+<Callout icon="check" title="Dates for this post">
+Claims about Cromo come from gocromo.com/it, read on 12 December 2026. Screenshots are Cromo's demo workspace with made-up people. Prices and the "coming soon" list can change. Feega and Cromo have no integration. Nothing below says one product talks to the other.
+</Callout>
+
+## What Cromo is
+
+Cromo describes itself as the AI colleague that knows the history of every client. It is for people who get many requests by email every day.
+
+<figure>
+  <img src="/shots/cromo-today.webp" alt="The Cromo home screen in a demo workspace. A December calendar sits on the left with the day's Outlook meetings below it. The main column lists priority requests marked Urgent or High, each with a status of To do, plus a Routines panel." width="2000" height="1187" loading="lazy" />
+  <figcaption>The Cromo home screen, with demo data. One of the sample requests is about October opening hours.</figcaption>
+</figure>
+
+From the site, this is what it does:
+
+- **Sorts by urgency.** Incoming email from your mailboxes becomes requests, and you handle the urgent ones first.
+- **Keeps client context.** Each client has a profile with their requests, emails and documents in one place.
+- **Drafts replies.** Replies are written in your tone. You review them and send. The site states that emails go out only after you confirm, and drafts stay inside Cromo until then.
+- **Shares the work.** Requests and mailboxes can be shared with a team, and requests and tasks with outside collaborators.
+- **Runs routines.** Recurring work runs on a schedule or when a request arrives, and asks for approval where it needs it.
+- **Answers from your documents.** The site calls it Company Brain, and says it answers using only the documents you select.
+
+Two details from the product screens are worth a look. The first is the chat. You ask Cromo things like "Show me the important emails" or "What important actions do I have to take?" in plain language.
+
+<figure>
+  <img src="/shots/cromo-chat.webp" alt="The Cromo chat screen in a demo workspace. A list of past conversations on the left, such as Important Actions and Reply to Sara Longo. In the middle, the prompt Where shall we start, Matteo, an Ask Cromo box and two suggested questions." width="2000" height="1192" loading="lazy" />
+  <figcaption>Chat with Cromo, with two suggested questions.</figcaption>
+</figure>
+
+The second is the Archive. It holds pages of knowledge that Cromo reads. In the demo, the pages include "Review and explicit confirmation before sending" and "Short and polite tone in replies". The rules your team cares about are written down as pages, in plain text.
+
+<figure>
+  <img src="/shots/cromo-archive.webp" alt="The Archive of a Cromo demo workspace, on the Pages tab. Five pages are listed: Standard renewal terms, Language localization in email replies, Sending quotes, Review and explicit confirmation before sending, and Short and polite tone in replies. A graph preview sits on the left." width="1498" height="894" loading="lazy" />
+  <figcaption>Archive pages in the demo workspace.</figcaption>
+</figure>
+
+## Who it is for
+
+The site names six groups: accounting firms, labour consultants, sales offices, estate agencies, insurance agencies, and marketing and consulting agencies. Marketing agencies are the closest to the studios we build Feega for.
+
+It works with Outlook, Aruba and other IMAP mailboxes, plus OneDrive and Outlook Calendar. Gmail, Google Drive, Google Calendar, WhatsApp and PEC are marked as coming soon.
+
+On data, the site says it is GDPR compliant, uses EU servers, and runs its main AI model on Amazon Bedrock in the EU without keeping content after processing. It also says Cromo does not connect to accounting software, tax portals or external CRMs.
+
+Pricing, without VAT, is listed as a 14 day free trial. Individual is 29 euros a month, or 24 on the annual plan. Team is 59 euros a month with two users, or 49 annually, and each extra user is 19.
+
+## Routines, shown as a graph
+
+The routine editor is the part we liked most. A routine is a graph of steps. In the demo, "Open requests" finds the requests still open in the inbox, builds an email and sends it every morning. You can read it as a graph or as JSON, and you can run it now or pause it.
+
+<figure>
+  <img src="/shots/cromo-routine.webp" alt="A routine called Open requests in Cromo, shown as a graph. Nodes read Find requests, Configuration, Build email, Send email and Output. Below the graph, the trigger is a schedule, every day at 8, in the Europe/Rome time zone. The routine is marked Paused." width="2000" height="1187" loading="lazy" />
+  <figcaption>A scheduled routine, drawn as a graph. This one is paused in the demo.</figcaption>
+</figure>
+
+## Where Feega fits
+
+Feega does a different job. It opens your running app next to your code. You click an element, change it, and the edit lands in your source as a diff you can read and undo. It has no AI of its own and sits beside your coding agent.
+
+For clients, there is [Feega Studio](/posts/feega-studio/). The client opens their own live site, clicks a text and types. The edit is saved as a draft, and nothing goes live until someone presses Publish. Publishing commits the drafts to your repo in one commit that names who published.
+
+The two products share a habit. In Cromo, a reply is a draft until a person confirms. In Feega, a change is a draft and a diff until a person publishes. Neither tool acts on its own where it matters. We think that is the right default for anything a client will see.
+
+## A Tuesday at a small agency
+
+This is how we would run it. It is a workflow, not a feature of either product.
+
+1. A client emails: "Please change the opening hours on the site. From next week we close at 18:00."
+2. The email lands in the shared inbox and becomes a request in Cromo. It has a summary, a priority and a status, and the client's history is next to it.
+3. Cromo drafts a short reply in your tone. Someone on the team reads it and confirms. It goes out.
+4. The site change is a small text edit. If the hours are text in the code, the team, or the client in Studio, changes them on the live page. Feega matches the text to its place in the source.
+5. A person presses Publish. The commit lands in the repo and the host builds it the way it always does.
+6. The request is closed.
+
+The two halves do not share data. You are the link between them.
+
+## Honest limits
+
+- **Studio edits content only.** Structure and design stay in the Feega editor with a developer. Hours that come from a database or a CMS stay locked in Studio.
+- **Text in several places** is marked, and editing it changes all of them.
+- **Publishing waits for your host.** The commit is instant. The site updates when your build finishes.
+- **Cromo is Outlook first.** If your studio runs on Gmail today, the site lists it as coming soon.
+- **Cromo does not edit websites.** It handles the conversation around the change.
+- **We did not test Cromo.** What we know comes from the website and the demo workspace. Try the trial before you trust our summary.
+
+<Cta title="Make the site change in the real code">
+Open your site in Feega, or invite a client into Studio. The edit lands in your repo as a diff you can read.
+</Cta>
+
+## Sources
+
+Read on 12 December 2026.
+
+- [Cromo](https://gocromo.com/it/).
+- Feega: [Feega Studio, let clients edit the live site](/posts/feega-studio/) and the docs on [Studio and the site editor](https://docs.feega.app/more/site-editor-extension/), [team roles](https://docs.feega.app/more/team-roles/) and [commit and push](https://docs.feega.app/editing/commit-and-push/).
+
+## Read next
+
+- [Feega Studio: let clients edit the live site](/posts/feega-studio/)
+- [Feega with Rakazo](/posts/feega-with-rakazo/)
+- [Why Feega is now one thing](/posts/design-in-your-codebase/)

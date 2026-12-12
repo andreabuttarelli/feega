@@ -1860,3 +1860,19 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## A collection listed once per language, and every open re-scanning the project
 
 **Signal:** the CMS sidebar shows each collection N times (one per locale folder such as `wiki/en/x`, `wiki/it/x`), and opening an entry takes longer the bigger the project. **Cause:** detection treated each locale folder as its own collection, and every read or write re-listed and re-detected the whole project. **Move:** `mergeLocales` (`packages/md-collections/src/locales.ts`) folds locale-only differences into one collection; the host keeps the scan for 10 s. Tests: `lists each name once with its locales`, `opens entries without detecting the collections again each time`.
+
+## Flows cards stay placeholders on a heavy site
+
+**Signal:** every Flows card shows "/route Desktop · 1440 × 900" and no picture on a large project, while a small fixture renders. **Cause:** pictures came only from `domToPng` on a hidden iframe, two at a time; on a heavy page that takes 10 to 100 s per page (the iframe `load` itself fires in under 150 ms), so the 90 s shot timeout left every card empty. A card also kept the old picture after the value picker moved to another path. **Move:** `CanvasShell` mounts live iframes (12, waves of 4, visible first) even when `snapshots` are given, and `snapFor` hides a picture whose `target` is not the card's current path. Tests: `canvas-shell-live.dom.test.ts`, `snapFor`, `starts the next one as soon as one of the wave finishes`.
+
+## Dynamic Flows cards stay thin strips though their pages are live
+
+**Signal:** `/blog/[slug]`-style cards show "dynamic" and no page while their index pages render. **Cause:** `pageBridge` drops any message whose source is not the main preview frame, so links reported by card pages never reached `linked` and no concrete path was ever found. **Move:** `PagesCanvas` listens for `LINKS` from its own card frames (`cardLinks`) and hands them to `onlinks`. Test: `cardLinks`.
+
+## The preview shows "Not found" on every page: attached to a sibling app's server
+
+**Signal:** popover says "Attached to a server Feega did not start", the port in "already running on" is not the proxy's, every path 404s; another app of the same repo (e.g. `landing/`) has a dev server running. **Cause:** `portsServing`/`servesWorkspace` accepted any listener whose cwd was anywhere under the opened folder, and Vite's `/@fs` proof passes for a parent folder, so the root app attached to the subfolder app's server. **Move:** a listener belongs to an app only if no `package.json` lies between its cwd and the app root (`ownedBy`, `listener.ts`). Tests: `non e il server del workspace se parte da una sottocartella con un package.json proprio`, `con due tab aperte, ognuno vede solo il server della propria app`; end to end: `inspect/test/attach-two-tabs-e2e.mts`.
+
+## Running an inspect e2e script from the shell
+
+**Signal:** `node inspect/test/x-e2e.mts` fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` (enum) or `ERR_MODULE_NOT_FOUND` for an extensionless import, and `EADDRINUSE` on `PANEL_PORT` when another agent runs one. **Move:** bundle the script with esbuild (`bundle`, `platform: node`, `format: esm`, externals `@playwright/test`, `vite`, `svelte`, `vscode`), keep the bundle next to the script so `import.meta.url` paths hold, run it with `PANEL_PORT` set to a free port, delete the bundle.

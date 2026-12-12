@@ -13,6 +13,8 @@ describe('the route a page file renders', () => {
     ['pages/contact.jsx', '/contact'],
     ['src/pages/about/index.astro', '/about'],
     ['pages/team.vue', '/team'],
+    ['app/pages/team.vue', '/team'],
+    ['app/pages/index.vue', '/'],
     ['public/landing.html', '/landing.html']
   ])('%s → %s', (file, route) => {
     expect(routeOfFile(file)).toBe(route);

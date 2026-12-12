@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import type { HostMessage, Source } from '../messages';
 import { SettingKey, settingsWith } from '../settings';
 import { Column, openTarget, revealColumn } from './open-source';
-import { accountToken, type Account, type AccountStore } from './account';
+import { accountToken, renewAt, renewing, type Account, type AccountStore } from './account';
 import { CLOUD_BASE, cloudApi } from './cloud-api';
 import { IMAGE_EXTENSIONS } from './image-copy';
 import { nodeGit } from './node-git';
@@ -126,7 +126,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     return uri ? { name: basename(uri.fsPath), bytes: await vscode.workspace.fs.readFile(uri) } : null;
   }
 
-  const account = secretAccountStore(context.secrets);
+  const account = renewing(secretAccountStore(context.secrets), renewAt(process.env[WEB_URL_VAR] ?? CLOUD_BASE));
   const accountApi = cloudApi({ base: process.env[WEB_URL_VAR], token: () => accountToken(account) });
 
   const alertWindows: Record<AlertKind, (text: string, action: string) => Thenable<string | undefined>> = {
@@ -185,8 +185,11 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     notices: { store: globalStateNoticeStore(context.globalState), entries: changelogFile(join(dirname(host.launcher), 'changelog.json')), subscribe: subscribeAt(process.env[WEB_URL_VAR] ?? CLOUD_BASE) },
     support: globalStateSupportStore(context.globalState),
     localBridge: publishLocal,
+    secrets: context.secrets,
+    iconsDir: join(context.globalStorageUri.fsPath, 'browser-icons'),
     adapterDir: join(context.globalStorageUri.fsPath, 'adapters'),
     chatImagesDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'chat-images'),
+    flowsCacheDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'flows-cache'),
     agents: () => machineAgents(vscode.env.appName, vscode.extensions.all.map((extension) => extension.id.toLowerCase())),
     usage: vsCodeUsage(context),
     skillHint: { fs: nodeHintFs, home: homedir(), surface: HintSurface.Panel, never: () => context.globalState.get(SKILL_HINT_NEVER) === true, setNever: async () => context.globalState.update(SKILL_HINT_NEVER, true) },

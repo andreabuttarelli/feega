@@ -40,13 +40,13 @@ export enum FocusControl {
   Transparent = 'transparent'
 }
 
-type ViewSpec = { title: (name: string) => string; icon: ViewIcon; closable: boolean; controls: FocusControl[]; chrome: Chrome };
+type ViewSpec = { title: (name: string) => string; icon: ViewIcon; closable: boolean; controls: FocusControl[]; chrome: Chrome; beside: boolean };
 
 export const VIEWS: Record<ViewKind, ViewSpec> = {
-  [ViewKind.Editor]: { title: () => 'Page', icon: ViewIcon.House, closable: false, controls: [], chrome: Chrome.Full },
-  [ViewKind.PagesCanvas]: { title: () => 'Flows', icon: ViewIcon.Grid, closable: false, controls: [], chrome: Chrome.Bare },
-  [ViewKind.ComponentsCanvas]: { title: () => 'Components canvas', icon: ViewIcon.Boxes, closable: true, controls: [], chrome: Chrome.Bare },
-  [ViewKind.Focus]: { title: (name) => name, icon: ViewIcon.Component, closable: true, controls: [FocusControl.Zoom, FocusControl.Transparent], chrome: Chrome.Full }
+  [ViewKind.Editor]: { title: () => 'Page', icon: ViewIcon.House, closable: false, controls: [], chrome: Chrome.Full, beside: false },
+  [ViewKind.PagesCanvas]: { title: () => 'Flows', icon: ViewIcon.Grid, closable: false, controls: [], chrome: Chrome.Bare, beside: true },
+  [ViewKind.ComponentsCanvas]: { title: () => 'Components canvas', icon: ViewIcon.Boxes, closable: true, controls: [], chrome: Chrome.Bare, beside: false },
+  [ViewKind.Focus]: { title: (name) => name, icon: ViewIcon.Component, closable: true, controls: [FocusControl.Zoom, FocusControl.Transparent], chrome: Chrome.Full, beside: false }
 };
 
 const PRESENTATION: Record<HostKind, Presentation> = {
@@ -98,6 +98,8 @@ export const shellTabsOf =(tabs: ViewTab[]): ViewTab[] => tabs.filter((tab) => t
 export const shellTitleOf = (project: string, title: string): string => `${project} · ${title}`;
 
 export const barControlsOf = (kind: ViewKind): FocusControl[] => VIEWS[kind].controls;
+
+export const besideOf = (kind: ViewKind): boolean => VIEWS[kind].beside;
 
 export const chromeOf = (kind: ViewKind): Chrome => VIEWS[kind].chrome;
 

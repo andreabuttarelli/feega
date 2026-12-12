@@ -9,9 +9,13 @@
   import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_DELAY_MS, POOL_CAP, SETTLE_MS, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
+  import { FREEZE } from '../messages';
+  import { BUDGET, nextBudget, type Sample } from './canvas-budget';
+  import { TICK_MS, meter } from './canvas-meter';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
-  import { CanvasKey, actualView, canvasKeyOf, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
+  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
   import { onDestroy, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean };
@@ -19,6 +23,7 @@
   type Props = {
     frames: F[];
     bounds: Bounds;
+    startBounds?: Bounds;
     label: string;
     testid: string;
     minLiveWidth?: number;
@@ -30,30 +35,39 @@
     stale?: { keys: string[] } | null;
     snug?: boolean;
     liveCap?: number;
+    pinned?: string[];
+    adaptive?: boolean;
+    sampler?: () => Sample;
+    tickMs?: number;
     frameBadge?: (frame: F) => string | null;
+    frameLabels?: 'always' | 'hover';
     onstatus?: (key: string, status: MountStatus) => void;
     reload?: Record<string, number>;
     snapshots?: Record<string, Snapshot>;
     unrendered?: string[];
-    onview?: (view: CanvasView, viewport: Viewport) => void;
+    startView?: CanvasView | null;
+    onview?: (view: CanvasView, viewport: Viewport, touched: boolean) => void;
     world?: Snippet;
     overlay?: Snippet;
+    hud?: Snippet;
     bar?: Snippet;
     onhover?: (frame: F | null) => void;
+    onuser?: () => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, bar, onhover, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onuser = () => undefined, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
   const FIRST_SHOT_DELAY_MS = 800;
   const RECAPTURE_DELAY_MS = 1200;
+  const FREEZE_DELAY_MS = 1500;
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
-  let view = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
-  let touched = $state(false);
+  let view = $state<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
+  let touched = $state(untrack(() => startView) !== null);
   let fitted = false;
   let failed = $state<string[]>([]);
   let reasons = $state<Record<string, string>>({});
@@ -62,6 +76,10 @@
   let shots = $state<Record<string, string>>({});
   let retiring = $state<string[]>([]);
   let settledView = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
+  let budget = $state(BUDGET.wave);
+  let lastSample = $state<Sample | null>(null);
+  const cap = $derived(adaptive ? budget : liveCap);
+  const debug = typeof localStorage?.getItem === 'function' && localStorage.getItem('feega.debug') === '1';
   let live = $state<string[]>([]);
   let pool = $state<string[]>([]);
   let loaded = $state(new Set<string>());
@@ -79,13 +97,13 @@
   let before: { view: CanvasView; touched: boolean } | null = null;
   let glide = 0;
 
-  function glideTo(goal: CanvasView) {
+  function glideTo(goal: CanvasView, ms = GLIDE_MS, curve = easeOut) {
     cancelAnimationFrame(glide);
     const from = view;
     const start = performance.now();
     const step = (now: number) => {
-      const t = (now - start) / GLIDE_MS;
-      view = glideView(from, goal, t);
+      const t = (now - start) / ms;
+      view = glideView(from, goal, t, curve);
       if (t < 1) {
         glide = requestAnimationFrame(step);
       }
@@ -100,6 +118,21 @@
   export function focusOn(target: Bounds) {
     touched = true;
     glideTo(fitView(target, viewport));
+  }
+
+  export function follow(point: Point, scale: number) {
+    const goal = cameraFor(view, viewport, point, scale);
+    if (!goal) {
+      return;
+    }
+    touched = true;
+    glideTo(goal, SWARM_GLIDE_MS, easeInOut);
+  }
+
+  export function track(point: Point, scale: number) {
+    cancelAnimationFrame(glide);
+    touched = true;
+    view = trackView(view, viewport, point, scale);
   }
 
   export function unfocus() {
@@ -127,12 +160,15 @@
 
   $effect(() => {
     if (!touched && (!fitted || snapshots) && viewport.w > 0) {
-      view = fitView(bounds, viewport);
+      view = fitView(startBounds ?? bounds, viewport);
       fitted = true;
     }
   });
 
   function shoot(key: string): Promise<void> {
+    if (snapshots) {
+      return queue;
+    }
     queue = queue.then(async () => {
       const el = frameEls[key];
       const png = el ? await shotOf(el) : null;
@@ -181,14 +217,27 @@
   });
 
   $effect(() => {
-    onview?.(view, viewport);
+    onview?.(view, viewport, touched);
   });
 
   $effect(() => {
-    const next = snapshots ? [] : liveSet(frames, settledView, viewport, untrack(() => live), minLiveWidth, liveCap);
+    const next = liveSet(frames.filter((f) => srcOf(f) !== null), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned);
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }
+  });
+
+  $effect(() => {
+    if (!adaptive) {
+      return;
+    }
+    const gauge = sampler ? { sample: sampler, stop: () => undefined } : meter();
+    const timer = setInterval(() => {
+      lastSample = gauge.sample();
+      budget = nextBudget(budget, lastSample);
+    }, tickMs);
+
+    return () => (clearInterval(timer), gauge.stop());
   });
 
   function forget(key: string) {
@@ -205,7 +254,7 @@
   }
 
   $effect(() => {
-    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: Math.max(POOL_CAP, liveCap), maxLoading: MAX_LOADING });
+    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading: MAX_LOADING });
     if (plan.pool.join() !== untrack(() => pool).join()) {
       pool = plan.pool;
     }
@@ -218,14 +267,25 @@
     }
   }
 
+  function freeze(key: string) {
+    const win = frameEls[key]?.contentWindow;
+    if (win && frameEls[key]?.src) {
+      win.postMessage({ type: FREEZE }, new URL(frameEls[key]!.src).origin);
+    }
+  }
+
   function onload(key: string) {
     settled(key);
     setTimeout(() => (ready = new Set([...ready, key])), PAINT_DELAY_MS);
+    if (snapshots) {
+      setTimeout(() => freeze(key), FREEZE_DELAY_MS);
+    }
     setTimeout(() => void shoot(key), FIRST_SHOT_DELAY_MS);
   }
 
   function register(node: HTMLIFrameElement, key: string) {
     frameEls[key] = node;
+    forget(key);
     const giveUp = setTimeout(() => settled(key), LOAD_TIMEOUT_MS);
 
     return { destroy: () => (clearTimeout(giveUp), delete frameEls[key]) };
@@ -240,6 +300,7 @@
   function onwheel(e: WheelEvent) {
     e.preventDefault();
     touched = true;
+    onuser();
     const action = wheelOf(e);
     view = action.kind === 'zoom' ? zoomAround(view, action.factor, pointOf(e)) : panBy(view, action.dx, action.dy);
   }
@@ -263,6 +324,7 @@
     };
     panning = true;
     touched = true;
+    onuser();
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
   }
@@ -277,6 +339,7 @@
 
   function step(direction: 1 | -1) {
     touched = true;
+    onuser();
     view = stepView(view, direction, viewport);
   }
 
@@ -344,13 +407,13 @@
     {#each frames as frame (frame.key)}
       {@const hit = hitOf(frame)}
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
-        <span class="frame-label">{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
+        <span class="frame-label" class:onhover={frameLabels === 'hover'}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
         {#if imageOf(frame.key)}<img class="shot" src={imageOf(frame.key)} alt="" draggable="false" />{:else}
           <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={cannotRender(frame.key) ? CardState.Failed : CardState.Loading}>{@render card(frame, cannotRender(frame.key) ? CardState.Failed : CardState.Loading, reasons[frame.key] ?? '')}</div>
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key reload[frame.key] ?? 0}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
         <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onclick={() => onopen(frame)}></button>
       </div>
@@ -362,18 +425,22 @@
 
 
   <div class="zoombar" data-testid="canvas-zoom">
-    <button type="button" aria-label="Zoom out" title="Zoom out (-)" onclick={() => step(-1)}><Minus size={14} /></button>
+    <button type="button" aria-label="Zoom out" title="Zoom out (-)" onclick={() => step(-1)}><Minus size={16} strokeWidth={1.5} /></button>
     <span class="percent" data-testid="canvas-percent">{percentOf(view.scale)}</span>
-    <button type="button" aria-label="Zoom in" title="Zoom in (+)" onclick={() => step(1)}><Plus size={14} /></button>
-    <button type="button" aria-label="Zoom to fit" title="Zoom to fit (0)" data-testid="canvas-fit" onclick={fit}><Maximize size={14} /></button>
+    <button type="button" aria-label="Zoom in" title="Zoom in (+)" onclick={() => step(1)}><Plus size={16} strokeWidth={1.5} /></button>
+    <button type="button" aria-label="Zoom to fit" title="Zoom to fit (0)" data-testid="canvas-fit" onclick={fit}><Maximize size={16} strokeWidth={1.5} /></button>
+    {#if bar}<span class="sep" aria-hidden="true"></span>{/if}
     {@render bar?.()}
   </div>
+  {@render hud?.()}
+  {#if debug && adaptive}<div class="debug" data-testid="canvas-debug">live {live.length}/{budget} · {Math.round(lastSample?.fps ?? 0)} fps · long {lastSample?.longTasks ?? 0} · heap {lastSample === null || lastSample.heapRatio === null ? 'n/a' : Math.round(lastSample.heapRatio * 100) + '%'}</div>{/if}
 </div>
 
 <style>
   .canvas {
+    --skeleton: color-mix(in srgb, var(--ui-text) 7%, transparent);
     position: absolute;
-    inset: var(--top-row) 0 0 0;
+    inset: var(--canvas-top, var(--top-row)) 0 0 0;
     z-index: 20;
     overflow: hidden;
     background-color: var(--ui-backdrop);
@@ -394,8 +461,11 @@
   .frame {
     position: absolute;
     container-type: inline-size;
+    border-radius: min(calc(6px / var(--zoom)), 2cqw);
     background: var(--ui-panel);
-    box-shadow: 0 0 0 calc(1px / var(--zoom)) var(--ui-divider);
+    box-shadow:
+      0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 10%, transparent),
+      0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
   }
 
   .frame.snug {
@@ -411,6 +481,25 @@
 
   .card {
     overflow: hidden;
+  }
+
+  .shot,
+  iframe,
+  .card,
+  .more {
+    border-radius: inherit;
+  }
+
+  .card[data-state='loading']:not([data-covered='true']) {
+    background:
+      linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ui-text) 7%, transparent) 50%, transparent 70%) 0 0 / 200% 100%,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 7% / 18% 3% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 22% / 62% 7% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 33% / 44% 7% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 48% / 84% 24% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 78% / 40% 4% no-repeat,
+      linear-gradient(var(--skeleton), var(--skeleton)) 8% 86% / 54% 4% no-repeat;
+    animation: shimmer 1.4s linear infinite;
   }
 
   .snug .card {
@@ -465,6 +554,15 @@
     line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: opacity var(--ui-dur-fast);
+  }
+
+  .frame-label.onhover {
+    opacity: 0;
+  }
+
+  .frame:hover .frame-label.onhover {
+    opacity: 1;
   }
 
   .badge {
@@ -503,6 +601,18 @@
     transition: opacity 160ms ease-out;
   }
 
+  .debug {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 70%);
+    color: #fff;
+    font: 11px monospace;
+    pointer-events: none;
+  }
+
   .card {
     position: absolute;
     inset: 0;
@@ -528,11 +638,13 @@
     display: grid;
     align-items: end;
     justify-items: center;
-    height: min(20%, 600px);
-    padding-bottom: 1em;
-    background: linear-gradient(transparent, var(--ui-panel));
-    color: var(--ui-text-2);
-    font-size: min(calc(13px / var(--zoom)), 6cqw);
+    height: min(16%, 480px);
+    padding-bottom: 1.2em;
+    background: linear-gradient(transparent, color-mix(in srgb, var(--ui-panel) 94%, transparent) 70%);
+    color: var(--ui-text-3);
+    font-size: min(calc(11px / var(--zoom)), 5cqw);
+    font-weight: 500;
+    letter-spacing: 0.02em;
     pointer-events: none;
   }
 
@@ -552,6 +664,7 @@
 
   .hit:hover:not(:disabled),
   .hit:focus-visible {
+    border-radius: inherit;
     outline: calc(2px / var(--zoom)) solid var(--ui-accent);
     outline-offset: calc(2px / var(--zoom));
   }
@@ -583,17 +696,27 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 3px;
+    padding: 4px;
     border-radius: var(--ui-radius-lg);
     background: var(--ui-panel);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent),
+      0 6px 20px color-mix(in srgb, #000 28%, transparent);
     transform: translateX(-50%);
   }
 
-  .zoombar button {
+  .zoombar :global(.sep) {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--ui-divider);
+  }
+
+  .zoombar :global(button) {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: none;
@@ -601,9 +724,14 @@
     cursor: pointer;
   }
 
-  .zoombar button:hover {
+  .zoombar :global(button:hover) {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .zoombar :global(button.on) {
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
   }
 
   .percent {

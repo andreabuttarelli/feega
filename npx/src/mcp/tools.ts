@@ -8,7 +8,10 @@ export const BILLING_URL = `${CLOUD_BASE}/app/settings/billing`;
 export type CloudDeps = { api: CloudApi; share: ShareHost; editors: Editors; cwd: string };
 
 export class Picture {
-  constructor(readonly png: string) {}
+  constructor(
+    readonly png: string,
+    readonly text?: string
+  ) {}
 }
 
 export type Tool = { description: string; input: z.ZodRawShape; run: (input: any) => Promise<unknown> };

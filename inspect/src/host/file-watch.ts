@@ -5,7 +5,7 @@ import { scanProject } from './project-scan';
 export type Watch = (root: string, changed: () => void) => { dispose: () => void };
 
 const SOURCE = /\.(tsx|jsx|ts|js|svelte|vue|astro|mjs|html|css)$|(^|\/)(tsconfig|jsconfig|package)\.json$/;
-const IGNORED_DIR = /(^|\/)(node_modules|\.git|dist|build|\.next|\.nuxt|\.svelte-kit|\.output|coverage)(\/|$)/;
+const IGNORED_DIR = /(^|\/)(node_modules|\.git|dist|build|\.next|\.nuxt|\.svelte-kit|\.output|coverage|\.feega\/preview)(\/|$)/;
 const POLL_MS = 2000;
 
 export const WATCHED = (path: string): boolean => SOURCE.test(path) && !IGNORED_DIR.test(path);
