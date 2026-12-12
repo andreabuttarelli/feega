@@ -1,5 +1,5 @@
 import type { FileChange } from '@feega/live-edit/files';
-import { applyPlan, createVariant, discardVariant, listVariants, overridesOf } from '../../../packages/source-map/src/variants-store';
+import { applyPlan, createVariant, staleReason, discardVariant, listVariants, overridesOf } from '../../../packages/source-map/src/variants-store';
 import { Framework } from '@feega/dev-run/run-plan';
 import type { Written } from './file-edits';
 
@@ -36,8 +36,6 @@ export type Applied = { ok: true } | { ok: false; reason: string };
 
 const NOT_AVAILABLE = 'Page variants are not available for this app yet';
 const NO_SERVER = 'Start the app to preview a variant';
-
-export const staleReason = (conflicts: string[]) => `${conflicts.join(', ')} changed since this variant began. Discard the variant or redo it on the new page.`;
 
 export function pageVariants(deps: Deps) {
   const proxies = new Map<string, Proxy>();

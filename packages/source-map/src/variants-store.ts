@@ -22,6 +22,8 @@ export type PlanChange = { path: string; before: string; after: string };
 
 export type Plan = { ok: true; changes: PlanChange[] } | { ok: false; conflicts: string[] };
 
+export const staleReason = (conflicts: string[]) => `${conflicts.join(', ')} changed since this variant began. Discard the variant or redo it on the new page.`;
+
 const hashOf = (text: string | null) => (text === null ? null : createHash('sha1').update(text).digest('hex'));
 
 const dirOf = (root: string, id: string) => {
