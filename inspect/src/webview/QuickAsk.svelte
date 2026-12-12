@@ -201,7 +201,7 @@
     border-radius: inherit;
     background: var(--ring);
     filter: blur(8px);
-    opacity: 0.35;
+    opacity: 0.3;
   }
 
   .inner {
@@ -210,8 +210,9 @@
     gap: 8px;
     padding: 4.5px 4.5px 4.5px 14px;
     border-radius: var(--ui-radius-full);
-    background-color: var(--ui-panel);
-    background-image: linear-gradient(var(--ui-float), var(--ui-float));
+    background: color-mix(in srgb, var(--ui-float) 70%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     color: var(--ui-text);
   }
 
