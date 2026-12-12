@@ -34,6 +34,9 @@
   import type { FilesChange } from './files-change';
   import type { PageTarget, Thread } from './comments';
   import SnapComposer from './SnapComposer.svelte';
+  import IssueBadge from './IssueBadge.svelte';
+  import SiteChecks from './SiteChecks.svelte';
+  import { siteChecks } from './site-checks.svelte';
   import type { CommentDraft } from '../host/cloud-api';
   import PinLayer, { type PinBox } from './PinLayer.svelte';
   import { elementUnder, sourceOfText, type Rect, type SnapAsk } from './snapshot-comments';
@@ -84,6 +87,9 @@
   const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snapFor(snaps, f.key, f.target)).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snapFor(snaps, f.key, f.target)!.url, capped: snapFor(snaps, f.key, f.target)!.capped || snapFor(snaps, f.key, f.target)!.height > f.height }])));
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null).map((f) => f.key)]);
 
+  const problemsOf = $derived(Object.fromEntries(siteChecks.problems(rows).map((page) => [page.route, page])));
+  const checkPages = $derived(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })));
+
   const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
 
   const pathsOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.to))] : []);
@@ -114,13 +120,15 @@
 
   const INTERACTION_QUIET_MS = 600;
   let quiet: ReturnType<typeof setTimeout> | undefined;
+  let moving = $state(false);
 
   function watch(next: CanvasView, size: Viewport) {
     view = next;
     viewport = size;
     queue.hold(true);
+    moving = true;
     clearTimeout(quiet);
-    quiet = setTimeout(() => queue.hold(false), INTERACTION_QUIET_MS);
+    quiet = setTimeout(() => (queue.hold(false), (moving = false)), INTERACTION_QUIET_MS);
   }
   const anchors = $derived(Object.fromEntries(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => [f.route, snaps[f.key]?.anchors ?? []])));
   const edges = $derived([...edgesOf(rows, new Set(navOpen)), ...Object.values(shownTrees).flatMap(treeEdgesOf)]);
@@ -309,7 +317,7 @@
     <RecordedFlows cards={recorded.cards} rows={recorded.rows} {replaying} onopen={openRecorded} {onreplay} />
     <StickyNotes {notes} scale={view.scale} onchange={onnotes} />
     {#each layout.rows as row (row.route)}
-      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{row.route}</button>{/if}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
+      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{row.route}</button>{/if}{#if problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}
@@ -331,6 +339,8 @@
     {#if frame.target === null}<div class="manual"><ExampleField pattern={frame.route} onadd={(path) => onadd(frame.route, path)} /></div>{/if}
   {/snippet}
 </CanvasShell>
+
+<SiteChecks pages={checkPages} {base} {changed} {moving} />
 
 {#if asking}
   <SnapComposer ask={asking} enabled={commentsOn} onsend={(draft) => (onsnapcomment(draft), (asking = null))} oncancel={() => (asking = null)} />

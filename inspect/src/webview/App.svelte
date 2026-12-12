@@ -222,6 +222,9 @@
   import AiPanel from './AiPanel.svelte';
   import FlowsSidebar from './FlowsSidebar.svelte';
   import { aiDraft } from './ai-state.svelte';
+  import { siteChecks } from './site-checks.svelte';
+  import { openOfIssue } from './site-fix';
+  import type { Issue, PageProblems } from './site-issues';
   import CloudAgentPanel from './CloudAgentPanel.svelte';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
@@ -1309,9 +1312,15 @@
 
   let pendingState: PageStateChoice | null = null;
 
+  function openIssue(page: PageProblems, issue: Issue) {
+    siteChecks.seen(page.route);
+    openFromCanvas(openOfIssue(page, issue));
+  }
+
   function openFromCanvas(target: CanvasOpen) {
     const state = target.state ?? PageStateChoice.Default;
     showView(ViewKind.Editor);
+    target.select && selectText(target.select, (source) => (pendingSelect = source));
     pickSize(target.size);
     pendingPath = target.path ?? null;
     pageState = state;
@@ -2904,7 +2913,7 @@
     {#if cms}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else if beside}
-      <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} />
+      <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} problems={siteChecks.problems(pages)} order={siteChecks.order} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={openIssue} onfix={askAiAbout} onorder={(order) => (siteChecks.order = order)} />
     {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <ScrollTabs class="tab-list left-head">

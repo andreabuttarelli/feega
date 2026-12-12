@@ -29,6 +29,22 @@ A page that fetches its data needs no library. For loading, error and empty, Fee
 
 Branches come from the page itself. Feega finds the buttons that open something, such as menus (`aria-expanded`, `aria-haspopup`), `<details>`, tabs and buttons that open a dialog, clicks each one in a hidden copy of the page, draws the result and puts the page back. Each result is a card under the page, with an arrow from the element that opened it. A submenu is one level further down, and no branch goes deeper. Links and form buttons are never clicked, and at most eight branches are drawn per page.
 
+## Problems
+
+Flows checks every page for what is broken, without recording anything. The checks run in the live cards already on the canvas. A page with no live card is loaded once in a hidden phone-sized frame, one page at a time and only while the canvas is not moving.
+
+Three things are checked:
+
+- **Broken links.** Each link to the same site is requested from your dev server. A link is reported when the server answers 404 or 5xx, or does not answer. Links to other sites are not checked.
+- **Errors.** Console errors, uncaught errors and unhandled promise rejections, images and scripts that fail to load, and `fetch` or `XMLHttpRequest` calls that answer 4xx or 5xx or never answer.
+- **Phone problems.** In a phone-width page, a page that scrolls sideways, elements that stick out past the screen, and text cut off by a box with `overflow: hidden`. Menus waiting off screen, fixed elements, boxes that scroll and text with an ellipsis are left out.
+
+Each page name on the canvas carries a badge with its number of problems, red when one is an error and orange when all are warnings. A page that was checked and has none shows a quiet check.
+
+The Problems list sits at the top of the Flows list on the left. It lists the pages with problems, the page with most problems first. Click a page to see its problems, with the file and line of the element when Feega knows it. Click a problem to open that page in Design with the element selected; a phone problem opens at phone size. Fix with agent writes a prompt in the Agent tab with the page, the problem and the file and line. It is not sent. Sort pages, in the Problems header, orders the Pages list by problems instead of by the canvas.
+
+When you save a page file, that page is marked changed and checked again. The mark stays until you open one of its problems.
+
 ## Comments
 
 Comments need a shared session. They anchor to an element or to a page.
