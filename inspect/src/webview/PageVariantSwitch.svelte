@@ -8,11 +8,15 @@
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
   import type { VariantsView } from '../host/page-variants';
+  import type { SharedChoice } from '../host/variant-choice';
   import { BASE_LABEL, activeRow, labelOf, nextName } from './page-variant-menu';
+  import PageVariantSave from './PageVariantSave.svelte';
 
-  type Props = { view: VariantsView | null; refused?: string | null; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void; onshare: (id: string, shared: boolean) => void };
+  type Props = { view: VariantsView | null; refused?: string | null; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void; onshare: (id: string, shared: boolean) => void; onsave: (id: string, route: string, shared: SharedChoice) => void };
 
-  let { view, refused = null, onuse, onnew, onapply, ondiscard, onshare }: Props = $props();
+  let { view, refused = null, onuse, onnew, onapply, ondiscard, onshare, onsave }: Props = $props();
+
+  let saving = $state(false);
 
   const active = $derived(activeRow(view));
 
@@ -58,12 +62,14 @@
         {#if active}
           <DropdownMenu.Separator class="variant-sep" />
           <DropdownMenu.Item class="dropdown-item" onSelect={() => onapply(active.id)} data-testid="variant-apply"><span class="check"></span>Apply to the real files</DropdownMenu.Item>
+          <DropdownMenu.Item class="dropdown-item" onSelect={() => (saving = true)} data-testid="variant-save-page"><span class="check"></span>Save as new page…</DropdownMenu.Item>
           <DropdownMenu.Item class="dropdown-item" onSelect={() => discard(active.id)} data-testid="variant-discard"><span class="check"></span>Discard this variant</DropdownMenu.Item>
         {/if}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
 {/if}
+{#if saving && active}<PageVariantSave row={active} onsave={(id, route, shared) => ((saving = false), onsave(id, route, shared))} oncancel={() => (saving = false)} />{/if}
 {#if confirming && active}
   <Dialog label="Discard for everyone?" testid="discard-shared-dialog" size={DialogSize.Small} onescape={() => (confirming = false)} onclose={() => (confirming = false)}>
     <h2>Discard for everyone?</h2>

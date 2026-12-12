@@ -15,6 +15,16 @@ export function nextName(rows: VariantRow[]): string {
   }
 }
 
+const HOME_BASE = '/home';
+const NOT_SLUG = /[^a-z0-9]+/g;
+const EDGE_DASH = /^-+|-+$/g;
+
+export function pageRouteOf(route: string, name: string): string {
+  const slug = name.toLowerCase().replace(NOT_SLUG, '-').replace(EDGE_DASH, '');
+
+  return `${route === '/' ? HOME_BASE : route}-${slug}`;
+}
+
 export const activeRow = (view: VariantsView | null): VariantRow | null => view?.rows.find((r) => r.id === view.active) ?? null;
 
 export const labelOf = (view: VariantsView | null): string => activeRow(view)?.name ?? BASE_LABEL;
