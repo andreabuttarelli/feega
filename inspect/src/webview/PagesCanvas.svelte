@@ -1,5 +1,13 @@
 <script lang="ts">
   import CanvasShell from './CanvasShell.svelte';
+  import { replayOnFrame } from './canvas-shot';
+  import SwarmLayer from './SwarmLayer.svelte';
+  import SwarmPanel from './SwarmPanel.svelte';
+  import { RunPhase, swarmRun, type SwarmPort } from './swarm-run.svelte';
+  import { swarmFixPrompt } from './swarm-fix';
+  import { LOCATE, replayOf } from './swarm-replay';
+  import { Act, Screen, type Scenario } from './swarm-scenario';
+  import Users from '@lucide/svelte/icons/users';
   import { onDestroy, tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
   import { cardLinks } from './canvas-links';
@@ -49,9 +57,9 @@
   import { bandOf, type BandCard } from './variant-band';
   import type { VariantsView } from '../host/page-variants';
 
-  type Props = { pageVariants?: VariantsView | null; onvariant?: (id: string | null, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { swarm?: Scenario | null; pageVariants?: VariantsView | null; onvariant?: (id: string | null, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { pageVariants = null, onvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { swarm = null, pageVariants = null, onvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
 
   const FLOWS_MIN_LIVE_WIDTH = 40;
 
@@ -261,6 +269,71 @@
     asking = { target: { card: key, label: at.label, url: at.url, rect }, found: src ? sourceOfText(src) : null, fallback: at.fallback };
   }
 
+  const SWARM_SETTLE_MS = 3000;
+  const SWARM_RESTORE_MS = 1500;
+  let reloads = $state<Record<string, number>>({});
+
+  const swarmFrame = (route: string, size: Size) => layout.frames.find((f) => f.route === route && f.size === size && !f.variant) ?? null;
+
+  const swarmIframe = (route: string, size: Size) => {
+    const key = swarmFrame(route, size)?.key;
+
+    return key ? document.querySelector<HTMLIFrameElement>(`[data-testid=pages-canvas] [data-key="${key}"] iframe`) : null;
+  };
+
+  const phoneRoutes = (scenario: Scenario) => scenario.runs.filter((run) => scenario.personas.find((p) => p.id === run.persona)?.screen === Screen.Phone).flatMap((run) => run.steps.map((step) => step.route));
+
+  async function prepareSwarm(scenario: Scenario) {
+    for (const route of new Set(phoneRoutes(scenario))) {
+      if (!shownDevices(devices, route).includes(Size.Phone)) {
+        toggle(route, Size.Phone);
+      }
+    }
+    await tick();
+    const used = new Set(scenario.runs.flatMap((run) => run.steps.map((step) => `${step.route}|${scenario.personas.find((p) => p.id === run.persona)?.screen === Screen.Phone ? Size.Phone : Size.Desktop}`)));
+    const frames = [...used].flatMap((one) => swarmFrame(one.split('|')[0], one.split('|')[1] as Size) ?? []);
+    const around = frames.map((f): Bounds => ({ x: f.x, y: f.y, width: f.width, height: f.height })).reduce<Bounds | null>((all, one) => (all ? unionOf(all, one) : one), null);
+    if (around) {
+      shell?.focusOn(around);
+    }
+    await new Promise((resolve) => setTimeout(resolve, SWARM_SETTLE_MS));
+  }
+
+  const swarmPort: SwarmPort = {
+    now: () => performance.now(),
+    frames(next) {
+      let id = 0;
+      const loop = (at: number) => (next(at), (id = requestAnimationFrame(loop)));
+      id = requestAnimationFrame(loop);
+
+      return () => cancelAnimationFrame(id);
+    },
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    box: (route, size) => swarmFrame(route, size),
+    async locate(ref) {
+      const frame = swarmIframe(ref.route, ref.size);
+
+      return frame ? ((await replayOnFrame(frame, LOCATE(ref.target.text!))).rect ?? null) : null;
+    },
+    prepare: prepareSwarm,
+    async act(ref, step) {
+      const frame = swarmIframe(ref.route, ref.size);
+      if (!frame) {
+        return;
+      }
+      await replayOnFrame(frame, replayOf(step));
+      const key = swarmFrame(ref.route, ref.size)?.key;
+      if (step.act === Act.Click && step.to && key) {
+        setTimeout(() => (reloads = { ...reloads, [key]: (reloads[key] ?? 0) + 1 }), SWARM_RESTORE_MS);
+      }
+    }
+  };
+
+  const swarmNow = swarmRun(swarmPort);
+  const swarming = $derived(swarmNow.phase === RunPhase.Preparing || swarmNow.phase === RunPhase.Running);
+  const toggleSwarm = () => (swarming ? swarmNow.stop() : swarm && void swarmNow.start(swarm));
+  const fixSwarm = (finding: Parameters<typeof swarmFixPrompt>[0]) => onask(swarmFixPrompt(finding, fileOf(finding.route)));
+
   const openRecorded = (route: string) => onopen({ route, size: Size.Desktop });
 
   function ondblclick(e: MouseEvent) {
@@ -369,6 +442,7 @@
   onopen={openFrame}
   {onclose}
   onhover={hoverFrame}
+  reload={reloads}
 >
   {#snippet world()}
     <RecordedFlows cards={recorded.cards} rows={recorded.rows} {replaying} onopen={openRecorded} {onreplay} />
@@ -380,14 +454,17 @@
   {/snippet}
   {#snippet overlay()}
     <PinLayer boxes={pinTargets.map((t) => t.box)} {threads} {commenting} active={activePin} oncompose={composeSnap} {onpin} />
-    <FlowArrows arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
+    <FlowArrows lit={swarmNow.lit} arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
+    <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} boxOf={swarmFrame} />
   {/snippet}
   {#snippet hud()}
+    {#if swarmNow.phase === RunPhase.Done && swarmNow.summary}<SwarmPanel summary={swarmNow.summary} onfix={fixSwarm} onclose={swarmNow.stop} />{/if}
     {#if hintShown({ flows: flows.length, pages: rows.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
   {/snippet}
   {#snippet bar()}
     <button type="button" class="record" class:labelled={flows.length === 0} aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><span class="rec" aria-hidden="true"></span>{#if flows.length === 0}<span class="record-label" data-testid="canvas-record-first">Record a flow</span>{/if}</button>
     {#if flows.length > 0}<button type="button" class="replay-all" aria-label="Replay all flows" title="Replay every recorded flow and check each step" data-testid="canvas-replay-all" disabled={replaying !== null} onclick={onreplayall}><Play size={14} strokeWidth={1.5} /><span class="record-label">Replay all</span></button>{/if}
+    {#if swarm}<button type="button" class="swarm-run" class:on={swarming} aria-label="Test with agents" title="Test the site with a swarm of agents: each one has a goal, and leaves notes where it struggled" data-testid="canvas-swarm" onclick={toggleSwarm}><Users size={14} strokeWidth={1.5} /><span class="record-label">{swarming ? 'Stop test' : 'Test with agents'}</span></button>{/if}
     <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={16} strokeWidth={1.5} /></button>
@@ -417,6 +494,7 @@
     padding: 0 10px 0 8px;
   }
 
+  :global(.zoombar .swarm-run.swarm-run),
   :global(.zoombar .replay-all.replay-all) {
     display: inline-flex;
     align-items: center;
