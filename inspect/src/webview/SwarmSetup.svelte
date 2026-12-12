@@ -3,9 +3,9 @@
   import { Screen } from './swarm-scenario';
   import { MAX_PERSONAS, PilotKind, SUGGESTED, type GoalRow } from './swarm-setup';
 
-  type Props = { routes?: string[]; onstart: (rows: GoalRow[], start: string, pilot: PilotKind) => void; onreplay?: (() => void) | null; onclose: () => void };
+  type Props = { routes?: string[]; onstart: (rows: GoalRow[], start: string, pilot: PilotKind) => void; onreplay?: (() => void) | null; onclose?: (() => void) | null };
 
-  let { routes = ['/'], onstart, onreplay = null, onclose }: Props = $props();
+  let { routes = ['/'], onstart, onreplay = null, onclose = null }: Props = $props();
 
   let rows = $state<GoalRow[]>([{ goal: '', screen: Screen.Desktop }]);
   let start = $state(routes[0] ?? '/');
@@ -31,7 +31,7 @@
 <section class="setup" data-testid="swarm-setup" aria-label="Test with agents">
   <header>
     <h3>Test with agents</h3>
-    <button type="button" class="close" aria-label="Close" onclick={onclose}><X size={14} strokeWidth={1.5} /></button>
+    {#if onclose}<button type="button" class="close" aria-label="Close" onclick={onclose}><X size={14} strokeWidth={1.5} /></button>{/if}
   </header>
   <p class="lead">Each person gets a goal and uses your pages like a visitor. Your own coding agent decides every step, so Feega spends no credits.</p>
   <ul class="rows">
@@ -60,17 +60,7 @@
 
 <style>
   .setup {
-    position: absolute;
-    right: 16px;
-    bottom: 72px;
-    z-index: 40;
-    width: 380px;
-    padding: 14px;
-    border: 1px solid var(--ui-border, #fff2);
-    border-radius: var(--ui-radius-lg, 14px);
-    background: var(--ui-bg-raised, var(--ui-bg, #11162b));
     color: var(--ui-text);
-    box-shadow: 0 18px 50px #0008;
     font-size: var(--ui-text-sm, 12px);
   }
 

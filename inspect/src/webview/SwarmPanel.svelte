@@ -70,19 +70,7 @@
 
 <style>
   .panel {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    z-index: 40;
-    width: 360px;
-    max-height: calc(100% - 96px);
-    overflow: auto;
-    padding: 14px 14px 12px;
-    border: 1px solid var(--ui-border, #fff2);
-    border-radius: var(--ui-radius-lg, 14px);
-    background: var(--ui-bg-raised, var(--ui-bg, #11162b));
     color: var(--ui-text);
-    box-shadow: 0 18px 50px #0008;
     font-size: var(--ui-text-sm, 12px);
     animation: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
   }

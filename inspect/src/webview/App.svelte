@@ -165,6 +165,9 @@
   import TabChanges from '@lucide/svelte/icons/diff';
   import TabComments from '@lucide/svelte/icons/message-square';
   import TabAi from '@lucide/svelte/icons/sparkles';
+  import TabAgents from '@lucide/svelte/icons/users';
+  import SwarmAgents from './SwarmAgents.svelte';
+  import { dock as swarmDock } from './swarm-dock.svelte';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
   import TabSeo from '@lucide/svelte/icons/search';
   import MotionPanel from './MotionPanel.svelte';
@@ -588,6 +591,20 @@
   let probeId = 0;
   const probes = new Map<number, (probe: Probe) => void>();
   const shows = (t: Tab) => tabsOfSwitch(editorMode, shown === ViewKind.PagesCanvas).includes(t);
+  let agentsAsked = swarmDock.asked;
+  $effect(() => {
+    if (swarmDock.asked === agentsAsked) {
+      return;
+    }
+    agentsAsked = swarmDock.asked;
+    barClosed = false;
+    tab = Tab.Agents;
+  });
+  $effect(() => {
+    if (tab === Tab.Agents && !shows(Tab.Agents)) {
+      tab = Tab.Ai;
+    }
+  });
   let devStop = $state<DevStop | null>(null);
   let thanking = $state(false);
   let savedEdits = $state(0);
@@ -3217,6 +3234,7 @@
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
+        {#if shows(Tab.Agents)}<Tabs.Trigger value={Tab.Agents} class="tab" data-testid="agents-tab"><TabAgents size={14} />{TAB_LABEL[Tab.Agents]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Changes)}<Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
@@ -3270,6 +3288,9 @@
         {:else}
           <p class="empty">{emptyText(previewState)}</p>
         {/if}
+      </Tabs.Content>
+      <Tabs.Content value={Tab.Agents}>
+        <SwarmAgents />
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
         <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={() => (tab = Tab.Ai)} />
