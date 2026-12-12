@@ -131,7 +131,8 @@
 
   .aggregate {
     display: grid;
-    grid-template-columns: repeat(3, auto) 1fr;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
     gap: var(--ui-space-2) var(--ui-space-4);
     padding: var(--ui-space-2);
     border-radius: var(--ui-radius-sm);
@@ -148,6 +149,7 @@
   }
 
   .aggregate .objection {
+    grid-column: 1 / -1;
     white-space: normal;
   }
 
