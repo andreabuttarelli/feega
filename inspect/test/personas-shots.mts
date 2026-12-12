@@ -61,12 +61,35 @@ await page.keyboard.press('Escape');
 await page.locator('[data-testid=personas-mode]').click();
 await page.locator('[data-testid=personas-screen]').waitFor();
 assert.equal(await page.locator('[data-testid=persona-card]').count(), 3);
-await shot('5-personas-screen');
+await page.mouse.move(5, 5);
+await shot('5-personas-gallery');
 
-await page.locator('[data-testid=persona-role]').first().fill('VP of design');
-await page.locator('[data-testid=persona-role]').first().blur();
+const card = page.locator('[data-testid=persona-card]').first();
+await card.hover();
+const box = (await card.boundingBox())!;
+const FRAME_MS = 200;
+const FRAMES = 40;
+const framesDir = join(SHOTS, 'idle-frames');
+mkdirSync(framesDir, { recursive: true });
+for (let i = 0; i < FRAMES; i++) {
+  await page.screenshot({ path: join(framesDir, `f${String(i).padStart(3, '0')}.png`), clip: { x: box.x - 10, y: box.y - 10, width: box.width + 20, height: box.height + 20 } });
+  await page.waitForTimeout(FRAME_MS);
+}
+await shot('6-personas-hover');
+
+await card.click();
+await page.locator('[data-testid=persona-editor]').waitFor();
+assert.equal(await page.locator('[data-testid=persona-editor]').count(), 1, 'click opens the editor');
+await shot('7-personas-editor');
+
+await page.locator('[data-testid=persona-role]').fill('VP of design');
+await page.locator('[data-testid=persona-role]').blur();
 await page.waitForTimeout(300);
-await shot('6-personas-edited');
+await shot('8-personas-edited');
+
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+assert.equal(await page.locator('[data-testid=persona-editor]').count(), 0, 'Esc closes the editor');
 
 console.log('personas shots ok');
 await panel.close();
