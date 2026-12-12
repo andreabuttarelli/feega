@@ -10,7 +10,8 @@ export enum Tab {
   Changes = 'changes',
   Tokens = 'tokens',
   Seo = 'seo',
-  Ai = 'ai'
+  Ai = 'ai',
+  Agents = 'agents'
 }
 
 export const TAB_LABEL: Record<Tab, string> = {
@@ -18,7 +19,8 @@ export const TAB_LABEL: Record<Tab, string> = {
   [Tab.Properties]: 'Style',
   [Tab.Tokens]: 'Tokens',
   [Tab.Seo]: 'SEO',
-  [Tab.Changes]: 'Changes'
+  [Tab.Changes]: 'Changes',
+  [Tab.Agents]: 'Agents'
 };
 
 export const DEFAULT_TAB = Tab.Properties;

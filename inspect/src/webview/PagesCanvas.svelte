@@ -2,11 +2,10 @@
   import CanvasShell from './CanvasShell.svelte';
   import { replayOnFrame, shotOf } from './canvas-shot';
   import SwarmLayer from './SwarmLayer.svelte';
-  import SwarmPanel from './SwarmPanel.svelte';
+  import { dock } from './swarm-dock.svelte';
   import { RunPhase, swarmRun, type SwarmPort } from './swarm-run.svelte';
   import { swarmFixPrompt } from './swarm-fix';
-  import SwarmSetup from './SwarmSetup.svelte';
-  import { swarmLive, type CardRef, type LivePort } from './swarm-live.svelte';
+    import { swarmLive, type CardRef, type LivePort } from './swarm-live.svelte';
   import { PilotKind, personasOf, type GoalRow } from './swarm-setup';
   import { SWARM_ZOOM } from './swarm-camera';
   import { CameraEvent, CameraMode, movesCamera, nextMode } from './swarm-camera-mode';
@@ -457,7 +456,6 @@
   const scripted = swarmRun(swarmPort);
   const live = swarmLive(livePort);
   let liveOn = $state(false);
-  let setupOpen = $state(false);
   const swarmNow = $derived(liveOn ? live : scripted);
   const swarming = $derived(swarmNow.phase === RunPhase.Preparing || swarmNow.phase === RunPhase.Running);
   const staticRoutes = $derived(rows.filter((row) => !row.dynamic && !isErrorPage(row.route)).map((row) => row.route).sort((a, b) => Number(b === '/') - Number(a === '/')));
@@ -466,7 +464,6 @@
     cameraMode = CameraMode.Off;
     swarmLink?.stop();
     swarmNow.stop();
-    setupOpen = false;
   }
 
   function startLive(goals: GoalRow[], start: string, pilot: PilotKind) {
@@ -474,7 +471,6 @@
     if (personas.length === 0) {
       return;
     }
-    setupOpen = false;
     liveOn = true;
     reached = [];
     scripted.stop();
@@ -486,13 +482,37 @@
   }
 
   function replaySaved() {
-    setupOpen = false;
     liveOn = false;
     swarm && void scripted.start(swarm);
   }
 
-  const toggleSwarm = () => (swarming ? stopSwarm() : (setupOpen = !setupOpen));
+  const toggleSwarm = () => (swarming ? stopSwarm() : dock.open());
   const fixSwarm = (finding: Parameters<typeof swarmFixPrompt>[0]) => onask(swarmFixPrompt(finding, fileOf(finding.route)));
+
+  $effect(() =>
+    dock.attach({
+      get routes() {
+        return staticRoutes;
+      },
+      get canReplay() {
+        return swarm !== null;
+      },
+      get phase() {
+        return swarmNow.phase;
+      },
+      get summary() {
+        return swarmNow.summary;
+      },
+      get cursors() {
+        return swarmNow.cursors;
+      },
+      start: startLive,
+      stop: stopSwarm,
+      replay: replaySaved,
+      focus: focusPersona,
+      fix: fixSwarm
+    })
+  );
 
   const openRecorded = (route: string) => onopen({ route, size: Size.Desktop });
 
@@ -620,8 +640,6 @@
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
   {/snippet}
   {#snippet hud()}
-    {#if swarmNow.phase === RunPhase.Done && swarmNow.summary}<SwarmPanel summary={swarmNow.summary} onfix={fixSwarm} onclose={stopSwarm} oncopy={(text) => void navigator.clipboard.writeText(text)} onfocus={focusPersona} />{/if}
-    {#if setupOpen}<SwarmSetup routes={staticRoutes} onstart={startLive} onreplay={swarm ? replaySaved : null} onclose={() => (setupOpen = false)} />{/if}
     {#if hintShown({ flows: flows.length, pages: rows.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
   {/snippet}
   {#snippet bar()}

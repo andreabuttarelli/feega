@@ -50,7 +50,7 @@ describe('the mode switch', () => {
 
 describe('tabsOfSwitch', () => {
   it('shows only Agent and Changes in Flows', () => {
-    expect(tabsOfSwitch(EditorMode.Design, true)).toEqual([Tab.Ai, Tab.Changes]);
+    expect(tabsOfSwitch(EditorMode.Design, true)).toEqual([Tab.Ai, Tab.Agents, Tab.Changes]);
   });
 
   it('keeps the tabs of the mode when Flows is not on screen', () => {
