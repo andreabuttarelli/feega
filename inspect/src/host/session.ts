@@ -43,7 +43,10 @@ import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
 import { startRouteOf, statusOf } from './start-route';
-import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { PageBridge, devProxy } from './dev-proxy';
+import { pageVariants, variantsSupported } from './page-variants';
+import type { SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
@@ -272,7 +275,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await new Promise((done) => setTimeout(done, WATCHER_SEES_WRITE_MS));
     await fetch(new URL(route ?? '/', running.upstream), { signal: AbortSignal.timeout(COMPILE_TIMEOUT_MS) }).catch(() => undefined);
   };
-  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled);
+  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled, () => pageVariantsNow?.active() ?? null);
+  let pageVariantsNow: ReturnType<typeof pageVariants>;
   let edits = editsAt(root);
   const queue = editQueue();
   const agentAlerts = alerts({
@@ -506,6 +510,61 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const appRootNow = () => join(root, running?.plan.appDir ?? '');
+  pageVariantsNow = pageVariants({
+    root: () => root,
+    upstream: () => running?.upstream ?? null,
+    supported: () => running !== null && variantsSupported(running.plan.framework),
+    proxy: (upstream, variant) => devProxy(upstream, join(appRootNow(), LAUNCHER_DIR), undefined, { variant, bridge: running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject }),
+    write: (route, changes) => edits.page(route, changes)
+  });
+  const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
+  const pageVariantsMoved = async () => {
+    const before = pageVariantsNow.active();
+    await pageVariantsShown();
+    if (pageVariantsNow.active() !== before) {
+      await showApp();
+    }
+  };
+  let variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
+  const pageVariantShared = async (id: string, shared: boolean) => {
+    try {
+      await pageVariantsNow.share(id, shared);
+    } catch (error) {
+      await pageVariantsShown((error as Error).message);
+      return;
+    }
+    await pageVariantsShown();
+  };
+  const pageVariantChosen = async (choose: () => Promise<unknown>) => {
+    try {
+      await choose();
+    } catch (error) {
+      await pageVariantsShown((error as Error).message);
+      return;
+    }
+    await showApp();
+    await pageVariantsShown();
+  };
+  const pageVariantApplied = async (id: string) => {
+    const out = await pageVariantsNow.apply(id);
+    if (out.ok) {
+      await postHistory();
+    }
+    await showApp();
+    await pageVariantsShown(out.ok ? undefined : out.reason);
+  };
+  const pageVariantSaved = async (id: string, route: string, shared: SharedChoice) => {
+    const out = await pageVariantsNow.toPage(id, route, shared);
+    if (!out.ok) {
+      await pageVariantsShown(out.reason);
+      return;
+    }
+    await postHistory();
+    await showApp();
+    await post({ kind: ToView.PageCreated, route: out.route });
+    await routesShown();
+    await pageVariantsShown();
+  };
   const runtime = routeRuntime({
     base: () => running?.upstream ?? null,
     enabled: () => platform.settings()[SettingKey.RouteGenerators] !== false,
@@ -693,7 +752,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       today: () => new Date().toISOString().slice(0, DATE_CHARS),
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
-  const flowsNow = flowsHost({ root: () => root, post });
+  const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
@@ -1023,7 +1082,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
 
     route = start.route;
-    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
@@ -1038,6 +1097,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     usages = usagesOf(root);
     classes.dispose();
     classes = classesOf(root);
+    variantsWatching.dispose();
+    variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
     await platform.store(Stored.App, next);
   }
 
@@ -1091,6 +1152,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   function adopt(started: Running, current: () => boolean) {
+    pageVariantsNow.stop();
     running = started;
     void browserSession.attach();
     started.onLogin?.(() => void browserSession.loginSeen());
@@ -1424,6 +1486,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Comments]: comments.show,
     [ToHost.FlowsShow]: flowsNow.show,
     [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images),
+    [ToHost.FlowsCacheShow]: flowsNow.showCache,
+    [ToHost.FlowsCacheSave]: (m) => flowsNow.saveCache(m.entries),
     [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
@@ -1485,6 +1549,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.LibraryInsert]: libraryInserted,
     [ToHost.FigmaPaste]: (m) => edits.figma(m.at, m.html, OpPlace.After).then((out) => edited(out, null)),
     [ToHost.NewPage]: pageCreated,
+    [ToHost.PageVariantsList]: () => pageVariantsShown(),
+    [ToHost.PageVariantNew]: (m) => pageVariantChosen(() => pageVariantsNow.create(m.name, m.route)),
+    [ToHost.PageVariantUse]: (m) => pageVariantChosen(() => pageVariantsNow.use(m.id)),
+    [ToHost.PageVariantApply]: (m) => pageVariantApplied(m.id),
+    [ToHost.PageVariantToPage]: (m) => pageVariantSaved(m.id, m.route, m.shared),
+    [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
+    [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -1594,6 +1665,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       live.dispose();
       usages.dispose();
       classes.dispose();
+      variantsWatching.dispose();
       pluginList?.stop();
       await sharing.stop();
       await (await published)?.stop();

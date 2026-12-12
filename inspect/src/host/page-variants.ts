@@ -1,0 +1,154 @@
+import type { FileChange } from '@feega/live-edit/files';
+import { applyPlan, createVariant, staleReason, discardVariant, listVariants, overridesOf, setShared } from '../../../packages/source-map/src/variants-store';
+import { Framework } from '@feega/dev-run/run-plan';
+import type { SharedChoice } from './variant-choice';
+import { isPageFile, variantToPage } from './variant-page';
+import type { Written } from './file-edits';
+import { watchVariants } from './variants-watch';
+
+export type VariantRow = { id: string; name: string; routes: string[]; files: number; components: number; url: string | null; shared: boolean };
+
+export type VariantsView = { rows: VariantRow[]; active: string | null; supported: boolean };
+
+type Proxy = { url: string; close: () => void };
+
+type Deps = {
+  root: () => string;
+  upstream: () => string | null;
+  supported: () => boolean;
+  proxy: (upstream: string, variant: string) => Promise<Proxy>;
+  write: (route: string, changes: FileChange[]) => Promise<Written>;
+};
+
+const SUPPORTED: Record<Framework, boolean> = {
+  [Framework.SvelteKit]: true,
+  [Framework.Astro]: true,
+  [Framework.ReactRouter]: true,
+  [Framework.Vite]: true,
+  [Framework.Nuxt]: false,
+  [Framework.Next]: false,
+  [Framework.Gatsby]: false,
+  [Framework.Angular]: false,
+  [Framework.Cra]: false,
+  [Framework.Generic]: false
+};
+
+export const variantsSupported = (framework: Framework): boolean => SUPPORTED[framework];
+
+export type Applied = { ok: true } | { ok: false; reason: string };
+
+export type Saved = { ok: true; route: string } | { ok: false; reason: string };
+
+const NOT_AVAILABLE = 'Page variants are not available for this app yet';
+const NO_SERVER = 'Start the app to preview a variant';
+
+export function pageVariants(deps: Deps) {
+  const proxies = new Map<string, Proxy>();
+  let active: string | null = null;
+
+  async function proxyOf(id: string): Promise<Proxy | null> {
+    const upstream = deps.upstream();
+    if (!upstream) {
+      return null;
+    }
+    const known = proxies.get(id);
+    if (known) {
+      return known;
+    }
+    const made = await deps.proxy(upstream, id);
+    proxies.set(id, made);
+
+    return made;
+  }
+
+  function forget(id: string) {
+    proxies.get(id)?.close();
+    proxies.delete(id);
+    active = active === id ? null : active;
+  }
+
+  async function view(): Promise<VariantsView> {
+    if (!deps.supported()) {
+      return { rows: [], active: null, supported: false };
+    }
+    const manifests = await listVariants(deps.root());
+    if (active !== null && !manifests.some((m) => m.id === active)) {
+      forget(active);
+    }
+    const rows = await Promise.all(
+      manifests.map(async (m) => {
+        const files = await overridesOf(deps.root(), m.id);
+
+        return { id: m.id, name: m.name, routes: m.routes, files: files.length, components: files.filter((file) => !isPageFile(file)).length, url: (await proxyOf(m.id))?.url ?? null, shared: m.shared };
+      })
+    );
+
+    return { rows, active, supported: true };
+  }
+
+  async function create(name: string, route: string): Promise<VariantRow> {
+    if (!deps.supported()) {
+      throw new Error(NOT_AVAILABLE);
+    }
+    if (!deps.upstream()) {
+      throw new Error(NO_SERVER);
+    }
+    const made = await createVariant(deps.root(), { name, routes: [route] });
+    active = made.id;
+
+    return { id: made.id, name, routes: made.routes, files: 0, components: 0, url: (await proxyOf(made.id))?.url ?? null, shared: false };
+  }
+
+  async function use(id: string | null): Promise<void> {
+    if (id !== null && !(await listVariants(deps.root())).some((m) => m.id === id)) {
+      throw new Error(`no variant ${id}`);
+    }
+    active = id;
+  }
+
+  async function apply(id: string): Promise<Applied> {
+    const plan = await applyPlan(deps.root(), id);
+    if (!plan.ok) {
+      return { ok: false, reason: staleReason(plan.conflicts) };
+    }
+    const route = (await listVariants(deps.root())).find((m) => m.id === id)?.routes[0] ?? '/';
+    active = null;
+    const out = await deps.write(route, plan.changes);
+    if (!out.ok) {
+      return out;
+    }
+    await discardVariant(deps.root(), id);
+    forget(id);
+
+    return { ok: true };
+  }
+
+  async function toPage(id: string, route: string, shared: SharedChoice): Promise<Saved> {
+    const plan = await variantToPage(deps.root(), { id, route, shared });
+    if (!plan.ok) {
+      return plan;
+    }
+    active = null;
+    const out = await deps.write(plan.route, plan.changes);
+    if (!out.ok) {
+      return out;
+    }
+    await discardVariant(deps.root(), id);
+    forget(id);
+
+    return { ok: true, route: plan.route };
+  }
+
+  async function discard(id: string): Promise<void> {
+    await discardVariant(deps.root(), id);
+    forget(id);
+  }
+
+  async function share(id: string, shared: boolean): Promise<void> {
+    await setShared(deps.root(), id, shared);
+  }
+
+  const watch = (changed: () => void) => watchVariants(deps.root(), changed);
+
+  return { view, create, use, apply, toPage, discard, share, watch, active: () => active, activeUrl: async () => (active ? ((await proxyOf(active))?.url ?? null) : null), stop: () => [...proxies.keys()].forEach(forget) };
+}

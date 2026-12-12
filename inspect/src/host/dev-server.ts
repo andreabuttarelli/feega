@@ -69,7 +69,7 @@ export enum Attach {
 }
 
 const HOST = '127.0.0.1';
-const LAUNCHER_DIR = 'node_modules/.feega-inspect';
+export const LAUNCHER_DIR = 'node_modules/.feega-inspect';
 const LAUNCHER = 'launch.mjs';
 const NEXT_PRELOAD = 'next-preload.cjs';
 const SKIPPED_DIRS = new Set(['node_modules', '.git', '.claude', '.svelte-kit', '.next', '.output', 'dist', 'build', '__fixtures__', 'fixtures']);

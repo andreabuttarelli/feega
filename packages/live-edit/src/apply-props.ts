@@ -1,7 +1,6 @@
 import type { LiveAt } from './class-patch';
 import { dataSource, stringLiteral, type StringLiteral } from './data-source';
 import type { FileChange, ReadFile } from './files';
-import { escapedLiteral } from './literal-text';
 import { literalChange } from './literal-text';
 import { loopsAt } from './loop-array';
 import { attributesOf, insertAttribute, removeAttribute, type Attribute } from './open-tag';

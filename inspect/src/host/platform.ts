@@ -91,6 +91,7 @@ export type Platform = Transport & {
   agents?: () => AgentId[];
   adapterDir?: string;
   chatImagesDir?: string;
+  flowsCacheDir?: string;
   alerts?: AlertPort;
   ai?: { env: () => AgentEnv; open: OpenAgent; adapters?: Adapters };
 };

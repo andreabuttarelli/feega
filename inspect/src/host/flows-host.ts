@@ -1,14 +1,23 @@
 import { ToView, type ViewMessage } from '../messages';
 import { loadFlows, loadNotes, saveFlow, saveNotes } from './flow-files';
+import { flowsCache, type CachedSnap } from './flows-cache';
 import type { Flow, FlowImage, Note } from './flow-record';
 
-export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown> };
+export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; cacheDir?: string };
 
-export function flowsHost({ root, post }: FlowsHostDeps) {
+export function flowsHost({ root, post, cacheDir }: FlowsHostDeps) {
   const show = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()) });
+
+  const cache = () => (cacheDir ? flowsCache({ dir: cacheDir, root: root() }) : null);
 
   return {
     show,
+    async showCache() {
+      await post({ kind: ToView.FlowsCache, entries: (await cache()?.load()) ?? [] });
+    },
+    async saveCache(entries: CachedSnap[]) {
+      await cache()?.save(entries);
+    },
     async save(flow: Flow, images: FlowImage[]) {
       await saveFlow(root(), flow, images);
       await show();

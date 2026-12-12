@@ -1,5 +1,9 @@
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
+import type { CachedSnap } from './host/flows-cache';
+import type { FlowsViewState } from './webview/flows-view-state';
 import type { StartCause } from './host/start-cause';
+import type { VariantsView } from './host/page-variants';
+import type { SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
@@ -366,6 +370,8 @@ export enum ToHost {
   Comments = 'comments',
   FlowsShow = 'flows-show',
   FlowSave = 'flow-save',
+  FlowsCacheShow = 'flows-cache-show',
+  FlowsCacheSave = 'flows-cache-save',
   NotesSave = 'notes-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
@@ -412,6 +418,13 @@ export enum ToHost {
   LibraryInsert = 'library-insert',
   FigmaPaste = 'figma-paste',
   NewPage = 'new-page',
+  PageVariantsList = 'page-variants-list',
+  PageVariantNew = 'page-variant-new',
+  PageVariantUse = 'page-variant-use',
+  PageVariantApply = 'page-variant-apply',
+  PageVariantToPage = 'page-variant-to-page',
+  PageVariantDiscard = 'page-variant-discard',
+  PageVariantShare = 'page-variant-share',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
   PluginRemove = 'plugin-remove',
@@ -509,7 +522,7 @@ export type LaterEdit = { file: string; text: string };
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
@@ -589,6 +602,7 @@ export enum ToView {
   Classes = 'classes',
   Comments = 'comments',
   Flows = 'flows',
+  FlowsCache = 'flows-cache',
   Share = 'share',
   Library = 'library',
   Plugin = 'plugin',
@@ -622,6 +636,7 @@ export enum ToView {
   RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
+  PageVariants = 'page-variants',
   Git = 'git',
   GitResult = 'git-result',
   ContentState = 'content-state',
@@ -786,6 +801,8 @@ export type HostMessage =
   | { kind: ToHost.Comments }
   | { kind: ToHost.FlowsShow }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[] }
+  | { kind: ToHost.FlowsCacheShow }
+  | { kind: ToHost.FlowsCacheSave; entries: CachedSnap[] }
   | { kind: ToHost.NotesSave; notes: Note[] }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
@@ -832,6 +849,13 @@ export type HostMessage =
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
   | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
+  | { kind: ToHost.PageVariantsList }
+  | { kind: ToHost.PageVariantNew; name: string; route: string }
+  | { kind: ToHost.PageVariantUse; id: string | null }
+  | { kind: ToHost.PageVariantApply; id: string }
+  | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice }
+  | { kind: ToHost.PageVariantDiscard; id: string }
+  | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }
   | { kind: ToHost.PluginRemove; id: string }
@@ -908,6 +932,7 @@ export type ViewMessage =
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[] }
+  | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
@@ -941,6 +966,7 @@ export type ViewMessage =
   | { kind: ToView.Reload }
   | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
+  | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
