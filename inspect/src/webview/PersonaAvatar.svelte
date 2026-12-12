@@ -2,11 +2,11 @@
   import { animalBook } from './animal-book.svelte';
   import { Idle, SPRITE_GRID, characterOf } from './pixel-animals';
 
-  type Props = { seed: string; size?: number; label?: string; idle?: Idle };
+  type Props = { seed: string; size?: number; label?: string; idle?: Idle; index?: number };
 
-  let { seed, size = 22, label = '', idle = Idle.Off }: Props = $props();
+  let { seed, size = 22, label = '', idle = Idle.Off, index }: Props = $props();
 
-  const character = $derived(characterOf(seed, animalBook.indexOf(seed)));
+  const character = $derived(characterOf(seed, index ?? animalBook.indexOf(seed)));
   const radius = $derived(size * 0.22);
   const BOB_PX = 2;
   const animated = $derived(idle === Idle.On);

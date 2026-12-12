@@ -3507,7 +3507,7 @@
     </div></div>
   {/if}
   {#if personasOn}
-    <div class="agents-main" data-testid="personas-main"><PersonasScreen onask={askAiAbout} /></div>
+    <div class="agents-main" data-testid="personas-main"><PersonasScreen onask={askAiAbout} onstart={() => (pickSwitch(SwitchMode.Flows), swarmDock.open())} /></div>
   {/if}
 </main>
 </div>
