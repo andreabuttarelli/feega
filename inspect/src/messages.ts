@@ -1,3 +1,4 @@
+import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
 import type { CachedSnap } from './host/flows-cache';
@@ -463,6 +464,7 @@ export enum ToHost {
   SwarmTurn = 'swarm-turn',
   SwarmFinish = 'swarm-finish',
   SwarmStop = 'swarm-stop',
+  SwarmCmdDone = 'swarm-cmd-done',
   AiRetry = 'ai-retry',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
@@ -648,6 +650,7 @@ export enum ToView {
   AgentAsk = 'agent-ask',
   AgentFile = 'agent-file',
   SwarmAct = 'swarm-act',
+  SwarmCmd = 'swarm-cmd',
   RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
@@ -917,6 +920,7 @@ export type HostMessage =
   | { kind: ToHost.SwarmTurn; turn: Turn }
   | { kind: ToHost.SwarmFinish; result: SwarmResult }
   | { kind: ToHost.SwarmStop }
+  | { kind: ToHost.SwarmCmdDone; id: number; reply: SwarmCmdReply }
   | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
@@ -1014,6 +1018,7 @@ export type ViewMessage =
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
+  | { kind: ToView.SwarmCmd; id: number; cmd: SwarmCmd }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Git; view: GitView }

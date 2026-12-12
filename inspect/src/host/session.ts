@@ -115,6 +115,7 @@ import { openAcpAgent } from './ai/acp-session';
 import { editorMcp } from './ai/editor-mcp';
 import { viewAsker } from './view-ask';
 import { mailbox } from '../swarm/mailbox';
+import { swarmCommands } from './swarm-commands';
 import { machineEnv } from './agents';
 import { listRoutes, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
@@ -335,6 +336,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
+  const swarmCmds = swarmCommands({ send: (id, cmd) => void post({ kind: ToView.SwarmCmd, id, cmd }), waitMs: SWARM_WAIT_MS });
   const swarmBox = mailbox({ send: (persona, action) => void post({ kind: ToView.SwarmAct, persona, action }), waitMs: SWARM_WAIT_MS });
   let signedIn = false;
   let editKind = EditKind.Other;
@@ -931,7 +933,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
       context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
-      swarm: { next: swarmBox.next, act: swarmBox.act },
+      swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       loop: designLoop.loop
     })
     ?.catch(() => null);
@@ -1606,6 +1608,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SwarmTurn]: (m) => swarmBox.offer(m.turn),
     [ToHost.SwarmFinish]: (m) => swarmBox.finish(m.result),
     [ToHost.SwarmStop]: swarmBox.stop,
+    [ToHost.SwarmCmdDone]: (m) => swarmCmds.answer(m.id, m.reply),
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
       await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });

@@ -1,6 +1,12 @@
 import type { Noted, Summary } from './swarm-engine';
 import type { Cursor, RunPhase } from './swarm-run.svelte';
-import type { GoalRow, PilotKind } from './swarm-setup';
+import { personasOf, type GoalRow, type PilotKind } from './swarm-setup';
+import { reportMarkdown } from './swarm-report';
+import type { CmdReply } from '../swarm/command';
+
+const NO_CANVAS = 'Open Flows in Feega first: the test runs on its canvas.';
+const NO_GOAL = 'Every person needs a goal.';
+const NO_REPORT = 'There is no finished test to report yet.';
 
 export type DockSource = {
   routes: string[];
@@ -37,6 +43,26 @@ export function swarmDock() {
     },
     open() {
       asked++;
+    },
+    start(rows: GoalRow[], from: string, pilot: PilotKind): CmdReply {
+      if (!source) {
+        return { ok: false, error: NO_CANVAS };
+      }
+      if (personasOf(rows, from).length === 0) {
+        return { ok: false, error: NO_GOAL };
+      }
+      source.start(rows, from, pilot);
+      asked++;
+
+      return { ok: true };
+    },
+    stop(): CmdReply {
+      source?.stop();
+
+      return { ok: true };
+    },
+    report(): CmdReply {
+      return source?.summary ? { ok: true, report: reportMarkdown(source.summary) } : { ok: false, error: NO_REPORT };
     }
   };
 }
