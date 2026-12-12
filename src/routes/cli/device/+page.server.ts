@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
+import { cliSessionOf } from '$lib/server/cli-session';
 import type { Actions, PageServerLoad } from './$types';
 import { ApproveResult, approveDevice } from '$lib/server/cli-device';
 import { dbDeviceStore } from '$lib/server/cli-device-db';
@@ -42,7 +43,7 @@ export const actions: Actions = {
     }
 
     const userCode = String((await request.formData()).get('user_code') ?? '');
-    const tokens = { access_token: session.access_token, refresh_token: session.refresh_token, expires_at: session.expires_at ?? 0 };
+    const tokens = await cliSessionOf({ access_token: session.access_token, refresh_token: session.refresh_token, expires_at: session.expires_at ?? 0 }, user.email);
     const result = await approveDevice(dbDeviceStore, { userCode, session: tokens, secret, now: Math.floor(Date.now() / MS_PER_SECOND) });
 
     return result === ApproveResult.Approved ? { approved: true } : fail(Http.BadRequest, { error: FAILURE_OF[result] });

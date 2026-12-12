@@ -4,6 +4,7 @@ import { isRedirect } from '@sveltejs/kit';
 const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
 const held = vi.hoisted(() => ({ store: null as unknown as import('$lib/server/cli-device').DeviceStore }));
 vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/cli-session', () => ({ cliSessionOf: async () => ({ access_token: 'cli-access', refresh_token: 'cli-refresh', expires_at: 99 }) }));
 vi.mock('$lib/server/cli-device-db', () => ({ dbDeviceStore: new Proxy({}, { get: (_t, key) => (held.store as never)[key] }) }));
 
 import { startDevice, pollDevice } from '$lib/server/cli-device';
@@ -36,11 +37,11 @@ describe('/cli/device', () => {
     await expect((load as any)({ url: new URL('https://oh.feega.app/cli/device?code=BCDF-GHJK'), locals: signedIn })).resolves.toEqual({ email: 'a@b.co', code: 'BCDF-GHJK' });
   });
 
-  it('approving hands this session to the terminal that started the flow', async () => {
+  it('approving hands the terminal a session of its own, not the browser one', async () => {
     const started = await startDevice(held.store, { now: now(), origin: 'https://oh.feega.app' });
 
     expect(await approve(started.user_code)).toEqual({ approved: true });
-    expect(await pollDevice(held.store, { deviceCode: started.device_code, secret: SECRET, now: now() })).toMatchObject({ status: 'approved', session: { access_token: 'access-secret' } });
+    expect(await pollDevice(held.store, { deviceCode: started.device_code, secret: SECRET, now: now() })).toMatchObject({ status: 'approved', session: { access_token: 'cli-access', refresh_token: 'cli-refresh' } });
   });
 
   it('a wrong code fails with 400 and approves nothing', async () => {

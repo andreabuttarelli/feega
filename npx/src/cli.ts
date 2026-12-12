@@ -30,7 +30,7 @@ import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/e
 import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
-import { cloudApiOf, relayUrlOf } from './cloud';
+import { accountStoreOf, cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
@@ -227,7 +227,7 @@ async function main(): Promise<number> {
     return printDeviceId({ deviceId: nodeDeviceId, say });
   }
   if (args.run === Run.Mcp) {
-    await serveMcp({ cli: __filename, version: FEEGA_VERSION, cwd: process.cwd(), env: process.env, share: shareHost({ api: cloudApiOf(process.env, fileAccountStore()), relayUrl: relayUrlOf(process.env), send: fetch }) });
+    await serveMcp({ cli: __filename, version: FEEGA_VERSION, cwd: process.cwd(), env: process.env, share: shareHost({ api: cloudApiOf(process.env, accountStoreOf(process.env)), relayUrl: relayUrlOf(process.env), send: fetch }) });
     return KEEP_RUNNING;
   }
   if (args.run === Run.Connect) {
@@ -262,7 +262,7 @@ async function main(): Promise<number> {
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
   const transport = wiring.transport(editor.transport);
-  const account = fileAccountStore();
+  const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
   let session: ReturnType<typeof inspectSession> | null = null;
