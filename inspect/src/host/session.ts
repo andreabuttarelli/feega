@@ -1536,6 +1536,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Externals]: (m) => externalsShown(m.urls),
     [ToHost.ExternalOffersList]: externalOffersShown,
     [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
+    [ToHost.LayoutSave]: (m) => flowsNow.saveLayout(m.layout),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
     [ToHost.RevisionPublish]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'revision_publish' }), comments.publish(m.summary)),

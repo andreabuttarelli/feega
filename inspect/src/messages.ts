@@ -5,6 +5,7 @@ import type { ReviewPatch } from './host/reviews-store';
 import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
+import type { FlowLayout } from './host/flow-layout-file';
 import type { CachedSnap } from './host/flows-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
 import type { ExternalOffer } from './host/external-offers';
@@ -386,6 +387,7 @@ export enum ToHost {
   Externals = 'externals',
   ExternalOffersList = 'external-offers-list',
   NotesSave = 'notes-save',
+  LayoutSave = 'layout-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
   RevisionPublish = 'revision-publish',
@@ -838,6 +840,7 @@ export type HostMessage =
   | { kind: ToHost.Externals; urls: string[] }
   | { kind: ToHost.ExternalOffersList }
   | { kind: ToHost.NotesSave; notes: Note[] }
+  | { kind: ToHost.LayoutSave; layout: FlowLayout }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
   | { kind: ToHost.RevisionPublish; summary: string }
@@ -977,7 +980,7 @@ export type ViewMessage =
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
-  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; swarm: string | null }
+  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }

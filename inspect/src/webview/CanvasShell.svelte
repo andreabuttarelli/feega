@@ -52,11 +52,13 @@
     hud?: Snippet;
     bar?: Snippet;
     onhover?: (frame: F | null) => void;
+    onframedown?: (frame: F, event: PointerEvent) => void;
+    ondblopen?: (frame: F) => void;
     onuser?: () => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onuser = () => undefined, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onframedown, ondblopen, onuser = () => undefined, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -109,6 +111,10 @@
       }
     };
     glide = requestAnimationFrame(step);
+  }
+
+  export function claim() {
+    touched = true;
   }
 
   export function remember() {
@@ -415,7 +421,7 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onclick={() => onopen(frame)}></button>
+        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onframedown?.(frame, e)} ondblclick={() => ondblopen?.(frame)} onclick={() => onopen(frame)}></button>
       </div>
     {/each}
     {@render overlay?.()}

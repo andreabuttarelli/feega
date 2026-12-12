@@ -18,6 +18,7 @@ function setup() {
     record,
     save: (flow, images) => void saved.push({ flow, images }),
     saveNotes: () => undefined,
+    saveLayout: () => undefined,
     driver: () => ({ open: async () => undefined, act: async () => ({ ok: acts.ok }), shot: async () => 'data:png', close: () => undefined })
   });
 

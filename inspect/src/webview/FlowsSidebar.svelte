@@ -10,9 +10,9 @@
   import { FlowMark, MARK_LABELS } from './flow-status';
   import './tree-rows.css';
 
-  type Props = { flows: LoadedFlow[]; rows: PageRow[]; marks?: Record<string, FlowMark>; onfocus: (focus: FlowsFocus) => void; problems?: PageProblems[]; order?: PageOrder; fileOf?: (route: string) => string | null; onissue?: (page: PageProblems, issue: Issue) => void; onfix?: (prompt: string) => void; onorder?: (order: PageOrder) => void };
+  type Props = { flows: LoadedFlow[]; rows: PageRow[]; marks?: Record<string, FlowMark>; onfocus: (focus: FlowsFocus) => void; problems?: PageProblems[]; order?: PageOrder; fileOf?: (route: string) => string | null; onissue?: (page: PageProblems, issue: Issue) => void; onfix?: (prompt: string) => void; onorder?: (order: PageOrder) => void; onreset?: () => void };
 
-  let { flows, rows, marks = {}, onfocus, problems = [], order = PageOrder.Canvas, fileOf = () => null, onissue = () => undefined, onfix = () => undefined, onorder = () => undefined }: Props = $props();
+  let { flows, rows, marks = {}, onfocus, problems = [], order = PageOrder.Canvas, fileOf = () => null, onissue = () => undefined, onfix = () => undefined, onorder = () => undefined, onreset = () => undefined }: Props = $props();
 
   const markOf = (item: SidebarItem): FlowMark => (item.kind === ItemKind.Flow ? (marks[item.id] ?? FlowMark.None) : FlowMark.None);
 
@@ -36,7 +36,7 @@
 </script>
 
 <div class="flows-side" role="tree" aria-label="Flows and pages" data-testid="flows-side">
-  {#if problems.length > 0}<ProblemsList pages={problems} {order} {fileOf} {onissue} {onfix} {onorder} />{/if}
+  {#if problems.length > 0}<ProblemsList pages={problems} {order} {fileOf} {onissue} {onfix} {onorder} {onreset} />{/if}
   {#each items as item (`${item.kind}:${item.id}`)}
     {#if item.kind === ItemKind.Header}
       <h3 class="head" data-testid="flows-side-header">{item.label}</h3>
