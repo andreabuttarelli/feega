@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-**Import from Figma** sits at the top of the **Tokens** tab. It reads the design tokens of a Figma file and writes the ones you choose into your stylesheets.
+**Import from Figma** sits at the top of the **Tokens** tab in the left bar. It reads the design tokens of a Figma file and writes the ones you choose into your stylesheets.
 
 ## Connect Figma once for the team
 

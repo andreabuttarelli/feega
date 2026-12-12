@@ -40,7 +40,8 @@ const panel = await openPanel(APP);
 const { page, frame } = panel;
 
 await panel.pickAt('#title');
-await page.locator('[data-testid=library-button]').click();
+await page.locator('[data-testid=insert-button]').click();
+await page.locator('[data-op=library]').click();
 await page.locator('[data-testid=library]').waitFor();
 await page.locator('[data-testid=library-item]').first().waitFor();
 await page.waitForTimeout(1500);

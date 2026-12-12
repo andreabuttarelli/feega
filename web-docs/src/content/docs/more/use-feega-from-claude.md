@@ -69,7 +69,7 @@ You find the same buttons and copy fields in Feega Cloud at `oh.feega.app/app`, 
 | `read_file` | Reads a file from the open session's working copy. With no session open, from the project's GitHub repo, on its branch | Read only |
 | `edit_file` | Writes a file in the open session, live. With no session open, commits to the project's branch with the message `Edit via Feega MCP: <summary>` | Writes |
 | `selection` | The element selected in an open session of the project: source file and line, element and styles | Read only |
-| `changes` | The edits made in an open session, the same rows as the Changes tab | Read only |
+| `changes` | The edits made in an open session, the same rows as the Changes list | Read only |
 | `screenshot` | A screenshot of the preview of an open session | Read only |
 
 ## Claude as an agent in Feega Cloud
@@ -88,7 +88,7 @@ For a project that runs in Feega Cloud, Claude drives the project's sandbox itse
 | `feega_undo` | Reverts one of its edits through the editor's undo history | Writes |
 | `feega_say` | Shows a message to you in the editor: a note at the start, a question, a summary at the end | Message |
 
-Open the project in Feega Cloud and look at the Agent tab. It shows **Claude is connected**, each step as it happens, and Claude's messages. Undo on a step reverts it. If you changed the file since, the step says it changed and nothing of yours is overwritten. **Pause agent** refuses everything Claude asks until you resume.
+Open the project in Feega Cloud and look at Agents mode. It shows **Claude is connected**, each step as it happens, and Claude's messages. Undo on a step reverts it. If you changed the file since, the step says it changed and nothing of yours is overwritten. **Pause agent** refuses everything Claude asks until you resume.
 
 If you edit a file after Claude read it, Claude's edit to that file is refused and it reads the file again: your change wins.
 
@@ -163,4 +163,4 @@ Feega keeps your sign-in tokens, as hashes, and nothing else about your requests
 
 ## Disconnect
 
-Open [oh.feega.app/app/settings/profile](https://oh.feega.app/app/settings/profile), find **Connected apps** and press **Revoke** next to Claude. Claude loses access at once. The Disconnect button in the editor's Agent tab opens the same page. You can also remove the connector in Claude, under Settings, then Connectors.
+Open [oh.feega.app/app/settings/profile](https://oh.feega.app/app/settings/profile), find **Connected apps** and press **Revoke** next to Claude. Claude loses access at once. The Disconnect button in the editor's Agents mode opens the same page. You can also remove the connector in Claude, under Settings, then Connectors.

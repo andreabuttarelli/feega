@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AVATAR_GRID, AVATAR_PALETTE, avatarOf } from './pixel-avatar';
+import { AVATAR_GRID, AVATAR_PAD, AVATAR_PALETTE, avatarOf } from './pixel-avatar';
 
 describe('pixel avatar', () => {
   it('draws the same face for the same seed', () => {
@@ -24,6 +24,10 @@ describe('pixel avatar', () => {
       expect(cells.every((row) => row.length === AVATAR_GRID)).toBe(true);
       expect(cells.flat().some(Boolean)).toBe(true);
     });
+  });
+
+  it('keeps padding around the grid of at least 15 percent of the size', () => {
+    expect(AVATAR_PAD / (AVATAR_GRID + 2 * AVATAR_PAD)).toBeGreaterThanOrEqual(0.15 - 0.005);
   });
 
   it('only uses orange, electric blue and neutrals', () => {

@@ -2,14 +2,13 @@ import { blankPersona, duplicateOf, type BuyerPersona } from '../personas/person
 import type { ReviewNote } from '../personas/reviews';
 import type { ReviewPatch } from '../host/reviews-store';
 
-export type PersonasActions = { save: (persona: BuyerPersona) => void; remove: (slug: string) => void; update: (id: string, patch: ReviewPatch) => void; removeNote: (id: string) => void };
+export type PersonasActions = { save: (persona: BuyerPersona) => void; remove: (slug: string) => void; update: (id: string, patch: ReviewPatch) => void; removeNote: (id: string) => void; reveal: () => void };
 
-const NO_ACTIONS: PersonasActions = { save: () => undefined, remove: () => undefined, update: () => undefined, removeNote: () => undefined };
+const NO_ACTIONS: PersonasActions = { save: () => undefined, remove: () => undefined, update: () => undefined, removeNote: () => undefined, reveal: () => undefined };
 
 export function personasView() {
   let personas = $state.raw<BuyerPersona[]>([]);
   let notes = $state.raw<ReviewNote[]>([]);
-  let shown = $state(false);
   let actions = NO_ACTIONS;
 
   return {
@@ -19,11 +18,7 @@ export function personasView() {
     get notes() {
       return notes;
     },
-    get open() {
-      return shown;
-    },
-    show: () => (shown = true),
-    close: () => (shown = false),
+    show: () => actions.reveal(),
     connect: (next: PersonasActions) => (actions = next),
     listed: (list: BuyerPersona[]) => (personas = list),
     noted: (list: ReviewNote[]) => (notes = list),

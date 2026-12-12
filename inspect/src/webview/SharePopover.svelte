@@ -78,7 +78,7 @@
     <Popover.Trigger class="review-trigger" title="Share this app" data-testid="share-button">Share</Popover.Trigger>
   {/if}
   <Popover.Portal>
-    <Popover.Content class="review-popover" align="end" sideOffset={8} customAnchor={anchor ?? null} data-testid="share-popover">
+    <Popover.Content class="review-popover" side="right" align="end" sideOffset={8} customAnchor={anchor ?? null} data-testid="share-popover">
       {#if head === Head.Pitch}
         <ShareHero />
         <h3 class="pitch" data-testid="share-pitch-title">{pitch.title}</h3>

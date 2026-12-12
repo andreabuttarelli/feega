@@ -33,7 +33,7 @@ Reads docs first. Hates popups.
 
 ## Manage personas
 
-Open the **Personas** screen from **Manage personas** in the Tests tab, or from **Personas** in the Flows bottom bar. Each persona is a card you edit in place. **Add persona** creates one, and each card can be duplicated or deleted.
+Open **Personas** in the left mode rail. **Manage personas** in the Agents side panel and the Flows bottom bar open it too. Each persona is a card you edit in place. **Add persona** creates one, and each card can be duplicated or deleted.
 
 Every persona has a pixel avatar, drawn from its name and shown on cards, pins, findings and swarm runs. The shuffle button on a card draws a new one and stores it as `seed` in the persona file.
 
@@ -59,4 +59,4 @@ When you edit the file a note points at, the note becomes **maybe fixed**. Click
 
 ## One list of findings
 
-The Tests tab lists the notes of test runs and review notes together. Filter by persona or by page.
+The Agents side panel lists the notes of test runs and review notes together. Filter by persona or by page.

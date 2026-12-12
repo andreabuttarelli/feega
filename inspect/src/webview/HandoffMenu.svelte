@@ -67,7 +67,7 @@
 
 <Popover.Root bind:open onOpenChange={(next) => { manual = false; next && onshow(); }}>
   <Popover.Portal>
-    <Popover.Content class="review-popover" align="end" sideOffset={8} customAnchor={anchor} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
+    <Popover.Content class="review-popover" side="right" align="end" sideOffset={8} customAnchor={anchor} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
       <div class="head">
         <h3>Handoff</h3>
         <span class="status" class:on={menu.studio === StudioState.Ready} data-testid="handoff-studio-state">{STUDIO_LABEL[menu.studio]}</span>

@@ -2,55 +2,78 @@ import { Tab } from './tabs';
 
 export enum EditorMode {
   Design = 'design',
-  Cms = 'cms'
+  Cms = 'cms',
+  Agents = 'agents',
+  Personas = 'personas',
+  Seo = 'seo',
+  Changes = 'changes'
 }
 
 export const DEFAULT_EDITOR_MODE = EditorMode.Design;
 
-export const EDITOR_MODE_LABEL: Record<EditorMode, string> = {
-  [EditorMode.Design]: 'Design',
-  [EditorMode.Cms]: 'CMS'
-};
-
-const TABS: Record<EditorMode, Tab[]> = {
-  [EditorMode.Design]: [Tab.Ai, Tab.Properties, Tab.Tokens, Tab.Seo, Tab.Changes],
-  [EditorMode.Cms]: [Tab.Ai]
-};
-
 const SAVED_BEFORE_CMS: Record<string, EditorMode> = { content: EditorMode.Cms, data: EditorMode.Cms };
-
-export const tabsOfMode = (mode: EditorMode): Tab[] => TABS[mode];
 
 export const editorModeOf = (saved: string | undefined): EditorMode => Object.values(EditorMode).find((m) => m === saved) ?? (saved !== undefined && Object.hasOwn(SAVED_BEFORE_CMS, saved) ? SAVED_BEFORE_CMS[saved] : DEFAULT_EDITOR_MODE);
 
 export enum SwitchMode {
   Design = 'design',
   Flows = 'flows',
-  Cms = 'cms'
+  Cms = 'cms',
+  Agents = 'agents',
+  Personas = 'personas',
+  Seo = 'seo',
+  Changes = 'changes'
 }
 
-export const SWITCH_LABEL: Record<SwitchMode, string> = {
-  [SwitchMode.Design]: 'Design',
-  [SwitchMode.Flows]: 'Flows',
-  [SwitchMode.Cms]: 'CMS'
+export enum RailIcon {
+  Design = 'design',
+  Flows = 'flows',
+  Cms = 'cms',
+  Agents = 'agents',
+  Personas = 'personas',
+  Seo = 'seo',
+  Changes = 'changes'
+}
+
+export enum LeftPanel {
+  Editor = 'editor',
+  Flows = 'flows',
+  Collections = 'collections',
+  Seo = 'seo',
+  Changes = 'changes',
+  None = 'none'
+}
+
+export enum RightPanel {
+  Style = 'style',
+  Preview = 'preview',
+  None = 'none'
+}
+
+type ModeSpec = { label: string; icon: RailIcon; left: LeftPanel; right: RightPanel; tabs: Tab[]; shortcut?: string; released: boolean };
+
+export const MODES: Record<SwitchMode, ModeSpec> = {
+  [SwitchMode.Design]: { label: 'Design', icon: RailIcon.Design, left: LeftPanel.Editor, right: RightPanel.Style, tabs: [Tab.Properties], released: true },
+  [SwitchMode.Flows]: { label: 'Flows', icon: RailIcon.Flows, left: LeftPanel.Flows, right: RightPanel.None, tabs: [], shortcut: 'G', released: true },
+  [SwitchMode.Cms]: { label: 'CMS', icon: RailIcon.Cms, left: LeftPanel.Collections, right: RightPanel.Preview, tabs: [], released: true },
+  [SwitchMode.Agents]: { label: 'Agents', icon: RailIcon.Agents, left: LeftPanel.None, right: RightPanel.None, tabs: [], released: true },
+  [SwitchMode.Personas]: { label: 'Personas', icon: RailIcon.Personas, left: LeftPanel.None, right: RightPanel.None, tabs: [], released: true },
+  [SwitchMode.Seo]: { label: 'SEO', icon: RailIcon.Seo, left: LeftPanel.Seo, right: RightPanel.Style, tabs: [Tab.Properties], released: true },
+  [SwitchMode.Changes]: { label: 'Changes', icon: RailIcon.Changes, left: LeftPanel.Changes, right: RightPanel.Style, tabs: [Tab.Properties], released: true }
 };
 
-export const SWITCH_SHOWN: SwitchMode[] = [SwitchMode.Design, SwitchMode.Flows, SwitchMode.Cms];
+export const SWITCH_LABEL: Record<SwitchMode, string> = Object.fromEntries(Object.entries(MODES).map(([mode, spec]) => [mode, spec.label])) as Record<SwitchMode, string>;
 
-const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.Cms]: SwitchMode.Cms };
+export const SWITCH_SHOWN: SwitchMode[] = Object.values(SwitchMode).filter((mode) => MODES[mode].released);
+
+const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.Cms]: SwitchMode.Cms, [EditorMode.Agents]: SwitchMode.Agents, [EditorMode.Personas]: SwitchMode.Personas, [EditorMode.Seo]: SwitchMode.Seo, [EditorMode.Changes]: SwitchMode.Changes };
 
 export const switchOf = (mode: EditorMode, flowsShown: boolean): SwitchMode => (flowsShown ? SwitchMode.Flows : SWITCH_OF[mode]);
 
-export const EDITOR_OF: Record<Exclude<SwitchMode, SwitchMode.Flows>, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.Cms]: EditorMode.Cms };
+export const EDITOR_OF: Partial<Record<SwitchMode, EditorMode>> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.Cms]: EditorMode.Cms, [SwitchMode.Agents]: EditorMode.Agents, [SwitchMode.Personas]: EditorMode.Personas, [SwitchMode.Seo]: EditorMode.Seo, [SwitchMode.Changes]: EditorMode.Changes };
 
-const FLOWS_TABS = [Tab.Ai, Tab.Tests, Tab.Changes];
+export const tabsOfSwitch = (mode: EditorMode, flowsShown: boolean): Tab[] => MODES[switchOf(mode, flowsShown)].tabs;
 
-const SWITCH_TABS: Record<SwitchMode, Tab[]> = {
-  [SwitchMode.Design]: TABS[EditorMode.Design],
-  [SwitchMode.Flows]: FLOWS_TABS,
-  [SwitchMode.Cms]: TABS[EditorMode.Cms]
-};
-
-export const tabsOfSwitch = (mode: EditorMode, flowsShown: boolean): Tab[] => SWITCH_TABS[switchOf(mode, flowsShown)];
+export const panelsOf = (mode: EditorMode, flowsShown: boolean) => MODES[switchOf(mode, flowsShown)];
 
 export const modeOn = (mode: SwitchMode, editor: EditorMode, flowsShown: boolean): boolean => switchOf(editor, flowsShown) === mode;

@@ -41,10 +41,12 @@ const all = (testid: string) => [...document.querySelectorAll(`[data-testid="${t
 describe('the tests tab with personas', () => {
   it('opens the personas screen from Manage personas', () => {
     const { personas } = show(base(), [], []);
+    const revealed: string[] = [];
+    personas.connect({ save: () => undefined, remove: () => undefined, update: () => undefined, removeNote: () => undefined, reveal: () => void revealed.push('personas') });
 
     all('personas-manage')[0].click();
 
-    expect(personas.open).toBe(true);
+    expect(revealed).toEqual(['personas']);
   });
 
   it('runs Try without agent with the saved personas, with their mood and brief', () => {

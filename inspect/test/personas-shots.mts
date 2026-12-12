@@ -58,16 +58,7 @@ assert.equal(await page.locator('[data-testid=review-as-item]').count(), 3, 'one
 await shot('3-review-as-menu');
 await page.keyboard.press('Escape');
 
-await page.locator('[data-testid=pages-tab]').click();
-await page.locator('[data-testid=flows-mode]').click();
-await page.locator('[data-testid=pages-canvas]').waitFor();
-await page.waitForTimeout(SETTLE_MS);
-await page.locator('[data-testid=tests-tab]').click();
-await page.waitForTimeout(500);
-assert.equal(await page.locator('[data-testid=finding]').count(), 2, 'review notes show in the Tests tab');
-await shot('4-tests-tab-findings');
-
-await page.locator('[data-testid=personas-manage]').click();
+await page.locator('[data-testid=personas-mode]').click();
 await page.locator('[data-testid=personas-screen]').waitFor();
 assert.equal(await page.locator('[data-testid=persona-card]').count(), 3);
 await shot('5-personas-screen');
@@ -75,11 +66,7 @@ await shot('5-personas-screen');
 await page.locator('[data-testid=persona-role]').first().fill('VP of design');
 await page.locator('[data-testid=persona-role]').first().blur();
 await page.waitForTimeout(300);
-await page.mouse.click(20, 800);
-await page.waitForTimeout(500);
-await page.locator('[data-testid=canvas-personas]').click();
-await page.locator('[data-testid=personas-screen]').waitFor();
-await shot('6-personas-from-flows-bar');
+await shot('6-personas-edited');
 
 console.log('personas shots ok');
 await panel.close();

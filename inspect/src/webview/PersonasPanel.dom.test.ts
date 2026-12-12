@@ -19,7 +19,7 @@ function show(list: BuyerPersona[], onask?: (prompt: string) => void) {
   const view = personasView();
   const saved: BuyerPersona[] = [];
   const removed: string[] = [];
-  view.connect({ save: (p) => saved.push(p), remove: (slug) => removed.push(slug), update: () => undefined, removeNote: () => undefined });
+  view.connect({ save: (p) => saved.push(p), remove: (slug) => removed.push(slug), update: () => undefined, removeNote: () => undefined, reveal: () => undefined });
   view.listed(list);
   mounted = mount(PersonasPanel, { target: document.body, props: { view, onask } });
   flushSync();

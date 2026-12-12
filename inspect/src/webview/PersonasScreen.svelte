@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { DialogSize } from './dialog';
-  import Dialog from './Dialog.svelte';
   import PersonasPanel from './PersonasPanel.svelte';
   import { personasShared } from './personas-view.svelte';
 
@@ -9,8 +7,14 @@
   let { view = personasShared, onask }: Props = $props();
 </script>
 
-{#if view.open}
-  <Dialog label="Personas" testid="personas-screen" size={DialogSize.Large} onescape={view.close} onclose={view.close}>
-    <PersonasPanel {view} {onask} />
-  </Dialog>
-{/if}
+<section class="personas" data-testid="personas-screen">
+  <PersonasPanel {view} {onask} />
+</section>
+
+<style>
+  .personas {
+    height: 100%;
+    overflow: auto;
+    padding: 16px 24px;
+  }
+</style>

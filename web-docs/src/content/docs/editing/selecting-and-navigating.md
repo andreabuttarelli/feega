@@ -5,6 +5,24 @@ sidebar:
   order: 1
 ---
 
+## The mode rail
+
+A thin rail at the far left switches the editor's mode. Hover an icon for its name and shortcut. From the top: the Feega menu (settings and account), Design, Flows, CMS, Agents, Personas, SEO and Changes. **Share** sits at the bottom.
+
+| Mode | Left bar | Right bar |
+|---|---|---|
+| Design | Layers, Pages, Components, Tokens | Style |
+| Flows (`G`) | Pages and problems | none |
+| CMS | Collections | Preview |
+| Agents | none, threads list in the view | none, context in the view |
+| Personas | none | none |
+| SEO | Page checks and Page SEO | Style |
+| Changes | The edits, with revert, diff and commit | Style |
+
+SEO and Changes show a count when there are checks to fix or edits to review.
+
+In Design the left bar header has one segmented control, Layers, Pages, Components and Tokens, and a **+** button that opens the insert menu with elements, Library and plugin items.
+
 ## Design and Navigate
 
 - **Design** (`D`): clicks select elements.
@@ -19,9 +37,9 @@ sidebar:
 
 ## Ask the agent about the selection
 
-With one or more elements selected, a small field appears above them: "Ask the agent about this…". Type an instruction, for example "make these cards the same height", and press `Enter`.
+With one or more elements selected, a slim bar appears just above them, centred on the selection (below it when there is no room above): "Ask the agent about this…". Type an instruction, for example "make these cards the same height", and press `Enter` or click the arrow button.
 
-- A new agent chat starts. Its first message holds your text and the same selection context as Copy for agent: each element's file and line, its selector, the page and the preview width.
+- A new agent chat starts. Its first message holds your text and the same selection context as Copy for agent: each element's file and line, its selector, its visible text (up to 120 characters), the page and the preview width.
 - The field closes and you keep editing. A small "Agent working" chip shows while the chat runs. Click it to open the chat.
 - `Shift+Enter` adds a new line. `Esc` closes the field. `⌘K` (`Ctrl+K`) focuses it.
 - The field hides while you pan, zoom, drag or edit text inline.
