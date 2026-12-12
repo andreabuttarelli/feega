@@ -273,6 +273,8 @@
   import PluginSections from './PluginSections.svelte';
   import { toggled } from './section-folds';
   import PluginOverlay from './PluginOverlay.svelte';
+  import QuickAsk from './QuickAsk.svelte';
+  import { unionOf } from './quick-ask';
   import { createPlugins } from './plugins.svelte';
   import { selectionOf, sourceOfText } from './plugin-editor';
   import { contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
@@ -1007,7 +1009,7 @@
       sendProps();
       askUsageProps();
     },
-    zoomed: (zoom) => (zoomNow = zoom),
+    zoomed: (zoom) => ((zoomNow = zoom), moved()),
     focused: (count, mode, reason, detail) => {
       snapshotNotice = mode === FocusMode.Snapshot ? snapshotNoticeOf(reason, detail) : null;
       if (mode === FocusMode.Snapshot) {
@@ -1515,7 +1517,18 @@
     showTheme();
   }
 
+  const MOVE_QUIET_MS = 200;
+  let moving = $state(false);
+  let movingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function moved() {
+    moving = true;
+    clearTimeout(movingTimer);
+    movingTimer = setTimeout(() => (moving = false), MOVE_QUIET_MS);
+  }
+
   function wheelOnFocus(e: WheelEvent) {
+    moved();
     if (viewing === View.Focus && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       bridge.zoom({ mode: 'by', value: wheelFactor(e.deltaY) });
@@ -2771,6 +2784,9 @@
     showToast('Copied for your agent');
   }
 
+  let quickTick = $state(0);
+  const quickRect = $derived(picked && mode === Mode.Design && bridged && !cms ? unionOf([picked, ...others].map((p) => p.rect)) : null);
+
   $effect(() => {
     pickedAt;
     route;
@@ -2948,7 +2964,8 @@
       l: () => e.shiftKey && picked && toggleFlag('locked', picked.source),
       '[': () => go(history.back()),
       ']': () => go(history.forward()),
-      r: () => go(route)
+      r: () => go(route),
+      k: () => quickRect && quickTick++
     };
     const letter = letterOf(e);
     if (cmd && shortcuts[letter] && !(letter === 'z' && typing(e))) {
@@ -3123,6 +3140,7 @@
           {/each}
           </div>
         {/if}
+        <QuickAsk rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} onopenchat={() => ((tab = hides(Part.Agent) ? tab : Tab.Ai), (barClosed = false))} />
         </div>
         {#if deviceFrame}<DeviceChrome frame={deviceFrame} scale={fit.scale} landscape={fit.width > fit.height} />{/if}
         </div>

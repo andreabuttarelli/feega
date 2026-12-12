@@ -35,6 +35,16 @@ In Design the left bar header has one segmented control, Layers, Pages, Componen
 - Pick from the [Layers](/editing/layers/) tree.
 - Keyboard: see [Shortcuts](#shortcuts).
 
+## Ask the agent about the selection
+
+With one or more elements selected, a small field appears above them: "Ask the agent about this…". Type an instruction, for example "make these cards the same height", and press `Enter`.
+
+- A new agent chat starts. Its first message holds your text and the same selection context as Copy for agent: each element's file and line, its selector, the page and the preview width.
+- The field closes and you keep editing. A small "Agent working" chip shows while the chat runs. Click it to open the chat.
+- `Shift+Enter` adds a new line. `Esc` closes the field. `⌘K` (`Ctrl+K`) focuses it.
+- The field hides while you pan, zoom, drag or edit text inline.
+- With no coding agent set up, `Enter` copies the prompt and the selection to the clipboard instead.
+
 ## Selecting several elements
 
 - In Layers, `Shift+click` selects every visible row between the last clicked row and this one. `⌘+click` (`Ctrl+click` on Windows and Linux) adds or removes one row.
@@ -60,6 +70,7 @@ Use `Ctrl` instead of `⌘` on Windows and Linux. Shortcuts are ignored while yo
 | Unwrap | `⇧⌘G` |
 | Select all siblings | `⌘A` |
 | Copy for agent (all selected, one block) | `⌘C` |
+| Ask the agent about the selection | `⌘K` |
 | Select the parent, which also ends a multi-selection | `Esc` |
 | Select the first child | `Enter` |
 | Select the parent | `Shift+Enter` |
