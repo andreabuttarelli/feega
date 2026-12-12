@@ -1,5 +1,8 @@
 import { Screen } from './swarm-scenario';
+import { Trait } from '../swarm/mood';
 import type { LivePersona } from '../swarm/types';
+
+const TRAITS = [Trait.Skeptical, Trait.Neutral, Trait.Hurried, Trait.Eager, Trait.Neutral, Trait.Skeptical];
 
 export enum PilotKind {
   Agent = 'agent',
@@ -31,5 +34,5 @@ export function personasOf(rows: GoalRow[], start: string): LivePersona[] {
     .map((row) => ({ ...row, goal: row.goal.trim() }))
     .filter((row) => row.goal !== '')
     .slice(0, MAX_PERSONAS)
-    .map((row, index) => ({ id: LOOKS[index].name.toLowerCase(), name: LOOKS[index].name, goal: row.goal, screen: row.screen, color: LOOKS[index].color, initial: LOOKS[index].name[0], start, maxSteps: MAX_STEPS }));
+    .map((row, index) => ({ id: LOOKS[index].name.toLowerCase(), name: LOOKS[index].name, goal: row.goal, screen: row.screen, color: LOOKS[index].color, initial: LOOKS[index].name[0], start, maxSteps: MAX_STEPS, trait: TRAITS[index] }));
 }

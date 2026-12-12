@@ -33,12 +33,24 @@ The cursor moves to the element on the card and acts. The result shows in the ne
 
 The agent behaves like the person, leaves a `note` where the person struggles, and ends with `done`. It types test data only, never real credentials. `go` only works inside your project.
 
+## Moods
+
+Each person has four meters from 0 to 100: patience, satisfaction, frustration and confusion. They start from a trait, so a skeptical visitor starts with less patience. A tiny bar for each meter shows next to the name on the canvas, and hovering it shows the exact values.
+
+The meters change in two ways. Feega applies fixed rules from what it sees: a slow page costs patience, an error or a 404 raises frustration, going back to the same page raises confusion, a step with no progress costs patience, and reaching a page that matches the goal, or finishing, raises satisfaction. The agent also reports its own judgement with the `mood` field of `feega_swarm_act`, at most 20 per meter per step, with a short reason.
+
+When patience reaches 0 or frustration reaches 100, the person gives up: "abandoned at /pricing, step 4" with the last reason.
+
+## The closing interview
+
+When a person is done or gives up, the agent sends `done` with a `verdict`, answered as that person and grounded in what it saw: `would_buy` (yes, maybe, no), `would_sign_up`, `need_fit` (1 to 5), `price_reaction` if a price was seen, `trust` (1 to 5), `top_objection`, `what_would_change_my_mind`, `quote` and `nps` (0 to 10).
+
 ## Try without an agent
 
 **Try without agent** runs a built-in pilot that follows the goal words and fills forms with fake data. Use it to see how the test looks.
 
 ## Read the results
 
-When everyone is done, a panel lists who got what they came for and every note, with its page. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
+When everyone is done, a panel shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
 
 **Replay saved test** appears when the project has a `.feega/swarm.json` scenario, and plays it back as recorded.

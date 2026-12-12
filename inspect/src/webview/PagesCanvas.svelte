@@ -371,13 +371,14 @@
       if (!frame) {
         return null;
       }
+      const began = performance.now();
       let seen = await replayOnFrame(frame, OBSERVE, OBSERVE_TRY_MS);
       for (let tries = 1; !seen.ok && tries < OBSERVE_TRIES; tries++) {
         await swarmPort.sleep(OBSERVE_TRY_MS);
         seen = await replayOnFrame(frame, OBSERVE, OBSERVE_TRY_MS);
       }
 
-      return { url: seen.url ?? '', title: seen.title ?? '', text: seen.text ?? '', elements: (seen.elements ?? []) as Observation['elements'], screenshot: await shotOf(frame) };
+      return { loadMs: Math.round(performance.now() - began), url: seen.url ?? '', title: seen.title ?? '', text: seen.text ?? '', elements: (seen.elements ?? []) as Observation['elements'], screenshot: await shotOf(frame) };
     },
     async act(card, move) {
       const frame = swarmIframe(card.route, card.size);
@@ -552,7 +553,7 @@
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} boxOf={swarmFrame} />
   {/snippet}
   {#snippet hud()}
-    {#if swarmNow.phase === RunPhase.Done && swarmNow.summary}<SwarmPanel summary={swarmNow.summary} onfix={fixSwarm} onclose={stopSwarm} />{/if}
+    {#if swarmNow.phase === RunPhase.Done && swarmNow.summary}<SwarmPanel summary={swarmNow.summary} onfix={fixSwarm} onclose={stopSwarm} oncopy={(text) => void navigator.clipboard.writeText(text)} />{/if}
     {#if setupOpen}<SwarmSetup routes={staticRoutes} onstart={startLive} onreplay={swarm ? replaySaved : null} onclose={() => (setupOpen = false)} />{/if}
     {#if hintShown({ flows: flows.length, pages: rows.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
   {/snippet}

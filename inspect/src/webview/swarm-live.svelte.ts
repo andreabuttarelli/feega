@@ -3,13 +3,20 @@ import { ActionKind, type Doing, type LivePersona, type Observation, type Outcom
 import { Screen, type Persona } from './swarm-scenario';
 import { Size } from './sizes';
 import { PACE, Phase, type Noted, type Point, type Summary } from './swarm-engine';
+import { startMood, worstDrop, type Mood, type MoodPoint } from '../swarm/mood';
 import { bubbleSize, placeBubble } from './swarm-bubble';
 import { SWARM_ZOOM } from './swarm-camera';
 import { RunPhase, type Box, type Cursor } from './swarm-run.svelte';
 
 export type CardRef = { route: string; size: Size };
 
-export type LiveNote = Noted & { frame: string; anchor: Point; bubble: Box };
+export type LiveNote = Noted & { frame: string; anchor: Point; bubble: Box; heat: number };
+
+export const rankFindings = (findings: LiveNote[], worstUrls: string[]): LiveNote[] => {
+  const hot = (note: LiveNote) => (worstUrls.some((url) => url.split('?')[0] === note.route) ? 0 : 1);
+
+  return [...findings].sort((a, b) => hot(a) - hot(b));
+};
 
 export type LivePort = {
   now: () => number;
@@ -58,10 +65,11 @@ export function swarmLive(port: LivePort) {
   const seen = new Map<string, Element[]>();
   const paths = new Map<string, string>();
   const personas = new Map<string, LivePersona>();
+  const moods = new Map<string, Mood>();
   let results: Result[] = [];
 
   const show = () => {
-    cursors = [...points].flatMap(([id, point]) => (personas.has(id) ? [{ persona: personas.get(id)! as Persona, point, phase: phases.get(id) ?? Phase.Acting }] : []));
+    cursors = [...points].flatMap(([id, point]) => (personas.has(id) ? [{ persona: personas.get(id)! as Persona, point, phase: phases.get(id) ?? Phase.Acting, mood: moods.get(id) }] : []));
   };
 
   const boxOf = (persona: LivePersona): Box => port.box(cardOf(persona).route, cardOf(persona).size) ?? { x: 0, y: 0, width: 0, height: 0 };
@@ -148,7 +156,7 @@ export function swarmLive(port: LivePort) {
     const bubble = placeBubble({ anchor, size: bubbleSize(SWARM_ZOOM), card: box, taken: [...port.boxes(), ...notes.map((one) => one.bubble)] });
     const spot = { x: box.width === 0 ? 0 : (anchor.x - box.x) / box.width, y: box.height === 0 ? 0 : (anchor.y - box.y) / box.height };
     const route = pathOf(paths.get(persona.id) ?? persona.start);
-    notes = [...notes, { afterStep: step, route, at: spot, note: text, severity, id: `${persona.id}:${notes.length}`, persona, size: cardOf(persona).size, frame: cardOf(persona).route, anchor, bubble }];
+    notes = [...notes, { heat: (moods.get(persona.id)?.frustration ?? 0) / 100, afterStep: step, route, at: spot, note: text, severity, id: `${persona.id}:${notes.length}`, persona, size: cardOf(persona).size, frame: cardOf(persona).route, anchor, bubble }];
   }
 
   async function finish(persona: LivePersona, result: Result) {
@@ -158,15 +166,22 @@ export function swarmLive(port: LivePort) {
     show();
   }
 
-  const card: Card = { observe: (persona) => observe(persona), perform, note, finish };
+  function mood(persona: LivePersona, point: MoodPoint) {
+    moods.set(persona.id, point.mood);
+    show();
+  }
+
+  const card: Card = { observe: (persona) => observe(persona), perform, note, mood, finish };
 
   function wrapUp() {
     const rows = [...personas.values()].map((persona) => {
       const result = results.find((one) => one.persona === persona.id);
 
-      return { persona, success: result?.success ?? false, steps: result?.steps ?? 0, summary: result?.summary ?? '' };
+      const timeline = result?.timeline ?? [];
+
+      return { persona, success: result?.success ?? false, steps: result?.steps ?? 0, summary: result?.summary ?? '', abandoned: result?.abandoned, verdict: result?.verdict, timeline, worst: worstDrop(timeline) };
     });
-    summary = { personas: rows, findings: notes };
+    summary = { personas: rows, findings: rankFindings(notes, rows.flatMap((row) => (row.worst ? [row.worst.url] : []))) };
     cursors = [];
     phase = RunPhase.Done;
   }
@@ -184,6 +199,7 @@ export function swarmLive(port: LivePort) {
     seen.clear();
     paths.clear();
     personas.clear();
+    moods.clear();
     results = [];
   }
 
@@ -206,7 +222,7 @@ export function swarmLive(port: LivePort) {
     async start(list: LivePersona[], pilot: Pilot, allowed: (url: string) => boolean) {
       clear();
       phase = RunPhase.Preparing;
-      list.forEach((persona) => personas.set(persona.id, persona));
+      list.forEach((persona) => (personas.set(persona.id, persona), moods.set(persona.id, startMood(persona.trait))));
       const mine = new AbortController();
       aborter = mine;
       await port.prepare(list);

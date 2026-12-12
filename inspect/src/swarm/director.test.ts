@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { Screen, Severity } from '../webview/swarm-scenario';
 import { runSwarm, type Card } from './director';
+import { Trait } from './mood';
+import { Buy } from './verdict';
 import { ActionKind, Role, type LivePersona, type Move, type Observation, type Pilot, type Turn } from './types';
 
 const ada: LivePersona = { id: 'ada', name: 'Ada', goal: 'sign up', screen: Screen.Desktop, color: '#f60', initial: 'A', start: '/', maxSteps: 3 };
 const bo: LivePersona = { ...ada, id: 'bo', name: 'Bo', start: '/pricing', maxSteps: 2 };
+const VERDICT = { wouldBuy: Buy.No, wouldSignUp: false, needFit: 2, price: null, trust: 2, topObjection: 'x', changeMyMind: 'y', quote: 'q', nps: 1 };
 const page: Observation = { url: '/', title: 'Home', text: 'Hello', screenshot: null, elements: [{ ref: 'e0', text: 'Start', role: Role.Button, rect: { x: 0, y: 0, w: 10, h: 10 } }] };
 
 function rig(pilot: Pilot, allowed = (_url: string) => true, signal?: AbortSignal) {
   const log: string[] = [];
+  const moods: [string, number, Record<string, number>, string[]][] = [];
   const card: Card = {
     observe: async (p) => (log.push(`observe ${p.id}`), page),
     perform: async (p, move) => (log.push(`${p.id} ${move.kind}`), { ok: move.kind !== ActionKind.Go }),
     note: async (p, text, severity) => void log.push(`${p.id} note ${severity} ${text}`),
+    mood: (p, point) => void moods.push([p.id, point.step, { ...point.mood }, point.reasons.map((r) => `${r.source}:${r.reason}`)]),
     finish: async (p, result) => void log.push(`${p.id} finish ${result.success} ${result.steps}`)
   };
 
-  return { log, run: (personas = [ada]) => runSwarm({ personas, card, pilot, allowed, signal }) };
+  return { log, moods, run: (personas = [ada]) => runSwarm({ personas, card, pilot, allowed, signal }) };
 }
 
 const scripted = (...moves: Move[]): Pilot => {
@@ -32,7 +37,7 @@ describe('runSwarm', () => {
     const results = await run();
 
     expect(log).toEqual(['observe ada', 'ada click', 'observe ada', 'ada finish true 2']);
-    expect(results).toEqual([{ persona: 'ada', success: true, summary: 'Signed up', steps: 2 }]);
+    expect(results[0]).toMatchObject({ persona: 'ada', success: true, summary: 'Signed up', steps: 2 });
   });
 
   it('stops a persona at its max step count', async () => {
@@ -101,5 +106,63 @@ describe('runSwarm', () => {
 
     expect(result.summary).toMatch(/stopped/i);
     expect(log).toEqual(['ada finish false 0']);
+  });
+
+  it('abandons a persona whose patience runs out, with the last reason, and asks for a closing verdict', async () => {
+    const impatient: LivePersona = { ...ada, trait: Trait.Skeptical, maxSteps: 12 };
+    const asked: (string | undefined)[] = [];
+    const pilot: Pilot = { decide: async (turn) => (asked.push(turn.abandoned), turn.abandoned ? { kind: ActionKind.Done, success: false, summary: 'left', verdict: VERDICT } : { kind: ActionKind.Scroll, dy: 100 }) };
+    const { run } = rig(pilot);
+
+    const [result] = await run([impatient]);
+
+    expect(result.abandoned).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.summary).toMatch(/^Abandoned at \/, step \d+: no progress/);
+    expect(result.verdict?.nps).toBe(1);
+    expect(asked.at(-1)).toBe('no progress');
+    expect(result.steps).toBeLessThan(12);
+  });
+
+  it('abandons when frustration reaches 100 from the agent judgement', async () => {
+    const pilot: Pilot = { decide: async (turn) => (turn.abandoned ? { kind: ActionKind.Done, success: false, summary: 'x' } : { kind: ActionKind.Scroll, dy: 1, mood: { delta: { frustration: 20 }, reason: 'This keeps failing' } }) };
+    const { run } = rig(pilot);
+
+    const [result] = await run([{ ...ada, maxSteps: 30 }]);
+
+    expect(result.abandoned).toBe(true);
+    expect(result.summary).toMatch(/This keeps failing/);
+  });
+
+  it('applies the agent deltas clamped to 20 and records them next to the rules', async () => {
+    const pilot: Pilot = { decide: async () => ({ kind: ActionKind.Done, success: true, summary: 'ok', mood: { delta: { confusion: 90 }, reason: 'Could not follow it' } }) };
+    const { run, moods } = rig(pilot);
+
+    const [result] = await run();
+
+    const last = moods.at(-1)!;
+    expect(last[2].confusion).toBe(10 + 20);
+    expect(last[3]).toEqual(['start:starts neutral', 'agent:Could not follow it', 'rule:goal reached']);
+    expect(result.timeline).toHaveLength(1);
+  });
+
+  it('raises satisfaction when the persona reaches the goal', async () => {
+    const { run, moods } = rig({ decide: async () => ({ kind: ActionKind.Done, success: true, summary: 'ok' }) });
+
+    await run();
+
+    expect(moods.at(-1)![2].satisfaction).toBe(80);
+  });
+
+  it('applies the fixed rules from what it sees, with no agent involved', async () => {
+    const seen: Observation[] = [{ ...page, url: '/' }, { ...page, url: '/missing', text: '404 Not Found', loadMs: 3000 }];
+    let at = 0;
+    const { run, moods } = rig({ decide: async (turn) => (turn.step >= 2 ? { kind: ActionKind.Done, success: false, summary: 'x' } : { kind: ActionKind.Go, url: '/missing' }) });
+    const result = await runSwarm({ personas: [ada], pilot: { decide: async (turn) => (turn.step >= 2 ? { kind: ActionKind.Done, success: false, summary: 'x' } : { kind: ActionKind.Go, url: '/missing' }) }, allowed: () => true, card: { observe: async () => seen[at++], perform: async () => ({ ok: true }), note: async () => undefined, mood: () => undefined, finish: async () => undefined } });
+
+    expect(result[0].timeline[1].reasons.map((r) => r.reason)).toEqual(['slow page', 'page error']);
+    expect(result[0].timeline[1].mood.frustration).toBe(10 + 25);
+    expect(moods).toEqual([]);
+    expect(run).toBeTypeOf('function');
   });
 });

@@ -5,7 +5,7 @@ import { Role, type Turn } from '../../../inspect/src/swarm/types';
 import { SWARM_INSTRUCTIONS, swarmTools } from './swarm-tools';
 import { Picture } from './tools';
 
-const turn: Turn = { persona: { id: 'ada', name: 'Ada', goal: 'sign up', screen: Screen.Desktop, color: '#f60', initial: 'A', start: '/', maxSteps: 6 }, step: 2, stepsLeft: 4, last: 'ok', url: '/', title: 'Home', text: 'Hello', screenshot: 'data:image/png;base64,QUJD', elements: [{ ref: 'e0', text: 'Start free', role: Role.Link, rect: { x: 1, y: 2, w: 3, h: 4 }, href: '/signup' }] };
+const turn: Turn = { mood: { patience: 40, satisfaction: 50, frustration: 20, confusion: 10 }, persona: { id: 'ada', name: 'Ada', goal: 'sign up', screen: Screen.Desktop, color: '#f60', initial: 'A', start: '/', maxSteps: 6 }, step: 2, stepsLeft: 4, last: 'ok', url: '/', title: 'Home', text: 'Hello', screenshot: 'data:image/png;base64,QUJD', elements: [{ ref: 'e0', text: 'Start free', role: Role.Link, rect: { x: 1, y: 2, w: 3, h: 4 }, href: '/signup' }] };
 
 function rig(answers: Record<string, Record<string, unknown>>) {
   const asked: string[] = [];
@@ -62,6 +62,34 @@ describe('feega_swarm_next', () => {
     expect(SWARM_INSTRUCTIONS).toMatch(/test data only/i);
     expect(SWARM_INSTRUCTIONS).toMatch(/note/);
     expect(SWARM_INSTRUCTIONS).toMatch(/stepsLeft/);
+  });
+});
+
+describe('mood and verdict in the tools', () => {
+  it('shows the agent the current mood of the persona', async () => {
+    const { tools } = rig({ '/swarm/next': { kind: Next.Turn, turn } });
+
+    const picture = (await tools.feega_swarm_next.run({})) as Picture;
+
+    expect(JSON.parse(picture.text!).mood).toEqual(turn.mood);
+  });
+
+  it('tells the agent to update the mood and to close with an honest verdict', () => {
+    expect(SWARM_INSTRUCTIONS).toMatch(/mood/);
+    expect(SWARM_INSTRUCTIONS).toMatch(/at most 20/);
+    expect(SWARM_INSTRUCTIONS).toMatch(/verdict/);
+    expect(SWARM_INSTRUCTIONS).toMatch(/Do not invent/);
+  });
+
+  it('sends the mood and the verdict with the act', async () => {
+    const { tools, asked } = rig({ '/swarm/act': { ok: true } });
+    const verdict = { would_buy: 'no', would_sign_up: 'no', need_fit: 2, trust: 3, top_objection: 'Price', what_would_change_my_mind: 'Free plan', quote: 'Too much.', nps: 2 };
+
+    await tools.feega_swarm_act.run({ persona: 'ada', kind: 'done', success: false, summary: 'Left', mood: { frustration: 15, reason: 'No price' }, verdict });
+
+    const action = JSON.parse(new URL(`http://x${asked[0]}`).searchParams.get('action')!);
+    expect(action.mood).toEqual({ frustration: 15, reason: 'No price' });
+    expect(action.verdict.nps).toBe(2);
   });
 });
 

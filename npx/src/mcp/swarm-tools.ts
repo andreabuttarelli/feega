@@ -11,17 +11,20 @@ export const SWARM_INSTRUCTIONS = [
   'Where the persona struggles (unclear label, small target, error, dead end), leave a note with kind note and a severity, then still send your real action for that turn.',
   'Stop a persona with kind done (success true or false, and a summary) when the goal is reached, or when it is clearly stuck, or when stepsLeft reaches 0.',
   'Use test data only. Never type a real email, password, name or card number. Use test@example.com and obvious fake values.',
-  'go only works inside this project. Do not try other sites.'
+  'go only works inside this project. Do not try other sites.',
+  'After each step, update the persona mood honestly with the mood field of feega_swarm_act: small changes, at most 20 per meter, for patience, satisfaction, frustration and confusion, with a short reason. The turn shows the current mood. A persona whose patience reaches 0 or frustration reaches 100 gives up, and the next turn says abandoned: then send done with the verdict.',
+  'When a persona is done or has given up, send done with a verdict answered as that persona, honestly, grounded in what it actually saw on the screen. Do not invent features or prices.'
 ].join('\n');
 
 const NO_RUN = 'No swarm test is running. Ask the user to click Test with agents in the Pages view of Feega.';
 const WAITING = 'No persona needs a decision right now. Call feega_swarm_next again.';
 const PNG_PREFIX = /^data:image\/png;base64,/;
+const METER = z.number().optional();
 const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
 
 type Ask = (path: string, project?: string) => Promise<Record<string, unknown>>;
 
-type ActInput = { project?: string; persona: string; kind: ActionKind; ref?: string; text?: string; dy?: number; url?: string; severity?: Severity; success?: boolean; summary?: string };
+type ActInput = { mood?: Record<string, unknown>; verdict?: Record<string, unknown>; project?: string; persona: string; kind: ActionKind; ref?: string; text?: string; dy?: number; url?: string; severity?: Severity; success?: boolean; summary?: string };
 
 const turnView = ({ screenshot: _screenshot, ...turn }: Record<string, unknown>) => JSON.stringify(turn);
 
@@ -59,7 +62,22 @@ export function swarmTools(ask: Ask): Record<string, Tool> {
         url: z.string().optional().describe('Address for go'),
         severity: z.nativeEnum(Severity).optional().describe('For note: friction or blocker'),
         success: z.boolean().optional().describe('For done: whether the goal was reached'),
-        summary: z.string().optional().describe('For done: one line of what happened')
+        summary: z.string().optional().describe('For done: one line of what happened'),
+        mood: z.object({ patience: METER, satisfaction: METER, frustration: METER, confusion: METER, reason: z.string().describe('Why the mood changed, one short phrase') }).optional().describe('How this step felt to the persona: small deltas, at most 20 per meter'),
+        verdict: z
+          .object({
+            would_buy: z.enum(['yes', 'maybe', 'no']),
+            would_sign_up: z.enum(['yes', 'no']),
+            need_fit: z.number().int().min(1).max(5).describe('Does this solve a problem I have? 1 to 5'),
+            price_reaction: z.object({ reaction: z.enum(['cheap', 'fair', 'expensive']), reason: z.string() }).optional().describe('Only if a price was seen'),
+            trust: z.number().int().min(1).max(5),
+            top_objection: z.string().describe('One line'),
+            what_would_change_my_mind: z.string().describe('One line'),
+            quote: z.string().describe('One or two sentences in the persona voice, about what it saw'),
+            nps: z.number().int().min(0).max(10)
+          })
+          .optional()
+          .describe('For done: the closing interview of the persona')
       },
       run: async ({ project, persona, ...action }: ActInput) => {
         const reply = await ask(`/swarm/act?persona=${encodeURIComponent(persona)}&action=${encodeURIComponent(JSON.stringify(action))}`, project);

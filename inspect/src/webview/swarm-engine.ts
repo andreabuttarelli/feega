@@ -1,3 +1,5 @@
+import type { MoodPoint } from '../swarm/mood';
+import type { Verdict } from '../swarm/verdict';
 import { Size } from './sizes';
 import { Act, Screen, type Finding, type Persona, type Run, type Scenario, type Spot, type Step, type Target } from './swarm-scenario';
 
@@ -34,7 +36,9 @@ export type Noted = Finding & { id: string; persona: Persona; size: Size };
 export type Crossing = { from: string; to: string; persona: string };
 export type PersonaState = { persona: Persona; phase: Phase; index: number; progress: number; from: Ref | null; to: Ref; findings: Noted[]; crossed: Crossing[] };
 export type Due = { persona: string; index: number; step: Step };
-export type Summary = { personas: { persona: Persona; success: boolean; steps: number; summary: string }[]; findings: Noted[] };
+export type PersonaRow = { persona: Persona; success: boolean; steps: number; summary: string; abandoned?: boolean; verdict?: Verdict; timeline?: MoodPoint[]; worst?: MoodPoint | null };
+
+export type Summary = { personas: PersonaRow[]; findings: Noted[] };
 
 const hashOf = (text: string): number => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7);
 

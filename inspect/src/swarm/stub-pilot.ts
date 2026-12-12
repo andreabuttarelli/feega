@@ -1,4 +1,7 @@
 import { Severity, Screen } from '../webview/swarm-scenario';
+import { wantedWords } from './goal-words';
+import { RULES, Signal, applyDelta, type Mood } from './mood';
+import { Buy, Price, type Rating, type Verdict } from './verdict';
 import { ActionKind, Role, type Element, type Move, type Pilot, type Say, type Turn } from './types';
 
 const SCROLL_DY = 600;
@@ -6,12 +9,6 @@ const MIN_TAP_PX = 32;
 const MIN_SCORE = 1;
 const SUMMARY_CHARS = 90;
 const ERROR_TEXT = /went wrong|error|invalid|try again|failed|could not|not valid/i;
-
-const GOAL_WORDS: { goal: RegExp; words: string[] }[] = [
-  { goal: /sign ?up|register|join|create (an )?account|onboard/i, words: ['sign up', 'signup', 'register', 'start free', 'create account', 'get started', 'join'] },
-  { goal: /contact|reach|message|support/i, words: ['contact', 'say hello', 'message', 'support'] },
-  { goal: /price|pricing|cost|plan/i, words: ['pricing', 'price', 'plans', 'plan'] }
-];
 
 const SUBMIT_WORDS = ['create', 'sign up', 'send', 'submit', 'continue', 'start', 'register', 'save', 'next'];
 
@@ -24,14 +21,33 @@ const FAKE_BY_HINT: [RegExp, string][] = [
 ];
 
 const FALLBACK_TEXT = 'test';
+const PRICE_TEXT = /\d+\s*(a|per|\/)\s*(month|year)|[$€£]\s?\d+/i;
+const RATING_STEP = 25;
+const NPS_SATISFACTION_DIVISOR = 10;
+const NPS_FRUSTRATION_DIVISOR = 20;
+const BUY_SATISFACTION = 60;
+
+const applyWin = (mood: Mood): Mood => applyDelta(mood, RULES[Signal.Success]);
+
+const rate = (value: number): Rating => Math.min(5, Math.max(1, Math.round(value))) as Rating;
+
+export function stubVerdict(goal: string, success: boolean, mood: Mood, reason: string, sawPrice: boolean): Verdict {
+  const wouldBuy = !success ? Buy.No : mood.satisfaction >= BUY_SATISFACTION ? Buy.Yes : Buy.Maybe;
+
+  return {
+    wouldBuy,
+    wouldSignUp: success,
+    needFit: rate(1 + mood.satisfaction / RATING_STEP),
+    price: sawPrice ? { reaction: Price.Fair, reason: 'A price was shown and nothing about it was alarming' } : null,
+    trust: rate(5 - mood.frustration / RATING_STEP),
+    topObjection: success ? 'None, it did what I came for' : reason,
+    changeMyMind: success ? 'Nothing, I would carry on' : 'A page where I can do this without trouble',
+    quote: success ? `I got what I came for: ${goal.toLowerCase()}.` : `Looks nice but I couldn't ${goal.toLowerCase()}, so I left.`,
+    nps: Math.min(10, Math.max(0, Math.round(mood.satisfaction / NPS_SATISFACTION_DIVISOR - mood.frustration / NPS_FRUSTRATION_DIVISOR)))
+  };
+}
 
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-function wantedWords(goal: string): string[] {
-  const row = GOAL_WORDS.find((one) => one.goal.test(goal));
-
-  return row ? row.words : goal.toLowerCase().split(/\W+/).filter((word) => word.length > 3);
-}
 
 function scoreOf(element: Element, words: string[]): number {
   const label = squash(`${element.text} ${element.href ?? ''}`);
@@ -48,21 +64,21 @@ const best = (elements: Element[], words: string[], role: Role[]) =>
 
 const fakeFor = (element: Element): string => FAKE_BY_HINT.find(([hint]) => hint.test(`${element.text} ${element.type ?? ''}`))?.[1] ?? FALLBACK_TEXT;
 
-type Memory = { clicked: Set<string>; filled: Set<string>; submitted: boolean; scrolled: Set<string> };
+type Memory = { clicked: Set<string>; filled: Set<string>; submitted: boolean; scrolled: Set<string>; sawPrice: boolean };
 
 export function stubPilot(): Pilot {
   const memory = new Map<string, Memory>();
-  const of = (id: string): Memory => memory.get(id) ?? (memory.set(id, { clicked: new Set(), filled: new Set(), submitted: false, scrolled: new Set() }), memory.get(id)!);
+  const of = (id: string): Memory => memory.get(id) ?? (memory.set(id, { clicked: new Set(), filled: new Set(), submitted: false, scrolled: new Set(), sawPrice: false }), memory.get(id)!);
 
   async function afterSubmit(turn: Turn, say: Say): Promise<Move> {
     const error = ERROR_TEXT.exec(turn.text);
     if (!error) {
-      return { kind: ActionKind.Done, success: true, summary: `Finished: ${turn.persona.goal} (on ${turn.url})` };
+      return { kind: ActionKind.Done, success: true, summary: `Finished: ${turn.persona.goal} (on ${turn.url})`, verdict: stubVerdict(turn.persona.goal, true, applyWin(turn.mood), '', of(turn.persona.id).sawPrice) };
     }
     const shown = turn.text.split('\n').find((line) => ERROR_TEXT.test(line))?.trim().slice(0, SUMMARY_CHARS) ?? error[0];
     await say(`The page showed an error after the form was sent: ${shown}`, Severity.Blocker);
 
-    return { kind: ActionKind.Done, success: false, summary: shown };
+    return { kind: ActionKind.Done, success: false, summary: shown, verdict: stubVerdict(turn.persona.goal, false, turn.mood, shown, of(turn.persona.id).sawPrice) };
   }
 
   async function click(turn: Turn, element: Element, say: Say): Promise<Move> {
@@ -78,6 +94,10 @@ export function stubPilot(): Pilot {
   return {
     async decide(turn, say) {
       const mine = of(turn.persona.id);
+      mine.sawPrice ||= PRICE_TEXT.test(turn.text);
+      if (turn.abandoned) {
+        return { kind: ActionKind.Done, success: false, summary: turn.abandoned, verdict: stubVerdict(turn.persona.goal, false, turn.mood, turn.abandoned, mine.sawPrice) };
+      }
       if (mine.submitted) {
         return afterSubmit(turn, say);
       }
@@ -107,7 +127,7 @@ export function stubPilot(): Pilot {
       const summary = `Could not find a way to ${turn.persona.goal}`;
       await say(summary, Severity.Blocker);
 
-      return { kind: ActionKind.Done, success: false, summary };
+      return { kind: ActionKind.Done, success: false, summary, verdict: stubVerdict(turn.persona.goal, false, turn.mood, summary, mine.sawPrice) };
     }
   };
 }

@@ -1,4 +1,5 @@
 import type { PageRect } from './flow-replay';
+import type { Mood } from '../swarm/mood';
 import { Act, type Persona, type Scenario, type Step } from './swarm-scenario';
 import { PACE, Phase, compile, cursorAt, dueAt, refOf, stateAt, summaryOf, type Noted, type Point, type Ref, type Summary, type Timeline } from './swarm-engine';
 
@@ -12,7 +13,7 @@ export enum RunPhase {
 }
 
 export type Box = { x: number; y: number; width: number; height: number };
-export type Cursor = { persona: Persona; point: Point; phase: Phase };
+export type Cursor = { persona: Persona; point: Point; phase: Phase; mood?: Mood };
 
 export type SwarmPort = {
   now: () => number;

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Screen, Severity } from '../webview/swarm-scenario';
-import { stubPilot } from './stub-pilot';
+import { startMood } from './mood';
+import { stubPilot, stubVerdict } from './stub-pilot';
+import { Buy } from './verdict';
 import { ActionKind, Role, type Element, type LivePersona, type Turn } from './types';
 
 const persona: LivePersona = { id: 'ada', name: 'Ada', goal: 'sign up for the product', screen: Screen.Desktop, color: '#f60', initial: 'A', start: '/', maxSteps: 8 };
 const el = (ref: string, text: string, role: Role, extra: Partial<Element> = {}): Element => ({ ref, text, role, rect: { x: 0, y: 0, w: 120, h: 40 }, ...extra });
-const turn = (elements: Element[], extra: Partial<Turn> = {}): Turn => ({ persona, step: 1, stepsLeft: 7, last: null, url: '/', title: '', text: '', screenshot: null, elements, ...extra });
+const turn = (elements: Element[], extra: Partial<Turn> = {}): Turn => ({ mood: startMood(), persona, step: 1, stepsLeft: 7, last: null, url: '/', title: '', text: '', screenshot: null, elements, ...extra });
 const quiet = async () => undefined;
 
 describe('stubPilot', () => {
@@ -85,5 +87,44 @@ describe('stubPilot', () => {
     const again = await pilot.decide(turn(page, { step: 2 }), quiet);
 
     expect(again.kind).not.toBe(ActionKind.Click);
+  });
+
+  it('closes a success with a verdict that follows the mood', async () => {
+    const pilot = stubPilot();
+    const form = [el('e0', 'Email', Role.Input), el('e1', 'Create account', Role.Button)];
+    await pilot.decide(turn(form), quiet);
+    await pilot.decide(turn(form, { step: 2 }), quiet);
+
+    const move = await pilot.decide(turn(form, { step: 3, text: 'You are in. 12 a month after the trial.' }), quiet);
+
+    expect(move).toMatchObject({ kind: ActionKind.Done, success: true, verdict: { wouldBuy: Buy.Yes, wouldSignUp: true, price: { reaction: 'fair' } } });
+  });
+
+  it('answers an abandonment with a no and a quote about leaving', async () => {
+    const pilot = stubPilot();
+
+    const move = await pilot.decide(turn([], { abandoned: 'no progress' }), quiet);
+
+    expect(move).toMatchObject({ kind: ActionKind.Done, success: false, verdict: { wouldBuy: Buy.No, wouldSignUp: false, topObjection: 'no progress' } });
+    expect((move as { verdict: { quote: string } }).verdict.quote).toMatch(/so I left/);
+  });
+});
+
+describe('stubVerdict', () => {
+  const mood = { patience: 20, satisfaction: 80, frustration: 40, confusion: 10 };
+
+  it('is deterministic and keeps ratings in 1 to 5 and nps in 0 to 10', () => {
+    const a = stubVerdict('Find the price', true, mood, '', false);
+
+    expect(a).toEqual(stubVerdict('Find the price', true, mood, '', false));
+    expect(a.needFit).toBeGreaterThanOrEqual(1);
+    expect(a.trust).toBeLessThanOrEqual(5);
+    expect(a.nps).toBeLessThanOrEqual(10);
+    expect(stubVerdict('x', false, { ...mood, satisfaction: 0, frustration: 100 }, 'r', false).nps).toBe(0);
+  });
+
+  it('only reacts to a price when one was seen', () => {
+    expect(stubVerdict('x', true, mood, '', false).price).toBeNull();
+    expect(stubVerdict('x', true, mood, '', true).price).not.toBeNull();
   });
 });

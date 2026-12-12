@@ -76,6 +76,11 @@ await sleep(1200);
 await shot('02-setup');
 
 const asked: string[] = [];
+const wireOf = (move: { verdict?: Record<string, any> } & Record<string, unknown>) => {
+  const { verdict: v, ...rest } = move;
+
+  return v ? { ...rest, verdict: { would_buy: v.wouldBuy, would_sign_up: v.wouldSignUp ? 'yes' : 'no', need_fit: v.needFit, ...(v.price ? { price_reaction: v.price } : {}), trust: v.trust, top_objection: v.topObjection, what_would_change_my_mind: v.changeMyMind, quote: v.quote, nps: v.nps } } : rest;
+};
 async function fakeAgent() {
   const bridge = await panel.swarmBridge();
   const ask = async (path: string) => (await fetch(`http://127.0.0.1:${bridge.port}${path}`, { headers: { authorization: `Bearer ${bridge.token}` } })).json() as Promise<Record<string, unknown>>;
@@ -93,12 +98,12 @@ async function fakeAgent() {
     }
     asked.push(turn.persona.id);
     const move = await brain.decide(turn, async (text, severity) => void (await tools.feega_swarm_act.run({ persona: turn.persona.id, kind: 'note', text, severity })));
-    await tools.feega_swarm_act.run({ persona: turn.persona.id, ...move });
+    await tools.feega_swarm_act.run({ persona: turn.persona.id, ...wireOf(move as never) });
   }
   await bridge.close();
 }
 
-const agent = VIA_AGENT ? fakeAgent() : Promise.resolve();
+const agent = VIA_AGENT ? fakeAgent().catch((error) => console.log('AGENT LOOP FAILED', String(error))) : Promise.resolve();
 await browser.locator(VIA_AGENT ? '[data-testid=swarm-start]' : '[data-testid=swarm-start-demo]').click();
 await sleep(7000);
 await shot('03-start');
@@ -107,6 +112,7 @@ const lane = async (name: string) => {
   await shot(name);
 };
 await lane('04-running-a');
+const meters = await browser.locator('[data-testid=swarm-meters]').count();
 await lane('05-running-b');
 await browser.locator('[data-testid=swarm-panel]').waitFor({ timeout: RUN_TIMEOUT_MS });
 await agent;
@@ -120,6 +126,12 @@ expect(rows.length === 2, 'two personas reported');
 expect(rows[0]?.success === 'true' && /\/signup/.test(rows[0].text), 'Ada reached /signup and submitted');
 expect(rows[1]?.success === 'false', 'Bo got stuck on the contact form');
 expect(findings.length >= 1 && findings.some((f) => /error/i.test(f)), 'a note names the error the page showed');
+expect(meters >= 1, 'a persona cursor shows its mood meters');
+expect((await browser.locator('[data-testid=swarm-aggregate]').textContent())?.includes('would buy') === true, 'the summary shows the aggregate of the verdicts');
+expect((await browser.locator('[data-testid=swarm-quote]').count()) === 2, 'each persona closes with a quote');
+expect((await browser.locator('[data-testid=swarm-sparks] polyline').count()) === 8, 'each persona has a mood sparkline');
+await browser.locator('[data-testid=swarm-copy]').click();
+expect((await browser.locator('[data-testid=swarm-copy]').textContent()) === 'Copied', 'Copy report answers');
 if (VIA_AGENT) {
   expect(asked.length >= 6, 'the agent loop answered turns through the MCP tools');
 }

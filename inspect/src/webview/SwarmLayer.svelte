@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Phase, type Noted } from './swarm-engine';
-  import { inkOf } from './swarm-look';
+  import { METER_COLOR, inkOf, moodTitle } from './swarm-look';
+  import { METERS } from '../swarm/mood';
   import { Severity } from './swarm-scenario';
   import type { Box, Cursor } from './swarm-run.svelte';
   import type { LiveNote } from './swarm-live.svelte';
@@ -30,7 +31,7 @@
     {@const at = live ? live.bubble : placed(note)}
     {#if live}
       <svg class="link" width="1" height="1" aria-hidden="true"><line x1={live.anchor.x} y1={live.anchor.y} x2={edgeOf(live).x} y2={edgeOf(live).y} stroke={note.persona.color} style="stroke-width:calc(2.5px / var(--zoom))" stroke-linecap="round" /></svg>
-      <div class="note live" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${live.bubble.x}px,${live.bubble.y}px) scale(${BUBBLE_SCALE});--tone:${note.persona.color}`} data-testid="swarm-note">
+      <div class="note live" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${live.bubble.x}px,${live.bubble.y}px) scale(${BUBBLE_SCALE});--tone:${note.persona.color};--heat:${Math.round(live.heat * 40)}%`} data-testid="swarm-note">
         <span class="avatar" style={`background:${note.persona.color};color:${inkOf(note.persona.color)}`}>{note.persona.initial}</span>
         <span class="text">{note.note}</span>
       </div>
@@ -44,7 +45,7 @@
   {#each cursors as cursor (cursor.persona.id)}
     <div class="cursor" class:resting={cursor.phase === Phase.Done} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(calc(0.85 / var(--zoom)));--tone:${cursor.persona.color}`} data-testid="swarm-cursor" data-persona={cursor.persona.id}>
       <svg class="arrow" width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14.2 22.4 L10.8 14.9 L17.6 14.6 Z" fill={cursor.persona.color} stroke="#fff" stroke-width="1.6" stroke-linejoin="round" /></svg>
-      <span class="tag"><span class="avatar" style={`background:${cursor.persona.color};color:${inkOf(cursor.persona.color)}`}>{cursor.persona.initial}</span>{cursor.persona.name}</span>
+      <span class="tag" title={cursor.mood ? moodTitle(cursor.mood) : undefined}><span class="avatar" style={`background:${cursor.persona.color};color:${inkOf(cursor.persona.color)}`}>{cursor.persona.initial}</span>{cursor.persona.name}{#if cursor.mood}<span class="meters" data-testid="swarm-meters">{#each METERS as meter (meter)}<i style={`height:${Math.max(2, Math.round((cursor.mood[meter] / 100) * 14))}px;background:${METER_COLOR[meter]}`} data-meter={meter}></i>{/each}</span>{/if}</span>
     </div>
   {/each}
 </div>
@@ -130,6 +131,22 @@
 
   .note.live {
     margin: 0;
+    background: color-mix(in srgb, #ff4d4d var(--heat, 0%), #fff);
+  }
+
+  .meters {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+    margin-left: 2px;
+  }
+
+  .meters i {
+    display: block;
+    width: 3px;
+    border-radius: 1px;
+    box-shadow: 0 0 0 1px #fff8;
   }
 
   .note.blocker {

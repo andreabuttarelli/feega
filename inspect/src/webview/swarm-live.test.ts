@@ -3,7 +3,9 @@ import { ActionKind, Role, type Doing, type LivePersona, type Move, type Observa
 import { Size } from './sizes';
 import { RunPhase } from './swarm-run.svelte';
 import { Screen, Severity } from './swarm-scenario';
-import { cardOf, swarmLive, type LivePort } from './swarm-live.svelte';
+import { Trait } from '../swarm/mood';
+import { Buy } from '../swarm/verdict';
+import { cardOf, rankFindings, swarmLive, type LivePort } from './swarm-live.svelte';
 
 const ada: LivePersona = { id: 'ada', name: 'Ada', goal: 'sign up', screen: Screen.Desktop, color: '#f60', initial: 'A', start: '/', maxSteps: 4 };
 const bo: LivePersona = { ...ada, id: 'bo', name: 'Bo', start: '/pricing', screen: Screen.Phone };
@@ -147,5 +149,46 @@ describe('swarmLive', () => {
     expect(run.phase).toBe(RunPhase.Idle);
     expect(run.summary).toBeNull();
     expect(run.notes).toEqual([]);
+  });
+
+  it('shows each persona mood on its cursor, starting from the trait', async () => {
+    const world = fake();
+    const run = swarmLive(world.port);
+    let skeptic: number | undefined;
+    const pilot: Pilot = { decide: async (turn) => ((skeptic = run.cursors.find((c) => c.persona.id === 'ada')?.mood?.patience), { kind: ActionKind.Done, success: true, summary: 'ok' }) };
+
+    await run.start([{ ...ada, trait: Trait.Skeptical }], pilot, ALLOW);
+
+    expect(skeptic).toBe(35);
+  });
+
+  it('keeps the timeline, the verdict and the worst page in the summary', async () => {
+    const world = fake();
+    const run = swarmLive(world.port);
+    const verdict = { wouldBuy: Buy.Maybe, wouldSignUp: true, needFit: 4, price: null, trust: 4, topObjection: 'x', changeMyMind: 'y', quote: 'q', nps: 7 };
+
+    await run.start([ada], scripted({ kind: ActionKind.Done, success: true, summary: 'ok', verdict }), ALLOW);
+
+    const [row] = run.summary!.personas;
+    expect(row.verdict?.nps).toBe(7);
+    expect(row.timeline?.length).toBeGreaterThan(0);
+  });
+
+  it('tints a note by the frustration of the persona when it is left', async () => {
+    const world = fake();
+    const run = swarmLive(world.port);
+    const pilot: Pilot = { decide: async (_t, say) => (await say('Nope', Severity.Blocker), { kind: ActionKind.Done, success: false, summary: 'x' }) };
+
+    await run.start([ada], pilot, ALLOW);
+
+    expect((run.summary!.findings[0] as { heat: number }).heat).toBeCloseTo(0.1, 5);
+  });
+});
+
+describe('rankFindings', () => {
+  it('puts the notes on the pages where the mood dropped most first', () => {
+    const note = (route: string) => ({ route }) as never;
+
+    expect(rankFindings([note('/a'), note('/b'), note('/c')], ['/b?x=1']).map((n: { route: string }) => n.route)).toEqual(['/b', '/a', '/c']);
   });
 });
