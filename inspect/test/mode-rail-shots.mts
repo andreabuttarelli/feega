@@ -37,6 +37,7 @@ const shot = async (name: string) => {
 
 await panel.pickAt('h1');
 await shot('design');
+await page.locator('[data-testid=comments-toggle]').count().then((n) => console.log('comments-toggle', n));
 const centres = await page.evaluate(() => {
   const mid = (el: Element | null) => { const r = el!.getBoundingClientRect(); return r.y + r.height / 2; };
   return { logo: mid(document.querySelector('[data-testid=rail-logo] > *')), toggle: mid(document.querySelector('.toolbar button')) };
@@ -74,8 +75,15 @@ if (PHASE === 'after') {
   await page.locator('[data-testid=insert-button]').click();
   await shot('insert-menu');
   await page.keyboard.press('Escape');
-  await page.locator('[data-testid=seo-mode]').click();
-  await shot('seo');
+  await page.locator('[data-testid=checks-button]').click();
+  await shot('checks');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-testid=design-system-mode]').click();
+  await shot('design-system');
+  await page.locator('[data-testid=design-mode]').click();
+  await page.locator('[data-testid=share-button]').click();
+  await shot('share-menu');
+  await page.keyboard.press('Escape');
   await page.locator('[data-testid=changes-mode]').click();
   await shot('changes');
   await page.locator('[data-testid=personas-mode]').click();

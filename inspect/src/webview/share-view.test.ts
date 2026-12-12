@@ -45,7 +45,7 @@ describe('share visibility labels', () => {
 
 describe('the kind of link the panel creates', () => {
   it('is a Live link that runs on the computer, for every supported app', () => {
-    expect(LIVE_LINK_NAME).toBe('Live link');
+    expect(LIVE_LINK_NAME).toBe('Share project');
     expect(LIVE_LINK_EXPLAINER).toMatch(/runs on your computer/);
     expect(LIVE_LINK_EXPLAINER).toMatch(/every app Feega supports/);
     expect(LIVE_LINK_EXPLAINER).not.toMatch(/Cloud/);
@@ -176,7 +176,7 @@ describe('what each state shows first', () => {
   it('has one main action per state', () => {
     expect(ctaOf({ state: PopoverState.SignedOut, action: SignInLabel.Idle })).toBe('Sign in to share →');
     expect(ctaOf({ state: PopoverState.SignedOut, action: SignInLabel.Waiting })).toBe(SignInLabel.Waiting);
-    expect(ctaOf({ state: PopoverState.Offline })).toBe('Share live link');
+    expect(ctaOf({ state: PopoverState.Offline })).toBe('Share project');
     expect(ctaOf({ state: PopoverState.Starting })).toBe('Starting…');
     expect(ctaOf({ state: PopoverState.Upgrade })).toBe('Upgrade →');
     expect(ctaOf({ state: PopoverState.Live })).toBeNull();
