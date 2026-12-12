@@ -95,6 +95,16 @@ describe('serving a design variant from the same dev server', () => {
     await vi.waitFor(async () => expect((await s.get('/src/Hero.svelte', { [VARIANT_HEADER]: made.id })).text).toContain('Edited hero'), { timeout: 5000 });
   });
 
+  it('tells the previews to reload when a variant gets its first override', async () => {
+    const s = await site({ 'src/Hero.svelte': HERO });
+    const send = vi.spyOn(s.vite.ws, 'send');
+    const made = await createVariant(s.root, { name: 'bold', routes: [] });
+
+    await writeOverride(s.root, made.id, 'src/Hero.svelte', VARIANT_HERO);
+
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'full-reload' })), { timeout: 5000 });
+  });
+
   it('serves a file the variant adds', async () => {
     const s = await site({ 'src/Page.svelte': PAGE });
     const made = await createVariant(s.root, { name: 'new', routes: [] });

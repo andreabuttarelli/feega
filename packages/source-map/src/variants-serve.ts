@@ -90,11 +90,12 @@ export function variantServing(server: ViteDevServer, { root }: Served) {
       return;
     }
     const real = join(root(), ...rest);
-    for (const mod of server.moduleGraph.getModulesByFile(real) ?? []) {
-      if (variantIdOf(mod.id ?? '')?.variant === variant) {
-        void server.reloadModule(mod);
-      }
+    const served = [...(server.moduleGraph.getModulesByFile(real) ?? [])].filter((mod) => variantIdOf(mod.id ?? '')?.variant === variant);
+    if (!served.length) {
+      server.ws.send({ type: 'full-reload', path: '*' });
+      return;
     }
+    served.forEach((mod) => void server.reloadModule(mod));
   };
 
   server.watcher.add(join(root(), VARIANTS_DIR));
