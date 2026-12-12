@@ -27,6 +27,7 @@ export function swarmDock() {
   let asked = $state(0);
   let runs = $state.raw<PastRun[]>([]);
   let recorded = $state(0);
+  let panel = $state(false);
 
   return {
     get source() {
@@ -41,6 +42,15 @@ export function swarmDock() {
     },
     restore(saved: PastRun[]) {
       runs = saved;
+    },
+    get panel() {
+      return panel;
+    },
+    togglePanel() {
+      panel = !panel;
+    },
+    hidePanel() {
+      panel = false;
     },
     get recorded() {
       return recorded;
@@ -58,6 +68,7 @@ export function swarmDock() {
       };
     },
     open() {
+      panel = true;
       asked++;
     },
     start(rows: GoalRow[], from: string, pilot: PilotKind): CmdReply {
@@ -68,6 +79,7 @@ export function swarmDock() {
         return { ok: false, error: NO_GOAL };
       }
       source.start(rows, from, pilot);
+      panel = true;
       asked++;
 
       return { ok: true };

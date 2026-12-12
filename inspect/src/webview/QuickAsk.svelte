@@ -2,7 +2,9 @@
   import { onMount, tick, untrack } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import { ToHost, type HostMessage, type Rect } from '../messages';
-  import { QUICK_ASK_SLUG } from '../agents/agent-def';
+  import { DropdownMenu } from 'bits-ui';
+  import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
+  import AgentAvatar from './AgentAvatar.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
   import { ai, aiSaid } from './ai-state.svelte';
   import { quickAsk } from './quick-ask-state.svelte';
@@ -15,6 +17,9 @@
     hidden: boolean;
     selection: string;
     focusTick: number;
+    defs?: AgentDef[];
+    slug?: string;
+    onslug?: (slug: string) => void;
     context: string | null;
     tohost: (message: HostMessage) => void;
     oncopy: (text: string) => void;
@@ -23,17 +28,18 @@
 
   const FIELD_MAX_PX = 120;
 
-  let { rect, scale, hidden, selection, focusTick, context, tohost, oncopy, onnote }: Props = $props();
+  let { rect, scale, hidden, selection, focusTick, defs = [], slug = QUICK_ASK_SLUG, onslug = () => undefined, context, tohost, oncopy, onnote }: Props = $props();
 
   let text = $state('');
-  let closedFor = $state<string | null>(null);
+  let openFor = $state<string | null>(null);
   let input = $state<HTMLTextAreaElement>();
   let layer = $state<HTMLElement>();
   let clearance = $state(0);
   let ask = $state<{ text: string; context: string | null; pending: Pending } | null>(null);
 
   const empty = $derived(text.trim() === '');
-  const visible = $derived(rect !== null && !hidden && closedFor !== selection);
+  const visible = $derived(rect !== null && !hidden && openFor === selection);
+  const chosen = $derived(defs.find((def) => def.slug === slug) ?? defs[0] ?? null);
   const place = $derived(rect ? placeOf(rect, scale, clearance) : null);
 
   function measureLabel() {
@@ -72,7 +78,7 @@
       return;
     }
     untrack(() => {
-      closedFor = null;
+      openFor = selection;
       void tick().then(() => input?.focus());
     });
   });
@@ -118,7 +124,7 @@
       return;
     }
     const agent = defaultAgent(ai.agents, ai.chats);
-    closedFor = selection;
+    openFor = null;
     text = '';
     if (agent === null) {
       oncopy(promptOf(instruction, context));
@@ -126,11 +132,12 @@
       return;
     }
     ask = { text: instruction, context, pending: { before: ai.chat, thread: null } };
-    tohost({ kind: ToHost.AiStart, agent: agent as AcpId, slug: QUICK_ASK_SLUG });
+    const provider = chosen && ai.agents.some((one) => one.id === chosen.provider && one.installed) ? chosen.provider : agent;
+    tohost({ kind: ToHost.AiStart, agent: provider as AcpId, slug: chosen?.slug ?? QUICK_ASK_SLUG });
   }
 
   function close() {
-    closedFor = selection;
+    openFor = null;
     text = '';
     input?.blur();
   }
@@ -157,6 +164,22 @@
     <div class="quick-ask" data-testid="quick-ask" data-side={place.side} style={`--centre:${place.centre}px;--top:${place.top}px`}>
       <span class="glow-clip"><span class="glow"></span></span>
       <div class="inner">
+        {#if chosen}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <button {...props} type="button" class="who" aria-label={`Agent: ${chosen.name}`} title={chosen.name} data-testid="quick-ask-agent"><AgentAvatar seed={chosen.slug} provider={chosen.provider} label={chosen.provider} size={22} /></button>
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content class="quick-menu" side="top" sideOffset={6} data-testid="quick-ask-agents">
+                {#each defs as def (def.slug)}
+                  <DropdownMenu.Item class="quick-menu-item" data-testid="quick-ask-agent-option" data-slug={def.slug} onSelect={() => onslug(def.slug)}><AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={18} />{def.name}</DropdownMenu.Item>
+                {/each}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        {/if}
         <textarea bind:this={input} bind:value={text} rows="1" data-testid="quick-ask-input" placeholder={QUICK_ASK_PLACEHOLDER} aria-label={QUICK_ASK_PLACEHOLDER} {onkeydown}></textarea>
         <button type="button" class="send" data-testid="quick-ask-send" aria-label="Send" disabled={empty} onclick={submit}><ArrowUp size={14} /></button>
       </div>
@@ -165,6 +188,41 @@
 </div>
 
 <style>
+  .who {
+    display: grid;
+    place-items: center;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  :global(.quick-menu) {
+    z-index: 45;
+    min-width: 160px;
+    padding: 4px;
+    border-radius: var(--ui-radius-md, 8px);
+    background: var(--ui-panel);
+    border: 1px solid var(--ui-divider);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
+
+  :global(.quick-menu-item) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
+  }
+
+  :global(.quick-menu-item[data-highlighted]) {
+    background: var(--ui-hover);
+  }
+
   .layer {
     position: absolute;
     inset: 0;

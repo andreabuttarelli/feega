@@ -102,3 +102,18 @@ describe('the runs the dock remembers', () => {
     expect(dock.runs).toEqual([run]);
   });
 });
+
+describe('the results panel', () => {
+  it('opens when a test is asked for, and closes and toggles by hand', () => {
+    const shared = swarmDock();
+
+    shared.open();
+    expect(shared.panel).toBe(true);
+
+    shared.hidePanel();
+    expect(shared.panel).toBe(false);
+
+    shared.togglePanel();
+    expect(shared.panel).toBe(true);
+  });
+});

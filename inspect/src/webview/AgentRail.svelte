@@ -7,9 +7,9 @@
   import RailTip from './RailTip.svelte';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
 
-  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onnew: () => void; onall: () => void };
+  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onall: () => void };
 
-  let { defs, chats, unread, needsReply, current, onpick, onedit, onnew, onall }: Props = $props();
+  let { defs, chats, unread, needsReply, current, onpick, onedit, onchat, onpin, onnew, onall }: Props = $props();
 </script>
 
 <Tooltip.Provider delayDuration={250}>
@@ -31,7 +31,9 @@
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content class="rail-menu" data-testid="agent-menu">
+          <ContextMenu.Item class="rail-menu-item" data-testid="agent-new-chat" onSelect={() => onchat(def)}>New chat</ContextMenu.Item>
           <ContextMenu.Item class="rail-menu-item" data-testid="agent-edit" onSelect={() => onedit(def)}>Edit agent</ContextMenu.Item>
+          <ContextMenu.Item class="rail-menu-item" data-testid="agent-pin" onSelect={() => onpin(def)}>Pin</ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

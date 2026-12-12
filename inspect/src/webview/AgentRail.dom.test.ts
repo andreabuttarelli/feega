@@ -17,8 +17,10 @@ const rail = (props: Partial<Parameters<typeof mount<typeof AgentRail>>[1]['prop
   const onpick = vi.fn();
   const onnew = vi.fn();
   const onedit = vi.fn();
+  const onchat = vi.fn();
+  const onpin = vi.fn();
   const onall = vi.fn();
-  mounted = mount(AgentRail, { target: document.body, props: { defs: DEFAULT_AGENTS, chats: [], unread: {}, needsReply: null, current: null, onpick, onedit, onnew, onall, ...props } });
+  mounted = mount(AgentRail, { target: document.body, props: { defs: DEFAULT_AGENTS, chats: [], unread: {}, needsReply: null, current: null, onpick, onedit, onchat, onpin, onnew, onall, ...props } });
   flushSync();
 
   return { onpick, onnew, onedit, onall };
