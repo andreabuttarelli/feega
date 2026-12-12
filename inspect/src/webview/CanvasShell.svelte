@@ -35,6 +35,7 @@
     stale?: { keys: string[] } | null;
     snug?: boolean;
     liveCap?: number;
+    pinned?: string[];
     adaptive?: boolean;
     sampler?: () => Sample;
     tickMs?: number;
@@ -54,7 +55,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -219,7 +220,7 @@
   });
 
   $effect(() => {
-    const next = liveSet(frames.filter((f) => srcOf(f) !== null), settledView, viewport, untrack(() => live), minLiveWidth, cap);
+    const next = liveSet(frames.filter((f) => srcOf(f) !== null), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned);
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }

@@ -33,6 +33,8 @@ function fake(opts: { seen?: Observation; seenAt?: (card: { route: string }) => 
     prepare: async () => undefined,
     observe: async (card) => (opts.seenAt ? opts.seenAt(card) : (opts.seen ?? { ...observation, url: card.route })),
     ensure: async (card) => (ensured.push(card.route), opts.missing?.includes(card.route) ? null : (port.box(card.route, card.size) ?? null)),
+    pin: () => undefined,
+    ready: async () => true,
     edge: () => null,
     track: (point) => void tracked.push(point),
     act: async (card, move) => (acted.push([card.route, move]), { ok: true }),
@@ -266,7 +268,7 @@ describe('travelling between cards', () => {
     expect(world.acted.map(([route]) => route)).toEqual(['/', '/']);
   });
 
-  it('puts the source card back once nobody else is on it', async () => {
+  it('puts the source card back after the persona leaves it', async () => {
     let clicked = false;
     const world = fake({ seenAt: (card) => (card.route === '/' && clicked ? PRICING : at(card.route)) });
     const act = world.port.act;

@@ -34,6 +34,8 @@ export type LivePort = {
   follow: (point: Point) => void;
   restore: (card: CardRef) => void;
   ensure: (card: CardRef, from: CardRef) => Promise<Box | null>;
+  pin: (cards: CardRef[]) => void;
+  ready: (card: CardRef) => Promise<boolean>;
   edge: (from: string, to: string) => Point[] | null;
   track: (point: Point) => void;
   done: (result: Result) => void;
@@ -90,11 +92,12 @@ export function swarmLive(port: LivePort) {
 
   const keyOf = (card: CardRef) => `${card.route}|${card.size}`;
 
-  const occupied = (card: CardRef, except: string) => [...cards].some(([id, one]) => id !== except && keyOf(one) === keyOf(card));
+  const pinAll = () => port.pin([...cards.values()]);
+
+  const holdsCamera = (persona: LivePersona): boolean => light.claim(persona.id, port.now(), [...personas.keys()].filter((id) => phases.get(id) !== Phase.Done));
 
   function watch(persona: LivePersona, point: Point) {
-    const active = [...personas.keys()].filter((id) => phases.get(id) !== Phase.Done);
-    if (light.claim(persona.id, port.now(), active)) {
+    if (holdsCamera(persona)) {
       port.follow(point);
     }
   }
@@ -126,7 +129,7 @@ export function swarmLive(port: LivePort) {
     });
   }
 
-  function fly(persona: LivePersona, path: Point[]): Promise<void> {
+  function fly(persona: LivePersona, path: Point[], filmed: boolean): Promise<void> {
     const ms = flightMs(lengthOf(path));
     phases.set(persona.id, Phase.Moving);
     const id = `${persona.id}:${trails.length}`;
@@ -139,7 +142,7 @@ export function swarmLive(port: LivePort) {
         const here = pointAlong(path, ease(t));
         points.set(persona.id, here);
         trails = trails.map((one) => (one.id === id ? { ...one, points: [...one.points, here], landed: t >= 1 } : one));
-        port.track(here);
+        filmed && port.track(here);
         show();
         if (t >= 1) {
           stop();
@@ -163,14 +166,15 @@ export function swarmLive(port: LivePort) {
     const edge = `${from.route}>${to.route}`;
     lit = { ...lit, [edge]: [...(lit[edge] ?? []), persona.color] };
     cards.set(persona.id, to);
+    pinAll();
     touched.set(keyOf(to), to);
     paths.set(persona.id, to.route);
     visited.set(persona.id, [...(visited.get(persona.id) ?? [from.route]), to.route]);
-    await fly(persona, [here, ...along, arrival]);
-    if (!occupied(from, persona.id)) {
-      port.restore(from);
-    }
-    port.follow(arrival);
+    const filmed = holdsCamera(persona);
+    await fly(persona, [here, ...along, arrival], filmed);
+    filmed && port.follow(arrival);
+    await port.ready(to);
+    port.restore(from);
 
     return true;
   }
@@ -214,6 +218,7 @@ export function swarmLive(port: LivePort) {
   async function observe(persona: LivePersona): Promise<Observation> {
     if (!cards.has(persona.id)) {
       cards.set(persona.id, cardOf(persona));
+      pinAll();
       touched.set(keyOf(cardOf(persona)), cardOf(persona));
       visited.set(persona.id, [cardOf(persona).route]);
     }
@@ -285,6 +290,7 @@ export function swarmLive(port: LivePort) {
     paths.clear();
     personas.clear();
     cards.clear();
+    pinAll();
     visited.clear();
     touched.clear();
     moods.clear();

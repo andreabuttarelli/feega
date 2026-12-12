@@ -5,7 +5,7 @@ import { Buy, Price, type Rating, type Verdict } from './verdict';
 import { ActionKind, Role, type Element, type Move, type Pilot, type Say, type Turn } from './types';
 
 const SCROLL_DY = 600;
-const MIN_TAP_PX = 32;
+export const MIN_TAP_PX = 32;
 const MIN_SCORE = 1;
 const SUMMARY_CHARS = 90;
 const ERROR_TEXT = /went wrong|error|invalid|try again|failed|could not|not valid/i;

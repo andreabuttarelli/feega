@@ -107,3 +107,12 @@ describe('settler', () => {
     vi.useRealTimers();
   });
 });
+
+describe('liveSet pinned frames', () => {
+  it('keeps a pinned frame live although it is far off screen', () => {
+    const f = { key: 'far', target: '/far', x: 90000, y: 90000, width: 400, height: 800 };
+
+    expect(liveSet([f], { scale: 0.5, x: 0, y: 0 }, { w: 1600, h: 900 }, [], 0, LIVE_CAP, ['far'])).toEqual(['far']);
+    expect(liveSet([f], { scale: 0.5, x: 0, y: 0 }, { w: 1600, h: 900 }, [], 0, LIVE_CAP, [])).toEqual([]);
+  });
+});

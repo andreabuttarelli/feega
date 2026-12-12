@@ -33,6 +33,12 @@ The cursor moves to the element on the card and acts. The result shows in the ne
 
 The agent behaves like the person, leaves a `note` where the person struggles, and ends with `done`. It types test data only, never real credentials. `go` only works inside your project.
 
+## Moving between pages
+
+When a click or a `go` lands on another page, the person does not stay on the old card. Their cursor flies along the flow edge to the card of the new page in about a second, the edge lights up in their colour and leaves a fading trail, and they carry on from there. If the new page has no card yet, Feega adds one next to the old one, with an edge. The pages a person has visited show as a breadcrumb next to their name.
+
+The camera follows one person at a time at about half zoom and pans along the edge during a flight. It moves to another person only after a short hold.
+
 ## Moods
 
 Each person has four meters from 0 to 100: patience, satisfaction, frustration and confusion. They start from a trait, so a skeptical visitor starts with less patience. A tiny bar for each meter shows next to the name on the canvas, and hovering it shows the exact values.
@@ -51,6 +57,6 @@ When a person is done or gives up, the agent sends `done` with a `verdict`, answ
 
 ## Read the results
 
-When everyone is done, a panel shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
+When everyone is done, a panel shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. An objection of "None" is left out of the summary and the report. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
 
 **Replay saved test** appears when the project has a `.feega/swarm.json` scenario, and plays it back as recorded.

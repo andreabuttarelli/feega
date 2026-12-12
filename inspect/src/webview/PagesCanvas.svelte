@@ -69,6 +69,7 @@
   type Props = { swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; onvariant?: (id: string | null, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
   let { swarmLink = null, swarm = null, pageVariants = null, onvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onreplayall = () => undefined, onnotes = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const rows = $derived(withReached(rowsIn, reached));
 
@@ -281,7 +282,8 @@
   }
 
   const SWARM_SETTLE_MS = 3000;
-  const ARRIVE_MS = 1500;
+  const ARRIVE_MS = 500;
+  const ARRIVE_TRIES = 60;
   const EDGE_SAMPLES = 40;
 
   function edgePoints(key: string): Point[] | null {
@@ -416,10 +418,17 @@
         reached = [...reached, { route: card.route, from: from.route }];
       }
       await tick();
-      await swarmPort.sleep(ARRIVE_MS);
 
       return swarmFrame(card.route, card.size);
     },
+    async ready(card) {
+      for (let tries = 0; tries < ARRIVE_TRIES && !swarmIframe(card.route, card.size); tries++) {
+        await swarmPort.sleep(ARRIVE_MS);
+      }
+
+      return swarmIframe(card.route, card.size) !== null;
+    },
+    pin: (cards) => (pinned = cards.flatMap((card) => swarmFrame(card.route, card.size)?.key ?? [])),
     edge: (from, to) => edgePoints(`${from}>${to}`),
     track: (point) => shell?.track(point, SWARM_ZOOM),
     done: (result) => swarmLink?.finish(result)
@@ -563,6 +572,7 @@
   frameLabel={frameTitle}
   snapshots={shown}
   srcOf={liveSrcOf}
+  pinned={pinned}
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
