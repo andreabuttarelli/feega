@@ -1000,15 +1000,21 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   async function showApp() {
-    if (!running) {
+    const shown = running;
+    if (!shown) {
       return;
     }
+
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
-    const origin = running.url;
+    const origin = shown.url;
     const start = await startRouteOf(route ?? '/', await routesNow().catch(() => []), (path) => statusOf(origin, path));
+    if (running !== shown) {
+      return;
+    }
+
     route = start.route;
     await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
-    await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(running) });
+    await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
   }
