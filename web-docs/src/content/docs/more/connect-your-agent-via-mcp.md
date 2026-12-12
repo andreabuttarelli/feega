@@ -101,7 +101,7 @@ Feega listens on `127.0.0.1` only. Each editor writes its port and a random toke
 
 ## Review rounds
 
-A shared session is reviewed in rounds. In the Comments tab of the left bar, write what changed and choose Publish new round: the round records the edits listed in the Changes list (the clock button in the bottom bar). Each round starts awaiting review.
+A shared session is reviewed in rounds. In the Comments tab of the left bar, write what changed and choose Publish new round: the round records the edits listed in the Changes list (the clock entry in the rail). Each round starts awaiting review.
 
 Reviewers open the session link after it ends. For each round they choose Approve or Request changes, with an optional note. The status of the session follows its latest round: changes requested if any reviewer asked for changes, approved if at least one approved and none asked, awaiting review otherwise. The host cannot decide on their own round.
 

@@ -8,9 +8,9 @@ const toolbar = app.match(/<header class="toolbar"[\s\S]*?<\/header>/)?.[0] ?? '
 const rail = app.match(/<ModeRail[\s\S]*?<\/ModeRail>/)?.[0] ?? '';
 
 describe('top bar layout', () => {
-  it('puts the checks badge in the address bar, after the server dot', () => {
-    expect(address.indexOf('<ChecksMenu')).toBeGreaterThan(address.indexOf('<ServerPopover'));
-    expect(toolbar.match(/<ChecksMenu/g)).toHaveLength(1);
+  it('keeps page checks and Changes out of the top and bottom bars, they live in the rail', () => {
+    expect(address).not.toContain('<ChecksMenu');
+    expect(app).not.toContain('<ChangesMenu');
   });
 
   it('moves the mode switch, settings and Share out of the top bar into the rail', () => {
@@ -19,6 +19,7 @@ describe('top bar layout', () => {
     expect(toolbar).not.toContain('<EditorModes');
     expect(rail).toContain('<ShareMenu');
     expect(rail).toContain('<FeegaMenu');
+    expect(rail.indexOf('<FeegaMenu')).toBeLessThan(rail.indexOf('<ShareMenu'));
     expect(app).not.toContain('handoff-trigger');
   });
 

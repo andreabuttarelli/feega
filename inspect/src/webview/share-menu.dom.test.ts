@@ -40,7 +40,7 @@ describe('Share menu in the top bar', () => {
 
     expect(trigger()?.textContent?.trim()).toBe('');
     expect(trigger()?.querySelector('svg')).not.toBeNull();
-    expect(trigger()?.getAttribute('title')).toBe('Share this app');
+    expect(trigger()?.getAttribute('aria-label')).toBe('Share this app');
   });
 
   it('lists share, invite and handoff', async () => {

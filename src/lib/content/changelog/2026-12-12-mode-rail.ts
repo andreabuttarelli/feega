@@ -3,7 +3,7 @@ import type { ChangelogEntry } from './index';
 const entry: ChangelogEntry = {
   date: '2026-12-12',
   title: 'A lighter editor',
-  items: ['A mode rail replaces the top switch, and the side bars hold less']
+  items: ['A left rail holds every mode, with lighter side bars']
 };
 
 export default entry;

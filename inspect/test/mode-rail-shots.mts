@@ -57,12 +57,15 @@ if (PHASE === 'after') {
   await page.locator('[data-testid=insert-button]').click();
   await shot('insert-menu');
   await page.keyboard.press('Escape');
-  await page.locator('[data-testid=checks-button]').click();
-  await page.locator('[data-testid=checks-seo]').click();
+  await page.locator('[data-testid=seo-mode]').click();
   await shot('seo');
-  await page.keyboard.press('Escape');
-  await page.locator('[data-testid=changes-button]').click();
+  await page.locator('[data-testid=changes-mode]').click();
   await shot('changes');
+  await page.locator('[data-testid=personas-mode]').click();
+  await shot('personas');
+  await page.locator('[data-testid=flows-mode]').hover();
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: join(SHOTS, 'after-tooltip.png'), clip: { x: 0, y: 0, width: 400, height: 500 } });
 }
 
 await panel.close();

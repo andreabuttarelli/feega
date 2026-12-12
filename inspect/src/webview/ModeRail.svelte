@@ -5,34 +5,43 @@
   import Database from '@lucide/svelte/icons/database';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Users from '@lucide/svelte/icons/users';
+  import Search from '@lucide/svelte/icons/search';
+  import History from '@lucide/svelte/icons/history';
+  import { Tooltip } from 'bits-ui';
+  import RailTip from './RailTip.svelte';
   import { MODES, RailIcon, SWITCH_SHOWN, SwitchMode } from './editor-mode';
 
-  type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void; modes?: boolean; children?: Snippet };
+  type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void; modes?: boolean; badges?: Partial<Record<SwitchMode, string>>; top?: Snippet; children?: Snippet };
 
-  let { mode, onmode, modes = true, children }: Props = $props();
+  let { mode, onmode, modes = true, badges = {}, top, children }: Props = $props();
 
   const ICONS: Record<RailIcon, Component> = {
     [RailIcon.Design]: PenTool,
     [RailIcon.Flows]: Workflow,
     [RailIcon.Cms]: Database,
     [RailIcon.Agents]: Sparkles,
-    [RailIcon.Personas]: Users
+    [RailIcon.Personas]: Users,
+    [RailIcon.Seo]: Search,
+    [RailIcon.Changes]: History
   };
-
-  const titleOf = (each: SwitchMode) => (each === SwitchMode.Flows ? `${MODES[each].label} (G)` : MODES[each].label);
 </script>
 
+<Tooltip.Provider delayDuration={250}>
 <nav class="rail" aria-label="Modes" data-testid="mode-rail">
-  {#if modes}
+  <div class="top" data-testid="rail-top">
+    {@render top?.()}
+    {#if modes}
     <div class="modes" role="radiogroup" aria-label="Editor mode" data-testid="editor-modes">
       {#each SWITCH_SHOWN as each (each)}
         {@const Icon = ICONS[MODES[each].icon]}
-        <button type="button" role="radio" aria-label={MODES[each].label} aria-checked={mode === each} class:on={mode === each} title={titleOf(each)} data-mode={each} data-testid={`${each}-mode`} onclick={() => onmode(each)}><Icon size={16} /></button>
+        <RailTip label={MODES[each].label} shortcut={MODES[each].shortcut}><button type="button" role="radio" aria-label={MODES[each].label} aria-checked={mode === each} class:on={mode === each} data-mode={each} data-testid={`${each}-mode`} onclick={() => onmode(each)}><Icon size={16} />{#if badges[each]}<span class="badge" data-testid={`${each}-badge`}>{badges[each]}</span>{/if}</button></RailTip>
       {/each}
     </div>
-  {/if}
+    {/if}
+  </div>
   <div class="bottom" data-testid="rail-bottom">{@render children?.()}</div>
 </nav>
+</Tooltip.Provider>
 
 <style>
   .rail {
@@ -47,6 +56,7 @@
     background: var(--ui-panel);
   }
 
+  .top,
   .modes,
   .bottom {
     display: flex;
@@ -64,8 +74,28 @@
     border: 0;
     border-radius: var(--ui-radius-md, 8px);
     background: none;
-    color: var(--ui-text-3);
+    color: var(--ui-text-2);
     cursor: pointer;
+  }
+
+  .modes button {
+    position: relative;
+  }
+
+  .badge {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-orange, var(--ui-accent));
+    color: #fff;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 13px;
   }
 
   .modes button:hover {
@@ -74,8 +104,11 @@
   }
 
   .modes button.on {
-    background: var(--ui-thumb);
-    color: var(--ui-thumb-ink);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink, #fff);
+  }
+
+  .top {
+    gap: 8px;
   }
 </style>

@@ -25,9 +25,8 @@ describe('the mode table', () => {
     expect(Object.keys(MODES).sort()).toEqual(Object.values(SwitchMode).sort());
   });
 
-  it('shows Design, Flows, CMS and Agents in the rail while Personas is unreleased', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS', 'Agents']);
-    expect(MODES[SwitchMode.Personas].released).toBe(false);
+  it('shows the modes in the order of the rail', () => {
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS', 'Agents', 'Personas', 'SEO', 'Changes']);
   });
 
   it('gives every mode its own icon', () => {
@@ -43,6 +42,9 @@ describe('the mode table', () => {
     expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Flows, RightPanel.None]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
     expect(panels(SwitchMode.Agents)).toEqual([LeftPanel.Tests, RightPanel.None]);
+    expect(panels(SwitchMode.Personas)).toEqual([LeftPanel.None, RightPanel.None]);
+    expect(panels(SwitchMode.Seo)).toEqual([LeftPanel.Seo, RightPanel.Style]);
+    expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);
   });
 });
 
@@ -51,6 +53,9 @@ describe('switching', () => {
     expect(switchOf(EditorMode.Design, false)).toBe(SwitchMode.Design);
     expect(switchOf(EditorMode.Cms, false)).toBe(SwitchMode.Cms);
     expect(switchOf(EditorMode.Agents, false)).toBe(SwitchMode.Agents);
+    expect(switchOf(EditorMode.Personas, false)).toBe(SwitchMode.Personas);
+    expect(switchOf(EditorMode.Seo, false)).toBe(SwitchMode.Seo);
+    expect(switchOf(EditorMode.Changes, false)).toBe(SwitchMode.Changes);
   });
 
   it('shows Flows whenever Flows is on screen', () => {
@@ -73,11 +78,13 @@ describe('switching', () => {
 });
 
 describe('tabsOfSwitch', () => {
-  it('keeps only Style in the right bar of Design', () => {
+  it('keeps only Style in the right bar of Design, SEO and Changes', () => {
     expect(tabsOfSwitch(EditorMode.Design, false)).toEqual([Tab.Properties]);
+    expect(tabsOfSwitch(EditorMode.Seo, false)).toEqual([Tab.Properties]);
+    expect(tabsOfSwitch(EditorMode.Changes, false)).toEqual([Tab.Properties]);
   });
 
-  it.each([[EditorMode.Cms, false], [EditorMode.Agents, false], [EditorMode.Design, true]] as const)('shows no tab in %s, flows %s', (mode, flows) => {
+  it.each([[EditorMode.Cms, false], [EditorMode.Agents, false], [EditorMode.Personas, false], [EditorMode.Design, true]] as const)('shows no tab in %s, flows %s', (mode, flows) => {
     expect(tabsOfSwitch(mode, flows)).toEqual([]);
   });
 });

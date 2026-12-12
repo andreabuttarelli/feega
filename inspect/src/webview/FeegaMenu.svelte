@@ -38,7 +38,7 @@
 
 <div class="menu">
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="mark" title="Feega" data-testid="feega-menu">
+    <DropdownMenu.Trigger class="mark" aria-label="Feega menu" data-testid="feega-menu">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
     </DropdownMenu.Trigger>
 

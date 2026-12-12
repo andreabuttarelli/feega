@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ModeRail from './ModeRail.svelte';
 import { SWITCH_SHOWN, SwitchMode } from './editor-mode';
@@ -26,19 +26,16 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual(SWITCH_SHOWN);
   });
 
-  it('leaves Personas out until it is released', () => {
+  it('has a Personas icon', () => {
     rail(SwitchMode.Design);
 
-    expect(document.querySelector('[data-testid="personas-mode"]')).toBeNull();
+    expect(document.querySelector('[data-testid="personas-mode"]')).not.toBeNull();
   });
 
-  it('gives every icon a tooltip and an accessible name', () => {
+  it('gives every icon an accessible name', () => {
     rail(SwitchMode.Design);
 
-    buttons().forEach((b) => {
-      expect(b.getAttribute('title')).toBeTruthy();
-      expect(b.getAttribute('aria-label')).toBeTruthy();
-    });
+    buttons().forEach((b) => expect(b.getAttribute('aria-label')).toBeTruthy());
   });
 
   it.each(SWITCH_SHOWN)('lights only %s when it is on', (mode) => {
@@ -54,6 +51,35 @@ describe('the mode rail', () => {
     (document.querySelector('[data-testid="agents-mode"]') as HTMLButtonElement).click();
 
     expect(onmode).toHaveBeenCalledWith(SwitchMode.Agents);
+  });
+
+  it('shows a tooltip with the name and shortcut on hover', async () => {
+    rail(SwitchMode.Design);
+
+    const anchor = document.querySelector('[data-testid="flows-mode"]')!.parentElement!;
+    const move = new MouseEvent('pointermove', { bubbles: true });
+    Object.defineProperty(move, 'pointerType', { value: 'mouse' });
+    anchor.dispatchEvent(move);
+
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="rail-tip"]')?.textContent).toContain('Flows'));
+    expect(document.querySelector('[data-testid="rail-tip"]')?.textContent).toContain('G');
+  });
+
+  it('shows a badge on an entry that has one', () => {
+    mounted = mount(ModeRail, { target: document.body, props: { mode: SwitchMode.Design, onmode: () => undefined, badges: { [SwitchMode.Changes]: '3' } } });
+    flushSync();
+
+    expect(document.querySelector('[data-testid="changes-badge"]')?.textContent).toBe('3');
+    expect(document.querySelector('[data-testid="seo-badge"]')).toBeNull();
+  });
+
+  it('puts the top slot above the mode icons', () => {
+    mounted = mount(ModeRail, { target: document.body, props: { mode: SwitchMode.Design, onmode: () => undefined, top: createRawSnippet(() => ({ render: () => '<button data-testid="logo">logo</button>' })) } });
+    flushSync();
+
+    const logo = document.querySelector('[data-testid="logo"]')!;
+    const modes = document.querySelector('[data-testid="editor-modes"]')!;
+    expect(logo.compareDocumentPosition(modes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('hides the modes but keeps the bottom slot when modes are off', () => {
