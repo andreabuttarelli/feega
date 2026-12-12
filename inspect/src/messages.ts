@@ -18,6 +18,7 @@ import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
+import type { FigmaView } from './host/figma-view';
 import type { InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
@@ -271,6 +272,10 @@ export enum ToHost {
   EditMany = 'edit-many',
   DesignRead = 'design-read',
   DesignApply = 'design-apply',
+  FigmaStatus = 'figma-status',
+  FigmaConnect = 'figma-connect',
+  FigmaDiff = 'figma-diff',
+  FigmaApply = 'figma-apply',
   Impact = 'impact',
   Undo = 'undo',
   Open = 'open',
@@ -545,6 +550,7 @@ export enum ToView {
   Account = 'account',
   Teams = 'teams',
   Github = 'github',
+  Figma = 'figma',
   Profile = 'profile',
   TeamInvited = 'team-invited',
   Onboarding = 'onboarding',
@@ -674,6 +680,10 @@ export type HostMessage =
   | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.DesignRead }
   | ({ kind: ToHost.DesignApply } & DesignEdit)
+  | { kind: ToHost.FigmaStatus }
+  | { kind: ToHost.FigmaConnect }
+  | { kind: ToHost.FigmaDiff; file: string }
+  | { kind: ToHost.FigmaApply; keys: string[] }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
   | { kind: ToHost.AgentPause; on: boolean }
@@ -853,6 +863,7 @@ export type ViewMessage =
   | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
+  | { kind: ToView.Figma; view: FigmaView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
   | { kind: ToView.Onboarding; state: Onboarding }

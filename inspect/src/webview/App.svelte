@@ -115,6 +115,8 @@
   import { CLOUD_STARTING, envPageUrlOf, sandboxCloudOf } from './cloud-menu';
   import { previewLockedOf } from './client-preview-view';
   import type { GithubMenu } from '../host/github-account';
+  import type { FigmaView } from '../host/figma-view';
+  import FigmaImport from './FigmaImport.svelte';
   import type { InviteResult, ProfileView } from '../host/onboarding-profile';
   import type { Team } from '../host/teams';
   import PluginBrowser from './PluginBrowser.svelte';
@@ -413,6 +415,13 @@
 
   let tab = $state<string>(DEFAULT_TAB);
   let design = $state<DesignItem[] | null>(null);
+  let figma = $state<FigmaView | null>(null);
+  let figmaOpen = $state(false);
+
+  function openFigma() {
+    figmaOpen = true;
+    toHost({ kind: ToHost.FigmaStatus });
+  }
 
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
@@ -1564,6 +1573,7 @@
     [ToView.Status]: (m) => (problem = { text: m.text }),
     [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
+    [ToView.Figma]: (m) => (figma = m.view),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
       textPending = null;
@@ -2993,6 +3003,7 @@
       {/if}
       <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
       {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
+      {#if figmaOpen}<FigmaImport view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => toHost({ kind: ToHost.FigmaDiff, file })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onclose={() => (figmaOpen = false)} />{/if}
       {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
       {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
@@ -3003,7 +3014,7 @@
         {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
       {/if}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={moreMenu(picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
-      {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
+      {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
@@ -3155,6 +3166,7 @@
         </Tabs.Content>
       {/each}
       <Tabs.Content value={Tab.Tokens}>
+        <button type="button" class="figma-import" data-testid="figma-open" onclick={openFigma}>Import from Figma</button>
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Seo}>
@@ -4354,6 +4366,18 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px;
+  }
+
+  .figma-import {
+    margin: 10px 12px 0;
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
   }
 
   .empty {

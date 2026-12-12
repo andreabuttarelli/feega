@@ -1,6 +1,7 @@
 import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/src/sync';
 import type { ShareVisibility } from './share-port';
 import { githubMenuOf, githubSettingsUrl } from './github-account';
+import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
 import { inviteApi } from './invite/invite-api';
 import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
@@ -145,7 +146,14 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     schedule: async (origin, runAt) => void (await call<unknown>(Verb.Post, `${SITE_EDIT}/schedules`, { origin, runAt, surface: Surface.Editor }))
   };
 
+  const figma: FigmaApi = {
+    status: () => call<FigmaStatus>(Verb.Get, '/figma'),
+    connect: () => call<{ redirectUrl: string }>(Verb.Post, '/figma', {}),
+    tokens: (file) => call<ImportedTokens>(Verb.Post, '/figma/tokens', { file })
+  };
+
   return {
+    figma,
     startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string, repo?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }), ...(teamProjectId && repo && { repo }) }),
     profileName: async () => (await call<{ name?: string }>(Verb.Get, '/me/profile')).name,
     githubUrl: githubSettingsUrl(base),

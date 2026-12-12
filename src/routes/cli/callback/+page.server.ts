@@ -6,6 +6,7 @@ import { env } from '$env/dynamic/private';
 import { clientOf, CliClient } from '$lib/cli-client';
 import { challengeOfState, sealHandoff, type HandoffSession } from '$lib/server/cli-handoff';
 import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
+import { cliSessionOf } from '$lib/server/cli-session';
 
 const LOOPBACK_ORIGIN = 'http://127.0.0.1';
 const HANDOFF_PATH = '/callback';
@@ -52,13 +53,13 @@ export const load: PageServerLoad = async ({ url, cookies, locals: { safeGetSess
   const onboarding = client ? await onboardingPathFor(client, user, cookies.get(ORG_COOKIE) ?? null, `${url.pathname}${url.search}`) : null;
   if (onboarding) throw redirect(303, onboarding);
 
-  const tokens = { access_token: session.access_token, refresh_token: session.refresh_token, expires_at: session.expires_at ?? 0 };
+  const tokens = await cliSessionOf({ access_token: session.access_token, refresh_token: session.refresh_token, expires_at: session.expires_at ?? 0 }, user.email);
 
   return {
     handoffUrl: await handoffUrlOf(cliPort, cliState, tokens),
-    accessToken: session.access_token,
-    refreshToken: session.refresh_token,
-    expiresAt: session.expires_at ?? 0,
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+    expiresAt: tokens.expires_at,
     cliPort,
     cliState,
     userEmail: user.email ?? ''
