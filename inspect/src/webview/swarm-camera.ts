@@ -1,6 +1,6 @@
 import { centreOf, type CanvasView, type Point, type Viewport } from './canvas-view';
 
-export const SWARM_ZOOM = 0.4;
+export const SWARM_ZOOM = 0.55;
 export const SWARM_GLIDE_MS = 1600;
 
 const DEAD_ZONE = 0.3;
@@ -16,4 +16,13 @@ export function cameraFor(view: CanvasView, viewport: Viewport, target: Point, s
   }
 
   return { scale, x: centre.x - target.x * scale, y: centre.y - target.y * scale };
+}
+
+const TRACK_EASE = 0.1;
+
+export function trackView(view: CanvasView, viewport: Viewport, target: Point, scale: number = SWARM_ZOOM): CanvasView {
+  const centre = centreOf(viewport);
+  const goal = { scale, x: centre.x - target.x * scale, y: centre.y - target.y * scale };
+
+  return { scale: view.scale + (goal.scale - view.scale) * TRACK_EASE, x: view.x + (goal.x - view.x) * TRACK_EASE, y: view.y + (goal.y - view.y) * TRACK_EASE };
 }

@@ -14,7 +14,7 @@
   import { TICK_MS, meter } from './canvas-meter';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
-  import { SWARM_GLIDE_MS, cameraFor } from './swarm-camera';
+  import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
   import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
   import { onDestroy, untrack } from 'svelte';
 
@@ -125,6 +125,12 @@
     }
     touched = true;
     glideTo(goal, SWARM_GLIDE_MS, easeInOut);
+  }
+
+  export function track(point: Point, scale: number) {
+    cancelAnimationFrame(glide);
+    touched = true;
+    view = trackView(view, viewport, point, scale);
   }
 
   export function unfocus() {

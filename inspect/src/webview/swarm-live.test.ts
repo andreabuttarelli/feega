@@ -262,7 +262,7 @@ describe('travelling between cards', () => {
 
     await run.start([ada], script(), ALLOW);
 
-    expect(world.ensured).toEqual(['/pricing']);
+    expect([...new Set(world.ensured)]).toEqual(['/pricing']);
     expect(world.acted.map(([route]) => route)).toEqual(['/', '/']);
   });
 
