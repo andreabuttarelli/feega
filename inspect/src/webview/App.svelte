@@ -253,6 +253,7 @@
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiSaid } from './ai-state.svelte';
+  import { rosterHeard } from './roster.svelte';
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
@@ -1811,6 +1812,7 @@
     [ToView.Support]: (m) => (support = m.done),
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.AiAgents]: aiHeard,
+    [ToView.AgentDefs]: rosterHeard,
     [ToView.AgentStep]: cloudAgentHeard,
     [ToView.AgentPause]: cloudAgentHeard,
     [ToView.AgentPresence]: cloudAgentHeard,
@@ -3416,7 +3418,7 @@
       {#if agentPanel}
         <CloudAgentPanel agent={cloudAgentView} {phone} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onpause={(on) => toHost({ kind: ToHost.AgentPause, on })} ondisconnect={() => external.link(ACCOUNT_URL)} onlocal={() => external.link(LOCAL_AGENT_URL)} onreview={() => pickSwitch(SwitchMode.Changes)} onfix={() => external.link(ACCOUNT_URL)} />
       {:else}
-        <AgentsScreen onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} onreveal={() => pickSwitch(SwitchMode.Design)} />
+        <AgentsScreen onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} onreveal={() => pickSwitch(SwitchMode.Design)} onflows={() => pickSwitch(SwitchMode.Flows)} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} />
       {/if}
     </div>
   {/if}

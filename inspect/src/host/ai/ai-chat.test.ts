@@ -112,6 +112,21 @@ describe('the context the agent receives', () => {
     t.chat.close();
   });
 
+  it('prepends the role prompt once, on the first message of an agent chat', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode, { slug: 'copy-editor', prompt: 'You are Copy Editor: tightens words.' });
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+
+    const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+    expect(reply.split('You are Copy Editor: tightens words.')).toHaveLength(2);
+    expect(t.rows().find((row) => row.slug === 'copy-editor')).toBeDefined();
+    t.chat.close();
+  });
+
   it('sends the bare message when the user removed the context', async () => {
     const t = setup();
 
