@@ -6,6 +6,7 @@
   import { PRICING_PATH } from './paths';
   import { AGENCIES_PATH } from './agencies';
   import { HEADLESS_PATH } from './headless';
+  import { AGENT_TEST_PATH } from './agent-test';
   import { DOWNLOAD_PATH } from './links';
   import { ALTERNATIVES_PATH } from './alternatives';
   import { HUBS } from './topics';
@@ -38,6 +39,7 @@
       <a href={TEMPLATES_PATH}>templates</a>
       <a href={AGENCIES_PATH}>agencies</a>
       <a href={HEADLESS_PATH}>headless commerce</a>
+      <a href={AGENT_TEST_PATH}>test with ai personas</a>
       <a href="/changelog">changelog</a>
       <a href={GITHUB_URL} {...eventAttrs('github_click', { place: 'footer' })}>star on github</a>
       <a href={COFFEE_URL}>support with a coffee</a>
