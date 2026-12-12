@@ -33,8 +33,9 @@ function fake() {
   const advance = async (to: number) => {
     clock = to;
     frame?.(to);
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < FLUSHES; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
   };
 
   return { port, acted, advance };
