@@ -54,7 +54,21 @@ Each flow is a row on the canvas, left to right. Every snapshot has its step num
 
 Flows are plain files, so a team shares them through git: `.feega/flows/<name>.json` holds the steps (address, kind of action, source file and line of the element, label, position, picture) and `.feega/flows/<name>/01.webp` and the following files hold the pictures.
 
-The replay button on a row runs the steps again in a hidden copy of the page and refreshes the pictures. A step whose element can no longer be found is outlined in red with the label Element not found, so the team sees what a change broke. The replay stops at the first broken step.
+## Replay a flow
+
+Replay runs the recorded steps again in a hidden copy of your running app and refreshes the pictures. Click Replay next to a flow name to replay that flow, or Replay all in the zoom bar to replay every flow, one after the other.
+
+Each step ends as passed, broken or not run. A broken step has a red outline, and hovering it shows why:
+
+- `Element not found`: the element the step used is no longer on the page.
+- `Reached /a instead of /b`: the step opened another address than the one recorded.
+- `The page did not answer`: the hidden copy could not be drawn or reached.
+
+The replay stops at the first broken step, and the steps after it stay not run. A flow row carries a badge: Passed, Broken, or Needs recheck. Results are kept until you close the editor.
+
+When you save a change to a page a flow passes through, or to a file holding an element the flow clicked, that flow gets a Needs recheck badge, in the canvas and in the Flows list on the left. Nothing is replayed for you: the badge stays until you replay the flow.
+
+Click a step to open its page in Design.
 
 Sticky notes are free text on the canvas. Press `N`, double-click empty space, or use the note button in the zoom bar. Drag a note by its top edge, resize it from the bottom right corner, and click the round button to cycle its colour between neutral, orange and blue. Notes are saved in `.feega/flows/notes.json`.
 

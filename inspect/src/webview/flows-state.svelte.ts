@@ -2,6 +2,8 @@ import type { Flow, FlowImage, LoadedFlow, Note, Viewport } from '../host/flow-r
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
 import { replayFlow, type ReplayDriver } from './flow-replay';
+import { resultsOf, type Results } from './flow-status';
+import { touchedFlows } from './flow-stale';
 
 export enum RecordPhase {
   Idle = 'idle',
@@ -19,13 +21,33 @@ export type FlowsDeps = {
 };
 
 export function flowsState(deps: FlowsDeps) {
-  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], failed: [] as string[], replaying: null as string | null });
+  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], results: {} as Results, stale: [] as string[], replaying: null as string | null });
 
   async function capture(index: number) {
     const png = await deps.shot();
     if (png && state.rec) {
       state.rec = onImage(state.rec, index, await deps.convert(png));
     }
+  }
+
+  async function replay(slug: string) {
+    const found = state.flows.find((f) => f.flow.slug === slug);
+    if (!found || state.replaying) {
+      return;
+    }
+    state.replaying = slug;
+    const driver = deps.driver(found.flow.viewport);
+    const result = await replayFlow(found.flow, driver).finally(() => driver.close());
+    const slugKey = `${slug}#`;
+    const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
+    state.results = { ...Object.fromEntries(kept), ...resultsOf(found.flow, result.failure) };
+    state.stale = state.stale.filter((one) => one !== slug);
+    const images: FlowImage[] = [];
+    for (const [index, png] of Object.entries(result.images)) {
+      images.push({ path: found.flow.steps[Number(index)].image, data: await deps.convert(png) });
+    }
+    deps.save(found.flow, images);
+    state.replaying = null;
   }
 
   return {
@@ -78,21 +100,15 @@ export function flowsState(deps: FlowsDeps) {
       state.notes = notes;
       deps.saveNotes(notes);
     },
-    async replay(slug: string) {
-      const found = state.flows.find((f) => f.flow.slug === slug);
-      if (!found || state.replaying) {
-        return;
+    replay,
+    async replayAll() {
+      for (const { flow } of [...state.flows]) {
+        await replay(flow.slug);
       }
-      state.replaying = slug;
-      const driver = deps.driver(found.flow.viewport);
-      const result = await replayFlow(found.flow, driver).finally(() => driver.close());
-      state.failed = [...state.failed.filter((key) => !key.startsWith(`${slug}#`)), ...result.failed.map((i) => `${slug}#${i}`)];
-      const images: FlowImage[] = [];
-      for (const [index, png] of Object.entries(result.images)) {
-        images.push({ path: found.flow.steps[Number(index)].image, data: await deps.convert(png) });
-      }
-      deps.save(found.flow, images);
-      state.replaying = null;
+    },
+    touch(files: string[]) {
+      const touched = touchedFlows(state.flows.map((f) => f.flow), files);
+      state.stale = [...new Set([...state.stale, ...touched])];
     }
   };
 }

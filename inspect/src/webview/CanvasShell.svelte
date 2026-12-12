@@ -19,6 +19,7 @@
   type Props = {
     frames: F[];
     bounds: Bounds;
+    startBounds?: Bounds;
     label: string;
     testid: string;
     minLiveWidth?: number;
@@ -45,7 +46,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, hud, bar, onhover, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], onview, world, overlay, hud, bar, onhover, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -129,7 +130,7 @@
 
   $effect(() => {
     if (!touched && (!fitted || snapshots) && viewport.w > 0) {
-      view = fitView(bounds, viewport);
+      view = fitView(startBounds ?? bounds, viewport);
       fitted = true;
     }
   });
