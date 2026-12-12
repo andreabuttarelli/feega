@@ -1,3 +1,4 @@
+import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
 import type { CachedSnap } from './host/flows-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
@@ -451,6 +452,10 @@ export enum ToHost {
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
   AgentFile = 'agent-file',
+  SwarmBegin = 'swarm-begin',
+  SwarmTurn = 'swarm-turn',
+  SwarmFinish = 'swarm-finish',
+  SwarmStop = 'swarm-stop',
   AiRetry = 'ai-retry',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
@@ -633,6 +638,7 @@ export enum ToView {
   ShowChat = 'show-chat',
   AgentAsk = 'agent-ask',
   AgentFile = 'agent-file',
+  SwarmAct = 'swarm-act',
   RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
@@ -896,6 +902,10 @@ export type HostMessage =
   | { kind: ToHost.GitOpen; open: boolean }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.AgentFile; id: number; ask: AgentAsk.Read | AgentAsk.Write; file: AgentFileAsk }
+  | { kind: ToHost.SwarmBegin; personas: LivePersona[] }
+  | { kind: ToHost.SwarmTurn; turn: Turn }
+  | { kind: ToHost.SwarmFinish; result: SwarmResult }
+  | { kind: ToHost.SwarmStop }
   | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
@@ -931,7 +941,7 @@ export type ViewMessage =
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
-  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[] }
+  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; swarm: string | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
@@ -990,6 +1000,7 @@ export type ViewMessage =
   | { kind: ToView.ShowChat; chat: string }
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
+  | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Git; view: GitView }

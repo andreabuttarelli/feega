@@ -1,0 +1,56 @@
+---
+title: Test with agents
+description: Send a few simulated visitors through your pages and read where they got stuck. Your own coding agent plays them.
+sidebar:
+  order: 12
+---
+
+Test with agents runs a few personas on the real pages of your project. Each has a goal, such as "Sign up for the product", a device and a start page. You see a cursor per persona moving on the Flows canvas, and a note wherever one struggles.
+
+Feega spends no model credits. The thinking is done by your own coding agent (Claude Code, Codex, Cursor) over Feega's MCP.
+
+## Start a test
+
+1. Open Flows and click **Test with agents**.
+2. Type a goal for each person, or pick a suggested one. Switch a person to Phone if they should use the small screen.
+3. Choose the page they start on.
+4. Click **Start test**.
+
+Up to six people run at the same time. Each one stops at 12 steps.
+
+## Let your agent play
+
+Feega must be open in the project and your agent connected to Feega's MCP. Tell it:
+
+> Run the Feega swarm test.
+
+The agent calls two tools in a loop until the test is finished.
+
+- `feega_swarm_next` returns the next person that needs a decision: the goal, the step, a screenshot of their card, the URL and the links, buttons and inputs on the page, each with a ref. People are served in turn.
+- `feega_swarm_act` sends one action for that person: `click` (ref), `type` (ref, text), `scroll` (dy), `go` (url), `note` (text, severity) or `done` (success, summary).
+
+The cursor moves to the element on the card and acts. The result shows in the next turn.
+
+The agent behaves like the person, leaves a `note` where the person struggles, and ends with `done`. It types test data only, never real credentials. `go` only works inside your project.
+
+## Moods
+
+Each person has four meters from 0 to 100: patience, satisfaction, frustration and confusion. They start from a trait, so a skeptical visitor starts with less patience. A tiny bar for each meter shows next to the name on the canvas, and hovering it shows the exact values.
+
+The meters change in two ways. Feega applies fixed rules from what it sees: a slow page costs patience, an error or a 404 raises frustration, going back to the same page raises confusion, a step with no progress costs patience, and reaching a page that matches the goal, or finishing, raises satisfaction. The agent also reports its own judgement with the `mood` field of `feega_swarm_act`, at most 20 per meter per step, with a short reason.
+
+When patience reaches 0 or frustration reaches 100, the person gives up: "abandoned at /pricing, step 4" with the last reason.
+
+## The closing interview
+
+When a person is done or gives up, the agent sends `done` with a `verdict`, answered as that person and grounded in what it saw: `would_buy` (yes, maybe, no), `would_sign_up`, `need_fit` (1 to 5), `price_reaction` if a price was seen, `trust` (1 to 5), `top_objection`, `what_would_change_my_mind`, `quote` and `nps` (0 to 10).
+
+## Try without an agent
+
+**Try without agent** runs a built-in pilot that follows the goal words and fills forms with fake data. Use it to see how the test looks.
+
+## Read the results
+
+When everyone is done, a panel shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
+
+**Replay saved test** appears when the project has a `.feega/swarm.json` scenario, and plays it back as recorded.

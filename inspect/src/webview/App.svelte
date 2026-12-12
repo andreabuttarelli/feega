@@ -180,6 +180,8 @@
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
+  import { parseScenario } from './swarm-scenario';
+  import { agentLink } from './swarm-agent';
   import { PATH_SETTLE_MS, type PathStep } from './branch-path';
   import type { CanvasOpen } from './canvas-open';
   import { RecordPhase, flowsState } from './flows-state.svelte';
@@ -469,6 +471,9 @@
   let chosenExamples = $state<Record<string, string>>({});
   let flowsView = $state<FlowsViewState>(emptyFlowsView());
   let flowsCacheStamp = $state(0);
+  let swarmText = $state<string | null>(null);
+  const swarmLink = agentLink(toHost);
+  const swarmScenario = $derived(swarmText === null ? null : parseScenario(swarmText));
   const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
   const pages = $derived(withErrorPage(listedPages, route));
   const flowsPages = $derived(withChosen(pages, chosenExamples));
@@ -1703,7 +1708,7 @@
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (flows.touch(m.files), (filesChanged = { files: m.files }))),
-    [ToView.Flows]: (m) => flows.show(m.flows, m.notes),
+    [ToView.Flows]: (m) => (flows.show(m.flows, m.notes), (swarmText = m.swarm)),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
@@ -1726,6 +1731,7 @@
     [ToView.AiChat]: aiHeard,
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
+    [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
@@ -3002,7 +3008,7 @@
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onreplayall={() => void flows.replayAll()} onnotes={flows.setNotes} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onreplayall={() => void flows.replayAll()} onnotes={flows.setNotes} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
     {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}

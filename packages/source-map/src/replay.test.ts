@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
-import { openPath, performStep } from './replay.js';
+import { locateStep, observeStep, openPath, performStep, replayStep } from './replay.js';
 
 function page(html: string) {
   const win = new JSDOM(`<body>${html}</body>`, { url: 'http://localhost:5173/' }).window as unknown as Window & typeof globalThis;
@@ -76,6 +76,70 @@ describe('performStep', () => {
   });
 });
 
+describe('steps by what a person sees', () => {
+  it('clicks a link by its visible text when it has no source', () => {
+    const { win, doc } = page('<a id="a">About</a><a id="p">Pricing</a>');
+    const clicked: string[] = [];
+    doc.addEventListener('click', (e) => clicked.push((e.target as Element).id));
+
+    expect(performStep(win, { kind: 'click', src: null, text: 'pricing' })).toBe(true);
+    expect(clicked).toEqual(['p']);
+  });
+
+  it('types into a field found by its placeholder', () => {
+    const { win, doc } = page('<input id="i" placeholder="you@company.com">');
+
+    expect(performStep(win, { kind: 'input', src: null, text: 'company.com', value: 'a@b.co' })).toBe(true);
+    expect((doc.getElementById('i') as HTMLInputElement).value).toBe('a@b.co');
+  });
+
+  it('prefers the exact text over a longer one that contains it', () => {
+    const { win, doc } = page('<button id="long">Start free trial</button><button id="short">Start</button>');
+    const clicked: string[] = [];
+    doc.addEventListener('click', (e) => clicked.push((e.target as Element).id));
+    performStep(win, { kind: 'click', src: null, text: 'Start' });
+
+    expect(clicked).toEqual(['short']);
+  });
+
+  it('scrolls the page by the asked distance', () => {
+    const { win } = page('');
+    const asked: unknown[] = [];
+    win.scrollBy = ((options: unknown) => asked.push(options)) as typeof win.scrollBy;
+
+    expect(performStep(win, { kind: 'scroll', src: null, by: 600 })).toBe(true);
+    expect(asked).toEqual([{ top: 600, behavior: 'smooth' }]);
+  });
+});
+
+describe('locateStep', () => {
+  it('says where the element is on the page without touching it', () => {
+    const { win, doc } = page('<a id="p">Pricing</a>');
+    const link = doc.getElementById('p')!;
+    let clicks = 0;
+    link.addEventListener('click', () => clicks++);
+    link.getBoundingClientRect = () => ({ left: 40, top: 10, width: 80, height: 20 }) as DOMRect;
+
+    expect(locateStep(win, { kind: 'locate', src: null, text: 'Pricing' })).toEqual({ x: 40, y: 10, w: 80, h: 20 });
+    expect(clicks).toBe(0);
+  });
+
+  it('answers null when nothing matches', () => {
+    const { win } = page('<p>x</p>');
+
+    expect(locateStep(win, { kind: 'locate', src: null, text: 'Pricing' })).toBeNull();
+  });
+
+  it('is handed back with the rect by replayStep, without waiting for the page', () => {
+    const { win, doc } = page('<a id="p">Pricing</a>');
+    doc.getElementById('p')!.getBoundingClientRect = () => ({ left: 1, top: 2, width: 3, height: 4 }) as DOMRect;
+    let answered: unknown;
+    replayStep(win, { kind: 'locate', src: null, text: 'Pricing' }, (result: unknown) => (answered = result));
+
+    expect(answered).toMatchObject({ ok: true, rect: { x: 1, y: 2, w: 3, h: 4 } });
+  });
+});
+
 describe('openPath', () => {
   it('runs the steps in order and says it worked', async () => {
     const { win, doc } = page('<button data-feega-src="a:1:1" id="a">A</button><button data-feega-src="b:1:1" id="b">B</button>');
@@ -97,5 +161,59 @@ describe('openPath', () => {
 
     expect(order).toEqual([]);
     expect(result).toEqual({ ok: false });
+  });
+});
+
+describe('observeStep', () => {
+  const SHOP = '<a href="/pricing" id="a">Pricing</a><button id="b">Buy</button><input id="i" placeholder="Email"><p>text</p><a href="/x" hidden>Hidden</a>';
+
+  it('lists the visible actionable elements with a ref, text, role and rect', () => {
+    const { win, doc } = page(SHOP);
+    doc.getElementById('a')!.getBoundingClientRect = () => ({ left: 4, top: 5, width: 60, height: 20 }) as DOMRect;
+
+    const seen = observeStep(win);
+
+    expect(seen.map((e: { ref: string; text: string; role: string }) => [e.ref, e.text, e.role])).toEqual([['e0', 'Pricing', 'link'], ['e1', 'Buy', 'button'], ['e2', 'Email', 'input']]);
+    expect(seen[0]).toMatchObject({ rect: { x: 4, y: 5, w: 60, h: 20 }, href: '/pricing' });
+  });
+
+  it('lets a ref be clicked, located and typed into', () => {
+    const { win, doc } = page(SHOP);
+    let clicks = 0;
+    doc.getElementById('b')!.addEventListener('click', () => clicks++);
+
+    expect(performStep(win, { kind: 'click', ref: 'e1' })).toBe(true);
+    expect(performStep(win, { kind: 'input', ref: 'e2', value: 'a@b.co' })).toBe(true);
+    expect(clicks).toBe(1);
+    expect((doc.getElementById('i') as HTMLInputElement).value).toBe('a@b.co');
+    expect(locateStep(win, { kind: 'locate', ref: 'e0' })).toMatchObject({ w: 0 });
+  });
+
+  it('refuses a ref that is not on the page', () => {
+    const { win } = page(SHOP);
+
+    expect(performStep(win, { kind: 'click', ref: 'e99' })).toBe(false);
+  });
+
+  it('answers an observe step with the elements and the url', () => {
+    const { win } = page(SHOP);
+    let answered: any;
+    replayStep(win, { kind: 'observe' }, (result: unknown) => (answered = result));
+
+    expect(answered.ok).toBe(true);
+    expect(answered.elements).toHaveLength(3);
+    expect(answered.url).toBe('/');
+    expect(answered.text).toContain('text');
+  });
+});
+
+describe('go step', () => {
+  it('answers before it navigates, so the answer is not lost with the page', () => {
+    const order: string[] = [];
+    const win = { location: { pathname: '/', search: '', assign: (url: string) => order.push(`assign ${url}`) }, setTimeout: (run: () => void) => run() };
+
+    replayStep(win, { kind: 'go', url: '/signup' }, () => order.push('answered'));
+
+    expect(order).toEqual(['answered', 'assign /signup']);
   });
 });

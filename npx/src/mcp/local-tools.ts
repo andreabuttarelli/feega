@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { editorFor, missingText, type EditorEntry, type EditorRegistry, type Want } from '../../../inspect/src/host/local-bridge/editors';
 import { LinkMode, liveOf, reviewLinkOf, type Git } from '../../../inspect/src/host/review-link';
 import { Picture, type Tool } from './tools';
+import { swarmTools } from './swarm-tools';
 import { loopTools } from './loop-tools';
 import { variantTools } from './variant-tools';
 
@@ -84,6 +85,7 @@ export function localTools({ registry, send, cwd, git, cloud }: LocalDeps): Reco
       run: reviewLink
     },
     ...variantTools(cwd),
+    ...swarmTools((path, project) => answer(path, wantOf({ project }))),
     ...loopTools((path, ask) => answer(path, wantOf(ask)), cwd),
     feega_editors: {
       description: 'The Feega editors running on this machine, with the project of each and when it was last used.',

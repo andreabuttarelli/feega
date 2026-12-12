@@ -1,6 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { ChangeRow } from '../../messages';
+import { parseAction } from '../../swarm/action';
+import type { ActReply, NextReply } from '../../swarm/mailbox';
 import type { AgentLoop } from '../agent-loop/loop-host';
 import { loopRoutes } from '../agent-loop/loop-routes';
 
@@ -10,8 +12,12 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const TOKEN_BYTES = 24;
 const LOCAL = 'local';
+const BAD_ACTION = 'The action is not valid. Use click(ref), type(ref, text), scroll(dy), go(url), note(text, severity) or done(success, summary).';
+const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in the Pages view.';
 
-export type BridgeState = { selection: () => string | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop };
+export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply };
+
+export type BridgeState = { selection: () => string | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; swarm?: SwarmState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -27,6 +33,12 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     '/screenshot': async (query) => ({ png: await state.screenshot(query.get('selection') === '1') }),
     '/context': async () => ({ context: await state.context() }),
     '/session': () => state.session?.() ?? { mode: LOCAL },
+    '/swarm/next': async () => (state.swarm ? state.swarm.next() : { kind: 'no-run', error: NO_SWARM }),
+    '/swarm/act': (query) => {
+      const action = parseAction(JSON.parse(query.get('action') ?? 'null'));
+
+      return !state.swarm ? { ok: false, error: NO_SWARM } : action ? state.swarm.act(query.get('persona') ?? '', action) : { ok: false, error: BAD_ACTION };
+    },
     ...(state.loop ? loopRoutes(state.loop) : {})
   };
 
