@@ -1,3 +1,4 @@
+import { avatarOf } from '@feega/cms-ui/pixel-avatar';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Device, type BuyerPersona } from '../personas/persona';
@@ -28,6 +29,18 @@ function show(list: BuyerPersona[], onask?: (prompt: string) => void) {
 
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
 const all = (testid: string) => [...document.querySelectorAll(`[data-testid="${testid}"]`)] as HTMLElement[];
+
+const pixelsOf = (seed: string) => {
+  const { cells, color } = avatarOf(seed);
+
+  return `${color}:${cells.flat().filter(Boolean).length}`;
+};
+
+const pixelsDrawn = (svg: Element | null) => {
+  const rects = [...(svg?.querySelectorAll('rect') ?? [])];
+
+  return `${rects[0]?.getAttribute('fill')}:${rects.length}`;
+};
 
 describe('personas cards', () => {
   it('shows a card per persona with its fields', () => {
@@ -121,7 +134,7 @@ describe('personas cards', () => {
   it('shows the pixel avatar of the persona seed, or of its slug', () => {
     show([mia, { ...mia, slug: 'leo', name: 'Leo', seed: 'x1y2' }]);
 
-    expect(all('pixel-avatar').map((one) => one.dataset.seed)).toEqual(['mia', 'x1y2']);
+    expect(all('pixel-avatar').map(pixelsDrawn)).toEqual([pixelsOf('mia'), pixelsOf('x1y2')]);
   });
 
   it('regenerates the avatar by saving a new seed, and nothing else', () => {

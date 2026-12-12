@@ -126,3 +126,8 @@ function freeName(base: string, taken: BuyerPersona[], first: string): string {
 export const blankPersona = (taken: BuyerPersona[]): BuyerPersona => ({ slug: '', name: freeName(BLANK_NAME, taken, BLANK_NAME), role: '', companyType: '', goals: '', frustrations: '', techSavvy: MIDDLE_LEVEL, device: Device.Desktop, patience: MIDDLE_LEVEL, priceSensitivity: MIDDLE_LEVEL, wouldPay: '', notes: '' });
 
 export const duplicateOf = (persona: BuyerPersona, taken: BuyerPersona[]): BuyerPersona => ({ ...persona, slug: '', seed: undefined, name: freeName(`${persona.name} copy`, taken, `${persona.name} copy`) });
+
+const SEED_LENGTH = 6;
+const SEED_RADIX = 36;
+
+export const randomSeed = (): string => Math.random().toString(SEED_RADIX).slice(2, 2 + SEED_LENGTH);

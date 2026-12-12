@@ -4,7 +4,7 @@
   import { untrack } from 'svelte';
   import { Device, LEVELS, type BuyerPersona, type Level } from '../personas/persona';
   import { avatarSeedOf } from '../personas/persona';
-  import { randomSeed } from './pixel-avatar';
+  import { randomSeed } from '../personas/persona';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import Segmented from './Segmented.svelte';
 

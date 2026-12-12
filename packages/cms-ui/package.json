@@ -7,6 +7,7 @@
     "./CmsSite.svelte": "./src/CmsSite.svelte",
     "./Studio.svelte": "./src/Studio.svelte",
     "./StudioBar.svelte": "./src/StudioBar.svelte",
+    "./PixelAvatar.svelte": "./src/PixelAvatar.svelte",
     "./tokens.css": "./src/tokens.css",
     "./collections/*.svelte": "./src/collections/*.svelte",
     "./*": "./src/*.ts"

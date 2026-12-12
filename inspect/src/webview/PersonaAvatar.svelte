@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PixelAvatar from './PixelAvatar.svelte';
+  import PixelAvatar from '@feega/cms-ui/PixelAvatar.svelte';
 
   type Props = { seed: string; size?: number; label?: string };
 

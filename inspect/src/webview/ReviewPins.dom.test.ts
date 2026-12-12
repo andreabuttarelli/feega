@@ -1,3 +1,4 @@
+import { avatarOf } from '@feega/cms-ui/pixel-avatar';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pinsOnRoute } from '../personas/review-pins';
@@ -22,11 +23,23 @@ function show(notes: ReviewNote[], rects: Record<string, { x: number; y: number;
 
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
 
+const pixelsOf = (seed: string) => {
+  const { cells, color } = avatarOf(seed);
+
+  return `${color}:${cells.flat().filter(Boolean).length}`;
+};
+
+const pixelsDrawn = (svg: Element | null) => {
+  const rects = [...(svg?.querySelectorAll('rect') ?? [])];
+
+  return `${rects[0]?.getAttribute('fill')}:${rects.length}`;
+};
+
 describe('review pins on the page', () => {
   it('pins the pixel avatar of the persona at the element', () => {
     show([note()], { a: { x: 100, y: 40, width: 50, height: 20 } });
 
-    expect(one('review-pin').querySelector('[data-testid=pixel-avatar]')?.getAttribute('data-seed')).toBe('mia');
+    expect(pixelsDrawn(one('review-pin').querySelector('[data-testid=pixel-avatar]'))).toBe(pixelsOf('mia'));
     expect(one('review-pin').style.left).toBe('40px');
     expect(one('review-pin').style.top).toBe('10px');
   });
