@@ -7,6 +7,7 @@
   import AgentAvatar from './AgentAvatar.svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import History from '@lucide/svelte/icons/history';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
@@ -39,7 +40,7 @@
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; actions?: Snippet; onconnect?: () => void; context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
+  type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; actions?: Snippet; onconnect?: () => void; context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -48,7 +49,7 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  let { slug, panel, panelOpen = false, title, seed, actions, context, tohost, capture, onconnect = () => undefined }: Props = $props();
+  let { extra, slug, panel, panelOpen = false, title, seed, actions, context, tohost, capture, onconnect = () => undefined }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -128,7 +129,7 @@
     const agent = ai.agent ?? available[0]?.id;
     chatsOpen = false;
     if (agent) {
-      tohost({ kind: ToHost.AiStart, agent: agent as never });
+      tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined });
     }
   }
 
@@ -309,6 +310,36 @@
   {/each}
 {/snippet}
 
+{#snippet historyView()}
+  <div class="history-view" data-testid="ai-chats-menu">
+    <div class="history-bar">
+      <button type="button" class="back" aria-label="Back to the chat" data-testid="ai-history-back" onclick={() => (chatsOpen = false)}><ArrowLeft size={14} /></button>
+      <input type="search" class="chat-search" placeholder="Search chats" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />
+      <button type="button" class="new-chat" data-testid="ai-new-chat" onclick={newChat}><Plus size={14} />New chat</button>
+    </div>
+    <div class="history-list">
+          {#if listed.length}<p class="menu-label">Chats</p>{:else}<p class="menu-note" data-testid="ai-chat-none">{chatQuery ? 'No match.' : 'No chats yet.'}</p>{/if}
+      {#each listed as chat (chat.id)}
+        {@const agent = ai.agents.find((a) => a.id === chat.agent)}
+        <div class="chat-row" class:current={chat.id === ai.chat} data-testid="ai-chat-row" data-chat={chat.id}>
+          {#if renaming === chat.id}
+            <input class="rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
+          {:else}
+            <button type="button" class="chat-open" onclick={() => openChat(chat.id)}>
+              {@render glyph(chat.agent, agent?.label ?? chat.agent, 14)}
+              <span class="chat-title">{chat.title || 'New chat'}</span>
+              {#if chat.running}<span class="dot green pulse" title="Working" data-testid="ai-chat-running"></span>{/if}
+              <span class="chat-ago">{agoOf(now, chat.updatedAt)}</span>
+            </button>
+            <button type="button" class="chat-action" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={12} /></button>
+            <button type="button" class="chat-action" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={12} /></button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
 <div class="ai" data-testid="ai-panel">
   <header>
     <Popover.Root bind:open={menu}>
@@ -345,41 +376,16 @@
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
-    <Popover.Root bind:open={chatsOpen}>
-      <Popover.Trigger class="agent-trigger history" data-testid="ai-history" aria-label="Chats">
-        <History size={14} />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content class="agent-menu chats-menu" align="end" sideOffset={4} data-testid="ai-chats-menu">
-          <button type="button" class="agent-option" data-testid="ai-new-chat" onclick={newChat}><Plus size={14} /><span class="agent-name">New chat</span></button>
-          <input type="search" class="chat-search" placeholder="Search chats" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />
-          {#if listed.length}<p class="menu-label">Chats</p>{:else}<p class="menu-note" data-testid="ai-chat-none">{chatQuery ? 'No match.' : 'No chats yet.'}</p>{/if}
-          {#each listed as chat (chat.id)}
-            {@const agent = ai.agents.find((a) => a.id === chat.agent)}
-            <div class="chat-row" class:current={chat.id === ai.chat} data-testid="ai-chat-row" data-chat={chat.id}>
-              {#if renaming === chat.id}
-                <input class="rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
-              {:else}
-                <button type="button" class="chat-open" onclick={() => openChat(chat.id)}>
-                  {@render glyph(chat.agent, agent?.label ?? chat.agent, 14)}
-                  <span class="chat-title">{chat.title || 'New chat'}</span>
-                  {#if chat.running}<span class="dot green pulse" title="Working" data-testid="ai-chat-running"></span>{/if}
-                  <span class="chat-ago">{agoOf(now, chat.updatedAt)}</span>
-                </button>
-                <button type="button" class="chat-action" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={12} /></button>
-                <button type="button" class="chat-action" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={12} /></button>
-              {/if}
-            </div>
-          {/each}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <button type="button" class="agent-trigger history" class:on={chatsOpen} aria-label="Chats" aria-pressed={chatsOpen} data-testid="ai-history" onclick={() => (chatsOpen = !chatsOpen)}><History size={14} /></button>
     {@render actions?.()}
   </header>
 
   {#if panelOpen && panel}
     {@render panel()}
+  {:else if chatsOpen}
+    {@render historyView()}
   {:else}
+  {@render extra?.()}
   <div class="thread" data-testid="ai-thread">
     {#if ai.state === AiState.Starting && !ai.items.length}
       <div class="empty" data-testid="ai-connecting">
@@ -629,9 +635,57 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 8px 12px;
+    padding: 0 12px 8px;
     font-size: var(--ui-text-sm);
     color: var(--ui-text);
+  }
+
+  .history-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .history-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .history-bar .chat-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .back,
+  .new-chat {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: var(--ui-hit, 28px);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
+  }
+
+  .back:hover,
+  .new-chat:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+  }
+
+  .history-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
 
   .chat-search {
@@ -670,6 +724,12 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    flex: none;
+    box-sizing: border-box;
+    height: var(--rail-top, 40px);
+    margin: 0 -12px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--ui-divider);
   }
 
   header :global(.history) {

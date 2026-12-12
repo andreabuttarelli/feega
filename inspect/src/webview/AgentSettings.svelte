@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Trash2 from '@lucide/svelte/icons/trash-2';
   import type { AgentDef } from '../agents/agent-def';
   import { ai } from './ai-state.svelte';
 
@@ -11,16 +10,17 @@
 </script>
 
 <div class="settings" data-testid="agent-settings">
-  <label class="field">Name<input type="text" value={def.name} data-testid="def-name" onchange={(e) => onsave({ ...def, name: e.currentTarget.value.trim() || def.name })} /></label>
-  <label class="field">Role<input type="text" value={def.role} data-testid="def-role" onchange={(e) => onsave({ ...def, role: e.currentTarget.value })} /></label>
-  <label class="field">Runs on
-    <select value={def.provider} data-testid="def-provider" onchange={(e) => onsave({ ...def, provider: e.currentTarget.value })}>
+  <div class="row"><label for="def-name">Name</label><input id="def-name" type="text" value={def.name} data-testid="def-name" onchange={(e) => onsave({ ...def, name: e.currentTarget.value.trim() || def.name })} /></div>
+  <div class="row"><label for="def-role">Role</label><input id="def-role" type="text" value={def.role} data-testid="def-role" onchange={(e) => onsave({ ...def, role: e.currentTarget.value })} /></div>
+  <div class="row">
+    <label for="def-provider">Runs on</label>
+    <select id="def-provider" value={def.provider} data-testid="def-provider" onchange={(e) => onsave({ ...def, provider: e.currentTarget.value })}>
       {#each providers as provider (provider.id)}<option value={provider.id}>{provider.label}</option>{/each}
       {#if !providers.some((provider) => provider.id === def.provider)}<option value={def.provider}>{def.provider}</option>{/if}
     </select>
-  </label>
-  <label class="field">Instructions<textarea rows="9" value={def.instructions} data-testid="def-instructions" onchange={(e) => onsave({ ...def, instructions: e.currentTarget.value })}></textarea></label>
-  <button type="button" class="del" data-testid="agent-delete" onclick={() => onremove(def)}><Trash2 size={12} /> Delete agent</button>
+  </div>
+  <div class="row"><label for="def-instructions">Instructions</label><textarea id="def-instructions" value={def.instructions} data-testid="def-instructions" onchange={(e) => onsave({ ...def, instructions: e.currentTarget.value })}></textarea></div>
+  <button type="button" class="del" data-testid="agent-delete" onclick={() => onremove(def)}>Delete agent</button>
 </div>
 
 <style>
@@ -30,14 +30,17 @@
     overflow: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px;
+    gap: 16px;
+    padding: 16px 0;
   }
 
-  .field {
+  .row {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 8px;
+  }
+
+  label {
     font-size: var(--ui-text-xs);
     color: var(--ui-text-3);
   }
@@ -45,35 +48,48 @@
   input,
   select,
   textarea {
-    padding: 6px 8px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0 8px;
     border: 0;
     border-radius: var(--ui-radius-sm);
+    outline: none;
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-sm);
   }
 
+  input,
+  select {
+    height: var(--ui-hit, 28px);
+  }
+
   textarea {
-    resize: vertical;
+    min-height: 96px;
+    padding: 8px;
+    resize: none;
+    field-sizing: content;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    box-shadow: 0 0 0 1px var(--ui-accent);
   }
 
   .del {
     align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
+    padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-sm);
     background: none;
     color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
+    font: inherit;
+    font-size: var(--ui-text-sm);
     cursor: pointer;
   }
 
   .del:hover {
     color: var(--ui-text);
-    background: var(--ui-hover);
   }
 </style>

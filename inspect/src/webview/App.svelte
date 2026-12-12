@@ -16,6 +16,7 @@
   import { LiveProp } from '@feega/live-edit/live-fields';
   import { ElementState } from '@feega/live-edit/element-state';
   import type { Styles } from './controls';
+  import X from '@lucide/svelte/icons/x';
   import { onMount, untrack } from 'svelte';
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
@@ -162,6 +163,7 @@
   import { tabCount } from './tab-badge';
   import TabComments from '@lucide/svelte/icons/message-square';
   import AgentOverlay from './AgentOverlay.svelte';
+  import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
   import { focus as agentFocus, seen as agentSeen, track } from './agent-focus.svelte';
   import { openAgent } from './agent-open';
@@ -275,7 +277,7 @@
   import { AddKind, AddPlace } from '@feega/live-edit/add-node';
   import { WrapTag } from '@feega/live-edit/wrap-node';
   import { ADD_DRAG_TYPE, insertSpot, type InsertSpot } from './insert-drop';
-  import { ADD_LOOP_ITEM, Command, menuFor, pickedOf } from './structure-menu';
+  import { ADD_LOOP_ITEM, Command, askItem, menuFor, pickedOf } from './structure-menu';
   import { LIBRARY_ID, insertMenu } from './add-menu';
   import { libraryTarget } from './library-target';
   import { modeOfKey } from './modes';
@@ -630,7 +632,7 @@
       return;
     }
     agentsAsked = swarmDock.asked;
-    openAgents();
+    pickSwitch(SwitchMode.Flows);
   });
   let devStop = $state<DevStop | null>(null);
   let thanking = $state(false);
@@ -749,11 +751,15 @@
   const PANEL_PX = 400;
   const PANEL_GAP_PX = 4;
   const docked = $derived(agentFocus.overlay && agentFocus.pinned);
-  const rightPx = $derived(RIGHT_COLUMN[panels.right]());
+  const RESULTS_PX = 380;
+  const resultsOn = $derived(swarmDock.panel && shown === ViewKind.PagesCanvas);
+  const rightPx = $derived(resultsOn ? RESULTS_PX : RIGHT_COLUMN[panels.right]());
   const overlayDef = $derived(roster.defs.find((def) => def.slug === agentFocus.slug) ?? null);
   const pendingItem = $derived(ai.items.at(-1));
   const needsReply = $derived(pendingItem?.kind === ItemKind.Permission && pendingItem.answer === undefined ? (ai.chats.find((chat) => chat.id === ai.chat)?.slug ?? null) : null);
   let newSlug = $state<string | null>(null);
+  let askSlug = $state(QUICK_ASK_SLUG);
+  const askDefs = $derived([...roster.defs].sort((a, b) => Number(b.slug === QUICK_ASK_SLUG) - Number(a.slug === QUICK_ASK_SLUG)));
   let agentSettings = $state(false);
 
   $effect(() => track(ai.chats));
@@ -902,6 +908,7 @@
   let cloudState = $state<CloudState>(CLOUD_STARTING);
   let teams = $state<Team[]>([]);
   let teamsUrl = $state<string | null>(null);
+  const cloudPresent = $derived(inCloud || account.visitor !== undefined || cloudAgent.feed.present.length > 0 || cloudAgent.feed.steps.length > 0);
   const cloudAgentView = $derived(agentOf(cloudAgent.feed, project));
   const external = $derived(externalOf(surfaceOf({ inCloud, visitor: account.visitor }), { toHost, open: openTab, copy: copyToClipboard }));
   const openGithub = () => external.page(github?.settingsUrl, { kind: ToHost.ManageGithub });
@@ -1975,6 +1982,23 @@
     agentSettings = true;
   }
 
+  function chatWith(def: AgentDef) {
+    agentFocus.slug = def.slug;
+    agentFocus.overlay = true;
+    agentSettings = false;
+    toHost({ kind: ToHost.AiStart, agent: def.provider as never, slug: def.slug });
+  }
+
+  function pinWith(def: AgentDef) {
+    agentFocus.slug = def.slug;
+    agentFocus.overlay = true;
+    agentSettings = false;
+    openAgent(def, ai.chats, toHost);
+    if (!agentFocus.pinned) {
+      pinOverlay();
+    }
+  }
+
   function allChats() {
     agentFocus.slug = null;
     agentFocus.overlay = true;
@@ -2857,6 +2881,11 @@
     showView(ViewKind.PagesCanvas);
   }
 
+  function askWith(slug: string) {
+    askSlug = slug;
+    quickTick++;
+  }
+
   function pickMenu(id: string) {
     if (runPluginItem(id, picked?.source ?? null)) {
       return;
@@ -2870,7 +2899,8 @@
       [Command.Detach]: detach,
       [Command.Focus]: () => picked && viewing === View.Page && enterFocus(focusOf(picked)),
       [Command.Content]: addToContent,
-      [Command.Flows]: showInFlows
+      [Command.Flows]: showInFlows,
+      [Command.Ask]: () => chosen.command === Command.Ask && askWith(chosen.slug)
     };
     run[chosen.command]();
   }
@@ -3135,7 +3165,7 @@
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
 <ModeRail mode={switchOf(editorMode, shown === ViewKind.PagesCanvas)} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} badges={railBadges}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} onpick={pickRailAgent} onedit={editRailAgent} onnew={newRailAgent} onall={allChats} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
@@ -3266,7 +3296,7 @@
           {/each}
           </div>
         {/if}
-        <QuickAsk rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null || agentFocus.overlay} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} />
+        <QuickAsk defs={askDefs} slug={askSlug} onslug={(next) => (askSlug = next)} rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null || agentFocus.overlay} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} />
         </div>
         {#if deviceFrame}<DeviceChrome frame={deviceFrame} scale={fit.scale} landscape={fit.width > fit.height} />{/if}
         </div>
@@ -3303,7 +3333,7 @@
       {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
       {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
-      {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
+      {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
       {#if pluginPopover}
         {@const open = pluginPopover}
         {@const tree = plugins.ui(open.plugin, open.popover)}
@@ -3394,7 +3424,13 @@
     </footer>
   </section>
 
-  <aside class="right" class:closed={barClosed} inert={isViewOnly(account)} data-testid="right-bar" data-view-only={isViewOnly(account) ? "true" : undefined}>
+  <aside class="right" class:closed={barClosed && !resultsOn} inert={isViewOnly(account)} data-testid="right-bar" data-view-only={isViewOnly(account) ? "true" : undefined}>
+    {#if resultsOn}
+      <div class="results" data-testid="swarm-results">
+        <header><span>Test results</span><button type="button" class="results-close" aria-label="Close results" data-testid="swarm-results-close" onclick={() => swarmDock.hidePanel()}><X size={14} /></button></header>
+        <div class="results-body"><SwarmTests onask={askAiAbout} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} /></div>
+      </div>
+    {/if}
     {#if !barClosed}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize, double-click to reset" onpointerdown={grabEdge} onpointermove={dragEdge} onpointerup={dropEdge} ondblclick={() => ((barWidth = BAR_DEFAULT_PX), savePrefs())}></span>{/if}
     <Tabs.Root bind:value={tab} class="tabs">
       {#if plugins.sidePanel.length}
@@ -3513,7 +3549,7 @@
 </div>
 
 {#if agentFocus.overlay}
-  <AgentOverlay def={overlayDef} pinned={agentFocus.pinned} bind:settings={agentSettings} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onpin={pinOverlay} onclose={() => (agentFocus.overlay = false)} onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
+  <AgentOverlay cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} def={overlayDef} pinned={agentFocus.pinned} bind:settings={agentSettings} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onpin={pinOverlay} onclose={() => (agentFocus.overlay = false)} onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
 {/if}
 
 {#if sessionEnded}<SessionEnded />{/if}
@@ -4593,6 +4629,51 @@
     overflow: hidden auto;
     border-left: 1px solid var(--ui-divider);
     background: var(--ui-panel);
+  }
+
+  .results {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    background: var(--ui-panel);
+  }
+
+  .results header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    flex: none;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--ui-divider);
+    font-weight: 600;
+    font-size: var(--ui-text-sm);
+  }
+
+  .results-close {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .results-close:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+  }
+
+  .results-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
 
   .right.closed {

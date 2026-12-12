@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AddKind, AddPlace } from '@feega/live-edit/add-node';
 import { StructureOp } from '@feega/live-edit/structure';
 import { WrapTag } from '@feega/live-edit/wrap-node';
-import { ADD_ITEMS, ADD_TO_CONTENT, SHOW_IN_FLOWS, COPY_FOR_AGENT, Command, FOCUS_ID, MENU_ITEMS, WRAP_ITEMS, fitMenu, menuFor, pickedOf, submenuSpot, type MenuItem } from './structure-menu';
+import { ADD_ITEMS, ADD_TO_CONTENT, SHOW_IN_FLOWS, COPY_FOR_AGENT, Command, FOCUS_ID, MENU_ITEMS, askItem, WRAP_ITEMS, fitMenu, menuFor, pickedOf, submenuSpot, type MenuItem } from './structure-menu';
 
 const VIEW = { width: 1000, height: 900 };
 
@@ -120,5 +120,19 @@ describe('Show in flows', () => {
 
   it('is its own command', () => {
     expect(pickedOf(SHOW_IN_FLOWS)).toEqual({ command: Command.Flows });
+  });
+});
+
+describe('ask agent', () => {
+  it('lists the agents under one submenu, in the order given', () => {
+    const [ask] = askItem([{ slug: 'ui-polisher', name: 'UI Polisher', provider: 'claude' }, { slug: 'copy-editor', name: 'Copy Editor', provider: 'gemini' }]);
+
+    expect(ask.label).toBe('Ask agent');
+    expect(ask.items?.map((item) => item.label)).toEqual(['UI Polisher', 'Copy Editor']);
+    expect(pickedOf(ask.items![1].id)).toEqual({ command: Command.Ask, slug: 'copy-editor' });
+  });
+
+  it('is absent without agents', () => {
+    expect(askItem([])).toEqual([]);
   });
 });

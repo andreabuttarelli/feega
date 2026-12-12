@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { tick } from 'svelte';
+  import AgentAvatar from './AgentAvatar.svelte';
   import { ADD_DRAG_TYPE } from './insert-drop';
   import { fitMenu, submenuSpot, type MenuItem } from './structure-menu';
 
@@ -106,7 +107,7 @@
       <div class="heading" role="presentation">{item.label}</div>
     {:else}
     <button type="button" role="menuitem" data-op={item.id} aria-disabled={item.disabled ? true : undefined} title={item.disabled} class:disabled={Boolean(item.disabled)} aria-haspopup={item.items ? 'menu' : undefined} aria-expanded={item.items ? sub?.item.id === item.id : undefined} draggable={draggable} onclick={(e) => pick(item, e.currentTarget)} onpointerenter={(e) => hover(item, e.currentTarget)} ondragstart={(e) => drag(e, item)} ondragend={onclose}>
-      <span>{item.label}</span>
+      <span class="who">{#if item.agent}<AgentAvatar seed={item.agent.seed} provider={item.agent.provider} label={item.agent.provider} size={18} />{/if}{item.label}</span>
       {#if item.items}<ChevronRight size={12} />{:else if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
     </button>
     {/if}
@@ -117,7 +118,7 @@
   <div class="menu" role="menu" tabindex="-1" data-testid={`${label}-submenu`} data-submenu={sub.item.id} bind:offsetWidth={subWidth} bind:offsetHeight={subHeight} style={`left:${subSpot.x}px;top:${subSpot.y}px`} onpointerdown={(e) => e.stopPropagation()}>
     {#each sub.item.items ?? [] as item (item.id)}
       <button type="button" role="menuitem" data-op={item.id} draggable={draggable} onclick={() => (onpick(item.id), onclose())} ondragstart={(e) => drag(e, item)} ondragend={onclose}>
-        <span>{item.label}</span>
+        <span class="who">{#if item.agent}<AgentAvatar seed={item.agent.seed} provider={item.agent.provider} label={item.agent.provider} size={18} />{/if}{item.label}</span>
         {#if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
       </button>
     {/each}
@@ -149,6 +150,12 @@
     color: var(--ui-text);
     box-shadow: 0 0 0 1px var(--ui-border), 0 8px 24px rgb(0 0 0 / 0.25);
     font-size: var(--ui-text-sm);
+  }
+
+  .who {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
   }
 
   button {

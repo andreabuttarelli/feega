@@ -7,10 +7,12 @@
   import type { AgentDef } from '../agents/agent-def';
   import AgentSettings from './AgentSettings.svelte';
   import AiPanel from './AiPanel.svelte';
+  import CloudSteps from './CloudSteps.svelte';
+  import type { CloudAgent } from './cloud-agent';
 
-  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'tohost' | 'capture' | 'onconnect'> & { def: AgentDef | null; pinned: boolean; settings: boolean; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; onpin: () => void; onclose: () => void };
+  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'tohost' | 'capture' | 'onconnect'> & { cloud?: CloudAgent | null; onundo?: (id: string) => void; def: AgentDef | null; pinned: boolean; settings: boolean; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; onpin: () => void; onclose: () => void };
 
-  let { def, pinned, settings = $bindable(), onsave, onremove, onpin, onclose, context, tohost, capture, onconnect }: Props = $props();
+  let { cloud = null, onundo = () => undefined, def, pinned, settings = $bindable(), onsave, onremove, onpin, onclose, context, tohost, capture, onconnect }: Props = $props();
 
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && !pinned) {
@@ -24,6 +26,9 @@
 {#if !pinned}<button type="button" class="scrim" aria-label="Close agent chat" data-testid="overlay-scrim" onclick={onclose}></button>{/if}
 <section class="overlay" class:pinned data-testid="agent-overlay" aria-label={def ? `${def.name} chat` : 'Agent chat'}>
   <AiPanel title={def?.name ?? 'All chats'} seed={def?.slug} slug={def ? def.slug : null} panelOpen={settings && def !== null} {context} {tohost} {capture} {onconnect}>
+    {#snippet extra()}
+      {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
+    {/snippet}
     {#snippet panel()}
       {#if def}<AgentSettings {def} {onsave} {onremove} />{/if}
     {/snippet}
@@ -38,8 +43,11 @@
 <style>
   .scrim {
     position: fixed;
-    z-index: 14;
-    inset: var(--rail-top, 40px) 0 0 48px;
+    z-index: 30;
+    top: 0;
+    left: 48px;
+    width: calc(100% - 48px);
+    height: 100%;
     border: 0;
     padding: 0;
     background: rgb(0 0 0 / 0.25);
@@ -49,8 +57,8 @@
 
   .overlay {
     position: fixed;
-    z-index: 15;
-    top: var(--rail-top, 40px);
+    z-index: 31;
+    top: 0;
     left: 48px;
     bottom: 0;
     width: var(--overlay-w, 400px);

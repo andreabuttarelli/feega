@@ -3,7 +3,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import { WrapTag } from '@feega/live-edit/wrap-node';
 import type { DetachState } from './detach';
 
-export type MenuItem = { id: string; label: string; heading?: boolean; shortcut?: string; items?: MenuItem[]; single?: boolean; disabled?: string; detach?: boolean; component?: boolean };
+export type MenuItem = { id: string; label: string; heading?: boolean; shortcut?: string; items?: MenuItem[]; single?: boolean; disabled?: string; detach?: boolean; component?: boolean; agent?: { seed: string; provider: string } };
 
 export const COPY_FOR_AGENT = 'copy-for-agent';
 export const DETACH_ID = 'detach';
@@ -12,6 +12,8 @@ export const ADD_TO_CONTENT = 'add-to-content';
 export const SHOW_IN_FLOWS = 'show-in-flows';
 export const ADD_CHILD_PREFIX = 'add-child:';
 export const WRAP_PREFIX = 'wrap:';
+export const ASK_AGENT_ID = 'ask-agent';
+export const ASK_PREFIX = 'ask-agent:';
 
 export enum Command {
   Copy = 'copy',
@@ -21,10 +23,11 @@ export enum Command {
   Detach = 'detach',
   Focus = 'focus',
   Content = 'content',
-  Flows = 'flows'
+  Flows = 'flows',
+  Ask = 'ask'
 }
 
-export type Picked = { command: Command.Copy } | { command: Command.Structure; op: StructureOp } | { command: Command.Add; kind: AddKind; place: AddPlace } | { command: Command.Wrap; tag: WrapTag } | { command: Command.Detach } | { command: Command.Focus } | { command: Command.Content } | { command: Command.Flows };
+export type Picked = { command: Command.Copy } | { command: Command.Structure; op: StructureOp } | { command: Command.Add; kind: AddKind; place: AddPlace } | { command: Command.Wrap; tag: WrapTag } | { command: Command.Detach } | { command: Command.Focus } | { command: Command.Content } | { command: Command.Flows } | { command: Command.Ask; slug: string };
 
 export const ADD_ITEMS: MenuItem[] = [
   { id: AddKind.Text, label: 'Text' },
@@ -64,6 +67,9 @@ export const MENU_ITEMS: MenuItem[] = [
 export const menuFor = (selected: number, detach: DetachState = { show: false }): MenuItem[] =>
   MENU_ITEMS.filter((item) => (!item.single || selected === 1) && (!item.detach || detach.show) && (!item.component || detach.show)).map((item) => (item.detach ? { ...item, disabled: detach.reason } : item));
 
+export const askItem = (defs: { slug: string; name: string; provider: string }[]): MenuItem[] =>
+  defs.length === 0 ? [] : [{ id: ASK_AGENT_ID, label: 'Ask agent', items: defs.map((def) => ({ id: `${ASK_PREFIX}${def.slug}`, label: def.name, agent: { seed: def.slug, provider: def.provider } })) }];
+
 export const ADD_LOOP_ITEM: MenuItem = { id: StructureOp.AddItem, label: 'Add item' };
 
 export function pickedOf(id: string): Picked {
@@ -81,6 +87,9 @@ export function pickedOf(id: string): Picked {
   }
   if (id === COPY_FOR_AGENT) {
     return { command: Command.Copy };
+  }
+  if (id.startsWith(ASK_PREFIX)) {
+    return { command: Command.Ask, slug: id.slice(ASK_PREFIX.length) };
   }
   if (id.startsWith(ADD_CHILD_PREFIX)) {
     return { command: Command.Add, kind: id.slice(ADD_CHILD_PREFIX.length) as AddKind, place: AddPlace.Child };

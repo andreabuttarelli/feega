@@ -88,7 +88,7 @@ function show({ rects = true, hidden = false, context, installed = true, selecti
   const on = { oncopy: vi.fn(), onnote: vi.fn(), onopenchat: vi.fn() };
   mounted = mount(QuickAsk, {
     target: document.body,
-    props: { rect: rects ? { x: 100, y: 200, width: 80, height: 40 } : null, scale: 1, hidden, selection, focusTick: 0, context: context === undefined ? agentContexts([CARD], VIEW) : context, tohost: real.tohost, ...on }
+    props: { rect: rects ? { x: 100, y: 200, width: 80, height: 40 } : null, scale: 1, hidden, selection, focusTick: 1, context: context === undefined ? agentContexts([CARD], VIEW) : context, tohost: real.tohost, ...on }
   });
   mountedChip = mount(QuickAskRunning, { target: document.body, props: { tohost: real.tohost, onopenchat: on.onopenchat } });
   flushSync();
@@ -127,6 +127,26 @@ afterEach(() => {
 });
 
 describe('quick ask field', () => {
+  it('stays hidden on a selection until it is asked for', () => {
+    mounted = mount(QuickAsk, { target: document.body, props: { rect: { x: 100, y: 200, width: 80, height: 40 }, scale: 1, hidden: false, selection: 'a', focusTick: 0, context: null, tohost: vi.fn(), oncopy: vi.fn(), onnote: vi.fn() } });
+    flushSync();
+
+    expect(field()).toBeNull();
+  });
+
+  it('starts the chat with the agent chosen in the pill', async () => {
+    const defs = [{ slug: 'ui-polisher', name: 'UI Polisher', role: '', provider: 'opencode', instructions: '' }, { slug: 'copy-editor', name: 'Copy Editor', role: '', provider: 'opencode', instructions: '' }];
+    const real = realHost(true);
+    mounted = mount(QuickAsk, { target: document.body, props: { rect: { x: 100, y: 200, width: 80, height: 40 }, scale: 1, hidden: false, selection: 'a', focusTick: 1, defs, slug: 'copy-editor', context: null, tohost: real.tohost, oncopy: vi.fn(), onnote: vi.fn() } });
+    flushSync();
+    expect(document.querySelector('[data-testid="quick-ask-agent"]')).not.toBeNull();
+
+    typeIn('shorten this');
+    press('Enter');
+
+    expect(real.tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, slug: 'copy-editor' }));
+  });
+
   it('shows near a selection with the agent prompt', () => {
     show();
 
@@ -156,7 +176,7 @@ describe('quick ask field', () => {
     label.querySelector('.tags')!.getBoundingClientRect = () => ({ top: LABEL_TOP, bottom: LABEL_TOP + 18, left: 0, right: 100, width: 100, height: 18, x: 0, y: LABEL_TOP, toJSON: () => ({}) });
     mounted && unmount(mounted);
     const real = realHost(true);
-    mounted = mount(QuickAsk, { target: host, props: { rect: { x: 100, y: 200, width: 80, height: 40 }, scale: 1, hidden: false, selection: 'a', focusTick: 0, context: null, tohost: real.tohost, oncopy: vi.fn(), onnote: vi.fn() } });
+    mounted = mount(QuickAsk, { target: host, props: { rect: { x: 100, y: 200, width: 80, height: 40 }, scale: 1, hidden: false, selection: 'a', focusTick: 1, context: null, tohost: real.tohost, oncopy: vi.fn(), onnote: vi.fn() } });
     flushSync();
     await new Promise((resolve) => setTimeout(resolve, 0));
     flushSync();

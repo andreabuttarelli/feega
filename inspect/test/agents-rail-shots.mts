@@ -31,7 +31,7 @@ const panel = await openPanel(prepared(), DARK, undefined, {
   env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode' || p === '/bin/gemini', appName: '', extensions: [] }),
   open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps)
 });
-const { page } = panel;
+const { page, frame: previewFrame } = panel;
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForTimeout(800);
 
@@ -48,50 +48,64 @@ const shot = async (name: string) => {
 };
 
 await page.evaluate(() => window.postMessage({ kind: 'agent-defs', agents: [
-  { slug: 'ux-reviewer', name: 'UX Reviewer', role: 'Reviews flows and pages for usability', provider: 'opencode', instructions: 'Look for confusing steps, dead ends and missing feedback.' },
-  { slug: 'ui-polisher', name: 'UI Polisher', role: 'Makes the interface tidy and consistent', provider: 'opencode', instructions: 'Fix spacing, alignment, sizes and colours so the page follows its own design system.' },
-  { slug: 'copy-editor', name: 'Copy Editor', role: 'Tightens the words on the page', provider: 'gemini', instructions: 'Cut filler, fix grammar and keep one voice.' },
-  { slug: 'flow-tester', name: 'Flow Tester', role: 'Runs the flows and reports what breaks', provider: 'gemini', instructions: 'Walk the flows as a visitor with a goal.' }
+  { slug: 'ui-polisher', name: 'UI Polisher', role: 'Makes the interface tidy and consistent', provider: 'opencode', instructions: 'Fix spacing.' },
+  { slug: 'copy-editor', name: 'Copy Editor', role: 'Tightens the words', provider: 'gemini', instructions: 'Cut filler.' }
 ] }, '*'));
 await panel.pickAt('h1');
 await page.waitForTimeout(600);
-await shot('design-rail');
-await snap(6);
-
-await page.locator('[data-testid=rail-agent][data-slug=ui-polisher]').hover();
-await page.waitForTimeout(700);
-await page.screenshot({ path: join(SHOTS, 'rail-tooltip.png'), clip: { x: 0, y: 0, width: 420, height: 560 } });
-await snap(4);
+await page.locator('[data-testid=rail-agent][data-slug=ui-polisher]').click();
+await page.waitForTimeout(800);
+await shot('dimmed-overlay');
+const boxes = await page.evaluate(() => {
+  const box = (selector: string) => {
+    const r = document.querySelector(selector)!.getBoundingClientRect();
+    return { top: r.top, height: r.height, mid: r.top + r.height / 2 };
+  };
+  return { toolbar: box('[data-testid=toolbar]'), header: box('[data-testid=agent-overlay] header'), logo: box('[data-testid=rail-logo]'), avatar: box('[data-testid=agent-overlay] header [data-testid=ai-agent]'), panel: box('[data-testid=agent-overlay]') };
+});
+console.log('BOXES', JSON.stringify(boxes));
+await page.locator('[data-testid=overlay-close]').click();
 
 await page.locator('[data-testid=rail-agent][data-slug=ui-polisher]').click();
-await snap(8);
-await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 10_000 });
-await shot('design-overlay');
-await snap(4);
-
-await page.locator('[data-testid=ai-input]').fill('hello');
-await snap(4);
-await page.locator('[data-testid=ai-send]').click();
-await snap(14, 150);
-await shot('design-overlay-sent');
-
+await page.waitForTimeout(800);
 await page.locator('[data-testid=ai-history]').click();
-await shot('panel-history');
-await page.locator('[data-testid=ai-history]').click();
-await snap(3);
+await shot('history-view');
+await page.locator('[data-testid=ai-history-back]').click();
 await page.locator('[data-testid=overlay-settings]').click();
-await shot('panel-settings');
+await shot('settings-view');
 await page.locator('[data-testid=overlay-settings]').click();
 await page.locator('[data-testid=overlay-pin]').click();
-await shot('panel-pinned');
-await snap(4);
+await shot('pinned-full-height');
 await page.locator('[data-testid=overlay-pin]').click();
 await page.locator('[data-testid=overlay-close]').click();
-await snap(3);
 await page.locator('[data-testid=rail-agent][data-slug=copy-editor]').click({ button: 'right' });
-await shot('rail-context-menu');
-await page.locator('[data-testid=agent-edit]').click();
-await shot('edit-from-rail');
+await shot('rail-menu');
+await page.keyboard.press('Escape');
+
+await panel.pickAt('h1');
+await page.waitForTimeout(600);
+await shot('no-auto-pill');
+const h1 = (await previewFrame.locator('h1').first().boundingBox())!;
+await page.mouse.click(h1.x + 20, h1.y + 20, { button: 'right' });
+await page.waitForTimeout(500);
+await page.locator('[data-op=ask-agent]').hover();
+await page.waitForTimeout(500);
+await shot('ask-agent-menu');
+await page.locator('[data-op="ask-agent:copy-editor"]').click();
+await page.waitForTimeout(800);
+await shot('ask-pill-with-agent');
+await page.keyboard.press('Escape');
+
+await page.locator('[data-testid=flows-mode]').click();
+await page.waitForTimeout(1500);
+await page.locator('[data-testid=canvas-swarm]').click();
+await page.waitForTimeout(800);
+await page.locator('[data-testid=swarm-start-demo]').click();
+await page.waitForTimeout(30000);
+await shot('flows-results-done');
+await page.locator('[data-testid=swarm-results-close]').click();
+await page.waitForTimeout(400);
+await page.locator('[data-testid=canvas-results]').click();
+await shot('flows-results-reopened');
 
 await panel.close();
-execFileSync('ffmpeg', ['-y', '-framerate', '7', '-i', join(FRAMES, 'f%04d.png'), '-vf', 'scale=1440:-2,format=yuv420p', '-c:v', 'libx264', '-crf', '20', join(SHOTS, 'open-agent-from-design.mp4')], { stdio: 'ignore' });
