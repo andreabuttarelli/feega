@@ -1,18 +1,16 @@
 <script lang="ts">
   import Pin from '@lucide/svelte/icons/pin';
   import PinOff from '@lucide/svelte/icons/pin-off';
+  import Settings from '@lucide/svelte/icons/settings';
   import X from '@lucide/svelte/icons/x';
   import type { ComponentProps } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
-  import AgentAvatar from './AgentAvatar.svelte';
+  import AgentSettings from './AgentSettings.svelte';
   import AiPanel from './AiPanel.svelte';
-  import { ai } from './ai-state.svelte';
 
-  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'tohost' | 'capture' | 'onconnect'> & { def: AgentDef | null; pinned: boolean; onpin: () => void; onclose: () => void };
+  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'tohost' | 'capture' | 'onconnect'> & { def: AgentDef | null; pinned: boolean; settings: boolean; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; onpin: () => void; onclose: () => void };
 
-  let { def, pinned, onpin, onclose, context, tohost, capture, onconnect }: Props = $props();
-
-  const provider = $derived(ai.agents.find((agent) => agent.id === def?.provider)?.label ?? def?.provider ?? '');
+  let { def, pinned, settings = $bindable(), onsave, onremove, onpin, onclose, context, tohost, capture, onconnect }: Props = $props();
 
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && !pinned) {
@@ -23,62 +21,63 @@
 
 <svelte:window onkeydown={keydown} />
 
+{#if !pinned}<button type="button" class="scrim" aria-label="Close agent chat" data-testid="overlay-scrim" onclick={onclose}></button>{/if}
 <section class="overlay" class:pinned data-testid="agent-overlay" aria-label={def ? `${def.name} chat` : 'Agent chat'}>
-  <header>
-    {#if def}<AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={24} />{/if}
-    <span class="who"><span class="name" data-testid="overlay-name">{def?.name ?? 'Agent'}</span><span class="provider" data-testid="overlay-provider">{provider}</span></span>
-    <button type="button" class="icon" class:on={pinned} aria-label={pinned ? 'Unpin' : 'Pin to the right bar'} aria-pressed={pinned} title={pinned ? 'Unpin' : 'Pin to the right bar'} data-testid="overlay-pin" onclick={onpin}>{#if pinned}<PinOff size={14} />{:else}<Pin size={14} />{/if}</button>
-    <button type="button" class="icon" aria-label="Close" title="Close (Esc)" data-testid="overlay-close" onclick={onclose}><X size={14} /></button>
-  </header>
-  <div class="chat"><AiPanel {context} {tohost} {capture} {onconnect} /></div>
+  <AiPanel title={def?.name ?? 'All chats'} seed={def?.slug} slug={def ? def.slug : null} panelOpen={settings && def !== null} {context} {tohost} {capture} {onconnect}>
+    {#snippet panel()}
+      {#if def}<AgentSettings {def} {onsave} {onremove} />{/if}
+    {/snippet}
+    {#snippet actions()}
+      {#if def}<button type="button" class="icon" class:on={settings} aria-label="Agent settings" aria-pressed={settings} title="Agent settings" data-testid="overlay-settings" onclick={() => (settings = !settings)}><Settings size={14} /></button>{/if}
+      <button type="button" class="icon" class:on={pinned} aria-label={pinned ? 'Unpin' : 'Pin in place of the left bar'} aria-pressed={pinned} title={pinned ? 'Unpin' : 'Pin in place of the left bar'} data-testid="overlay-pin" onclick={onpin}>{#if pinned}<PinOff size={14} />{:else}<Pin size={14} />{/if}</button>
+      <button type="button" class="icon" aria-label="Close" title="Close (Esc)" data-testid="overlay-close" onclick={onclose}><X size={14} /></button>
+    {/snippet}
+  </AiPanel>
 </section>
 
 <style>
+  .scrim {
+    position: fixed;
+    z-index: 14;
+    inset: var(--rail-top, 40px) 0 0 48px;
+    border: 0;
+    padding: 0;
+    background: rgb(0 0 0 / 0.25);
+    animation: fade 180ms ease-out both;
+    cursor: default;
+  }
+
   .overlay {
     position: fixed;
     z-index: 15;
     top: var(--rail-top, 40px);
-    right: 0;
+    left: 48px;
     bottom: 0;
-    width: var(--overlay-w, 380px);
+    width: var(--overlay-w, 400px);
     display: flex;
     flex-direction: column;
-    border-left: 1px solid var(--ui-divider);
+    border-right: 1px solid var(--ui-divider);
     background: var(--ui-panel);
-    box-shadow: -8px 0 24px rgb(0 0 0 / 0.25);
+    box-shadow: 8px 0 24px rgb(0 0 0 / 0.25);
     color: var(--ui-text);
+    animation: slide 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes slide {
+    from {
+      transform: translateX(-24px);
+      opacity: 0;
+    }
+  }
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
   }
 
   .overlay.pinned {
     box-shadow: none;
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 44px;
-    flex: none;
-    padding: 0 10px;
-    border-bottom: 1px solid var(--ui-divider);
-  }
-
-  .who {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    line-height: 1.2;
-  }
-
-  .name {
-    font-weight: 600;
-    font-size: var(--ui-text-sm);
-  }
-
-  .provider {
-    font-size: var(--ui-text-xs);
-    color: var(--ui-text-3);
   }
 
   .icon {
@@ -100,14 +99,8 @@
     color: var(--ui-text);
   }
 
-  .chat {
+  .overlay > :global(.ai) {
     flex: 1;
-    min-height: 0;
-    display: flex;
-  }
-
-  .chat > :global(*) {
-    width: 100%;
     min-height: 0;
   }
 </style>

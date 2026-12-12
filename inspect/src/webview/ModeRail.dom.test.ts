@@ -48,9 +48,9 @@ describe('the mode rail', () => {
     const onmode = vi.fn();
     rail(SwitchMode.Design, onmode);
 
-    (document.querySelector('[data-testid="agents-mode"]') as HTMLButtonElement).click();
+    (document.querySelector('[data-testid="cms-mode"]') as HTMLButtonElement).click();
 
-    expect(onmode).toHaveBeenCalledWith(SwitchMode.Agents);
+    expect(onmode).toHaveBeenCalledWith(SwitchMode.Cms);
   });
 
   it('shows a tooltip with the name and shortcut on hover', async () => {

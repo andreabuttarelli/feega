@@ -45,7 +45,7 @@ Three things are checked:
 
 Each page name on the canvas carries a badge with its number of problems, red when one is an error and orange when all are warnings. A page that was checked and has none shows a quiet check.
 
-The Problems list sits at the top of the Flows list on the left. It lists the pages with problems, the page with most problems first. Click a page to see its problems, with the file and line of the element when Feega knows it. Click a problem to open that page in Design with the element selected; a phone problem opens at phone size. Fix with agent writes a prompt in Agents mode with the page, the problem and the file and line. It is not sent. Sort pages, in the Problems header, orders the Pages list by problems instead of by the canvas.
+The Problems list sits at the top of the Flows list on the left. It lists the pages with problems, the page with most problems first. Click a page to see its problems, with the file and line of the element when Feega knows it. Click a problem to open that page in Design with the element selected; a phone problem opens at phone size. Fix with agent writes a prompt in the agent panel with the page, the problem and the file and line. It is not sent. Sort pages, in the Problems header, orders the Pages list by problems instead of by the canvas.
 
 When you save a page file, that page is marked changed and checked again. The mark stays until you open one of its problems.
 
@@ -60,7 +60,7 @@ Visitors who can comment in a shared session can add and reply from the Comments
 
 ## Send to agent
 
-Send to agent in the Comments tab gives your agent the comment, its replies, the file, line and column and the selector, in Agents mode. Copy for agent copies the same text.
+Send to agent in the Comments tab gives your agent the comment, its replies, the file, line and column and the selector, in the agent panel. Copy for agent copies the same text.
 
 ## Save as design rule
 

@@ -1,6 +1,6 @@
 ---
 title: Chat with your coding agent
-description: Talk to Claude Code, Codex, OpenCode, Gemini CLI, Grok Build and other ACP agents from Agents mode, with the selected element attached.
+description: Talk to Claude Code, Codex, OpenCode, Gemini CLI, Grok Build and other ACP agents from the agent panel, with the selected element attached.
 sidebar:
   order: 7
 ---

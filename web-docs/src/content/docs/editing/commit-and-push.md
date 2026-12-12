@@ -36,7 +36,7 @@ Every message comes with the button that fixes it.
 |---|---|
 | The branch is behind its upstream | **Pull** runs `git pull --ff-only`. |
 | The push was rejected | **Pull and push** runs `git pull --ff-only`. If the branches diverged and your working tree is clean, it runs `git pull --rebase` instead, then pushes. On a conflict it runs `git rebase --abort`, leaves everything as it was and offers the agent. |
-| Branches have diverged | **Ask your agent to sync** starts your local AI agent in Agents mode with the git state and error, and asks it to resolve it without force pushing. |
+| Branches have diverged | **Ask your agent to sync** starts your local AI agent in the agent panel with the git state and error, and asks it to resolve it without force pushing. |
 | A hook failed, a conflict, or anything else git cannot solve with a safe command | **Fix with your agent**, the same way. Without an installed agent the button takes you to the AI tab to install one. |
 | Git could not sign in | **Copy `gh auth login`**. Run it in a terminal, then try again. |
 | Git does not know who you are | Type a name and email and press **Save**. They are written to this repository's git config with `git config user.name` and `git config user.email`. |

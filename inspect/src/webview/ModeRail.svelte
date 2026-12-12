@@ -19,7 +19,6 @@
     [RailIcon.Design]: PenTool,
     [RailIcon.Flows]: Workflow,
     [RailIcon.Cms]: Database,
-    [RailIcon.Agents]: Sparkles,
     [RailIcon.Personas]: Users,
     [RailIcon.DesignSystem]: Palette,
     [RailIcon.Changes]: History
