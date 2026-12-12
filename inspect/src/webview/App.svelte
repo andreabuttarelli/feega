@@ -173,6 +173,7 @@
   import { personasShared } from './personas-view.svelte';
   import { reviewTracking } from './review-tracking.svelte';
   import { pinsOnRoute } from '../personas/review-pins';
+  import { folkOf } from '../personas/findings';
   import { fixNotePrompt, reviewAsPrompt } from '../personas/prompts';
   import { ReviewStatus, reviewPrompt } from '../personas/reviews';
   import { runCmd } from './swarm-command';
@@ -512,7 +513,7 @@
   let peerRects = $state<Record<string, Pick['rect'] | null>>({});
   const reviewTrack = reviewTracking((slot, source) => bridge.track(slot, source));
   const reviewPins = $derived(pinsOnRoute(personasShared.notes, shownRoute));
-  const personaNames = $derived(Object.fromEntries(personasShared.personas.map((one) => [one.slug, one.name])));
+  const personaFolk = $derived(folkOf(personasShared.personas));
   const fileOfRoute = (at: string) => pages.find((row) => row.route === at)?.file ?? null;
   personasShared.connect({
     save: (persona) => toHost({ kind: ToHost.PersonaSave, persona }),
@@ -3152,7 +3153,7 @@
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
-          <ReviewPins pins={reviewPins} rects={reviewTrack.rects} notes={personasShared.notes} names={personaNames} scale={fit.scale} onfix={(note) => askAiAbout(fixNotePrompt(note, fileOfRoute(note.route)))} onreview={(note) => askAiAbout(reviewPrompt(note.route, note.persona, note.device ?? 'desktop', personasShared.notes))} onresolve={(note) => personasShared.update(note.id, { status: ReviewStatus.Resolved })} />
+          <ReviewPins pins={reviewPins} rects={reviewTrack.rects} notes={personasShared.notes} folk={personaFolk} scale={fit.scale} onfix={(note) => askAiAbout(fixNotePrompt(note, fileOfRoute(note.route)))} onreview={(note) => askAiAbout(reviewPrompt(note.route, note.persona, note.device ?? 'desktop', personasShared.notes))} onresolve={(note) => personasShared.update(note.id, { status: ReviewStatus.Resolved })} />
           {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           {#each pins as pin (pin.id)}
             {@const rect = pinRects[pin.id]}

@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { lookOf } from '../personas/findings';
+  import { lookOf, type Folk } from '../personas/findings';
+  import PersonaAvatar from './PersonaAvatar.svelte';
   import type { ReviewPin } from '../personas/review-pins';
   import { ReviewStatus, type ReviewNote } from '../personas/reviews';
   import type { Rect } from '../messages';
-  import { inkOf } from './swarm-look';
 
-  type Props = { pins: ReviewPin[]; rects: Record<string, Rect | null>; notes: ReviewNote[]; names: Record<string, string>; scale: number; onfix: (note: ReviewNote) => void; onreview: (note: ReviewNote) => void; onresolve: (note: ReviewNote) => void };
+  type Props = { pins: ReviewPin[]; rects: Record<string, Rect | null>; notes: ReviewNote[]; folk: Folk; scale: number; onfix: (note: ReviewNote) => void; onreview: (note: ReviewNote) => void; onresolve: (note: ReviewNote) => void };
 
-  let { pins, rects, notes, names, scale, onfix, onreview, onresolve }: Props = $props();
+  let { pins, rects, notes, folk, scale, onfix, onreview, onresolve }: Props = $props();
 
   const PIN_PX = 20;
   const STACK_PX = 22;
@@ -20,9 +20,9 @@
   {@const rect = rects[pin.id]}
   {@const note = noteOf(pin.id)}
   {#if rect && note}
-    {@const look = lookOf(names[pin.persona] ?? pin.persona, pin.persona)}
+    {@const look = lookOf(pin.persona, folk)}
     <div class="review" data-testid="review-pin" data-status={note.status} style={`left:${rect.x * scale - PIN_PX / 2}px;top:${rect.y * scale - PIN_PX / 2 + pin.stack * STACK_PX}px`}>
-      <button type="button" class="avatar" class:maybe={pin.maybeFixed} title={`${look.name}: ${note.text}`} aria-label={`Review note by ${look.name}`} style={`background:${look.color};color:${inkOf(look.color)}`} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => (e.stopPropagation(), (open = open === pin.id ? null : pin.id))}>{look.initial}</button>
+      <button type="button" class="avatar" class:maybe={pin.maybeFixed} title={`${look.name}: ${note.text}`} aria-label={`Review note by ${look.name}`} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => (e.stopPropagation(), (open = open === pin.id ? null : pin.id))}><PersonaAvatar seed={look.seed} size={20} /></button>
       {#if open === pin.id}
         <div class="card" data-testid="review-card" role="dialog" aria-label="Review note" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
           <b>{look.name}</b>
@@ -46,22 +46,19 @@
   }
 
   .avatar {
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
+    display: block;
     padding: 0;
-    border: 2px solid #fff;
-    border-radius: 50%;
-    box-shadow: 0 2px 6px rgb(0 0 0 / 35%);
-    font-size: 10px;
-    font-weight: 700;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 2px 6px rgb(0 0 0 / 35%);
     cursor: pointer;
   }
 
   .avatar.maybe {
     opacity: 0.6;
-    border-style: dashed;
   }
 
   .card {

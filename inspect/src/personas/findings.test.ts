@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Screen, Severity } from '../webview/swarm-scenario';
 import { Size } from '../webview/sizes';
 import type { Noted } from '../webview/swarm-engine';
-import { FindingKind, filterFindings, findingsOf, lookOf, optionsOf } from './findings';
+import { FindingKind, filterFindings, findingsOf, folkOf, lookOf, optionsOf } from './findings';
 import { ReviewStatus, type ReviewNote } from './reviews';
 
 const ada = { id: 'ada', name: 'Ada', goal: 'x', screen: Screen.Desktop, color: '#f60', initial: 'A' };
@@ -16,13 +16,21 @@ describe('findings', () => {
     expect(list.map((f) => [f.kind, f.persona, f.route])).toEqual([[FindingKind.Test, 'ada', '/pricing'], [FindingKind.Review, 'mia', '/']]);
   });
 
-  it('keeps the colour of a test persona and gives a review persona a stable one', () => {
-    const [test, review] = findingsOf([tested], [reviewed], { mia: "Mia" });
+  it('gives each finding the avatar seed of its persona', () => {
+    const [test, review] = findingsOf([tested], [reviewed], { mia: { name: 'Mia', seed: 'k3j9' } });
 
-    expect(test.look.color).toBe('#f60');
-    expect(review.look).toEqual(lookOf('Mia', 'mia'));
-    expect(lookOf('Mia', 'mia')).toEqual(lookOf('Mia', 'mia'));
-    expect(lookOf('Mia', 'mia').initial).toBe('M');
+    expect(test.look).toEqual({ name: 'Ada', seed: 'ada' });
+    expect(review.look).toEqual({ name: 'Mia', seed: 'k3j9' });
+  });
+
+  it('falls back on the slug for a persona that is gone', () => {
+    expect(lookOf('zed', {})).toEqual({ name: 'zed', seed: 'zed' });
+  });
+
+  it('makes the folk of saved personas, with the seed they carry', () => {
+    const base = { slug: 'mia', name: 'Mia' };
+
+    expect(folkOf([base, { slug: 'leo', name: 'Leo', seed: 'x1' }])).toEqual({ mia: { name: 'Mia', seed: 'mia' }, leo: { name: 'Leo', seed: 'x1' } });
   });
 
   it('hides resolved reviews', () => {

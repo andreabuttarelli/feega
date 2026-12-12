@@ -35,6 +35,8 @@ Reads docs first. Hates popups.
 
 Open the **Personas** screen from **Manage personas** in the Tests tab, or from **Personas** in the Flows bottom bar. Each persona is a card you edit in place. **Add persona** creates one, and each card can be duplicated or deleted.
 
+Every persona has a pixel avatar, drawn from its name and shown on cards, pins, findings and swarm runs. The shuffle button on a card draws a new one and stores it as `seed` in the persona file.
+
 ## Generate from my site
 
 Click **Generate from my site**. Your agent calls `feega_personas_suggest`, which returns your README, the copy of your home page and your route list, drafts 3 or 4 personas, and saves them with `feega_personas_write`. Without an agent chat, the button copies the prompt.

@@ -3,8 +3,9 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { untrack } from 'svelte';
   import { Device, LEVELS, type BuyerPersona, type Level } from '../personas/persona';
-  import { lookOf } from '../personas/findings';
-  import { inkOf } from './swarm-look';
+  import { avatarSeedOf } from '../personas/persona';
+  import { randomSeed } from './pixel-avatar';
+  import PersonaAvatar from './PersonaAvatar.svelte';
   import Segmented from './Segmented.svelte';
 
   type Props = { persona: BuyerPersona; onchange: (persona: BuyerPersona) => void; onduplicate: () => void; onremove: () => void };
@@ -12,7 +13,7 @@
   let { persona, onchange, onduplicate, onremove }: Props = $props();
 
   let draft = $state<BuyerPersona>(untrack(() => ({ ...persona })));
-  const look = $derived(lookOf(persona.name, persona.slug));
+  const seed = $derived(avatarSeedOf(persona));
   const LEVEL_OPTIONS = LEVELS.map((level) => ({ value: String(level), label: String(level) }));
   const DEVICE_OPTIONS = Object.values(Device).map((device) => ({ value: device, label: device }));
 
@@ -31,7 +32,7 @@
 
 <article class="card" data-testid="persona-card" data-slug={persona.slug}>
   <header>
-    <span class="avatar" style={`background:${look.color};color:${inkOf(look.color)}`}>{look.initial}</span>
+    <button type="button" class="avatar" title="New look" aria-label="Regenerate avatar" data-testid="persona-regenerate" onclick={() => onchange({ ...draft, seed: randomSeed() })}><PersonaAvatar {seed} size={28} /></button>
     <input class="name" aria-label="Name" data-testid="persona-name" bind:value={draft.name} onblur={commit} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     <button type="button" class="icon" title="Duplicate" aria-label="Duplicate persona" data-testid="persona-duplicate" onclick={onduplicate}><Copy size={14} strokeWidth={1.5} /></button>
     <button type="button" class="icon" title="Delete" aria-label="Delete persona" data-testid="persona-delete" onclick={onremove}><Trash2 size={14} strokeWidth={1.5} /></button>
@@ -68,14 +69,18 @@
   }
 
   .avatar {
-    display: grid;
+    display: block;
     flex: none;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    font-size: 11px;
-    font-weight: 700;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .avatar:hover {
+    outline: 2px solid var(--ui-text-2);
+    outline-offset: 1px;
+    border-radius: 3px;
   }
 
   .name {

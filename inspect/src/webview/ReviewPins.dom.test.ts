@@ -16,17 +16,17 @@ afterEach(() => {
 const note = (over: Partial<ReviewNote> = {}): ReviewNote => ({ id: 'a', route: '/', persona: 'mia', source: 'src/p.svelte:4', text: 'Hero too busy', severity: Severity.Friction, status: ReviewStatus.Open, at: 1, ...over });
 
 function show(notes: ReviewNote[], rects: Record<string, { x: number; y: number; width: number; height: number } | null>, acts: string[] = []) {
-  mounted = mount(ReviewPins, { target: document.body, props: { pins: pinsOnRoute(notes, '/'), rects, notes, names: { mia: 'Mia' }, scale: 0.5, onfix: () => acts.push('fix'), onreview: () => acts.push('review'), onresolve: () => acts.push('resolve') } });
+  mounted = mount(ReviewPins, { target: document.body, props: { pins: pinsOnRoute(notes, '/'), rects, notes, folk: { mia: { name: "Mia", seed: "mia" } }, scale: 0.5, onfix: () => acts.push('fix'), onreview: () => acts.push('review'), onresolve: () => acts.push('resolve') } });
   flushSync();
 }
 
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
 
 describe('review pins on the page', () => {
-  it('pins the persona avatar at the element', () => {
+  it('pins the pixel avatar of the persona at the element', () => {
     show([note()], { a: { x: 100, y: 40, width: 50, height: 20 } });
 
-    expect(one('review-pin').textContent).toContain('M');
+    expect(one('review-pin').querySelector('[data-testid=pixel-avatar]')?.getAttribute('data-seed')).toBe('mia');
     expect(one('review-pin').style.left).toBe('40px');
     expect(one('review-pin').style.top).toBe('10px');
   });

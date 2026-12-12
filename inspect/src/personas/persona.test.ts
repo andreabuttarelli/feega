@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Device, blankPersona, duplicateOf, parsePersona, serializePersona, slugOf, type BuyerPersona } from './persona';
+import { Device, avatarSeedOf, blankPersona, duplicateOf, parsePersona, serializePersona, slugOf, type BuyerPersona } from './persona';
 
 const mia: BuyerPersona = { slug: 'mia', name: 'Mia', role: 'Head of design', companyType: 'Agency, 12 people', goals: 'Ship faster\nKeep clients happy', frustrations: 'Handoffs: always late', techSavvy: 4, device: Device.Desktop, patience: 2, priceSensitivity: 5, wouldPay: '20 euro a month', notes: 'Reads docs first.\n\nHates popups.' };
 
@@ -52,5 +52,17 @@ describe('new personas', () => {
     const copy = duplicateOf(mia, taken(['Mia', 'Mia copy']));
 
     expect(copy).toMatchObject({ ...mia, slug: '', name: 'Mia copy 2' });
+  });
+});
+
+describe('avatar seed', () => {
+  it('is stored in the file when set, and left out when not', () => {
+    expect(serializePersona(mia)).not.toContain('seed');
+    expect(parsePersona('mia', serializePersona({ ...mia, seed: 'k3j9x2' }))).toMatchObject({ seed: 'k3j9x2' });
+  });
+
+  it('falls back on the slug', () => {
+    expect(avatarSeedOf(mia)).toBe('mia');
+    expect(avatarSeedOf({ ...mia, seed: 'abc' })).toBe('abc');
   });
 });

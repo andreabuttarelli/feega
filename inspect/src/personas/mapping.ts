@@ -1,7 +1,7 @@
 import { Meter, type Mood } from '../swarm/mood';
 import type { PersonaSpec } from '../swarm/command';
 import { Screen } from '../webview/swarm-scenario';
-import { Device, type BuyerPersona, type Level } from './persona';
+import { Device, avatarSeedOf, type BuyerPersona, type Level } from './persona';
 
 type ByLevel<T> = Record<Level, T>;
 
@@ -52,10 +52,11 @@ export function briefOf(persona: BuyerPersona): string {
   return lines.filter(Boolean).join('\n');
 }
 
-export const specOf = (persona: BuyerPersona): PersonaSpec & { mood: Mood; brief: string } => ({
+export const specOf = (persona: BuyerPersona): PersonaSpec & { mood: Mood; brief: string; seed: string } => ({
   name: persona.name,
   goal: persona.goals.split('\n')[0].trim() || `Do what a ${persona.role} came here to do`,
   device: screenOf(persona.device),
   mood: moodOf(persona),
-  brief: briefOf(persona)
+  brief: briefOf(persona),
+  seed: avatarSeedOf(persona)
 });

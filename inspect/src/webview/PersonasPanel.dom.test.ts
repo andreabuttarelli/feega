@@ -117,4 +117,21 @@ describe('personas cards', () => {
 
     expect(copied[0]).toContain('feega_personas_write');
   });
+
+  it('shows the pixel avatar of the persona seed, or of its slug', () => {
+    show([mia, { ...mia, slug: 'leo', name: 'Leo', seed: 'x1y2' }]);
+
+    expect(all('pixel-avatar').map((one) => one.dataset.seed)).toEqual(['mia', 'x1y2']);
+  });
+
+  it('regenerates the avatar by saving a new seed, and nothing else', () => {
+    const { saved } = show([mia]);
+
+    one('persona-regenerate').click();
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ ...mia });
+    expect(saved[0].seed).toBeTruthy();
+    expect(saved[0].seed).not.toBe('mia');
+  });
 });

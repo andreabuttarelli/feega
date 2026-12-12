@@ -1,7 +1,8 @@
 <script lang="ts">
   import { dock as shared } from './swarm-dock.svelte';
   import { RunPhase } from './swarm-run.svelte';
-  import { METER_COLOR, inkOf, moodTitle } from './swarm-look';
+  import { METER_COLOR, moodTitle } from './swarm-look';
+  import PersonaAvatar from './PersonaAvatar.svelte';
   import { METERS } from '../swarm/mood';
   import { MAX_PERSONAS, PilotKind } from './swarm-setup';
   import { Screen } from './swarm-scenario';
@@ -10,7 +11,7 @@
   import FindingsList from './FindingsList.svelte';
   import { personasShared } from './personas-view.svelte';
   import { specOf } from '../personas/mapping';
-  import { FindingKind, findingsOf, type Found } from '../personas/findings';
+  import { FindingKind, findingsOf, folkOf, type Found } from '../personas/findings';
   import { fixNotePrompt } from '../personas/prompts';
   import { reviewPrompt } from '../personas/reviews';
   import { swarmFixPrompt } from './swarm-fix';
@@ -24,10 +25,10 @@
   const working = $derived(source?.phase === RunPhase.Preparing || source?.phase === RunPhase.Running);
   const when = (at: number) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const copy = (text: string) => void navigator.clipboard.writeText(text);
-  const names = $derived(Object.fromEntries(personas.personas.map((one) => [one.slug, one.name])));
+  const folk = $derived(folkOf(personas.personas));
   const tested = $derived(source?.summary?.findings ?? []);
-  const found = $derived(findingsOf(tested, personas.notes, names));
-  const savedRows = $derived<GoalRow[]>(personas.personas.slice(0, MAX_PERSONAS).map(specOf).map((spec) => ({ goal: spec.goal, screen: spec.device ?? Screen.Desktop, name: spec.name, mood: spec.mood, brief: spec.brief })));
+  const found = $derived(findingsOf(tested, personas.notes, folk));
+  const savedRows = $derived<GoalRow[]>(personas.personas.slice(0, MAX_PERSONAS).map(specOf).map((spec) => ({ goal: spec.goal, screen: spec.device ?? Screen.Desktop, name: spec.name, mood: spec.mood, brief: spec.brief, seed: spec.seed })));
   const demoRows = $derived(savedRows.length > 0 ? savedRows : DEMO_ROWS);
 
   function fix(one: Found) {
@@ -57,7 +58,7 @@
     <ul class="live">
       {#each source.cursors as cursor (cursor.persona.id)}
         <li data-testid="swarm-live-person">
-          <button type="button" class="avatar" aria-label={`Show ${cursor.persona.name} on the canvas`} style={`background:${cursor.persona.color};color:${inkOf(cursor.persona.color)}`} onclick={() => source.focus(cursor.persona.id)}>{cursor.persona.initial}</button>
+          <button type="button" class="avatar" aria-label={`Show ${cursor.persona.name} on the canvas`} onclick={() => source.focus(cursor.persona.id)}><PersonaAvatar seed={cursor.persona.seed ?? cursor.persona.id} size={22} /></button>
           <span class="who"><b>{cursor.persona.name}</b><small>{cursor.persona.goal}</small></span>
           {#if cursor.mood}<span class="meters" title={moodTitle(cursor.mood)}>{#each METERS as meter (meter)}<i style={`height:${Math.max(2, Math.round((cursor.mood[meter] / 100) * 14))}px;background:${METER_COLOR[meter]}`} data-meter={meter}></i>{/each}</span>{/if}
           {#if cursor.crumbs && cursor.crumbs.length > 0}<small class="crumbs">{cursor.crumbs.join(' › ')}</small>{/if}
@@ -220,9 +221,7 @@
     height: 22px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
-    font-size: 11px;
-    font-weight: 700;
+    background: none;
     cursor: pointer;
   }
 

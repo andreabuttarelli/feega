@@ -8,7 +8,7 @@ export enum CmdKind {
   Report = 'report'
 }
 
-export type PersonaSpec = { name?: string; goal: string; device?: Screen; start?: string; mood?: Mood; brief?: string };
+export type PersonaSpec = { name?: string; goal: string; device?: Screen; start?: string; mood?: Mood; brief?: string; seed?: string };
 
 export type Cmd = { kind: CmdKind.Start; personas: PersonaSpec[]; pilot: PilotKind } | { kind: CmdKind.Stop } | { kind: CmdKind.Report };
 
@@ -33,7 +33,7 @@ function specOf(raw: unknown): PersonaSpec | null {
     return null;
   }
 
-  return { name: optionalText(row.name), goal: row.goal, device: row.device, start: optionalText(row.start), mood: moodOf(row.mood), brief: optionalText(row.brief) };
+  return { name: optionalText(row.name), goal: row.goal, device: row.device, start: optionalText(row.start), mood: moodOf(row.mood), brief: optionalText(row.brief), seed: optionalText(row.seed) };
 }
 
 export function parseStart(raw: unknown, pilot: string | null): Cmd | null {
