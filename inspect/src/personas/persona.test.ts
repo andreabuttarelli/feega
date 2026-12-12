@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Device, parsePersona, serializePersona, slugOf, type BuyerPersona } from './persona';
+import { Device, blankPersona, duplicateOf, parsePersona, serializePersona, slugOf, type BuyerPersona } from './persona';
 
 const mia: BuyerPersona = { slug: 'mia', name: 'Mia', role: 'Head of design', companyType: 'Agency, 12 people', goals: 'Ship faster\nKeep clients happy', frustrations: 'Handoffs: always late', techSavvy: 4, device: Device.Desktop, patience: 2, priceSensitivity: 5, wouldPay: '20 euro a month', notes: 'Reads docs first.\n\nHates popups.' };
 
@@ -36,5 +36,21 @@ describe('persona files', () => {
   it('makes a slug from a name', () => {
     expect(slugOf('Mia the Designer!')).toBe('mia-the-designer');
     expect(slugOf('  ')).toBe('persona');
+  });
+});
+
+describe('new personas', () => {
+  const taken = (names: string[]) => names.map((name) => ({ ...mia, name, slug: slugOf(name) }));
+
+  it('starts a blank persona with a name nobody has', () => {
+    expect(blankPersona([]).name).toBe('New persona');
+    expect(blankPersona(taken(['New persona'])).name).toBe('New persona 2');
+    expect(blankPersona(taken(['New persona', 'New persona 2'])).name).toBe('New persona 3');
+  });
+
+  it('copies a persona under a free name and without the slug', () => {
+    const copy = duplicateOf(mia, taken(['Mia', 'Mia copy']));
+
+    expect(copy).toMatchObject({ ...mia, slug: '', name: 'Mia copy 2' });
   });
 });

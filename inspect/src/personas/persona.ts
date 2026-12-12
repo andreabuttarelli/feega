@@ -105,3 +105,19 @@ export function serializePersona(persona: BuyerPersona): string {
 
   return `---\n${lines.join('\n')}\n---\n${persona.notes.trim()}\n`;
 }
+
+const BLANK_NAME = 'New persona';
+
+function freeName(base: string, taken: BuyerPersona[], first: string): string {
+  const names = new Set(taken.map((one) => one.name));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? first : `${base} ${n}`;
+    if (!names.has(name)) {
+      return name;
+    }
+  }
+}
+
+export const blankPersona = (taken: BuyerPersona[]): BuyerPersona => ({ slug: '', name: freeName(BLANK_NAME, taken, BLANK_NAME), role: '', companyType: '', goals: '', frustrations: '', techSavvy: MIDDLE_LEVEL, device: Device.Desktop, patience: MIDDLE_LEVEL, priceSensitivity: MIDDLE_LEVEL, wouldPay: '', notes: '' });
+
+export const duplicateOf = (persona: BuyerPersona, taken: BuyerPersona[]): BuyerPersona => ({ ...persona, slug: '', name: freeName(`${persona.name} copy`, taken, `${persona.name} copy`) });

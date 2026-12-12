@@ -3,18 +3,46 @@
   import { RunPhase } from './swarm-run.svelte';
   import { METER_COLOR, inkOf, moodTitle } from './swarm-look';
   import { METERS } from '../swarm/mood';
-  import { PilotKind } from './swarm-setup';
-  import { DEMO_ROWS, EXAMPLE_PROMPT } from './swarm-prompt';
+  import { MAX_PERSONAS, PilotKind } from './swarm-setup';
+  import { Screen } from './swarm-scenario';
+  import { DEMO_ROWS, EXAMPLE_PROMPT, personaPrompt } from './swarm-prompt';
   import SwarmPanel from './SwarmPanel.svelte';
+  import FindingsList from './FindingsList.svelte';
+  import { personasShared } from './personas-view.svelte';
+  import { specOf } from '../personas/mapping';
+  import { FindingKind, findingsOf, type Found } from '../personas/findings';
+  import { fixNotePrompt } from '../personas/prompts';
+  import { reviewPrompt } from '../personas/reviews';
+  import { swarmFixPrompt } from './swarm-fix';
+  import type { GoalRow } from './swarm-setup';
 
-  type Props = { dock?: typeof shared };
+  type Props = { dock?: typeof shared; personas?: typeof personasShared; onask?: (prompt: string) => void; fileOf?: (route: string) => string | null };
 
-  let { dock = shared }: Props = $props();
+  let { dock = shared, personas = personasShared, onask = (prompt) => void navigator.clipboard.writeText(prompt), fileOf = () => null }: Props = $props();
 
   const source = $derived(dock.source);
   const working = $derived(source?.phase === RunPhase.Preparing || source?.phase === RunPhase.Running);
   const when = (at: number) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const copy = (text: string) => void navigator.clipboard.writeText(text);
+  const names = $derived(Object.fromEntries(personas.personas.map((one) => [one.slug, one.name])));
+  const tested = $derived(source?.summary?.findings ?? []);
+  const found = $derived(findingsOf(tested, personas.notes, names));
+  const savedRows = $derived<GoalRow[]>(personas.personas.slice(0, MAX_PERSONAS).map(specOf).map((spec) => ({ goal: spec.goal, screen: spec.device ?? Screen.Desktop, name: spec.name, mood: spec.mood, brief: spec.brief })));
+  const demoRows = $derived(savedRows.length > 0 ? savedRows : DEMO_ROWS);
+
+  function fix(one: Found) {
+    if (one.kind === FindingKind.Test) {
+      const finding = tested.find((candidate) => candidate.id === one.id);
+      finding && onask(swarmFixPrompt(finding, fileOf(one.route)));
+      return;
+    }
+    const note = personas.notes.find((candidate) => candidate.id === one.id);
+    note && onask(fixNotePrompt(note, fileOf(one.route)));
+  }
+
+  function review(one: Found) {
+    onask(reviewPrompt(one.route, one.persona, one.device ?? 'desktop', personas.notes));
+  }
 
   function copyReport() {
     const reply = dock.report();
@@ -38,18 +66,22 @@
     </ul>
     <button type="button" class="quiet" data-testid="swarm-stop" onclick={() => dock.stop()}>Stop test</button>
   {:else if source && source.phase === RunPhase.Done && source.summary}
-    <SwarmPanel summary={source.summary} onfix={source.fix} onclose={() => dock.stop()} oncopy={copyReport} onfocus={source.focus} />
+    <SwarmPanel summary={{ ...source.summary, findings: [] }} onfix={source.fix} onclose={() => dock.stop()} oncopy={copyReport} onfocus={source.focus} />
   {:else}
     <section class="empty" data-testid="swarm-empty">
       <p>Ask your agent to test your app with a few personas</p>
-      <button type="button" class="quiet" data-testid="swarm-copy-prompt" onclick={() => copy(EXAMPLE_PROMPT)}>Copy prompt</button>
+      <button type="button" class="quiet" data-testid="swarm-copy-prompt" onclick={() => copy(personas.personas.length > 0 ? personaPrompt(personas.personas.map((one) => one.slug)) : EXAMPLE_PROMPT)}>Copy prompt</button>
       {#if source}
-        <button type="button" class="quiet" data-testid="swarm-start-demo" title="Run with a built-in demo pilot, no coding agent needed" onclick={() => dock.start(DEMO_ROWS, source.routes[0] ?? '/', PilotKind.Demo)}>Try without agent</button>
+        <button type="button" class="quiet" data-testid="swarm-start-demo" title="Run with a built-in demo pilot, no coding agent needed" onclick={() => dock.start(demoRows, source.routes[0] ?? '/', PilotKind.Demo)}>{savedRows.length > 0 ? 'Try with my personas' : 'Try without agent'}</button>
         {#if source.canReplay}<button type="button" class="quiet" data-testid="swarm-replay" onclick={source.replay}>Replay saved test</button>{/if}
       {:else}
         <small data-testid="swarm-no-canvas">Open Flows to see the test on the canvas.</small>
       {/if}
     </section>
+  {/if}
+  <button type="button" class="quiet" data-testid="personas-manage" onclick={personas.show}>Manage personas{personas.personas.length > 0 ? ` (${personas.personas.length})` : ''}</button>
+  {#if found.length > 0 && !working}
+    <FindingsList findings={found} onfix={fix} onreview={review} />
   {/if}
   {#if dock.runs.length > 0 && !working}
     <h4>Past runs</h4>

@@ -56,6 +56,7 @@
       </li>
     {/each}
   </ul>
+  {#if summary.findings.length > 0}
   <h4>Where they struggled</h4>
   <ul class="finds">
     {#each summary.findings as finding (finding.id)}
@@ -66,6 +67,7 @@
       </li>
     {/each}
   </ul>
+  {/if}
 </aside>
 
 <style>
