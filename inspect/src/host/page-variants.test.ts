@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createVariant, overrideOf, writeOverride, listVariants } from '../../../packages/source-map/src/variants-store';
-import { pageVariants } from './page-variants';
+import { Framework } from '@feega/dev-run/run-plan';
+import { pageVariants, variantsSupported } from './page-variants';
 import { SharedChoice } from './variant-choice';
 
 function project(): string {
@@ -239,5 +240,48 @@ describe('page variants of a project', () => {
     expect(view.active).toBeNull();
     expect(made.active()).toBeNull();
     expect(closed).toEqual([row.id]);
+  });
+
+  it('offers variants to Next.js apps and not yet to Gatsby or Nuxt', () => {
+    expect(variantsSupported(Framework.Next)).toBe(true);
+    expect(variantsSupported(Framework.Gatsby)).toBe(false);
+    expect(variantsSupported(Framework.Nuxt)).toBe(false);
+  });
+
+  it('refreshes a preview that has its own copy of the project when its variant is chosen', async () => {
+    const root = project();
+    const synced: string[] = [];
+    const made = pageVariants({
+      root: () => root,
+      upstream: () => 'http://127.0.0.1:5000',
+      supported: () => true,
+      proxy: async (_upstream, variant) => ({ url: `http://proxy/${variant}/`, close: () => undefined, sync: async () => void synced.push(variant) }),
+      write: async () => ({ ok: true as const, path: '', written: '' })
+    });
+    const row = await made.create('a', '/');
+    synced.length = 0;
+
+    await made.use(row.id);
+
+    expect(synced).toEqual([row.id]);
+  });
+
+  it('previews only as many variants as the framework can afford, the active one first', async () => {
+    const root = project();
+    const made = pageVariants({
+      root: () => root,
+      upstream: () => 'http://127.0.0.1:5000',
+      supported: () => true,
+      previews: () => 2,
+      proxy: async (_upstream, variant) => ({ url: `http://proxy/${variant}/`, close: () => undefined }),
+      write: async () => ({ ok: true as const, path: '', written: '' })
+    });
+    await made.create('a', '/');
+    await made.create('b', '/');
+    await made.create('c', '/');
+
+    const urls = (await made.view()).rows.map((r) => r.url);
+
+    expect(urls).toEqual([null, 'http://proxy/b/', 'http://proxy/c/']);
   });
 });

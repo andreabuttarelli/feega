@@ -44,8 +44,9 @@ import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
 import { startRouteOf, statusOf } from './start-route';
 import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
-import { PageBridge, devProxy } from './dev-proxy';
+import { PageBridge } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
+import { variantPreviews } from './variant-proxy';
 import type { DynamicChoice, SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
@@ -514,11 +515,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const appRootNow = () => join(root, running?.plan.appDir ?? '');
+  const variantPreview = variantPreviews({ root: () => root, plan: () => running?.plan ?? null, launcher: () => join(appRootNow(), LAUNCHER_DIR), bridge: () => (running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject) });
   pageVariantsNow = pageVariants({
     root: () => root,
     upstream: () => running?.upstream ?? null,
     supported: () => running !== null && variantsSupported(running.plan.framework),
-    proxy: (upstream, variant) => devProxy(upstream, join(appRootNow(), LAUNCHER_DIR), undefined, { variant, bridge: running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject }),
+    proxy: variantPreview.proxy,
+    previews: variantPreview.previews,
     write: (route, changes) => edits.page(route, changes)
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
