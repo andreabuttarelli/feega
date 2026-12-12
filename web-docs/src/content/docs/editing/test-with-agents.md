@@ -11,10 +11,11 @@ Feega spends no model credits. The thinking is done by your own coding agent (Cl
 
 ## Start a test
 
-1. Open Flows and click **Test with agents**. The **Agents** tab opens in the right bar.
-2. Type a goal for each person, or pick a suggested one. Switch a person to Phone if they should use the small screen.
-3. Choose the page they start on.
-4. Click **Start test**.
+Ask your agent. In the Agent tab or in Claude Code, say for example:
+
+> Test the signup with 3 personas: a skeptical founder on desktop, a designer on phone, a PM in a hurry.
+
+The agent starts the run with `feega_swarm_start`. Click **Test with agents** in Flows to open the **Tests** tab. Until a run exists it shows a short prompt, **Copy prompt** with that example, and **Try without agent**.
 
 Up to six people run at the same time. Each one stops at 12 steps.
 
@@ -26,9 +27,9 @@ Feega must be open in the project and your agent connected to Feega's MCP. Tell 
 
 The agent can start the test itself with `feega_swarm_start`, or play one you started. It then calls two tools in a loop until the test is finished.
 
-- `feega_swarm_start` starts a run like **Start test**: a list of personas, each with a `goal` and optionally a `name`, a `device` (desktop or phone) and a `start` route, and a `pilot` (agent by default, or demo). Flows must be open in the editor, and the Agents tab shows the run.
-- `feega_swarm_stop` stops the run, like **Stop test**.
-- `feega_swarm_report` returns the finished run as markdown, the same text as **Copy report**.
+- `feega_swarm_start` starts a run: a list of personas, each with a `goal` and optionally a `name`, a `device` (desktop or phone) and a `start` route, and a `pilot` (agent by default, or demo). Flows must be open in the editor, and the Tests tab shows the run.
+- `feega_swarm_stop` stops the run, like **Stop test** in the tab.
+- `feega_swarm_report` returns the finished run as markdown, the same text as **Copy report** in the Tests tab.
 - `feega_swarm_next` returns the next person that needs a decision: the goal, the step, a screenshot of their card, the URL and the links, buttons and inputs on the page, each with a ref. People are served in turn.
 - `feega_swarm_act` sends one action for that person: `click` (ref), `type` (ref, text), `scroll` (dy), `go` (url), `note` (text, severity) or `done` (success, summary).
 
@@ -56,10 +57,14 @@ When a person is done or gives up, the agent sends `done` with a `verdict`, answ
 
 ## Try without an agent
 
-**Try without agent** runs a built-in pilot that follows the goal words and fills forms with fake data. Use it to see how the test looks.
+**Try without agent** in the Tests tab runs three default people with a built-in pilot that follows the goal words and fills forms with fake data. It is free. Use it to see how the test looks.
 
 ## Read the results
 
-While the test runs, the Agents tab lists each person with their mood meters and the pages they visited. When everyone is done, it shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. An objection of "None" is left out of the summary and the report. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
+While the test runs, the Tests tab lists each person with their mood meters and the pages they visited. When everyone is done, it shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. An objection of "None" is left out of the summary and the report. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
 
 **Replay saved test** appears when the project has a `.feega/swarm.json` scenario, and plays it back as recorded.
+
+## Past runs
+
+The Tests tab keeps the last 10 runs of the project: date, people, and how many would buy. Open one to read its report, or copy it. They stay after you close Feega.

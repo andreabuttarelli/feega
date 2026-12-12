@@ -31,16 +31,18 @@ await page.waitForTimeout(SETTLE_MS * 2);
 await page.screenshot({ path: join(SHOTS, '01-flows-sidebar.png') });
 
 await page.locator('[data-testid=canvas-swarm]').click();
-await page.locator('[data-testid=swarm-setup]').waitFor();
-await page.locator('[data-testid=swarm-goal]').first().fill('Find the price of the plan');
-await page.screenshot({ path: join(SHOTS, '02-agents-setup.png') });
+await page.locator('[data-testid=swarm-empty]').waitFor();
+await page.screenshot({ path: join(SHOTS, '02-tests-empty.png') });
 
 await page.locator('[data-testid=swarm-start-demo]').click();
 await page.waitForTimeout(6000);
-await page.screenshot({ path: join(SHOTS, '03-agents-running.png') });
+await page.screenshot({ path: join(SHOTS, '03-tests-running.png') });
 await page.locator('[data-testid=swarm-panel]').waitFor({ timeout: RUN_TIMEOUT_MS });
 await page.waitForTimeout(1000);
-await page.screenshot({ path: join(SHOTS, '04-agents-summary.png') });
+await page.screenshot({ path: join(SHOTS, '04-tests-summary.png') });
+await page.locator('[data-testid=swarm-panel] .close').click();
+await page.locator('[data-testid=swarm-past-run]').waitFor();
+await page.screenshot({ path: join(SHOTS, '05-tests-past-runs.png') });
 
 console.log('flows rightbar shots: ok');
 await panel.close();

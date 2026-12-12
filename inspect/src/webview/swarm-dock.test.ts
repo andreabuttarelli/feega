@@ -83,3 +83,22 @@ describe('the dock actions shared by the tab, the MCP and the in-app agent', () 
     expect(done.report()).toMatchObject({ ok: true, report: expect.any(String) });
   });
 });
+
+describe('the runs the dock remembers', () => {
+  const run = { at: 1, names: ['Ada'], yes: 1, total: 1, report: '# UX test' };
+
+  it('keeps a finished run first', () => {
+    const dock = swarmDock();
+    dock.record(run);
+    dock.record({ ...run, at: 2 });
+
+    expect(dock.runs.map((one) => one.at)).toEqual([2, 1]);
+  });
+
+  it('comes back from what was saved', () => {
+    const dock = swarmDock();
+    dock.restore([run]);
+
+    expect(dock.runs).toEqual([run]);
+  });
+});

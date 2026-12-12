@@ -165,8 +165,8 @@
   import TabChanges from '@lucide/svelte/icons/diff';
   import TabComments from '@lucide/svelte/icons/message-square';
   import TabAi from '@lucide/svelte/icons/sparkles';
-  import TabAgents from '@lucide/svelte/icons/users';
-  import SwarmAgents from './SwarmAgents.svelte';
+  import TabTests from '@lucide/svelte/icons/users';
+  import SwarmTests from './SwarmTests.svelte';
   import { runCmd } from './swarm-command';
   import { dock as swarmDock } from './swarm-dock.svelte';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
@@ -592,6 +592,15 @@
   let probeId = 0;
   const probes = new Map<number, (probe: Probe) => void>();
   const shows = (t: Tab) => tabsOfSwitch(editorMode, shown === ViewKind.PagesCanvas).includes(t);
+  let runsSaved = swarmDock.recorded;
+  $effect(() => {
+    if (swarmDock.recorded === runsSaved) {
+      return;
+    }
+    runsSaved = swarmDock.recorded;
+    flowsView = { ...flowsView, runs: $state.snapshot(swarmDock.runs) };
+    savePrefs();
+  });
   let agentsAsked = swarmDock.asked;
   $effect(() => {
     if (swarmDock.asked === agentsAsked) {
@@ -599,10 +608,10 @@
     }
     agentsAsked = swarmDock.asked;
     barClosed = false;
-    tab = Tab.Agents;
+    tab = Tab.Tests;
   });
   $effect(() => {
-    if (tab === Tab.Agents && !shows(Tab.Agents)) {
+    if (tab === Tab.Tests && !shows(Tab.Tests)) {
       tab = Tab.Ai;
     }
   });
@@ -1584,7 +1593,7 @@
   }
 
   function saveFlowsView(state: FlowsViewState) {
-    flowsView = { ...state, externals: flowsView.externals };
+    flowsView = { ...state, externals: flowsView.externals, runs: flowsView.runs };
     savePrefs();
   }
 
@@ -1626,6 +1635,7 @@
     barClosed = prefs.barClosed;
     flowsHintDismissed = prefs.flowsHintDismissed ?? false;
     flowsView = parseFlowsView(prefs.flowsView);
+    swarmDock.restore(flowsView.runs);
     flowsView.externals.length > 0 && toHost({ kind: ToHost.Externals, urls: flowsView.externals });
     route = prefs.route ?? route;
     barWidth = prefs.barWidth ?? barWidth;
@@ -3236,7 +3246,7 @@
         {#if shows(Tab.Properties)}<Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Tokens)}<Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Seo)}<Tabs.Trigger value={Tab.Seo} class="tab" data-testid="seo-tab"><TabSeo size={14} />{TAB_LABEL[Tab.Seo]}</Tabs.Trigger>{/if}
-        {#if shows(Tab.Agents)}<Tabs.Trigger value={Tab.Agents} class="tab" data-testid="agents-tab"><TabAgents size={14} />{TAB_LABEL[Tab.Agents]}</Tabs.Trigger>{/if}
+        {#if shows(Tab.Tests)}<Tabs.Trigger value={Tab.Tests} class="tab" data-testid="tests-tab"><TabTests size={14} />{TAB_LABEL[Tab.Tests]}</Tabs.Trigger>{/if}
         {#if shows(Tab.Changes)}<Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
@@ -3291,8 +3301,8 @@
           <p class="empty">{emptyText(previewState)}</p>
         {/if}
       </Tabs.Content>
-      <Tabs.Content value={Tab.Agents}>
-        <SwarmAgents />
+      <Tabs.Content value={Tab.Tests}>
+        <SwarmTests />
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
         <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={() => (tab = Tab.Ai)} />
