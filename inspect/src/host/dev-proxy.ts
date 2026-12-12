@@ -4,6 +4,8 @@ import { connect } from 'node:net';
 import { join } from 'node:path';
 import bridgeFiles from './bridge-files.json';
 import { FeegaServer, feegaHeaders } from './feega-server';
+import { CookieJar } from './chrome-session/jar';
+import { landedOnLogin } from '../login-page';
 import { requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
 export const BRIDGE_PATH = '/__feega/';
@@ -14,6 +16,12 @@ const BRIDGE_FILES = new Set<string>(bridgeFiles);
 const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
 const DROPPED = ['content-length', 'content-encoding', 'transfer-encoding', 'content-security-policy', 'content-security-policy-report-only'];
 const POLICY_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi;
+
+export type LoginListener = (path: string) => void;
+
+const DOCUMENT_DESTINATIONS = new Set(['document', 'iframe']);
+
+const isPageLoad = (headers: IncomingMessage['headers']) => DOCUMENT_DESTINATIONS.has(String(headers['sec-fetch-dest'] ?? '')) || String(headers.accept ?? '').includes('text/html');
 
 export type Stamp = (html: string) => Promise<string>;
 
@@ -54,10 +62,17 @@ async function serveBridge(dir: string, name: string, res: ServerResponse) {
   res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
 }
 
-function forward(origins: Origins, stamp: Stamp, options: ProxyOptions, req: IncomingMessage, res: ServerResponse) {
+function forward(origins: Origins, jar: CookieJar, logins: LoginListener[], stamp: Stamp, options: ProxyOptions, req: IncomingMessage, res: ServerResponse) {
   const target = origins.app;
-  const headers = { ...requestHeaders(req.headers, origins), host: target.host, 'accept-encoding': 'identity', ...(options.variant ? { [VARIANT_HEADER]: options.variant } : {}) };
+  const base = { ...requestHeaders(req.headers, origins), host: target.host, 'accept-encoding': 'identity', ...(options.variant ? { [VARIANT_HEADER]: options.variant } : {}) };
+  const cookie = jar.header(base.cookie, new URL(req.url ?? '/', target).pathname);
+  const headers = cookie ? { ...base, cookie } : base;
   const upstream = request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers }, (reply) => {
+    jar.yieldTo(reply.headers['set-cookie'] ?? []);
+    const path = new URL(req.url ?? '/', target).pathname;
+    if (isPageLoad(req.headers) && landedOnLogin({ path, status: reply.statusCode ?? 0, location: reply.headers.location })) {
+      logins.forEach((listen) => listen(path));
+    }
     const replyHeaders = responseHeaders(reply.headers, origins);
     if (!HTML.test(String(reply.headers['content-type'] ?? ''))) {
       res.writeHead(reply.statusCode ?? 502, { ...replyHeaders, ...feegaHeaders(FeegaServer.Proxy) });
@@ -79,8 +94,10 @@ function forward(origins: Origins, stamp: Stamp, options: ProxyOptions, req: Inc
 
 const unstamped: Stamp = async (html) => html;
 
-export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stamp = unstamped, options: ProxyOptions = {}): Promise<{ url: string; close: () => void }> {
+export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stamp = unstamped, options: ProxyOptions = {}): Promise<{ url: string; jar: CookieJar; onLogin: (listener: LoginListener) => void; close: () => void }> {
   const target = new URL(targetUrl);
+  const jar = new CookieJar();
+  const logins: LoginListener[] = [];
   const origins: Origins = { app: target, preview: '' };
   const server = createServer((req, res) => {
     const bridgeFile = bridgeFileOf(req.url);
@@ -88,12 +105,14 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
       serveBridge(bridgeDir, bridgeFile, res);
       return;
     }
-    forward(origins, stamp, options, req, res);
+    forward(origins, jar, logins, stamp, options, req, res);
   });
 
   server.on('upgrade', (req, socket, head) => {
     const upstream = connect(Number(target.port), target.hostname, () => {
-      const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`, ...Object.entries(req.headers).map(([k, v]) => `${k}: ${k === 'host' ? target.host : v}`)];
+      const cookie = jar.header(req.headers.cookie, new URL(req.url ?? '/', target).pathname);
+      const sent = cookie ? { ...req.headers, cookie } : req.headers;
+      const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`, ...Object.entries(sent).map(([k, v]) => `${k}: ${k === 'host' ? target.host : v}`)];
       upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
       upstream.write(head);
       upstream.pipe(socket);
@@ -106,5 +125,5 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
   const { port } = server.address() as { port: number };
   origins.preview = `http://${HOST}:${port}`;
-  return { url: `${origins.preview}/`, close: () => (server.closeAllConnections(), server.close()) };
+  return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => (server.closeAllConnections(), server.close()) };
 }

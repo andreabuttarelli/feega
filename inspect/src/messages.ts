@@ -171,6 +171,27 @@ export enum ServerReach {
   LaunchOnly = 'launch-only'
 }
 
+export enum Browser {
+  Chrome = 'chrome',
+  Safari = 'safari',
+  Firefox = 'firefox',
+  Brave = 'brave',
+  Edge = 'edge',
+  Arc = 'arc',
+  Opera = 'opera',
+  Vivaldi = 'vivaldi',
+  Chromium = 'chromium'
+}
+
+export enum Problem {
+  NoCookies = 'no-cookies',
+  KeychainRefused = 'keychain-refused',
+  NoneForApp = 'none-for-app',
+  FullDiskAccess = 'full-disk-access'
+}
+
+export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; icons: Partial<Record<Browser, string>> };
+
 export enum ServerAction {
   Start = 'start',
   Restart = 'restart',
@@ -295,6 +316,11 @@ export enum ToHost {
   Detach = 'detach',
   AddImage = 'add-image',
   Server = 'server',
+  SignInSync = 'sign-in-sync',
+  SignInForget = 'sign-in-forget',
+  SignInSkip = 'sign-in-skip',
+  SignInOpenAccess = 'sign-in-open-access',
+  SignInLogin = 'sign-in-login',
   Redo = 'redo',
   Font = 'font',
   FontReplace = 'font-replace',
@@ -559,6 +585,7 @@ export enum ToView {
   Pick = 'pick',
   Change = 'change',
   Server = 'server',
+  BrowserSignIn = 'browser-sign-in',
   Phase = 'phase',
   Settings = 'settings',
   History = 'history',
@@ -725,6 +752,11 @@ export type HostMessage =
   | { kind: ToHost.Detach; at: string; usage: string; which: { index: number; count: number } }
   | { kind: ToHost.AddImage; at: string; place?: AddPlace }
   | { kind: ToHost.Server; action: ServerAction }
+  | { kind: ToHost.SignInSync; browser: Browser }
+  | { kind: ToHost.SignInForget }
+  | { kind: ToHost.SignInSkip }
+  | { kind: ToHost.SignInOpenAccess }
+  | { kind: ToHost.SignInLogin }
   | { kind: ToHost.Redo }
   | { kind: ToHost.Font; ask: EditAsk; google: boolean }
   | { kind: ToHost.FontReplace; from: string; to: string; google: boolean }
@@ -881,6 +913,7 @@ export type Authored = HostMessage & { by?: Author };
 export type ViewMessage =
   | { kind: ToView.App; startNote?: string; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
+  | { kind: ToView.BrowserSignIn; sign: SignInView }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
