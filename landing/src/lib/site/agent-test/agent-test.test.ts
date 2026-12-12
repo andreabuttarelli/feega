@@ -40,6 +40,6 @@ describe('agent test page', () => {
   });
 
   it('does not claim the cloud sandbox works', () => {
-    expect(AGENT_TEST_PLACES.find((p) => p.title.includes('mobile'))?.status).toBe('soon');
+    expect(AGENT_TEST_PLACES.find((p) => p.title.includes('phone'))?.status).toBe('soon');
   });
 });
