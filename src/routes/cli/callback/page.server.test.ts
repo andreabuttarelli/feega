@@ -34,6 +34,13 @@ function run(state = 's1', port = '4000') {
 }
 
 describe('cli callback load', () => {
+  it('keeps the chosen provider when it sends a signed-out visitor to login', async () => {
+    const url = new URL('https://oh.feega.app/cli/callback?cli_port=4000&cli_state=s1&provider=google');
+    const error = await (load as any)({ url, cookies: { get: () => undefined }, locals: { safeGetSession: async () => ({ session: null, user: null }), db: async () => ({}) } }).catch((e: unknown) => e);
+
+    expect(error.location).toBe('/login?cli_port=4000&cli_state=s1&provider=google');
+  });
+
   it('detours through onboarding and comes back to the same callback', async () => {
     onboardingPathFor.mockResolvedValueOnce('/onboarding?next=x');
 

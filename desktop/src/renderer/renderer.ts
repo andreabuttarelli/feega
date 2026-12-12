@@ -16,6 +16,7 @@ import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { mark } from './brand';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
+import type { SignInProvider } from '../../../inspect/src/messages';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
 import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webview/views';
 import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
@@ -30,7 +31,7 @@ import { NoticeAction, noticeFor, noticeKey } from './update-notice';
 type Bridge = {
   platform: string;
   state: () => Promise<ShellState>;
-  signIn: () => Promise<void>;
+  signIn: (provider?: SignInProvider) => Promise<void>;
   cancelSignIn: () => Promise<void>;
   signOut: () => Promise<void>;
   skip: () => Promise<void>;
@@ -662,7 +663,8 @@ const TAB_VIEWS: Record<TabStatus, (tab: TabInfo) => View> = {
 };
 
 const onboardingDeps: OnboardingDeps = {
-  signIn: () => bridge.signIn(),
+  signIn: (provider) => bridge.signIn(provider),
+  skipSignIn: () => bridge.skip(),
   cancelSignIn: () => bridge.cancelSignIn(),
   openUrl: (url) => bridge.openUrl(url),
   copy: (text) => bridge.copy(text),

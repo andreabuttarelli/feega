@@ -34,15 +34,15 @@ describe('SLIDES', () => {
 });
 
 describe('SLIDES order', () => {
-  it('presents live share and the relay after sign-in and before support', async () => {
+  it('presents sign-in right after welcome, live share and the relay before support', async () => {
     const { SLIDES } = await import('./onboarding-slides');
     const { OnboardingStep } = await import('../messages');
 
     expect(SLIDES.map((slide) => slide.step)).toEqual([
       OnboardingStep.Welcome,
+      OnboardingStep.SignIn,
       OnboardingStep.LocalAgents,
       OnboardingStep.Agents,
-      OnboardingStep.SignIn,
       OnboardingStep.Profile,
       OnboardingStep.Team,
       OnboardingStep.LiveShare,
@@ -106,16 +106,16 @@ describe('slideIndexOf', () => {
 });
 
 describe('slidesFor', () => {
-  it('desktop: tells the app story, ends with sign in then support, no connect-agent slide', async () => {
+  it('desktop: tells the app story, sign in right after welcome, ends with support, no connect-agent slide', async () => {
     const { slidesFor, Surface } = await import('./onboarding-slides');
     const { OnboardingStep } = await import('../messages');
 
     expect(slidesFor(Surface.Desktop).map((slide) => slide.step)).toEqual([
       OnboardingStep.Welcome,
+      OnboardingStep.SignIn,
       OnboardingStep.LocalAgents,
       OnboardingStep.LiveShare,
       OnboardingStep.Relay,
-      OnboardingStep.SignIn,
       OnboardingStep.Support
     ]);
   });

@@ -40,6 +40,10 @@
   let copied = $state(false);
 
   onMount(() => {
+    if (data.autoProvider) {
+      document.getElementById(`oauth-${data.autoProvider}`)?.requestSubmit();
+    }
+
     const detected = detectInAppBrowser();
     if (detected.isInApp) {
       inApp = detected;
@@ -191,7 +195,7 @@
         </form>
         {/if}
 
-        <form method="POST" action="?/google" class="form oauth-form" onsubmit={startOAuth}>
+        <form method="POST" action="?/google" id="oauth-google" class="form oauth-form" onsubmit={startOAuth}>
           {#if cliPort}<input type="hidden" name="cli_port" value={cliPort} />{/if}
           {#if cliState}<input type="hidden" name="cli_state" value={cliState} />{/if}
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}
@@ -208,7 +212,7 @@
           </button>
         </form>
 
-        <form method="POST" action="?/github" class="form oauth-form" onsubmit={startOAuth}>
+        <form method="POST" action="?/github" id="oauth-github" class="form oauth-form" onsubmit={startOAuth}>
           {#if cliPort}<input type="hidden" name="cli_port" value={cliPort} />{/if}
           {#if cliState}<input type="hidden" name="cli_state" value={cliState} />{/if}
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}

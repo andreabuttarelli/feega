@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { SignInProvider } from '../messages';
 import { accountOfBody, type Account } from './account';
 
 export const APP_URL = 'https://oh.feega.app';
@@ -36,6 +37,7 @@ export type SignInDeps = {
   signal: AbortSignal;
   timeoutMs?: number;
   client?: SignInClient;
+  provider?: SignInProvider;
   newState?: () => string;
   send?: typeof fetch;
 };
@@ -89,7 +91,7 @@ const reply = (res: ServerResponse, status: number, origin: string, text = '') =
   res.end(text);
 };
 
-export async function signIn({ appUrl = APP_URL, openBrowser, signal, timeoutMs = SIGN_IN_TIMEOUT_MS, client = SignInClient.Extension, newState = () => `${client}${randomUUID()}`, send = fetch }: SignInDeps): Promise<SignInOutcome> {
+export async function signIn({ appUrl = APP_URL, openBrowser, signal, timeoutMs = SIGN_IN_TIMEOUT_MS, client = SignInClient.Extension, provider, newState = () => `${client}${randomUUID()}`, send = fetch }: SignInDeps): Promise<SignInOutcome> {
   const verifier = randomBytes(VERIFIER_BYTES).toString('base64url');
   const state = `${newState()}.${createHash('sha256').update(verifier).digest('base64url')}`;
   const origins = originsOf(appUrl);
@@ -160,7 +162,7 @@ export async function signIn({ appUrl = APP_URL, openBrowser, signal, timeoutMs 
     return account !== null;
   });
   const callback = new URL('/cli/callback', appUrl);
-  callback.search = new URLSearchParams({ cli_port: String(port), cli_state: state }).toString();
+  callback.search = new URLSearchParams({ cli_port: String(port), cli_state: state, ...(provider ? { provider } : {}) }).toString();
 
   const ended = Promise.withResolvers<SignInOutcome>();
   const timer = setTimeout(() => ended.resolve({ end: SignInEnd.Timeout }), timeoutMs);

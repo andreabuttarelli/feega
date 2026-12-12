@@ -32,7 +32,7 @@ import { readVariants } from '@feega/live-edit/read-variants';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type DevStop, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type DevStop, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { addPlugin } from './add-plugin';
@@ -824,14 +824,14 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email);
   }
 
-  async function startSignIn(): Promise<boolean> {
+  async function startSignIn(provider?: SignInProvider): Promise<boolean> {
     if (signing) {
       return false;
     }
     usage?.track(UsageKind.SignInPrompted);
     signing = new AbortController();
     await postAccount(AccountState.Waiting);
-    const outcome = await signIn({ openBrowser: platform.openExternal, signal: signing.signal });
+    const outcome = await signIn({ openBrowser: platform.openExternal, signal: signing.signal, provider });
     signing = null;
     if (outcome.end !== SignInEnd.Done) {
       await postAccount(AccountState.Cancelled);
@@ -1485,7 +1485,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.IconGet]: iconFetched,
     [ToHost.IconSearch]: (m) => iconsFound(m.id, m.query, m.at),
     [ToHost.IconPreviews]: (m) => iconPreviews(m.names),
-    [ToHost.SignIn]: startSignIn,
+    [ToHost.SignIn]: (m) => startSignIn(m.provider),
     [ToHost.CancelSignIn]: () => signing?.abort(),
     [ToHost.SignOut]: signOut,
     [ToHost.ChooseTeam]: (m) => teams.choose(m.id),

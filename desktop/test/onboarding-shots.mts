@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const SHOTS = process.env.SHOTS_DIR!;
-const STEPS = ['welcome', 'local-agents', 'live-share', 'relay', 'sign-in', 'support'];
+const STEPS = ['welcome', 'sign-in', 'local-agents', 'live-share', 'relay', 'support'];
 const SCHEMES = ['dark'] as const;
 const STYLES = ['../../packages/desktop-ui/tokens.css', '../src/renderer/fonts.css', '../../inspect/src/webview/tab-bar.css', '../src/renderer/style.css'];
 
@@ -16,7 +16,7 @@ const entry = `
 import { onboardingView } from ${JSON.stringify(here('../src/renderer/onboarding.ts'))};
 const state = { email: null, signingIn: false };
 const deps = {
-  signIn: async () => {}, cancelSignIn: async () => {}, openUrl: async () => {}, copy: async () => {},
+  signIn: async (provider) => { window.__provider = provider; }, skipSignIn: async () => { window.__skipped = true; }, cancelSignIn: async () => {}, openUrl: async () => {}, copy: async () => {},
   detectAgents: async () => [{ id: 'claude', label: 'Claude Code', installed: true, install: '', adapter: false }, { id: 'codex', label: 'Codex', installed: true, install: '', adapter: false }, { id: 'gemini', label: 'Gemini CLI', installed: false, install: '', adapter: false }],
   finish: async () => { window.__finished = true; },
   changed: () => mount()
@@ -40,10 +40,11 @@ for (const scheme of SCHEMES) {
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, `${at + 1}-${name}-${scheme}.png`) });
     if (at < STEPS.length - 1) {
-      await page.getByRole('button', { name: 'next' }).click();
+      await (name === 'sign-in' ? page.getByRole('button', { name: 'Skip for now' }) : page.getByRole('button', { name: 'next' })).click();
     }
   }
   await page.getByRole('button', { name: 'Start designing' }).click();
+  console.log('skipped', await page.evaluate(() => (window as any).__skipped));
   console.log(scheme, 'finished', await page.evaluate(() => (window as any).__finished));
   await page.close();
 }

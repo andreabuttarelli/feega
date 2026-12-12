@@ -2281,3 +2281,52 @@ pre {
 .fd-menu .notice {
   margin: var(--sx-s2) var(--sx-s1) 0;
 }
+
+.onb-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 280px;
+}
+
+.onb-provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 44px;
+  border: 1px solid var(--sx-line, rgba(255, 255, 255, 0.16));
+  border-radius: 12px;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.onb-provider.lead {
+  background: var(--sx-ink);
+  color: var(--sx-bg, #000);
+  border-color: transparent;
+}
+
+.onb-provider:hover {
+  filter: brightness(1.12);
+}
+
+.onb-skip-link {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink-2);
+  opacity: 0.45;
+  font: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.onb-skip-link:hover {
+  opacity: 0.8;
+}

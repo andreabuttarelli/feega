@@ -1,16 +1,18 @@
 import { pixelSvg } from '@feega/pixel-icons/pixel';
-import { AgentId, OnboardingStep } from '../../../inspect/src/messages';
+import { AgentId, OnboardingStep, type SignInProvider } from '../../../inspect/src/messages';
 import { SUPPORT_ITEMS, type SupportEntry, type SupportItem } from '../../../inspect/src/support';
 import { AGENT_LOGOS } from '../../../inspect/src/webview/agent-logos';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import { Detection, overviewOf } from '../../../inspect/src/webview/onboarding-agents';
+import { PROVIDER_BUTTONS, SKIP_LABEL } from '../../../inspect/src/webview/signin-providers';
 import { SNACKBAR_TEXT, copyFeedback, type Feedback } from '../../../inspect/src/webview/onboarding-copy';
 import { LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, PEERS, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, Surface, slidesFor, type Slide } from '../../../inspect/src/webview/onboarding-slides';
 import type { ShellState } from '../main/types';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 
 export type OnboardingDeps = {
-  signIn: () => Promise<void>;
+  signIn: (provider?: SignInProvider) => Promise<void>;
+  skipSignIn: () => Promise<void>;
   cancelSignIn: () => Promise<void>;
   openUrl: (url: string) => Promise<void>;
   copy: (text: string) => Promise<void>;
@@ -132,7 +134,18 @@ const signInBody = ({ state, deps }: Ctx) => {
   if (state.signingIn) {
     return [pill('Waiting for the browser…', 'waiting', () => undefined), pill('cancel', 'ghost small', run(() => deps.cancelSignIn()))];
   }
-  return [pill('Sign in to Feega →', 'primary', run(() => deps.signIn())), el('button', { class: 'onb-skip', text: 'Skip', on: () => go(index + 1, deps) })];
+  return [
+    el(
+      'div',
+      { class: 'onb-providers' },
+      ...PROVIDER_BUTTONS.map((button, at) => el('button', { class: `onb-provider${at === 0 ? ' lead' : ''}`, html: `${button.svg}<span>${button.label}</span>`, on: run(() => deps.signIn(button.provider)) }))
+    )
+  ];
+};
+
+const skipSignIn = (deps: OnboardingDeps) => {
+  void deps.skipSignIn();
+  go(index + 1, deps);
 };
 
 const act = (item: SupportEntry, deps: OnboardingDeps) => {
@@ -167,12 +180,14 @@ const STEP_BODIES: Partial<Record<OnboardingStep, (ctx: Ctx) => HTMLElement[]>> 
   [OnboardingStep.Support]: supportBody
 };
 
-const footer = (deps: OnboardingDeps) => {
+const footer = (state: ShellState, deps: OnboardingDeps) => {
   const dots = el('div', { class: 'onb-dots' }, ...SLIDES.map((_, at) => el('span', { class: `onb-dot${at === index ? ' on' : ''}` })));
   const back = pill('back', 'ghost small', () => go(index - 1, deps));
   back.toggleAttribute('disabled', index === 0);
-  const next = index === LAST ? [] : [pill('next', 'ghost small strong', () => go(index + 1, deps))];
-  return el('footer', { class: 'onb-foot' }, pill('skip', 'ghost small', () => leave(deps)), dots, el('div', { class: 'onb-steps' }, back, ...next));
+  const gated = SLIDES[index].step === OnboardingStep.SignIn && !state.email;
+  const next = index === LAST || gated ? [] : [pill('next', 'ghost small strong', () => go(index + 1, deps))];
+  const corner = gated ? el('button', { class: 'onb-skip-link', text: SKIP_LABEL, on: () => skipSignIn(deps) }) : pill('skip', 'ghost small', () => leave(deps));
+  return el('footer', { class: 'onb-foot' }, corner, dots, el('div', { class: 'onb-steps' }, back, ...next));
 };
 
 const peers = (slide: Slide) => (slide.step === OnboardingStep.LiveShare ? PEERS.map((peer) => el('span', { class: `onb-peer ${peer.side}`, html: `<svg viewBox="0 0 16 16"><path d="M2 1.5 13.5 7 8 8.3 5.8 14z"/></svg><span class="onb-tag">${peer.name}</span>` })) : []);
@@ -191,7 +206,7 @@ export const onboardingView = (state: ShellState, deps: OnboardingDeps): View =>
     return el(
       'div',
       { class: 'screen onb' },
-      el('div', { class: 'onb-card' }, hero(slide), el('h1', { class: 'display onb-title', text: slide.title }), el('p', { class: 'onb-body', text: slide.body }), ...more, el('div', { class: 'onb-extra' }, ...(STEP_BODIES[slide.step] ?? none)({ state, deps })), footer(deps)), ...snackbar()
+      el('div', { class: 'onb-card' }, hero(slide), el('h1', { class: 'display onb-title', text: slide.title }), el('p', { class: 'onb-body', text: slide.body }), ...more, el('div', { class: 'onb-extra' }, ...(STEP_BODIES[slide.step] ?? none)({ state, deps })), footer(state, deps)), ...snackbar()
     );
   }
 });
