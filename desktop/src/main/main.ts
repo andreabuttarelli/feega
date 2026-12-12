@@ -6,6 +6,7 @@ import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
 import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
 import { githubHost, type GithubMenu } from '../../../inspect/src/host/github-account';
+import { teamApi, type TeamRequest } from './team-api';
 import { teamsHost } from '../../../inspect/src/host/teams-host';
 import type { Team } from '../../../inspect/src/host/teams';
 import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } from './deep-link';
@@ -27,6 +28,7 @@ import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
+import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
@@ -105,6 +107,7 @@ app.whenReady().then(() => {
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
   let teams: Team[] = [];
+  let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
@@ -115,6 +118,7 @@ app.whenReady().then(() => {
     active: tabs.active(),
     email: account.email(),
     teams,
+    team,
     github,
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
@@ -216,6 +220,23 @@ app.whenReady().then(() => {
     openExternal: (url) => void shell.openExternal(url),
     reseen: () => void refreshProjects()
   });
+  const teamCalls = teamApi({ base: CLOUD_BASE, token: account.token });
+  const loadTeam = async () => {
+    const current = teams.find((one) => one.active) ?? teams[0];
+    team = current && account.email() ? await teamCalls.detail(current.id) : null;
+    publish();
+  };
+  const showTeams = async () => {
+    await teamList.show();
+    await loadTeam();
+  };
+  const afterTeamChange = async (outcome: { message: string; orgId: string | null }) => {
+    if (outcome.orgId) {
+      await teamsApi.chooseTeam(outcome.orgId).catch(() => undefined);
+    }
+    await showTeams();
+    return outcome.message;
+  };
   const githubLine = githubHost({
     api: teamsApi,
     signedIn: async () => account.email() !== null,
@@ -229,7 +250,16 @@ app.whenReady().then(() => {
 
   ipcMain.handle(Channel.GetState, state);
   ipcMain.handle(Channel.RefreshProjects, refreshProjects);
-  ipcMain.handle(Channel.ChooseTeam, (_event, id: string) => teamList.choose(id));
+  ipcMain.handle(Channel.ChooseTeam, async (_event, id: string) => {
+    await teamList.choose(id);
+    await loadTeam();
+  });
+  ipcMain.handle(Channel.TeamOp, async (_event, request: TeamRequest) => {
+    const current = teams.find((one) => one.active) ?? teams[0];
+    return current ? afterTeamChange(await teamCalls.run(current.id, request)) : '';
+  });
+  ipcMain.handle(Channel.CreateTeam, async (_event, name: string) => afterTeamChange(await teamCalls.create(name)));
+  ipcMain.handle(Channel.AcceptInvite, async (_event, token: string) => afterTeamChange(await teamCalls.accept(token)));
   ipcMain.handle(Channel.ManageTeam, () => teamList.manage());
   ipcMain.handle(Channel.OpenInBrowser, (_event, id: string) => {
     const found = projectById(id);
@@ -269,7 +299,7 @@ app.whenReady().then(() => {
     await account.start(publish);
     publish();
     void refreshProjects();
-    void teamList.show();
+    void showTeams();
     void githubLine.show();
   });
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
@@ -277,7 +307,7 @@ app.whenReady().then(() => {
     account.clear();
     settings.unskip();
     void refreshProjects();
-    void teamList.show();
+    void showTeams();
     void githubLine.show();
   });
   ipcMain.handle(Channel.Skip, () => {
@@ -407,7 +437,7 @@ app.whenReady().then(() => {
   };
   window.webContents.once('did-finish-load', () => {
     void refreshProjects();
-    void teamList.show();
+    void showTeams();
     void githubLine.show();
     void checkRuntime()
       .then((ready) => ready && reopenLast());

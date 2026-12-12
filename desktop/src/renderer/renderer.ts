@@ -21,6 +21,7 @@ import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webvie
 import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
+import { teamPanel, teamSwitcher, type TeamHomeBridge } from './team-home';
 import { teamMenuOf } from '../../../inspect/src/webview/team-view';
 import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
@@ -50,6 +51,9 @@ type Bridge = {
   menu: (state: MenuState) => Promise<void>;
   chooseTeam: (id: string) => Promise<void>;
   manageTeam: () => Promise<void>;
+  teamOp: TeamHomeBridge['teamOp'];
+  createTeam: TeamHomeBridge['createTeam'];
+  acceptInvite: TeamHomeBridge['acceptInvite'];
   openSettings: () => void;
   checkUpdates: () => Promise<void>;
   installUpdate: () => Promise<void>;
@@ -557,7 +561,17 @@ const homeNav = { newProject: () => showRoute(Route.NewProject), home: () => sho
 const homeOptions = { kicker: 'feega desktop', lead: null, folder: FolderEntry.Native };
 const homeModel = (state: ShellState) => ({ rows: state.home, documents: state.documents });
 
-const dashboardView = (state: ShellState): View => homeDashboard(homeModel(state), homeHost, homeNav, homeOptions);
+const withTeams = (state: ShellState, view: View): View => ({
+  ...view,
+  build: () => {
+    const root = view.build();
+    root.querySelector('.dash-head .actions')?.prepend(...teamSwitcher(state, bridge));
+    root.append(teamPanel(state, bridge));
+    return root;
+  }
+});
+
+const dashboardView = (state: ShellState): View => withTeams(state, homeDashboard(homeModel(state), homeHost, homeNav, homeOptions));
 
 const newProjectView = (state: ShellState): View => homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender);
 
