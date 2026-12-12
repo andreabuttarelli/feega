@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -24,7 +24,17 @@ describe('flowsHost', () => {
 
     await h.show();
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [] }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], swarm: null }]);
+  });
+
+  it('sends the swarm scenario the project keeps, as written', async () => {
+    const { host: h, posted } = await host();
+    await mkdir(join(root, '.feega'), { recursive: true });
+    await writeFile(join(root, '.feega', 'swarm.json'), '{"personas":[]}');
+
+    await h.show();
+
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], swarm: '{"personas":[]}' }]);
   });
 
   it('saves a flow and tells the view what is on disk now', async () => {
@@ -32,7 +42,7 @@ describe('flowsHost', () => {
 
     await h.save(flow, [{ path: 'f/01.webp', data: 'data:image/webp;base64,AAAA' }]);
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow, images: { 'f/01.webp': 'data:image/webp;base64,AAAA' } }], notes: [] }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow, images: { 'f/01.webp': 'data:image/webp;base64,AAAA' } }], notes: [], swarm: null }]);
   });
 
   it('keeps notes for the next time', async () => {

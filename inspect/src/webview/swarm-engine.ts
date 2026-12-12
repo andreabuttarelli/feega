@@ -40,7 +40,7 @@ const hashOf = (text: string): number => [...text].reduce((sum, char) => (sum * 
 
 const ease = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 
-const refOf = (persona: Persona, step: Step): Ref => ({ route: step.route, size: SIZE_OF[persona.screen], target: step.target });
+export const refOf = (persona: Persona, step: Step): Ref => ({ route: step.route, size: SIZE_OF[persona.screen], target: step.target });
 
 function moveMs(persona: Persona, run: Run, index: number): number {
   const crosses = index === 0 || run.steps[index - 1].route !== run.steps[index].route;

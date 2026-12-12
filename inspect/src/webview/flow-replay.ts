@@ -3,7 +3,9 @@ import { Fault, type Failure } from './flow-status';
 
 export type ReplayAction = { kind: StepKind; src: string | null; value?: string };
 
-export type ActResult = { ok: boolean; url?: string; error?: string };
+export type PageRect = { x: number; y: number; w: number; h: number };
+
+export type ActResult = { ok: boolean; url?: string; error?: string; rect?: PageRect };
 
 export type ReplayDriver = {
   open: (url: string) => Promise<void>;
