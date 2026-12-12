@@ -15,13 +15,13 @@ afterEach(() => {
 
 const mia: BuyerPersona = { slug: 'mia', name: 'Mia', role: 'Designer', companyType: 'Agency', goals: 'Find the price', frustrations: '', techSavvy: 3, device: Device.Desktop, patience: 3, priceSensitivity: 3, wouldPay: '', notes: '' };
 
-function show(list: BuyerPersona[], onask?: (prompt: string) => void) {
+function show(list: BuyerPersona[], onask?: (prompt: string) => void, onstart?: () => void) {
   const view = personasView();
   const saved: BuyerPersona[] = [];
   const removed: string[] = [];
   view.connect({ save: (p) => saved.push(p), remove: (slug) => removed.push(slug), update: () => undefined, removeNote: () => undefined, reveal: () => undefined });
   view.listed(list);
-  mounted = mount(PersonasPanel, { target: document.body, props: { view, onask } });
+  mounted = mount(PersonasPanel, { target: document.body, props: { view, onask, onstart } });
   flushSync();
 
   return { view, saved, removed };
@@ -74,6 +74,23 @@ describe('personas cards', () => {
     show(many);
 
     expect(new Set(animals()).size).toBe(ANIMALS.length);
+  });
+
+  it('starts testing from the hero button and links to the docs', () => {
+    let started = 0;
+    show([mia], undefined, () => started++);
+
+    one('persona-start').click();
+
+    expect(started).toBe(1);
+    expect(one('personas-title').textContent).toBe('your simulated customers');
+    expect(one('personas-how').getAttribute('href')).toBe('https://docs.feega.app/editing/personas/');
+  });
+
+  it('disables start testing with no persona', () => {
+    show([]);
+
+    expect((one('persona-start') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('says there are none and offers to add one', () => {
