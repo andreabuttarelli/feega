@@ -28,3 +28,12 @@ describe('personasOf', () => {
     expect(SUGGESTED.every((s) => s.goal !== '' && s.label !== '')).toBe(true);
   });
 });
+
+describe('personasOf with their own name and start page', () => {
+  it('keeps the name and the start page a row brings, and falls back to the defaults', () => {
+    const [named, plain] = personasOf([{ goal: 'Sign up', screen: Screen.Desktop, name: 'Mia', start: '/pricing' }, { goal: 'Contact', screen: Screen.Desktop }], '/');
+
+    expect(named).toMatchObject({ id: 'mia', name: 'Mia', initial: 'M', start: '/pricing' });
+    expect(plain).toMatchObject({ name: 'Bo', start: '/' });
+  });
+});

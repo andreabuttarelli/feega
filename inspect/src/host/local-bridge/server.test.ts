@@ -20,7 +20,7 @@ async function get(path: string, token?: string) {
 describe('bridge swarm routes', () => {
   async function swarmGet(path: string) {
     const acts: unknown[] = [];
-    open = await startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, swarm: { next: async () => ({ kind: Next.Waiting }), act: (persona, action) => (acts.push([persona, action]), { ok: true }) } });
+    open = await startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, swarm: { next: async () => ({ kind: Next.Waiting }), act: (persona, action) => (acts.push([persona, action]), { ok: true }), command: async (cmd) => (acts.push(cmd), { ok: true }) } });
     const reply = await fetch(`http://127.0.0.1:${open.port}${path}`, { headers: { authorization: `Bearer ${open.token}` } });
 
     return { body: await reply.json(), acts };
@@ -42,6 +42,25 @@ describe('bridge swarm routes', () => {
 
     expect(body).toMatchObject({ ok: false });
     expect(acts).toEqual([]);
+  });
+
+  it('starts a test with the personas and the pilot', async () => {
+    const { body, acts } = await swarmGet(`/swarm/start?pilot=demo&personas=${encodeURIComponent(JSON.stringify([{ goal: 'Find the price' }]))}`);
+
+    expect(body).toEqual({ ok: true });
+    expect(acts).toEqual([{ kind: 'start', pilot: 'demo', personas: [{ goal: 'Find the price' }] }]);
+  });
+
+  it('refuses a start without a goal', async () => {
+    const { body, acts } = await swarmGet(`/swarm/start?personas=${encodeURIComponent(JSON.stringify([{ name: 'Mia' }]))}`);
+
+    expect(body).toMatchObject({ ok: false });
+    expect(acts).toEqual([]);
+  });
+
+  it('stops the test and asks for the report', async () => {
+    expect((await swarmGet('/swarm/stop')).acts).toEqual([{ kind: 'stop' }]);
+    expect((await swarmGet('/swarm/report')).acts).toEqual([{ kind: 'report' }]);
   });
 
   it('says there is no test when the editor has no swarm', async () => {

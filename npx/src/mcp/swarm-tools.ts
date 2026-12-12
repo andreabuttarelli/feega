@@ -20,6 +20,8 @@ const NO_RUN = 'No swarm test is running. Ask the user to click Test with agents
 const WAITING = 'No persona needs a decision right now. Call feega_swarm_next again.';
 const PNG_PREFIX = /^data:image\/png;base64,/;
 const METER = z.number().optional();
+const DEVICES = ['desktop', 'phone'] as const;
+const PILOTS = ['agent', 'demo'] as const;
 const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
 
 type Ask = (path: string, project?: string) => Promise<Record<string, unknown>>;
@@ -30,6 +32,46 @@ const turnView = ({ screenshot: _screenshot, ...turn }: Record<string, unknown>)
 
 export function swarmTools(ask: Ask): Record<string, Tool> {
   return {
+    feega_swarm_start: {
+      description: 'Start a Test with agents run in the running Feega editor, like clicking Start test in the Agents tab. Each persona has a goal and optionally a name, a device (desktop or phone) and a start route inside the project. Up to six run at the same time. With pilot agent (default) you play them: loop feega_swarm_next and feega_swarm_act. With pilot demo a built-in pilot plays them. Needs Flows open in the editor.',
+      input: {
+        project: PROJECT,
+        personas: z.array(z.object({ goal: z.string().describe('What this person wants to do'), name: z.string().optional(), device: z.enum(DEVICES).optional(), start: z.string().optional().describe('Route to start on, such as /pricing') })).min(1).max(6),
+        pilot: z.enum(PILOTS).optional()
+      },
+      run: async ({ project, personas, pilot }: { project?: string; personas: Record<string, unknown>[]; pilot?: string }) => {
+        const reply = await ask(`/swarm/start?pilot=${pilot ?? 'agent'}&personas=${encodeURIComponent(JSON.stringify(personas))}`, project);
+        if (reply.ok !== true) {
+          throw new Error(String(reply.error));
+        }
+
+        return { ok: true, note: 'Started. Call feega_swarm_next for the first turn.' };
+      }
+    },
+    feega_swarm_stop: {
+      description: 'Stop the running Test with agents run in the Feega editor, like clicking Stop test.',
+      input: { project: PROJECT },
+      run: async ({ project }: { project?: string }) => {
+        const reply = await ask('/swarm/stop', project);
+        if (reply.ok !== true) {
+          throw new Error(String(reply.error));
+        }
+
+        return { ok: true };
+      }
+    },
+    feega_swarm_report: {
+      description: 'The report of the finished Test with agents run as markdown: verdicts, aggregate and where the personas struggled. Same text as Copy report in the Agents tab.',
+      input: { project: PROJECT },
+      run: async ({ project }: { project?: string }) => {
+        const reply = await ask('/swarm/report', project);
+        if (reply.ok !== true) {
+          throw new Error(String(reply.error));
+        }
+
+        return { report: reply.report };
+      }
+    },
     feega_swarm_next: {
       description: `The next persona turn that needs your decision in the running Test with agents swarm. Returns the persona (name, goal, device), the step, a screenshot of its card and the actionable elements of the page (links, buttons, inputs, each with ref, text, role and rect) plus the url. Personas run at the same time and turns come round robin. Answer each with feega_swarm_act.\n${SWARM_INSTRUCTIONS}`,
       input: { project: PROJECT },

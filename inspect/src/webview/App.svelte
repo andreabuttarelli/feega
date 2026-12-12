@@ -167,6 +167,7 @@
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabAgents from '@lucide/svelte/icons/users';
   import SwarmAgents from './SwarmAgents.svelte';
+  import { runCmd } from './swarm-command';
   import { dock as swarmDock } from './swarm-dock.svelte';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
   import TabSeo from '@lucide/svelte/icons/search';
@@ -1788,6 +1789,7 @@
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
     [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
+    [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),

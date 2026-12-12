@@ -11,6 +11,14 @@
   let { dock = shared }: Props = $props();
 
   const source = $derived(dock.source);
+
+  function copyReport() {
+    const reply = dock.report();
+    if (reply.ok && reply.report) {
+      void navigator.clipboard.writeText(reply.report);
+    }
+  }
+
   const working = $derived(source?.phase === RunPhase.Preparing || source?.phase === RunPhase.Running);
 </script>
 
@@ -28,11 +36,11 @@
         </li>
       {/each}
     </ul>
-    <button type="button" class="stop" data-testid="swarm-stop" onclick={() => source.stop()}>Stop test</button>
+    <button type="button" class="stop" data-testid="swarm-stop" onclick={() => dock.stop()}>Stop test</button>
   {:else if source.phase === RunPhase.Done && source.summary}
-    <SwarmPanel summary={source.summary} onfix={source.fix} onclose={source.stop} oncopy={(text) => void navigator.clipboard.writeText(text)} onfocus={source.focus} />
+    <SwarmPanel summary={source.summary} onfix={source.fix} onclose={() => dock.stop()} oncopy={copyReport} onfocus={source.focus} />
   {:else}
-    <SwarmSetup routes={source.routes} onstart={source.start} onreplay={source.canReplay ? source.replay : null} />
+    <SwarmSetup routes={source.routes} onstart={(rows, start, pilot) => dock.start(rows, start, pilot)} onreplay={source.canReplay ? source.replay : null} />
   {/if}
 </div>
 

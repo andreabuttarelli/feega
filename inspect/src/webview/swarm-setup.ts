@@ -12,7 +12,7 @@ export enum PilotKind {
 export const MAX_STEPS = 12;
 export const MAX_PERSONAS = 6;
 
-export type GoalRow = { goal: string; screen: Screen };
+export type GoalRow = { goal: string; screen: Screen; name?: string; start?: string };
 
 export const SUGGESTED: { label: string; goal: string; screen: Screen }[] = [
   { label: 'Sign up', goal: 'Sign up for the product from the landing page and finish onboarding', screen: Screen.Desktop },
@@ -34,5 +34,9 @@ export function personasOf(rows: GoalRow[], start: string): LivePersona[] {
     .map((row) => ({ ...row, goal: row.goal.trim() }))
     .filter((row) => row.goal !== '')
     .slice(0, MAX_PERSONAS)
-    .map((row, index) => ({ id: LOOKS[index].name.toLowerCase(), name: LOOKS[index].name, goal: row.goal, screen: row.screen, color: LOOKS[index].color, initial: LOOKS[index].name[0], start, maxSteps: MAX_STEPS, trait: TRAITS[index] }));
+    .map((row, index) => {
+      const name = row.name ?? LOOKS[index].name;
+
+      return { id: name.toLowerCase(), name, goal: row.goal, screen: row.screen, color: LOOKS[index].color, initial: name[0], start: row.start ?? start, maxSteps: MAX_STEPS, trait: TRAITS[index] };
+    });
 }

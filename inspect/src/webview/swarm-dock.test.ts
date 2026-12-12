@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { swarmDock, type DockSource } from './swarm-dock.svelte';
 import { RunPhase } from './swarm-run.svelte';
+import { Screen } from './swarm-scenario';
+import { PilotKind } from './swarm-setup';
 
 const source = (): DockSource => ({ routes: ['/'], canReplay: false, phase: RunPhase.Idle, summary: null, cursors: [], start: () => undefined, stop: () => undefined, replay: () => undefined, focus: () => undefined, fix: () => undefined });
 
@@ -35,5 +37,49 @@ describe('the swarm dock', () => {
     dock.open();
 
     expect(dock.asked).toBe(2);
+  });
+});
+
+describe('the dock actions shared by the tab, the MCP and the in-app agent', () => {
+  const rows = [{ goal: 'Find the price', screen: Screen.Phone }];
+
+  it('refuses to start when no canvas is attached', () => {
+    expect(swarmDock().start(rows, '/', PilotKind.Agent)).toMatchObject({ ok: false });
+  });
+
+  it('refuses to start without a goal', () => {
+    const dock = swarmDock();
+    dock.attach(source());
+
+    expect(dock.start([{ goal: '  ', screen: Screen.Desktop }], '/', PilotKind.Agent)).toMatchObject({ ok: false });
+  });
+
+  it('starts the run on the canvas and asks for the agents tab', () => {
+    const dock = swarmDock();
+    const started: unknown[][] = [];
+    dock.attach({ ...source(), start: (...args) => started.push(args) });
+
+    expect(dock.start(rows, '/', PilotKind.Demo)).toEqual({ ok: true });
+    expect(started).toEqual([[rows, '/', PilotKind.Demo]]);
+    expect(dock.asked).toBe(1);
+  });
+
+  it('stops the run', () => {
+    const dock = swarmDock();
+    let stops = 0;
+    dock.attach({ ...source(), stop: () => stops++ });
+
+    expect(dock.stop()).toEqual({ ok: true });
+    expect(stops).toBe(1);
+  });
+
+  it('has no report before the run is done, and the markdown after', () => {
+    const dock = swarmDock();
+    dock.attach(source());
+    expect(dock.report()).toMatchObject({ ok: false });
+
+    const done = swarmDock();
+    done.attach({ ...source(), summary: { personas: [], findings: [] } });
+    expect(done.report()).toMatchObject({ ok: true, report: expect.any(String) });
   });
 });

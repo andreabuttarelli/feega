@@ -11,7 +11,7 @@ Feega spends no model credits. The thinking is done by your own coding agent (Cl
 
 ## Start a test
 
-1. Open Flows and click **Test with agents**.
+1. Open Flows and click **Test with agents**. The **Agents** tab opens in the right bar.
 2. Type a goal for each person, or pick a suggested one. Switch a person to Phone if they should use the small screen.
 3. Choose the page they start on.
 4. Click **Start test**.
@@ -24,8 +24,11 @@ Feega must be open in the project and your agent connected to Feega's MCP. Tell 
 
 > Run the Feega swarm test.
 
-The agent calls two tools in a loop until the test is finished.
+The agent can start the test itself with `feega_swarm_start`, or play one you started. It then calls two tools in a loop until the test is finished.
 
+- `feega_swarm_start` starts a run like **Start test**: a list of personas, each with a `goal` and optionally a `name`, a `device` (desktop or phone) and a `start` route, and a `pilot` (agent by default, or demo). Flows must be open in the editor, and the Agents tab shows the run.
+- `feega_swarm_stop` stops the run, like **Stop test**.
+- `feega_swarm_report` returns the finished run as markdown, the same text as **Copy report**.
 - `feega_swarm_next` returns the next person that needs a decision: the goal, the step, a screenshot of their card, the URL and the links, buttons and inputs on the page, each with a ref. People are served in turn.
 - `feega_swarm_act` sends one action for that person: `click` (ref), `type` (ref, text), `scroll` (dy), `go` (url), `note` (text, severity) or `done` (success, summary).
 
@@ -57,6 +60,6 @@ When a person is done or gives up, the agent sends `done` with a `verdict`, answ
 
 ## Read the results
 
-When everyone is done, a panel shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. An objection of "None" is left out of the summary and the report. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
+While the test runs, the Agents tab lists each person with their mood meters and the pages they visited. When everyone is done, it shows buy intent, average need fit and NPS, and the most common objection. Each person has their verdict, a pull quote, badges and a sparkline of their moods, with the page where the mood dropped most. Notes on those pages come first. **Copy report** copies everything as markdown. An objection of "None" is left out of the summary and the report. **Fix with agent** writes a prompt for that note. Nothing is sent until you send it.
 
 **Replay saved test** appears when the project has a `.feega/swarm.json` scenario, and plays it back as recorded.

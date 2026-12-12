@@ -136,3 +136,34 @@ describe('swarm tools over the real bridge and mailbox', () => {
     }
   });
 });
+
+describe('start, stop and report', () => {
+  it('starts a run with the personas and the pilot through the bridge', async () => {
+    const { tools, asked } = rig({ '/swarm/start': { ok: true } });
+
+    const personas = [{ name: 'Mia', goal: 'Find the price', device: 'phone', start: '/pricing' }];
+    const reply = await tools.feega_swarm_start.run({ personas, pilot: 'agent' });
+
+    expect(reply).toMatchObject({ ok: true });
+    expect(asked[0]).toBe(`/swarm/start?pilot=agent&personas=${encodeURIComponent(JSON.stringify(personas))}`);
+  });
+
+  it('fails with the reason when the editor refuses', async () => {
+    const { tools } = rig({ '/swarm/start': { ok: false, error: 'Open Flows first' } });
+
+    await expect(tools.feega_swarm_start.run({ personas: [{ goal: 'x' }] })).rejects.toThrow('Open Flows first');
+  });
+
+  it('stops the run', async () => {
+    const { tools, asked } = rig({ '/swarm/stop': { ok: true } });
+
+    expect(await tools.feega_swarm_stop.run({})).toMatchObject({ ok: true });
+    expect(asked).toEqual(['/swarm/stop']);
+  });
+
+  it('returns the markdown report', async () => {
+    const { tools } = rig({ '/swarm/report': { ok: true, report: '# UX test' } });
+
+    expect(await tools.feega_swarm_report.run({})).toEqual({ report: '# UX test' });
+  });
+});
