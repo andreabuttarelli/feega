@@ -15,9 +15,17 @@ Select layers in Figma and press Cmd+C. In Feega, select an element on the page 
 | Auto layout | Flex, with direction, gap, padding, alignment and wrap |
 | Layers without auto layout | Absolute positions inside a relative parent |
 | Text | A `p` with font, size, weight, colour, line height, letter spacing and alignment |
-| Vector | An inline `svg` with the vector's path, fill and stroke |
+| Vector, pie and donut slices | An inline `svg` with the path, fill and stroke |
+| Rotated layer | A CSS `rotate` |
+| Component instance | The component's layers, with the instance's overrides |
 
-In a Tailwind project the styles are Tailwind classes. Otherwise each layer gets a class named after it, and the rules go into your global stylesheet.
+In a Tailwind project the styles are Tailwind classes. Otherwise each layer gets a class named after it, and the rules go:
+
+- in Svelte, Vue and Astro files, into the component's `<style>` block, which is added if missing
+- in a plain HTML page, into a `<style>` block in its `<head>`
+- in React and other JSX files, into your global stylesheet
+
+Fonts fall back to `sans-serif`. If a font isn't loaded, Feega offers to load it from Google Fonts. The pasted frame keeps its Figma width, capped at its container's width.
 
 Cmd+Z removes the paste, rules included.
 
@@ -26,4 +34,4 @@ Cmd+Z removes the paste, rules included.
 - Images and gradient fills
 - Mixed styles inside one text layer: the whole text takes the layer's style
 - Boolean operations
-- Components, which are pasted as plain markup
+- Components are expanded into plain markup, not reused

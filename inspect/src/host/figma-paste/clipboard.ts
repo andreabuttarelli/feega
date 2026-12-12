@@ -54,7 +54,13 @@ export type FigmaNode = {
   textAutoResize?: string;
   textDecoration?: string;
   textData?: { characters: string };
+  arcData?: { startingAngle: number; endingAngle: number; innerRadius: number };
+  overrideKey?: Guid;
+  symbolData?: { symbolID?: Guid; symbolOverrides?: NodePatch[] };
+  derivedSymbolData?: NodePatch[];
 };
+
+export type NodePatch = Partial<FigmaNode> & { guidPath?: { guids: Guid[] } };
 
 export type FigmaMeta = { fileKey?: string; pasteID?: number };
 

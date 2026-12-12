@@ -54,6 +54,7 @@ import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import { OpKind, type Place as OpPlace, type Proposal } from '@feega/plugin-api/protocol';
 import { figmaMessage } from './figma-paste/clipboard';
 import { figmaMarkup } from './figma-paste/markup';
+import { ownsStyles, withComponentRules } from './figma-paste/style-block';
 import { Styling, type ApplyAsk, type EditAsk, type ImpactAsk } from '../messages';
 import { StylingChoice } from '../settings';
 import { stylingOf } from './styling';
@@ -652,10 +653,12 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll(changes, '');
   }
 
+  const proposalDeps = (appDir: string) => ({ root, read: reader(root), files: () => filesIn(root), appDir, style: (read: ReadFile, at: LiveAt, css: Css) => cssWriterOf(at.file).write(read, at, css) });
+
   async function proposed(proposal: Proposal, appDir: string): Promise<Written> {
     const first = proposal.ops.find((op) => 'at' in op);
     meta = { at: first && 'at' in first ? first.at : '', prop: 'plugin', value: proposal.label, scope: '' };
-    const out = await proposalChanges(proposal.ops, { root, read: reader(root), files: () => filesIn(root), appDir, style: (read, at, css) => cssWriterOf(at.file).write(read, at, css) });
+    const out = await proposalChanges(proposal.ops, proposalDeps(appDir));
     return out.ok ? writtenAll(out.changes, '') : out;
   }
 
@@ -672,7 +675,15 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: 'the copied Figma layers have nothing visible to paste' };
     }
 
-    return proposed({ label: FIGMA_LABEL, ops: [{ kind: OpKind.Markup, at: rawAt, place, markup: pasted.markup, sheet: pasted.sheet }] }, '');
+    const op = { kind: OpKind.Markup as const, at: rawAt, place, markup: pasted.markup };
+    const sheet = pasted.sheet;
+    if (!sheet || !ownsStyles(at.file)) {
+      return proposed({ label: FIGMA_LABEL, ops: [{ ...op, sheet }] }, '');
+    }
+
+    meta = { at: rawAt, prop: 'plugin', value: FIGMA_LABEL, scope: '' };
+    const out = await proposalChanges([op], proposalDeps(''));
+    return out.ok ? writtenAll(out.changes.map((c) => (c.path === at.file ? { ...c, after: withComponentRules(c.after, sheet) } : c)), '') : out;
   }
 
   async function agentWritten(path: string, content: string, agent: string): Promise<Written> {

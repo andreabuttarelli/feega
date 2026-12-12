@@ -1,7 +1,7 @@
-import { AddStyle, classAttribute } from '@feega/live-edit/add-node';
+import { AddStyle, classAttribute, isJsxFile } from '@feega/live-edit/add-node';
 import { SPACING_STEPS, tailwindToken } from '@feega/live-edit/tailwind-property';
 import type { SheetRule } from '@feega/plugin-api/protocol';
-import type { FigmaMessage, FigmaNode, Guid, Paint, Rgba } from './clipboard';
+import type { FigmaMessage, FigmaNode, Guid, Matrix, NodePatch, Paint, Rgba } from './clipboard';
 import { FillRule, networkPath } from './vector-network';
 
 export type PasteOptions = { file: string; style: AddStyle };
@@ -47,6 +47,11 @@ const OPAQUE = 1;
 const BYTE = 255;
 const PERCENT = 100;
 const SHEET_MARKER = 'feega-figma';
+const FONT_FALLBACK = 'sans-serif';
+const HALF_TURN = 180;
+const NO_ROTATION = 0.01;
+const FULL_TURN = 2 * Math.PI;
+const PATH_SEPARATOR = '/';
 const FALLBACK_NAME = 'layer';
 
 const JUSTIFY: Record<string, string> = { CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', SPACE_EVENLY: 'space-between' };
@@ -74,7 +79,9 @@ const keyOf = (g: Guid) => `${g.sessionID}:${g.localID}`;
 const channel = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * BYTE);
 const hex = (c: Rgba) => `#${[c.r, c.g, c.b].map((v) => channel(v).toString(16).padStart(2, '0')).join('')}`;
 const weightOf = (style: string) => WEIGHTS.find(([re]) => re.test(style))?.[1] ?? REGULAR;
-const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;' };
+const escaped = (text: string) => text.replace(/[&<>{}]/g, (c) => ENTITIES[c]);
+const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth' };
 const shown = (n: FigmaNode) => n.visible !== false;
 
 function colourOf(paints: Paint[] | undefined): string | null {
@@ -110,10 +117,17 @@ function shadowOf(n: FigmaNode): string | null {
   return shadows.map((e) => `${SHADOWS[e.type]}${px(e.offset?.x ?? 0)} ${px(e.offset?.y ?? 0)} ${px(e.radius ?? 0)} ${px(e.spread ?? 0)} ${colourOf([{ type: 'SOLID', color: e.color }])}`).join(', ');
 }
 
+const rotationOf = (m: Matrix | undefined) => {
+  const degrees = m ? round((Math.atan2(m.m10, m.m00) * HALF_TURN) / Math.PI) : 0;
+  return Math.abs(degrees) > NO_ROTATION ? degrees : 0;
+};
+
 function placementOf(n: FigmaNode, layout: Layout): Decl[] {
   const free = layout === Layout.Free || (layout === Layout.Flow && n.stackPositioning === 'ABSOLUTE');
   if (free) {
-    return [['position', 'absolute'], ['left', px(n.transform?.m02 ?? 0)], ['top', px(n.transform?.m12 ?? 0)]];
+    const at: Decl[] = [['position', 'absolute'], ['left', px(n.transform?.m02 ?? 0)], ['top', px(n.transform?.m12 ?? 0)]];
+    const turn = rotationOf(n.transform);
+    return turn ? [...at, ['transform-origin', '0 0'], ['transform', `rotate(${turn}deg)`]] : at;
   }
 
   const item: Decl[] = [];
@@ -156,7 +170,7 @@ function flowOf(n: FigmaNode): Decl[] {
 
 const flows = (n: FigmaNode) => n.stackMode === 'HORIZONTAL' || n.stackMode === 'VERTICAL';
 
-function sizeOf(n: FigmaNode, shape: Shape): Decl[] {
+function sizeOf(n: FigmaNode, shape: Shape, layout: Layout): Decl[] {
   const size = n.size ?? { x: 0, y: 0 };
   const row = n.stackMode === 'HORIZONTAL';
   const hugs = (sizing: string | undefined) => flows(n) && HUGGING.has(sizing ?? '');
@@ -165,6 +179,9 @@ function sizeOf(n: FigmaNode, shape: Shape): Decl[] {
   const decls: Decl[] = [];
   if (!widthHugs) {
     decls.push(['width', px(size.x)]);
+  }
+  if (!widthHugs && layout === Layout.Root) {
+    decls.push(['max-width', '100%']);
   }
   if (!heightHugs) {
     decls.push(['height', px(size.y)]);
@@ -203,7 +220,7 @@ function typeOf(n: FigmaNode): Decl[] {
     decls.push(['color', colour]);
   }
   if (n.fontName) {
-    decls.push(['font-family', `"${n.fontName.family}"`]);
+    decls.push(['font-family', `"${n.fontName.family}", ${FONT_FALLBACK}`]);
   }
   if (n.fontSize) {
     decls.push(['font-size', px(n.fontSize)]);
@@ -240,7 +257,7 @@ function opacityOf(n: FigmaNode): Decl[] {
 }
 
 const WEIGHT_NAMES: Record<string, string> = { '100': 'thin', '200': 'extralight', '300': 'light', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extrabold', '900': 'black' };
-const KEYWORDS: Record<string, string> = { 'display:flex': 'flex', 'flex-direction:column': 'flex-col', 'flex-wrap:wrap': 'flex-wrap', 'flex-grow:1': 'grow', 'align-self:stretch': 'self-stretch', 'position:absolute': 'absolute', 'position:relative': 'relative', 'overflow:hidden': 'overflow-hidden', 'margin:0': 'm-0', 'font-style:italic': 'italic' };
+const KEYWORDS: Record<string, string> = { 'display:flex': 'flex', 'flex-direction:column': 'flex-col', 'flex-wrap:wrap': 'flex-wrap', 'flex-grow:1': 'grow', 'align-self:stretch': 'self-stretch', 'position:absolute': 'absolute', 'position:relative': 'relative', 'overflow:hidden': 'overflow-hidden', 'margin:0': 'm-0', 'max-width:100%': 'max-w-full', 'font-style:italic': 'italic' };
 const PREFIXES: Record<string, string> = { 'background-color': 'bg', color: 'text', 'border-radius': 'rounded', 'font-size': 'text', 'line-height': 'leading', 'letter-spacing': 'tracking', 'text-align': 'text', 'text-decoration': '', 'justify-content': 'justify', 'align-items': 'items', padding: 'p', opacity: 'opacity', 'box-shadow': 'shadow' };
 const SCALED: Record<string, string> = { width: 'w', height: 'h', gap: 'gap', left: 'left', top: 'top' };
 const PX_PER_STEP = 4;
@@ -265,7 +282,7 @@ function utilityOf([property, value]: Decl): string {
     return `font-${WEIGHT_NAMES[value]}`;
   }
   if (property === 'font-family') {
-    return `font-['${spaced(value.replace(/"/g, ''))}']`;
+    return `font-[${value.replace(/"/g, "'").replace(/,\s*/g, ',').replace(/\s+/g, '_')}]`;
   }
   if (property in SCALED) {
     return scaled(SCALED[property], value);
@@ -279,7 +296,32 @@ function utilityOf([property, value]: Decl): string {
   return KEYWORD_VALUE.test(named) && !named.includes('-') ? `${head}${named}` : `${head}[${spaced(value)}]`;
 }
 
-type Scene = { children: Map<string, FigmaNode[]>; blobs: Uint8Array[]; names: Map<string, number>; rules: Rule[]; options: PasteOptions };
+type Scene = { byKey: Map<string, FigmaNode>; children: Map<string, FigmaNode[]>; blobs: Uint8Array[]; names: Map<string, number>; rules: Rule[]; options: PasteOptions };
+
+type Scope = { trail: string[]; patches: Map<string, NodePatch[]> } | null;
+
+const overrideKeyOf = (n: FigmaNode) => keyOf(n.overrideKey ?? n.guid);
+
+function withPatch(n: FigmaNode, patch: NodePatch): FigmaNode {
+  const fields: NodePatch = { ...patch };
+  delete fields.guidPath;
+  return { ...n, ...fields, ...(patch.textData ? { textData: { ...n.textData, ...patch.textData } } : {}) };
+}
+
+const patched = (n: FigmaNode, scope: Scope) => (scope ? (scope.patches.get([...scope.trail, overrideKeyOf(n)].join(PATH_SEPARATOR)) ?? []).reduce(withPatch, n) : n);
+
+function instanceScope(n: FigmaNode, scope: Scope): Scope {
+  const trail = scope ? [...scope.trail, overrideKeyOf(n)] : [];
+  const patches = new Map<string, NodePatch[]>();
+  for (const patch of [...(n.derivedSymbolData ?? []), ...(n.symbolData?.symbolOverrides ?? [])]) {
+    const key = [...trail, ...(patch.guidPath?.guids ?? []).map(keyOf)].join(PATH_SEPARATOR);
+    patches.set(key, [...(patches.get(key) ?? []), patch]);
+  }
+  for (const [key, outer] of scope?.patches ?? []) {
+    patches.set(key, [...(patches.get(key) ?? []), ...outer]);
+  }
+  return { trail, patches };
+}
 
 function nameFor(n: FigmaNode, scene: Scene): string {
   const base = (n.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^(\d)/, 'layer-$1') || FALLBACK_NAME;
@@ -299,46 +341,79 @@ function classed(n: FigmaNode, decls: Decl[], scene: Scene): string {
   return classAttribute(scene.options.file, name);
 }
 
-function vectorOf(n: FigmaNode, layout: Layout, scene: Scene, pad: string): string[] {
+type Outline = { path: string; rule: FillRule };
+
+function networkOf(n: FigmaNode, scene: Scene): Outline | null {
   const blob = n.vectorData?.vectorNetworkBlob;
   const normal = n.vectorData?.normalizedSize;
   const size = n.size ?? { x: 0, y: 0 };
   if (blob === undefined || !scene.blobs[blob] || !normal) {
-    return [];
+    return null;
   }
 
-  const { path, rule } = networkPath(scene.blobs[blob], { x: normal.x ? size.x / normal.x : 1, y: normal.y ? size.y / normal.y : 1 });
-  if (!path) {
-    return [];
+  const outline = networkPath(scene.blobs[blob], { x: normal.x ? size.x / normal.x : 1, y: normal.y ? size.y / normal.y : 1 });
+  return outline.path ? outline : null;
+}
+
+const isSlice = (n: FigmaNode) => Boolean(n.arcData && (n.arcData.innerRadius > 0 || Math.abs(n.arcData.endingAngle - n.arcData.startingAngle) < FULL_TURN - NO_ROTATION));
+
+function sliceOf(n: FigmaNode): Outline {
+  const { startingAngle, endingAngle, innerRadius } = n.arcData!;
+  const size = n.size ?? { x: 0, y: 0 };
+  const [rx, ry] = [size.x / 2, size.y / 2];
+  const point = (angle: number, scale: number) => `${round(rx + rx * scale * Math.cos(angle))} ${round(ry + ry * scale * Math.sin(angle))}`;
+  const sweep = endingAngle - startingAngle;
+  const large = Math.abs(sweep) > Math.PI ? 1 : 0;
+  const forward = sweep > 0 ? 1 : 0;
+  const outer = `M${point(startingAngle, 1)} A${round(rx)} ${round(ry)} 0 ${large} ${forward} ${point(endingAngle, 1)}`;
+  if (!innerRadius) {
+    return { path: `${outer} L${round(rx)} ${round(ry)} Z`, rule: FillRule.NonZero };
   }
 
+  const inner = `L${point(endingAngle, innerRadius)} A${round(rx * innerRadius)} ${round(ry * innerRadius)} 0 ${large} ${1 - forward} ${point(startingAngle, innerRadius)} Z`;
+  return { path: `${outer} ${inner}`, rule: FillRule.NonZero };
+}
+
+function svgOf(n: FigmaNode, { path, rule }: Outline, layout: Layout, scene: Scene, pad: string): string[] {
+  const size = n.size ?? { x: 0, y: 0 };
   const fill = colourOf(n.fillPaints) ?? 'none';
   const stroke = colourOf(n.strokePaints);
-  const evenOdd = rule === FillRule.EvenOdd ? ' fill-rule="evenodd"' : '';
-  const outline = stroke && n.strokeWeight ? ` stroke="${stroke}" stroke-width="${round(n.strokeWeight)}"` : '';
-  const attrs = classed(n, [...placementOf(n, layout), ['width', px(size.x)], ['height', px(size.y)], ...opacityOf(n)], scene);
+  const named = (attribute: string) => (isJsxFile(scene.options.file) ? SVG_JSX[attribute] : attribute);
+  const evenOdd = rule === FillRule.EvenOdd ? ` ${named('fill-rule')}="evenodd"` : '';
+  const outline = stroke && n.strokeWeight ? ` stroke="${stroke}" ${named('stroke-width')}="${round(n.strokeWeight)}"` : '';
+  const attrs = classed(n, [...placementOf(n, layout), ['width', px(size.x)], ['height', px(size.y)], ['overflow', 'visible'], ...opacityOf(n)], scene);
   return [`${pad}<svg${attrs} viewBox="0 0 ${round(size.x)} ${round(size.y)}" fill="none">`, `${pad}${INDENT}<path d="${path}" fill="${fill}"${evenOdd}${outline} />`, `${pad}</svg>`];
 }
 
-function rendered(n: FigmaNode, layout: Layout, scene: Scene, depth: number): string[] {
+function rendered(raw: FigmaNode, layout: Layout, scene: Scene, depth: number, scope: Scope): string[] {
+  const own = patched(raw, scope);
+  const symbol = own.type === 'INSTANCE' && own.symbolData?.symbolID ? scene.byKey.get(keyOf(own.symbolData.symbolID)) : undefined;
+  const n: FigmaNode = symbol ? { ...symbol, ...own } : own;
   const shape = SHAPES[n.type ?? ''];
   const pad = INDENT.repeat(depth);
   if (!shown(n) || !shape) {
     return [];
   }
   if (shape === Shape.Vector) {
-    return vectorOf(n, layout, scene, pad);
+    const network = networkOf(n, scene);
+    return network ? svgOf(n, network, layout, scene, pad) : [];
+  }
+  if (isSlice(n)) {
+    return svgOf(n, sliceOf(n), layout, scene, pad);
   }
   if (shape === Shape.Text) {
-    const attrs = classed(n, [...placementOf(n, layout), ['margin', '0'], ...sizeOf(n, shape), ...typeOf(n), ...opacityOf(n)], scene);
+    const attrs = classed(n, [...placementOf(n, layout), ['margin', '0'], ...sizeOf(n, shape, layout), ...typeOf(n), ...opacityOf(n)], scene);
     return [`${pad}<p${attrs}>${escaped(n.textData?.characters ?? '')}</p>`];
   }
 
-  const kids = (scene.children.get(keyOf(n.guid)) ?? []).filter(shown);
+  const drawn = scene.children.get(keyOf(n.guid)) ?? [];
+  const expands = !drawn.length && symbol !== undefined;
+  const kids = expands ? (scene.children.get(keyOf(symbol.guid)) ?? []) : drawn;
+  const within = expands ? instanceScope(own, scope) : scope;
   const inner = flows(n) ? flowOf(n) : kids.length && layout !== Layout.Free ? [['position', 'relative'] as Decl] : [];
-  const attrs = classed(n, [...placementOf(n, layout), ...inner, ...sizeOf(n, shape), ...lookOf(n), ...opacityOf(n)], scene);
+  const attrs = classed(n, [...placementOf(n, layout), ...inner, ...sizeOf(n, shape, layout), ...lookOf(n), ...opacityOf(n)], scene);
   const childLayout = flows(n) ? Layout.Flow : Layout.Free;
-  const body = kids.flatMap((kid) => rendered(kid, childLayout, scene, depth + 1));
+  const body = kids.flatMap((kid) => rendered(kid, childLayout, scene, depth + 1, within));
   return body.length ? [`${pad}<div${attrs}>`, ...body, `${pad}</div>`] : [`${pad}<div${attrs}></div>`];
 }
 
@@ -366,8 +441,9 @@ export function figmaMarkup(message: FigmaMessage, options: PasteOptions): Figma
   const children = childrenOf(message.nodes);
   const pages = message.nodes.filter((n) => n.type === PAGE && !n.internalOnly);
   const roots = pages.flatMap((page) => children.get(keyOf(page.guid)) ?? []);
-  const scene: Scene = { children, blobs: message.blobs, names: new Map(), rules: [], options };
-  const lines = roots.flatMap((root) => rendered(root, Layout.Root, scene, 0));
+  const byKey = new Map(message.nodes.map((n) => [keyOf(n.guid), n]));
+  const scene: Scene = { byKey, children, blobs: message.blobs, names: new Map(), rules: [], options };
+  const lines = roots.flatMap((root) => rendered(root, Layout.Root, scene, 0, null));
   if (!lines.length) {
     return null;
   }
