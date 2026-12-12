@@ -103,6 +103,7 @@ Local tools, no sign-in, need Feega open in the project (`npx feega` or the VS C
 - `feega_changes`: the visual edits made this session, with the files each touched.
 - `feega_review_link`: a link that opens this change in Feega Cloud on any device: `live` (the connect room) or `branch` (the pushed branch, with `warning` and the `push` command when it is not on GitHub).
 - `feega_session`: where the user edits: `local`, or `cloud` with repo, branch, folder and the people in the room.
+- `feega_look`, `feega_check`, `feega_compare`, `feega_design_brief`: see a page at a device width, find its problems, compare a variant with the base and read the project's design tokens. Follow [design-loop.md](design-loop.md) when asked to design or restyle a page.
 - `feega_editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
 
 If a tool answers that no editor is running, tell the user to open Feega in the project first; do not start one for them. The Cloud tools (`feega_share`, `feega_snapshot`, `feega_comments`, `feega_resolve`, `feega_stop`) need `npx feega` sign-in or `FEEGA_API_KEY`, and a Feega Cloud plan.

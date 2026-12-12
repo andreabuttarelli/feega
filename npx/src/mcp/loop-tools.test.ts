@@ -1,0 +1,106 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { describe, expect, it } from 'vitest';
+import type { EditorEntry, EditorRegistry } from '../../../inspect/src/host/local-bridge/editors';
+import { localTools } from './local-tools';
+import { mcpServer } from './server';
+import { Shots } from './shots';
+import type { CloudDeps } from './tools';
+
+const project = mkdtempSync(join(tmpdir(), 'loop-tools-'));
+const shop: EditorEntry = { projectRoot: project, port: 4001, token: 'tk-shop', pid: 1, lastActiveAt: 5 };
+
+function rig(answer: unknown, cwd = project) {
+  const asked: string[] = [];
+  const registry: EditorRegistry = { list: () => [shop], save: () => undefined, drop: () => undefined };
+  const send = (async (url: string) => (asked.push(url), { ok: true, json: async () => answer })) as unknown as typeof fetch;
+  const deps = { registry, send, cwd, git: async () => '', cloud: 'http://localhost:4700' };
+  const tools = localTools(deps);
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 't', version: '0' });
+  const ready = Promise.all([mcpServer({ cwd } as CloudDeps, '0.0.0', tools).connect(serverSide), client.connect(clientSide)]).then(() => client);
+
+  return { tools, asked, ready };
+}
+
+describe('feega_look', () => {
+  it('asks the editor for the route at the device and hands back the picture with the outline', async () => {
+    const look = { route: '/pricing', device: 'phone', elements: ['h1 "Pricing" 390x40 @0,0'] };
+    const { tools, asked } = rig({ png: 'UE5H', look });
+
+    const out = await tools.feega_look.run({ route: '/pricing', device: 'phone', variant: 'v1' });
+
+    expect(asked).toEqual(['http://127.0.0.1:4001/look?route=%2Fpricing&device=phone&variant=v1']);
+    expect(out).toEqual(new Shots('UE5H', { look }));
+  });
+
+  it('defaults to the home page on desktop', async () => {
+    const { tools, asked } = rig({ png: 'UE5H', look: {} });
+
+    await tools.feega_look.run({});
+
+    expect(asked).toEqual(['http://127.0.0.1:4001/look?route=%2F&device=desktop']);
+  });
+
+  it('throws what the editor could not do', async () => {
+    const { tools } = rig({ error: 'The dev server is not running. Open the project in Feega first.' });
+
+    await expect(tools.feega_look.run({})).rejects.toThrow('dev server is not running');
+  });
+
+  it('gives the agent the outline as text and the page as an image', async () => {
+    const { ready } = rig({ png: 'UE5H', look: { elements: ['h1 "Hi"'] } });
+
+    const result = (await (await ready).callTool({ name: 'feega_look', arguments: {} })) as { content: { type: string; text?: string; data?: string; mimeType?: string }[] };
+
+    expect(result.content).toEqual([
+      { type: 'text', text: JSON.stringify({ look: { elements: ['h1 "Hi"'] } }) },
+      { type: 'image', data: 'UE5H', mimeType: 'image/png' }
+    ]);
+  });
+});
+
+describe('feega_check', () => {
+  it('checks one route when given, all of them otherwise', async () => {
+    const check = { checked: [], issues: [], counts: { error: 0, warning: 0 } };
+    const { tools, asked } = rig({ check });
+
+    expect(await tools.feega_check.run({ route: '/about', device: 'phone' })).toEqual({ check });
+    await tools.feega_check.run({});
+    await tools.feega_check.run({ variant: 'v1' });
+
+    expect(asked).toEqual(['http://127.0.0.1:4001/check?route=%2Fabout&device=phone', 'http://127.0.0.1:4001/check', 'http://127.0.0.1:4001/check?variant=v1']);
+  });
+});
+
+describe('feega_compare', () => {
+  it('returns the two pages side by side and the changed lines', async () => {
+    const compare = { route: '/', files: [{ path: 'src/Hero.svelte', line: 1, removed: ['a'], added: ['b'] }] };
+    const { tools, asked } = rig({ png: 'c2hlZXQ=', compare });
+
+    expect(await tools.feega_compare.run({ variant: 'v1', route: '/', device: 'tablet' })).toEqual(new Shots('c2hlZXQ=', { compare }));
+    expect(asked).toEqual(['http://127.0.0.1:4001/compare?route=%2F&variant=v1&device=tablet']);
+  });
+});
+
+describe('feega_design_brief', () => {
+  it('describes the design context of the project folder without an editor', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'brief-tool-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(join(root, 'DESIGN.md'), '# Design rules\n\n- Buttons are pill shaped.\n');
+    writeFileSync(join(root, 'src/app.css'), ':root { --brand: #ff6a1a; }\nh1 { color: var(--brand); }\n');
+    mkdirSync(dirname(join(root, 'x')), { recursive: true });
+    const { tools, asked } = rig({}, root);
+
+    const brief = (await tools.feega_design_brief.run({})) as { colours: { token: string }[]; rules: string; styling: string };
+
+    expect(asked).toEqual([]);
+    expect(brief.colours.map((c) => c.token)).toContain('--brand');
+    expect(brief.rules).toContain('pill shaped');
+    expect(brief.styling).toBe('css');
+  });
+});
