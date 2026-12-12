@@ -10,7 +10,7 @@ export enum ShareLook {
 }
 
 export const SHARE_ITEM_LABEL: Record<ShareItem, string> = {
-  [ShareItem.Share]: 'Share live link',
+  [ShareItem.Share]: 'Share project',
   [ShareItem.Invite]: 'Invite people',
-  [ShareItem.Handoff]: 'Handoff'
+  [ShareItem.Handoff]: 'Hand off to client'
 };

@@ -40,25 +40,25 @@ describe('Share menu in the top bar', () => {
 
     expect(trigger()?.textContent?.trim()).toBe('');
     expect(trigger()?.querySelector('svg')).not.toBeNull();
-    expect(trigger()?.getAttribute('aria-label')).toBe('Share this app');
+    expect(trigger()?.getAttribute('aria-label')).toBe('Share project');
   });
 
   it('lists share, invite and handoff', async () => {
     shown([ShareItem.Share, ShareItem.Invite, ShareItem.Handoff]);
     await open();
 
-    expect(rows().map((row) => row.textContent?.trim())).toEqual(['Share live link', 'Invite people', 'Handoff']);
+    expect(rows().map((row) => row.textContent?.trim())).toEqual(['Share project', 'Invite people', 'Hand off to client']);
   });
 
   it('lists only what the account can do', async () => {
     shown([ShareItem.Handoff]);
     await open();
 
-    expect(rows().map((row) => row.textContent?.trim())).toEqual(['Handoff']);
+    expect(rows().map((row) => row.textContent?.trim())).toEqual(['Hand off to client']);
   });
 
   it.each([
-    ['Share live link', ShareItem.Share],
+    ['Share project', ShareItem.Share],
     ['Invite people', ShareItem.Invite],
     ['Handoff', ShareItem.Handoff]
   ])('reports %s', async (label, item) => {

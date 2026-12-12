@@ -11,7 +11,7 @@ describe('right bar tabs', () => {
     expect(Object.values(Tab)).toEqual([Tab.Properties]);
   });
 
-  it('moves the project tokens to the left bar', () => {
-    expect(Object.values(LeftTab)).toContain(LeftTab.Tokens);
+  it('keeps only Layers, Pages and Components as segments, comments open from the bottom bar', () => {
+    expect(Object.values(LeftTab)).toEqual([LeftTab.Layers, LeftTab.Pages, LeftTab.Components, LeftTab.Comments]);
   });
 });
