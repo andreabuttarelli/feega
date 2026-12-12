@@ -3,20 +3,22 @@
   import { markOf } from './ai-view';
 
   const BADGE_RATIO = 0.4;
+  const BADGE_MIN_PX = 16;
+  const LOGO_PX = 11;
 
   type Props = { seed: string; provider: string; label: string; size?: number };
 
   let { seed, provider, label, size = 32 }: Props = $props();
 
   const mark = $derived(markOf(provider, label));
-  const chip = $derived(Math.round(size * BADGE_RATIO));
+  const chip = $derived(Math.max(BADGE_MIN_PX, Math.round(size * BADGE_RATIO)));
 </script>
 
 <span class="agent-avatar" style:width="{size}px" style:height="{size}px" data-testid="agent-avatar">
   <PixelAvatar {seed} {size} />
   <span class="chip" style:width="{chip}px" style:height="{chip}px" data-testid="provider-badge" title={mark.logo?.label ?? label}>
     {#if mark.logo}
-      <svg width={chip * 0.72} height={chip * 0.72} viewBox={mark.logo.viewBox} fill="currentColor" aria-hidden="true"><path d={mark.logo.path} /></svg>
+      <svg width={LOGO_PX} height={LOGO_PX} viewBox={mark.logo.viewBox} fill="currentColor" aria-hidden="true"><path d={mark.logo.path} /></svg>
     {:else}
       <span class="initial" style:font-size="{chip * 0.6}px">{mark.initial}</span>
     {/if}
