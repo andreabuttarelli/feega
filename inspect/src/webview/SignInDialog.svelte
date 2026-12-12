@@ -23,10 +23,11 @@
   </header>
   <div class="rows">
     {#each sign.installed as browser (browser)}
-      <button type="button" class="row" data-testid="sign-in-choice" data-browser={browser} onclick={() => onsync(browser)}>
+      <button type="button" class="row" data-testid="sign-in-choice" data-browser={browser} data-busy={sign.busy === browser} disabled={sign.busy !== null} onclick={() => onsync(browser)}>
         <BrowserIcon {browser} src={sign.icons[browser]} size={ICON_SIZE} />
         <span class="name">{BROWSER_LABEL[browser]}</span>
         {#if sign.defaultBrowser === browser}<span class="tag" data-testid="sign-in-default">Default</span>{/if}
+        {#if sign.busy === browser}<span class="tag" data-testid="sign-in-busy">Reading</span>{/if}
         <ChevronRight size={16} class="go" />
       </button>
     {/each}

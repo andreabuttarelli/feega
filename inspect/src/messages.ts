@@ -189,10 +189,13 @@ export enum Problem {
   NoCookies = 'no-cookies',
   KeychainRefused = 'keychain-refused',
   NoneForApp = 'none-for-app',
-  FullDiskAccess = 'full-disk-access'
+  FullDiskAccess = 'full-disk-access',
+  NoApp = 'no-app',
+  Failed = 'failed',
+  KeychainSlow = 'keychain-slow'
 }
 
-export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; icons: Partial<Record<Browser, string>> };
+export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; busy: Browser | null; icons: Partial<Record<Browser, string>> };
 
 export enum ServerAction {
   Start = 'start',

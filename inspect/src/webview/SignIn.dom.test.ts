@@ -15,7 +15,7 @@ afterEach(() => {
 
 const ICONS = { [Browser.Chrome]: 'data:image/png;base64,CHROME', [Browser.Safari]: 'data:image/png;base64,SAFARI', [Browser.Firefox]: 'data:image/png;base64,FIREFOX' };
 
-const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, defaultBrowser: null, icons: ICONS, ...over });
+const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, busy: null, defaultBrowser: null, icons: ICONS, ...over });
 
 const handlers = () => ({ onsync: vi.fn(), onskip: vi.fn(), onforget: vi.fn(), onaccess: vi.fn() });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Browser, Problem, type SignInView } from '../messages';
 import { dialogKind, DialogKind, headingOf, inlineOf, moreOf, needsAccess, problemText, reloadWanted, syncLabel } from './sign-in-view';
 
-const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, defaultBrowser: null, icons: {}, ...over });
+const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, busy: null, defaultBrowser: null, icons: {}, ...over });
 
 const MANY = [Browser.Chrome, Browser.Safari, Browser.Firefox, Browser.Brave, Browser.Arc];
 

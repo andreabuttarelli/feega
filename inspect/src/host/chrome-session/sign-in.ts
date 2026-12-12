@@ -25,7 +25,14 @@ export type SignInDeps = {
   target: () => Target | null;
   choice: { get: () => Choice | null; set: (value: Choice | null) => Promise<unknown> };
   post: (view: SignInView) => unknown;
+  readTimeoutMs?: number;
 };
+
+const READ_TIMEOUT_MS = 20_000;
+
+enum Outcome {
+  TimedOut = 'timed-out'
+}
 
 const fingerprintOf = (cookies: Cookie[]) => JSON.stringify([...cookies].sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path)));
 
@@ -35,6 +42,8 @@ export function signIn(deps: SignInDeps) {
   let tried: SignInView['tried'] = null;
   let login = false;
   let revision = 0;
+  let busy: Browser | null = null;
+  let attempt = 0;
   let pending: Promise<void> | null = null;
 
   const chosen = (): Browser | null => {
@@ -70,23 +79,54 @@ export function signIn(deps: SignInDeps) {
   const view = async (): Promise<SignInView> => {
     const { list: found, preferred } = await installed();
 
-    return { installed: found, defaultBrowser: preferred, icons: await iconsOf(found), synced: synced?.browser ?? null, chosen: chosen(), asked: deps.choice.get() !== null, problem, tried, login, revision };
+    return { installed: found, defaultBrowser: preferred, icons: await iconsOf(found), synced: synced?.browser ?? null, chosen: chosen(), asked: deps.choice.get() !== null, problem, tried, login, revision, busy };
   };
   const publish = async () => void deps.post(await view());
 
-  async function read(browser: Browser, reload: 'always' | 'on-change'): Promise<void> {
+  const raced = <T>(work: Promise<T>): Promise<T | Outcome> => {
+    let timer: ReturnType<typeof setTimeout>;
+    const late = new Promise<Outcome>((resolve) => {
+      timer = setTimeout(() => resolve(Outcome.TimedOut), deps.readTimeoutMs ?? READ_TIMEOUT_MS);
+    });
+
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  };
+
+  async function failWith(target: Target | null, found: Problem, browser: Browser, origin: string | null): Promise<void> {
+    target?.jar.clear();
+    synced = null;
+    problem = found;
+    tried = found === Problem.NoneForApp && origin ? { browser, origin } : null;
+    busy = null;
+    await publish();
+  }
+
+  const read = (browser: Browser, reload: 'always' | 'on-change'): Promise<void> => attemptRead(browser, reload).catch(() => failWith(deps.target(), Problem.Failed, browser, null));
+
+  async function attemptRead(browser: Browser, reload: 'always' | 'on-change'): Promise<void> {
     const target = deps.target();
     if (!target) {
+      await failWith(null, Problem.NoApp, browser, null);
       return;
     }
     const url = new URL(target.upstream);
-    const found = await readSignIn({ home: deps.home, browser, hostname: url.hostname, password: deps.password, keys: deps.keys });
+    const mine = ++attempt;
+    busy = browser;
+    await publish();
+    const found = await raced(readSignIn({ home: deps.home, browser, hostname: url.hostname, password: deps.password, keys: deps.keys })).catch(() => Problem.Failed);
+    if (mine !== attempt) {
+      return;
+    }
+    if (found === Outcome.TimedOut) {
+      await failWith(target, Problem.KeychainSlow, browser, null);
+      return;
+    }
+    if (found === Problem.Failed) {
+      await failWith(target, Problem.Failed, browser, null);
+      return;
+    }
     if ('problem' in found) {
-      target.jar.clear();
-      synced = null;
-      problem = found.problem;
-      tried = found.problem === Problem.NoneForApp ? { browser, origin: url.origin } : null;
-      await publish();
+      await failWith(target, found.problem, browser, url.origin);
       return;
     }
     const fingerprint = fingerprintOf(found.cookies);
@@ -96,6 +136,7 @@ export function signIn(deps: SignInDeps) {
     problem = null;
     tried = null;
     login = false;
+    busy = null;
     revision += reload === 'always' || changed ? 1 : 0;
     await publish();
   }
@@ -107,9 +148,6 @@ export function signIn(deps: SignInDeps) {
   };
 
   async function sync(browser: Browser): Promise<void> {
-    if (!deps.target()) {
-      return;
-    }
     await deps.choice.set(browser);
     await once(() => read(browser, 'always'));
   }

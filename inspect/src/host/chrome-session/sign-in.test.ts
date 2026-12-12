@@ -297,3 +297,83 @@ describe('a choice that stays', () => {
     await expect(flow.sync(Browser.Chrome)).resolves.toBeUndefined();
   });
 });
+
+describe('signIn never leaves a click without an answer', () => {
+  const SLOW_MS = 30;
+
+  function bare(over: Partial<Parameters<typeof signIn>[0]> = {}) {
+    const home = mkdtempSync(join(tmpdir(), 'home-'));
+    const apps = mkdtempSync(join(tmpdir(), 'apps-'));
+    mkdirSync(join(apps, 'Google Chrome.app'));
+    write(home, CHROME_COOKIES, Buffer.alloc(0));
+    const views: SignInView[] = [];
+    let choice: Choice | null = null;
+    const flow = signIn({
+      home,
+      appDirs: [apps],
+      password: async () => FIXTURE_PASSWORD,
+      target: () => null,
+      choice: { get: () => choice, set: async (value) => void (choice = value) },
+      post: (view) => views.push(view),
+      readTimeoutMs: SLOW_MS,
+      ...over
+    });
+
+    return { flow, views, home };
+  }
+
+  it('says to start the app when there is nothing to sign in to', async () => {
+    const { flow, views } = bare();
+
+    await flow.sync(Browser.Chrome);
+
+    expect(views.at(-1)).toMatchObject({ problem: Problem.NoApp, chosen: Browser.Chrome, busy: null });
+  });
+
+  it('turns a read that throws into a problem', async () => {
+    const jarTarget = await devProxy(await listen(sessionApp()), tmpdir());
+    open.push(jarTarget);
+    const views: SignInView[] = [];
+    const { flow, home } = bare({ target: () => ({ jar: jarTarget.jar, upstream: 'http://localhost:1/' }), post: (view) => {
+        views.push(view);
+        if (views.length === 1) {
+          throw new Error('boom');
+        }
+      }
+    });
+    write(home, CHROME_COOKIES, await chromeDb());
+
+    await flow.sync(Browser.Chrome);
+
+    expect(views.at(-1)).toMatchObject({ problem: Problem.Failed, busy: null });
+  });
+
+  it('shows the row busy while it reads', async () => {
+    const jarTarget = await devProxy(await listen(sessionApp()), tmpdir());
+    open.push(jarTarget);
+    const { flow, views, home } = bare({ target: () => ({ jar: jarTarget.jar, upstream: 'http://localhost:1/' }) });
+    write(home, CHROME_COOKIES, await chromeDb());
+
+    await flow.sync(Browser.Chrome);
+
+    expect(views.map((v) => v.busy)).toEqual([Browser.Chrome, null]);
+  });
+
+  it('explains a Keychain prompt that nobody answers, and lets the next click retry', async () => {
+    const jarTarget = await devProxy(await listen(sessionApp()), tmpdir());
+    open.push(jarTarget);
+    let answer = false;
+    const { flow, views, home } = bare({
+      target: () => ({ jar: jarTarget.jar, upstream: 'http://localhost:1/' }),
+      password: () => (answer ? Promise.resolve(FIXTURE_PASSWORD) : new Promise(() => undefined))
+    });
+    write(home, CHROME_COOKIES, await chromeDb());
+
+    await flow.sync(Browser.Chrome);
+    expect(views.at(-1)).toMatchObject({ problem: Problem.KeychainSlow, busy: null });
+
+    answer = true;
+    await flow.sync(Browser.Chrome);
+    expect(views.at(-1)).toMatchObject({ problem: null, synced: Browser.Chrome, busy: null });
+  });
+});
