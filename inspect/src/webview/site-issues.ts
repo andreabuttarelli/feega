@@ -1,5 +1,3 @@
-import { matchRoute } from '../route-match';
-
 export enum Severity {
   Error = 'error',
   Warning = 'warning',
@@ -19,7 +17,6 @@ export enum Group {
 
 export enum IssueKind {
   LinkBroken = 'link-broken',
-  LinkUnknownRoute = 'link-unknown-route',
   LinkUnreachable = 'link-unreachable',
   Exception = 'exception',
   Console = 'console',
@@ -36,7 +33,6 @@ export type Rule = { severity: Severity; group: Group; label: string; threshold:
 
 export const RULES: Record<IssueKind, Rule> = {
   [IssueKind.LinkBroken]: { severity: Severity.Error, group: Group.Links, label: 'Broken link', threshold: null },
-  [IssueKind.LinkUnknownRoute]: { severity: Severity.Error, group: Group.Links, label: 'Link to a missing page', threshold: null },
   [IssueKind.LinkUnreachable]: { severity: Severity.Warning, group: Group.Links, label: 'Link that did not answer', threshold: null },
   [IssueKind.Exception]: { severity: Severity.Error, group: Group.Errors, label: 'Uncaught error', threshold: null },
   [IssueKind.Console]: { severity: Severity.Warning, group: Group.Errors, label: 'Console error', threshold: null },
@@ -49,13 +45,12 @@ export const RULES: Record<IssueKind, Rule> = {
   [IssueKind.TextClipped]: { severity: Severity.Warning, group: Group.Mobile, label: 'Text cut off on a phone', threshold: 2 }
 };
 
-export const LIMITS = { phoneWidth: 480, elements: 5, links: 200, linkConcurrency: 3, apiPrefix: '/api/' };
+export const LIMITS = { phoneWidth: 480, elements: 5, links: 200, linkConcurrency: 3 };
 
 const SEVERITY_RANK: Record<Severity, number> = { [Severity.Error]: 2, [Severity.Warning]: 1, [Severity.Info]: 0 };
 
 export const severityRank = (severity: Severity): number => SEVERITY_RANK[severity];
 
-const FILE_PATH = /\.[a-z0-9]{1,8}$/i;
 const SERVER_STATUS = 500;
 const FAILED_STATUS = 400;
 
@@ -74,7 +69,7 @@ export type CheckReport = {
 
 export type Issue = { kind: IssueKind; severity: Severity; message: string; src: string | null; count: number };
 
-export type Context = { statuses: Record<string, number | null>; routes: string[] };
+export type Context = { statuses: Record<string, number | null> };
 
 export const bridgeRules = () => ({
   tolerance: Math.min(...Object.values(RULES).flatMap((rule) => (rule.group === Group.Mobile && rule.threshold !== null ? [rule.threshold] : []))),
@@ -101,19 +96,12 @@ const ERROR_KINDS: Record<string, (item: ErrorItem) => IssueKind> = {
 
 const errorIssues = (items: ErrorItem[]): Issue[] => items.flatMap((item) => (ERROR_KINDS[item.kind] ? [issueOf(ERROR_KINDS[item.kind](item), item.message, item.src, item.count)] : []));
 
-const hasPage = (routes: string[], path: string) => routes.some((route) => matchRoute(route, path) !== null);
-
-const isPageLike = (path: string) => !FILE_PATH.test(path) && !path.startsWith(LIMITS.apiPrefix);
-
-function linkIssue(site: LinkSite, { statuses, routes }: Context): Issue | null {
+function linkIssue(site: LinkSite, { statuses }: Context): Issue | null {
   const name = site.text === '' ? 'Link' : site.text;
   const status = statuses[site.path];
   const goes = `${name} goes to ${site.path}`;
   if (status !== undefined && status !== null && status >= FAILED_STATUS) {
     return issueOf(IssueKind.LinkBroken, `${goes}: ${status}`, site.src);
-  }
-  if (isPageLike(site.path) && !hasPage(routes, site.path)) {
-    return issueOf(IssueKind.LinkUnknownRoute, `${goes}: no such page`, site.src);
   }
 
   return status === null ? issueOf(IssueKind.LinkUnreachable, `${goes}: no answer`, site.src) : null;

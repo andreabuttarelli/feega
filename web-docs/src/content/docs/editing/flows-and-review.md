@@ -35,7 +35,7 @@ Flows checks every page for what is broken, without recording anything. The chec
 
 Three things are checked:
 
-- **Broken links.** Each link to a page of your project is looked up in the routes of the project and requested from your dev server. A link is reported when the server answers 404 or 5xx, when no page matches it, or when the server does not answer. Links to files such as `/cv.pdf` and to `/api/` paths are only requested. Links to other sites are not checked.
+- **Broken links.** Each link to the same site is requested from your dev server. A link is reported when the server answers 404 or 5xx, or does not answer. Links to other sites are not checked.
 - **Errors.** Console errors, uncaught errors and unhandled promise rejections, images and scripts that fail to load, and `fetch` or `XMLHttpRequest` calls that answer 4xx or 5xx or never answer.
 - **Phone problems.** In a phone-width page, a page that scrolls sideways, elements that stick out past the screen, and text cut off by a box with `overflow: hidden`. Menus waiting off screen, fixed elements, boxes that scroll and text with an ellipsis are left out.
 

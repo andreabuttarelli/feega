@@ -3,7 +3,6 @@ import { Group, IssueKind, LIMITS, RULES, Severity, bridgeRules, issuesOfReport,
 
 const empty: CheckReport = { path: '/', viewport: { w: 1280, h: 800 }, errors: [], links: [], overflow: { page: null, elements: [] }, clipped: [] };
 const phone: CheckReport = { ...empty, viewport: { w: 390, h: 844 } };
-const ROUTES = ['/', '/pricing', '/blog/[slug]'];
 
 describe('RULES', () => {
   it('gives every kind a severity, a group and a label', () => {
@@ -32,19 +31,19 @@ describe('issuesOfReport: errors', () => {
     ['console', 'bad prop', IssueKind.Console],
     ['resource', 'img failed to load: /a.png', IssueKind.Resource]
   ])('turns a %s error into its issue', (kind, message, expected) => {
-    const [issue] = issuesOfReport({ ...empty, errors: [error(kind, message)] }, { statuses: {}, routes: ROUTES });
+    const [issue] = issuesOfReport({ ...empty, errors: [error(kind, message)] }, { statuses: {} });
 
     expect(issue).toMatchObject({ kind: expected, severity: RULES[expected].severity, message, count: 1 });
   });
 
   it('tells a server error from a client error from no answer', () => {
-    const issues = issuesOfReport({ ...empty, errors: [error('request', 'GET /a: 500', { status: 500 }), error('request', 'GET /b: 404', { status: 404 }), error('request', 'GET /c: failed')] }, { statuses: {}, routes: ROUTES });
+    const issues = issuesOfReport({ ...empty, errors: [error('request', 'GET /a: 500', { status: 500 }), error('request', 'GET /b: 404', { status: 404 }), error('request', 'GET /c: failed')] }, { statuses: {} });
 
     expect(issues.map((i) => i.kind)).toEqual([IssueKind.RequestServer, IssueKind.RequestClient, IssueKind.RequestFailed]);
   });
 
   it('keeps the element that asked, and how many times', () => {
-    const [issue] = issuesOfReport({ ...empty, errors: [error('resource', 'img failed to load: /a.png', { src: 'src/Hero.tsx:3:5', count: 4 })] }, { statuses: {}, routes: ROUTES });
+    const [issue] = issuesOfReport({ ...empty, errors: [error('resource', 'img failed to load: /a.png', { src: 'src/Hero.tsx:3:5', count: 4 })] }, { statuses: {} });
 
     expect(issue).toMatchObject({ src: 'src/Hero.tsx:3:5', count: 4 });
   });
@@ -52,7 +51,7 @@ describe('issuesOfReport: errors', () => {
 
 describe('issuesOfReport: links', () => {
   const link = (path: string, extra = {}) => ({ path, src: 'src/Nav.tsx:2:1', text: 'Go', ...extra });
-  const issues = (links: ReturnType<typeof link>[], statuses: Record<string, number | null> = {}) => issuesOfReport({ ...empty, links }, { statuses, routes: ROUTES });
+  const issues = (links: ReturnType<typeof link>[], statuses: Record<string, number | null> = {}) => issuesOfReport({ ...empty, links }, { statuses });
 
   it('says nothing about a link to a page that exists and answers', () => {
     expect(issues([link('/pricing'), link('/blog/hello')], { '/pricing': 200, '/blog/hello': 200 })).toEqual([]);
@@ -62,12 +61,8 @@ describe('issuesOfReport: links', () => {
     expect(issues([link('/blog/gone')], { '/blog/gone': 404 })).toEqual([{ kind: IssueKind.LinkBroken, severity: Severity.Error, message: 'Go goes to /blog/gone: 404', src: 'src/Nav.tsx:2:1', count: 1 }]);
   });
 
-  it('flags a link to a route the project does not have', () => {
-    expect(issues([link('/careers')], { '/careers': 200 })).toEqual([{ kind: IssueKind.LinkUnknownRoute, severity: Severity.Error, message: 'Go goes to /careers: no such page', src: 'src/Nav.tsx:2:1', count: 1 }]);
-  });
-
-  it('names a broken link once, whichever way it was found', () => {
-    expect(issues([link('/careers')], { '/careers': 404 }).map((i) => i.kind)).toEqual([IssueKind.LinkBroken]);
+  it('does not call a link broken because the project has no page file for it', () => {
+    expect(issues([link('/careers'), link('/wiki/a/raw')], { '/careers': 200, '/wiki/a/raw': 200 })).toEqual([]);
   });
 
   it('flags a link nobody could reach', () => {
@@ -78,11 +73,7 @@ describe('issuesOfReport: links', () => {
     expect(issues([link('/pricing')])).toEqual([]);
   });
 
-  it('does not take a file or an api path for a missing page', () => {
-    expect(issues([link('/cv.pdf'), link('/api/export')], { '/cv.pdf': 200, '/api/export': 200 })).toEqual([]);
-  });
-
-  it('still flags a file that is gone', () => {
+  it('flags a file that is gone', () => {
     expect(issues([link('/cv.pdf')], { '/cv.pdf': 404 }).map((i) => i.kind)).toEqual([IssueKind.LinkBroken]);
   });
 
@@ -98,13 +89,13 @@ describe('issuesOfReport: mobile', () => {
   it('says nothing about overflow measured on a wide page', () => {
     const wide = { ...empty, overflow: { page: { scrollWidth: 1400, width: 1280 }, elements: [{ src: 'src/A.tsx:1:1', tag: 'div', overflow: 120 }] }, clipped: [{ src: null, tag: 'h1', text: 'x', overflow: 40 }] };
 
-    expect(issuesOfReport(wide, { statuses: {}, routes: ROUTES })).toEqual([]);
+    expect(issuesOfReport(wide, { statuses: {} })).toEqual([]);
   });
 
   it('reports a phone page that scrolls sideways, the elements that spill and the text that is cut', () => {
     const report = { ...phone, overflow: { page: { scrollWidth: 620, width: 390 }, elements: [{ src: 'src/Hero.tsx:9:5', tag: 'img', overflow: 150 }] }, clipped: [{ src: 'src/Title.tsx:4:3', tag: 'h1', text: 'A very long headline', overflow: 100 }] };
 
-    expect(issuesOfReport(report, { statuses: {}, routes: ROUTES })).toEqual([
+    expect(issuesOfReport(report, { statuses: {} })).toEqual([
       { kind: IssueKind.PageOverflow, severity: Severity.Error, message: 'The page scrolls sideways: 620px wide on a 390px screen', src: null, count: 1 },
       { kind: IssueKind.ElementOverflow, severity: Severity.Warning, message: '<img> sticks out 150px past the screen', src: 'src/Hero.tsx:9:5', count: 1 },
       { kind: IssueKind.TextClipped, severity: Severity.Warning, message: '<h1> cuts off its text: "A very long headline"', src: 'src/Title.tsx:4:3', count: 1 }
@@ -114,8 +105,8 @@ describe('issuesOfReport: mobile', () => {
   it('calls a screen as wide as the limit a phone, and a wider one not', () => {
     const at = (w: number) => ({ ...empty, viewport: { w, h: 800 }, overflow: { page: { scrollWidth: 900, width: w }, elements: [] } });
 
-    expect(issuesOfReport(at(LIMITS.phoneWidth), { statuses: {}, routes: ROUTES })).toHaveLength(1);
-    expect(issuesOfReport(at(LIMITS.phoneWidth + 1), { statuses: {}, routes: ROUTES })).toEqual([]);
+    expect(issuesOfReport(at(LIMITS.phoneWidth), { statuses: {} })).toHaveLength(1);
+    expect(issuesOfReport(at(LIMITS.phoneWidth + 1), { statuses: {} })).toEqual([]);
   });
 });
 

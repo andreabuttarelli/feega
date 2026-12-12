@@ -49,11 +49,9 @@ export function siteChecksState() {
   }
 
   function problems(rows: PageRow[]): PageProblems[] {
-    const routes = rows.map((row) => row.route);
-
     return rows.filter(canOpen).map((row) => {
       const reports = Object.values(state.heard).filter((one) => one.route === row.route);
-      const issues = mergeIssues(reports.map(({ report }) => issuesOfReport(report, { statuses: state.statuses, routes })));
+      const issues = mergeIssues(reports.map(({ report }) => issuesOfReport(report, { statuses: state.statuses })));
 
       return pageProblems(row.route, reports.at(-1)?.report.path ?? row.route, issues, { checked: reports.some(({ report }) => report.viewport.w <= LIMITS.phoneWidth), changed: state.changed.includes(row.route) });
     });

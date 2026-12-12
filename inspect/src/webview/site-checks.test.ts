@@ -60,7 +60,7 @@ describe('siteChecksState', () => {
     checks.heard('/::desktop', '/', report({ links }));
 
     expect(checks.missing(report({ links }))).toEqual(['/gone', '/']);
-    expect(checks.problems([row('/')])[0].issues.map((i) => i.kind)).toEqual([IssueKind.LinkUnknownRoute]);
+    expect(checks.problems([row('/')])[0].issues).toEqual([]);
 
     checks.learned([{ path: '/gone', status: 404 }, { path: '/', status: 200 }]);
 
