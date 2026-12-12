@@ -99,7 +99,7 @@ import { pluginsSession } from './plugins-session';
 import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
 import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
-import { appSwitch } from './app-root';
+import { appSwitch, plannedRoot } from './app-root';
 import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
@@ -517,7 +517,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await edits.structure({ op: StructureOp.Add, at, add: { kind: AddKind.Image, src: copied.url, place } }).then((out) => edited(out, null));
   }
 
-  const appRootNow = () => join(root, running?.plan.appDir ?? '');
+  const appRootNow = () => plannedRoot(workspace, root, running?.plan.appDir ?? null);
   const variantPreview = variantPreviews({ root: () => root, plan: () => running?.plan ?? null, launcher: () => join(appRootNow(), LAUNCHER_DIR), bridge: () => (running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject) });
   pageVariantsNow = pageVariants({
     root: () => root,
