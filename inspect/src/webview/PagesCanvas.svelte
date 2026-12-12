@@ -83,7 +83,7 @@
   const RECORDED_OFFSET = 700;
   const recorded = $derived(layoutRecorded(flows, { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
   const VARIANTS_OFFSET = 700;
-  const band = $derived(bandOf(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })), pageVariants?.rows ?? [], base, pageUrlOf, { x: layout.bounds.x, y: Math.max(layout.bounds.y + layout.bounds.height, recorded.bounds.y + recorded.bounds.height) + VARIANTS_OFFSET }));
+  const band = $derived(bandOf(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })), pageVariants?.rows ?? [], base, pageUrlOf, { x: layout.bounds.x, y: Math.max(layout.bounds.y + layout.bounds.height, recorded.bounds ? recorded.bounds.y + recorded.bounds.height : 0) + VARIANTS_OFFSET }));
   const pickedVariant = (card: BandCard) => (onvariant(card.id, card.route), onopen({ route: card.route, size: Size.Desktop }));
   const bounds = $derived(band.cards.length ? unionOf(unionOf(layout.bounds, recorded.bounds), band.bounds) : unionOf(layout.bounds, recorded.bounds));
   const recordedLines = $derived(recordedArrows(recorded.cards, view.scale));
