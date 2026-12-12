@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Browser, Problem, type SignInView } from '../messages';
+import { DialogKind } from './sign-in-view';
 import SignInDialog from './SignInDialog.svelte';
 import SignInMenu from './SignInMenu.svelte';
 
@@ -12,14 +13,14 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, asked: false, problem: null, ...over });
+const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, ...over });
 
 const handlers = () => ({ onsync: vi.fn(), onskip: vi.fn(), onforget: vi.fn(), onaccess: vi.fn() });
 
 const q = (testid: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${testid}"]`)];
 
-function dialog(sign: SignInView, on = handlers()) {
-  mounted = mount(SignInDialog, { target: document.body, props: { sign, ...on } });
+function dialog(sign: SignInView, on = handlers(), kind = DialogKind.First) {
+  mounted = mount(SignInDialog, { target: document.body, props: { sign, kind, ...on } });
   flushSync();
 
   return on;
@@ -39,6 +40,30 @@ describe('the first-open dialog', () => {
     expect(document.body.textContent).toContain('Use your browser sign-in for this app?');
     expect(q('sign-in-choice').map((b) => b.dataset.browser)).toEqual([Browser.Safari]);
     expect(q('sign-in-skip')).toHaveLength(1);
+  });
+
+  it('lists every detected browser as a button', () => {
+    dialog(view({ installed: [Browser.Chrome, Browser.Safari, Browser.Firefox, Browser.Brave, Browser.Opera] }));
+
+    expect(q('sign-in-choice').map((b) => b.dataset.browser)).toEqual([Browser.Chrome, Browser.Safari, Browser.Firefox, Browser.Brave, Browser.Opera]);
+  });
+
+  it('says the page asks to sign in when a login page opened it', () => {
+    dialog(view({ login: true }));
+
+    expect(q('sign-in-heading')[0].textContent).toBe('This page asks you to sign in. Use your browser sign-in?');
+  });
+
+  it('tells where to sign in when the chosen browser has no session', () => {
+    dialog(view({ chosen: Browser.Firefox, asked: true, problem: Problem.NoneForApp, tried: { browser: Browser.Firefox, origin: 'http://localhost:3000' } }), handlers(), DialogKind.Problem);
+
+    expect(q('sign-in-heading')[0].textContent).toBe('Sign in to http://localhost:3000 in Firefox first');
+  });
+
+  it('tells to choose Always Allow in the Keychain prompt', () => {
+    dialog(view());
+
+    expect(document.body.textContent).toContain('Always Allow');
   });
 
   it('a choice syncs that browser and Not now skips', () => {
@@ -76,21 +101,39 @@ describe('the address bar icons', () => {
     expect(q('sign-in-icon')[1].querySelector('[data-testid="sign-in-synced"]')).not.toBeNull();
   });
 
-  it('opens a popover that syncs, forgets and lists the other browsers', () => {
-    const on = menu(view({ installed: [Browser.Chrome, Browser.Brave], synced: Browser.Chrome }));
+  it('opens a popover that syncs and forgets', () => {
+    const on = menu(view({ synced: Browser.Chrome }));
 
     q('sign-in-icon')[0].click();
     flushSync();
 
     expect(q('sign-in-sync')[0].textContent).toBe('Sync sign-in from Chrome');
     expect(q('sign-in-forget')[0].textContent).toBe('Forget Chrome sign-in');
-    expect(q('sign-in-other').map((b) => b.dataset.browser)).toEqual([Browser.Brave]);
     q('sign-in-sync')[0].click();
     q('sign-in-forget')[0].click();
-    q('sign-in-other')[0].click();
 
-    expect(on.onsync.mock.calls).toEqual([[Browser.Chrome], [Browser.Brave]]);
+    expect(on.onsync).toHaveBeenCalledWith(Browser.Chrome);
     expect(on.onforget).toHaveBeenCalled();
+  });
+
+  it('shows three icons at most and a chevron for the rest', () => {
+    const on = menu(view({ installed: [Browser.Chrome, Browser.Safari, Browser.Firefox, Browser.Brave, Browser.Arc], synced: Browser.Arc }));
+
+    expect(q('sign-in-icon').map((i) => i.dataset.browser)).toEqual([Browser.Chrome, Browser.Safari, Browser.Firefox]);
+    expect(q('sign-in-more')).toHaveLength(1);
+    expect(q('sign-in-more')[0].querySelector('[data-testid="sign-in-synced"]')).not.toBeNull();
+    q('sign-in-more')[0].click();
+    flushSync();
+
+    expect(q('sign-in-other').map((b) => b.dataset.browser)).toEqual([Browser.Brave, Browser.Arc]);
+    q('sign-in-other')[1].click();
+    expect(on.onsync).toHaveBeenCalledWith(Browser.Arc);
+  });
+
+  it('has no chevron when everything fits', () => {
+    menu(view());
+
+    expect(q('sign-in-more')).toHaveLength(0);
   });
 
   it('offers no Forget before anything is synced', () => {

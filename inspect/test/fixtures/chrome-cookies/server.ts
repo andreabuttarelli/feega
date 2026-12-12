@@ -15,3 +15,24 @@ export function sessionApp(): Server {
     res.writeHead(200, { 'content-type': 'text/html' }).end(page('<h1>Welcome back, Ada</h1><p>Your dashboard, signed in with your browser session.</p>'));
   });
 }
+
+const LOGIN_PAGE = page('<h1>Sign in to Acme</h1><p>Email and password, or use your session.</p>');
+
+export function loginApp(): Server {
+  return createServer((req, res) => {
+    const signedIn = (req.headers.cookie ?? '').split('; ').includes(`${SESSION_COOKIE}=${SESSION_VALUE}`);
+    if (req.url?.startsWith('/login') && signedIn) {
+      res.writeHead(302, { location: '/' }).end();
+      return;
+    }
+    if (req.url?.startsWith('/login')) {
+      res.writeHead(200, { 'content-type': 'text/html' }).end(LOGIN_PAGE);
+      return;
+    }
+    if (!signedIn) {
+      res.writeHead(302, { location: '/login?next=/' }).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html' }).end(page('<h1>Welcome back, Ada</h1><p>Your dashboard, signed in with your browser session.</p>'));
+  });
+}

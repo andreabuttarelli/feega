@@ -74,3 +74,78 @@ describe('devProxy with imported cookies', () => {
     expect(await (await fetch(`${url}/`)).text()).toBe('');
   });
 });
+
+describe('devProxy login page detection', () => {
+  const page = { headers: { accept: 'text/html' } };
+
+  function routedApp(): Server {
+    return createServer((req, res) => {
+      if (req.url === '/dashboard') {
+        res.writeHead(302, { location: '/login?next=/dashboard' }).end();
+        return;
+      }
+      if (req.url === '/private') {
+        res.writeHead(401, { 'content-type': 'text/html' }).end('no');
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html' }).end('ok');
+    });
+  }
+
+  async function watched() {
+    const made = await previewOf(routedApp());
+    const seen: string[] = [];
+    made.proxy.onLogin((path) => seen.push(path));
+
+    return { ...made, seen };
+  }
+
+  it('tells when a page redirects to a login path', async () => {
+    const { url, seen } = await watched();
+
+    await fetch(`${url}/dashboard`, { ...page, redirect: 'manual' });
+
+    expect(seen).toEqual(['/dashboard']);
+  });
+
+  it('tells when the page answers 401 or 403', async () => {
+    const { url, seen } = await watched();
+
+    await fetch(`${url}/private`, page);
+
+    expect(seen).toEqual(['/private']);
+  });
+
+  it('tells when the page is itself a login path', async () => {
+    const { url, seen } = await watched();
+
+    await fetch(`${url}/it/login`, page);
+
+    expect(seen).toEqual(['/it/login']);
+  });
+
+  it('says nothing for an ordinary page', async () => {
+    const { url, seen } = await watched();
+
+    await fetch(`${url}/pricing`, page);
+
+    expect(seen).toEqual([]);
+  });
+
+  it('ignores requests that are not page loads, such as API calls answering 401', async () => {
+    const { url, seen } = await watched();
+
+    await fetch(`${url}/private`, { headers: { accept: 'application/json' } });
+    await fetch(`${url}/private`, { headers: { accept: '*/*', 'sec-fetch-dest': 'script' } });
+
+    expect(seen).toEqual([]);
+  });
+
+  it('counts an iframe load, which is how the preview and the Flows cards load', async () => {
+    const { url, seen } = await watched();
+
+    await fetch(`${url}/private`, { headers: { accept: '*/*', 'sec-fetch-dest': 'iframe' } });
+
+    expect(seen).toEqual(['/private']);
+  });
+});

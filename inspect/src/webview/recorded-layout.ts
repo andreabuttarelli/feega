@@ -1,3 +1,4 @@
+import { isLoginPath } from '../login-page';
 import type { LoadedFlow, StepRect, Viewport } from '../host/flow-record';
 import type { Bounds } from './canvas-layout';
 import { FlowMark, StepStatus, stepKey, type Results } from './flow-status';
@@ -9,7 +10,7 @@ export const RECORDED_ROW_GAP = 240;
 const TITLE_SHARE = 2;
 const CURVE_REACH_MIN = 80;
 
-export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; rect: StepRect | null; viewport: Viewport };
+export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; rect: StepRect | null; viewport: Viewport };
 
 export type RecordedRow = { slug: string; name: string; x: number; y: number; height: number; mark: FlowMark };
 
@@ -24,7 +25,7 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
     flow.steps.forEach((step, index) => {
       const key = stepKey(flow.slug, index);
       const result = results[key];
-      cards.push({ key, flow: flow.slug, index, step: index + 1, x: origin.x + index * (RECORDED_CARD.w + RECORDED_GAP), y: rowTop + RECORDED_ROW_GAP / TITLE_SHARE, width: RECORDED_CARD.w, height: cardHeight, label: step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, rect: step.rect, viewport: flow.viewport });
+      cards.push({ key, flow: flow.slug, index, step: index + 1, x: origin.x + index * (RECORDED_CARD.w + RECORDED_GAP), y: rowTop + RECORDED_ROW_GAP / TITLE_SHARE, width: RECORDED_CARD.w, height: cardHeight, label: step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), rect: step.rect, viewport: flow.viewport });
     });
     rowTop += cardHeight + RECORDED_ROW_GAP;
   }

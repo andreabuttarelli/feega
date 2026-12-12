@@ -44,7 +44,7 @@ import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
-import { signIn } from '../src/host/chrome-session/sign-in.ts';
+import { signIn, type Choice } from '../src/host/chrome-session/sign-in.ts';
 import type { Password } from '../src/host/chrome-session/read.ts';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
@@ -81,7 +81,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent };
 
-export type PanelOptions = { content?: 'client'; signIn?: { home: string; apps?: string; password: Password }; attach?: string };
+export type PanelOptions = { content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password }; attach?: string };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -171,9 +171,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     : null;
   const previewIcons = previewQueue(fetch, (name, svg) => reply({ kind: ToView.IconPreview, name, svg }));
 
-  let signedAnswer = false;
+  let signedChoice: Choice | null = null;
   const browserSession = options.signIn
-    ? signIn({ ...options.signIn, target: () => (running.jar ? { jar: running.jar, upstream: running.upstream } : null), answered: { get: () => signedAnswer, set: async (value) => void (signedAnswer = value) }, post: (sign) => reply({ kind: ToView.SignIn, sign }) })
+    ? signIn({ ...options.signIn, target: () => (running.jar ? { jar: running.jar, upstream: running.upstream } : null), choice: { get: () => signedChoice, set: async (value) => void (signedChoice = value) }, post: (sign) => reply({ kind: ToView.BrowserSignIn, sign }) })
     : null;
 
   let audience = Audience.Agency;
@@ -198,11 +198,15 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await reply({ kind: ToView.App, url: running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
       await reply({ kind: ToView.Server, state: ServerState.Running });
       await browserSession?.attach();
+      running.onLogin?.(() => void browserSession?.loginSeen());
       await comments.show();
       await settingsShown();
     }
     if (m.kind === ToHost.SignInSync) {
       await browserSession?.sync((m as unknown as { browser: Browser }).browser);
+    }
+    if (m.kind === ToHost.SignInLogin) {
+      await browserSession?.loginSeen();
     }
     if (m.kind === ToHost.SignInForget) {
       await browserSession?.forget();

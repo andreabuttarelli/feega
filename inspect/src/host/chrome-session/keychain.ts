@@ -3,9 +3,9 @@ import type { Password } from './read';
 
 export type Exec = (file: string, args: string[]) => Promise<string>;
 
-const exec: Exec = (file, args) =>
+export const runTool: Exec = (file, args) =>
   new Promise((resolve, reject) => {
-    execFile(file, args, { encoding: 'utf8' }, (error, stdout) => (error ? reject(new Error('keychain refused')) : resolve(stdout)));
+    execFile(file, args, { encoding: 'utf8' }, (error, stdout) => (error ? reject(new Error('tool failed')) : resolve(stdout)));
   });
 
 export const passwordFrom =
@@ -18,4 +18,4 @@ export const passwordFrom =
     }
   };
 
-export const keychainPassword = passwordFrom(exec);
+export const keychainPassword = passwordFrom(runTool);

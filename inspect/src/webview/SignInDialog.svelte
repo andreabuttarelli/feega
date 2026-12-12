@@ -3,18 +3,20 @@
   import BrowserIcon from './BrowserIcon.svelte';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
-  import { BROWSER_LABEL, choicesOf, needsAccess, problemText } from './sign-in-view';
+  import { BROWSER_LABEL, DialogKind, headingOf, needsAccess, problemText } from './sign-in-view';
 
-  type Props = { sign: SignInView; onsync: (browser: Browser) => void; onskip: () => void; onaccess: () => void };
+  type Props = { sign: SignInView; kind: DialogKind; onsync: (browser: Browser) => void; onskip: () => void; onaccess: () => void };
 
-  let { sign, onsync, onskip, onaccess }: Props = $props();
+  let { sign, kind, onsync, onskip, onaccess }: Props = $props();
+
+  const heading = $derived(headingOf(sign, kind));
 </script>
 
-<Dialog label="Use your browser sign-in for this app?" testid="sign-in-dialog" size={DialogSize.Small} onescape={onskip} onclose={onskip}>
-  <h2>Use your browser sign-in for this app?</h2>
-  <p>Feega copies only the cookies of this app's own address, keeps them in memory, and sends them to the app. Nothing leaves your machine.</p>
+<Dialog label={heading} testid="sign-in-dialog" size={DialogSize.Small} onescape={onskip} onclose={onskip}>
+  <h2 data-testid="sign-in-heading">{heading}</h2>
+  <p>Feega copies only the cookies of this app's own address, keeps them in memory, and sends them to the app. Nothing leaves your machine. If macOS asks for your Keychain, choose Always Allow so it asks only once.</p>
   <div class="choices">
-    {#each choicesOf(sign) as browser (browser)}
+    {#each sign.installed as browser (browser)}
       <button type="button" class="browser" data-testid="sign-in-choice" data-browser={browser} onclick={() => onsync(browser)}><BrowserIcon {browser} size={16} />{BROWSER_LABEL[browser]}</button>
     {/each}
   </div>
@@ -41,6 +43,10 @@
 
   .problem {
     color: var(--ui-text);
+  }
+
+  .choices {
+    flex-wrap: wrap;
   }
 
   .choices,

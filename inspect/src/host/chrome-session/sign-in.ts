@@ -1,67 +1,136 @@
 import type { Browser, SignInView } from '../../messages';
-import { installedBrowsers } from './browsers';
+import { installedBrowsers, keychainService } from './browsers';
 import type { Cookie } from './cookies';
 import type { CookieJar } from './jar';
-import { readSignIn, type Password } from './read';
+import { Problem, readSignIn, type KeyCache, type Password } from './read';
 
 type Target = { jar: CookieJar; upstream: string };
 
-type Synced = { browser: Browser; hostname: string; cookies: Cookie[] };
+type Synced = { browser: Browser; hostname: string; fingerprint: string };
+
+export enum Skipped {
+  Skipped = 'skipped'
+}
+
+export type Choice = Browser | Skipped;
 
 export type SignInDeps = {
   home: string;
-  apps?: string;
+  appDirs?: string[];
+  defaultBrowser?: () => Promise<Browser | null>;
   password: Password;
+  keys?: KeyCache;
   target: () => Target | null;
-  answered: { get: () => boolean; set: (value: boolean) => Promise<unknown> };
+  choice: { get: () => Choice | null; set: (value: Choice | null) => Promise<unknown> };
   post: (view: SignInView) => unknown;
 };
 
+const fingerprintOf = (cookies: Cookie[]) => JSON.stringify([...cookies].sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path)));
+
 export function signIn(deps: SignInDeps) {
   let synced: Synced | null = null;
-  let problem: SignInView['problem'] = null;
+  let problem: Problem | null = null;
+  let tried: SignInView['tried'] = null;
+  let login = false;
+  let revision = 0;
+  let pending: Promise<void> | null = null;
 
-  const view = async (): Promise<SignInView> => ({ installed: await installedBrowsers(deps.home, deps.apps), synced: synced?.browser ?? null, asked: deps.answered.get(), problem });
+  const chosen = (): Browser | null => {
+    const value = deps.choice.get();
+
+    return value === null || value === Skipped.Skipped ? null : value;
+  };
+
+  async function installed(): Promise<Browser[]> {
+    const all = await installedBrowsers(deps.home, deps.appDirs);
+    const preferred = (await deps.defaultBrowser?.()) ?? null;
+
+    return preferred && all.includes(preferred) ? [preferred, ...all.filter((browser) => browser !== preferred)] : all;
+  }
+
+  const view = async (): Promise<SignInView> => ({ installed: await installed(), synced: synced?.browser ?? null, chosen: chosen(), asked: deps.choice.get() !== null, problem, tried, login, revision });
   const publish = async () => void deps.post(await view());
 
-  async function sync(browser: Browser): Promise<void> {
+  async function read(browser: Browser, reload: 'always' | 'on-change'): Promise<void> {
     const target = deps.target();
     if (!target) {
       return;
     }
-    const hostname = new URL(target.upstream).hostname;
-    const found = await readSignIn({ home: deps.home, browser, hostname, password: deps.password });
+    const url = new URL(target.upstream);
+    const found = await readSignIn({ home: deps.home, browser, hostname: url.hostname, password: deps.password, keys: deps.keys });
     if ('problem' in found) {
+      target.jar.clear();
+      synced = null;
       problem = found.problem;
+      tried = found.problem === Problem.NoneForApp ? { browser, origin: url.origin } : null;
       await publish();
       return;
     }
-    problem = null;
-    synced = { browser, hostname, cookies: found.cookies };
+    const fingerprint = fingerprintOf(found.cookies);
+    const changed = fingerprint !== synced?.fingerprint || synced?.browser !== browser;
     target.jar.set(found.cookies);
-    await deps.answered.set(true);
+    synced = { browser, hostname: url.hostname, fingerprint };
+    problem = null;
+    tried = null;
+    login = false;
+    revision += reload === 'always' || changed ? 1 : 0;
     await publish();
   }
 
+  const once = (work: () => Promise<void>): Promise<void> => {
+    pending ??= work().finally(() => void (pending = null));
+
+    return pending;
+  };
+
+  async function sync(browser: Browser): Promise<void> {
+    if (!deps.target()) {
+      return;
+    }
+    await deps.choice.set(browser);
+    await once(() => read(browser, 'always'));
+  }
+
   async function forget(): Promise<void> {
+    const service = keychainService(synced?.browser ?? chosen() ?? ('' as Browser));
+    await deps.choice.set(null);
+    if (service) {
+      await deps.keys?.drop(service);
+    }
+    deps.target()?.jar.clear();
     synced = null;
     problem = null;
-    deps.target()?.jar.clear();
+    tried = null;
+    login = false;
     await publish();
   }
 
   async function skip(): Promise<void> {
-    await deps.answered.set(true);
+    await deps.choice.set(Skipped.Skipped);
     await publish();
   }
 
   async function attach(): Promise<void> {
     const target = deps.target();
-    if (synced && target && new URL(target.upstream).hostname === synced.hostname) {
-      target.jar.set(synced.cookies);
+    const browser = chosen();
+    const hostname = target ? new URL(target.upstream).hostname : null;
+    const holding = synced !== null && synced.browser === browser && synced.hostname === hostname && (target?.jar.size ?? 0) > 0;
+    if (!target || !browser || holding) {
+      await publish();
+      return;
     }
-    await publish();
+    await once(() => read(browser, 'on-change'));
   }
 
-  return { view, sync, forget, skip, attach };
+  async function loginSeen(): Promise<void> {
+    login = true;
+    const browser = chosen();
+    if (!browser || !deps.target()) {
+      await publish();
+      return;
+    }
+    await once(() => read(browser, 'on-change'));
+  }
+
+  return { view, sync, forget, skip, attach, loginSeen };
 }

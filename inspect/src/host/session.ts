@@ -125,8 +125,10 @@ import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
 import { homedir } from 'node:os';
+import { defaultBrowser } from './chrome-session/default-browser';
 import { keychainPassword } from './chrome-session/keychain';
-import { signIn as browserSignInOf } from './chrome-session/sign-in';
+import { signIn as browserSignInOf, type Choice } from './chrome-session/sign-in';
+import { secretKeys } from './chrome-session/secret-keys';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -1088,6 +1090,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   function adopt(started: Running, current: () => boolean) {
     running = started;
     void browserSession.attach();
+    started.onLogin?.(() => void browserSession.loginSeen());
     projects.start();
     started.exited((exit) => {
       lastExit = exit;
@@ -1294,11 +1297,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const browserSession = browserSignInOf({
     home: platform.browserSignIn?.home ?? homedir(),
-    apps: platform.browserSignIn?.apps,
+    appDirs: platform.browserSignIn?.appDirs,
+    defaultBrowser: platform.browserSignIn?.defaultBrowser ?? (() => defaultBrowser(platform.browserSignIn?.home ?? homedir())),
     password: platform.browserSignIn?.password ?? keychainPassword,
     target: () => (running?.jar ? { jar: running.jar, upstream: running.upstream } : null),
-    answered: { get: () => platform.stored<boolean>(Stored.SignInAnswered) ?? false, set: (value) => platform.store(Stored.SignInAnswered, value) },
-    post: (sign) => post({ kind: ToView.SignIn, sign })
+    keys: platform.secrets ? secretKeys(platform.secrets) : undefined,
+    choice: { get: () => platform.stored<Choice>(Stored.SignInChoice) ?? null, set: (value) => platform.store(Stored.SignInChoice, value) },
+    post: (sign) => post({ kind: ToView.BrowserSignIn, sign })
   });
 
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
@@ -1345,6 +1350,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),
     [ToHost.SignInSkip]: () => browserSession.skip(),
+    [ToHost.SignInLogin]: () => browserSession.loginSeen(),
     [ToHost.SignInOpenAccess]: () => platform.openExternal(FULL_DISK_ACCESS_PANE),
     [ToHost.SaveVariable]: (m) => edits.saveVariable(m.ask, m.name).then((out) => edited(out, m.ask)),
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),

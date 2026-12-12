@@ -1,17 +1,26 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { Browser, SignInView } from '../messages';
   import BrowserIcon from './BrowserIcon.svelte';
-  import { BROWSER_LABEL, choicesOf, needsAccess, othersOf, problemText, syncLabel } from './sign-in-view';
+  import { BROWSER_LABEL, inlineOf, moreOf, needsAccess, problemText, syncLabel } from './sign-in-view';
 
   type Props = { sign: SignInView; onsync: (browser: Browser) => void; onforget: () => void; onaccess: () => void };
 
   let { sign, onsync, onforget, onaccess }: Props = $props();
 
-  const others = $derived(othersOf(sign));
+  const more = $derived(moreOf(sign));
 </script>
 
-{#each choicesOf(sign) as browser (browser)}
+{#snippet notes()}
+  {#if sign.synced}<button type="button" class="dropdown-item" data-testid="sign-in-forget" onclick={onforget}>Forget {BROWSER_LABEL[sign.synced]} sign-in</button>{/if}
+  {#if sign.problem}
+    <p class="problem" data-testid="sign-in-problem">{problemText(sign.problem)}</p>
+    {#if needsAccess(sign)}<button type="button" class="dropdown-item" data-testid="sign-in-access" onclick={onaccess}>Open Full Disk Access settings</button>{/if}
+  {/if}
+{/snippet}
+
+{#each inlineOf(sign) as browser (browser)}
   <Popover.Root>
     <Popover.Trigger class="sign-in-icon" title={syncLabel(browser)} aria-label={syncLabel(browser)} data-testid="sign-in-icon" data-browser={browser} data-synced={sign.synced === browser}>
       <BrowserIcon {browser} />
@@ -20,21 +29,28 @@
     <Popover.Portal>
       <Popover.Content class="dropdown-menu sign-in-pop" align="end" sideOffset={8}>
         <button type="button" class="dropdown-item" data-testid="sign-in-sync" onclick={() => onsync(browser)}>{syncLabel(browser)}</button>
-        {#if sign.synced}<button type="button" class="dropdown-item" data-testid="sign-in-forget" onclick={onforget}>Forget {BROWSER_LABEL[sign.synced]} sign-in</button>{/if}
-        {#if others.length}
-          <p class="group">Other browsers</p>
-          {#each others as other (other)}
-            <button type="button" class="dropdown-item" data-testid="sign-in-other" data-browser={other} onclick={() => onsync(other)}><BrowserIcon browser={other} />{BROWSER_LABEL[other]}</button>
-          {/each}
-        {/if}
-        {#if sign.problem}
-          <p class="problem" data-testid="sign-in-problem">{problemText(sign.problem)}</p>
-          {#if needsAccess(sign)}<button type="button" class="dropdown-item" data-testid="sign-in-access" onclick={onaccess}>Open Full Disk Access settings</button>{/if}
-        {/if}
+        {@render notes()}
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>
 {/each}
+
+{#if more.length}
+  <Popover.Root>
+    <Popover.Trigger class="sign-in-icon" title="More browsers" aria-label="More browsers" data-testid="sign-in-more" data-synced={sign.synced !== null && more.includes(sign.synced)}>
+      <ChevronDown size={13} />
+      {#if sign.synced && more.includes(sign.synced)}<span class="synced" data-testid="sign-in-synced"></span>{/if}
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content class="dropdown-menu sign-in-pop" align="end" sideOffset={8}>
+        {#each more as other (other)}
+          <button type="button" class="dropdown-item" data-testid="sign-in-other" data-browser={other} onclick={() => onsync(other)}><BrowserIcon browser={other} />{syncLabel(other)}</button>
+        {/each}
+        {@render notes()}
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>
+{/if}
 
 <style>
   :global(.sign-in-icon) {
@@ -99,14 +115,9 @@
     background: var(--ui-input);
   }
 
-  .group,
   .problem {
     margin: 4px 8px 2px;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-  }
-
-  .problem {
     color: var(--ui-text);
+    font-size: var(--ui-text-xs);
   }
 </style>

@@ -1,7 +1,7 @@
 import type { GitRun } from './git-panel';
 import type { PublishedBridge } from './local-bridge/publish';
 import type { BridgeState } from './local-bridge/server';
-import type { AgentId, HostMessage, Source, ViewMessage } from '../messages';
+import type { AgentId, Browser, HostMessage, Source, ViewMessage } from '../messages';
 import type { Catalog } from '../../../packages/library/src/catalog';
 import type { ProFetch } from './pro-insert';
 import type { AccountStore } from './account';
@@ -20,6 +20,8 @@ import type { Adapters } from './ai/adapters';
 import type { AlertPort } from './ai/agent-alert';
 import type { SettingKey, SettingValue, Settings } from '../settings';
 
+type Thenable<T> = PromiseLike<T>;
+
 export enum Stored {
   Prefs = 'feegaInspect.prefs',
   History = 'feegaInspect.history',
@@ -31,7 +33,7 @@ export enum Stored {
   SkillInstalledSent = 'feegaInspect.skillInstalledSent',
   AiPolicy = 'feegaInspect.aiPolicy',
   AiChats = 'feegaInspect.aiChats',
-  SignInAnswered = 'feegaInspect.signInAnswered'
+  SignInChoice = 'feegaInspect.signInChoice'
 }
 
 import type { Password } from './chrome-session/read';
@@ -83,7 +85,8 @@ export type Platform = Transport & {
   support?: SupportStore;
   plugins?: PluginsHost;
   skillHint?: SkillHintHost;
-  browserSignIn?: { home: string; apps?: string; password: Password };
+  secrets?: { get: (key: string) => Thenable<string | undefined>; store: (key: string, value: string) => Thenable<void>; delete: (key: string) => Thenable<void> };
+  browserSignIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password };
   agents?: () => AgentId[];
   adapterDir?: string;
   chatImagesDir?: string;

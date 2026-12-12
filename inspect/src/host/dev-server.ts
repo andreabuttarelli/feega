@@ -61,7 +61,7 @@ const LAUNCH: Record<Framework, Launch> = {
   [Framework.Generic]: Launch.Script
 };
 
-export type Running = { url: string; upstream: string; jar?: CookieJar; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
+export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: () => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
 
 export enum Attach {
   IfRunning = 'if-running',
@@ -288,7 +288,7 @@ async function staticSite(root: string, folder: string, launcherSource: string, 
   const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, why: '', notice: null, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
   hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
 
-  return { url: proxy.url, upstream: site.url, jar: proxy.jar, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
+  return { url: proxy.url, upstream: site.url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
 }
 
 async function generatePrisma(appRoot: string, workspace: string, exec: string[], installedNow: boolean, hooks: StartHooks): Promise<void> {
@@ -364,7 +364,7 @@ async function attachedTo(url: string, plan: RunPlan, appRoot: string, launcherS
   const bridgeDir = join(appRoot, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
   const proxy = await devProxy(url, bridgeDir, textStamp(appRoot));
-  return { url: proxy.url, upstream: url, jar: proxy.jar, plan, launch: LAUNCH[plan.framework], attached: true, pid: null, command: `already running on ${url}`, stop: proxy.close, exited: () => undefined };
+  return { url: proxy.url, upstream: url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: LAUNCH[plan.framework], attached: true, pid: null, command: `already running on ${url}`, stop: proxy.close, exited: () => undefined };
 }
 
 export async function attachDev(root: string, launcherSource: string, url: string, asked: string | null): Promise<Running | Refused> {
@@ -515,5 +515,5 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   const proxy = row.proxied ? await devProxy(ready, bridgeDir, textStamp(appRoot)) : null;
   const stop = () => (proxy?.close(), stopGroup(child));
   time.done('started');
-  return { url: proxy?.url ?? ready, upstream: ready, jar: proxy?.jar, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
+  return { url: proxy?.url ?? ready, upstream: ready, jar: proxy?.jar, onLogin: proxy?.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
 }

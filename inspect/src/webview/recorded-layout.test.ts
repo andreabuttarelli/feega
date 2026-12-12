@@ -83,3 +83,19 @@ describe('recordedArrows', () => {
     expect(recordedArrows(cards, 1).map((a) => a.key)).toEqual(['a#0>a#1', 'b#0>b#1']);
   });
 });
+
+describe('layoutRecorded and login pages', () => {
+  it('marks a card whose page is a login page', () => {
+    const f = flow('a');
+    f.flow.steps[1].url = '/it/login';
+
+    expect(layoutRecorded([f], ORIGIN, {}, {}).cards.map((c) => c.login)).toEqual([false, true, false]);
+  });
+
+  it('marks the card of a step that reached a login page instead of its own', () => {
+    const f = flow('a');
+    const results = resultsOf(f.flow, { index: 1, fault: Fault.WrongRoute, expected: '/s2', got: '/login' });
+
+    expect(layoutRecorded([f], ORIGIN, results, {}).cards.map((c) => c.login)).toEqual([false, true, false]);
+  });
+});
