@@ -99,7 +99,7 @@ const click = (turn: Turn, pattern: RegExp): Move => {
 
   return found ? { kind: ActionKind.Click, ref: found.ref } : { kind: ActionKind.Scroll, dy: 400 };
 };
-const verdict = (over: Record<string, unknown>) => ({ wouldBuy: Buy.No, wouldSignUp: false, needFit: 3, price: null, trust: 3, topObjection: 'x', changeMyMind: 'y', quote: 'q', nps: 4, ...over });
+const verdict = (over: Record<string, unknown>) => ({ wouldBuy: Buy.No, wouldSignUp: false, needFit: 3, price: null, trust: 3, topObjection: 'None', changeMyMind: 'A clearer next step on the page', quote: 'q', nps: 4, ...over });
 const finish = (success: boolean, summary: string, v: Record<string, unknown>): Move => ({ kind: ActionKind.Done, success, summary, verdict: verdict(v) });
 const START_DELAY_MS: Record<string, number> = { ada: 0, bo: 14000, cleo: 6000, dev: 42000 };
 const memory = new Map<string, { typed: number; seen: Map<string, number> }>();

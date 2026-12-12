@@ -11,18 +11,22 @@ export type Facts = { path: string; phone: boolean; loadMs: number; tinyTaps: { 
 
 type Scan = { links: { path: string; text: string }[]; tiny: { text: string; h: number }[]; noAlt: number; contrast: { text: string; ratio: number }[]; scrollWidth: number; width: number };
 
-const scan = (minTap: number, minContrast: number): Scan => {
+const scan = ({ minTap, minContrast }: { minTap: number; minContrast: number }): Scan => {
   const rgb = (css: string) => (css.match(/[\d.]+/g) ?? []).map(Number);
   const lum = ([r, g, b]: number[]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-  const backdrop = (el: Element | null): number[] => {
+  const backdrop = (el: Element | null): number[] | null => {
     for (let node = el; node; node = node.parentElement) {
-      const c = rgb(getComputedStyle(node).backgroundColor);
+      const style = getComputedStyle(node);
+      if (style.backgroundImage !== 'none' || Number(style.opacity) < 1) {
+        return null;
+      }
+      const c = rgb(style.backgroundColor);
       if (c.length >= 3 && (c[3] ?? 1) > 0.5) {
         return c;
       }
     }
 
-    return [255, 255, 255];
+    return null;
   };
   const visible = (el: Element) => {
     const r = el.getBoundingClientRect();
@@ -39,10 +43,13 @@ const scan = (minTap: number, minContrast: number): Scan => {
     .flatMap((el) => {
       const fg = rgb(getComputedStyle(el).color);
       const bg = backdrop(el);
+      if (bg === null) {
+        return [];
+      }
       const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
       const ratio = Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
       const text = (el.textContent ?? '').trim().slice(0, 40);
-      if (ratio >= minContrast || seen.has(text)) {
+      if (ratio >= minContrast || ratio < 2 || seen.has(text)) {
         return [];
       }
       seen.add(text);
@@ -75,7 +82,7 @@ export function factsFinder(browser: Browser, origin: string) {
     const began = Date.now();
     await page.goto(new URL(path, origin).href, { waitUntil: 'load' }).catch(() => undefined);
     const loadMs = Date.now() - began;
-    const found = await page.evaluate(scan, MIN_TAP_PX, MIN_CONTRAST).catch((): Scan => ({ links: [], tiny: [], noAlt: 0, contrast: [], scrollWidth: 0, width: 0 }));
+    const found = await page.evaluate(scan, { minTap: MIN_TAP_PX, minContrast: MIN_CONTRAST }).catch((e): Scan => (console.log("SCAN FAILED", String(e).slice(0, 300)), { links: [], tiny: [], noAlt: 0, contrast: [], scrollWidth: 0, width: 0 }));
     await page.close();
     const unique = [...new Map(found.links.map((l) => [l.path, l])).values()];
     await Promise.all(unique.map((l) => statusOf(l.path)));

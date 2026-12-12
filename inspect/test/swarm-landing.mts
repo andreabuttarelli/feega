@@ -13,6 +13,7 @@ import { ActionKind } from '../src/swarm/types.ts';
 import { Buy, Price } from '../src/swarm/verdict.ts';
 
 const OUT = process.env.OUT_DIR!;
+const VIA_AGENT = true;
 const MODE = process.env.MODE === 'tour' ? 'tour' : 'download';
 const RECORD = process.env.RECORD === '1';
 const ORIGIN = process.env.LANDING_URL ?? 'http://localhost:5290';
@@ -102,7 +103,7 @@ const click = (turn: Turn, pattern: RegExp): Move => {
 
   return found ? { kind: ActionKind.Click, ref: found.ref } : { kind: ActionKind.Scroll, dy: 400 };
 };
-const verdict = (over: Record<string, unknown>) => ({ wouldBuy: Buy.No, wouldSignUp: false, needFit: 3, price: null, trust: 3, topObjection: 'x', changeMyMind: 'y', quote: 'q', nps: 4, ...over });
+const verdict = (over: Record<string, unknown>) => ({ wouldBuy: Buy.No, wouldSignUp: false, needFit: 3, price: null, trust: 3, topObjection: 'None', changeMyMind: 'A clearer next step on the page', quote: 'q', nps: 4, ...over });
 const finish = (success: boolean, summary: string, v: Record<string, unknown>): Move => ({ kind: ActionKind.Done, success, summary, verdict: verdict(v) });
 const START_DELAY_MS: Record<string, number> = MODE === 'download' ? { ada: 0, bo: 10000, cleo: 4000 } : { ada: 0, bo: 25000 };
 type Memory = { visited: string[]; noted: Set<string>; queue: string[] };
