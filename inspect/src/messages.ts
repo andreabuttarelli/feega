@@ -1,4 +1,6 @@
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
+import type { CachedSnap } from './host/flows-cache';
+import type { FlowsViewState } from './webview/flows-view-state';
 import type { StartCause } from './host/start-cause';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
@@ -340,6 +342,8 @@ export enum ToHost {
   Comments = 'comments',
   FlowsShow = 'flows-show',
   FlowSave = 'flow-save',
+  FlowsCacheShow = 'flows-cache-show',
+  FlowsCacheSave = 'flows-cache-save',
   NotesSave = 'notes-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
@@ -483,7 +487,7 @@ export type LaterEdit = { file: string; text: string };
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
@@ -562,6 +566,7 @@ export enum ToView {
   Classes = 'classes',
   Comments = 'comments',
   Flows = 'flows',
+  FlowsCache = 'flows-cache',
   Share = 'share',
   Library = 'library',
   Plugin = 'plugin',
@@ -754,6 +759,8 @@ export type HostMessage =
   | { kind: ToHost.Comments }
   | { kind: ToHost.FlowsShow }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[] }
+  | { kind: ToHost.FlowsCacheShow }
+  | { kind: ToHost.FlowsCacheSave; entries: CachedSnap[] }
   | { kind: ToHost.NotesSave; notes: Note[] }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
@@ -875,6 +882,7 @@ export type ViewMessage =
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[] }
+  | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }

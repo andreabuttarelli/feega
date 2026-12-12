@@ -19,6 +19,10 @@ A link that sits in a shared layout, such as the main navigation, is drawn once 
 
 Two more ways in: right-click an element and choose Show in flows to land on the arrows that leave it, and click a comment pinned to a snapshot to land on that snapshot. A project without a recorded flow shows one button, Record your first flow. Saving a recording lands on its new row.
 
+## Where you left it
+
+Flows reopens as you left it, per project: the zoom and position, the tablet and phone cards you showed, the pages you opened or folded and the value you picked for a dynamic page. This holds when you switch to Design or CMS and back, and after you restart VS Code. The pictures on the cards are kept too, so they show at once and the live pages replace them as they load. A picture is taken again when a file of its page changes. Zoom to fit, or a project you never moved around in, starts fitted to all pages. The pictures are kept in the extension's storage, not in your project.
+
 ## States and branches under a page
 
 Horizontal is navigation. Vertical, under a page, is what the page can become without changing its address. A chip on the page name, such as `3 states · 2 branches`, says what is under it. Click the chip to open that page, and click it again to fold it. Opening a chip zooms the canvas to that page and its tree, and folding it returns to the view you had. The expand all button in the zoom bar, or `E`, opens or folds every page and fits them all. A branch, such as a menu or a modal, opens on the same row as the card that led to it. Each card is numbered and says how it was reached, such as `1 Click 'Add'` and `2 Click 'New event'`, and an arrow leaves the clicked element for the next card. Branches of different triggers are separate rows, entered from the right of the page.
