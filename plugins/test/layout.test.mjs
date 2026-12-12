@@ -58,3 +58,12 @@ test('ci runs every plugin test suite', () => {
     assert.match(text, new RegExp(`plugins/${name}`));
   }
 });
+
+test('feega plugin ships the test skill in every manifest that lists skills', () => {
+  const claude = JSON.parse(read('plugins/feega/.claude-plugin/plugin.json'));
+  const market = JSON.parse(read('.claude-plugin/marketplace.json'));
+  assert.ok(claude.skills.includes('./skills/feega-test'));
+  assert.ok(market.plugins[0].skills.includes('./skills/feega-test'));
+  assert.match(read('plugins/feega/skills/feega-test/SKILL.md'), /^---\nname: feega-test\n/);
+  assert.match(read('plugins/feega/commands/feega-test.md'), /feega-test skill/);
+});

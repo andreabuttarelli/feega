@@ -9,5 +9,5 @@
   "repository": "https://github.com/andreabuttarelli/feega",
   "license": "Apache-2.0",
   "keywords": ["design", "visual-editor", "vite", "nextjs", "sveltekit", "tailwind", "vscode"],
-  "skills": ["./skills/feega"]
+  "skills": ["./skills/feega", "./skills/feega-test"]
 }

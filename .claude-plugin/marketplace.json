@@ -30,7 +30,8 @@
       ],
       "category": "development",
       "skills": [
-        "./skills/feega"
+        "./skills/feega",
+        "./skills/feega-test"
       ]
     }
   ]
