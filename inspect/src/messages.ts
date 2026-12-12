@@ -166,6 +166,14 @@ export enum ServerReach {
   LaunchOnly = 'launch-only'
 }
 
+export enum Browser {
+  Chrome = 'chrome',
+  Safari = 'safari',
+  Brave = 'brave',
+  Edge = 'edge',
+  Arc = 'arc'
+}
+
 export enum ServerAction {
   Start = 'start',
   Restart = 'restart',
