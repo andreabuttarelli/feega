@@ -186,6 +186,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     support: globalStateSupportStore(context.globalState),
     localBridge: publishLocal,
     secrets: context.secrets,
+    iconsDir: join(context.globalStorageUri.fsPath, 'browser-icons'),
     adapterDir: join(context.globalStorageUri.fsPath, 'adapters'),
     chatImagesDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'chat-images'),
     agents: () => machineAgents(vscode.env.appName, vscode.extensions.all.map((extension) => extension.id.toLowerCase())),

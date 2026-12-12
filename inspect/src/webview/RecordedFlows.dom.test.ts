@@ -15,12 +15,12 @@ afterEach(() => {
 
 const flow = { name: 'Sign up', slug: 'signup', start: '/', viewport: { w: 1280, h: 800 }, steps: [1, 2, 3].map((n) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Step ${n}`, src: null, rect: null, image: `signup/0${n}.webp` })) };
 
-function show(results = {}, marks = {}, replaying: string | null = null, shown = flow) {
+function show(results = {}, marks = {}, replaying: string | null = null, shown = flow, signinIcon?: string) {
   const laid = layoutRecorded([{ flow: shown, images: {} }], { x: 0, y: 0 }, results, marks);
   const onopen = vi.fn();
   const onreplay = vi.fn();
   const onsignin = vi.fn();
-  mounted = mount(RecordedFlows, { target: document.body, props: { cards: laid.cards, rows: laid.rows, replaying, onopen, onreplay, onsignin } });
+  mounted = mount(RecordedFlows, { target: document.body, props: { cards: laid.cards, rows: laid.rows, replaying, onopen, onreplay, onsignin, signinIcon } });
   flushSync();
 
   return { onopen, onreplay, onsignin };
@@ -94,6 +94,13 @@ describe('RecordedFlows', () => {
     expect(buttons).toHaveLength(1);
     expect(buttons[0].textContent).toBe('Sign in with your browser');
     expect(onsignin).toHaveBeenCalled();
+  });
+
+  it('draws the real browser icon in the sign-in button', () => {
+    const onLogin = { ...flow, steps: flow.steps.map((st, i) => (i === 1 ? { ...st, url: '/login' } : st)) };
+    show({}, {}, null, onLogin, 'data:image/png;base64,AAA');
+
+    expect(document.querySelector('[data-testid="flow-signin"] img')?.getAttribute('src')).toBe('data:image/png;base64,AAA');
   });
 
   it('offers nothing on ordinary cards', () => {

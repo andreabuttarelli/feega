@@ -46,7 +46,7 @@ export function headingOf(sign: SignInView, kind: DialogKind): string {
     return sign.tried ? `Sign in to ${sign.tried.origin} in ${BROWSER_LABEL[sign.tried.browser]} first` : 'Your browser sign-in needs attention';
   }
 
-  return sign.login ? 'This page asks you to sign in. Use your browser sign-in?' : 'Use your browser sign-in for this app?';
+  return sign.login ? 'This page asks you to sign in' : 'Use your browser sign-in?';
 }
 
 export const reloadWanted = (before: SignInView | null, after: SignInView): boolean => (before === null ? after.synced !== null : before.revision !== after.revision);

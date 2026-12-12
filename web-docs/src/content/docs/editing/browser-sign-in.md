@@ -9,7 +9,7 @@ If your app sits behind a login, the preview and the Flows cards can use the ses
 
 ## Turn it on
 
-The first time the preview opens for a project, Feega asks **Use your browser sign-in for this app?** It also asks when a page redirects to a login page (`/login`, `/signin`, `/auth` and the like), answers 401 or 403, or when the path itself is a login path. The dialog lists the browsers found on your Mac, the default browser first: Chrome, Safari, Firefox, Brave, Edge, Arc, Opera, Vivaldi and Chromium. A browser is listed only if its app is in `/Applications` or `~/Applications` and its cookie store exists. Pick one, or **Not now**.
+The first time the preview opens for a project, Feega asks **Use your browser sign-in?** It also asks when a page redirects to a login page (`/login`, `/signin`, `/auth` and the like), answers 401 or 403, or when the path itself is a login path. The dialog lists the browsers found on your Mac, the default browser first: Chrome, Safari, Firefox, Brave, Edge, Arc, Opera, Vivaldi and Chromium. A browser is listed only if its app is in `/Applications` or `~/Applications` and its cookie store exists. Each row shows the browser's own icon, read from the installed app, and the system default is tagged. Pick one, or **Not now**.
 
 Feega asks once per session. **Not now** is remembered for the project.
 

@@ -125,6 +125,9 @@ import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
 import { homedir } from 'node:os';
+import { browserIcons } from './chrome-session/browser-icons';
+import { appDirsOf } from './chrome-session/browsers';
+import { runTool } from './chrome-session/keychain';
 import { defaultBrowser } from './chrome-session/default-browser';
 import { keychainPassword } from './chrome-session/keychain';
 import { signIn as browserSignInOf, type Choice } from './chrome-session/sign-in';
@@ -1301,6 +1304,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     defaultBrowser: platform.browserSignIn?.defaultBrowser ?? (() => defaultBrowser(platform.browserSignIn?.home ?? homedir())),
     password: platform.browserSignIn?.password ?? keychainPassword,
     target: () => (running?.jar ? { jar: running.jar, upstream: running.upstream } : null),
+    icons: (browsers) => browserIcons(browsers, { appDirs: platform.browserSignIn?.appDirs ?? appDirsOf(platform.browserSignIn?.home ?? homedir()), cacheDir: platform.iconsDir ?? join(tmpdir(), 'feega-browser-icons'), run: runTool }),
     keys: platform.secrets ? secretKeys(platform.secrets) : undefined,
     choice: { get: () => platform.stored<Choice>(Stored.SignInChoice) ?? null, set: (value) => platform.store(Stored.SignInChoice, value) },
     post: (sign) => post({ kind: ToView.BrowserSignIn, sign })

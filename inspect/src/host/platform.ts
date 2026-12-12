@@ -85,6 +85,7 @@ export type Platform = Transport & {
   support?: SupportStore;
   plugins?: PluginsHost;
   skillHint?: SkillHintHost;
+  iconsDir?: string;
   secrets?: { get: (key: string) => Thenable<string | undefined>; store: (key: string, value: string) => Thenable<void>; delete: (key: string) => Thenable<void> };
   browserSignIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password };
   agents?: () => AgentId[];

@@ -13,7 +13,9 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, ...over });
+const ICONS = { [Browser.Chrome]: 'data:image/png;base64,CHROME', [Browser.Safari]: 'data:image/png;base64,SAFARI', [Browser.Firefox]: 'data:image/png;base64,FIREFOX' };
+
+const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, defaultBrowser: null, icons: ICONS, ...over });
 
 const handlers = () => ({ onsync: vi.fn(), onskip: vi.fn(), onforget: vi.fn(), onaccess: vi.fn() });
 
@@ -37,9 +39,36 @@ describe('the first-open dialog', () => {
   it('offers the installed browsers and Not now', () => {
     dialog(view({ installed: [Browser.Safari] }));
 
-    expect(document.body.textContent).toContain('Use your browser sign-in for this app?');
+    expect(document.body.textContent).toContain('Use your browser sign-in?');
     expect(q('sign-in-choice').map((b) => b.dataset.browser)).toEqual([Browser.Safari]);
     expect(q('sign-in-skip')).toHaveLength(1);
+  });
+
+  it('draws each browser with its real icon', () => {
+    dialog(view());
+
+    expect(q('sign-in-choice').map((row) => row.querySelector('img')?.getAttribute('src'))).toEqual([ICONS[Browser.Chrome], ICONS[Browser.Safari]]);
+  });
+
+  it('tags only the system default browser', () => {
+    dialog(view({ defaultBrowser: Browser.Safari }));
+
+    expect(q('sign-in-default')).toHaveLength(1);
+    expect(q('sign-in-default')[0].textContent).toBe('Default');
+    expect(q('sign-in-choice')[1].contains(q('sign-in-default')[0])).toBe(true);
+  });
+
+  it('tags nothing when no browser is the default', () => {
+    dialog(view());
+
+    expect(q('sign-in-default')).toHaveLength(0);
+  });
+
+  it('keeps the Keychain advice in a footnote', () => {
+    dialog(view());
+
+    expect(q('sign-in-footnote')[0].textContent).toContain('Always Allow');
+    expect(q('sign-in-footnote')[0].querySelector('svg')).not.toBeNull();
   });
 
   it('lists every detected browser as a button', () => {
@@ -51,7 +80,7 @@ describe('the first-open dialog', () => {
   it('says the page asks to sign in when a login page opened it', () => {
     dialog(view({ login: true }));
 
-    expect(q('sign-in-heading')[0].textContent).toBe('This page asks you to sign in. Use your browser sign-in?');
+    expect(q('sign-in-heading')[0].textContent).toBe('This page asks you to sign in');
   });
 
   it('tells where to sign in when the chosen browser has no session', () => {
@@ -101,13 +130,24 @@ describe('the address bar icons', () => {
     expect(q('sign-in-icon')[1].querySelector('[data-testid="sign-in-synced"]')).not.toBeNull();
   });
 
+  it('shows real icons and the default tag in the popover rows', () => {
+    menu(view({ installed: [Browser.Chrome, Browser.Safari, Browser.Firefox, Browser.Brave], defaultBrowser: Browser.Chrome }));
+
+    expect(q('sign-in-icon').map((i) => i.querySelector('img')?.getAttribute('src'))).toEqual([ICONS[Browser.Chrome], ICONS[Browser.Safari], ICONS[Browser.Firefox]]);
+    q('sign-in-icon')[0].click();
+    flushSync();
+
+    expect(q('sign-in-sync')[0].querySelector('img')?.getAttribute('src')).toBe(ICONS[Browser.Chrome]);
+    expect(q('sign-in-sync')[0].querySelector('[data-testid="sign-in-default"]')).not.toBeNull();
+  });
+
   it('opens a popover that syncs and forgets', () => {
     const on = menu(view({ synced: Browser.Chrome }));
 
     q('sign-in-icon')[0].click();
     flushSync();
 
-    expect(q('sign-in-sync')[0].textContent).toBe('Sync sign-in from Chrome');
+    expect(q('sign-in-sync')[0].getAttribute('aria-label')).toBe('Sync sign-in from Chrome');
     expect(q('sign-in-forget')[0].textContent).toBe('Forget Chrome sign-in');
     q('sign-in-sync')[0].click();
     q('sign-in-forget')[0].click();

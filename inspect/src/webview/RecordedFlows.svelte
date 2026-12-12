@@ -2,9 +2,9 @@
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import type { RecordedCard, RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onsignin: () => void };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onsignin: () => void; signinIcon?: string };
 
-  let { cards, rows, replaying, onopen, onreplay, onsignin }: Props = $props();
+  let { cards, rows, replaying, onopen, onreplay, onsignin, signinIcon }: Props = $props();
 </script>
 
 {#each rows as row (row.slug)}
@@ -18,7 +18,7 @@
 {#each cards as card (card.key)}
   <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
     <figcaption><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
-    {#if card.login}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>Sign in with your browser</button>{/if}
+    {#if card.login}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="16" height="16" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
       {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">No picture</span>{/if}
     </button>
@@ -40,6 +40,9 @@
     top: 0.4em;
     right: 0.4em;
     z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
     padding: 0.2em 0.8em;
     border: 0;
     border-radius: var(--ui-radius-sm);

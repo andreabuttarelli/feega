@@ -185,7 +185,7 @@ export enum Problem {
   FullDiskAccess = 'full-disk-access'
 }
 
-export type SignInView = { installed: Browser[]; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number };
+export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; icons: Partial<Record<Browser, string>> };
 
 export enum ServerAction {
   Start = 'start',

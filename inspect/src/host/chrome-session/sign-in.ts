@@ -2,6 +2,7 @@ import type { Browser, SignInView } from '../../messages';
 import { installedBrowsers, keychainService } from './browsers';
 import type { Cookie } from './cookies';
 import type { CookieJar } from './jar';
+import type { Icons } from './browser-icons';
 import { Problem, readSignIn, type KeyCache, type Password } from './read';
 
 type Target = { jar: CookieJar; upstream: string };
@@ -20,6 +21,7 @@ export type SignInDeps = {
   defaultBrowser?: () => Promise<Browser | null>;
   password: Password;
   keys?: KeyCache;
+  icons?: (browsers: Browser[]) => Promise<Icons>;
   target: () => Target | null;
   choice: { get: () => Choice | null; set: (value: Choice | null) => Promise<unknown> };
   post: (view: SignInView) => unknown;
@@ -41,14 +43,35 @@ export function signIn(deps: SignInDeps) {
     return value === null || value === Skipped.Skipped ? null : value;
   };
 
-  async function installed(): Promise<Browser[]> {
+  async function installed(): Promise<{ list: Browser[]; preferred: Browser | null }> {
     const all = await installedBrowsers(deps.home, deps.appDirs);
-    const preferred = (await deps.defaultBrowser?.()) ?? null;
+    const asked = (await deps.defaultBrowser?.()) ?? null;
+    if (!asked || !all.includes(asked)) {
+      return { list: all, preferred: null };
+    }
 
-    return preferred && all.includes(preferred) ? [preferred, ...all.filter((browser) => browser !== preferred)] : all;
+    return { list: [asked, ...all.filter((browser) => browser !== asked)], preferred: asked };
   }
 
-  const view = async (): Promise<SignInView> => ({ installed: await installed(), synced: synced?.browser ?? null, chosen: chosen(), asked: deps.choice.get() !== null, problem, tried, login, revision });
+  const iconCache = new Map<string, Icons>();
+
+  async function iconsOf(browsers: Browser[]): Promise<Icons> {
+    const key = browsers.join(',');
+    const held = iconCache.get(key);
+    if (held || !deps.icons) {
+      return held ?? {};
+    }
+    const made = await deps.icons(browsers);
+    iconCache.set(key, made);
+
+    return made;
+  }
+
+  const view = async (): Promise<SignInView> => {
+    const { list: found, preferred } = await installed();
+
+    return { installed: found, defaultBrowser: preferred, icons: await iconsOf(found), synced: synced?.browser ?? null, chosen: chosen(), asked: deps.choice.get() !== null, problem, tried, login, revision };
+  };
   const publish = async () => void deps.post(await view());
 
   async function read(browser: Browser, reload: 'always' | 'on-change'): Promise<void> {

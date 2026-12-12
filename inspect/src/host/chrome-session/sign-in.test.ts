@@ -51,6 +51,7 @@ async function world(start: { choice?: Choice | null; preferred?: Browser | null
       defaultBrowser: async () => start.preferred ?? null,
       password: async (service) => (state.asked.push(service), FIXTURE_PASSWORD),
       keys,
+      icons: async (browsers) => Object.fromEntries(browsers.map((b) => [b, `icon:${b}`])),
       target: () => ({ jar: proxy.jar, upstream: `http://localhost:${new URL(proxy.url).port}/` }),
       choice: { get: () => state.choice, set: async (value) => void (state.choice = value) },
       post: (view) => state.views.push(view)
@@ -102,6 +103,18 @@ describe('signIn with the sign-in of a browser', () => {
     expect(await flow.view()).toMatchObject({ installed: [Browser.Safari, Browser.Arc], synced: null, chosen: null, asked: false, problem: null, tried: null });
   });
 
+  it('sends an icon for every installed browser', async () => {
+    const { flow } = await world();
+
+    expect((await flow.view()).icons).toEqual({ safari: 'icon:safari' });
+  });
+
+  it('computes the icons once', async () => {
+    const { flow } = await world();
+
+    expect((await flow.view()).icons).toBe((await flow.view()).icons);
+  });
+
   it('lists the system default browser first, the others in table order', async () => {
     const { home, flow } = await world({ preferred: Browser.Arc });
     write(home, CHROME_COOKIES, await cookiesDb([]));
@@ -109,6 +122,7 @@ describe('signIn with the sign-in of a browser', () => {
     write(home, 'Application Support/BraveSoftware/Brave-Browser/Default/Cookies', await cookiesDb([]));
 
     expect((await flow.view()).installed).toEqual([Browser.Arc, Browser.Chrome, Browser.Safari, Browser.Brave]);
+    expect((await flow.view()).defaultBrowser).toBe(Browser.Arc);
   });
 
   it('uses the table order when the default browser is not installed', async () => {
@@ -116,6 +130,7 @@ describe('signIn with the sign-in of a browser', () => {
     write(home, CHROME_COOKIES, await cookiesDb([]));
 
     expect((await flow.view()).installed).toEqual([Browser.Chrome, Browser.Safari]);
+    expect((await flow.view()).defaultBrowser).toBeNull();
   });
 
   it('stores the choice once the browser is picked', async () => {
