@@ -85,7 +85,7 @@ try {
     window.__wire = [];
     const stamp = () => Math.round(performance.now());
     addEventListener('message', (event) => window.__wire.push(`${stamp()} in ${event.data?.type}${event.data?.id ? '#' + event.data.id : ''}${event.data?.result === null ? ' null' : ''}`));
-    addEventListener('click', (event) => window.__wire.push(`${stamp()} click ${event.target?.className?.toString().slice(0, 30)}`), true);
+    addEventListener('click', (event) => window.__wire.push(`${stamp()} click ${event.target?.className?.toString().slice(0, 30)} :: ${(event.target?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 160)}`), true);
     const original = window.postMessage;
     document.addEventListener('DOMContentLoaded', () => {
       const frameEl = () => document.querySelector('[data-testid="app-frame"]');
