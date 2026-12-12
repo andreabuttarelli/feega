@@ -1,12 +1,12 @@
 import type { FileChange } from '@feega/live-edit/files';
 import { applyPlan, createVariant, staleReason, discardVariant, listVariants, overridesOf, setShared } from '../../../packages/source-map/src/variants-store';
 import { Framework } from '@feega/dev-run/run-plan';
-import type { SharedChoice } from './variant-choice';
-import { isPageFile, variantToPage } from './variant-page';
+import type { DynamicChoice, SharedChoice } from './variant-choice';
+import { isPageFile, pageShape, variantToPage, type PageShape } from './variant-page';
 import type { Written } from './file-edits';
 import { watchVariants } from './variants-watch';
 
-export type VariantRow = { id: string; name: string; routes: string[]; files: number; components: number; url: string | null; shared: boolean };
+export type VariantRow = { id: string; name: string; routes: string[]; files: number; components: number; url: string | null; shared: boolean; page: PageShape };
 
 export type VariantsView = { rows: VariantRow[]; active: string | null; supported: boolean };
 
@@ -78,8 +78,9 @@ export function pageVariants(deps: Deps) {
     const rows = await Promise.all(
       manifests.map(async (m) => {
         const files = await overridesOf(deps.root(), m.id);
+        const page = await pageShape(deps.root(), m);
 
-        return { id: m.id, name: m.name, routes: m.routes, files: files.length, components: files.filter((file) => !isPageFile(file)).length, url: (await proxyOf(m.id))?.url ?? null, shared: m.shared };
+        return { id: m.id, name: m.name, routes: m.routes, files: files.length, components: files.filter((file) => !isPageFile(file) && !page.files.includes(file)).length, url: (await proxyOf(m.id))?.url ?? null, shared: m.shared, page };
       })
     );
 
@@ -96,7 +97,7 @@ export function pageVariants(deps: Deps) {
     const made = await createVariant(deps.root(), { name, routes: [route] });
     active = made.id;
 
-    return { id: made.id, name, routes: made.routes, files: 0, components: 0, url: (await proxyOf(made.id))?.url ?? null, shared: false };
+    return { id: made.id, name, routes: made.routes, files: 0, components: 0, url: (await proxyOf(made.id))?.url ?? null, shared: false, page: await pageShape(deps.root(), made) };
   }
 
   async function use(id: string | null): Promise<void> {
@@ -123,8 +124,8 @@ export function pageVariants(deps: Deps) {
     return { ok: true };
   }
 
-  async function toPage(id: string, route: string, shared: SharedChoice): Promise<Saved> {
-    const plan = await variantToPage(deps.root(), { id, route, shared });
+  async function toPage(id: string, route: string, shared: SharedChoice, dynamic?: DynamicChoice): Promise<Saved> {
+    const plan = await variantToPage(deps.root(), { id, route, shared, dynamic });
     if (!plan.ok) {
       return plan;
     }

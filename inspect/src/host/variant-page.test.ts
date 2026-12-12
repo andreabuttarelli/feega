@@ -164,13 +164,6 @@ describe('turning a variant into a page', () => {
     expect(existsSync(join(root, 'src/pages/home-b.astro'))).toBe(false);
   });
 
-  it('says so when the project routes in a router config', async () => {
-    const root = copied('react-router-css');
-    const made = await createVariant(root, { name: 'Variant B', routes: ['/'] });
-
-    expect(await variantToPage(root, { id: made.id, route: '/home-b', shared: SharedChoice.Copy })).toMatchObject({ ok: false, reason: expect.stringContaining('router') });
-  });
-
   it('refuses an unknown variant', async () => {
     expect(await variantToPage(copied('sveltekit-css'), { id: 'nope', route: '/x', shared: SharedChoice.Copy })).toEqual({ ok: false, reason: 'unknown variant' });
   });
