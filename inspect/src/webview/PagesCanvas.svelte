@@ -4,6 +4,7 @@
   import { capturer } from './canvas-capture';
   import { cardLinks } from './canvas-links';
     import { pageUrlOf } from './app-address';
+  import { externalLabel, frameIsExternal, isExternal } from './external-pages';
   import { startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { unsavedSnaps } from './canvas-cache';
@@ -302,7 +303,7 @@
 
   function heardCard(event: MessageEvent) {
     const cards = [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] iframe')].flatMap((frame) => (frame.contentWindow ? [frame.contentWindow] : []));
-    const paths = cardLinks(event, cards);
+    const paths = frameIsExternal(event.origin) ? null : cardLinks(event, cards);
     if (paths) {
       onlinks(paths);
     }
@@ -375,7 +376,7 @@
     <StickyNotes {notes} scale={view.scale} onchange={onnotes} />
     <VariantBand cards={band.cards} active={pageVariants?.active ?? null} onpick={pickedVariant} />
     {#each layout.rows as row (row.route)}
-      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{row.route}</button>{/if}{#if problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
+      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${row.x}px;top:${row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route} disabled={deskOf(row.route)?.target == null} onclick={() => deskOf(row.route) && openFrame(deskOf(row.route)!)}>{externalLabel(row.route)}</button>{/if}{#if isExternal(row.route)}<span class="tag" data-testid="canvas-external" title="A web page from outside this project">external</span>{/if}{#if problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}{#if hovered === row.route}<span class="tools" data-testid="canvas-tools">{#each EXTRA_DEVICES as { size, icon: Icon } (size)}<button type="button" class="tool" class:on={shownDevices(devices, row.route).includes(size)} data-testid="canvas-device" data-size={size} title={`Show ${SIZES[size].label}`} aria-label={`Show ${SIZES[size].label}`} onclick={() => toggle(row.route, size)}><Icon size="1em" /></button>{/each}{#if fileOf(row.route) !== null && !isErrorPage(row.route)}<button type="button" class="comment" data-testid="canvas-comment" title="Comment on this page" onclick={() => oncomment({ route: row.route, file: fileOf(row.route) })}>Comment</button>{/if}</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}
@@ -393,7 +394,7 @@
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={16} strokeWidth={1.5} /></button>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}
-    {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{frame.route}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}
+    {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{externalLabel(frame.route)}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}
     {#if frame.target === null}<div class="manual"><ExampleField pattern={frame.route} onadd={(path) => onadd(frame.route, path)} /></div>{/if}
   {/snippet}
 </CanvasShell>

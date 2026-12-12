@@ -1,4 +1,6 @@
 import { flowsHost } from '../src/host/flows-host.ts';
+import { externalPages } from '../src/host/external-pages.ts';
+import { externalFront } from '../src/host/external-front.ts';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -128,6 +130,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const copied: string[] = [];
   const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
   const flows = flowsHost({ root: () => appRoot, post: reply });
+  const externals = externalPages({ bridgeDir: () => launcher });
+  const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
+  const showApp = async () => reply({ kind: ToView.App, url: (await front.url()) ?? running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const history = () => reply({ kind: ToView.History, changes: edits.history(), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   const runPlugin = pluginCalls({
@@ -188,7 +193,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       return;
     }
     if (m.kind === ToHost.Ready) {
-      await reply({ kind: ToView.App, url: running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+      await showApp();
       await reply({ kind: ToView.Server, state: ServerState.Running });
       await comments.show();
       await settingsShown();
@@ -416,6 +421,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.FlowSave) {
       await flows.save(m.flow, m.images);
     }
+    if (m.kind === ToHost.Externals) {
+      const fronted = front.active();
+      await reply({ kind: ToView.Externals, ...(await externals.sync(m.urls as string[])) });
+      if (!fronted && (await front.url())) {
+        await showApp();
+      }
+    }
+    if (m.kind === ToHost.ExternalOffersList) {
+      await reply({ kind: ToView.ExternalOffers, offers: [] });
+    }
     if (m.kind === ToHost.NotesSave) {
       await flows.saveNotes(m.notes);
     }
@@ -454,6 +469,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const close = async () => {
     closed = true;
+    externals.stop();
+    front.stop();
     await browser.close();
     server.close();
     running.stop();

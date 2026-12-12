@@ -1,6 +1,8 @@
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
 import type { CachedSnap } from './host/flows-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
+import type { ExternalOffer } from './host/external-offers';
+import type { ExternalSync } from './host/external-pages';
 import type { StartCause } from './host/start-cause';
 import type { VariantsView } from './host/page-variants';
 import type { Account, ProblemView } from './host/invite/invite-problems';
@@ -345,6 +347,8 @@ export enum ToHost {
   FlowSave = 'flow-save',
   FlowsCacheShow = 'flows-cache-show',
   FlowsCacheSave = 'flows-cache-save',
+  Externals = 'externals',
+  ExternalOffersList = 'external-offers-list',
   NotesSave = 'notes-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
@@ -574,6 +578,8 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowsCache = 'flows-cache',
+  Externals = 'externals',
+  ExternalOffers = 'external-offers',
   Share = 'share',
   Library = 'library',
   Plugin = 'plugin',
@@ -769,6 +775,8 @@ export type HostMessage =
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[] }
   | { kind: ToHost.FlowsCacheShow }
   | { kind: ToHost.FlowsCacheSave; entries: CachedSnap[] }
+  | { kind: ToHost.Externals; urls: string[] }
+  | { kind: ToHost.ExternalOffersList }
   | { kind: ToHost.NotesSave; notes: Note[] }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
@@ -897,6 +905,8 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[] }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
+  | ({ kind: ToView.Externals } & ExternalSync)
+  | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }

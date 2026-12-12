@@ -19,7 +19,7 @@
 
 <svg class="flows" style={`--line-alpha:${alpha}`} class:quiet class:focus={active !== null && !quiet} data-testid="flow-arrows" aria-hidden="true">
   {#each arrows as arrow (arrow.key)}
-    <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:active={arrow.key === active?.key}>
+    <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:cross={arrow.cross} class:active={arrow.key === active?.key}>
       <path class="line" d={arrow.d} />
       <path class="head" d={arrow.head} />
       <path class="hit" data-testid="flow-hit" d={arrow.d} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} />
@@ -88,6 +88,11 @@
 
   .nav .line {
     stroke-dasharray: 6 5;
+  }
+
+  .cross .line {
+    stroke-dasharray: 2 6;
+    stroke-opacity: calc(var(--line-alpha) * 0.8);
   }
 
   .active .line {

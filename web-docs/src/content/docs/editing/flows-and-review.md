@@ -74,6 +74,20 @@ Each flow is a row on the canvas, left to right. Every snapshot has its step num
 
 Flows are plain files, so a team shares them through git: `.feega/flows/<name>.json` holds the steps (address, kind of action, source file and line of the element, label, position, picture) and `.feega/flows/<name>/01.webp` and the following files hold the pictures.
 
+## Web pages from other apps
+
+A journey often crosses apps: the landing on one dev server, the web app on another. In the Pages list, or beside the flows list, choose **Add web page**. Type an address or pick a dev server Feega found running:
+
+- another local dev server, on any port (`localhost:4001`)
+- a sibling app of the same workspace that is running
+- any `https` page
+
+Only `http` and `https` addresses are accepted. The page becomes a card with an **external** badge, has no source editing, and is kept with the project's Flows view.
+
+Feega serves each added origin through its own local proxy, so the same tools work on it: click, type, record and replay. A link or redirect from your project to an added origin lands on that origin's card, and a recorded flow can start on one origin and finish on another. Arrows between cards of different origins are dashed.
+
+Cookies of an added origin stay inside Feega, one jar per origin, and nothing is proxied that you did not add. A redirect to an address you did not add leaves the preview as usual.
+
 ## Replay a flow
 
 Replay runs the recorded steps again in a hidden copy of your running app and refreshes the pictures. Click Replay next to a flow name to replay that flow, or Replay all in the zoom bar to replay every flow, one after the other.

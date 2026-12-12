@@ -57,6 +57,19 @@ describe('layoutRecorded', () => {
   });
 });
 
+describe('recordedArrows across origins', () => {
+  const journey = (urls: string[]): LoadedFlow => ({ flow: { name: 'j', slug: 'j', start: urls[0], viewport: { w: 1280, h: 800 }, steps: urls.map((url, i) => ({ ...step(i + 1), url })) }, images: {} });
+
+  it('draws a dashed arrow where the journey changes origin and a plain one where it does not', () => {
+    const { cards } = layoutRecorded([journey(['/', '/signup', '/@localhost-4001/welcome'])], ORIGIN, {}, {});
+
+    const [within, across] = recordedArrows(cards, 1);
+
+    expect(within.cross).toBeUndefined();
+    expect(across.cross).toBe(true);
+  });
+});
+
 describe('recordedArrows', () => {
   it('runs from the acted element to the next snapshot', () => {
     const { cards } = layoutRecorded([flow('a')], ORIGIN, {}, {});
