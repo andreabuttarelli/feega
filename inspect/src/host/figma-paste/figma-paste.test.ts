@@ -31,6 +31,17 @@ function card() {
   return { meta: {}, nodes: [PAGE, frame, title, hidden], blobs: [] };
 }
 
+const BLUE = { r: 0.4105381965637207, g: 0.4615679383277893, b: 0.9208333492279053, a: 1 };
+const CLEAR_GREY = { r: 0.8509804010391235, g: 0.8509804010391235, b: 0.8509804010391235, a: 0 };
+const TOP_TO_BOTTOM = { m00: 0.008464545011520386, m01: 0.9999775886535645, m02: -0.004232272505760193, m10: -0.9999775886535645, m11: 0.002673737471923232, m12: 0.9999887943267822 };
+const IDENTITY = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 };
+const gradient = (type: string, transform: typeof IDENTITY) => ({ type, visible: true, opacity: 1, transform, stops: [{ color: BLUE, position: 0 }, { color: CLEAR_GREY, position: 1 }] });
+
+function filled(fillPaints: FigmaNode['fillPaints']) {
+  next = 10;
+  return { meta: {}, nodes: [PAGE, node('RECTANGLE', 1, { name: 'Area', size: { x: 200, y: 100 }, fillPaints })], blobs: [] };
+}
+
 describe('the Figma clipboard', () => {
   it('reads the layers Figma puts on the clipboard', () => {
     const message = figmaMessage(LOGO);
@@ -126,5 +137,42 @@ describe('Figma layers become markup', () => {
 
   it('is nothing when the clipboard holds no visible layer', () => {
     expect(figmaMarkup({ meta: {}, nodes: [PAGE], blobs: [] }, { file: SVELTE, style: AddStyle.Plain })).toBeNull();
+  });
+
+  it('paints a linear gradient as a CSS linear-gradient along the same line', () => {
+    const out = figmaMarkup(filled([gradient('GRADIENT_LINEAR', TOP_TO_BOTTOM)]), { file: SVELTE, style: AddStyle.Plain });
+    expect(out?.sheet?.css).toContain('background-image: linear-gradient(180deg, #6976eb 0%, rgba(217, 217, 217, 0) 100%);');
+    expect(out?.sheet?.css).not.toContain('background-color');
+  });
+
+  it('paints a radial gradient around its centre', () => {
+    const out = figmaMarkup(filled([gradient('GRADIENT_RADIAL', IDENTITY)]), { file: SVELTE, style: AddStyle.Plain });
+    expect(out?.sheet?.css).toContain('background-image: radial-gradient(100px 50px at 100px 50px, #6976eb 0%, rgba(217, 217, 217, 0) 100%);');
+  });
+
+  it('keeps a solid colour under a gradient and drops a gradient an opaque colour covers', () => {
+    const under = figmaMarkup(filled([...solid(WHITE), gradient('GRADIENT_LINEAR', IDENTITY)]), { file: SVELTE, style: AddStyle.Plain });
+    expect(under?.sheet?.css).toContain('background-color: #ffffff;\n  background-image: linear-gradient(90deg, #6976eb 0%, rgba(217, 217, 217, 0) 100%);');
+    const covered = figmaMarkup(filled([gradient('GRADIENT_LINEAR', IDENTITY), ...solid(WHITE)]), { file: SVELTE, style: AddStyle.Plain });
+    expect(covered?.sheet?.css).not.toContain('background-image');
+  });
+
+  it('writes a gradient as an arbitrary Tailwind background', () => {
+    const out = figmaMarkup(filled([gradient('GRADIENT_LINEAR', TOP_TO_BOTTOM)]), { file: SVELTE, style: AddStyle.Tailwind });
+    expect(out?.markup).toContain('bg-[linear-gradient(180deg,_#6976eb_0%,_rgba(217,_217,_217,_0)_100%)]');
+  });
+
+  it('fills a vector with an SVG gradient from the same start to the same end', () => {
+    const out = figmaMarkup(figmaMessage(DASHBOARD)!, { file: SVELTE, style: AddStyle.Plain });
+    expect(out?.markup).toMatch(/<linearGradient id="area-chart-fill" gradientUnits="userSpaceOnUse" x1="107(\.\d+)?" y1="0(\.\d+)?" x2="10\d(\.\d+)?" y2="11\d(\.\d+)?">/);
+    expect(out?.markup).toContain('<stop offset="0" stop-color="#6976eb" />');
+    expect(out?.markup).toContain('<stop offset="1" stop-color="#d9d9d9" stop-opacity="0" />');
+    expect(out?.markup).toMatch(/<path d="M[^"]+" fill="url\(#area-chart-fill\)"/);
+  });
+
+  it('names gradient stop attributes in camelCase in JSX', () => {
+    const out = figmaMarkup(figmaMessage(DASHBOARD)!, { file: JSX, style: AddStyle.Plain });
+    expect(out?.markup).toContain('stopColor="#d9d9d9" stopOpacity="0"');
+    expect(out?.markup).not.toContain('stop-color');
   });
 });
