@@ -4,24 +4,19 @@ export const QUICK_ASK_PLACEHOLDER = 'Ask the agent about this…';
 export const QUICK_ASK_COPIED = 'No agent set up. Copied the prompt and selection for your own agent.';
 export const QUICK_ASK_FAILED = 'Could not start the agent.';
 
-const FIELD_HEIGHT_PX = 44;
-const GAP_PX = 8;
+const BAR_TOP_PX = 12;
+const BAR_HEIGHT_PX = 40;
 
-export enum Side {
-  Above = 'above',
-  Below = 'below'
-}
+export type Connector = { y1: number; x2: number; y2: number };
 
-export type Place = { left: number; top: number; side: Side };
-
-export function placeOf(box: Rect, scale: number): Place {
-  const left = Math.max(0, box.x * scale);
-  const above = box.y * scale - FIELD_HEIGHT_PX - GAP_PX;
-  if (above >= 0) {
-    return { left, top: above, side: Side.Above };
+export function connectorOf(box: Rect, scale: number): Connector | null {
+  const y1 = BAR_TOP_PX + BAR_HEIGHT_PX;
+  const y2 = box.y * scale;
+  if (y2 <= y1) {
+    return null;
   }
 
-  return { left, top: (box.y + box.height) * scale + GAP_PX, side: Side.Below };
+  return { y1, x2: (box.x + box.width / 2) * scale, y2 };
 }
 
 export function unionOf(boxes: Rect[]): Rect | null {

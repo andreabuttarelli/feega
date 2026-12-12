@@ -1,29 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { AiState } from '../messages';
-import { Phase, Side, phaseOf, placeOf, promptOf, unionOf } from './quick-ask';
+import { Phase, connectorOf, phaseOf, promptOf, unionOf } from './quick-ask';
 
-describe('quick ask placement', () => {
-  it('sits above the selection, left aligned', () => {
-    const place = placeOf({ x: 100, y: 200, width: 50, height: 40 }, 1);
+describe('quick ask connector', () => {
+  it('runs from the bar to the top centre of the selection', () => {
+    const line = connectorOf({ x: 100, y: 400, width: 200, height: 40 }, 1)!;
 
-    expect(place.side).toBe(Side.Above);
-    expect(place.left).toBe(100);
-    expect(place.top).toBeLessThan(200);
+    expect(line.x2).toBe(200);
+    expect(line.y2).toBe(400);
+    expect(line.y1).toBeLessThan(line.y2);
   });
 
   it('follows the preview scale', () => {
-    expect(placeOf({ x: 100, y: 400, width: 50, height: 40 }, 0.5).left).toBe(50);
+    const line = connectorOf({ x: 100, y: 400, width: 200, height: 40 }, 0.5)!;
+
+    expect(line.x2).toBe(100);
+    expect(line.y2).toBe(200);
   });
 
-  it('drops below the selection when there is no room above', () => {
-    const place = placeOf({ x: 10, y: 4, width: 50, height: 40 }, 1);
-
-    expect(place.side).toBe(Side.Below);
-    expect(place.top).toBeGreaterThan(44);
-  });
-
-  it('never leaves the left edge', () => {
-    expect(placeOf({ x: -30, y: 300, width: 50, height: 40 }, 1).left).toBe(0);
+  it('is absent when the selection reaches the bar', () => {
+    expect(connectorOf({ x: 100, y: 10, width: 200, height: 40 }, 1)).toBeNull();
   });
 });
 

@@ -60,5 +60,28 @@ await page.locator('[data-testid=quick-ask-running]').click();
 await page.locator('[data-testid=ai-permission]').waitFor({ timeout: 10_000 });
 await shot('6-opened-chat');
 
+await page.locator('[data-testid=layers-tab], [data-testid=ai-tab]').first().waitFor();
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=changes-tab]').click();
+const again = await centre('section article', 0);
+await page.mouse.click(again.outer.x + again.x, again.outer.y + again.y);
+await field.waitFor({ timeout: 10_000 });
+const second2 = await centre('section article', 1);
+await page.keyboard.down('Shift');
+await page.mouse.click(second2.outer.x + second2.x, second2.outer.y + second2.y);
+await page.keyboard.up('Shift');
+await page.waitForTimeout(800);
+await field.fill('make these cards the same height');
+await page.waitForTimeout(300);
+await shot('7-placement');
+const bar = (await page.locator('[data-testid=quick-ask]').boundingBox())!;
+await page.screenshot({ path: join(SHOTS, '8-style.png'), clip: { x: bar.x - 40, y: bar.y - 30, width: bar.width + 80, height: 130 } });
+if (process.env.FRAMES) {
+  mkdirSync(process.env.FRAMES, { recursive: true });
+  for (let i = 0; i < 80; i++) {
+    await page.screenshot({ path: join(process.env.FRAMES, `f${String(i).padStart(3, '0')}.png`), clip: { x: bar.x - 40, y: bar.y - 30, width: bar.width + 80, height: 130 } });
+    await page.waitForTimeout(50);
+  }
+}
 await panel.close();
 process.exit(0);

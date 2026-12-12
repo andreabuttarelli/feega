@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { ToHost, type HostMessage, type Rect } from '../messages';
   import type { AcpId } from '../host/ai/acp-agents';
   import { ai, aiSaid } from './ai-state.svelte';
   import { defaultAgent } from './ai-view';
-  import { Phase, QUICK_ASK_COPIED, QUICK_ASK_FAILED, QUICK_ASK_PLACEHOLDER, phaseOf, placeOf, promptOf, type Pending } from './quick-ask';
+  import { Phase, QUICK_ASK_COPIED, QUICK_ASK_FAILED, QUICK_ASK_PLACEHOLDER, connectorOf, phaseOf, promptOf, type Pending } from './quick-ask';
 
   type Props = {
     rect: Rect | null;
@@ -31,8 +32,9 @@
   let ask = $state<{ text: string; context: string | null; pending: Pending } | null>(null);
   let thread = $state<string | null>(null);
 
+  const empty = $derived(text.trim() === '');
   const visible = $derived(rect !== null && !hidden && closedFor !== selection);
-  const place = $derived(rect ? placeOf(rect, scale) : null);
+  const connector = $derived(rect ? connectorOf(rect, scale) : null);
   const running = $derived(thread !== null && ai.chats.some((chat) => chat.id === thread && chat.running));
 
   onMount(() => {
@@ -138,44 +140,139 @@
   }
 </script>
 
-{#if visible && place}
-  <div class="quick-ask" data-testid="quick-ask" data-side={place.side} style={`left:${place.left}px;top:${place.top}px`}>
-    <Sparkles size={14} />
-    <textarea bind:this={input} bind:value={text} rows="1" data-testid="quick-ask-input" placeholder={QUICK_ASK_PLACEHOLDER} aria-label={QUICK_ASK_PLACEHOLDER} {onkeydown}></textarea>
-  </div>
-{/if}
+<div class="layer">
+  {#if visible}
+    <div class="quick-ask" data-testid="quick-ask">
+      <div class="inner">
+        <Sparkles size={14} />
+        <textarea bind:this={input} bind:value={text} rows="1" data-testid="quick-ask-input" placeholder={QUICK_ASK_PLACEHOLDER} aria-label={QUICK_ASK_PLACEHOLDER} {onkeydown}></textarea>
+        <button type="button" class="send" data-testid="quick-ask-send" aria-label="Send" disabled={empty} onclick={submit}><ArrowUp size={14} /></button>
+      </div>
+    </div>
+    {#if connector}
+      <svg class="connector" data-testid="quick-ask-connector" aria-hidden="true"><line x1="50%" y1={connector.y1} x2={connector.x2} y2={connector.y2} /></svg>
+    {/if}
+  {/if}
 
-{#if running}
-  <button type="button" class="running" data-testid="quick-ask-running" title="Open the agent chat" onclick={openChat}>
-    <span class="spin"><LoaderCircle size={14} /></span>
-    Agent working
-  </button>
-{/if}
+  {#if running}
+    <button type="button" class="running" data-testid="quick-ask-running" title="Open the agent chat" onclick={openChat}>
+      <span class="spin"><LoaderCircle size={14} /></span>
+      Agent working
+    </button>
+  {/if}
+</div>
 
 <style>
-  .quick-ask {
+  .layer {
     position: absolute;
+    inset: 0;
     z-index: 4;
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    width: 300px;
-    padding: 8px 10px;
-    border-radius: var(--ui-radius-lg);
-    background: var(--ui-float);
-    box-shadow: 0 0 0 1px var(--ui-divider), 0 4px 12px rgb(0 0 0 / 0.15);
-    color: var(--ui-text-muted, var(--ui-text));
+    pointer-events: none;
   }
 
-  .quick-ask :global(svg) {
+  .layer > :global(*) {
+    pointer-events: auto;
+  }
+
+  .connector {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .connector line {
+    stroke: var(--ui-accent);
+    stroke-width: 1;
+    opacity: 0.6;
+    stroke-dasharray: 3 3;
+  }
+
+  @property --quick-ask-angle {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+  }
+
+  .quick-ask {
+    --ring: conic-gradient(from var(--quick-ask-angle), var(--ui-orange), var(--ui-accent), var(--ui-orange), var(--ui-accent), var(--ui-orange));
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(420px, calc(100% - 24px));
+    box-sizing: border-box;
+    padding: 1.5px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ring);
+    animation: quick-ask-turn 4s linear infinite;
+  }
+
+  .quick-ask::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--ring);
+    filter: blur(8px);
+    opacity: 0.35;
+  }
+
+  .inner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 14px;
+    border-radius: var(--ui-radius-full);
+    background-color: var(--ui-panel);
+    background-image: linear-gradient(var(--ui-float), var(--ui-float));
+    color: var(--ui-text);
+  }
+
+  .inner > :global(svg) {
     flex: none;
-    margin-top: 2px;
+  }
+
+  @keyframes quick-ask-turn {
+    to {
+      --quick-ask-angle: 360deg;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .quick-ask {
+      animation: none;
+    }
+  }
+
+  .send {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink, #fff);
+    cursor: pointer;
+  }
+
+  .send:disabled {
+    opacity: 0.35;
+    cursor: default;
   }
 
   textarea {
     flex: 1;
     min-width: 0;
     resize: none;
+    padding: 4px 0;
     border: 0;
     outline: 0;
     background: transparent;

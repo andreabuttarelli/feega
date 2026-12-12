@@ -19,9 +19,9 @@ sidebar:
 
 ## Ask the agent about the selection
 
-With one or more elements selected, a small field appears above them: "Ask the agent about this…". Type an instruction, for example "make these cards the same height", and press `Enter`.
+With one or more elements selected, a slim bar appears at the top centre of the canvas, joined to the selection by a thin dashed line: "Ask the agent about this…". Type an instruction, for example "make these cards the same height", and press `Enter` or click the arrow button.
 
-- A new agent chat starts. Its first message holds your text and the same selection context as Copy for agent: each element's file and line, its selector, the page and the preview width.
+- A new agent chat starts. Its first message holds your text and the same selection context as Copy for agent: each element's file and line, its selector, its visible text (up to 120 characters), the page and the preview width.
 - The field closes and you keep editing. A small "Agent working" chip shows while the chat runs. Click it to open the chat.
 - `Shift+Enter` adds a new line. `Esc` closes the field. `⌘K` (`Ctrl+K`) focuses it.
 - The field hides while you pan, zoom, drag or edit text inline.

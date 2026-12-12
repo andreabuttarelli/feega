@@ -22,8 +22,8 @@ const VIEW: AgentView = { route: '/pricing', width: 1280 };
 const pickAt = (file: string, line: number, tag: string, classes: string) =>
   ({ source: { file, line, col: 3 }, component: null, tag, rect: { x: 100, y: 200, width: 80, height: 40 }, styles: {}, classes, rem: 16, viewport: 1280, ownText: false, inlineText: false, elements: 1, instances: 1, instanceIndex: 0 }) as never;
 
-const CARD = pickAt('src/Card.svelte', 12, 'div', 'card');
-const OTHER = pickAt('src/Card.svelte', 40, 'div', 'card wide');
+const CARD = { ...pickAt('src/Card.svelte', 12, 'div', 'card'), rendered: 'Starter One project' } as never;
+const OTHER = { ...pickAt('src/Card.svelte', 40, 'div', 'card wide'), rendered: 'Studio Unlimited projects' } as never;
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -126,6 +126,12 @@ describe('quick ask field', () => {
     expect(field()!.placeholder).toBe(QUICK_ASK_PLACEHOLDER);
   });
 
+  it('draws a connector from the bar to the selection', () => {
+    show();
+
+    expect(document.querySelector('[data-testid="quick-ask-connector"]')).not.toBeNull();
+  });
+
   it('is gone when nothing is selected', () => {
     show({ rects: false });
 
@@ -164,6 +170,31 @@ describe('quick ask field', () => {
   });
 });
 
+describe('quick ask send button', () => {
+  const send = () => document.querySelector('[data-testid="quick-ask-send"]') as HTMLButtonElement;
+
+  it('is disabled while the field is empty', () => {
+    show();
+
+    expect(send().disabled).toBe(true);
+    typeIn('   ');
+    expect(send().disabled).toBe(true);
+    typeIn('hello');
+    expect(send().disabled).toBe(false);
+  });
+
+  it('sends on click like Enter does', async () => {
+    const t = show();
+    typeIn('echo by click');
+
+    send().click();
+    await eventually(() => echoed().includes('by click'));
+
+    expect(t.tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart }));
+    expect(field()).toBeNull();
+  });
+});
+
 describe('quick ask starts a thread', () => {
   it('starts a new agent thread whose first message carries the instruction and the selection', async () => {
     const t = show();
@@ -175,6 +206,7 @@ describe('quick ask starts a thread', () => {
     expect(t.tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.OpenCode }));
     expect(echoed()).toContain('source: src/Card.svelte:12:3');
     expect(echoed()).toContain('selector: div.card');
+    expect(echoed()).toContain('text: "Starter One project"');
     expect(echoed()).toContain('page: /pricing');
     expect(echoed()).toContain('preview: 1280px');
     expect(field()).toBeNull();
@@ -190,7 +222,7 @@ describe('quick ask starts a thread', () => {
     expect(echoed()).toContain('Feega selection: 2 elements');
     expect(echoed()).toContain('1. source: src/Card.svelte:12:3');
     expect(echoed()).toContain('2. source: src/Card.svelte:40:3');
-    expect(t.host).toBeDefined();
+    expect(echoed()).toContain('text: "Studio Unlimited projects"');
   });
 
   it('opens a thread of its own beside the ones already there', async () => {
