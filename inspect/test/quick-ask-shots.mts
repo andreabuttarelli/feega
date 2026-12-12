@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openAcpAgent } from '../src/host/ai/acp-session.ts';
+import { openPanel } from './harness.mts';
+
+const SHOTS = process.env.SHOTS_DIR!;
+const APP = process.env.INSPECT_APP_ROOT!;
+const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
+
+const panel = await openPanel(APP, undefined, undefined, {
+  env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
+  open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps)
+});
+const { page, frame } = panel;
+const field = page.locator('[data-testid=quick-ask-input]');
+const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
+
+const centre = async (selector: string, nth: number) => {
+  const box = (await frame.locator(selector).nth(nth).boundingBox())!;
+  const outer = (await page.locator('[data-testid=app-frame]').boundingBox())!;
+  return { x: box.x - outer.x + box.width / 2, y: box.y - outer.y + 20, box, outer };
+};
+
+assert.equal(await field.count(), 0, 'nothing selected, no field');
+const first = await centre('section article', 0);
+await page.mouse.click(first.outer.x + first.x, first.outer.y + first.y);
+await field.waitFor({ timeout: 10_000 });
+assert.equal(await field.getAttribute('placeholder'), 'Ask the agent about this…');
+await shot('1-single');
+
+const second = await centre('section article', 1);
+await page.keyboard.down('Shift');
+await page.mouse.click(second.outer.x + second.x, second.outer.y + second.y);
+await page.keyboard.up('Shift');
+await page.waitForTimeout(500);
+await shot('2-multi');
+
+await field.fill('echo make these cards the same height');
+await shot('3-typed');
+await field.press('Enter');
+await page.locator('[data-testid=ai-tab]').click();
+await page.locator('.agent', { hasText: 'make these cards the same height' }).waitFor({ timeout: 15_000 });
+assert.equal(await field.count(), 0, 'the field closes after Enter');
+await shot('4-thread');
+
+await page.locator('[data-testid=changes-tab]').click();
+await field.count();
+const third = await centre('section article', 2);
+await page.mouse.click(third.outer.x + third.x, third.outer.y + third.y);
+await field.waitFor({ timeout: 10_000 });
+await field.fill('write src/links.js');
+await field.press('Enter');
+await page.locator('[data-testid=quick-ask-running]').waitFor({ timeout: 15_000 });
+await page.locator('[data-testid=changes-tab]').click();
+await shot('5-running');
+await page.locator('[data-testid=quick-ask-running]').click();
+await page.locator('[data-testid=ai-permission]').waitFor({ timeout: 10_000 });
+await shot('6-opened-chat');
+
+await panel.close();
+process.exit(0);
