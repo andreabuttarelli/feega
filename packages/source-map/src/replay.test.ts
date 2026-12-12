@@ -29,6 +29,12 @@ describe('performStep', () => {
     expect(seen).toEqual(['input', 'change']);
   });
 
+  it('fails a typing step when the element at that source is no field', () => {
+    const { win } = page('<button data-feega-src="a.svelte:3:1">Go</button>');
+
+    expect(performStep(win, { kind: 'input', src: 'a.svelte:3:1', value: 'Acme' })).toBe(false);
+  });
+
   it('reports a missing element as a failed step', () => {
     const { win } = page('<p>nothing</p>');
 

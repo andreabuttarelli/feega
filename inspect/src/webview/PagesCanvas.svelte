@@ -2,7 +2,7 @@
   import CanvasShell from './CanvasShell.svelte';
   import { tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
-  import { unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
+  import { startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { sessionSnaps } from './canvas-session';
   import { SNAP_CONCURRENCY, StateWay, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
@@ -266,6 +266,7 @@
   bind:this={shell}
   frames={layout.frames}
   {bounds}
+  startBounds={startBoundsOf(bounds, recorded.bounds)}
   label="Flows"
   frameLabels="hover"
   testid="pages-canvas"

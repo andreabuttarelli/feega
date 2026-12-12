@@ -10,6 +10,8 @@ export const PATH_OPENED = 'feega:path-opened';
 
 const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover' };
 
+const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
 function visible(element) {
   return !element.hidden && element.getAttribute('aria-hidden') !== 'true' && !element.closest('[hidden]');
 }
@@ -40,6 +42,9 @@ export function performStep(win, step) {
     return false;
   }
   if (step.kind === Kind.Input) {
+    if (!FIELDS.has(element.tagName)) {
+      return false;
+    }
     type(win, element, step.value ?? '');
     return true;
   }

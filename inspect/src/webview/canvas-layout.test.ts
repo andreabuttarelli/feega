@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_COLUMNS, COLUMN_GAP, COMPACT_HEIGHT, DEFAULT_CELL, FLOW_GAP_X, FLOW_GAP_Y, GROUP_GAP, HEIGHT_CAP_FACTOR, MAX_CELL, MIN_CELL, ROW_GAP, ROW_HEAD, ROW_WIDTH, columnsFor, groupWidth, layoutCanvas, layoutFlow, unionOf } from './canvas-layout';
+import { CANVAS_COLUMNS, COLUMN_GAP, COMPACT_HEIGHT, DEFAULT_CELL, FLOW_GAP_X, FLOW_GAP_Y, GROUP_GAP, HEIGHT_CAP_FACTOR, MAX_CELL, MIN_CELL, ROW_GAP, ROW_HEAD, ROW_WIDTH, columnsFor, groupWidth, layoutCanvas, layoutFlow, startBoundsOf, unionOf } from './canvas-layout';
 import { Size, SIZES } from './sizes';
 
 describe('layoutFlow', () => {
@@ -278,5 +278,18 @@ describe('unionOf', () => {
 
   it('is the first box when there is no second', () => {
     expect(unionOf({ x: 1, y: 2, width: 3, height: 4 }, null)).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+  });
+});
+
+describe('startBoundsOf', () => {
+  const all = { x: 0, y: 0, width: 4000, height: 9000 };
+  const rows = { x: 0, y: 6000, width: 2000, height: 1000 };
+
+  it('opens on the recorded flows when there are some', () => {
+    expect(startBoundsOf(all, rows)).toEqual(rows);
+  });
+
+  it('opens on everything when nothing was recorded', () => {
+    expect(startBoundsOf(all, null)).toEqual(all);
   });
 });
