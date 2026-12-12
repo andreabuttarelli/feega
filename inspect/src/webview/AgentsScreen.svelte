@@ -1,7 +1,7 @@
 <script lang="ts">
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
-  import PixelAvatar from '@feega/cms-ui/PixelAvatar.svelte';
+  import AgentAvatar from './AgentAvatar.svelte';
   import { ItemKind } from '../host/ai/transcript';
   import { ToHost } from '../messages';
   import AiPanel from './AiPanel.svelte';
@@ -55,7 +55,7 @@
       {#each rows as row (row.id)}
         <li>
           <button type="button" class="row" class:current={testOpen === null ? row.id === ai.chat : row.id === testOpen} data-testid="thread-row" data-kind={row.kind} onclick={() => pick(row.id, row.kind)}>
-            <PixelAvatar seed={row.seed} size={30} />
+            <AgentAvatar seed={row.seed} provider={row.provider} label={row.provider} size={32} />
             <span class="text">
               <span class="line"><span class="title">{row.title}</span><span class="ago">{row.ago}</span></span>
               <span class="line"><span class="preview">{row.preview}</span>{#if row.running}<span class="running" data-testid="thread-running" title="Working"></span>{/if}</span>

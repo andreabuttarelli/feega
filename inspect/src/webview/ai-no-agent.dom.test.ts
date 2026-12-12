@@ -1,3 +1,11 @@
+vi.hoisted(() => {
+  globalThis.WebSocket = class {
+    close() {}
+    send() {}
+    addEventListener() {}
+  } as never;
+});
+
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiState } from '../messages';

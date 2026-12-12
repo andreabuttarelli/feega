@@ -7,17 +7,19 @@ export enum ThreadKind {
   Test = 'test'
 }
 
-export type ThreadRow = { id: string; kind: ThreadKind; title: string; preview: string; ago: string; running: boolean; seed: string; at: number };
+export type ThreadRow = { id: string; provider: string; kind: ThreadKind; title: string; preview: string; ago: string; running: boolean; seed: string; at: number };
 
 export type OpenChat = { chat: string; last: string } | null;
 
 const UNTITLED = 'New chat';
+const TEST_PROVIDER = 'feega';
 const TEST_ID_PREFIX = 'test:';
 
 export const testIdOf = (run: PastRun): string => `${TEST_ID_PREFIX}${run.at}`;
 
 const chatRow = (chat: ChatRow, now: number, open: OpenChat): ThreadRow => ({
   id: chat.id,
+  provider: chat.agent,
   kind: ThreadKind.Chat,
   title: chat.title || UNTITLED,
   preview: open?.chat === chat.id ? open.last : chat.agent,
@@ -29,6 +31,7 @@ const chatRow = (chat: ChatRow, now: number, open: OpenChat): ThreadRow => ({
 
 const testRow = (run: PastRun, now: number): ThreadRow => ({
   id: testIdOf(run),
+  provider: TEST_PROVIDER,
   kind: ThreadKind.Test,
   title: `Test with ${run.names.join(', ')}`,
   preview: `${run.yes} of ${run.total} would buy`,

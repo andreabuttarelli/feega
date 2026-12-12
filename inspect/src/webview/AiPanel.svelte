@@ -4,7 +4,7 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
   import Check from '@lucide/svelte/icons/check';
-  import PixelAvatar from '@feega/cms-ui/PixelAvatar.svelte';
+  import AgentAvatar from './AgentAvatar.svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -311,7 +311,7 @@
   <header>
     <Popover.Root bind:open={menu}>
       <Popover.Trigger class="agent-trigger" data-testid="ai-agent" aria-label="Agent">
-        {#if current}<PixelAvatar seed={current.id} size={20} label={current.label} />{/if}
+        {#if current}<AgentAvatar seed={current.id} provider={current.id} label={current.label} size={26} />{/if}
         <span class="agent-name">{current ? current.label : 'Choose an agent'}</span>
         <span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span>
         <ChevronDown size={12} />
@@ -320,7 +320,7 @@
         <Popover.Content class="agent-menu" align="start" sideOffset={4} data-testid="ai-agent-menu">
           {#each available as agent (agent.id)}
             <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => pick(agent.id)}>
-              {@render glyph(agent.id, agent.label, 14)}
+              <AgentAvatar seed={agent.id} provider={agent.id} label={agent.label} size={22} />
               <span class="agent-name">{agent.label}</span>
               {#if agent.id === ai.agent}<span class="dot {status.dot}"></span>{/if}
             </button>

@@ -3253,7 +3253,7 @@
       {#if !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>
       <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>
-      <QuickAskRunning tohost={toHost} onopenchat={() => ((tab = hides(Part.Agent) ? tab : Tab.Ai), (barClosed = false))} />
+      <QuickAskRunning tohost={toHost} onopenchat={() => !hides(Part.Agent) && openAgents()} />
       <span class="spacer"></span>
       <VariantNote view={pageVariantView} />
       {#if runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}

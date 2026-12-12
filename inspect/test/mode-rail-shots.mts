@@ -57,6 +57,7 @@ if (PHASE === 'after') {
   ] }, '*'), T);
   await page.waitForTimeout(400);
   await shot('agents-threads');
+  await page.screenshot({ path: join(SHOTS, 'after-agents-list-2x.png'), clip: { x: 40, y: 50, width: 260, height: 160 }, scale: 'device' });
 }
 
 await page.locator('[data-testid=cms-mode]').click();

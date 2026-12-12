@@ -1,4 +1,5 @@
-export const AVATAR_GRID = 5;
+export const AVATAR_GRID = 8;
+export const AVATAR_PAD = 1.7;
 
 export const AVATAR_PALETTE = {
   colors: ['#ff5a1f', '#ff8a3d', '#0a84ff', '#4da3ff', '#d1d1d6', '#8e8e93'],
