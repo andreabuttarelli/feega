@@ -77,6 +77,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Apps]: Show.Nobody,
   [ToView.Account]: toSelf,
   [ToView.Server]: toVisitorServer,
+  [ToView.BrowserSignIn]: Show.Nobody,
   [ToView.Preview]: toAuthor,
   [ToView.PropsPreview]: toAuthor,
   [ToView.Peers]: toOthers,
