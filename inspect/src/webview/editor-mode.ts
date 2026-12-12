@@ -43,7 +43,7 @@ export const switchOf = (mode: EditorMode, flowsShown: boolean): SwitchMode => (
 
 export const EDITOR_OF: Record<Exclude<SwitchMode, SwitchMode.Flows>, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.Cms]: EditorMode.Cms };
 
-const FLOWS_TABS = [Tab.Ai, Tab.Agents, Tab.Changes];
+const FLOWS_TABS = [Tab.Ai, Tab.Tests, Tab.Changes];
 
 const SWITCH_TABS: Record<SwitchMode, Tab[]> = {
   [SwitchMode.Design]: TABS[EditorMode.Design],

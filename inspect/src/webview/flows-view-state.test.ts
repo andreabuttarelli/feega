@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FLOWS_VIEW_VERSION, emptyFlowsView, parseFlowsView, prunedView, serializeFlowsView, type FlowsViewState } from './flows-view-state';
 import { Size } from './sizes';
 
-const saved: FlowsViewState = { v: FLOWS_VIEW_VERSION, view: { scale: 0.4, x: -120, y: 80 }, devices: { '/': [Size.Phone] }, open: ['/pricing'], navOpen: ['/->/about'], externals: ['http://localhost:4001/', 'https://www.feega.app/'] };
+const saved: FlowsViewState = { v: FLOWS_VIEW_VERSION, view: { scale: 0.4, x: -120, y: 80 }, devices: { '/': [Size.Phone] }, open: ['/pricing'], navOpen: ['/->/about'], externals: ['http://localhost:4001/', 'https://www.feega.app/'], runs: [{ at: 5, names: ['Ada'], yes: 1, total: 1, report: '# UX test' }] };
 
 describe('the Flows canvas state kept per project', () => {
   it('has no camera the first time, so the canvas fits the pages', () => {

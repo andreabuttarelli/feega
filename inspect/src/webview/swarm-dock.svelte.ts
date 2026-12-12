@@ -1,5 +1,6 @@
 import type { Noted, Summary } from './swarm-engine';
 import type { Cursor, RunPhase } from './swarm-run.svelte';
+import { pushRun, type PastRun } from './swarm-runs';
 import { personasOf, type GoalRow, type PilotKind } from './swarm-setup';
 import { reportMarkdown } from './swarm-report';
 import type { CmdReply } from '../swarm/command';
@@ -24,10 +25,25 @@ export type DockSource = {
 export function swarmDock() {
   let source = $state.raw<DockSource | null>(null);
   let asked = $state(0);
+  let runs = $state.raw<PastRun[]>([]);
+  let recorded = $state(0);
 
   return {
     get source() {
       return source;
+    },
+    get runs() {
+      return runs;
+    },
+    record(run: PastRun) {
+      runs = pushRun(runs, run);
+      recorded++;
+    },
+    restore(saved: PastRun[]) {
+      runs = saved;
+    },
+    get recorded() {
+      return recorded;
     },
     get asked() {
       return asked;

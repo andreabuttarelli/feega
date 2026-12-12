@@ -3,6 +3,7 @@
   import { replayOnFrame, shotOf } from './canvas-shot';
   import SwarmLayer from './SwarmLayer.svelte';
   import { dock } from './swarm-dock.svelte';
+  import { runOf } from './swarm-runs';
   import { RunPhase, swarmRun, type SwarmPort } from './swarm-run.svelte';
   import { swarmFixPrompt } from './swarm-fix';
     import { swarmLive, type CardRef, type LivePort } from './swarm-live.svelte';
@@ -487,6 +488,15 @@
   }
 
   const toggleSwarm = () => (swarming ? stopSwarm() : dock.open());
+  let lastSummary: unknown = null;
+  $effect(() => {
+    const summary = swarmNow.phase === RunPhase.Done ? swarmNow.summary : null;
+    if (summary && summary !== lastSummary) {
+      lastSummary = summary;
+      dock.record(runOf(summary, Date.now()));
+    }
+  });
+
   const fixSwarm = (finding: Parameters<typeof swarmFixPrompt>[0]) => onask(swarmFixPrompt(finding, fileOf(finding.route)));
 
   $effect(() =>
