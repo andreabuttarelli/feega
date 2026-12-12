@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToView, type ViewMessage } from '../messages';
 import { Device, PERSONAS_DIR, type BuyerPersona } from '../personas/persona';
 import { ReviewStatus } from '../personas/reviews';
@@ -83,8 +83,9 @@ describe('personas host', () => {
     await mkdir(join(root, PERSONAS_DIR), { recursive: true });
     const watching = host.watch();
 
-    await writeFile(join(root, PERSONAS_DIR, 'leo.md'), '---\nname: Leo\n---\n');
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    const keepWriting = setInterval(() => void writeFile(join(root, PERSONAS_DIR, 'leo.md'), '---\nname: Leo\n---\n'), 200);
+    await vi.waitFor(() => expect(sent.some((m) => m.kind === ToView.Personas)).toBe(true), { timeout: 5000, interval: 100 });
+    clearInterval(keepWriting);
     watching.dispose();
 
     expect(last(sent, ToView.Personas).personas.map((p) => p.slug)).toEqual(['leo']);

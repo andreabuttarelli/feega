@@ -167,6 +167,14 @@
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabTests from '@lucide/svelte/icons/users';
   import SwarmTests from './SwarmTests.svelte';
+  import PersonasScreen from './PersonasScreen.svelte';
+  import ReviewAs from './ReviewAs.svelte';
+  import ReviewPins from './ReviewPins.svelte';
+  import { personasShared } from './personas-view.svelte';
+  import { reviewTracking } from './review-tracking.svelte';
+  import { pinsOnRoute } from '../personas/review-pins';
+  import { fixNotePrompt, reviewAsPrompt } from '../personas/prompts';
+  import { ReviewStatus, reviewPrompt } from '../personas/reviews';
   import { runCmd } from './swarm-command';
   import { dock as swarmDock } from './swarm-dock.svelte';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
@@ -500,6 +508,16 @@
   let pinned = new Set<string>();
   let peers = $state<Present[]>([]);
   let peerRects = $state<Record<string, Pick['rect'] | null>>({});
+  const reviewTrack = reviewTracking((slot, source) => bridge.track(slot, source));
+  const reviewPins = $derived(pinsOnRoute(personasShared.notes, shownRoute));
+  const personaNames = $derived(Object.fromEntries(personasShared.personas.map((one) => [one.slug, one.name])));
+  const fileOfRoute = (at: string) => pages.find((row) => row.route === at)?.file ?? null;
+  personasShared.connect({
+    save: (persona) => toHost({ kind: ToHost.PersonaSave, persona }),
+    remove: (slug) => toHost({ kind: ToHost.PersonaRemove, slug }),
+    update: (id, patch) => toHost({ kind: ToHost.ReviewUpdate, id, patch }),
+    removeNote: (id) => toHost({ kind: ToHost.ReviewRemove, id })
+  });
   let agentFlash = $state<{ rect: Pick['rect']; id: string } | null>(null);
   let flashedStep: string | null = null;
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1038,6 +1056,9 @@
         agentFlash = rect && flashedStep ? { rect, id: flashedStep } : null;
         return;
       }
+      if (reviewTrack.rect(slot, rect)) {
+        return;
+      }
       const peer = peerIdOf(slot);
       if (peer) {
         peerRects[peer] = rect;
@@ -1124,6 +1145,13 @@
     pins;
     if (bridged) {
       untrack(trackPins);
+    }
+  });
+
+  $effect(() => {
+    reviewPins;
+    if (bridged) {
+      untrack(() => reviewTrack.sync(reviewPins));
     }
   });
 
@@ -1799,6 +1827,8 @@
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
     [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
+    [ToView.Personas]: (m) => personasShared.listed(m.personas),
+    [ToView.Reviews]: (m) => personasShared.noted(m.notes),
     [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
@@ -3014,6 +3044,7 @@
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
+      <ReviewAs personas={personasShared.personas} onpick={(persona) => askAiAbout(reviewAsPrompt(shownRoute, persona.slug, persona.device))} onmanage={personasShared.show} />
       <PageVariantSwitch view={pageVariantView} refused={pageVariantRefused} onuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} ondiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
@@ -3104,6 +3135,7 @@
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
+          <ReviewPins pins={reviewPins} rects={reviewTrack.rects} notes={personasShared.notes} names={personaNames} scale={fit.scale} onfix={(note) => askAiAbout(fixNotePrompt(note, fileOfRoute(note.route)))} onreview={(note) => askAiAbout(reviewPrompt(note.route, note.persona, note.device ?? 'desktop', personasShared.notes))} onresolve={(note) => personasShared.update(note.id, { status: ReviewStatus.Resolved })} />
           {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           {#each pins as pin (pin.id)}
             {@const rect = pinRects[pin.id]}
@@ -3302,7 +3334,7 @@
         {/if}
       </Tabs.Content>
       <Tabs.Content value={Tab.Tests}>
-        <SwarmTests />
+        <SwarmTests onask={askAiAbout} fileOf={fileOfRoute} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
         <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={() => (tab = Tab.Ai)} />
@@ -3370,6 +3402,8 @@
 </main>
 
 {#if sessionEnded}<SessionEnded />{/if}
+
+<PersonasScreen onask={askAiAbout} />
 
 {#if phone}
   <nav class="phone-bar" aria-label="Views" data-testid="phone-bar">

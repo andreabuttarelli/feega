@@ -70,8 +70,9 @@ describe('personas store', () => {
       const watching = store.watch((list) => (watching.dispose(), resolve(list)));
     });
 
-    await writeFile(join(root, PERSONAS_DIR, 'leo.md'), '---\nname: Leo\n---\n');
+    const keepWriting = setInterval(() => void writeFile(join(root, PERSONAS_DIR, 'leo.md'), '---\nname: Leo\n---\n'), 200);
 
     expect((await seen).map((p) => p.slug)).toEqual(['leo']);
+    clearInterval(keepWriting);
   });
 });

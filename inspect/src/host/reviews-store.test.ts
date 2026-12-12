@@ -77,8 +77,10 @@ describe('reviews store', () => {
       const watching = store().watch((list) => (watching.dispose(), resolve(list.length)));
     });
 
-    await writeFile(join(root, REVIEWS_FILE), JSON.stringify([{ ...draft, id: 'x', status: 'open', at: 1 }]));
+    const written = [{ ...draft, id: 'x', status: 'open', at: 1 }];
+    const keepWriting = setInterval(() => void writeFile(join(root, REVIEWS_FILE), JSON.stringify(written)), 200);
 
     expect(await seen).toBe(1);
+    clearInterval(keepWriting);
   });
 });
