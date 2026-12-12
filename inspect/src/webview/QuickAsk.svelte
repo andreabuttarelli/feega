@@ -154,6 +154,7 @@
 <div class="layer" bind:this={layer}>
   {#if visible && place}
     <div class="quick-ask" data-testid="quick-ask" data-side={place.side} style={`--centre:${place.centre}px;--top:${place.top}px`}>
+      <span class="glow-clip"><span class="glow"></span></span>
       <div class="inner">
         <textarea bind:this={input} bind:value={text} rows="1" data-testid="quick-ask-input" placeholder={QUICK_ASK_PLACEHOLDER} aria-label={QUICK_ASK_PLACEHOLDER} {onkeydown}></textarea>
         <button type="button" class="send" data-testid="quick-ask-send" aria-label="Send" disabled={empty} onclick={submit}><ArrowUp size={14} /></button>
@@ -176,7 +177,7 @@
 
   @property --quick-ask-angle {
     syntax: '<angle>';
-    inherits: false;
+    inherits: true;
     initial-value: 0deg;
   }
 
@@ -189,19 +190,38 @@
     box-sizing: border-box;
     padding: 1.5px;
     border-radius: var(--ui-radius-full);
-    background: var(--ring);
     animation: quick-ask-turn 4s linear infinite;
   }
 
-  .quick-ask::after {
+  .quick-ask::before {
     content: '';
     position: absolute;
-    inset: -2px;
-    z-index: -1;
+    inset: 0;
+    padding: 1.5px;
     border-radius: inherit;
     background: var(--ring);
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  .glow-clip {
+    position: absolute;
+    inset: -12px;
+    padding: 12px;
+    border-radius: 9999px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  .glow {
+    position: absolute;
+    inset: 12px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ring);
     filter: blur(8px);
-    opacity: 0.3;
+    opacity: 0.4;
   }
 
   .inner {

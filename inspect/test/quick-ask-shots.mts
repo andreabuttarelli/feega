@@ -80,7 +80,7 @@ const pillBox = (await page.locator('[data-testid=quick-ask]').boundingBox())!;
 console.log('label tops', tops, 'pill bottom', pillBox.y + pillBox.height);
 assert.ok(pillBox.y + pillBox.height <= Math.min(...tops) - 7.5, 'the pill clears the breadcrumb label');
 const bar = (await page.locator('[data-testid=quick-ask]').boundingBox())!;
-await page.screenshot({ path: join(SHOTS, '8-style.png'), clip: { x: bar.x - 40, y: bar.y - 30, width: bar.width + 80, height: 130 } });
+await page.screenshot({ path: join(SHOTS, '11-ring-mask.png'), clip: { x: bar.x - 40, y: bar.y - 30, width: bar.width + 80, height: 130 } });
 await field.fill('');
 const box = async (id: string) => (await page.locator(`[data-testid=${id}]`).boundingBox())!;
 const pill = await box('quick-ask');
