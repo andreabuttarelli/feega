@@ -13,6 +13,9 @@
   import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
   import RepeatIcon from '@lucide/svelte/icons/repeat';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
+  import ContactIcon from '@lucide/svelte/icons/contact';
+  import InboxIcon from '@lucide/svelte/icons/inbox';
+  import UploadIcon from '@lucide/svelte/icons/upload';
   import CompassIcon from '@lucide/svelte/icons/compass';
   import BoxIcon from '@lucide/svelte/icons/box';
   import RadioTowerIcon from '@lucide/svelte/icons/radio-tower';
@@ -22,14 +25,23 @@
   import '$lib/app/desktop-look.css';
   import '../../../../packages/desktop-ui/tokens.css';
   import './admin.css';
-  import { ADMIN_PAGES, AdminPage, activeAdminPage, adminHref } from '$lib/admin/pages';
+  import { ADMIN_HOME, AdminSection, ADMIN_PAGES, AdminPage, CRM_HOME, CRM_PAGES, CrmPage, activeAdminPage, activeCrmPage, adminHref } from '$lib/admin/pages';
   import { DASHBOARD_PATH } from '$lib/settings/paths';
 
-  type Props = { pathname: string; search: string; children: Snippet };
+  type Props = { pathname: string; search: string; section?: AdminSection; children: Snippet };
 
-  let { pathname, search, children }: Props = $props();
+  let { pathname, search, section = AdminSection.Stats, children }: Props = $props();
 
-  const ICONS: Record<AdminPage, Component<{ size?: number }>> = {
+  type Icon = Component<{ size?: number }>;
+
+  const CRM_ICONS: Record<CrmPage, Icon> = {
+    [CrmPage.Today]: InboxIcon,
+    [CrmPage.Contacts]: UsersIcon,
+    [CrmPage.Pipeline]: FunnelIcon,
+    [CrmPage.Import]: UploadIcon
+  };
+
+  const ICONS: Record<AdminPage, Icon> = {
     [AdminPage.Overview]: LayoutDashboardIcon,
     [AdminPage.Growth]: TrendingUpIcon,
     [AdminPage.Adoption]: SparklesIcon,
@@ -49,6 +61,8 @@
   };
 
   const active = $derived(activeAdminPage(pathname));
+  const activeCrm = $derived(activeCrmPage(pathname));
+  const crm = $derived(section === AdminSection.Crm);
 </script>
 
 <div class="shell fd admin">
@@ -56,14 +70,26 @@
 
   <a class="back" href={DASHBOARD_PATH} data-testid="admin-back"><ArrowLeftIcon size={18} /><span class="back-text">back to app</span></a>
 
-  <nav class="nav" data-testid="admin-nav" aria-label="Stats">
-    {#each ADMIN_PAGES as item (item.id)}
-      {@const Icon = ICONS[item.id]}
-      <a href={adminHref(item.href, search)} aria-current={item.id === active ? 'page' : undefined}>
-        <Icon size={18} />
-        <span class="nav-text">{item.label}</span>
-      </a>
-    {/each}
+  <nav class="nav" data-testid="admin-nav" aria-label={crm ? 'CRM' : 'Stats'}>
+    {#if crm}
+      {#each CRM_PAGES as item (item.id)}
+        {@const Icon = CRM_ICONS[item.id]}
+        <a href={item.href} aria-current={item.id === activeCrm ? 'page' : undefined}>
+          <Icon size={18} />
+          <span class="nav-text">{item.label}</span>
+        </a>
+      {/each}
+      <a class="section-link" href={ADMIN_HOME} data-testid="admin-switch"><ChartColumnIcon size={18} /><span class="nav-text">Stats</span></a>
+    {:else}
+      {#each ADMIN_PAGES as item (item.id)}
+        {@const Icon = ICONS[item.id]}
+        <a href={adminHref(item.href, search)} aria-current={item.id === active ? 'page' : undefined}>
+          <Icon size={18} />
+          <span class="nav-text">{item.label}</span>
+        </a>
+      {/each}
+      <a class="section-link" href={CRM_HOME} data-testid="admin-switch"><ContactIcon size={18} /><span class="nav-text">CRM</span></a>
+    {/if}
   </nav>
 
   <main class="main">
@@ -135,6 +161,11 @@
   .nav a[aria-current='page'] {
     background: var(--sx-pill);
     color: #fff;
+  }
+
+  .nav .section-link {
+    margin-top: var(--sx-s3);
+    border: 1px solid var(--sx-line);
   }
 
   .nav a:focus-visible,

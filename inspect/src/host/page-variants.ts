@@ -1,9 +1,10 @@
 import type { FileChange } from '@feega/live-edit/files';
-import { applyPlan, createVariant, staleReason, discardVariant, listVariants, overridesOf } from '../../../packages/source-map/src/variants-store';
+import { applyPlan, createVariant, staleReason, discardVariant, listVariants, overridesOf, setShared } from '../../../packages/source-map/src/variants-store';
 import { Framework } from '@feega/dev-run/run-plan';
 import type { Written } from './file-edits';
+import { watchVariants } from './variants-watch';
 
-export type VariantRow = { id: string; name: string; routes: string[]; files: number; url: string | null };
+export type VariantRow = { id: string; name: string; routes: string[]; files: number; url: string | null; shared: boolean };
 
 export type VariantsView = { rows: VariantRow[]; active: string | null; supported: boolean };
 
@@ -67,7 +68,10 @@ export function pageVariants(deps: Deps) {
       return { rows: [], active: null, supported: false };
     }
     const manifests = await listVariants(deps.root());
-    const rows = await Promise.all(manifests.map(async (m) => ({ id: m.id, name: m.name, routes: m.routes, files: (await overridesOf(deps.root(), m.id)).length, url: (await proxyOf(m.id))?.url ?? null })));
+    if (active !== null && !manifests.some((m) => m.id === active)) {
+      forget(active);
+    }
+    const rows = await Promise.all(manifests.map(async (m) => ({ id: m.id, name: m.name, routes: m.routes, files: (await overridesOf(deps.root(), m.id)).length, url: (await proxyOf(m.id))?.url ?? null, shared: m.shared })));
 
     return { rows, active, supported: true };
   }
@@ -82,7 +86,7 @@ export function pageVariants(deps: Deps) {
     const made = await createVariant(deps.root(), { name, routes: [route] });
     active = made.id;
 
-    return { id: made.id, name, routes: made.routes, files: 0, url: (await proxyOf(made.id))?.url ?? null };
+    return { id: made.id, name, routes: made.routes, files: 0, url: (await proxyOf(made.id))?.url ?? null, shared: false };
   }
 
   async function use(id: string | null): Promise<void> {
@@ -114,5 +118,11 @@ export function pageVariants(deps: Deps) {
     forget(id);
   }
 
-  return { view, create, use, apply, discard, active: () => active, activeUrl: async () => (active ? ((await proxyOf(active))?.url ?? null) : null), stop: () => [...proxies.keys()].forEach(forget) };
+  async function share(id: string, shared: boolean): Promise<void> {
+    await setShared(deps.root(), id, shared);
+  }
+
+  const watch = (changed: () => void) => watchVariants(deps.root(), changed);
+
+  return { view, create, use, apply, discard, share, watch, active: () => active, activeUrl: async () => (active ? ((await proxyOf(active))?.url ?? null) : null), stop: () => [...proxies.keys()].forEach(forget) };
 }

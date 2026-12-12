@@ -508,6 +508,23 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     write: (route, changes) => edits.page(route, changes)
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
+  const pageVariantsMoved = async () => {
+    const before = pageVariantsNow.active();
+    await pageVariantsShown();
+    if (pageVariantsNow.active() !== before) {
+      await showApp();
+    }
+  };
+  let variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
+  const pageVariantShared = async (id: string, shared: boolean) => {
+    try {
+      await pageVariantsNow.share(id, shared);
+    } catch (error) {
+      await pageVariantsShown((error as Error).message);
+      return;
+    }
+    await pageVariantsShown();
+  };
   const pageVariantChosen = async (choose: () => Promise<unknown>) => {
     try {
       await choose();
@@ -1059,6 +1076,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     usages = usagesOf(root);
     classes.dispose();
     classes = classesOf(root);
+    variantsWatching.dispose();
+    variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
     await platform.store(Stored.App, next);
   }
 
@@ -1495,6 +1514,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PageVariantUse]: (m) => pageVariantChosen(() => pageVariantsNow.use(m.id)),
     [ToHost.PageVariantApply]: (m) => pageVariantApplied(m.id),
     [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
+    [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -1604,6 +1624,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       live.dispose();
       usages.dispose();
       classes.dispose();
+      variantsWatching.dispose();
       pluginList?.stop();
       await sharing.stop();
       await (await published)?.stop();
