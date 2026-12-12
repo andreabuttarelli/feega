@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VariantRow } from '../host/page-variants';
 import { BAND_GAP, bandOf } from './variant-band';
 
-const variant = (id: string, routes: string[]): VariantRow => ({ id, name: `Variant ${id}`, routes, files: 0, url: `http://p/${id}/` });
+const variant = (id: string, routes: string[]): VariantRow => ({ id, name: `Variant ${id}`, routes, files: 0, url: `http://p/${id}/`, shared: false });
 
 const pages = [
   { route: '/', target: '/' },
