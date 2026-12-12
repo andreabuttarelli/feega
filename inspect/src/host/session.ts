@@ -681,7 +681,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       today: () => new Date().toISOString().slice(0, DATE_CHARS),
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
-  const flowsNow = flowsHost({ root: () => root, post });
+  const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision() });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
@@ -1365,6 +1365,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Comments]: comments.show,
     [ToHost.FlowsShow]: flowsNow.show,
     [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images),
+    [ToHost.FlowsCacheShow]: flowsNow.showCache,
+    [ToHost.FlowsCacheSave]: (m) => flowsNow.saveCache(m.entries),
     [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),

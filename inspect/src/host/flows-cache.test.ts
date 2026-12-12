@@ -1,0 +1,105 @@
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { CACHE_LIMIT, flowsCache, type CachedSnap } from './flows-cache';
+
+let dirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
+  dirs = [];
+});
+
+const temp = async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'flows-cache-'));
+  dirs.push(dir);
+
+  return dir;
+};
+
+const entry = (key: string, extra: Partial<CachedSnap> = {}): CachedSnap => ({ key, target: `/${key}`, files: [], snap: { url: `data:image/png;base64,${key}`, height: 900, capped: false, target: `/${key}` }, ...extra });
+
+async function setup() {
+  const cache = await temp();
+  const root = await temp();
+
+  return { cache, root, store: flowsCache({ dir: cache, root }) };
+}
+
+describe('the picture cache of the Flows canvas', () => {
+  it('gives back what was saved, in a later session', async () => {
+    const { cache, root, store } = await setup();
+    await store.save([entry('a'), entry('b', { snap: { url: 'data:image/png;base64,B', height: 5, capped: true, target: '/b', anchors: [], branches: [] } })]);
+
+    const loaded = await flowsCache({ dir: cache, root }).load();
+
+    expect(loaded.map((e) => e.key).sort()).toEqual(['a', 'b']);
+    expect(loaded.find((e) => e.key === 'b')!.snap.capped).toBe(true);
+  });
+
+  it('replaces the picture of the same page and path, never adds a second one', async () => {
+    const { store } = await setup();
+    await store.save([entry('a')]);
+    await store.save([entry('a', { snap: { url: 'data:image/png;base64,NEW', height: 1, capped: false, target: '/a' } })]);
+
+    const loaded = await store.load();
+
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].snap.url).toContain('NEW');
+  });
+
+  it('keeps one picture per concrete path of a dynamic page', async () => {
+    const { store } = await setup();
+    await store.save([entry('/blog/[slug]::desktop', { target: '/blog/one' }), entry('/blog/[slug]::desktop', { target: '/blog/two' })]);
+
+    expect((await store.load()).map((e) => e.target).sort()).toEqual(['/blog/one', '/blog/two']);
+  });
+
+  it('drops a picture whose source file changed after it was taken', async () => {
+    const { root, store } = await setup();
+    await mkdir(join(root, 'src'), { recursive: true });
+    const file = join(root, 'src', 'page.svelte');
+    await writeFile(file, 'x');
+    await store.save([entry('a', { files: ['src/page.svelte'] }), entry('b', { files: ['src/other.svelte'] })]);
+
+    const later = new Date(Date.now() + 60_000);
+    await utimes(file, later, later);
+
+    expect((await store.load()).map((e) => e.key)).toEqual(['b']);
+  });
+
+  it('ignores a file written by another version or half written', async () => {
+    const { cache, store } = await setup();
+    await store.save([entry('a')]);
+    const [project] = await readdir(cache);
+    const folder = join(cache, project);
+    await writeFile(join(folder, 'broken.json'), '{"v":');
+    await writeFile(join(folder, 'future.json'), JSON.stringify({ v: 99, key: 'z', target: '/z', savedAt: 0, files: [], snap: {} }));
+
+    expect((await store.load()).map((e) => e.key)).toEqual(['a']);
+  });
+
+  it('keeps projects apart', async () => {
+    const cache = await temp();
+    const one = flowsCache({ dir: cache, root: '/tmp/project-one' });
+    const two = flowsCache({ dir: cache, root: '/tmp/project-two' });
+    await one.save([entry('a')]);
+
+    expect(await two.load()).toEqual([]);
+  });
+
+  it('forgets the oldest pictures past the limit', async () => {
+    const { store } = await setup();
+    const many = Array.from({ length: CACHE_LIMIT + 5 }, (_, i) => entry(`p${i}`));
+
+    await store.save(many);
+
+    expect(await store.load()).toHaveLength(CACHE_LIMIT);
+  });
+
+  it('loads an empty cache when the folder does not exist yet', async () => {
+    const root = await temp();
+
+    expect(await flowsCache({ dir: join(root, 'nothing-here'), root }).load()).toEqual([]);
+  });
+});

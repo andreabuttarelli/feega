@@ -29,6 +29,7 @@ import { hostOfEnv } from '../sources';
 const FEEGA_DIR = '.feega';
 const ADAPTERS_DIR = 'adapters';
 const CHAT_IMAGES_DIR = 'chat-images';
+const FLOWS_CACHE_DIR = 'flows-cache';
 const SETTINGS_FILE = 'settings.json';
 const STATE_FILE = 'state.json';
 const CACHE_DIR = 'feega';
@@ -215,6 +216,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     localBridge: publishLocal,
     adapterDir: join(cacheRoot(env), ADAPTERS_DIR),
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
+    flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),
     agents: () => machineAgents(),
     usage: {
       identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), ...hostOfEnv(env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
