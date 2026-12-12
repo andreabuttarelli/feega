@@ -1885,3 +1885,9 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 Segnale: un test che crea o cancella un file subito dopo `watch(...)` fallisce in locale su macOS
 (FSEvents) e passa su Linux; aggiungere un `console.log` lo fa passare. Mossa: nel test attendere
 che il watcher sia armato (`WATCHER_ARMED_MS`) prima di toccare il filesystem.
+
+## Uno swatch a larghezza 0 nella vera app, intero nell'harness
+
+- **Segnale:** i colori sono vuoti nell'app Electron, il fix passa nell'harness. Non è la CSP: `style-src` ha `'unsafe-inline'` e `getComputedStyle` mostra il `background` applicato, ma `.visual` e il campione sono larghi `0px`.
+- **Causa:** `<button>` ha `align-items: flex-start` nel foglio di stile del browser. In una card `flex-direction: column` il figlio con `width:100%` si restringe al contenuto, cioè 0.
+- **Mossa:** un contenitore `<button>` che usa flex dichiara `align-items` da sé. Per diagnosticare, leggi `getBoundingClientRect` e `getComputedStyle` dell'app vera con Playwright `_electron`, non solo il background.

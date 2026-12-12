@@ -1,9 +1,11 @@
 <script lang="ts">
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import type { DesignEdit } from '@feega/live-edit/design-system';
+  import { Kind } from '@feega/live-edit/design-kind';
   import type { DesignItem, Palette } from '../messages';
   import { groupsOf, placesLabel, tokenEditOf, type TokenChange } from './design-groups';
   import { modeOfTheme, valueIn } from './design-controls';
+  import { resolveColour } from './design-colour';
   import { CARD_SWATCH_PX, Layout, layoutOf } from './design-look';
   import DesignEditor from './DesignEditor.svelte';
   import FigmaMark from './FigmaMark.svelte';
@@ -28,6 +30,12 @@
   let selectedId = $state<string | null>(null);
 
   const selected = $derived((items ?? []).find((item) => item.id === selectedId) ?? null);
+  const tokens = $derived(new Map((items ?? []).filter((item) => item.token).map((item) => [item.token!, valueIn(item, mode)])));
+  const paintOf = (item: DesignItem) => {
+    const value = valueIn(item, mode);
+
+    return item.kind === Kind.Colour ? (resolveColour(value, tokens) ?? value) : value;
+  };
   const labelOf = (item: DesignItem) => item.token ?? item.value;
 
   function select(id: string | null) {
@@ -82,7 +90,7 @@
         <div class="grid" data-layout={layout}>
           {#each group.items as item (item.id)}
             <button type="button" class="card" data-testid="design-card" data-id={item.id} data-layout={layout} aria-pressed={item.id === selectedId} onclick={() => select(item.id)}>
-              <span class="visual"><DesignSample {item} value={valueIn(item, mode)} height={CARD_SWATCH_PX} /></span>
+              <span class="visual"><DesignSample {item} value={paintOf(item)} height={CARD_SWATCH_PX} /></span>
               <span class="text">
                 <span class="name" title={labelOf(item)}>{labelOf(item)}</span>
                 {#if valueIn(item, mode) !== labelOf(item)}<span class="value" title={valueIn(item, mode)}>{valueIn(item, mode)}</span>{/if}
@@ -165,7 +173,9 @@
 
   .card {
     display: flex;
+    align-items: stretch;
     min-width: 0;
+    overflow: hidden;
     padding: 8px;
     border: 0;
     border-radius: var(--ui-radius-md);
@@ -189,7 +199,7 @@
   .card[data-layout='cards'] {
     flex-direction: column;
     gap: 8px;
-    height: 116px;
+    height: 132px;
   }
 
   .card[data-layout='rows'] {
@@ -226,6 +236,7 @@
   .text {
     display: flex;
     min-width: 0;
+    overflow: hidden;
     flex-direction: column;
     gap: 2px;
   }

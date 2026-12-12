@@ -31,4 +31,12 @@ describe('design look', () => {
   it.each(['#ffffff', '#ff5100', '#fff', '#ffffffff', 'rgb(0 77 255)'])('leaves the opaque %s on a plain fill', (value) => {
     expect(sampleStyleOf(item(Kind.Colour), value, 72)).not.toContain('conic-gradient');
   });
+
+  it('paints an unresolved reference as an empty checker swatch with a dashed border', () => {
+    const style = sampleStyleOf(item(Kind.Colour), 'var(--missing)', 72);
+
+    expect(style).toContain('conic-gradient');
+    expect(style).toContain('border:1px dashed');
+    expect(style).toContain('height:72px');
+  });
 });

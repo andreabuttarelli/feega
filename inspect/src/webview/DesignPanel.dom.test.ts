@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Kind } from '@feega/live-edit/design-kind';
@@ -5,12 +7,15 @@ import type { DesignEdit } from '@feega/live-edit/design-system';
 import type { DesignItem, Palette } from '../messages';
 import DesignPanel from './DesignPanel.svelte';
 
+const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
+
 let mounted: ReturnType<typeof mount> | null = null;
 
 afterEach(() => {
   mounted && unmount(mounted);
   mounted = null;
   document.body.innerHTML = '';
+  document.head.innerHTML = '';
 });
 
 const use = { file: 'src/lib/Card.svelte', line: 18, col: 3, text: 'color: var(--brand)', part: '' };
@@ -20,6 +25,7 @@ const heading: DesignItem = { id: 'h1', kind: Kind.TextStyle, value: '48px / 600
 const palette: Palette = { document: [], tokens: [], fonts: [], missing: [] };
 
 function show(items: DesignItem[]) {
+  document.head.insertAdjacentHTML('beforeend', `<style>${SOURCE_CSS}</style>`);
   const edits: DesignEdit[] = [];
   const opened: string[] = [];
   mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: string) => opened.push(at), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined } });
@@ -120,5 +126,57 @@ describe('design system page', () => {
     expect(swatches).toHaveLength(78);
     expect(swatches.every((swatch) => swatch.style.height === '72px')).toBe(true);
     expect(document.querySelectorAll('[data-testid=design-group]')).toHaveLength(2);
+  });
+});
+
+describe('design card layout', () => {
+  it('stretches the swatch across the card instead of the button default', () => {
+    show([brand]);
+
+    expect(getComputedStyle(card('--brand')).alignItems).toBe('stretch');
+  });
+
+  it('clips long names and values with an ellipsis inside the card', () => {
+    const long: DesignItem = { id: '--color-muted-foreground', kind: Kind.Colour, token: '--color-muted-foreground', value: 'oklch(0.552 0.016 285.938)', count: 1, uses: [use] };
+    show([long]);
+
+    const name = card(long.id).querySelector('.name') as HTMLElement;
+    const value = card(long.id).querySelector('.value') as HTMLElement;
+    const text = card(long.id).querySelector('.text') as HTMLElement;
+
+    for (const el of [name, value]) {
+      const style = getComputedStyle(el);
+
+      expect(style.textOverflow).toBe('ellipsis');
+      expect(style.whiteSpace).toBe('nowrap');
+      expect(style.overflow).toBe('hidden');
+      expect(style.minWidth).toBe('0');
+    }
+    expect(name.title).toBe('--color-muted-foreground');
+    expect(value.title).toBe('oklch(0.552 0.016 285.938)');
+    expect(getComputedStyle(text).minWidth).toBe('0');
+    expect(getComputedStyle(text).overflow).toBe('hidden');
+    expect(getComputedStyle(card(long.id)).minWidth).toBe('0');
+    expect(getComputedStyle(card(long.id)).overflow).toBe('hidden');
+  });
+
+  it('paints a reference with the colour it resolves to and keeps the reference as text', () => {
+    const base: DesignItem = { id: '--muted-foreground', kind: Kind.Colour, token: '--muted-foreground', value: 'oklch(0.552 0.016 285.938)', count: 1, uses: [use] };
+    const alias: DesignItem = { id: '--color-muted', kind: Kind.Colour, token: '--color-muted', value: 'var(--muted-foreground)', count: 1, uses: [use] };
+    show([base, alias]);
+
+    const swatch = card(alias.id).querySelector('[data-testid=design-sample]') as HTMLElement;
+
+    expect(swatch.style.background).toContain('oklch(0.552 0.016 285.938)');
+    expect(card(alias.id).querySelector('.value')!.textContent).toBe('var(--muted-foreground)');
+  });
+
+  it('paints a reference to nothing as a dashed checker swatch', () => {
+    const lost: DesignItem = { id: '--lost', kind: Kind.Colour, token: '--lost', value: 'var(--nowhere)', count: 1, uses: [use] };
+    show([lost]);
+
+    const swatch = card(lost.id).querySelector('[data-testid=design-sample]') as HTMLElement;
+
+    expect(swatch.style.border).toContain('dashed');
   });
 });

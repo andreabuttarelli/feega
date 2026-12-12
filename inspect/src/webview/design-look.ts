@@ -24,7 +24,13 @@ const isTranslucent = (value: string) => {
   return hex !== null && !OPAQUE_HEX.test(hex);
 };
 
+const UNRESOLVED = /^var\(/i;
+
 const swatch = (_: DesignItem, value: string, height: number) => {
+  if (UNRESOLVED.test(value)) {
+    return `box-sizing:border-box;width:100%;height:${height}px;border:1px dashed #808080;background:${CHECKERBOARD}`;
+  }
+
   const fill = isTranslucent(value) ? `linear-gradient(${value},${value}),${CHECKERBOARD}` : value;
 
   return `width:100%;height:${height}px;background:${fill}`;
