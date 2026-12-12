@@ -1,26 +1,20 @@
+<script lang="ts">
+  import PersonasPanel from './PersonasPanel.svelte';
+  import { personasShared } from './personas-view.svelte';
+
+  type Props = { view?: typeof personasShared; onask?: (prompt: string) => void };
+
+  let { view = personasShared, onask }: Props = $props();
+</script>
+
 <section class="personas" data-testid="personas-screen">
-  <h2>Personas</h2>
-  <p>Coming soon.</p>
+  <PersonasPanel {view} {onask} />
 </section>
 
 <style>
   .personas {
-    display: grid;
-    place-content: center;
-    gap: 4px;
     height: 100%;
-    color: var(--ui-text-2);
-    text-align: center;
-  }
-
-  h2 {
-    margin: 0;
-    color: var(--ui-text);
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  p {
-    margin: 0;
+    overflow: auto;
+    padding: 16px 24px;
   }
 </style>

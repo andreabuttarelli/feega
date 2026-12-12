@@ -3,6 +3,7 @@ name: Vendor packs
 on:
   workflow_dispatch:
   pull_request:
+    branches: [main]
     paths:
       - scripts/cloud-vendor-packs.ts
       - scripts/cloud-vendor-packs.test.ts

@@ -13,4 +13,4 @@ Design in your codebase. Feega edits a running web app visually: click an elemen
 
 This power connects Kiro to the Feega MCP server at `https://oh.feega.app/mcp`. Sign in to Feega when Kiro asks.
 
-The skill that sets a project up and teaches the markup Feega can edit is at `skills/feega/SKILL.md`. Read it before touching a project for Feega. Start the editor with `npx feega`.
+The skill that sets a project up and teaches the markup Feega can edit is at `skills/feega/SKILL.md`. Read it before touching a project for Feega. Start the editor with `npx feega`. To test the app with AI personas, read `skills/feega-test/SKILL.md`.

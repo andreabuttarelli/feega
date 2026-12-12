@@ -1,4 +1,7 @@
 import type { AgentDef } from './agents/agent-def';
+import type { BuyerPersona } from './personas/persona';
+import type { ReviewNote } from './personas/reviews';
+import type { ReviewPatch } from './host/reviews-store';
 import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
 import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
@@ -469,6 +472,10 @@ export enum ToHost {
   SwarmFinish = 'swarm-finish',
   SwarmStop = 'swarm-stop',
   SwarmCmdDone = 'swarm-cmd-done',
+  PersonaSave = 'persona-save',
+  PersonaRemove = 'persona-remove',
+  ReviewUpdate = 'review-update',
+  ReviewRemove = 'review-remove',
   AiRetry = 'ai-retry',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
@@ -656,6 +663,8 @@ export enum ToView {
   AgentFile = 'agent-file',
   SwarmAct = 'swarm-act',
   SwarmCmd = 'swarm-cmd',
+  Personas = 'personas',
+  Reviews = 'reviews',
   RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
@@ -929,6 +938,10 @@ export type HostMessage =
   | { kind: ToHost.SwarmFinish; result: SwarmResult }
   | { kind: ToHost.SwarmStop }
   | { kind: ToHost.SwarmCmdDone; id: number; reply: SwarmCmdReply }
+  | { kind: ToHost.PersonaSave; persona: BuyerPersona }
+  | { kind: ToHost.PersonaRemove; slug: string }
+  | { kind: ToHost.ReviewUpdate; id: string; patch: ReviewPatch }
+  | { kind: ToHost.ReviewRemove; id: string }
   | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
@@ -1028,6 +1041,8 @@ export type ViewMessage =
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
   | { kind: ToView.SwarmCmd; id: number; cmd: SwarmCmd }
+  | { kind: ToView.Personas; personas: BuyerPersona[] }
+  | { kind: ToView.Reviews; notes: ReviewNote[] }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Git; view: GitView }

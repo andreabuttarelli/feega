@@ -9,6 +9,10 @@ Test with agents runs a few personas on the real pages of your project. Each has
 
 Feega spends no model credits. The thinking is done by your own coding agent (Claude Code, Codex, Cursor) over Feega's MCP.
 
+## Let the plugin run it
+
+The Feega plugin ships a `feega-test` skill, and the `/feega-test` command in Claude Code. Ask "test my app with AI personas" and the agent opens Feega on the project, finds the main flows, uses the personas in `.feega/personas/` or drafts three or four from your landing page and README, runs a few teams one after the other (at most three runs), and reports the blockers, where each persona got stuck, who would buy, and the top fixes with page and element. It offers to fix them. Runs use your agent tokens.
+
 ## Start a test
 
 Ask your agent. In Agents mode or in Claude Code, say for example:
@@ -27,7 +31,7 @@ Feega must be open in the project and your agent connected to Feega's MCP. Tell 
 
 The agent can start the test itself with `feega_swarm_start`, or play one you started. It then calls two tools in a loop until the test is finished.
 
-- `feega_swarm_start` starts a run: a list of personas, each with a `goal` and optionally a `name`, a `device` (desktop or phone) and a `start` route, and a `pilot` (agent by default, or demo). Flows must be open in the editor, and the Tests tab shows the run.
+- `feega_swarm_start` starts a run: a list of personas, each with a `goal` and optionally a `name`, a `device` (desktop or phone) and a `start` route, `slugs` of saved [personas](/editing/personas/), and a `pilot` (agent by default, or demo). Flows must be open in the editor, and the Agents side panel shows the run.
 - `feega_swarm_stop` stops the run, like **Stop test** in the tab.
 - `feega_swarm_report` returns the finished run as markdown, the same text as **Copy report** in the Agents mode side panel.
 - `feega_swarm_next` returns the next person that needs a decision: the goal, the step, a screenshot of their card, the URL and the links, buttons and inputs on the page, each with a ref. People are served in turn.
@@ -57,7 +61,7 @@ When a person is done or gives up, the agent sends `done` with a `verdict`, answ
 
 ## Try without an agent
 
-**Try without agent** in the Agents mode side panel runs three default people with a built-in pilot that follows the goal words and fills forms with fake data. It is free. Use it to see how the test looks.
+**Try without agent** in the Agents mode side panel runs your saved [personas](/editing/personas/), or three default people when you have none, with a built-in pilot that follows the goal words and fills forms with fake data. It is free. Use it to see how the test looks.
 
 ## Read the results
 

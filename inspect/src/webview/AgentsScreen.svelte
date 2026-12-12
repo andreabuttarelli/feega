@@ -6,7 +6,7 @@
   import { onMount } from 'svelte';
   import { ItemKind } from '../host/ai/transcript';
   import { ToHost } from '../messages';
-  import { newAgent, type AgentDef } from '../agents/agent-def';
+  import { QUICK_ASK_SLUG, newAgent, type AgentDef } from '../agents/agent-def';
   import AgentAvatar from './AgentAvatar.svelte';
   import AiPanel from './AiPanel.svelte';
   import SwarmTests from './SwarmTests.svelte';
@@ -19,9 +19,9 @@
   import { dock } from './swarm-dock.svelte';
   import type { ComponentProps } from 'svelte';
 
-  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'tohost' | 'capture' | 'onconnect'> & { onreveal: () => void; onflows?: () => void };
+  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'tohost' | 'capture' | 'onconnect'> & { onreveal: () => void; onflows?: () => void; fileOf?: (route: string) => string | null };
 
-  let { context, tohost, capture, onconnect, onreveal, onflows = () => undefined }: Props = $props();
+  let { context, tohost, capture, onconnect, onreveal, onflows = () => undefined, fileOf = () => null }: Props = $props();
 
   let query = $state('');
   let testOpen = $state<string | null>(null);
@@ -40,7 +40,30 @@
   const run = $derived(dock.runs.find((each) => `test:${each.at}` === testOpen) ?? null);
   const providers = $derived(ai.agents.filter((agent) => agent.installed));
 
+  let waiting = $state<{ before: string | null; prompt: string } | null>(null);
+
   onMount(() => tohost({ kind: ToHost.AgentDefsList }));
+
+  $effect(() => {
+    if (waiting === null || ai.chat === null || ai.chat === waiting.before) {
+      return;
+    }
+    const { prompt } = waiting;
+    waiting = null;
+    tohost({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
+  });
+
+  function askAgent(prompt: string) {
+    const target = roster.defs.find((each) => each.slug === QUICK_ASK_SLUG) ?? roster.defs[0];
+    if (!target) {
+      void navigator.clipboard.writeText(prompt);
+      return;
+    }
+    testOpen = null;
+    picked = target.slug;
+    waiting = { before: ai.chat, prompt };
+    tohost({ kind: ToHost.AiStart, agent: target.provider as never, slug: target.slug });
+  }
 
   function pickAgent(row: (typeof agents)[number]) {
     testOpen = null;
@@ -147,7 +170,7 @@
 
   <section class="center">
     {#if run}
-      <SwarmTests />
+      <SwarmTests onask={askAgent} {fileOf} />
     {:else}
       <AiPanel {context} {tohost} {capture} {onconnect} />
     {/if}

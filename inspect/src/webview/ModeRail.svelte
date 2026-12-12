@@ -5,7 +5,7 @@
   import Database from '@lucide/svelte/icons/database';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Users from '@lucide/svelte/icons/users';
-  import Search from '@lucide/svelte/icons/search';
+  import Palette from '@lucide/svelte/icons/palette';
   import History from '@lucide/svelte/icons/history';
   import { Tooltip } from 'bits-ui';
   import RailTip from './RailTip.svelte';
@@ -21,7 +21,7 @@
     [RailIcon.Cms]: Database,
     [RailIcon.Agents]: Sparkles,
     [RailIcon.Personas]: Users,
-    [RailIcon.Seo]: Search,
+    [RailIcon.DesignSystem]: Palette,
     [RailIcon.Changes]: History
   };
 </script>
@@ -29,7 +29,7 @@
 <Tooltip.Provider delayDuration={250}>
 <nav class="rail" aria-label="Modes" data-testid="mode-rail">
   <div class="top" data-testid="rail-top">
-    {@render top?.()}
+    <div class="logo" data-testid="rail-logo">{@render top?.()}</div>
     {#if modes}
     <div class="modes" role="radiogroup" aria-label="Editor mode" data-testid="editor-modes">
       {#each SWITCH_SHOWN as each (each)}
@@ -51,7 +51,7 @@
     flex: none;
     width: var(--rail-w, 44px);
     box-sizing: border-box;
-    padding: var(--ui-space-2) 0;
+    padding: 0 0 var(--ui-space-2);
     border-right: 1px solid var(--ui-divider);
     background: var(--ui-panel);
   }
@@ -110,5 +110,14 @@
 
   .top {
     gap: 8px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: calc(var(--rail-top, 40px) - 1px);
+    flex: none;
   }
 </style>

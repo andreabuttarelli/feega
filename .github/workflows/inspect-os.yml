@@ -2,7 +2,7 @@ name: Feega editor on every OS
 
 on:
   push:
-    branches: [feat/feega-inspect, dev, main]
+    branches: [main]
     paths:
       - 'inspect/**'
       - 'npx/**'
@@ -20,6 +20,7 @@ on:
       - 'scripts/ci-scope.*'
       - '.github/workflows/inspect-os.yml'
   pull_request:
+    branches: [main]
     paths:
       - 'inspect/**'
       - 'npx/**'

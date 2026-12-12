@@ -1777,3 +1777,189 @@ pre {
 .onb-skip:hover {
   color: var(--sx-ink);
 }
+
+.team-switch {
+  position: relative;
+}
+
+.team-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  background: var(--card);
+  font-size: 15px;
+}
+
+.team-trigger:hover {
+  background: var(--card-hover);
+}
+
+.team-trigger .avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.team-trigger .team-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-trigger .chev {
+  display: flex;
+  width: 14px;
+  color: var(--sx-ink-3);
+}
+
+.team-menu {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  z-index: 20;
+  width: 280px;
+  padding: 8px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 16px;
+  background: #161616;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+  animation: rise 200ms var(--ease) both;
+}
+
+.team-menu.hidden {
+  display: none;
+}
+
+.team-menu-label {
+  padding: 6px 12px 8px;
+  color: var(--sx-ink-3);
+  font-size: 13px;
+}
+
+.team-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  text-align: left;
+}
+
+.team-option:hover {
+  background: var(--sx-pill);
+}
+
+.team-option .tick {
+  display: flex;
+  width: 16px;
+  color: var(--sx-ink-2);
+}
+
+.team-menu .divider {
+  height: 1px;
+  margin: 8px 4px;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.team-create {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.team-create .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-panel {
+  margin-top: 48px;
+}
+
+.team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.team-head .group-title {
+  margin: 0 0 0 6px;
+}
+
+.team-body .member {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 22px;
+}
+
+.team-body .member + .member {
+  border-top: 1px solid var(--sx-line);
+}
+
+.member .who-line {
+  flex: 1;
+  min-width: 0;
+}
+
+.member .who-line .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member .who-line .sub {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sx-ink-3);
+  font-size: 13px;
+}
+
+.member .member-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.member .role {
+  color: var(--sx-ink-3);
+  font-size: 13px;
+}
+
+.invite-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.invite-form .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-note {
+  min-height: 18px;
+  margin: 10px 6px 0;
+  color: var(--sx-ink-3);
+  font-size: 13px;
+  user-select: text;
+}
+
+.team-trigger .team-name,
+.team-option,
+.team-body .member .name,
+.team-body .member .sub,
+.team-head .group-title {
+  text-transform: none;
+}

@@ -37,6 +37,12 @@ const shot = async (name: string) => {
 
 await panel.pickAt('h1');
 await shot('design');
+await page.locator('[data-testid=comments-toggle]').count().then((n) => console.log('comments-toggle', n));
+const centres = await page.evaluate(() => {
+  const mid = (el: Element | null) => { const r = el!.getBoundingClientRect(); return r.y + r.height / 2; };
+  return { logo: mid(document.querySelector('[data-testid=rail-logo] > *')), toggle: mid(document.querySelector('.toolbar button')) };
+});
+console.log('centres', JSON.stringify(centres));
 
 await page.locator('[data-testid=flows-mode]').click();
 await shot('flows');
@@ -51,10 +57,16 @@ await shot('agents');
 if (PHASE === 'after') {
   const T = Date.now();
   await page.evaluate((now) => window.postMessage({ kind: 'ai-chats', active: 'c1', chats: [
-    { id: 'c1', agent: 'claude', title: 'Make cards same height', updatedAt: now - 120000, running: true },
-    { id: 'c2', agent: 'claude', title: 'Fix the footer links', updatedAt: now - 3 * 3600000, running: false },
-    { id: 'c3', agent: 'codex', title: 'Quick ask: shorten the hero', updatedAt: now - 26 * 3600000, running: false }
+    { id: 'c1', agent: 'claude', slug: 'ui-polisher', title: 'Make cards same height', updatedAt: now - 120000, running: true },
+    { id: 'c2', agent: 'claude', slug: 'ui-polisher', title: 'Fix the footer links', updatedAt: now - 3 * 3600000, running: false },
+    { id: 'c3', agent: 'codex', slug: 'copy-editor', title: 'Quick ask: shorten the hero', updatedAt: now - 26 * 3600000, running: false }
   ] }, '*'), T);
+  await page.evaluate(() => window.postMessage({ kind: 'agent-defs', agents: [
+    { slug: 'ux-reviewer', name: 'UX Reviewer', role: 'Reviews flows and pages for usability', provider: 'claude', instructions: 'Look for confusing steps, dead ends and missing feedback.' },
+    { slug: 'ui-polisher', name: 'UI Polisher', role: 'Makes the interface tidy and consistent', provider: 'claude', instructions: 'Fix spacing, alignment, sizes and colours so the page follows its own design system.' },
+    { slug: 'copy-editor', name: 'Copy Editor', role: 'Tightens the words on the page', provider: 'codex', instructions: 'Cut filler, fix grammar and keep one voice.' },
+    { slug: 'flow-tester', name: 'Flow Tester', role: 'Runs the flows and reports what breaks', provider: 'gemini', instructions: 'Walk the flows as a visitor with a goal.' }
+  ] }, '*'));
   await page.waitForTimeout(400);
   await shot('agents-threads');
   console.log(await page.evaluate(() => { const c = document.querySelector('[data-testid=provider-badge]')!; const v = c.querySelector('svg')!; const a = c.getBoundingClientRect(), b = v.getBoundingClientRect(), p = v.querySelector('path')!.getBoundingClientRect(); return JSON.stringify({ chip: [a.x, a.y, a.width, a.height], svg: [b.x, b.y, b.width, b.height], path: [p.x, p.y, p.width, p.height], vb: v.getAttribute('viewBox') }); }));
@@ -69,8 +81,15 @@ if (PHASE === 'after') {
   await page.locator('[data-testid=insert-button]').click();
   await shot('insert-menu');
   await page.keyboard.press('Escape');
-  await page.locator('[data-testid=seo-mode]').click();
-  await shot('seo');
+  await page.locator('[data-testid=checks-button]').click();
+  await shot('checks');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-testid=design-system-mode]').click();
+  await shot('design-system');
+  await page.locator('[data-testid=design-mode]').click();
+  await page.locator('[data-testid=share-button]').click();
+  await shot('share-menu');
+  await page.keyboard.press('Escape');
   await page.locator('[data-testid=changes-mode]').click();
   await shot('changes');
   await page.locator('[data-testid=personas-mode]').click();

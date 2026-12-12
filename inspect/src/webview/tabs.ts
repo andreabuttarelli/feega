@@ -2,7 +2,6 @@ export enum LeftTab {
   Layers = 'layers',
   Pages = 'pages',
   Components = 'components',
-  Tokens = 'tokens',
   Comments = 'comments'
 }
 

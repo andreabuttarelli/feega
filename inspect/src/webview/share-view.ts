@@ -22,7 +22,7 @@ export function expiryLabel(expiresAt: string | undefined, now: number = Date.no
   return rest === 0 ? `in ${hours} h` : `in ${hours} h ${rest} min`;
 }
 
-export const LIVE_LINK_NAME = 'Live link';
+export const LIVE_LINK_NAME = 'Share project';
 
 export const LIVE_LINK_EXPLAINER = 'Your app runs on your computer. Others see and edit it live while your editor is open. Works with every app Feega supports.';
 
@@ -122,7 +122,7 @@ const PITCH_BY_STATE: Partial<Record<PopoverState, { title: string; line: string
 const CTA: Record<PopoverState, string | null> = {
   [PopoverState.Unavailable]: null,
   [PopoverState.SignedOut]: 'Sign in to share →',
-  [PopoverState.Offline]: 'Share live link',
+  [PopoverState.Offline]: 'Share project',
   [PopoverState.Starting]: 'Starting…',
   [PopoverState.Upgrade]: `${UPGRADE_LABEL} →`,
   [PopoverState.Live]: null

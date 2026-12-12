@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Phase, type Noted } from './swarm-engine';
-  import { METER_COLOR, inkOf, moodTitle } from './swarm-look';
+  import { METER_COLOR, moodTitle } from './swarm-look';
+  import PersonaAvatar from './PersonaAvatar.svelte';
   import { METERS } from '../swarm/mood';
   import { Severity } from './swarm-scenario';
   import type { Box, Cursor } from './swarm-run.svelte';
@@ -37,12 +38,12 @@
     {#if live}
       <svg class="link" width="1" height="1" aria-hidden="true"><line x1={live.anchor.x} y1={live.anchor.y} x2={edgeOf(live).x} y2={edgeOf(live).y} stroke={note.persona.color} style="stroke-width:calc(2.5px / var(--zoom))" stroke-linecap="round" /></svg>
       <div class="note live" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${live.bubble.x}px,${live.bubble.y}px) scale(${BUBBLE_SCALE});--tone:${note.persona.color};--heat:${Math.round(live.heat * 40)}%`} data-testid="swarm-note">
-        <span class="avatar" style={`background:${note.persona.color};color:${inkOf(note.persona.color)}`}>{note.persona.initial}</span>
+        <span class="avatar"><PersonaAvatar seed={note.persona.seed ?? note.persona.id} size={20} /></span>
         <span class="text">{note.note}</span>
       </div>
     {:else if at}
       <div class="note" class:blocker={note.severity === Severity.Blocker} style={`transform:translate(${at.x}px,${at.y}px) scale(calc(0.72 / var(--zoom)));--tone:${note.persona.color}`} data-testid="swarm-note">
-        <span class="avatar" style={`background:${note.persona.color};color:${inkOf(note.persona.color)}`}>{note.persona.initial}</span>
+        <span class="avatar"><PersonaAvatar seed={note.persona.seed ?? note.persona.id} size={20} /></span>
         <span class="text">{note.note}</span>
       </div>
     {/if}
@@ -50,7 +51,7 @@
   {#each cursors as cursor (cursor.persona.id)}
     <div class="cursor" class:resting={cursor.phase === Phase.Done} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(calc(0.85 / var(--zoom)));--tone:${cursor.persona.color}`} data-testid="swarm-cursor" data-persona={cursor.persona.id}>
       <svg class="arrow" width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14.2 22.4 L10.8 14.9 L17.6 14.6 Z" fill={cursor.persona.color} stroke="#fff" stroke-width="1.6" stroke-linejoin="round" /></svg>
-      <button type="button" class="tag" data-testid="swarm-tag" title={cursor.mood ? moodTitle(cursor.mood) : undefined} onclick={() => onfocus(cursor.persona.id)}><span class="avatar" style={`background:${cursor.persona.color};color:${inkOf(cursor.persona.color)}`}>{cursor.persona.initial}</span>{cursor.persona.name}{#if cursor.crumbs && cursor.crumbs.length > 1}<span class="crumbs" data-testid="swarm-crumbs">{cursor.crumbs.join(' › ')}</span>{/if}{#if cursor.mood}<span class="meters" data-testid="swarm-meters">{#each METERS as meter (meter)}<i style={`height:${Math.max(2, Math.round((cursor.mood[meter] / 100) * 14))}px;background:${METER_COLOR[meter]}`} data-meter={meter}></i>{/each}</span>{/if}</button>
+      <button type="button" class="tag" data-testid="swarm-tag" title={cursor.mood ? moodTitle(cursor.mood) : undefined} onclick={() => onfocus(cursor.persona.id)}><span class="avatar"><PersonaAvatar seed={cursor.persona.seed ?? cursor.persona.id} size={20} /></span>{cursor.persona.name}{#if cursor.crumbs && cursor.crumbs.length > 1}<span class="crumbs" data-testid="swarm-crumbs">{cursor.crumbs.join(' › ')}</span>{/if}{#if cursor.mood}<span class="meters" data-testid="swarm-meters">{#each METERS as meter (meter)}<i style={`height:${Math.max(2, Math.round((cursor.mood[meter] / 100) * 14))}px;background:${METER_COLOR[meter]}`} data-meter={meter}></i>{/each}</span>{/if}</button>
     </div>
   {/each}
 </div>
@@ -137,10 +138,6 @@
     flex: none;
     width: 20px;
     height: 20px;
-    border: 1.5px solid #fff;
-    border-radius: 50%;
-    font-size: 11px;
-    font-weight: 700;
     line-height: 1;
   }
 
@@ -187,7 +184,6 @@
 
   .note .avatar {
     margin-top: 1px;
-    border-color: transparent;
   }
 
   @keyframes pop {

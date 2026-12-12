@@ -26,7 +26,7 @@ describe('the mode table', () => {
   });
 
   it('shows the modes in the order of the rail', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS', 'Agents', 'Personas', 'SEO', 'Changes']);
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Design system', 'Flows', 'CMS', 'Agents', 'Personas', 'Changes']);
   });
 
   it('gives every mode its own icon', () => {
@@ -43,7 +43,7 @@ describe('the mode table', () => {
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
     expect(panels(SwitchMode.Agents)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Personas)).toEqual([LeftPanel.None, RightPanel.None]);
-    expect(panels(SwitchMode.Seo)).toEqual([LeftPanel.Seo, RightPanel.Style]);
+    expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);
   });
 });
@@ -54,7 +54,7 @@ describe('switching', () => {
     expect(switchOf(EditorMode.Cms, false)).toBe(SwitchMode.Cms);
     expect(switchOf(EditorMode.Agents, false)).toBe(SwitchMode.Agents);
     expect(switchOf(EditorMode.Personas, false)).toBe(SwitchMode.Personas);
-    expect(switchOf(EditorMode.Seo, false)).toBe(SwitchMode.Seo);
+    expect(switchOf(EditorMode.DesignSystem, false)).toBe(SwitchMode.DesignSystem);
     expect(switchOf(EditorMode.Changes, false)).toBe(SwitchMode.Changes);
   });
 
@@ -78,9 +78,8 @@ describe('switching', () => {
 });
 
 describe('tabsOfSwitch', () => {
-  it('keeps only Style in the right bar of Design, SEO and Changes', () => {
+  it('keeps only Style in the right bar of Design and Changes', () => {
     expect(tabsOfSwitch(EditorMode.Design, false)).toEqual([Tab.Properties]);
-    expect(tabsOfSwitch(EditorMode.Seo, false)).toEqual([Tab.Properties]);
     expect(tabsOfSwitch(EditorMode.Changes, false)).toEqual([Tab.Properties]);
   });
 

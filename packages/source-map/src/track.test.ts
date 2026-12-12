@@ -65,3 +65,33 @@ describe('a repeated element', () => {
     expect(sent).toEqual([30]);
   });
 });
+
+describe('a source without a column', () => {
+  it('follows the element on that line', () => {
+    const { win, flushFrame } = pageWithLayout();
+    const sent: (number | undefined)[] = [];
+    const tracker = trackRects(win, (_, rect) => sent.push(rect?.height));
+
+    tracker.follow('review', 'src/Hero.svelte:2:0');
+    flushFrame();
+
+    expect(sent).toEqual([24]);
+  });
+
+  it('prefers the exact column when the line has two elements', () => {
+    const win = new JSDOM('<body><i data-feega-src="a.svelte:2:3" data-h="10">x</i><b data-feega-src="a.svelte:2:9" data-h="20">y</b></body>').window;
+    const frames: (() => void)[] = [];
+    Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} disconnect() {} } });
+    win.HTMLElement.prototype.getBoundingClientRect = function () {
+      const height = Number(this.getAttribute('data-h'));
+      return { x: 0, y: 0, width: 100, height, top: 0, left: 0, right: 100, bottom: height, toJSON() {} } as DOMRect;
+    };
+    const sent: (number | undefined)[] = [];
+    const tracker = trackRects(win, (_, rect) => sent.push(rect?.height));
+
+    tracker.follow('review', 'a.svelte:2:9');
+    frames.splice(0).forEach((f) => f());
+
+    expect(sent).toEqual([20]);
+  });
+});

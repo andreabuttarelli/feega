@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { ActionKind } from '../../../inspect/src/swarm/types';
 import { Next } from '../../../inspect/src/swarm/mailbox';
 import { Severity } from '../../../inspect/src/webview/swarm-scenario';
+import { personasStore } from '../../../inspect/src/host/personas-store';
+import { specOf } from '../../../inspect/src/personas/mapping';
 import { Picture, type Tool } from './tools';
 
 export const SWARM_INSTRUCTIONS = [
@@ -30,17 +32,35 @@ type ActInput = { mood?: Record<string, unknown>; verdict?: Record<string, unkno
 
 const turnView = ({ screenshot: _screenshot, ...turn }: Record<string, unknown>) => JSON.stringify(turn);
 
-export function swarmTools(ask: Ask): Record<string, Tool> {
+const MAX_RUN = 6;
+const NO_GOALS = 'Give at least one goal in personas, or the slugs of saved personas.';
+
+async function savedSpecs(root: string, slugs: string[]): Promise<Record<string, unknown>[]> {
+  const known = await personasStore(root).list();
+  const missing = slugs.filter((slug) => !known.some((persona) => persona.slug === slug));
+  if (missing.length > 0) {
+    throw new Error(`No persona ${missing.join(', ')}. Saved personas: ${known.map((persona) => persona.slug).join(', ') || 'none'}.`);
+  }
+
+  return slugs.map((slug) => specOf(known.find((persona) => persona.slug === slug)!));
+}
+
+export function swarmTools(ask: Ask, cwd: string = process.cwd()): Record<string, Tool> {
   return {
     feega_swarm_start: {
-      description: 'Start a Test with agents run in the running Feega editor, like clicking Start test in the Agents tab. Each persona has a goal and optionally a name, a device (desktop or phone) and a start route inside the project. Up to six run at the same time. With pilot agent (default) you play them: loop feega_swarm_next and feega_swarm_act. With pilot demo a built-in pilot plays them. Needs Flows open in the editor.',
+      description: 'Start a Test with agents run in the running Feega editor, like clicking Start test in the Agents tab. Pass slugs of saved personas (see feega_personas_write) to play them with their own profile. Each persona has a goal and optionally a name, a device (desktop or phone) and a start route inside the project. Up to six run at the same time. With pilot agent (default) you play them: loop feega_swarm_next and feega_swarm_act. With pilot demo a built-in pilot plays them. Needs Flows open in the editor.',
       input: {
         project: PROJECT,
-        personas: z.array(z.object({ goal: z.string().describe('What this person wants to do'), name: z.string().optional(), device: z.enum(DEVICES).optional(), start: z.string().optional().describe('Route to start on, such as /pricing') })).min(1).max(6),
+        personas: z.array(z.object({ goal: z.string().describe('What this person wants to do'), name: z.string().optional(), device: z.enum(DEVICES).optional(), start: z.string().optional().describe('Route to start on, such as /pricing') })).max(MAX_RUN).optional(),
+        slugs: z.array(z.string()).max(MAX_RUN).optional().describe('Slugs of saved personas from .feega/personas: they play with their own goal, device, patience and brief'),
         pilot: z.enum(PILOTS).optional()
       },
-      run: async ({ project, personas, pilot }: { project?: string; personas: Record<string, unknown>[]; pilot?: string }) => {
-        const reply = await ask(`/swarm/start?pilot=${pilot ?? 'agent'}&personas=${encodeURIComponent(JSON.stringify(personas))}`, project);
+      run: async ({ project, personas = [], slugs = [], pilot }: { project?: string; personas?: Record<string, unknown>[]; slugs?: string[]; pilot?: string }) => {
+        const all = [...(await savedSpecs(project ?? cwd, slugs)), ...personas].slice(0, MAX_RUN);
+        if (all.length === 0) {
+          throw new Error(NO_GOALS);
+        }
+        const reply = await ask(`/swarm/start?pilot=${pilot ?? 'agent'}&personas=${encodeURIComponent(JSON.stringify(all))}`, project);
         if (reply.ok !== true) {
           throw new Error(String(reply.error));
         }

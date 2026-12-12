@@ -35,7 +35,7 @@ A guest who opens a live link sees and is seen with the same name and picture. T
 
 While you are signed in, the Feega logo menu shows your current team. Choose another team there to switch. **Manage team** opens the team page at `oh.feega.app/app/team` in your browser, where you invite people, set roles and see the plan.
 
-In the desktop app, the same switch and **manage** button are in **Settings**, under **team**.
+In the desktop app, the home screen has the same team switcher as the web dashboard, next to **new project**. Open it to switch team or create a new one. Below your projects, the team panel lists members with their roles. Owners and admins can invite people by email, change roles, remove members, and resend or revoke pending invites. To join a team you were invited to, paste the link from the invite email into **join team**. **Manage in browser** opens the full team page. Signed out, the home still shows your local projects and a **sign in** button where the team panel would be.
 
 The team you pick is saved on your account, the same as the team switcher on the web. It decides which team sees your projects and whose plan a shared link uses, in every editor you are signed in to. With one team, the menu shows its name and **Manage team**. Signed out, there is no team section.
 

@@ -117,6 +117,7 @@ import { openAcpAgent } from './ai/acp-session';
 import { editorMcp } from './ai/editor-mcp';
 import { viewAsker } from './view-ask';
 import { mailbox } from '../swarm/mailbox';
+import { personasHost } from './personas-host';
 import { swarmCommands } from './swarm-commands';
 import { machineEnv } from './agents';
 import { listRoutes, listedFiles } from './project-routes';
@@ -345,6 +346,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
+  const personasNow = personasHost({ root: () => root, post });
+  let personasWatching = personasNow.watch();
   const swarmCmds = swarmCommands({ send: (id, cmd) => void post({ kind: ToView.SwarmCmd, id, cmd }), waitMs: SWARM_WAIT_MS });
   const swarmBox = mailbox({ send: (persona, action) => void post({ kind: ToView.SwarmAct, persona, action }), waitMs: SWARM_WAIT_MS });
   let signedIn = false;
@@ -432,6 +435,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   function agentEdited(out: Written & { ok: true }) {
     projects.edited();
+    void personasNow.edited(out.path);
     const id = edits.latest();
     if (id !== null) {
       aiWrites.add(id);
@@ -450,6 +454,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   async function edited(out: Written, ask: EditAsk | null, replay = Replay.Fresh) {
     if (out.ok) {
       projects.edited();
+      void personasNow.edited(out.path);
       usage?.edit(editKind, usage ? await editDetails(out, ask, replay) : {});
     }
     const written = edits.latest();
@@ -1136,6 +1141,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     classes = classesOf(root);
     variantsWatching.dispose();
     variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
+    personasWatching.dispose();
+    personasWatching = personasNow.watch();
     await platform.store(Stored.App, next);
   }
 
@@ -1428,7 +1435,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
+    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1621,6 +1628,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SwarmFinish]: (m) => swarmBox.finish(m.result),
     [ToHost.SwarmStop]: swarmBox.stop,
     [ToHost.SwarmCmdDone]: (m) => swarmCmds.answer(m.id, m.reply),
+    [ToHost.PersonaSave]: (m) => personasNow.save(m.persona),
+    [ToHost.PersonaRemove]: (m) => personasNow.remove(m.slug),
+    [ToHost.ReviewUpdate]: (m) => personasNow.updateNote(m.id, m.patch),
+    [ToHost.ReviewRemove]: (m) => personasNow.removeNote(m.id),
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
       await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });
@@ -1714,6 +1725,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       usages.dispose();
       classes.dispose();
       variantsWatching.dispose();
+      personasWatching.dispose();
       externalsNow.stop();
       externalsFront.stop();
       pluginList?.stop();

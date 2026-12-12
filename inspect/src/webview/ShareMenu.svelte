@@ -10,7 +10,7 @@
 
 {#if items.length}
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class={look === ShareLook.Icon ? 'rail-share' : 'review-trigger'} title={look === ShareLook.Icon ? undefined : "Share this app"} aria-label="Share this app" data-testid="share-button" bind:ref={anchor}>{#if look === ShareLook.Icon}<Share2 size={16} />{:else}Share{/if}</DropdownMenu.Trigger>
+    <DropdownMenu.Trigger class={look === ShareLook.Icon ? 'rail-share' : 'review-trigger'} title={look === ShareLook.Icon ? undefined : "Share project"} aria-label="Share project" data-testid="share-button" bind:ref={anchor}>{#if look === ShareLook.Icon}<Share2 size={16} />{:else}Share{/if}</DropdownMenu.Trigger>
     <DropdownMenu.Portal>
       <DropdownMenu.Content class="dropdown-menu" side={look === ShareLook.Icon ? 'right' : 'bottom'} sideOffset={8} align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
         {#each items as item (item)}
