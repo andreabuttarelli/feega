@@ -4,6 +4,7 @@ import { CURSOR_DESIGN_MODE } from './cursor-design-mode';
 import { FIGMA } from './figma';
 import { FRAMER } from './framer';
 import { AGENT_RICH } from '../agents';
+import { FEATURE_RICH } from '../features';
 import { LOVABLE } from './lovable';
 import { ONLOOK } from './onlook';
 import { STITCH } from './stitch';
@@ -24,5 +25,6 @@ export const RICH: Readonly<Record<string, Rich>> = {
   'design-handoff': DESIGN_HANDOFF,
   'design-with-claude-code': DESIGN_WITH_CLAUDE_CODE,
   'firebase-studio-shutting-down': FIREBASE_STUDIO,
+  ...FEATURE_RICH,
   ...AGENT_RICH
 };

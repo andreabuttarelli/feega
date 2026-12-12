@@ -11,6 +11,13 @@ import { VSCODE } from './integrations/vscode';
 import { CURSOR } from './integrations/cursor';
 import { WINDSURF } from './integrations/windsurf';
 import { VSCODIUM } from './integrations/vscodium';
+import { CMS } from './features/cms';
+import { BEST_ASTRO } from './best/astro';
+import { BEST_NEXTJS } from './best/nextjs';
+import { BEST_SVELTEKIT } from './best/sveltekit';
+import { BEST_NUXT } from './best/nuxt';
+import { LIVE_SHARE } from './features/live-share';
+import { COLLABORATION } from './features/collaboration';
 
 export const FOR_HUB: Hub = {
   path: '/for',
@@ -42,7 +49,38 @@ export const INTEGRATIONS_HUB: Hub = {
   topics: { vscode: VSCODE, cursor: CURSOR, windsurf: WINDSURF, vscodium: VSCODIUM }
 };
 
-export const HUBS: readonly Hub[] = [FOR_HUB, INTEGRATIONS_HUB];
+export const FEATURES_HUB: Hub = {
+  path: '/features',
+  title: 'Feega features: CMS, live share, collaboration | Feega',
+  description: 'Three parts of the Feega editor beyond visual editing: a git-based CMS, live links to your local app, and real-time work with your team on real code.',
+  heading: 'What Feega does besides visual editing',
+  menuLabel: 'features',
+  intro: 'The editor changes how a page looks. These three features cover everything around that: the words, the people and the link you send.',
+  body: [
+    'The CMS page covers the second mode of the editor. Pages, Markdown collections and views of your data sit in a list, each one edited as a form next to the live page, and clients get the same screen in Studio. Nothing is stored outside your repository.',
+    'The live share page is about getting your running app in front of someone else. You press a button, send a link, and a relay passes the traffic to the machine you work on. It says who can join, what is refused, how many people fit and what a remote agent may do.',
+    'The collaboration page picks up once people are inside. It describes presence, the lock on an element, the roles, comments and review rounds, and why every change ends up as an ordinary diff.',
+    'Each page names its limits and what it costs, with a date on every price. Where another tool is the better fit, the alternatives section says so.'
+  ],
+  topics: { 'git-based-cms': CMS, 'live-share': LIVE_SHARE, 'realtime-collaboration': COLLABORATION }
+};
+
+export const BEST_HUB: Hub = {
+  path: '/best',
+  title: 'Best CMS for Astro, Next.js, SvelteKit and Nuxt | Feega',
+  description: 'Which CMS fits your framework in 2026? One ranked page each for Astro, Next.js, SvelteKit and Nuxt, with prices, limits and sources, dated.',
+  heading: 'Best CMS by framework',
+  menuLabel: 'best cms',
+  intro: 'Four frameworks, four ranked lists. Each page states its rule, shows the price and the drawback of every option and says which parts we could not confirm.',
+  body: [
+    'A CMS list is only as honest as its ranking rule, so every page opens with ours. We make Feega, and it appears in all four lists, first where its rule fits the framework and lower where another tool does the job better.',
+    'We picked these four because Feega reads content for them: Astro collections, Next.js with MDX folders and Contentlayer or Velite, SvelteKit with markdown routes, and Nuxt Content. React with Vite and Vue without Nuxt are left out, since Feega finds only plain folders there and the comparison would stretch past what we checked.',
+    'The alternatives come from each vendor\'s own pricing and documentation pages, read on the date at the top. Where a page did not name the framework or showed no price, the entry says so, and we did not fill the gap.'
+  ],
+  topics: { 'cms-for-astro': BEST_ASTRO, 'cms-for-nextjs': BEST_NEXTJS, 'cms-for-sveltekit': BEST_SVELTEKIT, 'cms-for-nuxt': BEST_NUXT }
+};
+
+export const HUBS: readonly Hub[] = [FOR_HUB, INTEGRATIONS_HUB, FEATURES_HUB, BEST_HUB];
 
 const FIXED_LABELS: Readonly<Record<string, string>> = {
   '/': 'Feega home',

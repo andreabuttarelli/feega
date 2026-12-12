@@ -1,0 +1,185 @@
+---
+title: "Edit content in your repo without a headless CMS"
+description: "Edit pages, Markdown posts and data from the repository you already have. How Feega CMS mode works, what it writes, where it stops, and how it compares with Tina and Decap."
+date: 2026-12-12
+cover: /covers/edit-content-in-your-repo-without-a-headless-cms.png
+coverAlt: "Cover: Edit content in your repo, no headless CMS. Git-based CMS"
+tags: [cms, git, markdown, content]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+## The short version
+
+Feega CMS mode lists the pages, Markdown collections and data views of your repository, lets you edit their text and images as a form next to a live preview, and writes every change into your source files. There is no content database and no schema file to write first. Clients get the same screen in [Feega Studio](https://www.feega.app/features/git-based-cms) without seeing the code. The limits are real, and they are listed below.
+
+## Why this exists
+
+A small site has a small problem. Someone wants to change a price, fix a typo, add a post. The content lives in the code, so the person who can change it is the developer.
+
+The standard answer is a headless CMS. You model your content, move it into a store, rewrite the components so they read from the store, and give editors a login. For a site with large, structured, shared content, that is the right answer. For a site where the real request is "change two lines", it is a lot of machinery, and it moves the content out of the repository.
+
+The other answer is to keep the content in the repo and give people a better way to edit it. Git-based CMS tools such as [TinaCMS](https://www.feega.app/alternatives/tinacms) and [Decap CMS](https://www.feega.app/alternatives/decap-cms) do this. Feega CMS mode is a third version of the same idea, with a different starting point: the editor you already use for the code.
+
+## A worked example
+
+The example below is a made-up bakery site built with Astro. It is not a customer project and the numbers are invented. It has a home page, a folder of news posts and a waitlist table in Postgres.
+
+```text
+src/pages/index.astro
+src/content.config.ts
+src/content/news/spring-hours.md
+src/content/news/new-ovens.md
+.feega/views/waitlist.json
+```
+
+Open the folder in VS Code with Feega installed, or run `npx feega` in it, and switch the top bar from **Design** to **CMS**. The left side now reads like a small CMS:
+
+- **Pages** lists Home, About and Contact.
+- **Collections** lists News, because Feega read `src/content.config.ts` and found a collection with a schema.
+- **Database** lists Waitlist, because there is a view file for it.
+
+### Editing a page
+
+Click Home. The middle of the screen becomes a form. The hero headline is an input, the paragraph under it is a text area, the picture is an image field with Replace and Upload. The live page sits on the right.
+
+Change the headline to "Fresh bread, from six every morning" and press Enter. The field shows Saved, and the file changed:
+
+```diff
+ <section class="hero">
+-  <h1>Fresh bread, every morning</h1>
++  <h1>Fresh bread, from six every morning</h1>
+ </section>
+```
+
+That is the whole edit. No export, no sync, no deploy of a content store. The change is in the Changes list with an Undo button, and `git diff` shows the same single line.
+
+### Editing a Markdown post
+
+Click News, then the post `spring-hours`. The top shows the front matter as fields: the title as text, the date as a date picker, `draft` as a switch. The types come from the zod schema in `content.config.ts`. The body below is a visual editor with headings, lists, links and images.
+
+Change the title and switch `draft` off:
+
+```diff
+ ---
+-title: "Spring opening hours"
++title: "Spring opening hours, updated"
+ date: 2026-03-02
+-draft: true
++draft: false
+ ---
+```
+
+Only the lines you touched are rewritten. The order and format of the rest of the front matter stay as they were, so the diff stays small enough to review.
+
+New post asks for a title, creates the file in the right folder with the extension the collection already uses, and starts the front matter from the schema, with `draft: true` when the schema has a draft field.
+
+### Looking at data
+
+The waitlist table is a data view. It is a JSON file you or your agent writes, and it holds the name of a variable, never a secret:
+
+```json
+{
+  "title": "Waitlist signups",
+  "source": { "kind": "postgres", "urlEnv": "DATABASE_URL", "query": "select name, email, created_at from waitlist order by created_at desc" },
+  "show": { "shape": "table", "columns": ["name", "email", "created_at"] }
+}
+```
+
+Feega runs the query on your machine, in a read-only transaction that accepts a single SELECT. The page never sees the connection string. Editing rows is possible only when a view is marked as writable, only for the columns it lists, and only after you confirm each change.
+
+## What it writes and what it refuses
+
+Feega writes text that is written in your markup, and Markdown and MDX files. It refuses, with a reason, in these cases:
+
+- The text comes from a prop, a constant, a loop or a translation key. It is shown as set by the developer.
+- The text is on a page Feega cannot reach, such as a modal or a logged-in view.
+- A field breaks its rule. A headline is one line, a price needs a digit, a link must be https, mailto, tel, a path or an anchor.
+
+MDX is handled with care. Imports, components, tables, HTML and comments appear as locked blocks. You can move or delete them but not change them, and they are written back exactly as they were.
+
+<Callout icon="warn" title="Not a headless CMS">
+Feega has no content API and no store of its own. If a mobile app or a second site has to read your content over HTTP, keep a headless CMS for that. Feega edits what your site already contains.
+</Callout>
+
+## Giving the same screen to a client
+
+Studio is the client side. You add one script line to the live site, or the client uses the Chrome extension. They click a text on the real site and type. The edit is saved as a draft shared with the team, and nothing goes live until someone presses Publish or Schedule. Publish commits every draft in one commit through your team's GitHub connection, and the commit names the person who published.
+
+Before it writes, Feega reads the branch again. If the text changed in the repo since the site was deployed, or now appears in a different number of places, it writes nothing.
+
+You decide what a client can publish alone. The publish policy lives in `feega.content.json`, so it is reviewed with the code. Text and links go live by default. Images, data and new sections wait for approval. Every published change has an Undo that adds a revert commit, and nothing is force-pushed.
+
+The Share menu has a Handoff button that sets this up in one step: it reads the repository and deploy branch, adds the script and the `frame-ancestors` header for Next.js, Astro, SvelteKit or plain HTML, registers the site and sends the invites. Details are in the [Invite client docs](https://docs.feega.app/more/invite-client/).
+
+## How it compares
+
+| | TinaCMS | Decap CMS | Feega CMS mode |
+|---|---|---|---|
+| Content lives in | Markdown, MDX and JSON in Git | Files in Git | Source files and Markdown in Git |
+| Before editors start | Schema in `tina/config.ts` | `config.yml` with collections | Nothing for pages |
+| Content API | GraphQL | None | None |
+| Editors log in through | Tina Cloud or your backend | Your Git host or a gateway | A Feega account in your team |
+
+The Tina and Decap rows come from their documentation on 12 December 2026. The comparison pages go further: [TinaCMS alternative](https://www.feega.app/alternatives/tinacms) and [Decap CMS alternative](https://www.feega.app/alternatives/decap-cms).
+
+## What it costs
+
+CMS mode in the editor is free and needs no account. The editor is open source under Apache-2.0. Studio, shared drafts, roles and the GitHub connection belong to a team plan, which on 12 December 2026 is €15 per editor a month, or €12 on the annual plan. Content editors and viewers are free and unlimited, so inviting every client does not add to the bill. See [pricing](https://www.feega.app/pricing).
+
+## How we checked
+
+I wrote this from the Feega docs for CMS mode, Markdown collections, data views, Handoff and team roles, the pricing data and the project history on 12 December 2026. I did not build the bakery site. It is an illustration of the shape of the edits, and the diffs show what the docs say Feega writes. I did not test every framework, and I did not measure how long a client edit takes, so this post makes no speed claim. Tina and Decap facts are from their public pages on the same date.
+
+## Try it in 2 minutes
+
+1. Install Feega in VS Code, Cursor, Windsurf or VSCodium, or run `npx feega` in your project folder.
+2. Open the project and switch the top bar to CMS.
+3. Pick a page, change a headline and press Enter.
+4. Open Changes to see the line that moved, then keep it or undo it.
+
+<Cta title="Edit what is already in your repo">
+Install the extension or run npx feega, and switch to CMS.
+</Cta>
+
+## Mistakes people make
+
+- **Expecting an API.** Feega does not serve your content to other apps.
+- **Putting a secret in a view file.** A view holds the name of a variable such as `DATABASE_URL`. Use a read-only database role.
+- **Trying to edit text built from a variable.** Edit it where it is defined.
+- **Inviting a client before the script is live.** The Studios page says Waiting until your deploy serves it. Deploy, then press Check again.
+
+## Questions
+
+### Does Feega CMS mode need a database?
+
+No. Pages and Markdown collections are edited in your files. A database only shows up if you add a data view for rows you already have.
+
+### Does it work with my framework?
+
+Page text is edited in the markup of your source, so it follows the stacks Feega supports. Markdown collections are found for Astro, Contentlayer, Velite, Nuxt Content and plain folders with front matter.
+
+### Can a client break my site?
+
+A client edits only the fields you share, and the editor refuses any other edit. The publish policy can hold images and data for approval, and every published change can be undone with a revert commit.
+
+### Is it free?
+
+CMS mode in the editor is free. Studio and shared drafts are part of the team plan, and content editors and viewers are free.
+
+## Sources
+
+- [Feega docs: CMS](https://docs.feega.app/editing/content/)
+- [Feega docs: Markdown collections](https://docs.feega.app/editing/markdown-collections/)
+- [Feega docs: Data views](https://docs.feega.app/editing/data-views/)
+- [Feega docs: Invite client](https://docs.feega.app/more/invite-client/)
+- [TinaCMS docs](https://tina.io/docs/) and [pricing](https://tina.io/pricing)
+- [Decap CMS introduction](https://decapcms.org/docs/intro/)
+
+## Read next
+
+- [Feega Studio: let clients edit the live site](https://blog.feega.app/posts/feega-studio/)
+- [Share your localhost for design review](https://blog.feega.app/posts/share-your-localhost-for-design-review/)
+- [Design with your team on the real code, live](https://blog.feega.app/posts/design-with-your-team-on-the-real-code-live/)
+- [The CMS feature page](https://www.feega.app/features/git-based-cms)

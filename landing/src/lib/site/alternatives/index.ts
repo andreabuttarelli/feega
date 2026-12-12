@@ -3,6 +3,7 @@ import { landingFor } from '../alt-landings';
 import type { Variant } from '../alt-landings/variant';
 import { AGENT_ARTICLES } from './agents';
 import { EXTRAS } from './extras';
+import { FEATURE_ARTICLES } from './features';
 import { ROUNDUPS } from './roundups';
 import { RICH } from './rich';
 import { SINGLES } from './singles';
@@ -56,7 +57,7 @@ const withRich = ([slug, article]: [string, Article]): [string, Article] => {
   ];
 };
 
-export const ALTERNATIVES: Readonly<Record<string, Article>> = Object.fromEntries(Object.entries({ ...ROUNDUPS, ...SINGLES, ...AGENT_ARTICLES }).map(withRich));
+export const ALTERNATIVES: Readonly<Record<string, Article>> = Object.fromEntries(Object.entries({ ...ROUNDUPS, ...SINGLES, ...FEATURE_ARTICLES, ...AGENT_ARTICLES }).map(withRich));
 
 export const alternativePath = (slug: string) => `${ALTERNATIVES_PATH}/${slug}`;
 

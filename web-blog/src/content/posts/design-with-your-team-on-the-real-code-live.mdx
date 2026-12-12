@@ -1,0 +1,162 @@
+---
+title: "Design with your team on the real code, live"
+description: "Presence, element locks, roles, comments and review rounds when several people edit one running app. How Feega real-time collaboration works, what it costs and where it stops."
+date: 2026-12-12
+cover: /covers/design-with-your-team-on-the-real-code-live.png
+coverAlt: "Cover: Design with your team on the real code, live. Real-time collaboration"
+tags: [collaboration, live-share, design-review, teams]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+## The short version
+
+In Feega, real-time collaboration means several people edit the same running app together. Each person gets a colour and a name on the element they select, a circle next to Share shows who is here, and the host applies every edit to the project files in order. There is one copy of the code and one history, and every change is a diff you can review and revert. It needs a signed-in team, and it admits ten people at a time.
+
+## What is different from a design file
+
+Most collaborative design tools keep the design in their own file. The code is somewhere else, and someone rebuilds the one from the other. The gap between them is where the arguments start: the spacing in the mock is not the spacing in the app.
+
+Feega goes the other way. The shared object is the running app. The edits are written into the project on one person's machine, the host. A teammate does not get a copy to merge later. They change the same files, live, through the host's editor.
+
+That choice has costs, which this post lists. It also means the thing you review is the thing that ships.
+
+## A worked example
+
+This example is invented. Two people, Sara and Luca, work with a host, Marta, on a pricing page for a small SaaS product. Nothing here comes from a real project, and the timings are made up.
+
+Marta runs the app in Feega and presses **Share**, with **Collaborators only**, so only people on her team can open the link. Sara and Luca are on her team, so they sign in and join as editors.
+
+### Presence
+
+Next to Share, Marta sees circles for the people in the session. Each shows a profile picture or initials on a colour. Hovering one shows the name and role. Clicking Sara's circle takes Marta's editor to where Sara is: the same page, her screen size and theme, and the element she selected. Nothing follows after that. Clicking again catches up.
+
+On the page, Sara's selected heading is outlined in her colour with her name. Luca's pointer is drawn on the preview in his. Everyone sees everyone.
+
+### Who edits what
+
+Sara changes the heading size. At the same moment Luca starts editing the card below it. They are on different elements, so both edits go through.
+
+Then Luca selects the heading Sara is editing. He is told that Sara holds it, and his edit is refused until she moves on. Nobody sees half of an edit overwritten.
+
+Edits arrive at Marta's editor over the connection and are applied one at a time in the order they come, the same way her own edits are.
+
+### An edit that touches more than one element
+
+Luca changes a rule in the global stylesheet, which could affect every page. Feega does not apply this on its own. It waits in Marta's editor with Luca's name and the diff, and Luca sees that it is waiting. Marta reads the diff and presses **Apply**. Luca cannot approve his own edit.
+
+```diff
+ :root {
+-  --space-card: 24px;
++  --space-card: 32px;
+ }
+```
+
+### Comments and a review round
+
+Sara selects the price, presses **C**, and writes "Can this be bolder?" Everyone sees the comment with her name at once. Marta fixes it, publishes a review round that records the edits listed in Changes, and the session ends.
+
+Later a reviewer opens the link, which now shows a read-only snapshot with the comments and rounds, and chooses Approve or Request changes with a note. Only Marta can resolve comments or publish a round.
+
+### One history
+
+Every applied edit appears in **Changes** with the name of the person who made it. Marta reverts Luca's stylesheet change with one click. Git sees ordinary file changes, so she reviews and commits with the tools she already uses.
+
+## Roles
+
+In a session, members of your team are editors. Guests and signed-in people from outside the team are viewers who can only look. In **Who is here**, the host can make a signed-in person an editor or a viewer, or remove them. A guest always stays a viewer.
+
+On the team itself there are four roles:
+
+| Role | Can |
+|---|---|
+| Admin | The team, members, billing, the GitHub connection, sites and keys |
+| Developer | The whole project: the editor, design and CMS |
+| Content editor | Only the CMS, in Studio: fields, drafts and publishing |
+| Viewer | Looks at the preview and comments |
+
+Admins invite people by email at oh.feega.app and change roles later. Content editors and viewers are free and unlimited. Only admins and developers take a paid seat. See [team roles](https://docs.feega.app/more/team-roles/).
+
+The same idea shows up in CMS mode. On a team site, drafts are shared: edits saved by teammates in Studio, the Chrome extension or another editor appear within a few seconds, with who made them.
+
+## What it needs and what it costs
+
+The editor is free and needs no account. Collaboration is part of the team plan, which on 12 December 2026 is €15 per editor a month, or €12 on the annual plan. Every editor needs a seat and viewers are free. The pricing page says that for a limited time live links and real-time collaboration are free for every team. See [pricing](https://www.feega.app/pricing).
+
+## Where it stops
+
+<Callout icon="warn" title="Read this before you plan a workshop">
+It is not a shared design canvas, and it is not a text editor with shared cursors.
+</Callout>
+
+- **There is no shared file of frames.** People edit the running app, so someone has to host it.
+- **The host's machine is the source.** If the host's editor closes, editing stops. Guest edits are applied by the host, in order, and are not merged offline.
+- **One person per element at a time.** Presence shows pointers and selections, not live text cursors inside the same element.
+- **Ten people at a time**, at most seven of them guests.
+- **A host who goes offline** is shown to guests as offline, and after three minutes they see the last snapshot.
+
+## How it compares with other ways of working together
+
+| Way | Strength | Cost |
+|---|---|---|
+| A design file in a design tool | Many people, free exploration | Rebuilding in code, and drift |
+| A deployed preview with comments | Permanent URL | A build per round |
+| Editor pairing such as Live Share | Real code, real-time | Everyone needs an editor |
+| Feega live session | The running app, comments, diffs | The host's machine must stay on |
+
+For the sharing mechanics see [Share your localhost for design review](https://blog.feega.app/posts/share-your-localhost-for-design-review/), and for the tool comparison see [ngrok and Live Share](https://www.feega.app/alternatives/ngrok-and-vs-code-live-share).
+
+## How we checked
+
+I wrote this from the Feega docs on collaborating live and team roles, the avatar and Share menu changes in the editor source, the relay's visitor limits and the pricing data, on 12 December 2026. The session with Marta, Sara and Luca is invented. I did not run a session with ten people, so the cap comes from the code and not from a load test, and I did not compare latency with any other tool.
+
+## Try it in 2 minutes
+
+1. Install Feega, or run `npx feega` in your project folder, and sign in.
+2. Press Share and start a live link, with Collaborators only if you want to keep it to your team.
+3. Open the link on a second computer or in a private window, and select a heading. Watch the outline appear with a name.
+4. Open Changes on the host and revert the guest edit.
+
+<Cta title="Edit the same app, together">
+Install the extension or run npx feega, and press Share.
+</Cta>
+
+## Mistakes people make
+
+- **Expecting guests to edit.** Guests join as viewers. Invite people to your team, or promote a signed-in visitor in Who is here.
+- **Editing the same element at once.** The second person is refused and told who holds it. Split the page between you.
+- **Expecting a global style edit to apply on its own.** It waits for the host to press Apply.
+- **Forgetting the host applies everything.** Keep the host editor open and on the right branch until the session ends.
+
+## Questions
+
+### Is this like Figma multiplayer?
+
+It shares presence and selection in a similar way, but the shared object is your running app and its files, not a design file.
+
+### Where do the edits go?
+
+Into your project files on the host machine, where Changes lists them with the author's name.
+
+### Can clients join?
+
+Yes, as viewers through a link, or as content editors in Studio on a live site.
+
+### What does it cost?
+
+Editors take a team seat. Viewers and content editors are free, and for a limited time live links are free for every team.
+
+## Sources
+
+- [Feega docs: Collaborate live](https://docs.feega.app/editing/collaborate-live/)
+- [Feega docs: Team roles](https://docs.feega.app/more/team-roles/)
+- [Feega docs: CMS](https://docs.feega.app/editing/content/)
+- [Feega pricing](https://www.feega.app/pricing)
+
+## Read next
+
+- [Share your localhost for design review](https://blog.feega.app/posts/share-your-localhost-for-design-review/)
+- [Edit content in your repo without a headless CMS](https://blog.feega.app/posts/edit-content-in-your-repo-without-a-headless-cms/)
+- [Feega Studio: let clients edit the live site](https://blog.feega.app/posts/feega-studio/)
+- [The collaboration feature page](https://www.feega.app/features/realtime-collaboration)

@@ -1,0 +1,171 @@
+---
+title: "Share your localhost for design review"
+description: "Send a link to the app running on your computer so a client or designer can review it, comment and edit. How Feega live share works, what it refuses, what it costs, and when to use ngrok instead."
+date: 2026-12-12
+cover: /covers/share-your-localhost-for-design-review.png
+coverAlt: "Cover: Share your localhost for design review. Live share"
+tags: [live-share, design-review, relay, localhost]
+---
+
+import Callout from '../../components/Callout.astro';
+import Cta from '../../components/Cta.astro';
+
+## The short version
+
+Feega live share gives the app running on your computer a link. You press Share in the editor, send the link, and the reviewer opens your app in a browser. They can comment, and if you promote them, edit. A relay carries the traffic between their browser and your dev server, so nothing is deployed and no port is opened on your router. It works while your editor is open, it needs a signed-in team, and it admits ten people at a time.
+
+## The problem with reviewing localhost
+
+You are three days into a redesign. The client wants to see it. The app is on `localhost:5173`, which means nobody but you can open it.
+
+The usual options each cost something:
+
+- **Deploy a preview.** It is clean and permanent, and it costs a build and a wait for every round of changes.
+- **Share your screen.** It is immediate, and the client can only watch. They cannot click through at their own pace or open it on their phone.
+- **Run a tunnel.** It gives your server a public address. It also gives the client a raw view of whatever your server serves, with nothing to say who may do what.
+- **Use an editor sharing feature.** It works for a developer who pairs with you, and a client usually does not want an editor extension.
+
+Live share is aimed at the gap: a person who is not a developer should open a link, look at the real running app, say what they want, and possibly change it.
+
+## A worked example
+
+This example is invented. A freelancer is building a landing page for a bakery. The client, Sara, wants to review it on her phone.
+
+The freelancer clicks **Share** in the Feega editor. Signed in with a team seat, the popover offers a name for the project and a choice of who can open the link: **Anyone with the link**, or **Collaborators only**. The first time, Feega explains that the dev server goes on the internet for the people invited. She picks the first, presses **Start live link**, and the popover now shows:
+
+- the link, with buttons to open and copy it,
+- a QR code to scan with a phone,
+- who can open it and when the session ends,
+- a **Who is here** list.
+
+Sara scans the code, opens the link, and signs in for free, or continues as a guest. As a guest she is a viewer. She sees the same page as the freelancer, with her own coloured pointer. She selects the headline and presses **C** to leave a comment: "Can the opening hours be bigger?" The comment shows at once in the freelancer's editor, where the **Comments** tab lights up.
+
+Guests who continue with Not now can read comments but not write them, so Sara signs in to leave hers. The freelancer makes the change in the right bar, and Sara sees it happen. A second look, a second comment, another change. When the call is done, **Stop sharing** ends the session. If the freelancer wants Sara to nudge the spacing herself, **Who is here** has a **Make editor** link next to her name, available to signed-in visitors.
+
+If Sara edits, her change arrives at the freelancer's editor and is applied there, in order, like any of the freelancer's own edits. It shows in **Changes** with her name, and **Revert** undoes it. The result is a plain diff in the freelancer's files:
+
+```diff
+ .hours {
+-  font-size: 16px;
++  font-size: 20px;
+ }
+```
+
+## How the link reaches your machine
+
+Your editor opens an outbound connection to the Feega relay and keeps it open. A visitor's requests go to the relay. The relay passes them down that connection, and your dev server answers. Because the connection starts from your side, you do not forward a port or change a firewall.
+
+The relay sits in the middle, so it can say no. In the current source it:
+
+- refuses to serve `.env` files, `.git`, `.ssh`, `.aws` and key files such as `*.pem`,
+- refuses the paths dev servers use to open a file in your editor,
+- does not proxy remote images,
+- lets a viewer send read requests only, so a viewer cannot post a form or change the app,
+- limits request size and message rate,
+- admits ten people at a time, at most seven of them guests.
+
+If your editor stops answering for three minutes, visitors see the last snapshot of the page and a note that the host is offline.
+
+<Callout icon="warn" title="Your app is on the internet for the people you invite">
+The protected paths are blocked, but the running app is shared as it runs. Do not share an app that shows private data to people who should not see it, and use Collaborators only when the link should stay inside your team.
+</Callout>
+
+## Who can open the link
+
+**Anyone with the link** lets a visitor sign in for free or continue as a guest. **Collaborators only** admits members of your team, who must sign in, and nobody else. Members of your team who open a link are editors. Guests and signed-in people from outside the team are viewers, and a guest always stays a viewer.
+
+Anyone who signs in can comment. You can publish review rounds, and a reviewer opens the link after the session to choose Approve or Request changes, with a note. After the session ends, visitors see a read-only snapshot with the comments.
+
+## Letting an agent in
+
+The same relay serves agents. With the Feega connector added to Claude, Claude can read your open session and write files in it. It can ask for the selected element, the list of changes and a screenshot. Writing needs the developer role, an account connected to GitHub with push access to the repository, and a session that reports the same repository as the project. Without those, Claude's edits go to GitHub, and Claude is told so.
+
+When Claude writes in your session, the editor shows that Claude changed a file, with Undo. The edit also sits in Changes. If you edit a file after Claude read it, your version wins.
+
+The agent runs in Claude, with your own Claude plan. Feega adds no AI cost. Details are in the [connector docs](https://docs.feega.app/more/use-feega-from-claude/).
+
+## When to use ngrok or Live Share instead
+
+[ngrok](https://ngrok.com/docs/what-is-ngrok) exposes a service on your machine through a public URL. It works for any service, which is why it is the right tool for a webhook receiver, an API that a phone app calls, or a demo of a backend. On its pricing page on 12 December 2026 the free plan lists 3 endpoints, 1 GB of data transfer out and one development domain, and the Hobbyist plan starts at $10 a month.
+
+[Live Share](https://learn.microsoft.com/en-us/visualstudio/liveshare/use/share-server-visual-studio-code), per Microsoft's documentation, lets a host share a local port with guests in a coding session, and guests open it on their own localhost. It fits pairing with a developer.
+
+| Situation | Better fit |
+|---|---|
+| A client reviews a page and comments | Feega live share |
+| A designer adjusts spacing live | Feega live share |
+| Stripe must reach your local webhook | A tunnel such as ngrok |
+| A teammate writes code with you | Live Share |
+
+The longer version is on the [comparison page](https://www.feega.app/alternatives/ngrok-and-vs-code-live-share).
+
+## What it needs and what it costs
+
+The editor is free and needs no account. Starting a link needs a signed-in team with a seat. Signed out, Share asks you to sign in. With no seat, it says live share is part of Feega Cloud and offers an upgrade.
+
+On 12 December 2026 the team plan is €15 per editor a month, or €12 on the annual plan, and viewers are free. The pricing page says that for a limited time live links and real-time collaboration are free for every team. A link that is already running when a subscription ends keeps running until it ends. See [pricing](https://www.feega.app/pricing).
+
+A session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.
+
+## Where it stops
+
+- Your computer has to be on and the editor open.
+- It shares the app Feega is editing. It does not expose a database or a webhook.
+- Viewers cannot change the app.
+- Ten people at a time.
+- Feega Cloud, which runs the app in the browser without your computer, is a separate product in beta that works with some apps.
+
+## How we checked
+
+I wrote this from the Feega docs on collaborating live, the relay source for limits and guards, the share protocol for what an agent may ask, and the pricing data, on 12 December 2026. The bakery example is invented and has no real client. I did not measure latency or bandwidth, so there is no speed claim. ngrok and Live Share facts come from their public pages on the same date, and I did not run either of them for this post.
+
+## Try it in 2 minutes
+
+1. Install Feega, or run `npx feega` in your project folder, and open the app.
+2. Press Share, sign in if asked, and press Start live link.
+3. Open the link in a private window.
+4. Leave a comment as the visitor, then press Stop sharing.
+
+<Cta title="Send a link to your running app">
+Install the extension or run npx feega, and press Share.
+</Cta>
+
+## Mistakes people make
+
+- **Closing the laptop.** The app runs on your computer. After three minutes without a signal, visitors see the last snapshot.
+- **Expecting everyone to edit.** Outsiders join as viewers. Promote them in Who is here, or invite them to your team.
+- **Sharing before the app compiles.** Wait until the preview shows the page.
+- **Testing a form as a viewer.** Viewers send read requests only. Use a team account.
+
+## Questions
+
+### Do my files leave my computer?
+
+Visitors get what your dev server serves, through the relay. Secret files, git data and keys are refused. Source files are read or written only by people with the right role.
+
+### How many people can join?
+
+Ten at a time, and at most seven of them guests.
+
+### Can the visitor see my code?
+
+They see the running app. People with edit rights change it through the editor, and reads of source files for agents follow the roles above.
+
+### Is it free?
+
+The editor is free. Links need a team seat, and for a limited time they are free for every team.
+
+## Sources
+
+- [Feega docs: Collaborate live](https://docs.feega.app/editing/collaborate-live/)
+- [Feega docs: Use Feega from Claude](https://docs.feega.app/more/use-feega-from-claude/)
+- [ngrok: what is ngrok](https://ngrok.com/docs/what-is-ngrok)
+- [ngrok pricing](https://ngrok.com/pricing)
+- [Microsoft: share a server in Visual Studio Code](https://learn.microsoft.com/en-us/visualstudio/liveshare/use/share-server-visual-studio-code)
+
+## Read next
+
+- [Design with your team on the real code, live](https://blog.feega.app/posts/design-with-your-team-on-the-real-code-live/)
+- [Edit content in your repo without a headless CMS](https://blog.feega.app/posts/edit-content-in-your-repo-without-a-headless-cms/)
+- [Feega for freelancers and agencies: design reviews with clients](https://blog.feega.app/use-cases/freelancers-and-agencies-design-reviews/)
+- [The live share feature page](https://www.feega.app/features/live-share)
