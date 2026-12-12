@@ -230,7 +230,7 @@
     gap: 8px;
     padding: 4.5px 4.5px 4.5px 14px;
     border-radius: var(--ui-radius-full);
-    background: color-mix(in srgb, var(--ui-float) 70%, transparent);
+    background: color-mix(in srgb, var(--ui-float) 88%, transparent);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
     color: var(--ui-text);
