@@ -52,3 +52,8 @@ export function togglePreview(selection: CmsSelection, choice: PreviewChoice): P
 const ENTRY_FILE = /\.(md|mdx|markdown)$|(content|contentlayer|velite)\.config\.\w+$|content\/config\.\w+$/i;
 
 export const touchesEntries = (file: string): boolean => ENTRY_FILE.test(file);
+
+export const FORM_MIN_PX = 480;
+export const PREVIEW_MIN_PX = 320;
+
+export const previewFits = ({ width, left }: { width: number; left: number }): boolean => width - left - FORM_MIN_PX >= PREVIEW_MIN_PX;

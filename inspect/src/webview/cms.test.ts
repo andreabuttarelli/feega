@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CollectionKind, canTogglePreview, collectionOf, pagesMatching, previewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection } from './cms';
+import { CollectionKind, previewFits, canTogglePreview, collectionOf, pagesMatching, previewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection } from './cms';
 
 const page: CmsSelection = { kind: CollectionKind.Pages, route: '/about.html' };
 const view: CmsSelection = { kind: CollectionKind.Data, id: 'waitlist' };
@@ -89,5 +89,17 @@ describe('right toggle', () => {
     expect(touchesEntries('src/content/blog/a.md')).toBe(true);
     expect(touchesEntries('src/content.config.ts')).toBe(true);
     expect(touchesEntries('src/pages/index.astro')).toBe(false);
+  });
+});
+
+describe('previewFits', () => {
+  it('la preview non toglie spazio al form in un pannello stretto', () => {
+    expect(previewFits({ width: 760, left: 232 })).toBe(false);
+    expect(previewFits({ width: 1000, left: 232 })).toBe(false);
+  });
+
+  it('la preview resta quando il form ha il suo spazio', () => {
+    expect(previewFits({ width: 1440, left: 232 })).toBe(true);
+    expect(previewFits({ width: 1000, left: 0 })).toBe(true);
   });
 });
