@@ -1,3 +1,4 @@
+import { isMissingTable } from '$lib/server/db/missing-table';
 import { parseDeviceForm, parseRemoveForm, type InternalDevice } from '$lib/admin/internal-devices';
 
 export type DeviceStore = {
@@ -8,10 +9,9 @@ export type DeviceStore = {
 
 export type Outcome = { ok: true } | { ok: false; error: string };
 
-const MISSING_TABLE_CODES = ['42P01', 'PGRST205', 'PGRST202'];
 const NOT_IN_DATABASE = 'The internal devices list is not in the database yet.';
 
-export const isMissingList = (error: unknown) => MISSING_TABLE_CODES.includes((error as { code?: string } | null)?.code ?? '');
+export const isMissingList = isMissingTable;
 
 async function guarded(change: () => Promise<void>): Promise<Outcome> {
   try {
