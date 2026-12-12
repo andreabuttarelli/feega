@@ -8,7 +8,9 @@ export const REPLAYED = 'feega:replayed';
 export const OPEN_PATH = 'feega:open-path';
 export const PATH_OPENED = 'feega:path-opened';
 
-const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover' };
+const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Locate: 'locate' };
+
+const TEXTUAL = 'a,button,input,textarea,select,label,[role=button]';
 
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
@@ -25,6 +27,39 @@ function elementOf(doc, src, nth) {
   return Number.isInteger(nth) ? (same[nth] ?? null) : (same.find(visible) ?? null);
 }
 
+function labelsOf(element) {
+  return [element.textContent, element.getAttribute('placeholder'), element.getAttribute('aria-label'), element.getAttribute('name')].map((label) => (label ?? '').trim().toLowerCase()).filter((label) => label !== '');
+}
+
+function elementByText(doc, text, nth) {
+  const wanted = text.trim().toLowerCase();
+  const shown = [...doc.querySelectorAll(TEXTUAL)].filter(visible);
+  const exact = shown.filter((element) => labelsOf(element).includes(wanted));
+  const partial = shown.filter((element) => labelsOf(element).some((label) => label.includes(wanted)));
+  const found = exact.length > 0 ? exact : partial;
+
+  return found[Number.isInteger(nth) ? nth : 0] ?? null;
+}
+
+function elementFor(doc, step) {
+  if (step.src) {
+    return elementOf(doc, step.src, step.nth);
+  }
+
+  return step.text ? elementByText(doc, step.text, step.nth) : null;
+}
+
+export function locateStep(win, step) {
+  stampSources(win.document);
+  const element = elementFor(win.document, step);
+  if (!element) {
+    return null;
+  }
+  const box = element.getBoundingClientRect();
+
+  return { x: box.left + (win.scrollX ?? 0), y: box.top + (win.scrollY ?? 0), w: box.width, h: box.height };
+}
+
 function type(win, element, value) {
   const proto = Object.getPrototypeOf(element);
   Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(element, value);
@@ -36,8 +71,12 @@ export function performStep(win, step) {
   if (step.kind === Kind.Navigate) {
     return true;
   }
+  if (step.kind === Kind.Scroll) {
+    win.scrollBy({ top: step.by ?? 0, behavior: 'smooth' });
+    return true;
+  }
   stampSources(win.document);
-  const element = elementOf(win.document, step.src, step.nth);
+  const element = elementFor(win.document, step);
   if (!element) {
     return false;
   }
@@ -58,6 +97,11 @@ export function performStep(win, step) {
 }
 
 export function replayStep(win, step, done) {
+  if (step.kind === Kind.Locate) {
+    const rect = locateStep(win, step);
+    done({ ok: rect !== null, url: `${win.location.pathname}${win.location.search}`, ...(rect ? { rect } : {}) });
+    return;
+  }
   const ok = performStep(win, step);
   if (!ok) {
     done({ ok, url: `${win.location.pathname}${win.location.search}` });
