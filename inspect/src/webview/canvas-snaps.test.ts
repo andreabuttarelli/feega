@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { snapQueue, type Snap, type SnapJob } from './canvas-snaps';
+import { snapFor, snapQueue, type Snap, type SnapJob, type StoredSnap } from './canvas-snaps';
 
 const job = (key: string, x: number, target = `/${key}`): SnapJob => ({ key, target, device: { w: 100, h: 100 }, x, y: 0, width: 100, height: 100 });
 
@@ -174,5 +174,41 @@ describe('snapQueue invalidation', () => {
     queue.invalidate(['a']);
 
     expect(started).toEqual(['a', 'a']);
+  });
+});
+
+describe('snapFor', () => {
+  const stored = (target: string): StoredSnap => ({ url: 'u', height: 1, capped: false, target });
+
+  it('gives the picture of the concrete path the card now shows', () => {
+    expect(snapFor({ '/blog/[slug]::desktop': stored('/blog/a') }, '/blog/[slug]::desktop', '/blog/a')?.url).toBe('u');
+  });
+
+  it('never gives the picture of a value the picker has moved away from', () => {
+    expect(snapFor({ '/blog/[slug]::desktop': stored('/blog/a') }, '/blog/[slug]::desktop', '/blog/b')).toBeUndefined();
+  });
+});
+
+describe('snapQueue holding', () => {
+  it('starts nothing while held, and resumes when released', () => {
+    const { queue, started } = setup();
+    queue.hold(true);
+    queue.want([job('a', 0), job('b', 100)], VIEW, VIEWPORT);
+
+    expect(started).toEqual([]);
+
+    queue.hold(false);
+
+    expect([...started].sort()).toEqual(['a', 'b']);
+  });
+
+  it('lets a running capture finish while held', async () => {
+    const { queue, started, finish } = setup(1);
+    queue.want([job('a', 0), job('b', 100)], VIEW, VIEWPORT);
+    queue.hold(true);
+    await finish(started[0]);
+
+    expect(started).toHaveLength(1);
+    expect(queue.snaps.has(started[0])).toBe(true);
   });
 });

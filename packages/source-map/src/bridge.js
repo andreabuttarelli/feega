@@ -12,6 +12,7 @@ import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
 import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
+import { FREEZE, freezePage } from './freeze.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -153,6 +154,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [FOCUS_CANVAS]: (request) => tab.canvas(request),
     [FOCUS_ZOOM]: (request) => tab.zoom(request),
     [LEAVE]: () => scroll.leave(),
+    [FREEZE]: () => freezePage(doc),
     [CAPTURE]: (request) => {
       const answer = reply;
       captured(win, request, render).then(

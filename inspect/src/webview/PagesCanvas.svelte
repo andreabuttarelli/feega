@@ -2,10 +2,12 @@
   import CanvasShell from './CanvasShell.svelte';
   import { tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
+  import { cardLinks } from './canvas-links';
+    import { pageUrlOf } from './app-address';
   import { startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { sessionSnaps } from './canvas-session';
-  import { SNAP_CONCURRENCY, StateWay, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
+  import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, type CanvasView, type Viewport } from './canvas-view';
   import ExampleField from './ExampleField.svelte';
@@ -38,16 +40,18 @@
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
 
-  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onreplayall = () => undefined, onnotes = () => undefined, rows, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+
+  const FLOWS_MIN_LIVE_WIDTH = 40;
 
   const EXTRA_DEVICES = [
     { size: Size.Tablet, icon: Tablet },
     { size: Size.Phone, icon: Smartphone }
   ];
 
-  let snaps = $state<Record<string, { url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[] }>>({});
+  let snaps = $state<Record<string, { target: string; url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[] }>>({});
   let open = $state<string[]>([]);
   let devices = $state<Devices>({});
   let navOpen = $state<string[]>([]);
@@ -77,7 +81,7 @@
   const recorded = $derived(layoutRecorded(flows, { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
   const bounds = $derived(unionOf(layout.bounds, recorded.bounds));
   const recordedLines = $derived(recordedArrows(recorded.cards, view.scale));
-  const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snaps[f.key]).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snaps[f.key].url, capped: snaps[f.key].capped || snaps[f.key].height > f.height }])));
+  const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snapFor(snaps, f.key, f.target)).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snapFor(snaps, f.key, f.target)!.url, capped: snapFor(snaps, f.key, f.target)!.capped || snapFor(snaps, f.key, f.target)!.height > f.height }])));
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null).map((f) => f.key)]);
 
   const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
@@ -88,6 +92,8 @@
   const WAYS: Record<string, StateWay> = { force: StateWay.Force, visit: StateWay.Visit, data: StateWay.Data };
 
   const extrasOf = (f: CanvasFrame): Partial<SnapJob> => (f.variant ? { state: { way: WAYS[f.variant.way!], kind: f.variant.key.split(':state:')[1] } } : { branches: f.size === Size.Desktop });
+
+  const liveSrcOf = (f: CanvasFrame) => (f.target === null || f.variant ? null : pageUrlOf(f.target, base));
 
   const wanted = (f: CanvasFrame) => f.target !== null && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
 
@@ -106,7 +112,16 @@
 
   $effect(() => () => queue.want([], view, viewport));
 
-  const watch = (next: CanvasView, size: Viewport) => ((view = next), (viewport = size));
+  const INTERACTION_QUIET_MS = 600;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+
+  function watch(next: CanvasView, size: Viewport) {
+    view = next;
+    viewport = size;
+    queue.hold(true);
+    clearTimeout(quiet);
+    quiet = setTimeout(() => queue.hold(false), INTERACTION_QUIET_MS);
+  }
   const anchors = $derived(Object.fromEntries(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => [f.route, snaps[f.key]?.anchors ?? []])));
   const edges = $derived([...edgesOf(rows, new Set(navOpen)), ...Object.values(shownTrees).flatMap(treeEdgesOf)]);
   const arrows = $derived(arrowsOf(edges, layout.frames, view.scale, anchors, new Set(open)));
@@ -221,6 +236,14 @@
     }
   });
 
+  function heardCard(event: MessageEvent) {
+    const cards = [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] iframe')].flatMap((frame) => (frame.contentWindow ? [frame.contentWindow] : []));
+    const paths = cardLinks(event, cards);
+    if (paths) {
+      onlinks(paths);
+    }
+  }
+
   const COMMENT_KEY = 'KeyC';
 
   function onkeydown(e: KeyboardEvent) {
@@ -260,7 +283,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {ondblclick} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
+<svelte:window {onkeydown} {ondblclick} onmessage={heardCard} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
 
 <CanvasShell
   bind:this={shell}
@@ -272,6 +295,9 @@
   testid="pages-canvas"
   frameLabel={frameTitle}
   snapshots={shown}
+  srcOf={liveSrcOf}
+  adaptive
+  minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
   onview={watch}
   {hitOf}

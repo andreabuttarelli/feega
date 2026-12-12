@@ -49,12 +49,21 @@ describe('liveSet', () => {
 describe('planPool', () => {
   const plan = (pool: string[], wanted: string[], settled = none) => planPool({ pool, wanted, settled, cap: POOL_CAP, maxLoading: MAX_LOADING });
 
-  it('starts at most two loads at once, in the given order', () => {
-    expect(plan([], ['a', 'b', 'c', 'd']).pool).toEqual(['a', 'b']);
+  const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+
+  it('starts a wave of four loads at once, in the given order', () => {
+    expect(plan([], names).pool).toEqual(['a', 'b', 'c', 'd']);
   });
 
-  it('starts more as loads finish', () => {
-    expect(plan(['a', 'b'], ['a', 'b', 'c', 'd'], new Set(['a'])).pool).toEqual(['a', 'b', 'c']);
+  it('starts the next one as soon as one of the wave finishes', () => {
+    expect(plan(['a', 'b', 'c', 'd'], names, new Set(['a'])).pool).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(plan(['a', 'b', 'c', 'd', 'e'], names, new Set(['a', 'c'])).pool).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+  });
+
+  it('holds twelve live frames without evicting any', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => `k${i}`);
+
+    expect(plan(twelve, twelve, new Set(twelve))).toEqual({ pool: twelve, evicted: [] });
   });
 
   it('keeps loaded frames mounted when they leave the wanted set', () => {
