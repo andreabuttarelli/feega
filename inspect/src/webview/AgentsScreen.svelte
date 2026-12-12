@@ -1,20 +1,18 @@
 <script lang="ts">
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import Trash2 from '@lucide/svelte/icons/trash-2';
-  import { onMount } from 'svelte';
   import { ItemKind } from '../host/ai/transcript';
   import { ToHost } from '../messages';
-  import { QUICK_ASK_SLUG, newAgent, type AgentDef } from '../agents/agent-def';
-  import AgentAvatar from './AgentAvatar.svelte';
+  import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
   import AiPanel from './AiPanel.svelte';
   import SwarmTests from './SwarmTests.svelte';
-  import { ThreadKind, agentRows, filterAgents, filterThreads, loose, threadsOf } from './agent-threads';
+  import { ThreadKind, filterThreads, loose, threadsOf } from './agent-threads';
   import { QUICK_ACTIONS } from './agent-actions';
   import { ai } from './ai-state.svelte';
   import { chipView } from './ai-chip';
   import { agoOf } from './ai-view';
+  import { focus } from './agent-focus.svelte';
   import { roster } from './roster.svelte';
   import { dock } from './swarm-dock.svelte';
   import type { ComponentProps } from 'svelte';
@@ -25,24 +23,22 @@
 
   let query = $state('');
   let testOpen = $state<string | null>(null);
-  let picked = $state<string | null>(null);
-  let opened = $state<Record<string, boolean>>({});
+  let everything = $state(false);
 
   const now = $derived(ai.chats.length || dock.runs.length ? Date.now() : 0);
   const lastText = $derived(ai.items.findLast((item) => item.kind === ItemKind.Agent)?.text ?? '');
   const open = $derived(ai.chat === null ? null : { chat: ai.chat, last: lastText });
-  const agents = $derived(filterAgents(agentRows(roster.defs, ai.chats, now), query));
-  const others = $derived(filterThreads(threadsOf(loose(ai.chats), dock.runs, now, open), query));
   const chatSlug = $derived(ai.chats.find((chat) => chat.id === ai.chat)?.slug ?? null);
-  const slug = $derived(testOpen !== null ? null : (picked ?? chatSlug));
+  const slug = $derived(testOpen !== null || everything ? null : (focus.slug ?? chatSlug));
   const def = $derived(roster.defs.find((each) => each.slug === slug) ?? null);
+  const own = $derived(filterThreads(threadsOf(ai.chats.filter((chat) => chat.slug === slug), [], now, open), query));
+  const others = $derived(filterThreads(threadsOf(loose(ai.chats), dock.runs, now, open), query));
+  const history = $derived(everything ? others : own);
   const chip = $derived(chipView(context));
   const run = $derived(dock.runs.find((each) => `test:${each.at}` === testOpen) ?? null);
   const providers = $derived(ai.agents.filter((agent) => agent.installed));
 
   let waiting = $state<{ before: string | null; prompt: string } | null>(null);
-
-  onMount(() => tohost({ kind: ToHost.AgentDefsList }));
 
   $effect(() => {
     if (waiting === null || ai.chat === null || ai.chat === waiting.before) {
@@ -60,25 +56,14 @@
       return;
     }
     testOpen = null;
-    picked = target.slug;
+    everything = false;
+    focus.slug = target.slug;
     waiting = { before: ai.chat, prompt };
     tohost({ kind: ToHost.AiStart, agent: target.provider as never, slug: target.slug });
   }
 
-  function pickAgent(row: (typeof agents)[number]) {
-    testOpen = null;
-    picked = row.slug;
-    const latest = row.chats[0];
-    if (latest) {
-      tohost({ kind: ToHost.AiOpen, chat: latest.id });
-      return;
-    }
-    tohost({ kind: ToHost.AiStart, agent: row.provider as never, slug: row.slug });
-  }
-
   function pickChat(id: string) {
     testOpen = null;
-    picked = null;
     tohost({ kind: ToHost.AiOpen, chat: id });
   }
 
@@ -91,10 +76,13 @@
   }
 
   function create() {
-    const added = newAgent(roster.defs.map((each) => each.slug));
-    tohost({ kind: ToHost.AgentDefSave, agent: added });
+    const target = def ?? roster.defs[0];
+    if (!target) {
+      return;
+    }
     testOpen = null;
-    picked = added.slug;
+    everything = false;
+    tohost({ kind: ToHost.AiStart, agent: target.provider as never, slug: target.slug });
   }
 
   function save(next: AgentDef) {
@@ -103,12 +91,7 @@
 
   function remove(target: AgentDef) {
     tohost({ kind: ToHost.AgentDefRemove, slug: target.slug });
-    picked = null;
-  }
-
-  function fresh(target: AgentDef) {
-    picked = target.slug;
-    tohost({ kind: ToHost.AiStart, agent: target.provider as never, slug: target.slug });
+    focus.slug = null;
   }
 
   function ask(prompt: string) {
@@ -119,53 +102,27 @@
 <div class="screen" data-testid="agents-screen">
   <aside class="threads" data-testid="agent-threads">
     <div class="tools">
-      <label class="search"><Search size={13} /><input type="search" placeholder="Search" aria-label="Search agents" data-testid="thread-search" bind:value={query} /></label>
-      <button type="button" class="new" aria-label="New agent" data-testid="agent-new" onclick={create}><Plus size={15} /></button>
+      <label class="search"><Search size={13} /><input type="search" placeholder="Search" aria-label="Search chats" data-testid="thread-search" bind:value={query} /></label>
+      <button type="button" class="new" aria-label="New chat" data-testid="thread-new" onclick={create}><Plus size={15} /></button>
     </div>
+    <button type="button" class="all" class:on={everything} data-testid="all-chats" onclick={() => ((everything = !everything), (testOpen = null))}>All chats and tests</button>
+    {#if def && !everything}
+      <h3 data-testid="history-title">{def.name}</h3>
+    {/if}
     <ul>
-      {#each agents as row (row.slug)}
+      {#each history as row (row.id)}
         <li>
-          <div class="row" class:current={slug === row.slug} data-testid="agent-row" data-slug={row.slug}>
-            <button type="button" class="main" onclick={() => pickAgent(row)}>
-              <AgentAvatar seed={row.slug} provider={row.provider} label={row.provider} size={32} />
-              <span class="text">
-                <span class="line"><span class="title">{row.name}</span><span class="ago">{row.ago}</span></span>
-                <span class="line"><span class="preview">{row.preview}</span>{#if row.running}<span class="running" data-testid="thread-running" title="Working"></span>{/if}</span>
-              </span>
-            </button>
-            {#if row.chats.length > 1}
-              <button type="button" class="fold" class:on={opened[row.slug]} aria-label="Older chats" data-testid="agent-fold" onclick={() => (opened[row.slug] = !opened[row.slug])}><ChevronRight size={12} /></button>
-            {/if}
-          </div>
-          {#if opened[row.slug]}
-            <ul class="older" data-testid="agent-older">
-              {#each row.chats.slice(1) as chat (chat.id)}
-                <li><button type="button" class="old" class:current={chat.id === ai.chat} data-testid="agent-old-chat" onclick={() => pickChat(chat.id)}><span class="title">{chat.title || 'New chat'}</span><span class="ago">{agoOf(now, chat.updatedAt)}</span></button></li>
-              {/each}
-            </ul>
-          {/if}
+          <button type="button" class="row main" class:current={testOpen === null ? row.id === ai.chat : row.id === testOpen} data-testid="thread-row" data-kind={row.kind} onclick={() => pickThread(row.id, row.kind)}>
+            <span class="text">
+              <span class="line"><span class="title">{row.title}</span><span class="ago">{row.ago}</span></span>
+              <span class="line"><span class="preview">{row.preview}</span>{#if row.running}<span class="running" data-testid="thread-running" title="Working"></span>{/if}</span>
+            </span>
+          </button>
         </li>
       {:else}
-        <li class="none" data-testid="thread-none">{query ? 'No match.' : 'No agents yet.'}</li>
+        <li class="none" data-testid="thread-none">{query ? 'No match.' : 'No chats yet.'}</li>
       {/each}
     </ul>
-
-    {#if others.length}
-      <h3>Chats and tests</h3>
-      <ul>
-        {#each others as row (row.id)}
-          <li>
-            <button type="button" class="row main" class:current={testOpen === null ? row.id === ai.chat && slug === null : row.id === testOpen} data-testid="thread-row" data-kind={row.kind} onclick={() => pickThread(row.id, row.kind)}>
-              <AgentAvatar seed={row.seed} provider={row.provider} label={row.provider} size={32} />
-              <span class="text">
-                <span class="line"><span class="title">{row.title}</span><span class="ago">{row.ago}</span></span>
-                <span class="line"><span class="preview">{row.preview}</span>{#if row.running}<span class="running" title="Working"></span>{/if}</span>
-              </span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
   </aside>
 
   <section class="center">
@@ -198,7 +155,6 @@
           {#each QUICK_ACTIONS as action (action.label)}
             <button type="button" class="go" data-testid="quick-action" onclick={() => ask(action.prompt)}>{action.label}</button>
           {/each}
-          <button type="button" class="go" data-testid="agent-fresh" onclick={() => fresh(def)}>New chat</button>
           <button type="button" class="go" onclick={onflows}>Open Flows</button>
         </div>
       {/if}
@@ -220,7 +176,7 @@
 <style>
   .screen {
     display: grid;
-    grid-template-columns: 260px minmax(0, 1fr) 280px;
+    grid-template-columns: 220px minmax(0, 1fr) 280px;
     width: 100%;
     max-width: none;
     height: 100%;
@@ -304,8 +260,7 @@
   }
 
   .new:hover,
-  .main:hover,
-  .old:hover {
+  .main:hover {
     background: var(--ui-input-hover);
   }
 
@@ -324,8 +279,24 @@
     border-radius: var(--ui-radius-sm);
   }
 
-  .row.current,
-  .old.current {
+  .all {
+    height: var(--ui-hit);
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+    text-align: left;
+    padding: 0 8px;
+    cursor: pointer;
+  }
+
+  .all.on {
+    background: var(--ui-input-hover);
+    color: var(--ui-text);
+  }
+
+  .row.current {
     background: var(--ui-input-hover);
   }
 
@@ -344,38 +315,6 @@
     cursor: pointer;
   }
 
-  .fold {
-    width: 22px;
-    height: 22px;
-    display: grid;
-    place-items: center;
-    border: 0;
-    background: transparent;
-    color: var(--ui-text-3);
-    cursor: pointer;
-  }
-
-  .fold.on :global(svg) {
-    transform: rotate(90deg);
-  }
-
-  .older {
-    padding-left: 50px;
-  }
-
-  .old {
-    width: 100%;
-    display: flex;
-    gap: 6px;
-    padding: 5px 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-    text-align: left;
-    cursor: pointer;
-  }
 
   .text {
     flex: 1;

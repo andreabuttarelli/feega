@@ -7,14 +7,14 @@ sidebar:
 
 ## The mode rail
 
-A thin rail at the far left switches the editor's mode. Hover an icon for its name and shortcut. From the top: the Feega menu (settings and account), Design, Flows, CMS, Agents, Personas, SEO and Changes. **Share** sits at the bottom.
+A thin rail at the far left switches the editor's mode. Hover an icon for its name and shortcut. From the top: the Feega menu (settings and account), Design, Flows, CMS, Agents, Personas, SEO and Changes. Your agents sit below the modes as avatars: click one to open its chat over the right bar in any mode, pin it to dock it, press Esc to close. A dot shows when an agent is working, finished or waiting for you. The **+** adds an agent.
 
 | Mode | Left bar | Right bar |
 |---|---|---|
 | Design | Layers, Pages, Components, Tokens | Style |
 | Flows (`G`) | Pages and problems | none |
 | CMS | Collections | Preview |
-| Agents | none, threads list in the view | none, context in the view |
+| Agents | none, the selected agent's chats in the view | none, context in the view |
 | Personas | none | none |
 | SEO | Page checks and Page SEO | Style |
 | Changes | The edits, with revert, diff and commit | Style |
