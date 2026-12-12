@@ -33,8 +33,8 @@ describe('editor mode', () => {
 });
 
 describe('the mode switch', () => {
-  it('reads Design, CMS, with Flows reached by G', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'CMS']);
+  it('reads Design, Flows, CMS', () => {
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS']);
   });
 
   it('shows the editor mode when Flows is not on screen', () => {
