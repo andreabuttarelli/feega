@@ -12,6 +12,9 @@ vi.mock('$lib/server/onboarding/onboarding', async (orig) => ({
   onboardingPathFor: (...args: unknown[]) => onboardingPathFor(...args)
 }));
 
+const CLI_SESSION = vi.hoisted(() => ({ access_token: 'cli-a', refresh_token: 'cli-r', expires_at: 2 }));
+vi.mock('$lib/server/cli-session', () => ({ cliSessionOf: async () => CLI_SESSION }));
+
 const { load } = await import('./+page.server');
 
 const SESSION = { access_token: 'a', refresh_token: 'r', expires_at: 1 };
@@ -46,6 +49,12 @@ describe('cli callback load', () => {
     await expect(run()).resolves.toMatchObject({ cliPort: '4000', cliState: 's1' });
   });
 
+  it('hands the editor a session of its own, so the browser refreshing does not revoke it', async () => {
+    onboardingPathFor.mockResolvedValueOnce(null);
+
+    await expect(run()).resolves.toMatchObject({ accessToken: CLI_SESSION.access_token, refreshToken: CLI_SESSION.refresh_token, expiresAt: CLI_SESSION.expires_at });
+  });
+
   it('without a challenge in the state there is no handoff link', async () => {
     onboardingPathFor.mockResolvedValueOnce(null);
     env.RELAY_SIGNING_SECRET = SECRET;
@@ -70,7 +79,7 @@ describe('cli callback load', () => {
 
     expect(`${link.origin}${link.pathname}`).toBe('http://127.0.0.1:4000/callback');
     expect(link.searchParams.get('state')).toBe(`app.s1.${CHALLENGE}`);
-    expect(await openHandoff({ code: link.searchParams.get('code')!, verifier: VERIFIER, secret: SECRET, now })).toMatchObject({ check: HandoffCheck.Valid, session: SESSION });
+    expect(await openHandoff({ code: link.searchParams.get('code')!, verifier: VERIFIER, secret: SECRET, now })).toMatchObject({ check: HandoffCheck.Valid, session: CLI_SESSION });
   });
 
   it('never points the handoff anywhere but a loopback port', async () => {
@@ -91,7 +100,7 @@ describe('cli callback load', () => {
 
     expect(`${link.origin}${link.pathname}`).toBe(`https://${EXTENSION_ID}.chromiumapp.org/callback`);
     expect(link.searchParams.get('state')).toBe(state);
-    expect(await openHandoff({ code: link.searchParams.get('code')!, verifier: VERIFIER, secret: SECRET, now })).toMatchObject({ check: HandoffCheck.Valid, session: SESSION });
+    expect(await openHandoff({ code: link.searchParams.get('code')!, verifier: VERIFIER, secret: SECRET, now })).toMatchObject({ check: HandoffCheck.Valid, session: CLI_SESSION });
   });
 
   it('never redirects an extension sign-in to a host that is not a chromiumapp.org extension id', async () => {

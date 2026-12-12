@@ -2,18 +2,22 @@
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import type { LoadedFlow } from '../host/flow-record';
   import type { PageRow } from './pages';
-  import { ItemKind, focusOfItem, sidebarItems, type SidebarItem } from './flows-sidebar';
+  import { ItemKind, focusOfItem, pagesInOrder, sidebarItems, type SidebarItem } from './flows-sidebar';
+  import IssueBadge from './IssueBadge.svelte';
+  import ProblemsList from './ProblemsList.svelte';
+  import { PageOrder, type Issue, type PageProblems } from './site-issues';
   import type { FlowsFocus } from './flows-focus';
   import { FlowMark, MARK_LABELS } from './flow-status';
   import './tree-rows.css';
 
-  type Props = { flows: LoadedFlow[]; rows: PageRow[]; marks?: Record<string, FlowMark>; onfocus: (focus: FlowsFocus) => void };
+  type Props = { flows: LoadedFlow[]; rows: PageRow[]; marks?: Record<string, FlowMark>; onfocus: (focus: FlowsFocus) => void; problems?: PageProblems[]; order?: PageOrder; fileOf?: (route: string) => string | null; onissue?: (page: PageProblems, issue: Issue) => void; onfix?: (prompt: string) => void; onorder?: (order: PageOrder) => void };
 
-  let { flows, rows, marks = {}, onfocus }: Props = $props();
+  let { flows, rows, marks = {}, onfocus, problems = [], order = PageOrder.Canvas, fileOf = () => null, onissue = () => undefined, onfix = () => undefined, onorder = () => undefined }: Props = $props();
 
   const markOf = (item: SidebarItem): FlowMark => (item.kind === ItemKind.Flow ? (marks[item.id] ?? FlowMark.None) : FlowMark.None);
 
-  const items = $derived(sidebarItems(flows, rows));
+  const items = $derived(sidebarItems(flows, pagesInOrder(rows, problems, order)));
+  const problemsOf = (item: SidebarItem) => (item.kind === ItemKind.Page ? problems.find((page) => page.route === item.id) : undefined);
   const ICONS = { [ItemKind.Flow]: LayerIcon.Folder, [ItemKind.Page]: LayerIcon.Page };
 
   function pick(item: SidebarItem) {
@@ -32,6 +36,7 @@
 </script>
 
 <div class="flows-side" role="tree" aria-label="Flows and pages" data-testid="flows-side">
+  {#if problems.length > 0}<ProblemsList pages={problems} {order} {fileOf} {onissue} {onfix} {onorder} />{/if}
   {#each items as item (`${item.kind}:${item.id}`)}
     {#if item.kind === ItemKind.Header}
       <h3 class="head" data-testid="flows-side-header">{item.label}</h3>
@@ -40,6 +45,7 @@
         <span class="tree-twist"></span>
         <svg class="tree-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICON_SVG[ICONS[item.kind]]}</svg>
         <span class="tree-name">{item.label}</span>
+        {#if problemsOf(item)}<span class="issues"><IssueBadge problems={problemsOf(item)!} /></span>{/if}
         {#if markOf(item) !== FlowMark.None}<span class="mark" data-testid="flows-side-mark" data-mark={markOf(item)}>{MARK_LABELS[markOf(item)]}</span>{/if}
       </div>
     {/if}
@@ -63,6 +69,11 @@
 
   .page {
     cursor: pointer;
+  }
+
+  .issues {
+    margin-left: auto;
+    font-size: var(--ui-text-sm);
   }
 
   .mark {

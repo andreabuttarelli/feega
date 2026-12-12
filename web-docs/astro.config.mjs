@@ -27,6 +27,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Getting started', autogenerate: { directory: 'getting-started' } },
         { label: 'Editing', autogenerate: { directory: 'editing' } },
+        { label: 'Tokens', autogenerate: { directory: 'tokens' } },
         { label: 'Frameworks', autogenerate: { directory: 'frameworks' } },
         { label: 'Styling systems', autogenerate: { directory: 'styling' } },
         { label: 'More', autogenerate: { directory: 'more' } }

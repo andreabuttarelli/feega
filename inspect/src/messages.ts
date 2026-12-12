@@ -20,6 +20,7 @@ import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
+import type { FigmaView } from './host/figma-view';
 import type { InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
@@ -273,6 +274,10 @@ export enum ToHost {
   EditMany = 'edit-many',
   DesignRead = 'design-read',
   DesignApply = 'design-apply',
+  FigmaStatus = 'figma-status',
+  FigmaConnect = 'figma-connect',
+  FigmaDiff = 'figma-diff',
+  FigmaApply = 'figma-apply',
   Impact = 'impact',
   Undo = 'undo',
   Open = 'open',
@@ -549,6 +554,7 @@ export enum ToView {
   Account = 'account',
   Teams = 'teams',
   Github = 'github',
+  Figma = 'figma',
   Profile = 'profile',
   TeamInvited = 'team-invited',
   Onboarding = 'onboarding',
@@ -679,6 +685,10 @@ export type HostMessage =
   | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.DesignRead }
   | ({ kind: ToHost.DesignApply } & DesignEdit)
+  | { kind: ToHost.FigmaStatus }
+  | { kind: ToHost.FigmaConnect }
+  | { kind: ToHost.FigmaDiff; file: string }
+  | { kind: ToHost.FigmaApply; keys: string[] }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
   | { kind: ToHost.AgentPause; on: boolean }
@@ -842,7 +852,7 @@ export type HostMessage =
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
+  | { kind: ToView.App; startNote?: string; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
@@ -860,6 +870,7 @@ export type ViewMessage =
   | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
+  | { kind: ToView.Figma; view: FigmaView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
   | { kind: ToView.Onboarding; state: Onboarding }
@@ -943,6 +954,10 @@ export const PREVIEW_SETTLE = 'feega:preview:settle';
 export const PREVIEW_SETTLED = 'feega:preview:settled';
 export const LOCATION = 'feega:location';
 export const LINKS = 'feega:links';
+export const CHECK = 'feega:check';
+export const CHECKED = 'feega:checked';
+export const CHECK_LINKS = 'feega:check-links';
+export const LINKS_CHECKED = 'feega:links-checked';
 export const RECORD = 'feega:record';
 export const STEP = 'feega:step';
 export const STEP_QUIET = 'feega:step:quiet';
