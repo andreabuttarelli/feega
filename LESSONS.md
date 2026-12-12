@@ -1876,3 +1876,7 @@ Segnale: `node test/x.mts` fallisce con `TypeScript enum is not supported`, oppu
 ## Running an inspect e2e script from the shell
 
 **Signal:** `node inspect/test/x-e2e.mts` fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` (enum) or `ERR_MODULE_NOT_FOUND` for an extensionless import, and `EADDRINUSE` on `PANEL_PORT` when another agent runs one. **Move:** bundle the script with esbuild (`bundle`, `platform: node`, `format: esm`, externals `@playwright/test`, `vite`, `svelte`, `vscode`), keep the bundle next to the script so `import.meta.url` paths hold, run it with `PANEL_PORT` set to a free port, delete the bundle.
+
+## A fresh worktree cannot build the webview
+
+**Signal:** `node inspect/build.mjs` ends in `Cannot find module './.svelte-kit/tsconfig.json'` and `inspect/dist/webview` is missing, so the harness shots fail. **Move:** run `npx svelte-kit sync` at the repo root, then rebuild. Enums cannot live in a `.svelte` script (`CompileError: TypeScript language features like enums`): put them in a `.ts` file next to the component.

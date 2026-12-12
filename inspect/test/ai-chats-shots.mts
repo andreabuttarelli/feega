@@ -18,7 +18,7 @@ const { page } = panel;
 
 await panel.pickAt('h1');
 await page.waitForTimeout(400);
-await page.locator('[data-testid=ai-tab]').click();
+await page.locator('[data-testid=agents-mode]').click();
 await page.locator('[data-testid=ai-agent]').click();
 await page.locator('[data-testid=ai-agent-option][data-agent=opencode]').click();
 await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 8_000 }).catch(async (e) => { await page.screenshot({ path: '/tmp/dbg.png' }); console.log(await page.locator('[data-testid=ai-panel]').innerText()); throw e; });

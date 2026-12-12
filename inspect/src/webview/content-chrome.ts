@@ -33,7 +33,8 @@ const CLIENT_CMS: Look = { hidden: [...DEVELOPER_CONTROLS, Part.TopBar, Part.Age
 
 const TABLE: Record<EditorMode, Record<Role, Look>> = {
   [EditorMode.Design]: { [Role.Agency]: FULL, [Role.Client]: CLIENT_CMS },
-  [EditorMode.Cms]: { [Role.Agency]: AGENCY_CMS, [Role.Client]: CLIENT_CMS }
+  [EditorMode.Cms]: { [Role.Agency]: AGENCY_CMS, [Role.Client]: CLIENT_CMS },
+  [EditorMode.Agents]: { [Role.Agency]: FULL, [Role.Client]: CLIENT_CMS }
 };
 
 export const looksOf = (mode: EditorMode, role: Role): Look => TABLE[mode][role];

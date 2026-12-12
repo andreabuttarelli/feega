@@ -1,0 +1,69 @@
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DARK, openPanel } from './harness.mts';
+
+const SHOTS = process.env.SHOTS_DIR!;
+const PHASE = process.env.PHASE ?? 'after';
+const SOURCE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
+const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
+
+function prepared(): string {
+  const root = mkdtempSync(join(tmpdir(), 'rail-shots-'));
+  cpSync(SOURCE, root, { recursive: true });
+  symlinkSync(MODULES, join(root, 'node_modules'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 'Shots');
+  git('config', 'user.email', 'shots@example.com');
+  execFileSync('sh', ['-c', 'printf "node_modules\\n" > .gitignore'], { cwd: root });
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Site');
+  return root;
+}
+
+const panel = await openPanel(prepared(), DARK);
+const { page } = panel;
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.waitForTimeout(800);
+
+const shot = async (name: string) => {
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(SHOTS, `${PHASE}-${name}.png`) });
+};
+
+await panel.pickAt('h1');
+await shot('design');
+
+await page.locator('[data-testid=flows-mode]').click();
+await shot('flows');
+
+if (PHASE === 'before') {
+  await page.locator('[data-testid=design-mode]').click();
+  await page.locator('[data-testid=ai-tab]').click();
+} else {
+  await page.locator('[data-testid=agents-mode]').click();
+}
+await shot('agents');
+
+await page.locator('[data-testid=cms-mode]').click();
+await shot('cms');
+
+if (PHASE === 'after') {
+  await page.locator('[data-testid=design-mode]').click();
+  await page.locator('[data-testid=insert-button]').click();
+  await shot('insert-menu');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-testid=checks-button]').click();
+  await page.locator('[data-testid=checks-seo]').click();
+  await shot('seo');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-testid=changes-button]').click();
+  await shot('changes');
+}
+
+await panel.close();
+process.exit(0);

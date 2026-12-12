@@ -2,26 +2,27 @@
   import { Popover } from 'bits-ui';
   import Check from '@lucide/svelte/icons/check';
   import ListChecks from '@lucide/svelte/icons/list-checks';
+  import type { Snippet } from 'svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import { Fix, worstSeverity, type Finding } from '../audit';
   import ChecksPanel from './ChecksPanel.svelte';
+  import { SECTION_OF_FIX, Section } from './checks-section';
   import { tabCount } from './tab-badge';
 
   const NO_SEVERITY = 'none';
 
-  let { findings, onfix, onshow }: { findings: Finding[]; onfix: (fix: Fix) => void; onshow: () => void } = $props();
+  let { findings, onshow, seo }: { findings: Finding[]; onshow: () => void; seo: Snippet } = $props();
 
   let open = $state(false);
+  let section = $state(Section.Checks);
 
   const badge = $derived(tabCount(findings.length));
   const severity = $derived(worstSeverity(findings) ?? NO_SEVERITY);
 
-  function fix(chosen: Fix) {
-    open = false;
-    onfix(chosen);
-  }
+  const fix = (chosen: Fix) => (section = SECTION_OF_FIX[chosen]);
 </script>
 
-<Popover.Root bind:open onOpenChange={(next) => next && onshow()}>
+<Popover.Root bind:open onOpenChange={(next) => next && ((section = Section.Checks), onshow())}>
   <Popover.Trigger class="checks-trigger" title="Page checks" aria-label="Page checks" data-severity={severity} data-testid="checks-button">
     {#if badge}
       <ListChecks size={12} /><span class="checks-count" data-testid="checks-badge">{badge.text}</span>
@@ -31,7 +32,13 @@
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content class="review-popover checks-popover" align="start" sideOffset={10} data-testid="checks-popover">
-      <ChecksPanel {findings} onfix={fix} />
+      {#if section === Section.Seo}
+        <button type="button" class="checks-back" data-testid="checks-back" onclick={() => (section = Section.Checks)}><ArrowLeft size={12} />Page checks</button>
+        {@render seo()}
+      {:else}
+        <ChecksPanel {findings} onfix={fix} />
+        <button type="button" class="checks-seo" data-testid="checks-seo" onclick={() => (section = Section.Seo)}>Edit page SEO</button>
+      {/if}
     </Popover.Content>
   </Popover.Portal>
 </Popover.Root>
@@ -73,6 +80,36 @@
 
   :global(.checks-popover) {
     width: 320px;
+    max-height: 70vh;
+    overflow: auto;
     padding: 0;
+  }
+
+  .checks-seo,
+  .checks-back {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px var(--ui-space-4);
+    border: 0;
+    border-top: 1px solid var(--ui-divider);
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .checks-back {
+    border-top: 0;
+    border-bottom: 1px solid var(--ui-divider);
+  }
+
+  .checks-seo:hover,
+  .checks-back:hover {
+    color: var(--ui-text);
   }
 </style>

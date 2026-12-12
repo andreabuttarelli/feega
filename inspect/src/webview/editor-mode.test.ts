@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EDITOR_MODE, EDITOR_MODE_LABEL, EditorMode, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, editorModeOf, switchOf, tabsOfMode, tabsOfSwitch, modeOn } from './editor-mode';
+import { DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, editorModeOf, modeOn, switchOf, tabsOfSwitch } from './editor-mode';
 import { Tab } from './tabs';
 
 describe('editor mode', () => {
   it('opens on Design', () => {
     expect(DEFAULT_EDITOR_MODE).toBe(EditorMode.Design);
-  });
-
-  it('has two modes, Design and CMS', () => {
-    expect(Object.values(EditorMode).map((m) => EDITOR_MODE_LABEL[m])).toEqual(['Design', 'CMS']);
   });
 
   it.each(Object.values(EditorMode))('restores a saved %s', (mode) => {
@@ -22,51 +18,66 @@ describe('editor mode', () => {
   it.each([undefined, '', 'navigate', 'Content'])('falls back to Design for %j', (saved) => {
     expect(editorModeOf(saved)).toBe(EditorMode.Design);
   });
+});
 
-  it('keeps the Agent tab reachable in every mode', () => {
-    Object.values(EditorMode).forEach((m) => expect(tabsOfMode(m)).toContain(Tab.Ai));
+describe('the mode table', () => {
+  it('has one row per mode, Personas included', () => {
+    expect(Object.keys(MODES).sort()).toEqual(Object.values(SwitchMode).sort());
   });
 
-  it('keeps the Design tabs in Design', () => {
-    expect(tabsOfMode(EditorMode.Design)).toEqual([Tab.Ai, Tab.Properties, Tab.Tokens, Tab.Seo, Tab.Changes]);
+  it('shows Design, Flows, CMS and Agents in the rail while Personas is unreleased', () => {
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS', 'Agents']);
+    expect(MODES[SwitchMode.Personas].released).toBe(false);
+  });
+
+  it('gives every mode its own icon', () => {
+    const icons = Object.values(MODES).map((spec) => spec.icon);
+
+    expect(new Set(icons).size).toBe(Object.values(RailIcon).length);
+  });
+
+  it('says which panels each mode shows', () => {
+    const panels = (mode: SwitchMode) => [MODES[mode].left, MODES[mode].right];
+
+    expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
+    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Flows, RightPanel.None]);
+    expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
+    expect(panels(SwitchMode.Agents)).toEqual([LeftPanel.Tests, RightPanel.None]);
   });
 });
 
-describe('the mode switch', () => {
-  it('reads Design, Flows, CMS', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'CMS']);
-  });
-
+describe('switching', () => {
   it('shows the editor mode when Flows is not on screen', () => {
     expect(switchOf(EditorMode.Design, false)).toBe(SwitchMode.Design);
     expect(switchOf(EditorMode.Cms, false)).toBe(SwitchMode.Cms);
+    expect(switchOf(EditorMode.Agents, false)).toBe(SwitchMode.Agents);
   });
 
   it('shows Flows whenever Flows is on screen', () => {
-    expect(switchOf(EditorMode.Design, true)).toBe(SwitchMode.Flows);
-    expect(switchOf(EditorMode.Cms, true)).toBe(SwitchMode.Flows);
+    Object.values(EditorMode).forEach((m) => expect(switchOf(m, true)).toBe(SwitchMode.Flows));
+  });
+
+  it('maps every editor switch back to its editor mode', () => {
+    expect(EDITOR_OF[SwitchMode.Agents]).toBe(EditorMode.Agents);
+    expect(EDITOR_OF[SwitchMode.Cms]).toBe(EditorMode.Cms);
+    expect(EDITOR_OF[SwitchMode.Design]).toBe(EditorMode.Design);
+  });
+
+  it('has one mode on at a time', () => {
+    const on = (editor: EditorMode, flows: boolean) => SWITCH_SHOWN.filter((s) => modeOn(s, editor, flows));
+
+    expect(on(EditorMode.Design, true)).toEqual([SwitchMode.Flows]);
+    expect(on(EditorMode.Agents, false)).toEqual([SwitchMode.Agents]);
+    expect(on(EditorMode.Cms, false)).toEqual([SwitchMode.Cms]);
   });
 });
 
 describe('tabsOfSwitch', () => {
-  it('shows only Agent and Changes in Flows', () => {
-    expect(tabsOfSwitch(EditorMode.Design, true)).toEqual([Tab.Ai, Tab.Tests, Tab.Changes]);
+  it('keeps only Style in the right bar of Design', () => {
+    expect(tabsOfSwitch(EditorMode.Design, false)).toEqual([Tab.Properties]);
   });
 
-  it('keeps the tabs of the mode when Flows is not on screen', () => {
-    expect(tabsOfSwitch(EditorMode.Design, false)).toEqual(tabsOfMode(EditorMode.Design));
-    expect(tabsOfSwitch(EditorMode.Cms, false)).toEqual(tabsOfMode(EditorMode.Cms));
-  });
-});
-
-describe('modeOn', () => {
-  it('has one mode on at a time: Flows turns the editor mode off', () => {
-    expect([EditorMode.Design, EditorMode.Cms].map((m) => [SwitchMode.Design, SwitchMode.Flows, SwitchMode.Cms].filter((s) => modeOn(s, m, true)))).toEqual([[SwitchMode.Flows], [SwitchMode.Flows]]);
-  });
-
-  it('turns on the mode of the editor when Flows is not on screen', () => {
-    expect(modeOn(SwitchMode.Cms, EditorMode.Cms, false)).toBe(true);
-    expect(modeOn(SwitchMode.Design, EditorMode.Cms, false)).toBe(false);
-    expect(modeOn(SwitchMode.Design, EditorMode.Design, false)).toBe(true);
+  it.each([[EditorMode.Cms, false], [EditorMode.Agents, false], [EditorMode.Design, true]] as const)('shows no tab in %s, flows %s', (mode, flows) => {
+    expect(tabsOfSwitch(mode, flows)).toEqual([]);
   });
 });

@@ -34,7 +34,7 @@ const shot = async (name: string) => {
 const seedsOf = (text: string) => [...text.matchAll(/data-seed="(\d+)"/g)].map((m) => m[1]);
 const addBlobTo = async (selector: string) => {
   await panel.pickAt(selector);
-  await page.locator('[data-testid=add-button]').click();
+  await page.locator('[data-testid=insert-button]').click();
   await page.locator('[data-testid=add-menu] [role=menuitem]', { hasText: 'Blob' }).click();
   await settle(2500);
 };

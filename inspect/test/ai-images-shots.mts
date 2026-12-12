@@ -77,7 +77,7 @@ const open = (flags: string[]) =>
 async function ready(page: Page, pickAt: () => Promise<unknown>) {
   await pickAt();
   await page.waitForTimeout(400);
-  await page.locator('[data-testid=ai-tab]').click();
+  await page.locator('[data-testid=agents-mode]').click();
   await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });
 }
 
@@ -131,7 +131,7 @@ const withImages = await open([IMAGES_FLAG, `log=${PROMPT_LOG}`]);
   assert.equal(await thumbs(page).count(), 0, 'sending clears the composer');
 
   await page.reload();
-  await page.locator('[data-testid=ai-tab]').click();
+  await page.locator('[data-testid=agents-mode]').click();
   await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=ai-sent-images] img').length === 2);
   assert.equal(await page.locator('[data-testid=ai-sent-images] img').count(), 2, 'the thumbnails are still there after a reload');

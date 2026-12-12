@@ -5,6 +5,21 @@ sidebar:
   order: 1
 ---
 
+## The mode rail
+
+A thin rail at the far left switches the editor's mode. Hover an icon for its name.
+
+| Mode | Left bar | Right bar |
+|---|---|---|
+| Design | Layers, Pages, Components, Tokens | Style |
+| Flows (`G`) | Pages and problems | none |
+| CMS | Collections | Preview |
+| Agents | Test runs | none, the chat fills the view |
+
+The Feega menu (settings and account) and **Share** sit at the bottom of the rail.
+
+In Design the left bar header has one segmented control, Layers, Pages, Components and Tokens, and a **+** button that opens the insert menu with elements, Library and plugin items. **Changes** is the clock button in the bottom bar: it lists the edits, with revert, diff and commit. Page SEO is in the page checks of the address bar.
+
 ## Design and Navigate
 
 - **Design** (`D`): clicks select elements.

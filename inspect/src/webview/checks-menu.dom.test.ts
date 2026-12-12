@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Check, Fix, Severity, type Finding } from '../audit';
 import ChecksMenu from './ChecksMenu.svelte';
@@ -14,11 +14,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const shown = (findings: Finding[], onfix = vi.fn(), onshow = vi.fn()) => {
-  mounted = mount(ChecksMenu, { target: document.body, props: { findings, onfix, onshow } });
-  flushSync();
+const seo = createRawSnippet(() => ({ render: () => '<div data-testid="seo-editor">SEO</div>' }));
 
-  return onfix;
+const shown = (findings: Finding[], onshow = vi.fn()) => {
+  mounted = mount(ChecksMenu, { target: document.body, props: { findings, onshow, seo } });
+  flushSync();
 };
 
 const button = () => document.querySelector('[data-testid="checks-button"]') as HTMLButtonElement;
@@ -54,7 +54,7 @@ describe('page checks in the top bar', () => {
 
   it('asks to refresh the project files when opened', async () => {
     const onshow = vi.fn();
-    shown([TITLE], vi.fn(), onshow);
+    shown([TITLE], onshow);
 
     await open();
 
@@ -70,13 +70,33 @@ describe('page checks in the top bar', () => {
     await vi.waitFor(() => expect(popover()).toBeNull());
   });
 
-  it('opens the fix and closes the list', async () => {
-    const onfix = shown([TITLE]);
+  it('opens the page SEO editor in the same popover from a fix', async () => {
+    shown([TITLE]);
     await open();
 
     (document.querySelector('[data-testid="checks-fix"]') as HTMLButtonElement).click();
 
-    expect(onfix).toHaveBeenCalledWith(Fix.Seo);
-    await vi.waitFor(() => expect(popover()).toBeNull());
+    await vi.waitFor(() => expect(popover()?.querySelector('[data-testid="seo-editor"]')).not.toBeNull());
+    expect(popover()?.querySelector('[data-testid="checks-panel"]')).toBeNull();
+  });
+
+  it('reaches the page SEO editor without any finding', async () => {
+    shown([]);
+    await open();
+
+    (document.querySelector('[data-testid="checks-seo"]') as HTMLButtonElement).click();
+
+    await vi.waitFor(() => expect(popover()?.querySelector('[data-testid="seo-editor"]')).not.toBeNull());
+  });
+
+  it('goes back from the SEO editor to the checks', async () => {
+    shown([TITLE]);
+    await open();
+    (document.querySelector('[data-testid="checks-seo"]') as HTMLButtonElement).click();
+
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="checks-back"]')).not.toBeNull());
+    (document.querySelector('[data-testid="checks-back"]') as HTMLButtonElement).click();
+
+    await vi.waitFor(() => expect(popover()?.querySelector('[data-testid="checks-panel"]')).not.toBeNull());
   });
 });

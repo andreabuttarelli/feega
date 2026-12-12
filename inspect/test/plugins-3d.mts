@@ -41,7 +41,7 @@ const hasScene = () => frame.locator('[data-feega-scene] canvas').count();
 try {
   await settle(3500);
   await panel.pickAt(run.target);
-  await page.locator('[data-testid=add-button]').click();
+  await page.locator('[data-testid=insert-button]').click();
   await page.locator('[data-testid=add-menu] [data-op="plugin-category:3D object"]').hover();
   await page.locator('[data-testid=add-submenu]').waitFor();
   check('the Add menu has a 3D object category', (await page.locator('[data-testid=add-submenu] [role=menuitem]').allInnerTexts()).join('|') === 'Cube|Sphere|Torus knot|3D text|Model (.glb)…');

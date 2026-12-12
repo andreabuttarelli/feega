@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TAB, Tab, TAB_LABEL, tabOnSelection } from './tabs';
+import { DEFAULT_TAB, LeftTab, Tab, TAB_LABEL } from './tabs';
 
 describe('right bar tabs', () => {
   it('opens on Style by default', () => {
@@ -7,15 +7,11 @@ describe('right bar tabs', () => {
     expect(TAB_LABEL[DEFAULT_TAB]).toBe('Style');
   });
 
-  it.each([Tab.Ai, Tab.Tokens, Tab.Seo, Tab.Changes, Tab.Properties])('selecting an element leaves %s for Style', (open) => {
-    expect(tabOnSelection(open, true)).toBe(Tab.Properties);
+  it('keeps only Style in the right bar', () => {
+    expect(Object.values(Tab)).toEqual([Tab.Properties]);
   });
 
-  it('keeps the open tab when nothing is selected', () => {
-    expect(tabOnSelection(Tab.Ai, false)).toBe(Tab.Ai);
-  });
-
-  it('labels the project tokens tab Tokens', () => {
-    expect(TAB_LABEL[Tab.Tokens]).toBe('Tokens');
+  it('moves the project tokens to the left bar', () => {
+    expect(Object.values(LeftTab)).toContain(LeftTab.Tokens);
   });
 });

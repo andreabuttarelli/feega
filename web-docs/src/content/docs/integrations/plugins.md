@@ -36,7 +36,7 @@ opens in the diff, and **Undo** reverts it in one step.
 
 ## Mesh gradient
 
-Select an element, then press **More elements** (**…**) at the end of the Add row and pick **Mesh gradient**. The **Mesh gradient** section in **Properties** appears only on an element that already has a mesh gradient.
+Select an element, then press **+** in the left bar header and pick **Mesh gradient**. The **Mesh gradient** section in **Properties** appears only on an element that already has a mesh gradient.
 
 - Four colour points appear over the preview. Drag them to move them.
 - Pick a point in the list, then change its **Colour**.
@@ -73,7 +73,7 @@ component uses runes, so it needs Svelte 5.
 
 ## Lucide icons
 
-Select an element, press **More elements** (**…**) at the end of the Add row and pick **Lucide
+Select an element, press **+** in the left bar header and pick **Lucide
 icons**. A popover opens with a search box and a grid of icons. With nothing typed it shows common
 icons. Type a name or a word ("arrow", "cart", "weather") to search the whole set. Click an icon to
 insert it; the popover closes.
@@ -186,7 +186,7 @@ Heroicons are released under the MIT licence, Copyright Tailwind Labs, Inc.
 
 ## Blobs
 
-Select an element, press **More elements** (**…**) at the end of the Add row and pick **Blob**. Feega adds one inline `<svg>` with a smooth closed path and its own gradient, inside the element (or after it when it cannot hold children). Each blob is a separate element: select, move and resize it like any other.
+Select an element, press **+** in the left bar header and pick **Blob**. Feega adds one inline `<svg>` with a smooth closed path and its own gradient, inside the element (or after it when it cannot hold children). Each blob is a separate element: select, move and resize it like any other.
 
 Select a blob to get the **Blob** section in **Properties**, which appears only on an element made by this plugin:
 

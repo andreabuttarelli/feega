@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Contribution } from '@feega/plugin-api/manifest';
-import { moreMenu } from './add-menu';
+import { LIBRARY_ID, insertMenu, moreMenu } from './add-menu';
 import { ADD_ITEMS, type MenuItem } from './structure-menu';
 
 const entry = (plugin: string, e: Contribution) => ({ plugin, entry: e, owns: [] });
@@ -47,5 +47,21 @@ describe('moreMenu', () => {
 
   it('drops a section that has no items', () => {
     expect(labels(moreMenu([], [BUILT_IN[1]]))).toEqual(['# Graphics', 'Mesh gradient']);
+  });
+});
+
+describe('the insert menu', () => {
+  it('lists the quick elements, then the library, then the plugin sections', () => {
+    const items = insertMenu({ canAdd: true, base: [], contributed: BUILT_IN });
+
+    expect(labels(items).slice(0, ADD_ITEMS.length + 1)).toEqual([...ADD_ITEMS.map((item) => item.label), 'Library']);
+    expect(labels(items)).toContain('# Graphics');
+  });
+
+  it('keeps the library reachable when nothing is selected', () => {
+    const items = insertMenu({ canAdd: false, base: [], contributed: BUILT_IN });
+
+    expect(items.find((item) => item.id === LIBRARY_ID)?.disabled).toBeUndefined();
+    expect(items.filter((item) => ADD_ITEMS.some((quick) => quick.id === item.id)).every((item) => item.disabled)).toBe(true);
   });
 });

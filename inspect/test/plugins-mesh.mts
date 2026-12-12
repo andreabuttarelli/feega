@@ -78,7 +78,7 @@ try {
   await shot('mesh-04-randomized');
 
   const mine = source();
-  check('the changes show in the history as plugin edits', (await page.locator('[data-testid=changes-tab]').innerText()).includes('Changes'));
+  check('the changes show in the history as plugin edits', (await page.locator('[data-testid=changes-button]').innerText()).includes('Changes'));
 
   for (let i = 0; i < 10 && gradient(); i++) {
     await page.locator('button[title^="Undo"]').click();
