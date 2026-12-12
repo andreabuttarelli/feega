@@ -78,6 +78,29 @@ try {
   const trail = [];
   page.on('framenavigated', (navigated) => trail.push(`${Date.now() - startedAt}ms navigated ${navigated.url()}`));
   page.on('console', (message) => trail.push(`${Date.now() - startedAt}ms console.${message.type()} ${message.text().slice(0, 200)}`));
+  await page.addInitScript(() => {
+    if (window !== window.top) {
+      return;
+    }
+    window.__wire = [];
+    const stamp = () => Math.round(performance.now());
+    addEventListener('message', (event) => window.__wire.push(`${stamp()} in ${event.data?.type}${event.data?.id ? '#' + event.data.id : ''}${event.data?.result === null ? ' null' : ''}`));
+    addEventListener('click', (event) => window.__wire.push(`${stamp()} click ${event.target?.className?.toString().slice(0, 30)}`), true);
+    const original = window.postMessage;
+    document.addEventListener('DOMContentLoaded', () => {
+      const frameEl = () => document.querySelector('[data-testid="app-frame"]');
+      const watch = setInterval(() => {
+        const target = frameEl()?.contentWindow;
+        if (!target || target.__wrapped) {
+          return;
+        }
+        const send = target.postMessage.bind(target);
+        target.postMessage = (message, origin) => (window.__wire.push(`${stamp()} out ${message?.type}${message?.id ? '#' + message.id : ''}`), send(message, origin));
+        target.__wrapped = true;
+      }, 20);
+      setTimeout(() => clearInterval(watch), 60000);
+    });
+  });
   await page.goto(launched.url);
   const frame = page.frameLocator('[data-testid="app-frame"]');
   await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
@@ -123,6 +146,7 @@ try {
         layersVisible: Boolean(document.querySelector('[data-testid="layers"]')?.offsetParent)
       };
     }, at);
+    const wire = await page.evaluate(() => window.__wire ?? []);
     const toasts = await page.locator('[role="status"], [data-testid*="toast"]').allInnerTexts();
     await frame.locator('h1').first().click();
     const retrySelected = await page.locator('[data-layer][aria-selected="true"]').first().waitFor({ timeout: 5000 }).then(() => true, () => false);
@@ -137,7 +161,7 @@ try {
       });
       target.contentWindow.postMessage({ type: 'feega:inspect', id: 987654, x: 100, y: 100 }, '*');
     }));
-    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box, toasts, retrySelected, probe, trail }, null, 2));
+    writeFileSync(join(ARTIFACTS, `${name}.json`), JSON.stringify({ ...facts, h1Box: box, toasts, retrySelected, probe, wire, trail }, null, 2));
     writeFileSync(join(ARTIFACTS, `${name}.html`), await page.content());
   };
 
