@@ -5,9 +5,9 @@
   import { PageOrder, RULES, sortByProblems, type Issue, type PageProblems } from './site-issues';
   import './tree-rows.css';
 
-  type Props = { pages: PageProblems[]; order: PageOrder; fileOf: (route: string) => string | null; onissue: (page: PageProblems, issue: Issue) => void; onfix: (prompt: string) => void; onorder: (order: PageOrder) => void };
+  type Props = { pages: PageProblems[]; order: PageOrder; fileOf: (route: string) => string | null; onissue: (page: PageProblems, issue: Issue) => void; onfix: (prompt: string) => void; onorder: (order: PageOrder) => void; onreset?: () => void };
 
-  let { pages, order, fileOf, onissue, onfix, onorder }: Props = $props();
+  let { pages, order, fileOf, onissue, onfix, onorder, onreset = () => undefined }: Props = $props();
 
   let open = $state<string[]>([]);
 
@@ -40,6 +40,7 @@
   <div class="top">
     <h3 class="head">Problems</h3>
     <button type="button" class="sort" class:on={order === PageOrder.Problems} aria-pressed={order === PageOrder.Problems} title="Sort the pages by problems" data-testid="problems-sort" onclick={() => onorder(NEXT_ORDER[order])}>Sort pages</button>
+    <button type="button" class="sort" title="Put every frame back in its automatic place" data-testid="problems-reset-layout" onclick={onreset}>Reset layout</button>
   </div>
   <p class="summary" data-testid="problems-summary">{summary}</p>
   {#each broken as page (page.route)}
@@ -72,6 +73,7 @@
 
   .top {
     display: flex;
+    gap: 4px;
     align-items: center;
     justify-content: space-between;
     padding-right: 8px;

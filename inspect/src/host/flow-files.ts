@@ -1,11 +1,13 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, sep } from 'node:path';
+import { flowLayoutFile, parseFlowLayout, serializeFlowLayout, type FlowLayout } from './flow-layout-file';
 import { flowFile, notesFile, parseFlow, parseNotes, serializeFlow, serializeNotes, type Flow, type FlowImage, type LoadedFlow, type Note } from './flow-record';
 
 const FLOWS_DIR = join('.feega', 'flows');
 const DATA_URL = /^data:[^;]+;base64,/;
 const IMAGE_TYPE = 'image/webp';
 const NOTES_NAME = 'notes.json';
+const LAYOUT_NAME = 'layout.json';
 const SWARM_FILE = join('.feega', 'swarm.json');
 
 function insideFlows(root: string, path: string): string {
@@ -49,7 +51,7 @@ export async function loadFlows(root: string): Promise<LoadedFlow[]> {
   const names = await readdir(join(root, FLOWS_DIR)).catch(() => [] as string[]);
   const loaded: LoadedFlow[] = [];
 
-  for (const name of names.filter((n) => n.endsWith('.json') && n !== NOTES_NAME).sort()) {
+  for (const name of names.filter((n) => n.endsWith('.json') && n !== NOTES_NAME && n !== LAYOUT_NAME).sort()) {
     const flow = parseFlow((await readText(join(root, FLOWS_DIR, name))) ?? '');
     if (!flow) {
       continue;
@@ -71,6 +73,12 @@ export const saveNotes = (root: string, notes: Note[]) => write(join(root, notes
 
 export async function loadNotes(root: string): Promise<Note[]> {
   return parseNotes((await readText(join(root, notesFile()))) ?? '');
+}
+
+export const saveLayout = (root: string, layout: FlowLayout) => write(join(root, flowLayoutFile()), serializeFlowLayout(layout));
+
+export async function loadLayout(root: string): Promise<FlowLayout> {
+  return parseFlowLayout((await readText(join(root, flowLayoutFile()))) ?? '');
 }
 
 export const loadSwarm = (root: string): Promise<string | null> => readText(join(root, SWARM_FILE));

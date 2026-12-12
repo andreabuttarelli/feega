@@ -508,6 +508,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.NotesSave) {
       await flows.saveNotes(m.notes);
     }
+    if (m.kind === ToHost.LayoutSave) {
+      await flows.saveLayout(m.layout);
+    }
     if (m.kind === ToHost.CommentAdd) {
       await comments.add(m.draft!);
     }

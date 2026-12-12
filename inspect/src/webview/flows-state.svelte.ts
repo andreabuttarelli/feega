@@ -1,3 +1,4 @@
+import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
 import type { Flow, FlowImage, LoadedFlow, Note, Viewport } from '../host/flow-record';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
@@ -17,11 +18,12 @@ export type FlowsDeps = {
   record: (on: boolean) => void;
   save: (flow: Flow, images: FlowImage[]) => void;
   saveNotes: (notes: Note[]) => void;
+  saveLayout: (layout: FlowLayout) => void;
   driver: (viewport: Viewport) => ReplayDriver & { close: () => void };
 };
 
 export function flowsState(deps: FlowsDeps) {
-  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], results: {} as Results, stale: [] as string[], replaying: null as string | null });
+  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], layout: emptyFlowLayout(), results: {} as Results, stale: [] as string[], replaying: null as string | null });
 
   async function capture(index: number) {
     const png = await deps.shot();
@@ -92,9 +94,14 @@ export function flowsState(deps: FlowsDeps) {
 
       return true;
     },
-    show(flows: LoadedFlow[], notes: Note[]) {
+    show(flows: LoadedFlow[], notes: Note[], layout: FlowLayout = emptyFlowLayout()) {
       state.flows = flows;
       state.notes = notes;
+      state.layout = layout;
+    },
+    setLayout(layout: FlowLayout) {
+      state.layout = layout;
+      deps.saveLayout(layout);
     },
     setNotes(notes: Note[]) {
       state.notes = notes;

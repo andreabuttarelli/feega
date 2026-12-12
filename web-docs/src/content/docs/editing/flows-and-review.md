@@ -9,7 +9,7 @@ sidebar:
 
 Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
 
-Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click a card to open the page in the editor.
+Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click a frame to select it, drag it to move it, drag a side or corner to resize it, and press Edit under it or double-click it to open the page in the editor. The buttons on each frame add a tablet or phone frame or snap it to a size, `Delete` removes it, `Esc` deselects, and Reset layout in the sidebar puts every frame back in its place. Positions and sizes are saved in `.feega/flows/layout.json`.
 
 Arrows come from a static scan of each page file, the script next to it and the layouts above it: `href`, `to`, `action` and `url` values, `goto(...)`, `push(...)`, `redirect(...)` and Markdown links that point to a path. A link to a dynamic page such as `/blog/hello` points to `/blog/[slug]`. Navigation calls count only when the path is a literal string.
 
