@@ -42,7 +42,9 @@ import { previewQueue } from './icon-previews';
 import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
-import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { PageBridge, devProxy } from './dev-proxy';
+import { pageVariants, variantsSupported } from './page-variants';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
@@ -261,7 +263,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await new Promise((done) => setTimeout(done, WATCHER_SEES_WRITE_MS));
     await fetch(new URL(route ?? '/', running.upstream), { signal: AbortSignal.timeout(COMPILE_TIMEOUT_MS) }).catch(() => undefined);
   };
-  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled);
+  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled, () => pageVariantsNow?.active() ?? null);
+  let pageVariantsNow: ReturnType<typeof pageVariants>;
   let edits = editsAt(root);
   const queue = editQueue();
   const agentAlerts = alerts({
@@ -495,6 +498,32 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const appRootNow = () => join(root, running?.plan.appDir ?? '');
+  pageVariantsNow = pageVariants({
+    root: () => root,
+    upstream: () => running?.upstream ?? null,
+    supported: () => running !== null && variantsSupported(running.plan.framework),
+    proxy: (upstream, variant) => devProxy(upstream, join(appRootNow(), LAUNCHER_DIR), undefined, { variant, bridge: running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject }),
+    write: (route, changes) => edits.page(route, changes)
+  });
+  const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
+  const pageVariantChosen = async (choose: () => Promise<unknown>) => {
+    try {
+      await choose();
+    } catch (error) {
+      await pageVariantsShown((error as Error).message);
+      return;
+    }
+    await showApp();
+    await pageVariantsShown();
+  };
+  const pageVariantApplied = async (id: string) => {
+    const out = await pageVariantsNow.apply(id);
+    if (out.ok) {
+      await postHistory();
+    }
+    await showApp();
+    await pageVariantsShown(out.ok ? undefined : out.reason);
+  };
   const runtime = routeRuntime({
     base: () => running?.upstream ?? null,
     enabled: () => platform.settings()[SettingKey.RouteGenerators] !== false,
@@ -1003,7 +1032,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return;
     }
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
-    await post({ kind: ToView.App, url: running.url, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.App, url: (await pageVariantsNow.activeUrl()) ?? running.url, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(running) });
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
@@ -1070,6 +1099,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   function adopt(started: Running, current: () => boolean) {
+    pageVariantsNow.stop();
     running = started;
     projects.start();
     started.exited((exit) => {
@@ -1445,6 +1475,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.LibraryInsert]: libraryInserted,
     [ToHost.FigmaPaste]: (m) => edits.figma(m.at, m.html, OpPlace.After).then((out) => edited(out, null)),
     [ToHost.NewPage]: pageCreated,
+    [ToHost.PageVariantsList]: () => pageVariantsShown(),
+    [ToHost.PageVariantNew]: (m) => pageVariantChosen(() => pageVariantsNow.create(m.name, m.route)),
+    [ToHost.PageVariantUse]: (m) => pageVariantChosen(() => pageVariantsNow.use(m.id)),
+    [ToHost.PageVariantApply]: (m) => pageVariantApplied(m.id),
+    [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),

@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_PATH, devProxy, withBridge } from './dev-proxy';
+import { BRIDGE_PATH, PageBridge, VARIANT_HEADER, devProxy, withBridge } from './dev-proxy';
 import { FEEGA_SERVER_HEADER, FeegaServer } from './feega-server';
 
 describe('withBridge', () => {
@@ -90,5 +90,30 @@ describe('bridge modules', () => {
     proxy.close();
     app.close();
     expect(statuses.filter(([, status]) => status !== 200)).toEqual([]);
+  });
+
+  it('tells the app which design variant a preview shows, on every request', async () => {
+    const app = createServer((req, res) => res.writeHead(200, { 'content-type': 'text/plain' }).end(`variant ${req.headers[VARIANT_HEADER] ?? 'none'}`));
+    await new Promise<void>((r) => app.listen(0, '127.0.0.1', r));
+    const target = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
+    const plain = await devProxy(target, tmpdir());
+    const bold = await devProxy(target, tmpdir(), undefined, { variant: 'bold' });
+
+    expect(await (await fetch(`${plain.url}src/a.js`)).text()).toBe('variant none');
+    expect(await (await fetch(`${bold.url}src/a.js`)).text()).toBe('variant bold');
+    plain.close();
+    bold.close();
+    app.close();
+  });
+
+  it('leaves a page that already carries the bridge without a second one', async () => {
+    const app = createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<html><head></head><body></body>'));
+    await new Promise<void>((r) => app.listen(0, '127.0.0.1', r));
+    const target = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
+    const proxy = await devProxy(target, tmpdir(), undefined, { variant: 'bold', bridge: PageBridge.Present });
+
+    expect(await (await fetch(proxy.url)).text()).not.toContain(BRIDGE_PATH);
+    proxy.close();
+    app.close();
   });
 });

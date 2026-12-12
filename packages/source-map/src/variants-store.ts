@@ -105,6 +105,10 @@ export async function writeOverride(root: string, id: string, file: string, cont
   await writeFile(target, content);
 }
 
+export async function removeOverride(root: string, id: string, file: string): Promise<void> {
+  await rm(join(dirOf(root, id), FILES_DIR, cleanFile(file)), { force: true });
+}
+
 export async function discardVariant(root: string, id: string): Promise<void> {
   await rm(dirOf(root, id), { recursive: true, force: true });
 }
