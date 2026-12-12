@@ -11,7 +11,7 @@ export function runCmd(dock: ReturnType<typeof swarmDock>, cmd: Cmd): CmdReply {
   if (cmd.kind === CmdKind.Report) {
     return dock.report();
   }
-  const rows = cmd.personas.map((one) => ({ goal: one.goal, screen: one.device ?? Screen.Desktop, name: one.name, start: one.start }));
+  const rows = cmd.personas.map((one) => ({ goal: one.goal, screen: one.device ?? Screen.Desktop, name: one.name, start: one.start, mood: one.mood, brief: one.brief }));
 
   return dock.start(rows, dock.source?.routes[0] ?? HOME, cmd.pilot);
 }

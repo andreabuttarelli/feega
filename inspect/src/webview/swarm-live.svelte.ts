@@ -326,7 +326,7 @@ export function swarmLive(port: LivePort) {
     async start(list: LivePersona[], pilot: Pilot, allowed: (url: string) => boolean) {
       clear();
       phase = RunPhase.Preparing;
-      list.forEach((persona) => (personas.set(persona.id, persona), moods.set(persona.id, startMood(persona.trait))));
+      list.forEach((persona) => (personas.set(persona.id, persona), moods.set(persona.id, persona.mood ?? startMood(persona.trait))));
       const mine = new AbortController();
       aborter = mine;
       await port.prepare(list);

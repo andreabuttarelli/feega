@@ -1,5 +1,5 @@
 import { Screen } from './swarm-scenario';
-import { Trait } from '../swarm/mood';
+import { Trait, type Mood } from '../swarm/mood';
 import type { LivePersona } from '../swarm/types';
 
 const TRAITS = [Trait.Skeptical, Trait.Neutral, Trait.Hurried, Trait.Eager, Trait.Neutral, Trait.Skeptical];
@@ -12,7 +12,7 @@ export enum PilotKind {
 export const MAX_STEPS = 12;
 export const MAX_PERSONAS = 6;
 
-export type GoalRow = { goal: string; screen: Screen; name?: string; start?: string };
+export type GoalRow = { goal: string; screen: Screen; name?: string; start?: string; mood?: Mood; brief?: string };
 
 export const SUGGESTED: { label: string; goal: string; screen: Screen }[] = [
   { label: 'Sign up', goal: 'Sign up for the product from the landing page and finish onboarding', screen: Screen.Desktop },
@@ -37,6 +37,6 @@ export function personasOf(rows: GoalRow[], start: string): LivePersona[] {
     .map((row, index) => {
       const name = row.name ?? LOOKS[index].name;
 
-      return { id: name.toLowerCase(), name, goal: row.goal, screen: row.screen, color: LOOKS[index].color, initial: name[0], start: row.start ?? start, maxSteps: MAX_STEPS, trait: TRAITS[index] };
+      return { id: name.toLowerCase(), name, goal: row.goal, screen: row.screen, color: LOOKS[index].color, initial: name[0], start: row.start ?? start, maxSteps: MAX_STEPS, trait: TRAITS[index], ...(row.mood ? { mood: row.mood } : {}), ...(row.brief ? { brief: row.brief } : {}) };
     });
 }

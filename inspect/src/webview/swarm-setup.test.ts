@@ -37,3 +37,19 @@ describe('personasOf with their own name and start page', () => {
     expect(plain).toMatchObject({ name: 'Bo', start: '/' });
   });
 });
+
+describe('personasOf with a persona profile', () => {
+  const mood = { patience: 20, satisfaction: 50, frustration: 10, confusion: 30 };
+
+  it('carries the starting mood and the brief to the live persona', () => {
+    const [mia] = personasOf([{ goal: 'Sign up', screen: Screen.Desktop, mood, brief: 'Mia, founder' }], '/');
+
+    expect(mia).toMatchObject({ mood, brief: 'Mia, founder' });
+  });
+
+  it('adds nothing when the row has no profile', () => {
+    const [ada] = personasOf([{ goal: 'Sign up', screen: Screen.Desktop }], '/');
+
+    expect('mood' in ada).toBe(false);
+  });
+});

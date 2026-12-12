@@ -32,7 +32,7 @@ class Journey {
   outcomeOk = true;
 
   constructor(readonly persona: LivePersona) {
-    this.mood = startMood(persona.trait);
+    this.mood = persona.mood ?? startMood(persona.trait);
   }
 
   point(step: number, url: string): MoodPoint {

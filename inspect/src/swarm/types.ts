@@ -37,7 +37,7 @@ export type Doing = Exclude<Move, { kind: ActionKind.Done }>;
 
 export type Closing = Extract<Move, { kind: ActionKind.Done }>;
 
-export type LivePersona = Persona & { start: string; maxSteps: number; trait?: Trait };
+export type LivePersona = Persona & { start: string; maxSteps: number; trait?: Trait; mood?: Mood; brief?: string };
 
 export type Observation = { loadMs?: number; url: string; title: string; text: string; elements: Element[]; screenshot: string | null };
 

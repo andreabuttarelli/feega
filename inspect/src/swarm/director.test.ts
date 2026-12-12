@@ -166,3 +166,14 @@ describe('runSwarm', () => {
     expect(run).toBeTypeOf('function');
   });
 });
+
+describe('persona starting mood', () => {
+  it('starts from the mood of the persona profile instead of its trait', async () => {
+    const mood = { patience: 11, satisfaction: 22, frustration: 33, confusion: 44 };
+    const { run, moods } = rig({ decide: async () => ({ kind: ActionKind.Done, success: false, summary: 'x' }) });
+
+    await run([{ ...ada, trait: Trait.Eager, mood }]);
+
+    expect(moods[0][2]).toEqual(mood);
+  });
+});

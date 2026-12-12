@@ -19,3 +19,18 @@ describe('parseStart', () => {
     expect(parseStart([{ goal: 'a' }], 'robot')).toBeNull();
   });
 });
+
+describe('parseStart with a persona profile', () => {
+  const mood = { patience: 20, satisfaction: 50, frustration: 10, confusion: 30 };
+
+  it('keeps the starting mood and the brief', () => {
+    expect(parseStart([{ goal: 'Sign up', mood, brief: 'Mia, founder' }], null)).toMatchObject({ personas: [{ mood, brief: 'Mia, founder' }] });
+  });
+
+  it('drops a mood that is not four numbers', () => {
+    const cmd = parseStart([{ goal: 'Sign up', mood: { patience: 'x' } }], null);
+
+    expect(cmd).not.toBeNull();
+    expect(JSON.stringify(cmd)).not.toContain('mood');
+  });
+});
