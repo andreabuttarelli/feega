@@ -379,6 +379,7 @@ export enum ToHost {
   Routes = 'routes',
   Components = 'components',
   LibraryInsert = 'library-insert',
+  FigmaPaste = 'figma-paste',
   NewPage = 'new-page',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
@@ -787,6 +788,7 @@ export type HostMessage =
   | { kind: ToHost.Routes }
   | { kind: ToHost.Components }
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
+  | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }

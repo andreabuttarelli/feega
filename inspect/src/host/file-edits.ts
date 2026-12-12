@@ -51,7 +51,9 @@ import { imagesDirOf } from './image-copy';
 import { imageReplace } from './image-replace';
 import { retag } from '@feega/live-edit/retag';
 import { applyProps, type Applied } from '@feega/live-edit/apply-props';
-import type { Proposal } from '@feega/plugin-api/protocol';
+import { OpKind, type Place as OpPlace, type Proposal } from '@feega/plugin-api/protocol';
+import { figmaMessage } from './figma-paste/clipboard';
+import { figmaMarkup } from './figma-paste/markup';
 import { Styling, type ApplyAsk, type EditAsk, type ImpactAsk } from '../messages';
 import { StylingChoice } from '../settings';
 import { stylingOf } from './styling';
@@ -149,6 +151,8 @@ const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the anima
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 
 export type Snapshot = { steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
+
+const FIGMA_LABEL = 'Figma';
 
 export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined) {
   const paths = new Map<Step, Change>();
@@ -655,6 +659,22 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok ? writtenAll(out.changes, '') : out;
   }
 
+  async function figmaPasted(rawAt: string, html: string, place: OpPlace): Promise<Written> {
+    const message = figmaMessage(html);
+    const at = liveAtOf(rawAt);
+    if (!message || !at) {
+      return { ok: false, reason: message ? `${rawAt} is not a file:line:col inside the workspace` : 'the clipboard holds no Figma layers' };
+    }
+
+    const style = (await stylingOf(root, choice())) === Styling.Tailwind ? AddStyle.Tailwind : AddStyle.Plain;
+    const pasted = figmaMarkup(message, { file: at.file, style });
+    if (!pasted) {
+      return { ok: false, reason: 'the copied Figma layers have nothing visible to paste' };
+    }
+
+    return proposed({ label: FIGMA_LABEL, ops: [{ kind: OpKind.Markup, at: rawAt, place, markup: pasted.markup, sheet: pasted.sheet }] }, '');
+  }
+
   async function agentWritten(path: string, content: string, agent: string): Promise<Written> {
     meta = { at: path, prop: 'agent', value: agent, scope: '' };
     const before = (await reader(root)(path)) ?? '';
@@ -713,6 +733,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   return {
     proposal: (proposal: Proposal, appDir: string) => inTurn(() => proposed(proposal, appDir)),
+    figma: (at: string, html: string, place: OpPlace) => inTurn(() => figmaPasted(at, html, place)),
     agentWrite: (path: string, content: string, agent: string) => inTurn(() => agentWritten(path, content, agent)),
     agentRecord: (path: string, before: string, after: string, agent: string) => inTurn(() => agentRecorded(path, before, after, agent)),
     saveVariable: (ask: EditAsk, name: string) => inTurn(() => variableSaved(ask, name)),

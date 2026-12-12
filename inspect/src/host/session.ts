@@ -1,4 +1,5 @@
 import { flowsHost } from './flows-host';
+import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -1423,6 +1424,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Routes]: routesShown,
     [ToHost.Components]: componentsShown,
     [ToHost.LibraryInsert]: libraryInserted,
+    [ToHost.FigmaPaste]: (m) => edits.figma(m.at, m.html, OpPlace.After).then((out) => edited(out, null)),
     [ToHost.NewPage]: pageCreated,
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
