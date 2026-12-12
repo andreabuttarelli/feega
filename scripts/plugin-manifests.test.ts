@@ -40,9 +40,9 @@ describe('one source of truth', () => {
     expect(inPlugin(codex.mcpServers)).toBe(inPlugin('.mcp.json'));
   });
 
-  it('every manifest finds the one skill folder', () => {
+  it('every manifest finds both skill folders', () => {
     expect(existsSync(inPlugin(SKILL_FILE))).toBe(true);
-    expect(claude.skills).toEqual(['./skills/feega']);
+    expect(claude.skills).toEqual(['./skills/feega', './skills/feega-test']);
     expect(inPlugin(cursor.skills)).toBe(inPlugin(SKILLS_DIR));
     expect(inPlugin(codex.skills)).toBe(inPlugin(SKILLS_DIR));
     expect(antigravity.skills).toBeUndefined();
