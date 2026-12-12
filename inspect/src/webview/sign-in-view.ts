@@ -23,7 +23,10 @@ const PROBLEM_TEXT: Record<Problem, string> = {
   [Problem.NoCookies]: 'No cookie file found for that browser.',
   [Problem.KeychainRefused]: 'macOS did not share the browser key. Sync again and choose Always Allow.',
   [Problem.NoneForApp]: 'That browser has no sign-in for this app. Sign in to it there first, then sync again.',
-  [Problem.FullDiskAccess]: 'macOS blocks reading that browser. Give VS Code Full Disk Access in System Settings, restart VS Code, then sync again.'
+  [Problem.FullDiskAccess]: 'macOS blocks reading that browser. Give VS Code Full Disk Access in System Settings, restart VS Code, then sync again.',
+  [Problem.NoApp]: 'Start the app first, then sync again.',
+  [Problem.Failed]: 'Reading the browser sign-in failed. Sync again.',
+  [Problem.KeychainSlow]: 'macOS is asking for Keychain access. Check behind this window, then sync again.'
 };
 
 export const inlineOf = (sign: SignInView): Browser[] => sign.installed.slice(0, MAX_INLINE);

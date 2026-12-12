@@ -16,11 +16,11 @@
 </script>
 
 {#snippet row(browser: Browser, testid: string)}
-  <button type="button" class="dropdown-item" data-testid={testid} data-browser={browser} aria-label={syncLabel(browser)} onclick={() => onsync(browser)}>
+  <button type="button" class="dropdown-item" data-testid={testid} data-browser={browser} aria-label={syncLabel(browser)} data-busy={sign.busy === browser} disabled={sign.busy !== null} onclick={() => onsync(browser)}>
     <BrowserIcon {browser} src={sign.icons[browser]} size={ROW_ICON} />
     <span class="name">{BROWSER_LABEL[browser]}</span>
     {#if sign.defaultBrowser === browser}<span class="tag" data-testid="sign-in-default">Default</span>{/if}
-    {#if sign.synced === browser}<span class="on">Synced</span>{/if}
+    {#if sign.busy === browser}<span class="on" data-testid="sign-in-busy">Reading</span>{:else if sign.synced === browser}<span class="on">Synced</span>{/if}
     <ChevronRight size={14} class="go" />
   </button>
 {/snippet}
