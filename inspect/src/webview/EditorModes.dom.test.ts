@@ -21,13 +21,13 @@ const lit = (mode: SwitchMode) => {
   return on.map((b) => b.getAttribute('data-mode'));
 };
 
-describe('the Design | CMS switch', () => {
+describe('the Design | Flows | CMS switch', () => {
   it('lights the mode that is on', () => {
     expect(lit(SwitchMode.Cms)).toEqual(['cms']);
     expect(lit(SwitchMode.Design)).toEqual(['design']);
   });
 
-  it('lights neither while Flows is on', () => {
-    expect(lit(SwitchMode.Flows)).toEqual([]);
+  it('lights Flows while Flows is on', () => {
+    expect(lit(SwitchMode.Flows)).toEqual(['flows']);
   });
 });
