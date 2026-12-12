@@ -170,6 +170,8 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.AgentFile]: Show.Nobody,
   [ToView.SwarmAct]: Show.Nobody,
   [ToView.SwarmCmd]: Show.Nobody,
+  [ToView.Personas]: Show.Nobody,
+  [ToView.Reviews]: Show.Nobody,
   [ToView.RemoteWrite]: Show.Nobody
 };
 

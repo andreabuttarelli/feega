@@ -11,8 +11,17 @@ export function trackRects(win, send) {
   let queued = false;
   let sizes = null;
 
+  const matching = (source) => {
+    const exact = doc.querySelectorAll(`[${SOURCE_ATTR}=${JSON.stringify(source)}]`);
+    if (exact.length > 0) {
+      return exact;
+    }
+
+    return doc.querySelectorAll(`[${SOURCE_ATTR}^=${JSON.stringify(source.slice(0, source.lastIndexOf(':') + 1))}]`);
+  };
+
   const elementOf = ({ source, index }) => {
-    const found = doc.querySelectorAll(`[${SOURCE_ATTR}=${JSON.stringify(source)}]`);
+    const found = matching(source);
     return found[index] ?? found[0] ?? null;
   };
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
   import type { Noted, Summary } from './swarm-engine';
-  import { inkOf } from './swarm-look';
+  import PersonaAvatar from './PersonaAvatar.svelte';
   import { Severity } from './swarm-scenario';
   import MoodSparks from './MoodSparks.svelte';
   import { aggregateOf } from '../swarm/verdict';
@@ -40,7 +40,7 @@
   <ul class="people">
     {#each summary.personas as row (row.persona.id)}
       <li data-testid="swarm-person" data-success={row.success}>
-        <button type="button" class="avatar" data-testid="swarm-person-focus" aria-label={`Show ${row.persona.name} on the canvas`} style={`background:${row.persona.color};color:${inkOf(row.persona.color)}`} onclick={() => onfocus(row.persona.id)}>{row.persona.initial}</button>
+        <button type="button" class="avatar" data-testid="swarm-person-focus" aria-label={`Show ${row.persona.name} on the canvas`} onclick={() => onfocus(row.persona.id)}><PersonaAvatar seed={row.persona.seed ?? row.persona.id} size={22} /></button>
         <span class="who"><b>{row.persona.name}</b><small>{row.persona.goal}</small></span>
         <span class="verdict" class:ok={row.success}>{row.success ? 'Done' : row.abandoned ? 'Gave up' : 'Stuck'}</span>
         <span class="said">{row.summary}</span>
@@ -56,16 +56,18 @@
       </li>
     {/each}
   </ul>
+  {#if summary.findings.length > 0}
   <h4>Where they struggled</h4>
   <ul class="finds">
     {#each summary.findings as finding (finding.id)}
       <li data-testid="swarm-finding">
-        <span class="avatar" style={`background:${finding.persona.color};color:${inkOf(finding.persona.color)}`}>{finding.persona.initial}</span>
+        <PersonaAvatar seed={finding.persona.seed ?? finding.persona.id} size={22} />
         <span class="what"><span>{finding.note}</span><small>{finding.route}{finding.severity === Severity.Blocker ? ' · blocker' : ''}</small></span>
         <button type="button" class="fix" data-testid="swarm-fix" title="Write a prompt for the agent. Nothing is sent." onclick={() => onfix(finding)}>Fix with agent</button>
       </li>
     {/each}
   </ul>
+  {/if}
 </aside>
 
 <style>
@@ -239,9 +241,7 @@
     height: 22px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
-    font-size: var(--ui-text-xs);
-    font-weight: 700;
+    background: none;
     cursor: pointer;
   }
 
