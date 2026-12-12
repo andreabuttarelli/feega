@@ -79,7 +79,7 @@
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
-  import { CollectionKind, canTogglePreview, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
+  import { CollectionKind, PREVIEW_MIN_PX, canTogglePreview, previewFits, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { FormKind, Patch, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
@@ -696,7 +696,6 @@
   const CMS_LEFT_PX = 232;
   const PREVIEW_DEFAULT_SHARE = 0.36;
   const PREVIEW_DEFAULT_MAX_PX = 520;
-  const PREVIEW_MIN_PX = 320;
   const PREVIEW_MAX_SHARE = 0.6;
   let leftWidth = $state(LEFT_DEFAULT_PX);
   let leftClosed = $state(false);
@@ -827,7 +826,7 @@
   let previewSizing = $state<{ x: number; width: number } | null>(null);
   let changesOpen = $state(false);
   let dataDone = $state<Entry[]>([]);
-  const showPreview = $derived(cms && cmsPreviewOf(cmsAt, previewChoice));
+  const showPreview = $derived(cms && cmsPreviewOf(cmsAt, previewChoice) && previewFits({ width: viewW, left: cmsLeftClosed ? 0 : CMS_LEFT_PX }));
   const previewPx = $derived(showPreview ? Math.round(Math.min(Math.max(previewWidth || Math.min(viewW * PREVIEW_DEFAULT_SHARE, PREVIEW_DEFAULT_MAX_PX), PREVIEW_MIN_PX), Math.max(PREVIEW_MIN_PX, viewW * PREVIEW_MAX_SHARE))) : 0);
   const allEntries = $derived(inOrder(entries, dataDone));
   const customDeploy = $derived(contentState && contentState.deploy !== contentState.base ? contentState.deploy : undefined);
