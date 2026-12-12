@@ -37,7 +37,7 @@ The agent behaves like the person, leaves a `note` where the person struggles, a
 
 When a click or a `go` lands on another page, the person does not stay on the old card. Their cursor flies along the flow edge to the card of the new page in about a second, the edge lights up in their colour and leaves a fading trail, and they carry on from there. If the new page has no card yet, Feega adds one next to the old one, with an edge. The pages a person has visited show as a breadcrumb next to their name.
 
-The camera follows one person at a time at about half zoom and pans along the edge during a flight. It moves to another person only after a short hold.
+The camera stays where you put it. Turn on **Follow** next to **Stop test** and it follows one person at a time at about half zoom, panning along the edge during a flight, and moves to another person only after a short hold. Any pan, zoom or wheel turns Follow off. Click a person's name tag on the canvas, or their avatar in the results, to move the camera to them once.
 
 ## Moods
 

@@ -7,9 +7,9 @@
   import { aggregateOf } from '../swarm/verdict';
   import { reportMarkdown } from './swarm-report';
 
-  type Props = { summary: Summary; onfix: (finding: Noted) => void; onclose: () => void; oncopy?: (text: string) => void };
+  type Props = { summary: Summary; onfix: (finding: Noted) => void; onclose: () => void; oncopy?: (text: string) => void; onfocus?: (id: string) => void };
 
-  let { summary, onfix, onclose, oncopy = () => undefined }: Props = $props();
+  let { summary, onfix, onclose, oncopy = () => undefined, onfocus = () => undefined }: Props = $props();
 
   const passed = $derived(summary.personas.filter((p) => p.success).length);
   const all = $derived(aggregateOf(summary.personas.flatMap((p) => (p.verdict ? [p.verdict] : []))));
@@ -40,7 +40,7 @@
   <ul class="people">
     {#each summary.personas as row (row.persona.id)}
       <li data-testid="swarm-person" data-success={row.success}>
-        <span class="avatar" style={`background:${row.persona.color};color:${inkOf(row.persona.color)}`}>{row.persona.initial}</span>
+        <button type="button" class="avatar" data-testid="swarm-person-focus" aria-label={`Show ${row.persona.name} on the canvas`} style={`background:${row.persona.color};color:${inkOf(row.persona.color)}`} onclick={() => onfocus(row.persona.id)}>{row.persona.initial}</button>
         <span class="who"><b>{row.persona.name}</b><small>{row.persona.goal}</small></span>
         <span class="verdict" class:ok={row.success}>{row.success ? 'Done' : row.abandoned ? 'Gave up' : 'Stuck'}</span>
         <span class="said">{row.summary}</span>
@@ -223,6 +223,9 @@
   }
 
   .avatar {
+    border: 0;
+    padding: 0;
+    cursor: pointer;
     display: grid;
     place-items: center;
     width: 22px;

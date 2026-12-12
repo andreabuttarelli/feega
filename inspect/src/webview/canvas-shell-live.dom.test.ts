@@ -78,3 +78,17 @@ describe('an adaptive live budget', () => {
     expect(await run(1500)).toBe(BUDGET.wave);
   });
 });
+
+describe('a user gesture on the canvas', () => {
+  const canvasRoot = () => document.querySelector('[data-testid=shell]') as HTMLElement;
+
+  it('tells the owner of the camera on a wheel pan or zoom', () => {
+    let gestures = 0;
+    show([frameAt(0, null)], () => null, { onuser: () => (gestures += 1) });
+
+    canvasRoot().dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+    canvasRoot().dispatchEvent(new WheelEvent('wheel', { deltaY: -40, ctrlKey: true, bubbles: true, cancelable: true }));
+
+    expect(gestures).toBe(2);
+  });
+});

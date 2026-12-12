@@ -52,10 +52,11 @@
     hud?: Snippet;
     bar?: Snippet;
     onhover?: (frame: F | null) => void;
+    onuser?: () => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onuser = () => undefined, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -299,6 +300,7 @@
   function onwheel(e: WheelEvent) {
     e.preventDefault();
     touched = true;
+    onuser();
     const action = wheelOf(e);
     view = action.kind === 'zoom' ? zoomAround(view, action.factor, pointOf(e)) : panBy(view, action.dx, action.dy);
   }
@@ -322,6 +324,7 @@
     };
     panning = true;
     touched = true;
+    onuser();
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
   }
@@ -336,6 +339,7 @@
 
   function step(direction: 1 | -1) {
     touched = true;
+    onuser();
     view = stepView(view, direction, viewport);
   }
 
