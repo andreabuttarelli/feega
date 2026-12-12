@@ -2,9 +2,9 @@
   import { Tooltip } from 'bits-ui';
   import type { Snippet } from 'svelte';
 
-  type Props = { label: string; shortcut?: string; children: Snippet };
+  type Props = { label: string; shortcut?: string; detail?: string; children: Snippet };
 
-  let { label, shortcut, children }: Props = $props();
+  let { label, shortcut, detail = '', children }: Props = $props();
 </script>
 
 <Tooltip.Root>
@@ -15,7 +15,7 @@
   </Tooltip.Trigger>
   <Tooltip.Portal>
     <Tooltip.Content class="rail-tip" side="right" sideOffset={8} data-testid="rail-tip">
-      {label}{#if shortcut}<kbd>{shortcut}</kbd>{/if}
+      {label}{#if shortcut}<kbd>{shortcut}</kbd>{/if}{#if detail}<span class="detail" data-testid="rail-tip-detail">{detail}</span>{/if}
     </Tooltip.Content>
   </Tooltip.Portal>
 </Tooltip.Root>
@@ -37,6 +37,14 @@
     font-size: var(--ui-text-sm);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
     pointer-events: none;
+  }
+
+  :global(.rail-tip .detail) {
+    max-width: 200px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.6;
   }
 
   :global(.rail-tip kbd) {

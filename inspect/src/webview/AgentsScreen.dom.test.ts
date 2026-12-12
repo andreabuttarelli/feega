@@ -13,6 +13,7 @@ import AgentsScreen from './AgentsScreen.svelte';
 import { ai } from './ai-state.svelte';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { dock } from './swarm-dock.svelte';
+import { focus } from './agent-focus.svelte';
 import { roster } from './roster.svelte';
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -22,6 +23,7 @@ afterEach(() => {
   mounted = null;
   document.body.innerHTML = '';
   roster.defs = [];
+  focus.slug = null;
   ai.chats = [];
   ai.chat = null;
   ai.agent = null;
@@ -43,63 +45,71 @@ const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTM
 
 const chat = (id: string, title: string, slug: string | null, updatedAt = Date.now(), running = false) => ({ id, agent: 'claude' as never, slug, title, updatedAt, running });
 
-const rows = () => [...document.querySelectorAll('[data-testid="agent-row"]')] as HTMLElement[];
+const history = () => [...document.querySelectorAll('[data-testid="thread-row"]')] as HTMLElement[];
 
 describe('the Agents screen', () => {
-  it('lists the named agents with an avatar and the provider badge', () => {
+  it('lists only the chats of the selected agent as history', () => {
     roster.defs = DEFAULT_AGENTS;
+    focus.slug = 'copy-editor';
+    ai.chats = [chat('a', 'Shorten hero', 'copy-editor'), chat('b', 'Fix cards', 'ux-reviewer'), chat('c', 'Free chat', null)];
     screen();
 
-    expect(rows().map((row) => row.dataset.slug)).toEqual(DEFAULT_AGENTS.map((agent) => agent.slug));
-    expect(rows()[0].querySelector('[data-testid="pixel-avatar"]')).not.toBeNull();
-    expect(rows()[0].querySelector('[data-testid="provider-badge"]')).not.toBeNull();
+    expect(history().map((row) => row.textContent)).toEqual([expect.stringContaining('Shorten hero')]);
+    expect(q('history-title')?.textContent).toBe('Copy Editor');
+    expect(q('agent-row')).toBeNull();
   });
 
-  it('asks the host for the agents when it opens', () => {
-    const { tohost } = screen();
-
-    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AgentDefsList });
-  });
-
-  it('starts a chat with the role when an agent has none yet', () => {
+  it('opens a chat from the history', () => {
     roster.defs = DEFAULT_AGENTS;
+    focus.slug = 'copy-editor';
+    ai.chats = [chat('a', 'Shorten hero', 'copy-editor')];
     const { tohost } = screen();
 
-    (rows()[0].querySelector('.main') as HTMLElement).click();
+    history()[0].click();
 
-    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiStart, agent: 'claude', slug: 'ux-reviewer' });
+    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiOpen, chat: 'a' });
   });
 
-  it('opens the latest chat of an agent and keeps the older ones folded', () => {
+  it('starts a new chat with the selected agent from the plus button', () => {
     roster.defs = DEFAULT_AGENTS;
-    ai.chats = [chat('old', 'Old', 'copy-editor', Date.now() - 7_200_000), chat('new', 'Shorten hero', 'copy-editor', Date.now() - 60_000, true)];
+    focus.slug = 'copy-editor';
     const { tohost } = screen();
-    const row = rows().find((each) => each.dataset.slug === 'copy-editor')!;
 
-    expect(row.textContent).toContain('Shorten hero');
-    expect(q('thread-running')).not.toBeNull();
-    expect(q('agent-older')).toBeNull();
-    (row.querySelector('.main') as HTMLElement).click();
-    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiOpen, chat: 'new' });
+    q('thread-new')!.click();
 
-    q('agent-fold')!.click();
+    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiStart, agent: 'claude', slug: 'copy-editor' });
+  });
+
+  it('filters the history from the search field', () => {
+    roster.defs = DEFAULT_AGENTS;
+    focus.slug = 'copy-editor';
+    ai.chats = [chat('a', 'Shorten hero', 'copy-editor'), chat('b', 'Footer links', 'copy-editor')];
+    screen();
+    const input = q('thread-search') as HTMLInputElement;
+
+    input.value = 'foot';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
     flushSync();
-    expect(document.querySelectorAll('[data-testid="agent-old-chat"]')).toHaveLength(1);
+
+    expect(history()).toHaveLength(1);
   });
 
-  it('creates a new agent from the plus button', () => {
+  it('keeps chats without an agent, and test runs, under All chats', () => {
     roster.defs = DEFAULT_AGENTS;
-    const { tohost } = screen();
+    focus.slug = 'copy-editor';
+    ai.chats = [chat('loose', 'Free chat', null), chat('a', 'Shorten hero', 'copy-editor')];
+    dock.restore([{ at: Date.now() - 3_600_000, names: ['Ana'], yes: 1, total: 1, report: '' }]);
+    screen();
 
-    q('agent-new')!.click();
+    q('all-chats')!.click();
+    flushSync();
 
-    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AgentDefSave, agent: expect.objectContaining({ name: 'New agent', slug: 'new-agent' }) }));
+    expect(history().map((row) => row.dataset.kind)).toEqual(['chat', 'test']);
   });
 
-  it('shows the instructions of the open agent and saves an edit', () => {
+  it('shows the instructions of the selected agent and saves an edit', () => {
     roster.defs = DEFAULT_AGENTS;
-    ai.chats = [chat('c', 'x', 'copy-editor')];
-    ai.chat = 'c';
+    focus.slug = 'copy-editor';
     const { tohost } = screen();
     const box = q('def-instructions') as HTMLTextAreaElement;
 
@@ -112,8 +122,7 @@ describe('the Agents screen', () => {
 
   it('puts a quick action in the chat box', () => {
     roster.defs = DEFAULT_AGENTS;
-    ai.chats = [chat('c', 'x', 'copy-editor')];
-    ai.chat = 'c';
+    focus.slug = 'copy-editor';
     screen();
 
     q('quick-action')!.click();
@@ -137,19 +146,13 @@ describe('the Agents screen', () => {
     expect(q('ai-no-agent')).not.toBeNull();
   });
 
-  it('keeps chats without an agent, and test runs, in their own group', () => {
-    ai.chats = [chat('loose', 'Free chat', null)];
-    dock.restore([{ at: Date.now() - 3_600_000, names: ['Ana'], yes: 1, total: 1, report: '' }]);
-    screen();
-
-    expect(document.querySelectorAll('[data-testid="thread-row"]')).toHaveLength(2);
-  });
-
-  it('shows the summary of a test run when its row is picked', () => {
+  it('shows the summary of a test run when its row is picked under All chats', () => {
     dock.restore([{ at: Date.now() - 60_000, names: ['Ana', 'Bo'], yes: 1, total: 2, report: '' }]);
     screen();
 
-    q('thread-row')!.click();
+    q('all-chats')!.click();
+    flushSync();
+    history()[0].click();
     flushSync();
 
     expect(q('context-run')?.textContent).toBe('1 of 2 would buy');

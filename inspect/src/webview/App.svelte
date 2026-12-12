@@ -16,7 +16,7 @@
   import { LiveProp } from '@feega/live-edit/live-fields';
   import { ElementState } from '@feega/live-edit/element-state';
   import type { Styles } from './controls';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
@@ -162,6 +162,13 @@
   import { tabCount } from './tab-badge';
   import TabComments from '@lucide/svelte/icons/message-square';
   import AgentsScreen from './AgentsScreen.svelte';
+  import AgentOverlay from './AgentOverlay.svelte';
+  import AgentRail from './AgentRail.svelte';
+  import { focus as agentFocus, seen as agentSeen, track } from './agent-focus.svelte';
+  import { openAgent } from './agent-open';
+  import { newAgent, type AgentDef } from '../agents/agent-def';
+  import { ItemKind } from '../host/ai/transcript';
+  import { roster } from './roster.svelte';
   import ReviewAs from './ReviewAs.svelte';
   import ReviewPins from './ReviewPins.svelte';
   import { personasShared } from './personas-view.svelte';
@@ -740,7 +747,53 @@
     [RightPanel.Preview]: () => previewPx,
     [RightPanel.None]: () => 0
   };
-  const rightPx = $derived(RIGHT_COLUMN[panels.right]());
+  const OVERLAY_PX = 380;
+  const docked = $derived(agentFocus.overlay && agentFocus.pinned && !agentsOn);
+  const rightPx = $derived(docked ? OVERLAY_PX : RIGHT_COLUMN[panels.right]());
+  const overlayDef = $derived(roster.defs.find((def) => def.slug === agentFocus.slug) ?? null);
+  const pendingItem = $derived(ai.items.at(-1));
+  const needsReply = $derived(pendingItem?.kind === ItemKind.Permission && pendingItem.answer === undefined ? (ai.chats.find((chat) => chat.id === ai.chat)?.slug ?? null) : null);
+  let newSlug = $state<string | null>(null);
+
+  $effect(() => track(ai.chats));
+
+  $effect(() => {
+    if (agentFocus.slug && (agentsOn || agentFocus.overlay)) {
+      agentSeen(agentFocus.slug);
+    }
+  });
+
+  $effect(() => {
+    const created = roster.defs.find((def) => def.slug === newSlug);
+    if (created) {
+      newSlug = null;
+      openAgent(created, ai.chats, toHost);
+    }
+  });
+
+  onMount(() => {
+    toHost({ kind: ToHost.AiList });
+    toHost({ kind: ToHost.AgentDefsList });
+  });
+
+  function pickRailAgent(def: AgentDef) {
+    agentFocus.slug = def.slug;
+    agentFocus.overlay = !agentsOn;
+    openAgent(def, ai.chats, toHost);
+  }
+
+  function newRailAgent() {
+    const added = newAgent(roster.defs.map((def) => def.slug));
+    toHost({ kind: ToHost.AgentDefSave, agent: added });
+    agentFocus.slug = added.slug;
+    agentFocus.overlay = !agentsOn;
+    newSlug = added.slug;
+  }
+
+  function pinOverlay() {
+    agentFocus.pinned = !agentFocus.pinned;
+    savePrefs();
+  }
   const contentPages = $derived(pageEntries(listedPages, linked, route, localeCodes));
   const tagAt = $derived(new Map(outline.map((item) => [outlineKey(item), item.tag])));
   const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route, localeCodes) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route, localeCodes) }) })));
@@ -1653,7 +1706,7 @@
   }
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -1664,6 +1717,7 @@
     size = savedSize(prefs.size);
     custom = prefs.custom;
     barClosed = prefs.barClosed;
+    agentFocus.pinned = prefs.agentPinned ?? false;
     flowsHintDismissed = prefs.flowsHintDismissed ?? false;
     flowsView = parseFlowsView(prefs.flowsView);
     swarmDock.restore(flowsView.runs);
@@ -3041,6 +3095,9 @@
 
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
 <ModeRail mode={switchOf(editorMode, shown === ViewKind.PagesCanvas)} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} badges={railBadges}>
+  {#snippet agents()}
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.slug} onpick={pickRailAgent} onnew={newRailAgent} />
+  {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
   {/snippet}
@@ -3424,6 +3481,10 @@
   {/if}
 </main>
 </div>
+
+{#if agentFocus.overlay && !agentsOn}
+  <AgentOverlay def={overlayDef} pinned={agentFocus.pinned} onpin={pinOverlay} onclose={() => (agentFocus.overlay = false)} onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
+{/if}
 
 {#if sessionEnded}<SessionEnded />{/if}
 

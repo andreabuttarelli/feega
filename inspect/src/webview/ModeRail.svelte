@@ -11,9 +11,9 @@
   import RailTip from './RailTip.svelte';
   import { MODES, RailIcon, SWITCH_SHOWN, SwitchMode } from './editor-mode';
 
-  type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void; modes?: boolean; badges?: Partial<Record<SwitchMode, string>>; top?: Snippet; children?: Snippet };
+  type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void; modes?: boolean; agents?: Snippet; badges?: Partial<Record<SwitchMode, string>>; top?: Snippet; children?: Snippet };
 
-  let { mode, onmode, modes = true, badges = {}, top, children }: Props = $props();
+  let { mode, onmode, modes = true, agents, badges = {}, top, children }: Props = $props();
 
   const ICONS: Record<RailIcon, Component> = {
     [RailIcon.Design]: PenTool,
@@ -38,6 +38,7 @@
       {/each}
     </div>
     {/if}
+    {@render agents?.()}
   </div>
   <div class="bottom" data-testid="rail-bottom">{@render children?.()}</div>
 </nav>
