@@ -1,5 +1,5 @@
 import { FolderEntry } from '../../../packages/home-ui/src/host';
-import { art, badge, dashboardView as homeDashboard, emptyDraft, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
+import { art, badge, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { desktopHost } from './home-host';
 import library from 'feega:library-items';
@@ -21,7 +21,8 @@ import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webvie
 import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
-import { teamPanel, teamSwitcher, type TeamHomeBridge } from './team-home';
+import { teamPage, type TeamHomeBridge } from './team-home';
+import { NavItem, shellView } from './app-shell';
 import { teamMenuOf } from '../../../inspect/src/webview/team-view';
 import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
@@ -98,6 +99,7 @@ const explain = (tab: TabInfo) => {
 enum Route {
   Home = 'home',
   Settings = 'settings',
+  Team = 'team',
   NewProject = 'new-project',
   Marketplace = 'marketplace'
 }
@@ -558,22 +560,32 @@ const rerender = () => {
 const homeHost = desktopHost(bridge, bridge.platform);
 applyChrome(document.documentElement.style, homeHost);
 const homeNav = { newProject: () => showRoute(Route.NewProject), home: () => showRoute(Route.Home) };
-const homeOptions = { kicker: 'feega desktop', lead: null, folder: FolderEntry.Native };
+const homeOptions = { kicker: 'feega desktop', lead: null, folder: FolderEntry.Native, actions: HeadActions.Hidden };
 const homeModel = (state: ShellState) => ({ rows: state.home, documents: state.documents });
 
-const withTeams = (state: ShellState, view: View): View => ({
-  ...view,
-  build: () => {
-    const root = view.build();
-    root.querySelector('.dash-head .actions')?.prepend(...teamSwitcher(state, bridge));
-    root.append(teamPanel(state, bridge));
-    return root;
-  }
-});
+const GO: Record<NavItem, () => void> = {
+  [NavItem.Projects]: () => showRoute(Route.Home),
+  [NavItem.Team]: () => showRoute(Route.Team),
+  [NavItem.Settings]: () => showRoute(Route.Settings),
+  [NavItem.Studios]: () => void bridge.openLink(Link.Studios),
+  [NavItem.Links]: () => void bridge.openLink(Link.Links)
+};
 
-const dashboardView = (state: ShellState): View => withTeams(state, homeDashboard(homeModel(state), homeHost, homeNav, homeOptions));
+const shellDeps = {
+  go: (item: NavItem) => GO[item](),
+  team: bridge,
+  billing: () => bridge.openLink(Link.Billing),
+  tour: () => bridge.replayOnboarding(),
+  signOut: () => bridge.signOut()
+};
 
-const newProjectView = (state: ShellState): View => homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender);
+const inShell = (state: ShellState, view: View, active: NavItem): View => shellView(state, view, active, shellDeps);
+
+const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(homeModel(state), homeHost, homeNav, homeOptions), NavItem.Projects);
+
+const newProjectView = (state: ShellState): View => inShell(state, homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
+
+const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
 
 const creatingView = (state: ShellState): View => ({
   key: 'creating',
@@ -673,7 +685,7 @@ const viewOf = (state: ShellState): View => {
     return state.project.error ? projectFailedView(state) : creatingView(state);
   }
   if (route === Route.Settings) {
-    return settingsView(state);
+    return inShell(state, settingsView(state), NavItem.Settings);
   }
   const tab = state.tabs.find((t) => t.id === state.active);
   if (tab) {
@@ -684,6 +696,9 @@ const viewOf = (state: ShellState): View => {
   }
   if (route === Route.Marketplace) {
     return marketplaceView();
+  }
+  if (route === Route.Team) {
+    return teamView(state);
   }
   return route === Route.NewProject ? newProjectView(state) : dashboardView(state);
 };
