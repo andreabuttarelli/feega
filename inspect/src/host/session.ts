@@ -127,6 +127,14 @@ import { diskFiles } from './invite/disk-files';
 import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
+import { homedir } from 'node:os';
+import { browserIcons } from './chrome-session/browser-icons';
+import { appDirsOf } from './chrome-session/browsers';
+import { runTool } from './chrome-session/keychain';
+import { defaultBrowser } from './chrome-session/default-browser';
+import { keychainPassword } from './chrome-session/keychain';
+import { signIn as browserSignInOf, type Choice } from './chrome-session/sign-in';
+import { secretKeys } from './chrome-session/secret-keys';
 import { answerEmail, noticesFor } from './whats-new';
 import { sessionLoop } from './agent-loop/session-loop';
 
@@ -208,6 +216,8 @@ const guessedRefusal = (server: Running | null): string | null => {
 };
 
 export const appOf = (platform: Platform, workspace: string, root: string) => (root === workspace ? (platform.stored<string>(Stored.App) ?? null) : relative(workspace, root));
+
+const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
 
 export const memoOf = (platform: Platform): Memo => ({ get: (key) => platform.stored(key as Stored), update: (key, value) => platform.store(key as Stored, value).then(() => undefined) });
 
@@ -1077,6 +1087,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     route = start.route;
     await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? origin, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
+    await browserSession.attach();
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
   }
@@ -1146,6 +1157,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   function adopt(started: Running, current: () => boolean) {
     pageVariantsNow.stop();
     running = started;
+    void browserSession.attach();
+    started.onLogin?.(() => void browserSession.loginSeen());
     projects.start();
     started.exited((exit) => {
       lastExit = exit;
@@ -1350,6 +1363,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await startServer(Attach.Never, Install.Yes);
   }
 
+  const browserSession = browserSignInOf({
+    home: platform.browserSignIn?.home ?? homedir(),
+    appDirs: platform.browserSignIn?.appDirs,
+    defaultBrowser: platform.browserSignIn?.defaultBrowser ?? (() => defaultBrowser(platform.browserSignIn?.home ?? homedir())),
+    password: platform.browserSignIn?.password ?? keychainPassword,
+    target: () => (running?.jar ? { jar: running.jar, upstream: running.upstream } : null),
+    icons: (browsers) => browserIcons(browsers, { appDirs: platform.browserSignIn?.appDirs ?? appDirsOf(platform.browserSignIn?.home ?? homedir()), cacheDir: platform.iconsDir ?? join(tmpdir(), 'feega-browser-icons'), run: runTool }),
+    keys: platform.secrets ? secretKeys(platform.secrets) : undefined,
+    choice: { get: () => platform.stored<Choice>(Stored.SignInChoice) ?? null, set: (value) => platform.store(Stored.SignInChoice, value) },
+    post: (sign) => post({ kind: ToView.BrowserSignIn, sign })
+  });
+
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
     [ServerAction.Start]: () => startServer(),
     [ServerAction.Restart]: () => startServer(),
@@ -1391,6 +1416,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
+    [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
+    [ToHost.SignInForget]: () => browserSession.forget(),
+    [ToHost.SignInSkip]: () => browserSession.skip(),
+    [ToHost.SignInLogin]: () => browserSession.loginSeen(),
+    [ToHost.SignInOpenAccess]: () => platform.openExternal(FULL_DISK_ACCESS_PANE),
     [ToHost.SaveVariable]: (m) => edits.saveVariable(m.ask, m.name).then((out) => edited(out, m.ask)),
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),
     [ToHost.FontReplace]: (m) => edits.replaceFont(m.from, m.to, m.google).then((out) => edited(out, null)),

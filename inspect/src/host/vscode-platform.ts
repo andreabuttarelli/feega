@@ -185,6 +185,8 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     notices: { store: globalStateNoticeStore(context.globalState), entries: changelogFile(join(dirname(host.launcher), 'changelog.json')), subscribe: subscribeAt(process.env[WEB_URL_VAR] ?? CLOUD_BASE) },
     support: globalStateSupportStore(context.globalState),
     localBridge: publishLocal,
+    secrets: context.secrets,
+    iconsDir: join(context.globalStorageUri.fsPath, 'browser-icons'),
     adapterDir: join(context.globalStorageUri.fsPath, 'adapters'),
     chatImagesDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'chat-images'),
     flowsCacheDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'flows-cache'),
