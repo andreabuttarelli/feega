@@ -38,6 +38,14 @@ const inviteErrorIn = (url: URL) => inviteErrorOf(url.searchParams.get(INVITE_ER
 
 const NOT_FOUND = 404;
 
+const AUTO_PROVIDERS = new Set(['google', 'github']);
+
+const autoProviderIn = (url: URL) => {
+  const provider = url.searchParams.get('provider') ?? '';
+
+  return AUTO_PROVIDERS.has(provider) ? provider : '';
+};
+
 async function challengeFailed(data: FormData): Promise<boolean> {
   const outcome = await verifyTurnstile(String(data.get(TURNSTILE_FIELD) ?? ''), turnstileConfig(env));
   return outcome === TurnstileOutcome.Failed;
@@ -59,7 +67,7 @@ export const load: PageServerLoad = async ({ url, request, cookies, locals: { sa
   const signInError = signInErrorIn(url);
   const back = peekReturn(cookies);
   const guestHref = back ? await guestHrefOf(visitorDb(), back) : null;
-  const page = { guestHref, cliPort, cliState, inviteToken, inviteError, signInError, homeHref: null as string | null, returnTo: returnPathOf(url.searchParams.get(RETURN_PARAM)), preferSignup: preferSignup(url), appleSignIn: appleSignInHere(url, request), turnstileSiteKey: publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? '' };
+  const page = { autoProvider: autoProviderIn(url), guestHref, cliPort, cliState, inviteToken, inviteError, signInError, homeHref: null as string | null, returnTo: returnPathOf(url.searchParams.get(RETURN_PARAM)), preferSignup: preferSignup(url), appleSignIn: appleSignInHere(url, request), turnstileSiteKey: publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? '' };
 
   const { session, user } = await safeGetSession();
   const client = session && user ? await db() : null;

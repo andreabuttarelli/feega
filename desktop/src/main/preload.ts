@@ -4,6 +4,7 @@ import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
 import type { MenuState } from './menu-layer';
 import type { NewProjectAsk } from './project-creator';
 import type { TeamRequest } from './team-api';
+import type { SignInProvider } from '../../../inspect/src/messages';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -15,7 +16,7 @@ const call = (channel: Channel, ...args: unknown[]) => ipcRenderer.invoke(channe
 contextBridge.exposeInMainWorld('feega', {
   platform: process.platform,
   state: (): Promise<ShellState> => call(Channel.GetState),
-  signIn: () => call(Channel.SignIn),
+  signIn: (provider?: SignInProvider) => call(Channel.SignIn, provider),
   cancelSignIn: () => call(Channel.CancelSignIn),
   signOut: () => call(Channel.SignOut),
   skip: () => call(Channel.Skip),

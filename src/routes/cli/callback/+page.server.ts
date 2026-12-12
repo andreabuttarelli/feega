@@ -46,7 +46,9 @@ export const load: PageServerLoad = async ({ url, cookies, locals: { safeGetSess
 
   const { session, user } = await safeGetSession();
   if (!session || !user) {
-    throw redirect(303, `/login?cli_port=${encodeURIComponent(cliPort)}&cli_state=${encodeURIComponent(cliState)}`);
+    const provider = url.searchParams.get('provider');
+    const providerParam = provider ? `&provider=${encodeURIComponent(provider)}` : '';
+    throw redirect(303, `/login?cli_port=${encodeURIComponent(cliPort)}&cli_state=${encodeURIComponent(cliState)}${providerParam}`);
   }
 
   const client = await db();

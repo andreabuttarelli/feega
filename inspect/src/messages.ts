@@ -704,6 +704,12 @@ export enum ShareState {
   Live = 'live'
 }
 
+export enum SignInProvider {
+  Google = 'google',
+  GitHub = 'github',
+  Email = 'email'
+}
+
 export enum OnboardingStep {
   Welcome = 'welcome',
   Agent = 'agent',
@@ -799,7 +805,7 @@ export type HostMessage =
   | { kind: ToHost.IconGet; at: string; name: string; size: number; stroke: number; inner?: string }
   | { kind: ToHost.IconSearch; id: number; query: string; at: string }
   | { kind: ToHost.IconPreviews; names: string[] }
-  | { kind: ToHost.SignIn }
+  | { kind: ToHost.SignIn; provider?: SignInProvider }
   | { kind: ToHost.CancelSignIn }
   | { kind: ToHost.SignOut }
   | { kind: ToHost.ChooseTeam; id: string }

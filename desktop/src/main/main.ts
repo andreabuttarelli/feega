@@ -14,6 +14,7 @@ import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
 import { LINKS } from './links';
 import { onboardingUrlAllowed } from './onboarding-links';
+import type { SignInProvider } from '../../../inspect/src/messages';
 import { finishOnboarding } from './onboarding-done';
 import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
@@ -295,8 +296,8 @@ app.whenReady().then(() => {
       await cloneRepo(repo);
     }
   };
-  ipcMain.handle(Channel.SignIn, async () => {
-    await account.start(publish);
+  ipcMain.handle(Channel.SignIn, async (_event, provider?: SignInProvider) => {
+    await account.start(publish, provider);
     publish();
     void refreshProjects();
     void showTeams();

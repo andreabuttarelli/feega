@@ -30,6 +30,12 @@ export const SLIDES: Slide[] = [
     body: 'Click any element of your running app and edit it visually. Every change is written to your code as a diff.'
   },
   {
+    step: OnboardingStep.SignIn,
+    icon: PixelIcon.SignIn,
+    title: 'sign in',
+    body: 'Sign in to sync projects, invite your team and use Feega Cloud.'
+  },
+  {
     step: OnboardingStep.LocalAgents,
     icon: PixelIcon.Cursor,
     title: 'works side by side with your agents',
@@ -40,12 +46,6 @@ export const SLIDES: Slide[] = [
     icon: PixelIcon.Stack,
     title: 'connect Feega to your agents',
     body: 'Feega works with the coding agent you already use.'
-  },
-  {
-    step: OnboardingStep.SignIn,
-    icon: PixelIcon.SignIn,
-    title: 'sign in',
-    body: 'Sign in to share your projects and collaborate with your team. Optional.'
   },
   {
     step: OnboardingStep.Profile,
@@ -93,7 +93,7 @@ type SurfaceRule = { steps: OnboardingStep[]; copy: Partial<Record<OnboardingSte
 const SURFACES: Record<Surface, SurfaceRule> = {
   [Surface.Editor]: { steps: SLIDES.map((slide) => slide.step), copy: {} },
   [Surface.Desktop]: {
-    steps: [OnboardingStep.Welcome, OnboardingStep.LocalAgents, OnboardingStep.LiveShare, OnboardingStep.Relay, OnboardingStep.SignIn, OnboardingStep.Support],
+    steps: [OnboardingStep.Welcome, OnboardingStep.SignIn, OnboardingStep.LocalAgents, OnboardingStep.LiveShare, OnboardingStep.Relay, OnboardingStep.Support],
     copy: {
       [OnboardingStep.Welcome]: { title: 'design in your codebase', body: 'Select an element in your running app, edit it, and the change lands in your code as a diff.' },
       [OnboardingStep.LocalAgents]: { title: 'your coding agents are already here', body: 'Feega finds the agents installed on this Mac and chats with them. Nothing to connect.' },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SignInProvider } from '../messages';
 import { accountOfBody } from './account';
 import { SignInClient, SignInEnd, signIn, signInFromUri } from './sign-in';
 
@@ -28,6 +29,16 @@ describe('signIn', () => {
     expect(url.searchParams.get('cli_state')).toMatch(/^app\.s1\.[A-Za-z0-9_-]{43}$/);
     run.abort.abort();
     await run.outcome;
+  });
+
+  it('passa il provider scelto nel link del callback', async () => {
+    const abort = new AbortController();
+    const opened = Promise.withResolvers<URL>();
+    const outcome = signIn({ provider: SignInProvider.GitHub, openBrowser: (url) => opened.resolve(new URL(url)), signal: abort.signal });
+
+    expect((await opened.promise).searchParams.get('provider')).toBe('github');
+    abort.abort();
+    await outcome;
   });
 
   it('con lo state giusto restituisce l account e chiude il server', async () => {

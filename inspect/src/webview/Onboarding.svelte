@@ -3,20 +3,21 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import X from '@lucide/svelte/icons/x';
   import { onMount } from 'svelte';
-  import { AccountState, AdapterState, AgentId, OnboardingOutcome, OnboardingStep, ToHost, type AdapterRow } from '../messages';
+  import { AccountState, AdapterState, AgentId, OnboardingOutcome, OnboardingStep, ToHost, type AdapterRow, type SignInProvider } from '../messages';
   import type { SupportItem } from '../support';
   import { AGENT_LOGOS } from './agent-logos';
   import { CLAUDE_CONNECTOR_LINK, CLAUDE_ROWS, LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, PEERS, SLIDES, slidesShown } from './onboarding-slides';
   import { AUDIENCES, AUDIENCE_LABEL, OTHER_MAX_CHARS, Role, ROLES, ROLE_LABEL } from '../../../src/lib/onboarding/profile';
   import { ROLE_LABEL as ORG_ROLE_LABEL } from '../../../src/lib/org-roles';
   import type { InviteResult, ProfileView } from '../host/onboarding-profile';
+  import { PROVIDER_BUTTONS, SKIP_LABEL } from './signin-providers';
   import { SNACKBAR_TEXT, copyFeedback, type Feedback } from './onboarding-copy';
   import Pixel from '@feega/pixel-icons/Pixel.svelte';
   import { Detection, overviewOf } from './onboarding-agents';
   import type { AcpAgent } from '../host/ai/acp-agents';
   import SupportList from './SupportList.svelte';
 
-  let { start = OnboardingStep.Welcome, account, profile = null, invited = null, support, agents, local, adapters, onaccount, onprofile = () => {}, onskipprofile = () => {}, oninvite = () => {}, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; profile?: ProfileView | null; invited?: InviteResult[] | null; onprofile?: (answer: { role: string; audience: string; other?: string }) => void; onskipprofile?: () => void; oninvite?: (invite: { emails: string; role: string }) => void; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
+  let { start = OnboardingStep.Welcome, account, profile = null, invited = null, support, agents, local, adapters, onaccount, onprofile = () => {}, onskipprofile = () => {}, oninvite = () => {}, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; profile?: ProfileView | null; invited?: InviteResult[] | null; onprofile?: (answer: { role: string; audience: string; other?: string }) => void; onskipprofile?: () => void; oninvite?: (invite: { emails: string; role: string }) => void; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn, provider?: SignInProvider) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
 
   const STATUS: Record<AdapterState, string> = { [AdapterState.Installing]: 'Downloading…', [AdapterState.Ready]: 'Ready', [AdapterState.Failed]: 'Could not download' };
 
@@ -55,6 +56,7 @@
   const listing = $derived(slide.step === OnboardingStep.LocalAgents);
   const connecting = $derived(slide.step === OnboardingStep.Agents);
   const signing = $derived(slide.step === OnboardingStep.SignIn);
+  const gated = $derived(signing && account.state !== AccountState.SignedIn);
   const together = $derived(slide.step === OnboardingStep.LiveShare);
   const asking = $derived(slide.step === OnboardingStep.Profile);
   const inviting = $derived(slide.step === OnboardingStep.Team);
@@ -213,8 +215,11 @@
             <button type="button" class="primary" data-primary disabled>Waiting for the browser…</button>
             <button type="button" class="ghost" data-testid="onboarding-cancel" onclick={() => onaccount(ToHost.CancelSignIn)}>cancel</button>
           {:else}
-            <button type="button" class="primary" data-primary data-testid="onboarding-sign-in" onclick={() => onaccount(ToHost.SignIn)}>Sign in to Feega</button>
-            <button type="button" class="ghost" data-testid="onboarding-sign-in-later" onclick={() => (index += 1)}>maybe later</button>
+            {#each PROVIDER_BUTTONS as button, at (button.provider)}
+              <button type="button" class="provider" class:lead={at === 0} data-testid="onboarding-sign-in-{button.provider}" data-primary={at === 0 ? true : undefined} onclick={() => onaccount(ToHost.SignIn, button.provider)}>
+                {@html button.svg}<span>{button.label}</span>
+              </button>
+            {/each}
             {#if account.state === AccountState.Cancelled}<p class="hint">Sign-in cancelled or timed out.</p>{/if}
           {/if}
         </div>
@@ -283,13 +288,17 @@
     </div>
 
     <footer>
-      <button type="button" class="ghost" data-testid="onboarding-skip" onclick={() => ondone(OnboardingOutcome.Skipped)}>skip</button>
+      {#if gated}
+        <button type="button" class="skip-link" data-testid="onboarding-sign-in-later" onclick={() => (index += 1)}>{SKIP_LABEL}</button>
+      {:else}
+        <button type="button" class="ghost" data-testid="onboarding-skip" onclick={() => ondone(OnboardingOutcome.Skipped)}>skip</button>
+      {/if}
       <div class="dots" aria-hidden="true">
         {#each slides as _, at (at)}<span class="dot" class:on={at === index}></span>{/each}
       </div>
       <div class="steps">
         <button type="button" class="ghost" data-testid="onboarding-back" disabled={index === 0} onclick={() => (index -= 1)}>back</button>
-        {#if !last}
+        {#if !last && !gated}
           <button type="button" class="ghost next" data-testid="onboarding-next" onclick={() => (index += 1)} data-primary>next</button>
         {/if}
       </div>
@@ -766,6 +775,48 @@
 
   .signed {
     color: var(--ui-text);
+  }
+
+  .provider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    height: 38px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .provider.lead {
+    border-color: transparent;
+    background: var(--ui-text);
+    color: var(--ui-panel);
+  }
+
+  .provider:hover {
+    filter: brightness(1.12);
+  }
+
+  .skip-link {
+    padding: 2px;
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    opacity: 0.55;
+    font: inherit;
+    font-size: 11px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .skip-link:hover {
+    opacity: 0.9;
   }
 
   .hint {
