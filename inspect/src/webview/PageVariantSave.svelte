@@ -1,21 +1,30 @@
 <script lang="ts">
-  import { SharedChoice } from '../host/variant-choice';
+  import { DynamicChoice, SharedChoice } from '../host/variant-choice';
   import type { VariantRow } from '../host/page-variants';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
-  import { pageRouteOf } from './page-variant-menu';
+  import { dynamicPageRouteOf, pageRouteOf } from './page-variant-menu';
 
-  type Props = { row: VariantRow; onsave: (id: string, route: string, shared: SharedChoice) => void; oncancel: () => void };
+  type Props = { row: VariantRow; onsave: (id: string, route: string, shared: SharedChoice, dynamic: DynamicChoice) => void; oncancel: () => void };
 
   let { row, onsave, oncancel }: Props = $props();
 
-  let route = $state(pageRouteOf(row.routes[0] ?? '/', row.name));
+  const isDynamic = row.page.params.length > 0;
+  const defaultOf = (choice: DynamicChoice) => (isDynamic && choice === DynamicChoice.Route ? dynamicPageRouteOf(row.page.pattern, row.name) : pageRouteOf(row.routes[0] ?? '/', row.name));
+
+  let dynamic = $state(DynamicChoice.Route);
+  let route = $state(defaultOf(DynamicChoice.Route));
   let shared = $state(SharedChoice.Copy);
+
+  function choose(choice: DynamicChoice) {
+    dynamic = choice;
+    route = defaultOf(choice);
+  }
 
   function save(event: Event) {
     event.preventDefault();
     if (route.trim()) {
-      onsave(row.id, route.trim(), shared);
+      onsave(row.id, route.trim(), shared, dynamic);
     }
   }
 </script>
@@ -27,6 +36,15 @@
       <span>Route</span>
       <input bind:value={route} spellcheck="false" data-testid="variant-page-route" />
     </label>
+    {#if isDynamic}
+      <fieldset data-testid="variant-page-dynamic">
+        <legend>This page takes {row.page.params.length === 1 ? 'a param' : 'params'}: {row.page.params.join(', ')}</legend>
+        <label><input type="radio" checked={dynamic === DynamicChoice.Route} onchange={() => choose(DynamicChoice.Route)} data-testid="variant-page-route-choice" />A new dynamic route with the same params</label>
+        {#if row.page.value}
+          <label><input type="radio" checked={dynamic === DynamicChoice.Value} onchange={() => choose(DynamicChoice.Value)} data-testid="variant-page-value" />A static page for {row.routes[0]}</label>
+        {/if}
+      </fieldset>
+    {/if}
     {#if row.components > 0}
       <fieldset data-testid="variant-page-shared">
         <legend>This variant also changes {row.components === 1 ? 'a shared file' : `${row.components} shared files`}</legend>
@@ -81,7 +99,12 @@
   }
 
   input[type='radio'] {
+    appearance: auto;
+    flex: none;
+    width: 14px;
+    height: 14px;
     margin: 0;
+    accent-color: var(--ui-text);
   }
 
   input:not([type='radio']) {

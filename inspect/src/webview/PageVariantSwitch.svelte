@@ -8,11 +8,11 @@
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
   import type { VariantsView } from '../host/page-variants';
-  import type { SharedChoice } from '../host/variant-choice';
+  import type { DynamicChoice, SharedChoice } from '../host/variant-choice';
   import { BASE_LABEL, activeRow, labelOf, nextName } from './page-variant-menu';
   import PageVariantSave from './PageVariantSave.svelte';
 
-  type Props = { view: VariantsView | null; refused?: string | null; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void; onshare: (id: string, shared: boolean) => void; onsave: (id: string, route: string, shared: SharedChoice) => void };
+  type Props = { view: VariantsView | null; refused?: string | null; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void; onshare: (id: string, shared: boolean) => void; onsave: (id: string, route: string, shared: SharedChoice, dynamic: DynamicChoice) => void };
 
   let { view, refused = null, onuse, onnew, onapply, ondiscard, onshare, onsave }: Props = $props();
 
@@ -69,7 +69,7 @@
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
 {/if}
-{#if saving && active}<PageVariantSave row={active} onsave={(id, route, shared) => ((saving = false), onsave(id, route, shared))} oncancel={() => (saving = false)} />{/if}
+{#if saving && active}<PageVariantSave row={active} onsave={(id, route, shared, dynamic) => ((saving = false), onsave(id, route, shared, dynamic))} oncancel={() => (saving = false)} />{/if}
 {#if confirming && active}
   <Dialog label="Discard for everyone?" testid="discard-shared-dialog" size={DialogSize.Small} onescape={() => (confirming = false)} onclose={() => (confirming = false)}>
     <h2>Discard for everyone?</h2>

@@ -4,7 +4,7 @@ import type { CachedSnap } from './host/flows-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
 import type { StartCause } from './host/start-cause';
 import type { VariantsView } from './host/page-variants';
-import type { SharedChoice } from './host/variant-choice';
+import type { DynamicChoice, SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
@@ -859,7 +859,7 @@ export type HostMessage =
   | { kind: ToHost.PageVariantNew; name: string; route: string }
   | { kind: ToHost.PageVariantUse; id: string | null }
   | { kind: ToHost.PageVariantApply; id: string }
-  | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice }
+  | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice; dynamic?: DynamicChoice }
   | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }

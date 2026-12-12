@@ -1,16 +1,19 @@
 import { readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { FileChange } from '@feega/live-edit/files';
-import { Layout, layoutOf } from '@feega/live-edit/library-insert';
 import { applyPlan, listVariants, overridesOf, overrideOf, staleReason, VariantError, type Manifest } from '../../../packages/source-map/src/variants-store';
-import { NEEDS_ROUTER, typedRoute } from './new-page';
+import { Kind, matchRoute, type Segment } from '../route-match';
+import { routeOf, typedRoute } from './new-page';
 import { pageOfFile } from './page-route';
-import { listedFiles } from './project-routes';
-import { SharedChoice } from './variant-choice';
+import { DynamicChoice, SharedChoice } from './variant-choice';
+import { staticallyInlined } from './variant-dynamic';
+import { findPage, isRefused, paramSegments, projectOf, routersOf, type Found, type Project } from './variant-routers';
 
 export type ToPage = { ok: true; route: string; changes: FileChange[] } | { ok: false; reason: string };
 
-export type ToPageAsk = { id: string; route: string; shared: SharedChoice };
+export type ToPageAsk = { id: string; route: string; shared: SharedChoice; dynamic?: DynamicChoice };
+
+export type PageShape = { files: string[]; pattern: string; params: string[]; value: boolean };
 
 enum FileKind {
   Page = 'page',
@@ -33,15 +36,6 @@ const HANDLING: Record<FileKind, Record<SharedChoice, Handling>> = {
 const COMPONENT_EXTENSIONS = new Set(['.svelte', '.astro', '.vue', '.tsx', '.jsx']);
 
 const kindOfShared = (file: string): FileKind => (COMPONENT_EXTENSIONS.has(posix.extname(file)) ? FileKind.Component : FileKind.Other);
-
-type Pages = { source: RegExp; companions: string[]; target: (route: string) => string };
-
-const SVELTE_PAGE = '+page.svelte';
-
-const PAGES: Partial<Record<Layout, Pages>> = {
-  [Layout.SvelteKit]: { source: /\+page\.svelte$/, companions: ['+page.ts', '+page.js', '+page.server.ts', '+page.server.js'], target: (route) => `src/routes/${route}/${SVELTE_PAGE}` },
-  [Layout.Astro]: { source: /\.astro$/, companions: [], target: (route) => `src/pages/${route}.astro` }
-};
 
 const IMPORT = /(\bfrom\s*|\bimport\s*\(?\s*)(['"])((?:\.{1,2}\/|\$lib\/)[^'"]*)\2/g;
 const LIB_PREFIX = '$lib/';
@@ -96,26 +90,134 @@ const refused = (reason: string): ToPage => ({ ok: false, reason });
 
 const diskOf = (root: string, file: string) => readFile(`${root}/${file}`, 'utf8').catch(() => null);
 
-async function sourceOf(root: string, manifest: Manifest, pages: Pages): Promise<string | null> {
-  const files = await listedFiles(root);
 
-  return files.find((file) => pages.source.test(file) && pageOfFile(file)?.route === manifest.routes[0]) ?? null;
+const SOURCE_EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.svelte', '.vue', '.astro', '/index.ts', '/index.tsx', '/index.js', '/index.jsx'];
+const ROUTE_READER = /\buseParams\b|\buseRoute\b|\$page\b|\bparams\b|\bAstro\.params\b/;
+const TYPE_PLACEHOLDER = 'blog-b';
+const UNSUPPORTED = 'Saving a variant as a page works in SvelteKit, Astro, Next.js, Nuxt, Gatsby, Remix, React Router and Vite apps that use react-router or vue-router';
+const BRACKETED = /^\[.*\]$/;
+
+const isPlain = (params: Segment[]) => params.every((segment) => segment.kind === Kind.Param);
+
+const spelledParams = (params: Segment[]) => params.map((segment) => `[${segment.name}]`).join('/');
+
+function typedPattern(typed: string, params: Segment[]): string | null {
+  const parts = typed
+    .trim()
+    .split('/')
+    .filter(Boolean)
+    .map((part) => (BRACKETED.test(part) ? part : routeOf(part)));
+  if (parts.length === 0 || parts.some((part) => !part || part.startsWith('_'))) {
+    return null;
+  }
+
+  const pattern = `/${parts.join('/')}`;
+  const found = paramSegments(pattern);
+  const same = found.length === params.length && found.every((segment, at) => segment.kind === params[at].kind && segment.name === params[at].name);
+
+  return same ? pattern : null;
 }
 
-export async function variantToPage(root: string, { id, route: typed, shared }: ToPageAsk): Promise<ToPage> {
+async function readsRoute(project: Project, docs: Doc[]): Promise<boolean> {
+  for (const doc of docs) {
+    for (const path of importedFrom(doc.text, doc.from)) {
+      for (const suffix of SOURCE_EXTENSIONS) {
+        const text = await project.read(`${path}${suffix}`);
+        if (text !== null && ROUTE_READER.test(text)) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+async function docsOf(root: string, id: string, files: string[]): Promise<Doc[]> {
+  const docs: Doc[] = [];
+  for (const file of files) {
+    const text = (await overrideOf(root, id, file)) ?? (await diskOf(root, file));
+    if (text !== null) {
+      docs.push({ from: file, to: file, text });
+    }
+  }
+
+  return docs;
+}
+
+async function inlined(project: Project, docs: Doc[], values: Record<string, string>): Promise<Doc[] | null> {
+  const out: Doc[] = [];
+  for (const doc of docs) {
+    const text = staticallyInlined(doc.text, values);
+    if (text === null) {
+      return null;
+    }
+    out.push({ ...doc, text });
+  }
+
+  return (await readsRoute(project, docs)) ? null : out;
+}
+
+export async function pageShape(root: string, manifest: Manifest): Promise<PageShape> {
+  const project = await projectOf(root);
+  const found = await findPage(project, manifest.routes[0] ?? '/');
+  if (!found || isRefused(found)) {
+    return { files: [], pattern: manifest.routes[0] ?? '/', params: [], value: false };
+  }
+
+  const files = [found.source, ...found.siblings, ...found.wrappers];
+  const params = paramSegments(found.pattern);
+  const values = matchRoute(found.pattern, manifest.routes[0] ?? '/');
+  const offered = params.length > 0 && isPlain(params) && values !== null && (await inlined(project, await docsOf(root, manifest.id, files), values)) !== null;
+
+  return { files, pattern: found.pattern, params: params.map((segment) => segment.name), value: offered };
+}
+
+function wanted(typed: string, found: Found, dynamic: DynamicChoice): string | ToPage {
+  const params = paramSegments(found.pattern);
+  if (params.length > 0 && dynamic === DynamicChoice.Route) {
+    const pattern = typedPattern(typed, params);
+
+    return pattern ?? refused(`type a route with the same params, like ${TYPE_PLACEHOLDER}/${spelledParams(params)}`);
+  }
+
+  const route = typedRoute(typed);
+
+  return route ? `/${route}` : refused('type a route name, like pricing-b or blog/first');
+}
+
+const isToPage = (value: string | ToPage): value is ToPage => typeof value !== 'string';
+
+export async function variantToPage(root: string, { id, route: typed, shared, dynamic = DynamicChoice.Route }: ToPageAsk): Promise<ToPage> {
   const manifest = (await listVariants(root)).find((m) => m.id === id);
   if (!manifest) {
     return refused(VariantError.Unknown);
   }
 
-  const route = typedRoute(typed);
-  if (!route) {
-    return refused('type a route name, like pricing-b or blog/first');
+  const project = await projectOf(root);
+  if (routersOf(project.deps).length === 0) {
+    return refused(UNSUPPORTED);
   }
 
-  const pages = PAGES[layoutOf(await diskOf(root, 'package.json')) as Layout];
-  if (!pages) {
-    return refused(NEEDS_ROUTER);
+  const path = manifest.routes[0] ?? '/';
+  const found = await findPage(project, path);
+  if (!found) {
+    return refused(`no page found for ${path}`);
+  }
+  if (isRefused(found)) {
+    return found;
+  }
+
+  const pattern = wanted(typed, found, dynamic);
+  if (isToPage(pattern)) {
+    return pattern;
+  }
+
+  const values = matchRoute(found.pattern, path);
+  const params = paramSegments(found.pattern);
+  const inlining = params.length > 0 && dynamic === DynamicChoice.Value;
+  if (inlining && (!isPlain(params) || values === null)) {
+    return refused('only a page with plain params like [slug] can be saved for one value: save it as a dynamic route');
   }
 
   const plan = await applyPlan(root, id);
@@ -123,25 +225,23 @@ export async function variantToPage(root: string, { id, route: typed, shared }: 
     return refused(staleReason(plan.conflicts));
   }
 
-  const files = await listedFiles(root);
-  if (files.some((file) => pageOfFile(file)?.route === `/${route}`)) {
-    return refused(`/${route} already exists`);
+  if (found.exists(pattern)) {
+    return refused(`${pattern} already exists`);
   }
 
-  const source = await sourceOf(root, manifest, pages);
-  if (!source) {
-    return refused(`no page found for ${manifest.routes[0]}`);
+  const target = found.target(pattern);
+  if (isRefused(target)) {
+    return target;
   }
 
-  const target = pages.target(route);
-  const folder = posix.dirname(source);
-  const pageFiles = [source, ...pages.companions.map((name) => posix.join(folder, name))];
-  const moved: Doc[] = [];
-  for (const file of pageFiles) {
-    const text = (await overrideOf(root, id, file)) ?? (await diskOf(root, file));
-    if (text !== null) {
-      moved.push({ from: file, to: file === source ? target : posix.join(posix.dirname(target), posix.basename(file)), text });
-    }
+  const folder = posix.dirname(found.source);
+  const nested = posix.dirname(target).startsWith(`${folder}/`);
+  const pageFiles = [found.source, ...found.siblings, ...(nested ? [] : found.wrappers)];
+  const moved: Doc[] = (await docsOf(root, id, pageFiles)).map((doc) => ({ ...doc, to: doc.from === found.source ? target : posix.join(posix.dirname(target), posix.basename(doc.from)) }));
+
+  const settled = inlining ? await inlined(project, moved, values!) : moved;
+  if (!settled) {
+    return refused('this page reads its params in a way Feega cannot inline: save it as a dynamic route');
   }
 
   const overridden = await overridesOf(root, id);
@@ -154,7 +254,7 @@ export async function variantToPage(root: string, { id, route: typed, shared }: 
   for (let grown = true; grown; ) {
     grown = false;
     for (const file of others.filter((f) => handlingOf(f) === Handling.Copy && !copies.has(f))) {
-      const imported = [...moved, ...copiedDocs].flatMap((doc) => importedFrom(doc.text, doc.from));
+      const imported = [...settled, ...copiedDocs].flatMap((doc) => importedFrom(doc.text, doc.from));
       if (!reaches(imported, file)) {
         continue;
       }
@@ -165,7 +265,7 @@ export async function variantToPage(root: string, { id, route: typed, shared }: 
   }
 
   const changes: FileChange[] = [];
-  for (const doc of [...moved, ...copiedDocs]) {
+  for (const doc of [...settled, ...copiedDocs]) {
     if ((await diskOf(root, doc.to)) !== null) {
       return refused(`${doc.to} already exists`);
     }
@@ -173,5 +273,14 @@ export async function variantToPage(root: string, { id, route: typed, shared }: 
   }
   changes.push(...plan.changes.filter((change) => others.includes(change.path) && !copies.has(change.path)));
 
-  return { ok: true, route: `/${route}`, changes };
+  if (found.register) {
+    const edit = await found.register(pattern, target, (file) => changes.find((change) => change.path === file)?.after ?? null);
+    if (isRefused(edit)) {
+      return edit;
+    }
+    const at = changes.findIndex((change) => change.path === edit.path);
+    changes.splice(at < 0 ? changes.length : at, at < 0 ? 0 : 1, edit);
+  }
+
+  return { ok: true, route: pattern, changes };
 }

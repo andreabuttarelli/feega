@@ -227,7 +227,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await variantsShown();
     }
     if (m.kind === ToHost.PageVariantToPage) {
-      const out = await variants.toPage(m.id as string, m.route as string, m.shared as never);
+      const out = await variants.toPage(m.id as string, m.route as string, m.shared as never, (m as { dynamic?: never }).dynamic);
       saves.push(out);
       await history();
       await appShown();
