@@ -46,6 +46,7 @@ import { startRouteOf, statusOf } from './start-route';
 import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { PageBridge, devProxy } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
+import type { SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
@@ -542,6 +543,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     await showApp();
     await pageVariantsShown(out.ok ? undefined : out.reason);
+  };
+  const pageVariantSaved = async (id: string, route: string, shared: SharedChoice) => {
+    const out = await pageVariantsNow.toPage(id, route, shared);
+    if (!out.ok) {
+      await pageVariantsShown(out.reason);
+      return;
+    }
+    await postHistory();
+    await showApp();
+    await post({ kind: ToView.PageCreated, route: out.route });
+    await routesShown();
+    await pageVariantsShown();
   };
   const runtime = routeRuntime({
     base: () => running?.upstream ?? null,
@@ -1513,6 +1526,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PageVariantNew]: (m) => pageVariantChosen(() => pageVariantsNow.create(m.name, m.route)),
     [ToHost.PageVariantUse]: (m) => pageVariantChosen(() => pageVariantsNow.use(m.id)),
     [ToHost.PageVariantApply]: (m) => pageVariantApplied(m.id),
+    [ToHost.PageVariantToPage]: (m) => pageVariantSaved(m.id, m.route, m.shared),
     [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
     [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),

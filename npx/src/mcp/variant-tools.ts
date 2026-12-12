@@ -2,6 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { applyPlan, createVariant, staleReason, discardVariant, listVariants, overridesOf, setShared, writeOverride } from '../../../packages/source-map/src/variants-store';
+import { SharedChoice } from '../../../inspect/src/host/variant-choice';
+import { variantToPage } from '../../../inspect/src/host/variant-page';
+import { pageRouteOf } from '../../../inspect/src/webview/page-variant-menu';
 import type { Tool } from './tools';
 
 const ID = z.string().describe('Variant id, from feega_variant_list or feega_variant_create');
@@ -55,6 +58,24 @@ export function variantTools(root: string): Record<string, Tool> {
         await discardVariant(root, id);
 
         return { applied: plan.changes.map((c) => c.path) };
+      }
+    },
+    feega_variant_to_page: {
+      description: 'Save a variant as a new page: its page becomes a new route (default <route>-<variant-name>, e.g. /pricing-variant-a) and the original page is untouched, then the variant is deleted. When the variant also changes shared components, components "copy" (default) writes copies for the new page and "everywhere" applies the changes to the real components. Refuses when the route exists or a file changed since the variant began.',
+      input: { id: ID, route: z.string().optional().describe('Route of the new page, e.g. /pricing-b'), components: z.nativeEnum(SharedChoice).optional().describe('What to do with changed components: copy (default) or everywhere') },
+      run: async ({ id, route, components }: { id: string; route?: string; components?: SharedChoice }) => {
+        const from = (await listVariants(root)).find((m) => m.id === id);
+        const plan = await variantToPage(root, { id, route: route ?? pageRouteOf(from?.routes[0] ?? '/', from?.name ?? id), shared: components ?? SharedChoice.Copy });
+        if (!plan.ok) {
+          throw new Error(plan.reason);
+        }
+        for (const change of plan.changes) {
+          await mkdir(dirname(join(root, change.path)), { recursive: true });
+          await writeFile(join(root, change.path), change.after);
+        }
+        await discardVariant(root, id);
+
+        return { route: plan.route, written: plan.changes.map((c) => c.path) };
       }
     },
     feega_variant_discard: {
