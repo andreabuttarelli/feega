@@ -73,7 +73,7 @@
     flex-direction: column;
     gap: 2px;
     padding: 4px 8px 8px;
-    border-top: 1px solid var(--ui-border);
+    border-top: 1px solid var(--ui-divider);
   }
 
   .added {

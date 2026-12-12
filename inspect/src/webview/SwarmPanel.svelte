@@ -71,42 +71,43 @@
 <style>
   .panel {
     color: var(--ui-text);
-    font-size: var(--ui-text-sm, 12px);
-    animation: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+    font-size: var(--ui-text-sm);
   }
 
   header {
     display: flex;
-    align-items: baseline;
-    gap: 10px;
+    align-items: center;
+    gap: var(--ui-space-2);
+    min-height: 32px;
   }
 
   h3 {
     margin: 0;
-    font-size: 14px;
-    font-weight: 650;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
   }
 
   h4 {
-    margin: 14px 0 6px;
-    color: var(--ui-text-2);
-    font-size: 11px;
+    margin: var(--ui-space-4) 0 var(--ui-space-2);
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
 
   .score {
     flex: 1;
     color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
   .close {
     display: grid;
     place-items: center;
-    padding: 4px;
+    width: var(--ui-hit);
+    height: var(--ui-hit);
+    padding: 0;
     border: 0;
-    border-radius: 6px;
     background: none;
     color: var(--ui-text-2);
     cursor: pointer;
@@ -115,8 +116,8 @@
   ul {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin: 10px 0 0;
+    gap: var(--ui-space-2);
+    margin: var(--ui-space-2) 0 0;
     padding: 0;
     list-style: none;
   }
@@ -131,11 +132,10 @@
   .aggregate {
     display: grid;
     grid-template-columns: repeat(3, auto) 1fr;
-    gap: 10px 16px;
-    margin-top: 10px;
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+    gap: var(--ui-space-2) var(--ui-space-4);
+    padding: var(--ui-space-2);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
   }
 
   .aggregate span {
@@ -151,19 +151,39 @@
     white-space: normal;
   }
 
-  .copy {
-    padding: 3px 10px;
-    border: 1px solid var(--ui-border, #fff3);
-    border-radius: 999px;
-    background: none;
-    color: inherit;
+  .copy,
+  .fix {
+    height: 24px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
     font: inherit;
+    font-size: var(--ui-text-xs);
+    white-space: nowrap;
     cursor: pointer;
+  }
+
+  .copy:hover,
+  .fix:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .fix {
+    background: var(--ui-accent);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .fix:hover {
+    background: var(--ui-accent);
   }
 
   .mood,
   .quote,
-  .badges {
+  .badges,
+  .said {
     grid-column: 2 / 4;
   }
 
@@ -175,8 +195,8 @@
 
   .quote {
     margin: 2px 0;
-    padding-left: 10px;
-    border-left: 2px solid var(--ui-border, #fff3);
+    padding-left: var(--ui-space-2);
+    border-left: 2px solid var(--ui-divider);
     font-style: italic;
   }
 
@@ -188,14 +208,13 @@
 
   .badges em {
     padding: 1px 8px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
     font-style: normal;
-    font-size: 11px;
+    font-size: var(--ui-text-xs);
   }
 
   .said {
-    grid-column: 2 / 4;
     color: var(--ui-text-2);
   }
 
@@ -208,57 +227,39 @@
 
   small {
     color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
   .avatar {
-    border: 0;
-    padding: 0;
-    cursor: pointer;
     display: grid;
     place-items: center;
     width: 22px;
     height: 22px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
-    font-size: 11px;
+    font-size: var(--ui-text-xs);
     font-weight: 700;
+    cursor: pointer;
   }
 
   .verdict {
-    padding: 2px 9px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--ui-orange, #ff6a1a) 22%, transparent);
-    color: var(--ui-orange, #ff6a1a);
-    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-orange) 22%, transparent);
+    color: var(--ui-orange);
+    font-size: var(--ui-text-xs);
     font-weight: 600;
   }
 
   .verdict.ok {
-    background: color-mix(in srgb, #2f6bff 22%, transparent);
-    color: #7fa2ff;
+    background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    color: var(--ui-accent);
   }
 
   .finds li {
     align-items: start;
-    padding-top: 8px;
-    border-top: 1px solid var(--ui-border, #fff1);
-  }
-
-  .fix {
-    padding: 4px 10px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--ui-accent, #2f6bff);
-    color: #fff;
-    font: inherit;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
+    padding-top: var(--ui-space-2);
+    border-top: 1px solid var(--ui-divider);
   }
 </style>

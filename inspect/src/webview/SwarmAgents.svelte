@@ -40,8 +40,9 @@
   .agents {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 12px;
+    gap: var(--ui-space-4);
+    padding: 8px 12px 16px;
+    font-size: var(--ui-text-sm);
   }
 
   .empty {
@@ -52,7 +53,7 @@
   .live {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--ui-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -68,6 +69,26 @@
   .crumbs {
     grid-column: 2 / 4;
     color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  small {
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .stop {
+    height: 28px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .stop:hover {
+    background: var(--ui-input-hover);
   }
 
   .who {
