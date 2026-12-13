@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
+import { branchHost } from './branches/branch-host';
+import { gitBranches } from './branches/git-branches';
 import { agencyContent } from './content/agency-content';
 import { formMessagesIn } from './content/form-messages';
 import { localeInfo, translationTable } from './content/translations';
@@ -734,6 +736,14 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     : null;
 
   const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
+  const branchesNow = branchHost({
+    branches: gitBranches({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), open: platform.openProject }),
+    post,
+    moved: async () => {
+      await showApp();
+      await gitChanges.refresh();
+    }
+  });
   async function agentFixes(agent: AcpId) {
     const prompt = await gitChanges.fixPrompt();
     if (!prompt) {
@@ -969,7 +979,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
-      loop: designLoop.loop
+      loop: designLoop.loop,
+      git: branchesNow
     })
     ?.catch(() => null);
 
@@ -1548,6 +1559,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
     [ToHost.GitFix]: (m) => agentFixes(m.agent),
+    [ToHost.GitBranches]: () => branchesNow.show(),
+    [ToHost.GitSwitch]: (m) => branchesNow.switchBranch(m.name),
+    [ToHost.GitBranchNew]: (m) => branchesNow.createBranch(m.name),
+    [ToHost.GitCheckoutCommit]: (m) => branchesNow.checkoutCommit(m.sha),
+    [ToHost.GitOpenWorktree]: (m) => branchesNow.openWorktree(m.path),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,

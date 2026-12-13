@@ -185,6 +185,15 @@ async function openDashboard(context: vscode.ExtensionContext) {
   panel.webview.html = homePanelHtml({ script: homeAsset(panel, context, 'vscode.js'), styles: HOME_STYLES.map((name) => homeAsset(panel, context, name)), cspSource: panel.webview.cspSource, nonce: randomBytes(16).toString('base64') });
 }
 
+async function openDir(context: vscode.ExtensionContext, dir: string) {
+  const root = await chosenApp(dir, dir, diskTree, async () => null);
+  if (!root) {
+    vscode.window.showWarningMessage(`Feega: ${NO_APP_MESSAGE}`);
+    return;
+  }
+  await openRoot(context, root, dir);
+}
+
 async function openFromUrl(context: vscode.ExtensionContext) {
   const workspace = workspaceOf();
   if (!workspace || !host) {
@@ -245,7 +254,7 @@ function settingsChanged(e: vscode.ConfigurationChangeEvent) {
 
 export function activate(context: vscode.ExtensionContext) {
   const output = vscode.window.createOutputChannel(`${TITLE}: dev server`);
-  host = { context, output, launcher: join(context.extensionPath, 'dist', 'launcher') };
+  host = { context, output, launcher: join(context.extensionPath, 'dist', 'launcher'), openFolder: (dir) => openDir(context, dir) };
   context.subscriptions.push(
     output,
     ...Object.values(Command).map((id) => vscode.commands.registerCommand(id, (target?: vscode.Uri) => COMMANDS[id](context, target))),

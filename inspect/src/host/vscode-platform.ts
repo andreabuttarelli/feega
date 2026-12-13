@@ -39,7 +39,7 @@ export const approveInModal = async (question: string, yes: string) => (await vs
 
 const config = () => vscode.workspace.getConfiguration();
 
-export type VsCodeHost = { context: vscode.ExtensionContext; output: vscode.OutputChannel; launcher: string };
+export type VsCodeHost = { context: vscode.ExtensionContext; output: vscode.OutputChannel; launcher: string; openFolder?: (dir: string) => Promise<unknown> };
 
 export type PanelLike = Pick<vscode.WebviewPanel, 'viewColumn' | 'visible' | 'reveal'> & { webview: Pick<vscode.Webview, 'postMessage' | 'onDidReceiveMessage'> };
 
@@ -171,6 +171,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     openSettings: (key) => vscode.commands.executeCommand('workbench.action.openSettings', key),
     sourceControl: () => vscode.commands.executeCommand('workbench.view.scm'),
     git: (at) => nodeGit(at),
+    openProject: host.openFolder,
     notify: (text) => vscode.window.showInformationMessage(`Feega: ${text}`),
     warn: async (text, action) => (await vscode.window.showWarningMessage(`Feega: ${text}`, ...(action ? [action] : []))) === action,
     alerts,

@@ -146,6 +146,8 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Logs]: Show.Editors,
   [ToView.Git]: Show.Nobody,
   [ToView.GitResult]: Show.Nobody,
+  [ToView.GitBranches]: Show.Nobody,
+  [ToView.GitBranchResult]: Show.Nobody,
   [ToView.Support]: Show.Nobody,
   [ToView.Agents]: Show.Nobody,
   [ToView.Adapters]: Show.Nobody,

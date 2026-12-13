@@ -1,0 +1,40 @@
+import { BranchOutcome } from '../../messages';
+import type { BranchHost } from './branch-host';
+import type { Outcome } from './git-branches';
+
+type Route = (query: URLSearchParams, body: unknown) => Promise<unknown>;
+
+const missing = (field: string): Outcome => ({ outcome: BranchOutcome.Failed, text: `Send a ${field}.` });
+
+const stringOf = (body: unknown, field: string): string | null => {
+  const value = (body as Record<string, unknown> | null)?.[field];
+
+  return typeof value === 'string' && value.trim() ? value : null;
+};
+
+const write =
+  (field: string, act: (value: string) => Promise<Outcome>): Route =>
+  async (_query, body) => {
+    const value = stringOf(body, field);
+
+    return value === null ? missing(field) : act(value);
+  };
+
+export const gitRoutes = (host: BranchHost): Record<string, Route> => ({
+  '/git/status': async () => {
+    const { state, branch, detached, dirty } = await host.show();
+
+    return { state, branch, detached, dirty, clean: dirty === 0 };
+  },
+  '/git/branches': async () => {
+    const { branch, detached, branches } = await host.show();
+
+    return { branch, detached, branches };
+  },
+  '/git/worktrees': async () => ({ worktrees: (await host.show()).worktrees }),
+  '/git/commits': async () => ({ commits: (await host.show()).commits }),
+  '/git/switch': write('name', host.switchBranch),
+  '/git/branch/create': write('name', host.createBranch),
+  '/git/checkout': write('sha', host.checkoutCommit),
+  '/git/worktree/open': write('path', host.openWorktree)
+});

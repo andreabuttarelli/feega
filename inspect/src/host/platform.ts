@@ -67,6 +67,7 @@ export type Platform = Transport & {
   openSettings: (key: SettingKey) => unknown;
   sourceControl: () => unknown;
   git?: (root: string) => GitRun;
+  openProject?: (dir: string) => Promise<unknown>;
   notify: (text: string) => unknown;
   warn: (text: string, action?: string) => Promise<boolean>;
   pickImage?: () => Promise<ChosenImage | null>;

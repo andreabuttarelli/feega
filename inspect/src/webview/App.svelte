@@ -121,6 +121,7 @@
   import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
+  import BranchMenu from './BranchMenu.svelte';
   import ChecksMenu from './ChecksMenu.svelte';
   import FeegaMenu from './FeegaMenu.svelte';
   import { CLOUD_STARTING, envPageUrlOf, sandboxCloudOf } from './cloud-menu';
@@ -271,6 +272,7 @@
   import { ai, aiHeard, aiSaid } from './ai-state.svelte';
   import { dictationHeard } from './dictation.svelte';
   import { rosterHeard } from './roster.svelte';
+  import { branchHeard } from './branch-state.svelte';
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
@@ -1983,6 +1985,8 @@
     [ToView.AiChats]: aiHeard,
     [ToView.Git]: gitHeard,
     [ToView.GitResult]: gitHeard,
+    [ToView.GitBranches]: branchHeard,
+    [ToView.GitBranchResult]: branchHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
@@ -3289,6 +3293,7 @@
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
+      <BranchMenu edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), pickSwitch(SwitchMode.Changes))} />
       <ChecksMenu {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}

@@ -6,6 +6,7 @@ import { swarmTools } from './swarm-tools';
 import { loopTools } from './loop-tools';
 import { personaTools } from './persona-tools';
 import { teamTools } from './team-tools';
+import { gitTools } from './git-tools';
 import { variantTools } from './variant-tools';
 
 export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string; chat?: string };
@@ -96,6 +97,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...swarmTools((path, project) => answer(path, wantOf({ project })), cwd),
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask) => answer(path, wantOf(ask)), cwd),
+    ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...teamTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     feega_editors: {
       description: 'The Feega editors running on this machine, with the project of each and when it was last used.',
