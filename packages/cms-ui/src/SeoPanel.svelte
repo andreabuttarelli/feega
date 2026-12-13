@@ -22,6 +22,8 @@
   const LABEL: Record<SeoKey, string> = {
     [SeoKey.Title]: 'Title',
     [SeoKey.Description]: 'Description',
+    [SeoKey.OgTitle]: 'Share title',
+    [SeoKey.OgDescription]: 'Share description',
     [SeoKey.Image]: 'Social image',
     [SeoKey.Video]: 'Social video',
     [SeoKey.Canonical]: 'Canonical address',
@@ -115,6 +117,16 @@
     </div>
 
     <div class="seo-field">
+      {@render head(SeoKey.OgTitle)}
+      <input id="seo-og-title" class="input" type="text" placeholder={valueOf(SeoKey.Title)} disabled={locked(SeoKey.OgTitle)} value={valueOf(SeoKey.OgTitle)} data-testid="seo-og-title" oninput={(e) => (drafts[SeoKey.OgTitle] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.OgTitle, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.OgTitle, e)} />
+    </div>
+
+    <div class="seo-field">
+      {@render head(SeoKey.OgDescription)}
+      <textarea id="seo-og-description" class="input" rows="2" placeholder={valueOf(SeoKey.Description)} disabled={locked(SeoKey.OgDescription)} value={valueOf(SeoKey.OgDescription)} data-testid="seo-og-description" oninput={(e) => (drafts[SeoKey.OgDescription] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.OgDescription, e.currentTarget.value)}></textarea>
+    </div>
+
+    <div class="seo-field">
       {@render head(SeoKey.Image)}
       <div class="picture" class:over={dropping} role="group" aria-label="Social image" ondragover={(e) => uploads && !locked(SeoKey.Image) && (e.preventDefault(), (dropping = true))} ondragleave={() => (dropping = false)} ondrop={(e) => uploads && !locked(SeoKey.Image) && dropped(e)}>
         {#if picture}<img src={picture} alt="" data-testid="seo-picture" />{:else}<div class="blank"></div>{/if}
@@ -194,8 +206,9 @@
 
   .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
   }
 
   label {

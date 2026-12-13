@@ -1,4 +1,4 @@
-import { SeoKey } from '@feega/site-text/seo/index';
+import { Origin, SeoKey, type Seo } from '@feega/site-text/seo/index';
 
 export enum Hint {
   Empty = 'empty',
@@ -103,3 +103,21 @@ export function networkCardOf(network: Exclude<Network, Network.Google>, input: 
     video: input.video !== ''
   };
 }
+
+export type Rendered = Partial<Record<SeoKey, string>>;
+
+export const RENDERED_KEY: Record<string, SeoKey> = {
+  title: SeoKey.Title,
+  description: SeoKey.Description,
+  ogTitle: SeoKey.OgTitle,
+  ogDescription: SeoKey.OgDescription,
+  image: SeoKey.Image,
+  video: SeoKey.Video,
+  canonical: SeoKey.Canonical,
+  noindex: SeoKey.Noindex
+};
+
+export const renderedOf = (head: Record<string, string>): Rendered => Object.fromEntries(Object.entries(RENDERED_KEY).map(([name, key]) => [key, head[name] ?? '']));
+
+export const renderedInto = (seo: Seo | null, rendered: Rendered): Seo | null =>
+  seo && { ...seo, fields: seo.fields.map((field) => (field.origin === Origin.Locked ? { ...field, value: rendered[field.key] ?? '' } : field)) };

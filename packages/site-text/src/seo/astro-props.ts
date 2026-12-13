@@ -9,6 +9,8 @@ const BOOLEAN = (name: string) => new RegExp(`(\\s)${name}(?=[\\s/>])(?!\\s*=)`)
 const NAMES: Record<SeoKey, string[]> = {
   [SeoKey.Title]: ['title'],
   [SeoKey.Description]: ['description'],
+  [SeoKey.OgTitle]: ['ogTitle', 'og_title'],
+  [SeoKey.OgDescription]: ['ogDescription', 'og_description'],
   [SeoKey.Image]: ['image', 'ogImage', 'og_image', 'socialImage'],
   [SeoKey.Video]: ['video', 'ogVideo', 'og_video'],
   [SeoKey.Canonical]: ['canonical', 'canonicalURL'],

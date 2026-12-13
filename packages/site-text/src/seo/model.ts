@@ -1,6 +1,8 @@
 export enum SeoKey {
   Title = 'title',
   Description = 'description',
+  OgTitle = 'ogTitle',
+  OgDescription = 'ogDescription',
   Image = 'image',
   Video = 'video',
   Canonical = 'canonical',
@@ -29,6 +31,8 @@ export enum Framework {
   Nuxt = 'nuxt',
   Html = 'html'
 }
+
+export const LOCKED_NOTE = 'Set by the developer';
 
 export const NOINDEX_ON = 'true';
 

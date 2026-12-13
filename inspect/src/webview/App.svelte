@@ -76,6 +76,7 @@
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
   import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
+  import { renderedInto, renderedOf, type Rendered } from '../../../packages/cms-ui/src/seo-view';
   import { Check, Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
@@ -556,7 +557,7 @@
   const hubIssues = $derived(hubProblems?.issues ?? []);
   let sourcesShown = $state<ProblemOrigin[]>([...SOURCES]);
   let badgeVisibility = $state(BadgeVisibility.Shown);
-  let elementTab = $state(ElementTab.Style);
+  let elementTab = $state<ElementTab>(ElementTab.Style);
   let wantIssues = false;
   let designSource = $state<DesignFinding[]>([]);
   let designBrowser = $state<{ route: string; findings: DesignFinding[] } | null>(null);
@@ -986,10 +987,13 @@
   }
 
   let seo = $state<Seo | null>(null);
+  let liveHead = $state<Rendered>({});
+  const seoShown = $derived(renderedInto(seo, liveHead));
   const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : shownRoute);
 
   $effect(() => {
     seoRoute !== null && toHost({ kind: ToHost.SeoRead, route: seoRoute, locale: localeAsk() });
+    seoRoute !== null && bridged && bridge.head();
   });
 
   let auditPaths = $state<string[]>([]);
@@ -1214,9 +1218,10 @@
     },
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
-    moved: (path) => ((lastPath = path), visited(routeOf(path, url)), askLocales(), bridge.tree()),
+    moved: (path) => ((lastPath = path), visited(routeOf(path, url)), askLocales(), bridge.tree(), bridge.head()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
+    head: (head) => (liveHead = renderedOf(head)),
     mounted: (status) => {
       mount = { controls: controlsOf(status.controls, status.props), values: status.props, touched: mount?.touched ?? [], dynamic: mount?.dynamic ?? [] };
       untrack(() => focus && (componentProps.controls[keyOfFocus(focus)] = status.controls));
@@ -3063,6 +3068,8 @@
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
+  const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
+  const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
   $effect.pre(() => {
     editorMode = modeAfterView(shown, editorMode);
   });
@@ -3457,7 +3464,7 @@
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 {#snippet seoEditor()}
-  {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
+  {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
 
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
@@ -3764,9 +3771,11 @@
             <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
-          <ElementTabs value={elementTab} issues={pickedProblems.length} onpick={(next) => (elementTab = next)} />
-          {#if elementTab === ElementTab.Issues}
+          <ElementTabs value={tabShown} issues={pickedProblems.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
+          {#if tabShown === ElementTab.Issues}
             <ElementIssues items={pickedProblems} onact={act} />
+          {:else if tabShown === ElementTab.Seo}
+            <div class="element-seo" data-testid="element-seo"><SeoPanel seo={seoShown} route={seoRoute!} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></div>
           {:else}
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
@@ -3839,7 +3848,7 @@
             <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
           {/if}
         {:else}
-          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
+          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
         {/if}
       </div>
       {#if changesOpen}
@@ -4062,6 +4071,10 @@
     color: var(--ui-text-3);
     font-size: var(--ui-text-sm);
     font-weight: 600;
+  }
+
+  .element-seo {
+    padding: 12px 12px 24px;
   }
 
   .seo-bar {

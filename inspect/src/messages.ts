@@ -1186,6 +1186,8 @@ export const CAPTURE = 'feega:capture';
 export const CAPTURED = 'feega:captured';
 export const PALETTE = 'feega:palette';
 export const PALETTE_RESULT = 'feega:palette:result';
+export const HEAD = 'feega:head';
+export const HEAD_RESULT = 'feega:head:result';
 export const TREE = 'feega:tree';
 export const TREE_RESULT = 'feega:tree:result';
 

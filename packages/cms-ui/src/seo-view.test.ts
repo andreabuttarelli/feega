@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SeoKey } from '@feega/site-text/seo/index';
-import { addressOf, cardOf, Hint, hintOf, Network, NETWORKS, networkCardOf, resultOf } from './seo-view';
+import { Origin, SeoKey, type Seo, Framework } from '@feega/site-text/seo/index';
+import { addressOf, renderedInto, cardOf, Hint, hintOf, Network, NETWORKS, networkCardOf, resultOf } from './seo-view';
 
 describe('the SEO panel model', () => {
   it('counts against the title and description limits', () => {
@@ -62,5 +62,14 @@ describe('the network previews', () => {
 
     expect(networkCardOf(Network.X, { ...input, video: '/a.mp4' }).video).toBe(true);
     expect(networkCardOf(Network.X, { ...input, video: '' }).video).toBe(false);
+  });
+
+  it('fills a field computed in code with the value the page renders, still locked', () => {
+    const seo: Seo = { framework: Framework.SvelteKit, file: 'a', fields: [{ key: SeoKey.Title, value: '', origin: Origin.Locked, file: 'a', note: 'Set by the developer' }, { key: SeoKey.Description, value: 'Own', origin: Origin.Page, file: 'a', note: '' }] };
+
+    const out = renderedInto(seo, { [SeoKey.Title]: 'Rendered', [SeoKey.Description]: 'Other' });
+
+    expect(out!.fields).toEqual([{ ...seo.fields[0], value: 'Rendered' }, seo.fields[1]]);
+    expect(renderedInto(null, {})).toBeNull();
   });
 });
