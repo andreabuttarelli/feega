@@ -6,7 +6,6 @@ import { EDITOR_SHOTS, EditorShotId } from './editor-shots';
 const SRC = resolve(import.meta.dirname, '../..');
 const STATIC_DIR = resolve(SRC, '../static');
 const EDITOR_DIR = resolve(STATIC_DIR, 'img/editor');
-const HOME_HERO = 'lib/site/home/Hero.svelte';
 const MIN_ALT = 40;
 type Manifest = { shots: Record<string, { page: string; files: string[] }> };
 
@@ -28,11 +27,11 @@ describe('editor screenshots', () => {
     expect(shot.alt.length).toBeGreaterThan(MIN_ALT);
   });
 
-  it('the programmed editor mockup stays on the home page only', () => {
+  it('the programmed editor mockup is mounted nowhere', () => {
     const users = sourceFiles(SRC)
       .filter((file) => /\.(svelte|ts)$/.test(file) && readFileSync(file, 'utf8').includes(MOCKUP_IMPORT))
       .map((file) => relative(SRC, file));
-    expect(users).toEqual([HOME_HERO]);
+    expect(users).toEqual([]);
   });
 
   it.each(Object.values(EditorShotId))('%s lists its files and a demo page in the manifest', (id) => {

@@ -4,9 +4,7 @@
   import { HERO_HEADLINE, HERO_HINT } from '../home';
   import { DOWNLOAD_PATH } from '../links';
   import { eventAttrs } from '../analytics/attrs';
-  import AsciiField from './AsciiField.svelte';
-  import { FieldFit } from '../ascii-field';
-  import AppMock from './app-mock/AppMock.svelte';
+  import UseCases from './UseCases.svelte';
   import WorksWith from './WorksWith.svelte';
   import { LEAD_AGENTS, LEAD_EDITORS, type AgentChip, type LeadChip } from './works-with';
 
@@ -56,7 +54,7 @@
   {#if art}
     <div class="art">{@render art()}</div>
   {:else}
-    <div class="bleed"><AsciiField fit={FieldFit.Box} /><div class="inset"><AppMock /></div></div>
+    <UseCases />
   {/if}
 
   <WorksWith />
@@ -160,27 +158,6 @@
     margin-top: 28px;
   }
 
-
-  .bleed {
-    position: relative;
-    width: 100%;
-    max-width: var(--site-max);
-    margin: 36px auto 0;
-    background: #0d0d0d;
-    border-radius: 20px;
-    overflow: hidden;
-  }
-
-  .inset {
-    position: relative;
-    padding: 24px;
-  }
-
-  @media (max-width: 809.98px) {
-    .inset {
-      padding: 12px;
-    }
-  }
 
   .art {
     width: 100%;
