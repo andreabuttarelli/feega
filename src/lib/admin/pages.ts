@@ -111,6 +111,8 @@ export enum CrmPage {
   Today = 'today',
   Contacts = 'contacts',
   Pipeline = 'pipeline',
+  Influencers = 'influencers',
+  Templates = 'templates',
   Import = 'import'
 }
 
@@ -120,10 +122,14 @@ export const CRM_PAGES: readonly CrmPageEntry[] = [
   { id: CrmPage.Today, href: CRM_HOME, label: 'Today' },
   { id: CrmPage.Contacts, href: `${CRM_HOME}/contacts`, label: 'Contacts' },
   { id: CrmPage.Pipeline, href: `${CRM_HOME}/pipeline`, label: 'Pipeline' },
+  { id: CrmPage.Influencers, href: `${CRM_HOME}/influencers`, label: 'Influencers' },
+  { id: CrmPage.Templates, href: `${CRM_HOME}/templates`, label: 'Email templates' },
   { id: CrmPage.Import, href: `${CRM_HOME}/import`, label: 'Import' }
 ];
 
 export const CONTACT_PATH = /^\/app\/admin\/crm\/contacts\/[^/]+$/;
+
+export const INFLUENCER_PATH = /^\/app\/admin\/crm\/influencers\/[^/]+$/;
 
 export function activeCrmPage(pathname: string): CrmPage | null {
   const path = trimmed(pathname);

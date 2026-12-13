@@ -46,8 +46,8 @@ describe('admin shell', () => {
     const body = nav(render(AdminShell, { props: { pathname: '/app/admin/crm/contacts/abc', search: '', section: AdminSection.Crm, children } }).body);
     const links = [...body.matchAll(/href="([^"]+)"[^>]*>[\s\S]*?<span class="nav-text[^"]*">([^<]+)<\/span>/g)];
 
-    expect(links.map((match) => match[2])).toEqual(['Today', 'Contacts', 'Pipeline', 'Import', 'Stats']);
-    expect(links[4][1]).toBe('/app/admin/stats');
+    expect(links.map((match) => match[2])).toEqual(['Today', 'Contacts', 'Pipeline', 'Influencers', 'Email templates', 'Import', 'Stats']);
+    expect(links[6][1]).toBe('/app/admin/stats');
     expect(body.match(/aria-current="page"/g)).toHaveLength(1);
     expect(body).toMatch(/href="\/app\/admin\/crm\/contacts"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/app\/admin\/crm\/contacts"/);
   });

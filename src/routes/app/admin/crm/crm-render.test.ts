@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import { Stage } from '$lib/crm/stages';
 import { EventKind } from '$lib/crm/types';
-import { contact, event } from '$lib/crm/fixtures';
+import { CostStatus, InfluencerEventKind, InfluencerStage, Platform } from '$lib/crm/influencers';
+import { budgetOf } from '$lib/crm/influencer-board';
+import { TemplateAudience } from '$lib/crm/email-templates';
+import { contact, event, influencer } from '$lib/crm/fixtures';
 import { funnelOf } from '$lib/crm/funnel';
 
 const url = vi.hoisted(() => ({ value: new URL('http://localhost/app/admin/crm/contacts') }));
@@ -15,6 +18,10 @@ const { default: Contacts } = await import('./contacts/+page.svelte');
 const { default: Detail } = await import('./contacts/[id]/+page.svelte');
 const { default: Pipeline } = await import('./pipeline/+page.svelte');
 const { default: Import } = await import('./import/+page.svelte');
+const { default: Influencers } = await import('./influencers/+page.svelte');
+const { default: InfluencerDetail } = await import('./influencers/[id]/+page.svelte');
+const { default: Simulate } = await import('./influencers/simulate/+page.svelte');
+const { default: Templates } = await import('./templates/+page.svelte');
 
 const TODAY = '2026-12-12';
 const rows = [
@@ -68,6 +75,55 @@ describe('crm pages', () => {
   it('every page says the database update is missing when the tables are not there', () => {
     for (const component of [Today, Contacts, Pipeline]) {
       expect(html(component, { unavailable: true })).toContain('data-testid="crm-unavailable"');
+    }
+  });
+
+  const creators = [
+    influencer({ id: 'i1', name: 'Ana Pod', platform: Platform.Podcast, audience: '20k listeners', fitScore: 5, costEur: 120, costStatus: CostStatus.Public, stage: InfluencerStage.Booked, contactEmail: 'ana@pod.test' }),
+    influencer({ id: 'i2', name: 'Bo Tube', platform: Platform.Youtube, costStatus: CostStatus.Asked, contactUrl: 'https://bo.test/contact' })
+  ];
+  const template = { id: 't1', name: 'Ask price', audience: TemplateAudience.Influencer, subject: 'A {format} for {name}', body: 'Hi {name}', createdAt: '', updatedAt: '' };
+
+  it('influencers shows the budget, the filters and the rows with their cost and stage', () => {
+    url.value = new URL('http://localhost/app/admin/crm/influencers');
+    const body = html(Influencers, { unavailable: false, board: { influencers: creators, budget: budgetOf(creators), total: 2 } });
+
+    for (const text of ['data-testid="crm-budget"', 'value="120"', 'of €150', 'data-testid="crm-influencer-filters"', 'Ana Pod', '20k listeners', 'ana@pod.test', 'Contact page', 'data-stage="booked"', 'data-testid="crm-influencer-import"', 'data-testid="crm-value-score"', 'data-testid="crm-cost-per-1k"', 'Simulate a budget']) {
+      expect(body).toContain(text);
+    }
+    expect(body).toContain('>?</span>');
+  });
+
+  it('an influencer shows the fields, the prepared email with its copy and sent buttons, and the events', () => {
+    const selected = { influencer: creators[0], events: [{ id: 'e', influencerId: 'i1', kind: InfluencerEventKind.Reply, body: 'Rate is 120', at: '2026-12-12T10:00:00Z' }] };
+    const body = html(InfluencerDetail, { unavailable: false, selected, templates: [template] }, { ok: true, email: { subject: 'A podcast ad for Ana', body: 'Hi Ana' } });
+
+    for (const text of ['data-testid="crm-influencer-fields"', 'Prepare email', 'data-testid="crm-prepared"', 'Copy', 'Mark as sent', 'Rate is 120', 'Ask price']) {
+      expect(body).toContain(text);
+    }
+  });
+
+  it('templates shows the editor with the preview filled from a sample and offers the starting set when empty', () => {
+    const filled = html(Templates, { unavailable: false, templates: [template], influencers: creators });
+
+    expect(filled).toContain('A video for Alex');
+    expect(filled).not.toContain('Add the 3 starting templates');
+    expect(html(Templates, { unavailable: false, templates: [], influencers: [] })).toContain('Add the 3 starting templates');
+  });
+
+  it('the influencer pages say the database update is missing when the tables are not there', () => {
+    expect(html(Influencers, { unavailable: true })).toContain('data-testid="crm-unavailable"');
+    expect(html(Templates, { unavailable: true })).toContain('data-testid="crm-unavailable"');
+  });
+
+  it('the simulator shows the budget, the picks with their pins, the totals and the assumptions used', () => {
+    const placement = { id: 'i1', name: 'Ana Pod', platform: Platform.Podcast, costEur: 120, reach: 4000, clicks: 40, signups: { low: 0.8, mid: 1.6, high: 2.4 }, pinned: null };
+    const result = { candidates: [placement], chosen: [placement], left: 30, totals: { cost: 120, reach: 4000, clicks: 40, signups: placement.signups } };
+
+    const body = html(Simulate, { unavailable: false, options: { budget: 150, includeEstimated: false, pins: {} }, result });
+
+    for (const text of ['data-testid="crm-simulator"', 'value="150"', 'Include estimated prices', '€30 left', 'Ana Pod', 'name="in"', 'name="out"', 'data-testid="crm-assumptions"', 'Visit to signup', '1.6 (0.8 to 2.4)']) {
+      expect(body).toContain(text);
     }
   });
 });

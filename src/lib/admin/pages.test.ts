@@ -66,10 +66,11 @@ describe('admin pages', () => {
   });
 
   it('lists the crm pages in order and finds the current one, contact pages counting as contacts', () => {
-    expect(CRM_PAGES.map((page) => page.href)).toEqual(['/app/admin/crm', '/app/admin/crm/contacts', '/app/admin/crm/pipeline', '/app/admin/crm/import']);
+    expect(CRM_PAGES.map((page) => page.href)).toEqual(['/app/admin/crm', '/app/admin/crm/contacts', '/app/admin/crm/pipeline', '/app/admin/crm/influencers', '/app/admin/crm/templates', '/app/admin/crm/import']);
     expect(activeCrmPage('/app/admin/crm')).toBe(CrmPage.Today);
     expect(activeCrmPage('/app/admin/crm/contacts/abc')).toBe(CrmPage.Contacts);
     expect(activeCrmPage('/app/admin/crm/pipeline/')).toBe(CrmPage.Pipeline);
+    expect(activeCrmPage('/app/admin/crm/influencers/abc')).toBe(CrmPage.Influencers);
     expect(activeCrmPage('/app/admin/stats')).toBeNull();
   });
 });

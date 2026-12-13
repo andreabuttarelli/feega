@@ -60,8 +60,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/crm/supabase-repo.ts — crmRepo (page /app/admin/crm)',
-    why: "crm_contacts and crm_events are the founder's outreach list: they grant nothing to anon/authenticated, and no org policy can express an ADMIN_EMAILS allowlist. The layout load and every form action check the signed-in email against that allowlist before any call. The org_id of every row is the admin's own first org (orgs_members of the signed-in user), never a request value. It lists, inserts and updates contacts and lists and inserts timeline events of that org, and reads only the admin's own orgs_members row.",
-    tables: ['crm_contacts', 'crm_events', 'orgs_members']
+    why: "crm_contacts and crm_events are the founder's outreach list: they grant nothing to anon/authenticated, and no org policy can express an ADMIN_EMAILS allowlist. The layout load and every form action check the signed-in email against that allowlist before any call. The org_id of every row is the admin's own first org (orgs_members of the signed-in user), never a request value. It lists, inserts and updates contacts and lists and inserts timeline events of that org, and reads only the admin's own orgs_members row. crm_influencers and crm_influencer_events are the paid-promotion shortlist, with the same grants and the same checks: it lists, inserts and updates influencers and lists and inserts their events, always filtered by that org. crm_email_templates holds the founder's outreach email templates: it lists, inserts, updates and deletes them, always filtered by that org.",
+    tables: ['crm_contacts', 'crm_events', 'crm_influencers', 'crm_influencer_events', 'crm_email_templates', 'orgs_members']
   },
   {
     path: 'src/lib/server/admin/internal-devices-db.ts — internalDevicesDb (page /app/admin/stats/devices)',

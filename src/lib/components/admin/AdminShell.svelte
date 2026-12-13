@@ -15,6 +15,8 @@
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import ContactIcon from '@lucide/svelte/icons/contact';
   import InboxIcon from '@lucide/svelte/icons/inbox';
+  import MailIcon from '@lucide/svelte/icons/mail';
+  import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
   import UploadIcon from '@lucide/svelte/icons/upload';
   import CompassIcon from '@lucide/svelte/icons/compass';
   import BoxIcon from '@lucide/svelte/icons/box';
@@ -38,6 +40,8 @@
     [CrmPage.Today]: InboxIcon,
     [CrmPage.Contacts]: UsersIcon,
     [CrmPage.Pipeline]: FunnelIcon,
+    [CrmPage.Influencers]: MegaphoneIcon,
+    [CrmPage.Templates]: MailIcon,
     [CrmPage.Import]: UploadIcon
   };
 
