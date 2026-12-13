@@ -45,7 +45,7 @@ export const BEST_ASTRO: Topic = {
 <p>Clients use the same screen in Studio, with drafts shared by the team and one commit on Publish. The Handoff button adds the script to your Astro layout and the frame header to <code>vercel.json</code>, <code>netlify.toml</code> or <code>public/_headers</code>.</p>`,
         {
           type: 'Visual editor and file-based CMS. No content store.',
-          from: 'The editor is free and open source under Apache-2.0. Studio and shared drafts need Team at €15 per editor a month, with content editors and viewers free.',
+          from: 'The editor is free and open source under Apache-2.0. Studio and shared drafts need Pro at €15 per editor a month, with content editors and viewers free.',
           support: 'Astro 5 and 7 are verified for select, text and structure edits, and Astro 6 is untested. Collections are found through glob loaders and the legacy content folder.',
           bestFor: 'A site where the developer and the client both need to edit what is already in the repo.',
           drawback: 'It does not serve content to other apps. Text built from a prop is read only, and Feega has to start the dev server itself.',

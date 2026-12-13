@@ -1,23 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PLAN, TEAM_LINES, FREE_LINES, annualLine, earlyLine, freeAnswer, priceLabel } from './plan';
+import { PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel } from './plan';
 import { TEAM_URL } from '../links';
 
-describe('the Team price', () => {
+describe('the Pro price', () => {
   it('is 15 euros per editor a month', () => {
-    expect(PLAN.name).toBe('Team');
+    expect(PLAN.name).toBe('Pro');
     expect(priceLabel(PLAN)).toBe('€15');
     expect(PLAN.per).toBe('editor');
   });
 
-  it('bills 12 euros a month, 144 a year, a seat for every editor, viewers free', () => {
-    expect(annualLine(PLAN)).toBe(
-      'or €12 a month billed annually, €144 a year. Live share and collaboration need a seat for every editor. Viewers are free and unlimited.'
-    );
-  });
 
-  it('offers early users 40% off forever with code EARLY', () => {
-    expect(earlyLine()).toBe('Early users: code EARLY, 40% off forever, €9 per editor a month, until 3 March 2027.');
-  });
 
   it('starts a team in the app', () => {
     expect(TEAM_URL).toBe('https://oh.feega.app/app/team');
@@ -44,7 +37,11 @@ describe('the plans', () => {
   it('the free answer no longer says coming soon', () => {
     expect(freeAnswer()).not.toMatch(/coming soon/i);
     expect(freeAnswer()).toMatch(/Cloud/);
-    expect(freeAnswer()).toMatch(/Live links, comments and real-time collaboration need Team/);
+    expect(freeAnswer()).toMatch(/Live links, comments and real-time collaboration need Pro/);
     expect(freeAnswer()).toMatch(/Viewers are free/);
+  });
+  it('shows no notes under the price cards', () => {
+    const grid = readFileSync('src/lib/site/pricing/PriceGrid.svelte', 'utf8');
+    expect(grid).not.toContain('class="start"');
   });
 });
