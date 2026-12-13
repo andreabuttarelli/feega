@@ -1189,7 +1189,7 @@ export const PALETTE_RESULT = 'feega:palette:result';
 export const TREE = 'feega:tree';
 export const TREE_RESULT = 'feega:tree:result';
 
-export type Seen = { display: string; visibility: string; width: number; height: number; ariaHidden: boolean };
+export type Seen = { display: string; visibility: string; width: number; height: number; ariaHidden: boolean; text: string; src?: string };
 export type LayerNode = { seen?: Seen; name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[] };
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';

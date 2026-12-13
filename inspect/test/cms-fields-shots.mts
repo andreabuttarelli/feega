@@ -31,6 +31,7 @@ const labels = await page.locator('[data-testid=page-form] .pf-field').evaluateA
 console.log(labels.join('\n'));
 console.log('hidden marked', await page.locator('[data-testid=page-form] .pf-field.locked').count());
 console.log('see buttons', await page.locator('[data-action=see]').count());
+await page.locator('[data-testid=page-form] .pf-field').evaluateAll((els) => (els.find((e) => (e.querySelector('input') as HTMLInputElement | null)?.value.startsWith('back to top')) as HTMLElement).scrollIntoView({ block: 'center' }));
 await shot('17-cms-fields');
 
 const last = page.locator('[data-testid=page-form] .pf-field').last();
@@ -51,7 +52,7 @@ await shot('17-cms-bottombar');
 const before = await frame.locator('body').evaluate(() => window.scrollY);
 const preview = (await page.locator('[data-testid=content-editor]').boundingBox())!;
 await page.mouse.move(preview.x + 200, preview.y + 300);
-await page.mouse.wheel(0, 600);
+await page.mouse.wheel(0, -600);
 await settle(800);
 const after = await frame.locator('body').evaluate(() => window.scrollY);
 console.log('wheel', before, '->', after);

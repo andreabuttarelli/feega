@@ -43,7 +43,7 @@ describe('outlineOf', () => {
 
   it('carries what the live page says about the block being shown', () => {
     line = 0;
-    const seen = { display: 'none', visibility: 'visible', width: 0, height: 0, ariaHidden: false };
+    const seen = { display: 'none', visibility: 'visible', width: 0, height: 0, ariaHidden: false, text: '' };
     const [first] = outlineOf([{ ...node('p', 'Menu item'), seen }]);
 
     expect(first.seen).toEqual(seen);

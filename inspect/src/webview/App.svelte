@@ -109,6 +109,7 @@
   import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, ViewRole, WhereField, editorModeOf, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { BottomItem, bottomItemsOf } from './bottom-bar';
+  import { probeOutline } from './outline-probe';
   import { nextKindAfter, type BlockKind } from '../host/content/blocks';
   import { Placement, MediaAttribute, type Probe } from '../host/content/agency-types';
   import type { ContentState } from '../host/content/content-state';
@@ -630,24 +631,15 @@
   let dataBusy = $state(false);
   let dataOutcomes = $state<DataOutcomes>({});
   const outline = $derived(outlineOf(layers));
-  const OUTLINE_PROBE_CAP = 80;
   let probed = $state<Record<string, Probe>>({});
 
   $effect(() => {
-    const items = outline.slice(0, OUTLINE_PROBE_CAP);
+    const items = outline;
     if (!bridged || role === Role.Client) {
       return;
     }
     let live = true;
-    void (async () => {
-      for (const item of items) {
-        const found = await probe(sourceText(item.source), 1);
-        if (!live) {
-          return;
-        }
-        probed[outlineKey(item)] = found;
-      }
-    })();
+    void probeOutline(items, (item) => probe(sourceText(item.source), 1), (item, found) => (probed[outlineKey(item)] = found), () => live);
 
     return () => {
       live = false;

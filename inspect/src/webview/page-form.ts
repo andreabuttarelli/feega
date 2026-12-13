@@ -81,11 +81,16 @@ export function formItems(outline: OutlineItem[], probes: Record<string, Probe>)
     if (!found || !FIELD.has(found.editability) || (found.text !== undefined && found.text.replace(ENTITY, '').trim() === '')) {
       continue;
     }
+    const rendered = each.seen;
     const look = LOOK[each.tag] ?? FALLBACK;
+    const isMedia = MEDIA.has(look.kind);
+    if (found.text === undefined && !isMedia && rendered && rendered.text === '') {
+      continue;
+    }
     const { translation, format } = found;
     const template = translation?.template === true;
     const kind = template ? FormKind.Template : format ? FormKind.Short : look.kind;
-    const value = template ? translation!.value : MEDIA.has(look.kind) ? (found.src ?? '') : (found.text ?? '');
+    const value = template ? translation!.value : isMedia ? (found.src ?? rendered?.src ?? '') : (found.text ?? rendered?.text ?? '');
     const locked = !template && found.editability !== Editability.Text && found.editability !== Editability.Media;
 
     items.push({ key: outlineKey(each), at: found.at, tag: each.tag, section, label: format?.description ?? look.label, kind, value, locked, patch: locked ? Patch.None : format ? Patch.Format : Patch.Text, ...(translation && { locale: translation.locale, row: translation.row, ...(translation.siblings.length && { siblings: translation.siblings }) }), ...(found.alt !== undefined && { alt: found.alt }), ...(found.choices && { choices: found.choices }) });

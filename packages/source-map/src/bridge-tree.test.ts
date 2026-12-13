@@ -207,7 +207,8 @@ describe('multi-root components', () => {
     const [main] = treeOf(win.document)[0].children[0].children;
     const [hidden, covered] = main.children;
 
-    expect(hidden.seen).toEqual({ display: 'block', visibility: 'hidden', width: 0, height: 0, ariaHidden: false });
+    expect(hidden.seen).toEqual({ display: 'block', visibility: 'hidden', width: 0, height: 0, ariaHidden: false, text: 'x' });
     expect(covered.seen.ariaHidden).toBe(true);
+    expect(covered.seen.text).toBe('y');
   });
 });

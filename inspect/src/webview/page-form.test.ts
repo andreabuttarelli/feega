@@ -152,7 +152,7 @@ describe('formItems with languages and formats', () => {
 });
 
 describe('hidden fields', () => {
-  const shown: Seen = { display: 'block', visibility: 'visible', width: 120, height: 20, ariaHidden: false };
+  const shown: Seen = { display: 'block', visibility: 'visible', width: 120, height: 20, ariaHidden: false, text: 'Back to top' };
   const outline = (seen: Seen): OutlineItem[] => [{ ...item(1, 'p', OutlineKind.Text), seen }];
   const probes = { [key(1)]: probe(1, 'p', { text: 'Back to top' }) };
 
@@ -182,5 +182,28 @@ describe('hidden fields', () => {
     const locked = { [key(1)]: probe(1, 'p', { editability: Editability.CodeText, hint: 'Set by the developer' }) };
 
     expect(formItems(outline(shown), locked)[0].locked).toBe(true);
+  });
+});
+
+describe('locked fields', () => {
+  const seen = (text: string, src?: string): Seen => ({ display: 'block', visibility: 'visible', width: 120, height: 20, ariaHidden: false, text, ...(src && { src }) });
+  const locked = (line: number, tag: string, rest: Partial<Probe> = {}) => ({ [key(line)]: probe(line, tag, { editability: tag === 'img' ? Editability.CodeMedia : Editability.CodeText, hint: 'Set by the developer', ...rest }) });
+
+  it('shows the text the page renders, read only', () => {
+    const [field] = formItems([{ ...item(1, 'p', OutlineKind.Text), seen: seen('click any element of your running app') }], locked(1, 'p'));
+
+    expect(field.value).toBe('click any element of your running app');
+    expect(field.locked).toBe(true);
+    expect(field.patch).toBe(Patch.None);
+  });
+
+  it('shows the picture the page renders', () => {
+    const [field] = formItems([{ ...item(1, 'img', OutlineKind.Media), seen: seen('', '/hero.svg') }], locked(1, 'img'));
+
+    expect(field.value).toBe('/hero.svg');
+  });
+
+  it('does not list a locked element that renders no text', () => {
+    expect(formItems([{ ...item(1, 'a', OutlineKind.Action), seen: seen('') }], locked(1, 'a'))).toEqual([]);
   });
 });
