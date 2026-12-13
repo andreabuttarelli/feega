@@ -36,6 +36,7 @@ import { themesOf } from '../src/host/themes.ts';
 import { commentsHost, type CommentsCloud } from '../src/host/comments.ts';
 import { appendDesignRule } from '../src/host/design-rule.ts';
 import { auditedPaths } from '../src/audit.ts';
+import { impeccableAudit } from '../src/host/design-audit/impeccable.ts';
 import { filesIn } from '../src/host/wiring.ts';
 import type { CommentDraft } from '../src/host/cloud-api.ts';
 import { entriesOf, insertAskOf } from '../src/host/library.ts';
@@ -119,7 +120,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
-    page.on('pageerror', (e) => console.log('pageerror', e.message));
+    page.on('pageerror', (e) => console.log('pageerror', e.stack?.slice(0, 600)));
   }
   const visitor = options.content === 'client' ? CLIENT : null;
   const gate = editGate();
@@ -525,6 +526,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AuditPaths) {
       await auditPaths();
+    }
+    if (m.kind === ToHost.DesignAudit) {
+      await reply({ kind: ToView.DesignFindings, scope: m.scope, ...(await impeccableAudit(appRoot).run(m.scope, m.url)) });
     }
     if (m.kind === ToHost.Undo || m.kind === ToHost.Revert) {
       const out = await edits.undo();

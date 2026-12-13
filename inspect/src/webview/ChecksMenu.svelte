@@ -8,12 +8,12 @@
   import ChecksPanel from './ChecksPanel.svelte';
   import { SECTION_OF_FIX, Section } from './checks-section';
   import { tabCount } from './tab-badge';
+  import { AuditState } from '../host/design-audit/design-audit';
 
   const NO_SEVERITY = 'none';
 
-  let { findings, onshow, seo }: { findings: Finding[]; onshow: () => void; seo: Snippet } = $props();
+  let { findings, onshow, seo, open = $bindable(false), badges = true, onbadges = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; badges?: boolean; onbadges?: (on: boolean) => void; design?: { state: AuditState; running: boolean }; onaudit?: () => void; oninstall?: () => void } = $props();
 
-  let open = $state(false);
   let section = $state(Section.Checks);
 
   const badge = $derived(tabCount(findings.length));
@@ -37,6 +37,12 @@
         {@render seo()}
       {:else}
         <ChecksPanel {findings} onfix={fix} />
+        {#if design.state === AuditState.Missing}
+          <button type="button" class="checks-seo" data-testid="design-install" onclick={oninstall}>Install Impeccable for design checks</button>
+        {:else}
+          <button type="button" class="checks-seo" data-testid="design-audit" disabled={design.running} onclick={onaudit}>{design.running ? 'Auditing design…' : 'Audit design'}</button>
+        {/if}
+        <button type="button" class="checks-seo" data-testid="checks-badges" aria-pressed={badges} onclick={() => onbadges(!badges)}>{badges ? 'Hide problem badges' : 'Show problem badges'}</button>
         <button type="button" class="checks-seo" data-testid="checks-seo" onclick={() => (section = Section.Seo)}>Edit page SEO</button>
       {/if}
     </Popover.Content>

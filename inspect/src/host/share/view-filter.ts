@@ -122,6 +122,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.SeoImage]: Show.Editors,
   [ToView.FormMessages]: Show.Editors,
   [ToView.AuditPaths]: Show.Editors,
+  [ToView.DesignFindings]: Show.Editors,
   [ToView.Collections]: Show.Editors,
   [ToView.EntryReply]: Show.Editors,
   [ToView.Library]: Show.Editors,

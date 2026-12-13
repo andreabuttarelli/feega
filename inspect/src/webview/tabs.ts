@@ -20,3 +20,8 @@ export enum CanvasKind {
   Pages = 'pages',
   Components = 'components'
 }
+
+export enum ElementTab {
+  Style = 'style',
+  Issues = 'issues'
+}

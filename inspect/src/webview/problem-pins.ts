@@ -1,0 +1,93 @@
+import type { DesignFinding } from '../host/design-audit/design-audit';
+import { DesignSeverity } from '../host/design-audit/design-audit';
+import type { Source } from '../messages';
+import { sourceOf } from '../personas/review-pins';
+import { ReviewStatus, type ReviewNote } from '../personas/reviews';
+import type { CopyFinding } from './copy-checks';
+import { RULES, Severity, severityRank, type Issue } from './site-issues';
+import { Severity as Friction } from './swarm-scenario';
+
+export enum Origin {
+  Check = 'check',
+  Persona = 'persona',
+  Design = 'design',
+  Copy = 'copy'
+}
+
+export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding };
+
+export type ProblemPin = { id: string; source: Source; stack: number; problem: Problem };
+
+export type Flags = Record<string, Severity>;
+
+export type Resolved = Record<string, string>;
+
+const SLOT_PREFIX = 'problem:';
+const CHECKS = 'Checks';
+const DESIGN = 'Impeccable';
+const COPY = 'Copy';
+
+const FRICTION_SEVERITY: Record<Friction, Severity> = { [Friction.Blocker]: Severity.Error, [Friction.Friction]: Severity.Warning };
+
+const DESIGN_SEVERITY: Record<DesignSeverity, Severity> = { [DesignSeverity.Error]: Severity.Error, [DesignSeverity.Warning]: Severity.Warning };
+
+export const problemSlotOf = (id: string) => `${SLOT_PREFIX}${id}`;
+
+export const problemIdOf = (slot: string): string | null => (slot.startsWith(SLOT_PREFIX) ? slot.slice(SLOT_PREFIX.length) : null);
+
+export const lineKey = (source: Pick<Source, 'file' | 'line'>) => `${source.file}:${source.line}`;
+
+export const issueId = (issue: Issue) => `${issue.kind}|${issue.message}|${issue.src}`;
+
+const designSrc = (finding: DesignFinding, resolved: Resolved): string | null => (finding.file && finding.line ? `${finding.file}:${finding.line}` : finding.selector ? (resolved[finding.selector] ?? null) : null);
+
+export const checkProblems = (issues: Issue[]): Problem[] => issues.map((issue) => ({ id: issueId(issue), origin: Origin.Check, severity: issue.severity, from: CHECKS, label: RULES[issue.kind].label, text: issue.message, src: issue.src, issue }));
+
+export const personaProblems = (notes: ReviewNote[], route: string): Problem[] =>
+  notes.filter((note) => note.route === route && note.status !== ReviewStatus.Resolved).map((note) => ({ id: note.id, origin: Origin.Persona, severity: FRICTION_SEVERITY[note.severity], from: `Persona ${note.persona}`, label: 'Review note', text: note.text, src: note.source ?? null, note }));
+
+export const designProblems = (findings: DesignFinding[], resolved: Resolved): Problem[] =>
+  findings.map((finding) => ({ id: `design|${finding.rule}|${finding.file}|${finding.line}|${finding.selector}`, origin: Origin.Design, severity: DESIGN_SEVERITY[finding.severity], from: DESIGN, label: finding.name, text: finding.description, src: designSrc(finding, resolved), finding }));
+
+export const copyProblems = (findings: CopyFinding[]): Problem[] => findings.map((found) => ({ id: `copy|${found.rule}|${found.at}`, origin: Origin.Copy, severity: found.severity, from: COPY, label: found.label, text: found.message, src: found.at, copy: found }));
+
+export function problemPins(problems: Problem[]): ProblemPin[] {
+  const onLine = new Map<string, number>();
+
+  return problems.flatMap((problem) => {
+    const source = problem.origin === Origin.Persona ? null : sourceOf(problem.src ?? undefined);
+    if (!source) {
+      return [];
+    }
+    const stack = onLine.get(lineKey(source)) ?? 0;
+    onLine.set(lineKey(source), stack + 1);
+
+    return [{ id: problem.id, source, stack, problem }];
+  });
+}
+
+export function flagsOf(problems: Problem[]): Flags {
+  const flags: Flags = {};
+  for (const problem of problems) {
+    const source = sourceOf(problem.src ?? undefined);
+    if (!source) {
+      continue;
+    }
+    const key = lineKey(source);
+    flags[key] = flags[key] === undefined || severityRank(problem.severity) > severityRank(flags[key]) ? problem.severity : flags[key];
+  }
+
+  return flags;
+}
+
+export function problemsAt(source: Pick<Source, 'file' | 'line'>, problems: Problem[]): Problem[] {
+  const here = lineKey(source);
+
+  return problems.filter((problem) => {
+    const found = sourceOf(problem.src ?? undefined);
+
+    return found !== null && lineKey(found) === here;
+  });
+}
+
+export const worstFirst = (problems: Problem[]): Problem[] => [...problems].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));

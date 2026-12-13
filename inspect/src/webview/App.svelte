@@ -210,6 +210,7 @@
   import { RecordPhase, flowsState } from './flows-state.svelte';
   import { marksOf } from './flow-status';
   import { FocusKind, type FlowsFocus } from './flows-focus';
+  import { matchRoute } from '../route-match';
   import type { SnapTarget } from './snapshot-target';
   import { uniqueSlug } from '../host/flow-record';
   import RecordingBar from './RecordingBar.svelte';
@@ -261,7 +262,19 @@
   import FlowsSidebar from './FlowsSidebar.svelte';
   import { aiDraft } from './ai-state.svelte';
   import { siteChecks } from './site-checks.svelte';
-  import { openOfIssue } from './site-fix';
+  import { fixPrompt, openOfIssue } from './site-fix';
+  import PageHub from './PageHub.svelte';
+  import ElementIssues from './ElementIssues.svelte';
+  import ElementTabs from './ElementTabs.svelte';
+  import { ElementTab } from './tabs';
+  import ProblemBadges from './ProblemBadges.svelte';
+  import { HubSection, fieldsOnPage, hubRows } from './page-hub';
+  import { Origin as ProblemOrigin, checkProblems, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
+  import { designFixPrompt } from './design-fix';
+  import { copyFindings, copyFixPrompt } from './copy-checks';
+  import { AuditScope, AuditState, type DesignFinding } from '../host/design-audit/design-audit';
+  import { problemTracking } from './problem-tracking.svelte';
+  import { Severity as SiteSeverity } from './site-issues';
   import type { Issue, PageProblems } from './site-issues';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
@@ -528,6 +541,35 @@
   let peerRects = $state<Record<string, Pick['rect'] | null>>({});
   const reviewTrack = reviewTracking((slot, source) => bridge.track(slot, source));
   const reviewPins = $derived(pinsOnRoute(personasShared.notes, shownRoute));
+  const hubPage = $derived(pages.find((one) => one.route === shownRoute) ?? pages.find((one) => one.dynamic && matchRoute(one.route, shownRoute)));
+  const hubProblems = $derived(siteChecks.problems(pages).find((one) => one.route === (hubPage?.route ?? shownRoute)));
+  const hubIssues = $derived(hubProblems?.issues ?? []);
+  let problemsHidden = $state(false);
+  let elementTab = $state(ElementTab.Style);
+  let wantIssues = false;
+  let designSource = $state<DesignFinding[]>([]);
+  let designBrowser = $state<{ route: string; findings: DesignFinding[] } | null>(null);
+  let designResolved = $state<Resolved>({});
+  let designState = $state(AuditState.Ready);
+  let designRunning = $state(false);
+  const copyList = $derived(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value }))));
+  const allProblems = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
+  const shownProblems = $derived(problemsHidden ? [] : allProblems);
+  const problemList = $derived(problemPins(shownProblems));
+  const problemFlags = $derived(flagsOf(shownProblems));
+  const pickedProblems = $derived(picked ? worstFirst(problemsAt(picked.source, allProblems)) : []);
+  const problemTrack = problemTracking((slot, source) => bridge.track(slot, source));
+  const hubFacts = $derived({
+    route: hubPage?.route ?? shownRoute,
+    pages,
+    notes: personasShared.notes,
+    findings: findings.length,
+    issues: { errors: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona && one.severity === SiteSeverity.Error).length, total: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona).length, checked: hubProblems?.checked ?? false },
+    fields: fieldsOnPage((contentState?.fields ?? []).map((field) => ({ at: field.at, value: field.value })), hubPage?.file),
+    changes
+  });
+  let checksOpen = $state(false);
+  const DESIGN_SCAN_DEBOUNCE_MS = 1500;
   const personaFolk = $derived(folkOf(personasShared.personas));
   const fileOfRoute = (at: string) => pages.find((row) => row.route === at)?.file ?? null;
   personasShared.connect({
@@ -1191,7 +1233,7 @@
         agentFlash = rect && flashedStep ? { rect, id: flashedStep } : null;
         return;
       }
-      if (reviewTrack.rect(slot, rect)) {
+      if (reviewTrack.rect(slot, rect) || problemTrack.rect(slot, rect)) {
         return;
       }
       const peer = peerIdOf(slot);
@@ -1287,6 +1329,13 @@
     reviewPins;
     if (bridged) {
       untrack(() => reviewTrack.sync(reviewPins));
+    }
+  });
+
+  $effect(() => {
+    problemList;
+    if (bridged) {
+      untrack(() => problemTrack.sync(problemList));
     }
   });
 
@@ -1561,6 +1610,87 @@
 
   let pendingState: PageStateChoice | null = null;
 
+  function applyCopy(problem: Problem) {
+    const found = problem.copy;
+    if (!found?.fixed) {
+      return;
+    }
+    toHost({ kind: ToHost.Edit, ask: { at: found.at, prop: LiveProp.Text, value: found.fixed, was: found.was, locale: localeAsk(Origin.Page) } });
+  }
+
+  function askAboutProblem(problem: Problem) {
+    if (problem.origin === ProblemOrigin.Persona && problem.note) {
+      askAiAbout(fixNotePrompt(problem.note, fileOfRoute(problem.note.route)));
+      return;
+    }
+    if (problem.origin === ProblemOrigin.Copy && problem.copy) {
+      askAiAbout(copyFixPrompt(problem.copy, shownRoute));
+      return;
+    }
+    if (problem.origin === ProblemOrigin.Design) {
+      askAiAbout(designFixPrompt(problem, shownRoute, hubPage?.file ?? null));
+      return;
+    }
+    problem.issue && askAiAbout(fixPrompt(hubProblems ?? { route: shownRoute, path: shownRoute, issues: [problem.issue], count: 1, worst: problem.issue.severity, checked: true, changed: false }, hubPage?.file ?? null, problem.issue));
+  }
+
+  async function resolveSelectors(findings: DesignFinding[]) {
+    const found: Resolved = {};
+    for (const selector of new Set(findings.flatMap((one) => (one.selector ? [one.selector] : [])))) {
+      const hit = await bridge.find(selector);
+      if (hit) {
+        found[selector] = sourceText(hit.source);
+      }
+    }
+    designResolved = { ...designResolved, ...found };
+  }
+
+  function designFound(m: { scope: AuditScope; state: AuditState; findings: DesignFinding[] }) {
+    designState = m.state;
+    designRunning = false;
+    if (m.scope === AuditScope.Source) {
+      designSource = m.findings;
+      return;
+    }
+    designBrowser = { route: shownRoute, findings: m.findings };
+    void resolveSelectors(m.findings);
+  }
+
+  function auditDesign() {
+    designRunning = true;
+    toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Browser, url: url ? pageUrlOf(shownRoute, url) : undefined });
+  }
+
+  $effect(() => {
+    filesChanged;
+    if (!bridged) {
+      return;
+    }
+    const timer = setTimeout(() => toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), DESIGN_SCAN_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    picked?.source.file;
+    picked?.source.line;
+    untrack(() => {
+      elementTab = wantIssues ? ElementTab.Issues : ElementTab.Style;
+      wantIssues = false;
+    });
+  });
+
+
+  const HUB_OPEN: Record<HubSection, () => void> = {
+    [HubSection.Flow]: () => (pickSwitch(SwitchMode.Flows), (landing = { kind: FocusKind.Card, key: `${hubFacts.route}::${Size.Desktop}` })),
+    [HubSection.Personas]: () => pickSwitch(SwitchMode.Personas),
+    [HubSection.Checks]: () => ((checksOpen = true), toHost({ kind: ToHost.AuditPaths })),
+    [HubSection.Content]: () => (pickSwitch(SwitchMode.Cms), (cmsAt = { kind: CollectionKind.Pages, route: hubFacts.route })),
+    [HubSection.Changes]: () => pickSwitch(SwitchMode.Changes)
+  };
+
+  const openHub = (section: HubSection) => HUB_OPEN[section]();
+
   function openIssue(page: PageProblems, issue: Issue) {
     siteChecks.seen(page.route);
     openFromCanvas(openOfIssue(page, issue));
@@ -1807,7 +1937,7 @@
   }
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemsHidden, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -1835,6 +1965,7 @@
     manual = prefs.examples ?? manual;
     chosenExamples = prefs.chosenExamples ?? chosenExamples;
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
+    problemsHidden = prefs.problemsHidden ?? problemsHidden;
     editorMode = editorModeOf(prefs.editorMode);
     tab = DEFAULT_TAB;
     editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
@@ -1996,6 +2127,7 @@
     [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
     [ToView.Personas]: (m) => personasShared.listed(m.personas, m.unreadable),
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
+    [ToView.DesignFindings]: designFound,
     [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
@@ -3294,7 +3426,7 @@
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BranchMenu edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), pickSwitch(SwitchMode.Changes))} />
-      <ChecksMenu {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
+      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} badges={!problemsHidden} onbadges={(on) => ((problemsHidden = !on), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
@@ -3341,7 +3473,7 @@
     </div>
     <Tabs.Content value={LeftTab.Layers}>
     <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
-      <LayersTree nodes={layers} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
+      <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
     </div>
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Pages}>
@@ -3392,6 +3524,7 @@
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
+          <ProblemBadges pins={problemList} rects={problemTrack.rects} scale={fit.scale} onfix={(pin) => askAboutProblem(pin.problem)} onapply={(pin) => applyCopy(pin.problem)} onselect={(pin) => ((wantIssues = true), select(pin.source))} />
           <ReviewPins pins={reviewPins} rects={reviewTrack.rects} notes={personasShared.notes} folk={personaFolk} scale={fit.scale} onfix={(note) => askAiAbout(fixNotePrompt(note, fileOfRoute(note.route)))} onreview={(note) => askAiAbout(reviewPrompt(note.route, note.persona, note.device ?? 'desktop', personasShared.notes))} onresolve={(note) => personasShared.update(note.id, { status: ReviewStatus.Resolved })} />
           {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           {#each pins as pin (pin.id)}
@@ -3566,6 +3699,10 @@
             <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
+          <ElementTabs value={elementTab} issues={pickedProblems.length} onpick={(next) => (elementTab = next)} />
+          {#if elementTab === ElementTab.Issues}
+            <ElementIssues items={pickedProblems} onfix={askAboutProblem} onapply={applyCopy} />
+          {:else}
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
             <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
@@ -3593,8 +3730,13 @@
           <VariantsSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
           <MotionSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
+          {/if}
         {:else}
-          <p class="empty">{emptyText(previewState)}</p>
+          {#if previewState === Preview.Ready}
+            <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
+          {:else}
+            <p class="empty">{emptyText(previewState)}</p>
+          {/if}
         {/if}
       </Tabs.Content>
       {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}

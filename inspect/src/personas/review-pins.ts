@@ -11,7 +11,7 @@ export const pinSlotOf = (id: string) => `${SLOT_PREFIX}${id}`;
 
 export const reviewIdOf = (slot: string): string | null => (slot.startsWith(SLOT_PREFIX) ? slot.slice(SLOT_PREFIX.length) : null);
 
-function sourceOf(text: string | undefined): Source | null {
+export function sourceOf(text: string | undefined): Source | null {
   const found = text?.match(SOURCE);
 
   return found ? { file: found[1], line: Number(found[2]), col: found[3] ? Number(found[3]) : NO_COLUMN } : null;
