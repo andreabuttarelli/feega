@@ -105,7 +105,7 @@ function rulesOf(files: Sheet[], tokens: Map<string, string>): TypeRow[] {
           continue;
         }
         const at = place(offset + rule.index! + rule[1].indexOf(name));
-        rows.push({ id: `${Origin.Rule}:${file.path}:${name}`, name, origin: Origin.Rule, ...specs, file: file.path, line: at.line, col: at.col });
+        rows.push({ id: `${Origin.Rule}:${file.path}:${name}:${at.line}:${at.col}`, name, origin: Origin.Rule, ...specs, file: file.path, line: at.line, col: at.col });
       }
     }
   }

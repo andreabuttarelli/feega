@@ -54,6 +54,16 @@ describe('type styles of a project', () => {
   });
 });
 
+describe('rows of one stylesheet', () => {
+  it('give each rule its own id when a selector repeats', () => {
+    const css = 'h1 { font-size: 80px; }\nh1 { font-size: 40px; }\n';
+    const ids = scanTypography([{ path: 'src/app.css', text: css }]).map((r) => r.id);
+
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+});
+
 describe('theme variables that are not type styles', () => {
   it('leaves colours named text-* and font weights out', () => {
     const css = '@theme {\n  --text-primary: #111;\n  --font-weight-bold: 700;\n}\n';
