@@ -15,7 +15,7 @@ export const VSCODE: Topic = {
     {
       heading: 'What it is',
       html: `<p>Feega is an extension that adds a visual editor to the editor you already write code in. You open your app, it runs in a panel next to your files, and you click what you want to change: a heading, a button, a card. The right bar shows the controls you would expect from a design tool. When you change a value, Feega finds the line of code that produced that element and edits it.</p>
-<p>There is no model behind it. Feega makes no AI calls, so an edit costs no tokens and the same click gives the same change every time. The result is an ordinary edit to your own files, which you review in Source Control like any other.</p>`,
+<p>There is no model behind a hand edit. Feega makes no AI calls for it, so an edit costs no tokens and the same click gives the same change every time. The result is an ordinary edit to your own files, which you review in Source Control like any other. Flows, personas and agent teams run on your own agent over MCP, with no credits.</p>`,
       figure: figure(img('integrations', 'vscode-shot-agent'), 'VS Code with the Feega panel open on a perfume shop page: the layers tree on the left, the running page with a selected button in the middle, the Properties bar next to it and a Claude Code panel on the right', { width: SHOT_WIDTH, height: 900 })
     },
     {

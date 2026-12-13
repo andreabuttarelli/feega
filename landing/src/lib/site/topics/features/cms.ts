@@ -47,7 +47,7 @@ export const CMS: Topic = {
     },
     {
       heading: 'What it needs and what it costs',
-      html: `<p>CMS mode inside the editor needs no account. The extension, <code>npx feega</code> and the desktop app are free and open source under Apache-2.0, and edits go straight to your files with no AI in the loop.</p>
+      html: `<p>CMS mode inside the editor needs no account. The extension, <code>npx feega</code> and the desktop app are free and open source under Apache-2.0, and edits go straight to your files with no model in the loop.</p>
 <p>Team sites, shared drafts, Studio, roles and the GitHub connection need a signed-in team. Team is €15 per editor a month, or €12 on the annual plan, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Only admins and developers take a paid seat. Content editors and viewers are free and unlimited, so you can invite every client. The pricing page also says that for a limited time Feega Cloud is free for every team.</p>`
     },
     {
@@ -76,7 +76,7 @@ export const CMS: Topic = {
     { q: 'Does Feega need a database for content?', a: 'No. Pages and Markdown collections are edited in your files. A database only appears if you add a data view for rows you already have.' },
     { q: 'Can a client break the site?', a: 'A client edits only the fields you share, the editor refuses any other edit, and the publish policy can hold images and data for approval. Every published change can be undone with a revert commit.' },
     { q: 'Does it work with my framework?', a: 'Page text is edited in the markup of your source, so it follows the stacks Feega supports. Collections are found for Astro, Contentlayer, Velite, Nuxt Content and plain Markdown folders.' },
-    { q: 'Is the CMS free?', a: 'CMS mode in the editor is free and needs no account. Studio, shared drafts and roles are part of Team, with free seats for content editors and viewers.' }
+    { q: 'Is the CMS free?', a: 'CMS mode in the editor is free and needs no account. Studio, shared drafts and roles are part of Feega Cloud, free for a limited time and then €15 per editor a month, with free seats for content editors and viewers.' }
   ],
   sources: [
     FEEGA_SOURCE,

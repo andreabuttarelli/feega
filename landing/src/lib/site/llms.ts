@@ -18,13 +18,13 @@ import { CATEGORY_SLUGS, COLLECTION_HUBS, HUB_FRAMEWORKS, NOINDEX_IDS, TEMPLATES
 import type { Category } from './templates/template';
 import { topicPath } from './topics/topic';
 
-const SUMMARY = 'Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. No AI inside, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud: the browser editor is free for one editor, and live share and collaboration are part of Team.';
+const SUMMARY = 'Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. Bring your own agent, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud: free for a limited time, then the browser editor is free for one editor, and live share and collaboration are part of Team at €15 per editor a month, with content editors and viewers free.';
 
 const SURFACES = [
   '- VS Code extension: the same editor inside VS Code, and inside VS Code-based editors Cursor, Windsurf and VSCodium. VS Code installs from the Visual Studio Marketplace; Cursor, Windsurf and VSCodium install from Open VSX. macOS, Windows and Linux.',
   '- Terminal: `npx feega` in the app folder opens the same editor in your browser, no IDE needed. It finds the app, starts its dev server and opens the editor.',
   '- Desktop app: macOS, Windows (beta) and Linux, at https://www.feega.app/download. A standalone app, one tab per folder, no editor needed. It updates itself. The macOS build is signed and notarized.',
-  '- Feega Cloud: the browser editor is free for one editor (Cloud links that edit in the browser, in beta, for some apps only). Live share and collaboration need Team: €15 per editor a month (€12 a month billed annually, €144 a year), viewers free and unlimited. It adds Live links from your computer, real-time collaboration, comments, collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.'
+  '- Feega Cloud: the browser editor is free for one editor, and for a limited time Cloud is free for every team (Cloud links that edit in the browser, in beta, for some apps only). Live share and collaboration need Team: €15 per editor a month (€12 a month billed annually, €144 a year), viewers free and unlimited. It adds Live links from your computer, real-time collaboration, comments, collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.'
 ].join('\n');
 
 const LIVE_SHARE = [
@@ -47,7 +47,7 @@ const HOW_IT_WORKS = [
   '- Run "Feega: Open from current workspace" in the command palette, or `npx feega` in the app folder. Feega starts your dev server and opens the app beside your code.',
   '- In development only, Feega tags each element with the file, line and column it came from, so a click on the page lands on a line of source.',
   '- Edit text, spacing, size, layout, colour, radius, shadows and typography in the right bar, at full, desktop, tablet or phone width.',
-  '- Every edit is a file change you can review in Changes and undo. Nothing is sent to a model and no account is needed.'
+  '- Every edit is a file change you can review in Changes and undo. Hand edits send nothing to a model, and the editor needs no account. Flows, personas and agent teams run on your own agent over MCP, with no credits.'
 ].join('\n');
 
 const WRITES = [

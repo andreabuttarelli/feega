@@ -140,7 +140,7 @@ export const BEST_SVELTEKIT: Topic = {
     { q: 'What is the best CMS for SvelteKit?', a: 'For markdown in a repo, Decap or Feega. For an API with roles, Strapi or Directus. For a visual page builder, Storyblok.' },
     { q: 'Does SvelteKit have a built-in CMS?', a: 'No. It routes and loads data, and leaves content storage to you.' },
     { q: 'Can I use mdsvex with these?', a: 'Feega finds +page.md routes written with mdsvex. For the other tools we did not check.' },
-    { q: 'Is Feega free for SvelteKit?', a: 'The editor is free. Studio for clients is part of the Team plan, with content editors free.' }
+    { q: 'Is Feega free for SvelteKit?', a: 'The editor is free. Studio for clients is part of Feega Cloud, free for a limited time and then €15 per editor a month, with content editors free.' }
   ],
   sources: [DECAP_INTRO, DECAP_INSTALL, STORYBLOK_PRICING, STORYBLOK_GUIDES, STRAPI_PRICING, STRAPI_DOCS, DIRECTUS_PRICING, DIRECTUS_DOCS, DOCS_CMS, DOCS_COLLECTIONS],
   readNext: ['/best/cms-for-astro', '/best/cms-for-nuxt', '/features/git-based-cms', '/for/sveltekit', '/alternatives/decap-cms', '/download']

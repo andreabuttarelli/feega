@@ -65,7 +65,7 @@ export const REACT: Topic = {
     { q: 'Does Feega change my React code without asking?', a: 'It writes only the edit you make in the panel, to the file and line of the element you clicked. Each edit appears in Changes and can be undone.' },
     { q: 'Does it work with React Server Components?', a: 'On Next.js the source loader runs on every .tsx and .jsx file outside node_modules, so elements in server components carry their line too. See the Next.js page for details.' },
     { q: 'Do I need Tailwind?', a: 'No. Without Tailwind, Feega writes plain CSS into a CSS module next to the component and imports it for you.' },
-    { q: 'Is it free?', a: 'Yes. The extension and npx feega are free and open source under Apache-2.0, with no account and no token costs.' }
+    { q: 'Is it free?', a: 'Yes. The extension and npx feega are free and open source under Apache-2.0, with no account and no token costs. Feega Cloud, for live collaboration, is free for a limited time and then €15 per editor a month.' }
   ],
   sources: [
     FEEGA_SOURCE,

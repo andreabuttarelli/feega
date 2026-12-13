@@ -8,7 +8,7 @@ const cta = primaryCta();
 export const CODEBASE = {
   eyebrow: 'VS Code · Cursor · Windsurf',
   heading: 'Design in your codebase',
-  lead: 'Click any element of your running app and edit it like in Figma. The change is written to your code. No AI inside, no credits, every edit a diff. Free.',
+  lead: 'Click any element of your running app and edit it like in Figma. The change is written to your code. Bring your own agent, no credits, every edit a diff. The editor is free.',
   start: { href: cta.href, label: cta.label },
   more: { href: GITHUB_URL, label: 'See the source' }
 } as const satisfies ChapterCopy;
