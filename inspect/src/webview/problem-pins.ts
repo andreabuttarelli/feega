@@ -63,6 +63,13 @@ export const SOURCE_LABEL: Record<Origin, string> = { [Origin.Check]: CHECKS, [O
 
 export const SOURCES = Object.values(Origin);
 
+export enum BadgeVisibility {
+  Shown = 'shown',
+  Hidden = 'hidden'
+}
+
+export const onPage = (problems: Problem[], sources: Origin[], visibility: BadgeVisibility): Problem[] => (visibility === BadgeVisibility.Hidden ? [] : problems.filter((one) => sources.includes(one.origin)));
+
 const DRIFT_LABEL: Record<DriftScope, string> = { [DriftScope.Colour]: 'Unlinked colour', [DriftScope.Text]: 'Hand-set text style' };
 
 const driftPlaces = (place: DriftPlace & { selector?: string }, resolved: Resolved): string[] => (place.selector ? (resolved[resolveKey(place.selector)] ?? []) : [`${place.file}:${place.line}:${place.col}`]);

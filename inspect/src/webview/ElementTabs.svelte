@@ -8,8 +8,8 @@
 
 <div class="head">
   <div class="list" role="tablist" aria-label="Element">
-    <button type="button" role="tab" class="tab" aria-selected={value === ElementTab.Style} data-state={value === ElementTab.Style ? 'active' : 'inactive'} data-testid="element-style-tab" onclick={() => onpick(ElementTab.Style)}>Style</button>
-    <button type="button" role="tab" class="tab" aria-selected={value === ElementTab.Issues} data-state={value === ElementTab.Issues ? 'active' : 'inactive'} data-testid="element-issues-tab" onclick={() => onpick(ElementTab.Issues)}>Issues{#if issues}<span class="count" data-testid="element-issues-count">{issues}</span>{/if}</button>
+    <button type="button" role="tab" class="seg" aria-selected={value === ElementTab.Style} data-state={value === ElementTab.Style ? 'active' : 'inactive'} data-testid="element-style-tab" onclick={() => onpick(ElementTab.Style)}>Style</button>
+    <button type="button" role="tab" class="seg" aria-selected={value === ElementTab.Issues} data-state={value === ElementTab.Issues ? 'active' : 'inactive'} data-testid="element-issues-tab" onclick={() => onpick(ElementTab.Issues)}>Issues{#if issues}<span class="count" data-testid="element-issues-count">{issues}</span>{/if}</button>
   </div>
 </div>
 
@@ -32,7 +32,7 @@
     background: var(--ui-input);
   }
 
-  .tab {
+  .seg {
     display: inline-flex;
     flex: 1 1 0;
     align-items: center;
@@ -49,7 +49,7 @@
     cursor: pointer;
   }
 
-  .tab[data-state='active'] {
+  .seg[data-state='active'] {
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
     box-shadow:

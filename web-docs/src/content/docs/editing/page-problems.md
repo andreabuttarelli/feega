@@ -29,6 +29,8 @@ Click a badge to select the element and open its **Issues** tab. The tab sits ne
 
 Open the Checks menu in the top bar. The **Badges** group has one switch per source and **Hide all**. The choice is kept between sessions and applies to the page badges and the layer dots.
 
+For a one-click switch, use the eye button next to the checks counter in the top bar, or press `Shift+I`. It hides and shows every badge and layer dot at once and keeps your per-source choices, so turning it back on restores them.
+
 ## Impeccable
 
 Impeccable runs `npx impeccable detect --json --changed` after you save. **Audit design** in the Checks menu scans the running page. If Impeccable is not in the project, the menu offers **Install Impeccable**, which runs `npm i -D impeccable` only when you click.

@@ -4,7 +4,7 @@ import { DesignSeverity, type DesignFinding } from '../host/design-audit/design-
 import { ReviewStatus, type ReviewNote } from '../personas/reviews';
 import { IssueKind, Severity, type Issue } from './site-issues';
 import { Severity as Friction } from './swarm-scenario';
-import { Origin, checkProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt } from './problem-pins';
+import { Origin, checkProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, onPage, BadgeVisibility } from './problem-pins';
 
 const issue = (patch: Partial<Issue>): Issue => ({ kind: IssueKind.ElementOverflow, severity: Severity.Warning, message: 'sticks out', src: 'src/a.svelte:10:3', count: 1, ...patch });
 const note = (patch: Partial<ReviewNote>): ReviewNote => ({ id: 'n', route: '/', persona: 'mia', text: 'x', severity: Friction.Friction, status: ReviewStatus.Open, at: 0, source: 'src/a.svelte:10:3', ...patch });
@@ -133,5 +133,24 @@ describe('shown', () => {
     expect(shown(undefined)).toBe(false);
     expect(shown({ x: 0, y: 0, width: 0, height: 0 })).toBe(false);
     expect(shown({ x: 4, y: 4, width: 20, height: 10 })).toBe(true);
+  });
+});
+
+describe('onPage', () => {
+  const problems = [...checkProblems([issue({})]), ...designProblems([finding({})], {})];
+
+  it('keeps the sources that are on', () => {
+    expect(onPage(problems, [Origin.Check], BadgeVisibility.Shown).map((one) => one.origin)).toEqual([Origin.Check]);
+  });
+
+  it('shows nothing while all badges are hidden', () => {
+    expect(onPage(problems, [Origin.Check, Origin.Design], BadgeVisibility.Hidden)).toEqual([]);
+  });
+
+  it('restores the per-source choice when shown again', () => {
+    const sources = [Origin.Design];
+
+    expect(onPage(problems, sources, BadgeVisibility.Hidden)).toEqual([]);
+    expect(onPage(problems, sources, BadgeVisibility.Shown).map((one) => one.origin)).toEqual([Origin.Design]);
   });
 });

@@ -18,7 +18,7 @@
   import type { Styles } from './controls';
   import X from '@lucide/svelte/icons/x';
   import { onMount, untrack } from 'svelte';
-  import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
+  import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
@@ -123,6 +123,7 @@
   import type { Notices } from '../host/whats-new';
   import BranchMenu from './BranchMenu.svelte';
   import ChecksMenu from './ChecksMenu.svelte';
+  import BadgesToggle from './BadgesToggle.svelte';
   import FeegaMenu from './FeegaMenu.svelte';
   import { CLOUD_STARTING, envPageUrlOf, sandboxCloudOf } from './cloud-menu';
   import { previewLockedOf } from './client-preview-view';
@@ -272,7 +273,7 @@
   import { ElementTab } from './tabs';
   import ProblemBadges from './ProblemBadges.svelte';
   import { HubSection, fieldsOnPage, hubRows } from './page-hub';
-  import { Origin as ProblemOrigin, SOURCES, buttonProblems, checkProblems, driftProblems, selectorsOf, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
+  import { BadgeVisibility, Origin as ProblemOrigin, SOURCES, onPage, buttonProblems, checkProblems, driftProblems, selectorsOf, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
   import { designFixPrompt } from './design-fix';
   import { ProblemAction } from './problem-actions';
   import { MANY, everyMatch, narrowTo, resolveKey, type Candidate } from './selector-match';
@@ -554,6 +555,7 @@
   const hubProblems = $derived(siteChecks.problems(pages).find((one) => one.route === (hubPage?.route ?? shownRoute)));
   const hubIssues = $derived(hubProblems?.issues ?? []);
   let sourcesShown = $state<ProblemOrigin[]>([...SOURCES]);
+  let badgeVisibility = $state(BadgeVisibility.Shown);
   let elementTab = $state(ElementTab.Style);
   let wantIssues = false;
   let designSource = $state<DesignFinding[]>([]);
@@ -994,7 +996,7 @@
   const findings = $derived(findingsOf({ seo, h1: h1Of(layers), paths: auditPaths, drift: unlinkedTotal(drift), textDrift: unlinkedTotal(textDrift), detached: buttons?.detached.length ?? 0 }));
   const copyList = $derived(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value }))));
   const allProblems = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
-  const shownProblems = $derived(allProblems.filter((one) => sourcesShown.includes(one.origin)));
+  const shownProblems = $derived(onPage(allProblems, sourcesShown, badgeVisibility));
   const problemList = $derived(problemPins(shownProblems));
   const problemFlags = $derived(flagsOf(shownProblems));
   const pickedProblems = $derived(picked ? worstFirst(problemsAt(picked.source, allProblems)) : []);
@@ -1984,7 +1986,7 @@
   }
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -2013,6 +2015,7 @@
     chosenExamples = prefs.chosenExamples ?? chosenExamples;
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     sourcesShown = (prefs.problemSources ?? sourcesShown) as ProblemOrigin[];
+    badgeVisibility = prefs.problemsHidden ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
     editorMode = editorModeOf(prefs.editorMode);
     tab = DEFAULT_TAB;
     editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
@@ -3363,6 +3366,11 @@
   });
 
   const COMMENT_KEY = 'c';
+  const toggleBadges = () => {
+    badgeVisibility = badgeVisibility === BadgeVisibility.Shown ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
+    savePrefs();
+  };
+
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
   let escapeHeldByPopover = false;
@@ -3395,6 +3403,11 @@
     if (e.key === '/' && picked && mode === Mode.Design && !editing && !typing(e) && !cmd) {
       e.preventDefault();
       openAddMenu(window.innerWidth / 2, window.innerHeight / 3);
+      return;
+    }
+    if (isBadgesKey(e) && !typing(e) && !editing) {
+      e.preventDefault();
+      toggleBadges();
       return;
     }
     const shortcuts: Record<string, () => void> = {
@@ -3477,6 +3490,7 @@
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BranchMenu edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), pickSwitch(SwitchMode.Changes))} />
+      <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
       <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
