@@ -3,7 +3,7 @@
   import { PERSONAS_CAPTION, PERSONAS_HEADING, PERSONAS_LEAD, USER_TEST_PERSONAS } from './personas';
 
   const TRAIL_W = 100;
-  const TRAIL_H = 28;
+  const TRAIL_H = 44;
   const PERCENT = 100;
 
   const trail = (values: readonly number[]): string =>
@@ -166,7 +166,7 @@
 
   .trail {
     width: 100%;
-    height: 28px;
+    height: 44px;
   }
 
   .stats {
