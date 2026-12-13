@@ -6,7 +6,7 @@ import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
 const LONG_TITLE = 'a'.repeat(61);
 const LOCK_TIP = 'Set by the developer, edit it in code';
 
-const seoOf = (fields: Partial<Record<SeoKey, { value: string; origin: Origin }>>): Seo => ({
+const seoOf = (fields: Partial<Record<SeoKey, { value: string; origin: Origin; file?: string; line?: number }>>): Seo => ({
   framework: Framework.SvelteKit,
   file: 'src/routes/+page.svelte',
   fields: Object.entries(fields).map(([key, field]) => ({ key: key as SeoKey, state: 'literal', note: '', ...field }))
@@ -20,8 +20,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const shown = (seo: Seo, onsave = vi.fn()) => {
-  mounted = mount(SeoPanel, { target: document.body, props: { seo, route: '/', origin: 'https://acme.com', base: 'https://acme.com', developer: true, uploads: true, onsave, onupload: () => undefined } });
+const shown = (seo: Seo, onsave = vi.fn(), onopen = vi.fn()) => {
+  mounted = mount(SeoPanel, { target: document.body, props: { seo, route: '/', origin: 'https://acme.com', base: 'https://acme.com', developer: true, uploads: true, onsave, onupload: () => undefined, onopen } });
   flushSync();
   return onsave;
 };
@@ -96,5 +96,40 @@ describe('the SEO panel', () => {
     title.dispatchEvent(new Event('blur'));
 
     expect(onsave).toHaveBeenCalledWith({ [SeoKey.Title]: 'Welcome' });
+  });
+
+  it('edits a value traced to a literal in another file', () => {
+    const onsave = shown(seoOf({ [SeoKey.Title]: { value: 'Home', origin: Origin.Traced, file: 'src/lib/seo.ts', line: 4 } }));
+
+    const title = byId('seo-title') as HTMLInputElement;
+    title.value = 'Welcome';
+    title.dispatchEvent(new Event('input'));
+    title.dispatchEvent(new Event('blur'));
+
+    expect(onsave).toHaveBeenCalledWith({ [SeoKey.Title]: 'Welcome' });
+    expect(byId(`seo-lock-${SeoKey.Title}`)).toBeNull();
+    expect(document.querySelector('.badge')?.textContent).toBe('In code');
+  });
+
+  it('opens the file that builds a locked value', () => {
+    const onopen = vi.fn();
+    shown(seoOf({ [SeoKey.Image]: { value: 'https://acme.com/og.png', origin: Origin.Locked, file: 'src/routes/+layout.svelte', line: 5 } }), vi.fn(), onopen);
+
+    const link = byId(`seo-where-${SeoKey.Image}`);
+    link.click();
+
+    expect(link.textContent).toBe('+layout.svelte:5');
+    expect(onopen).toHaveBeenCalledWith({ file: 'src/routes/+layout.svelte', line: 5, col: 1 });
+  });
+
+  it('shows the real social image of a locked value in the thumbnail and the cards', () => {
+    shown(seoOf({ [SeoKey.Image]: { value: 'https://acme.com/og.png?v=3', origin: Origin.Locked, file: 'src/routes/+layout.svelte', line: 5 } }));
+
+    expect(byId('seo-picture').getAttribute('src')).toBe('https://acme.com/og.png?v=3');
+
+    (document.querySelector('[data-testid="seo-network"][data-network="x"]') as HTMLElement).click();
+    flushSync();
+
+    expect(document.querySelector('[data-testid="seo-card"] img')?.getAttribute('src')).toBe('https://acme.com/og.png?v=3');
   });
 });

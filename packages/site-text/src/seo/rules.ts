@@ -11,6 +11,7 @@ export type Rule = {
   dependency: string | null;
   pageFor: (route: string, paths: string[]) => string | null;
   fallbacks: (page: string, paths: string[]) => string[];
+  stacks: boolean;
   writerFor: (text: string) => Writer;
 };
 
@@ -49,6 +50,7 @@ export const RULES: Rule[] = [
     dependency: 'next',
     pageFor: (route, paths) => firstWith(route, paths, new RegExp(`^(?:src/)?app/(?:.*/)?page\\.${JS}$`)),
     fallbacks: (page, paths) => layoutsUp(page, paths, new RegExp(`^layout\\.${JS}$`), 'app'),
+    stacks: false,
     writerFor: () => nextAppWriter
   },
   {
@@ -56,6 +58,7 @@ export const RULES: Rule[] = [
     dependency: 'next',
     pageFor: (route, paths) => firstWith(route, paths, new RegExp(`^(?:src/)?pages/(?!api/|_).*\\.${JS}$`)),
     fallbacks: (page, paths) => paths.filter((path) => new RegExp(`^(?:src/)?pages/_app\\.${JS}$`).test(path) && path !== page),
+    stacks: false,
     writerFor: () => nextPagesWriter
   },
   {
@@ -63,6 +66,7 @@ export const RULES: Rule[] = [
     dependency: '@sveltejs/kit',
     pageFor: (route, paths) => firstWith(route, paths, /^(?:src\/)?routes\/(?:.*\/)?\+page\.svelte$/),
     fallbacks: (page, paths) => layoutsUp(page, paths, /^\+layout\.svelte$/, 'routes'),
+    stacks: true,
     writerFor: () => svelteWriter
   },
   {
@@ -70,6 +74,7 @@ export const RULES: Rule[] = [
     dependency: 'astro',
     pageFor: (route, paths) => firstWith(route, paths, /^(?:src\/)?pages\/.*\.astro$/),
     fallbacks: () => [],
+    stacks: true,
     writerFor: (text) => (regionOf(text, ASTRO_HEAD) ? astroHeadWriter : astroPropsWriter)
   },
   {
@@ -77,6 +82,7 @@ export const RULES: Rule[] = [
     dependency: 'nuxt',
     pageFor: (route, paths) => paths.find((path) => nuxtRoute(path) === route) ?? null,
     fallbacks: (_page, paths) => paths.filter((path) => /^(?:app\/)?(?:app\.vue|layouts\/default\.vue)$/.test(path)),
+    stacks: false,
     writerFor: () => nuxtWriter
   },
   {
@@ -84,6 +90,7 @@ export const RULES: Rule[] = [
     dependency: null,
     pageFor: (route, paths) => firstWith(route, paths, /\.html?$/),
     fallbacks: () => [],
+    stacks: true,
     writerFor: () => htmlWriter
   }
 ];

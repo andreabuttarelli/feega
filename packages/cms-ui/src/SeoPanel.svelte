@@ -17,9 +17,10 @@
     pending?: Changes;
     onsave: (changes: Changes) => void;
     onupload: (file: File) => void;
+    onopen?: (at: { file: string; line: number; col: number }) => void;
   };
 
-  let { seo, route, origin, base, developer, uploads, pending = {}, onsave, onupload }: Props = $props();
+  let { seo, route, origin, base, developer, uploads, pending = {}, onsave, onupload, onopen }: Props = $props();
 
   const LABEL: Record<SeoKey, string> = {
     [SeoKey.Title]: 'Title',
@@ -43,6 +44,7 @@
     [Origin.Inherited]: 'Inherited',
     [Origin.Absent]: '',
     [Origin.Locked]: '',
+    [Origin.Traced]: 'In code',
     [Origin.Translated]: 'Translated'
   };
   const SAME_AS: Partial<Record<SeoKey, { source: SeoKey; words: string }>> = {
@@ -52,6 +54,8 @@
   const NOINDEX_ON = 'true';
   const LOCK_TIP = 'Set by the developer, edit it in code';
   const NOT_SET = 'Not set';
+  const FIRST_COLUMN = 1;
+  const FIRST_LINE = 1;
 
   let drafts = $state<Changes>({});
   let dropping = $state(false);
@@ -121,11 +125,19 @@
   </div>
 {/snippet}
 
+{#snippet where(key: SeoKey)}
+  {@const field = fieldOf(key)}
+  {#if field?.file && onopen}
+    <button type="button" class="where" title="Open in the editor" data-testid={`seo-where-${key}`} onclick={() => onopen({ file: field.file!, line: field.line ?? FIRST_LINE, col: FIRST_COLUMN })}>{field.file.split('/').pop()}{field.line ? `:${field.line}` : ''}</button>
+  {/if}
+{/snippet}
+
 {#snippet text(key: SeoKey, id: string, kind: FieldKind, placeholder: string)}
   <div class="seo-field">
     {@render head(key)}
     {#if locked(key)}
       <p class="plain" class:muted={!shownOf(key)} data-testid={`seo-${id}`}>{shownOf(key) || emptyWords(key)}</p>
+      {@render where(key)}
     {:else if kind === FieldKind.Area}
       <textarea id={`seo-${key}`} class="input area" rows="1" placeholder={placeholderOf(key, placeholder)} value={shownOf(key)} data-testid={`seo-${id}`} oninput={(e) => (drafts[key] = e.currentTarget.value)} onblur={(e) => finish(key, e.currentTarget.value)}></textarea>
     {:else}
@@ -186,6 +198,7 @@
       {#if picture}<img class="thumb" src={picture} alt="" data-testid="seo-picture" />{:else}<div class="thumb"></div>{/if}
       {#if locked(SeoKey.Image)}
         <p class="plain" class:muted={!valueOf(SeoKey.Image)} data-testid="seo-image">{valueOf(SeoKey.Image) || NOT_SET}</p>
+        {@render where(SeoKey.Image)}
       {:else}
         <input id="seo-image" class="input" type="text" placeholder="/og.png or a full address" value={valueOf(SeoKey.Image)} data-testid="seo-image" oninput={(e) => (drafts[SeoKey.Image] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Image, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Image, e)} />
         {#if uploads}
@@ -347,6 +360,22 @@
     field-sizing: content;
     line-height: 1.4;
     resize: none;
+  }
+
+  .where {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .where:hover {
+    color: var(--ui-text);
   }
 
   .plain {

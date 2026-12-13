@@ -21,8 +21,14 @@ await panel.pickAt('h1');
 await seoTab.click();
 await page.locator('[data-testid="element-seo"]').waitFor();
 await page.waitForTimeout(SHORT_MS);
-assert.notEqual(await page.locator('[data-testid="seo-title"]').innerText(), '', 'a title computed in code shows the rendered value');
+const shownTitle = () => page.locator('[data-testid="seo-title"]').evaluate((el) => (el as HTMLInputElement).value || el.textContent || '');
+assert.notEqual(await shownTitle(), '', 'a title computed in code shows its value');
 await shot('20-seo-locked.png');
+await page.locator('[data-testid="seo-network"][data-network="x"]').click();
+await page.waitForTimeout(SHORT_MS);
+assert.equal(await page.locator('[data-testid="seo-card"] img').evaluate((img) => (img as HTMLImageElement).naturalWidth > 0), true, 'the social card loads the page image');
+await shot('20-seo-card.png');
+await page.locator('[data-testid="seo-network"][data-network="google"]').click();
 
 await page.locator('[data-testid="pages-tab"]').click();
 await page.locator('[data-testid="page-row"]').filter({ hasText: PAGE_ROW }).first().click();

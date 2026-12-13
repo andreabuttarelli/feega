@@ -52,6 +52,8 @@ When the page has no value of its own but its layout does, the field shows the l
 
 A value computed in code, such as `generateMetadata` or `title={data.title}`, is shown as plain text with a lock, tooltip "Set by the developer, edit it in code", with the value the page renders and its length counted. Feega never overwrites it. A Next.js client component cannot export metadata, so its fields are locked too.
 
+A value that comes from one literal, such as `title={PAGE_META.title}` with `PAGE_META` an object or a `const` in the same file or in a module the page imports, is editable and carries an "In code" chip. Feega writes the new text into that literal, as one undoable step that shows in Changes. When two fields read the same literal, editing one changes both. A value built from variables, such as a template string or fetched data, stays locked and names the file and line that build it. Click the name to open it. A value a layout sets for every page is locked on the page too, because a tag added on the page would not replace it.
+
 ## Translated metadata
 
 If the value is a translation call, such as `{$_('home.title')}`, the field shows the text of the language you are viewing and edits that language's message file. See [Editing translations](/editing/translations/).

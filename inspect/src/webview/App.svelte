@@ -3510,7 +3510,7 @@
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 {#snippet seoEditor()}
-  {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
+  {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
 
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
@@ -3824,7 +3824,7 @@
           {#if tabShown === ElementTab.Issues}
             <ElementIssues items={pickedProblems} ignored={pickedIgnored} onact={act} />
           {:else if tabShown === ElementTab.Seo}
-            <div class="element-seo" data-testid="element-seo"><SeoPanel seo={seoShown} route={seoRoute!} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></div>
+            <div class="element-seo" data-testid="element-seo"><SeoPanel seo={seoShown} route={seoRoute!} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></div>
           {:else}
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
@@ -3897,7 +3897,7 @@
             <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
           {/if}
         {:else}
-          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} onsee={(item) => seeInPreview(item.at)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
+          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} onsee={(item) => seeInPreview(item.at)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{/if}</div>
         {/if}
       </div>
       {#if changesOpen}

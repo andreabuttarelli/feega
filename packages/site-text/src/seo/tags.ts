@@ -82,7 +82,7 @@ function readSpec(text: string, region: Region, spec: Spec) {
   const hit = hitOf(text, region, spec);
   const attr = hit && attrOf(hit.tag, spec.holds);
 
-  return attr ? { value: flat(attr.value), state: attr.computed ? State.Dynamic : State.Literal, ...(attr.computed && { expression: attr.inner }) } : null;
+  return attr ? { value: flat(attr.value), state: attr.computed ? State.Dynamic : State.Literal, ...(attr.computed && { expression: attr.inner, at: hit.at }) } : null;
 }
 
 function robotsTokens(content: string): string[] {
@@ -98,7 +98,7 @@ export function tagReader(dialect: Dialect) {
     }
     const title = TITLE.exec(text.slice(region.start, region.end));
     if (title) {
-      out[SeoKey.Title] = { value: flat(decodeEntities(title[1])), state: dialect.braces && title[1].includes('{') ? State.Dynamic : State.Literal, ...(dialect.braces && title[1].includes('{') && { expression: title[1].trim() }) };
+      out[SeoKey.Title] = { value: flat(decodeEntities(title[1])), state: dialect.braces && title[1].includes('{') ? State.Dynamic : State.Literal, ...(dialect.braces && title[1].includes('{') && { expression: title[1].trim(), at: region.start + title.index }) };
     }
     for (const key of [SeoKey.Description, SeoKey.OgTitle, SeoKey.OgDescription, SeoKey.Image, SeoKey.Video, SeoKey.Canonical] as const) {
       const read = SPECS[key].map((spec) => readSpec(text, region, spec)).find(Boolean);

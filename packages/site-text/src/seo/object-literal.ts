@@ -8,7 +8,7 @@ const CLOSERS = ')]}';
 const IDENT = /^[A-Za-z_$][\w$]*$/;
 const INDENT = /^[ \t]*/;
 
-function skipString(text: string, from: number): number {
+export function skipString(text: string, from: number): number {
   const quote = text[from];
   let at = from + 1;
   while (at < text.length && text[at] !== quote) {

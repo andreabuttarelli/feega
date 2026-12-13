@@ -64,4 +64,26 @@ describe('page seo from the right bar', () => {
 
     expect(seo?.fields.find((field) => field.key === SeoKey.Title)).toMatchObject({ origin: Origin.Locked, note: 'Set by the developer' });
   });
+
+  it('writes a title computed from another module into that module, and undo restores it', async () => {
+    const MODULE = "export const HOME_META = {\n  title: 'Old title'\n} as const;\n";
+    const PAGE_TEXT = "<script>\n  import { HOME_META } from '$lib/seo';\n</script>\n\n<svelte:head>\n  <title>{HOME_META.title}</title>\n</svelte:head>\n";
+    const root = kit(PAGE_TEXT);
+    mkdirSync(join(root, 'src/lib'), { recursive: true });
+    writeFileSync(join(root, 'src/lib/seo.ts'), MODULE);
+    const edits = fileEdits(root);
+
+    expect((await seoRead(root, '/', {}))?.fields.find((field) => field.key === SeoKey.Title)).toMatchObject({ origin: Origin.Traced, value: 'Old title', file: 'src/lib/seo.ts', line: 2 });
+
+    const out = await edits.seo({ route: '/', changes: { [SeoKey.Title]: 'New title' }, context: {} });
+
+    expect(out.ok).toBe(true);
+    expect(readFileSync(join(root, 'src/lib/seo.ts'), 'utf8')).toBe(MODULE.replace('Old title', 'New title'));
+    expect(readFileSync(join(root, PAGE), 'utf8')).toBe(PAGE_TEXT);
+    expect(edits.history()).toHaveLength(1);
+
+    await edits.undo();
+
+    expect(readFileSync(join(root, 'src/lib/seo.ts'), 'utf8')).toBe(MODULE);
+  });
 });
