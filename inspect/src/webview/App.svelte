@@ -76,6 +76,7 @@
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
   import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
+  import { renderedInto, renderedOf, type Rendered } from '../../../packages/cms-ui/src/seo-view';
   import { Check, Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
@@ -108,6 +109,8 @@
   import { viewFacts } from './view-facts.svelte';
   import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, ViewRole, WhereField, editorModeOf, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
+  import { BottomItem, bottomItemsOf } from './bottom-bar';
+  import { probeOutline } from './outline-probe';
   import { nextKindAfter, type BlockKind } from '../host/content/blocks';
   import { Placement, MediaAttribute, type Probe } from '../host/content/agency-types';
   import type { ContentState } from '../host/content/content-state';
@@ -194,7 +197,7 @@
   import MotionPanel from './MotionPanel.svelte';
   import LogsPanel from './LogsPanel.svelte';
   import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
-  import { BOTTOM_PANELS, BottomPanel, shownPanel } from './bottom-panel';
+  import { BOTTOM_PANELS, BottomPanel, ITEM_OF_PANEL, shownPanel } from './bottom-panel';
   import AnimationsSection from './AnimationsSection.svelte';
   import MotionSection from './MotionSection.svelte';
   import VariantsSection from './VariantsSection.svelte';
@@ -270,6 +273,7 @@
   import PageHub from './PageHub.svelte';
   import ElementIssues from './ElementIssues.svelte';
   import ElementTabs from './ElementTabs.svelte';
+  import { barSelection } from './right-bar';
   import { ElementTab } from './tabs';
   import ProblemBadges from './ProblemBadges.svelte';
   import { HubSection, fieldsOnPage, hubRows } from './page-hub';
@@ -406,6 +410,7 @@
   const selectedKeys = $derived(new Set(selection.refs.map((r) => sourceText(r.source))));
   const selectionId = $derived(selection.refs.map(keyOf).join(' '));
   const several = $derived(selection.refs.length > 1);
+  const barShown = $derived(barSelection(mode, { picked, several }));
 
   function setSingle(pick: Pick | null) {
     picked = pick;
@@ -558,7 +563,7 @@
   const hubIssues = $derived(hubProblems?.issues ?? []);
   let sourcesShown = $state<ProblemOrigin[]>([...SOURCES]);
   let badgeVisibility = $state(BadgeVisibility.Shown);
-  let elementTab = $state(ElementTab.Style);
+  let elementTab = $state<ElementTab>(ElementTab.Style);
   let wantIssues = false;
   let designSource = $state<DesignFinding[]>([]);
   let designBrowser = $state<{ route: string; findings: DesignFinding[] } | null>(null);
@@ -631,24 +636,15 @@
   let dataBusy = $state(false);
   let dataOutcomes = $state<DataOutcomes>({});
   const outline = $derived(outlineOf(layers));
-  const OUTLINE_PROBE_CAP = 80;
   let probed = $state<Record<string, Probe>>({});
 
   $effect(() => {
-    const items = outline.slice(0, OUTLINE_PROBE_CAP);
+    const items = outline;
     if (!bridged || role === Role.Client) {
       return;
     }
     let live = true;
-    void (async () => {
-      for (const item of items) {
-        const found = await probe(sourceText(item.source), 1);
-        if (!live) {
-          return;
-        }
-        probed[outlineKey(item)] = found;
-      }
-    })();
+    void probeOutline(items, (item) => probe(sourceText(item.source), 1), (item, found) => (probed[outlineKey(item)] = found), () => live);
 
     return () => {
       live = false;
@@ -792,6 +788,8 @@
   const active = $derived(switchOf(editorMode));
   const row = $derived(MODES[active]);
   const cms = $derived(active === SwitchMode.Cms);
+  const bottom = $derived(bottomItemsOf(editorMode));
+  const inBottom = (item: BottomItem) => bottom.includes(item);
   const railBadges = $derived({ ...(changes.length ? { [SwitchMode.Changes]: String(changes.length) } : {}) });
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
     [LeftPanel.Collections]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
@@ -988,10 +986,13 @@
   }
 
   let seo = $state<Seo | null>(null);
+  let liveHead = $state<Rendered>({});
+  const seoShown = $derived(renderedInto(seo, liveHead));
   const seoRoute = $derived(cms ? (cmsAt.kind === CollectionKind.Pages ? cmsAt.route : null) : shownRoute);
 
   $effect(() => {
     seoRoute !== null && toHost({ kind: ToHost.SeoRead, route: seoRoute, locale: localeAsk() });
+    seoRoute !== null && bridged && bridge.head();
   });
 
   let auditPaths = $state<string[]>([]);
@@ -1220,9 +1221,10 @@
     },
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
-    moved: (path) => ((lastPath = path), visited(routeOf(path, url)), askLocales(), bridge.tree()),
+    moved: (path) => ((lastPath = path), visited(routeOf(path, url)), askLocales(), bridge.tree(), bridge.head()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
+    head: (head) => (liveHead = renderedOf(head)),
     mounted: (status) => {
       mount = { controls: controlsOf(status.controls, status.props), values: status.props, touched: mount?.touched ?? [], dynamic: mount?.dynamic ?? [] };
       untrack(() => focus && (componentProps.controls[keyOfFocus(focus)] = status.controls));
@@ -2498,6 +2500,7 @@
 
   function editContent(target: { x: number; y: number } | { source: Source }, source: Source) {
     editing = true;
+    seeing = false;
     bridge.track(WRITING_SLOT, source);
     frame?.focus();
     'source' in target ? bridge.editBlock(target.source) : bridge.editText(target.x, target.y, true);
@@ -2714,6 +2717,19 @@
   };
 
   const jumpToPeer = (target: { selection?: string; view?: ViewState }) => jumpTo(target, { route, shown, focus, size, custom, scheme: userScheme }, jumpEnv);
+
+  let seeing = $state(false);
+
+  async function seeInPreview(at: string) {
+    seeing = true;
+    await select(sourceFrom(at));
+  }
+
+  $effect(() => {
+    if (!cms) {
+      seeing = false;
+    }
+  });
 
   async function select(source: Source, instance = 0) {
     bridge.reveal(source, instance);
@@ -3092,6 +3108,8 @@
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
+  const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
+  const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
   $effect.pre(() => {
     editorMode = modeAfterView(shown, editorMode);
   });
@@ -3486,7 +3504,7 @@
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 {#snippet seoEditor()}
-  {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
+  {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
 
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
@@ -3605,7 +3623,7 @@
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
         {#if cms && bridged}
-          <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} />
+          <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} />
         {:else if mode === Mode.Design && bridged && !editing}
           <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
             {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}>{#if hoverTranslation}<div class="tags"><TranslationBadge name={hoverTranslation.key} /></div>{/if}</div>{/if}
@@ -3732,22 +3750,24 @@
         {/each}
       </div>
     </div>
-    {#if bottomPanel !== BottomPanel.None}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
+    {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
     <footer class="strip" data-testid="strip">
-      {#if !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
-      <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>
-      <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>
-      <QuickAskRunning tohost={toHost} onopenchat={() => !hides(Part.Agent) && openAgents()} />
+      {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
+      {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
+      {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
+      {#if inBottom(BottomItem.QuickAsk)}<QuickAskRunning tohost={toHost} onopenchat={() => !hides(Part.Agent) && openAgents()} />{/if}
       <span class="spacer"></span>
-      <VariantNote view={pageVariantView} />
-      {#if runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
-      {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
-      {#if cloudOn}<button type="button" class="icon logs-toggle" class:on={leftTab === LeftTab.Comments} title="Comments" aria-label="Toggle Comments" aria-pressed={leftTab === LeftTab.Comments} data-testid="comments-toggle" onclick={() => ((leftTab = leftTab === LeftTab.Comments ? LeftTab.Layers : LeftTab.Comments), savePrefs())}><TabComments size={13} />{#if tabCount(unreadComments, COMMENTS_BADGE_CAP)}{@const badge = tabCount(unreadComments, COMMENTS_BADGE_CAP)}<span class="badge" data-testid="comments-badge">{badge?.text}</span>{/if}</button>{/if}
-      <button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>
+      {#if inBottom(BottomItem.Variant)}<VariantNote view={pageVariantView} />{/if}
+      {#if inBottom(BottomItem.Runtime) && runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
+      {#if inBottom(BottomItem.Focus) && barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
+      {#if inBottom(BottomItem.Comments) && cloudOn}<button type="button" class="icon logs-toggle" class:on={leftTab === LeftTab.Comments} title="Comments" aria-label="Toggle Comments" aria-pressed={leftTab === LeftTab.Comments} data-testid="comments-toggle" onclick={() => ((leftTab = leftTab === LeftTab.Comments ? LeftTab.Layers : LeftTab.Comments), savePrefs())}><TabComments size={13} />{#if tabCount(unreadComments, COMMENTS_BADGE_CAP)}{@const badge = tabCount(unreadComments, COMMENTS_BADGE_CAP)}<span class="badge" data-testid="comments-badge">{badge?.text}</span>{/if}</button>{/if}
+      {#if inBottom(BottomItem.Motion)}<button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>{/if}
+      {#if inBottom(BottomItem.Logs)}
       <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
         <TerminalIcon size={13} />
         {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
       </button>
+      {/if}
     </footer>
   </section>
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
@@ -3774,6 +3794,7 @@
       </ScrollTabs>
       {/if}
       <Tabs.Content value={Tab.Properties}>
+        {@const { picked, several } = barShown}
         {#if mount && viewing === View.Focus && mount.controls.length}
           <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} />
         {/if}
@@ -3793,9 +3814,11 @@
             <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
-          <ElementTabs value={elementTab} issues={pickedProblems.length} onpick={(next) => (elementTab = next)} />
-          {#if elementTab === ElementTab.Issues}
+          <ElementTabs value={tabShown} issues={pickedProblems.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
+          {#if tabShown === ElementTab.Issues}
             <ElementIssues items={pickedProblems} ignored={pickedIgnored} onact={act} />
+          {:else if tabShown === ElementTab.Seo}
+            <div class="element-seo" data-testid="element-seo"><SeoPanel seo={seoShown} route={seoRoute!} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></div>
           {:else}
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
@@ -3868,7 +3891,7 @@
             <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
           {/if}
         {:else}
-          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel {seo} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
+          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} onsee={(item) => seeInPreview(item.at)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} /></section>{/if}</div>
         {/if}
       </div>
       {#if changesOpen}
@@ -4091,6 +4114,10 @@
     color: var(--ui-text-3);
     font-size: var(--ui-text-sm);
     font-weight: 600;
+  }
+
+  .element-seo {
+    padding: 12px 12px 24px;
   }
 
   .seo-bar {

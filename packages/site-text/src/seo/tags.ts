@@ -16,6 +16,8 @@ type Spec = { tag: 'meta' | 'link'; by: string; is: string; holds: 'content' | '
 
 const SPECS: Record<Exclude<SeoKey, SeoKey.Title | SeoKey.Noindex>, Spec[]> = {
   [SeoKey.Description]: [{ tag: 'meta', by: 'name', is: 'description', holds: 'content' }],
+  [SeoKey.OgTitle]: [{ tag: 'meta', by: 'property', is: 'og:title', holds: 'content' }],
+  [SeoKey.OgDescription]: [{ tag: 'meta', by: 'property', is: 'og:description', holds: 'content' }],
   [SeoKey.Image]: [
     { tag: 'meta', by: 'property', is: 'og:image', holds: 'content' },
     { tag: 'meta', by: 'name', is: 'twitter:image', holds: 'content' }
@@ -98,7 +100,7 @@ export function tagReader(dialect: Dialect) {
     if (title) {
       out[SeoKey.Title] = { value: flat(decodeEntities(title[1])), state: dialect.braces && title[1].includes('{') ? State.Dynamic : State.Literal, ...(dialect.braces && title[1].includes('{') && { expression: title[1].trim() }) };
     }
-    for (const key of [SeoKey.Description, SeoKey.Image, SeoKey.Video, SeoKey.Canonical] as const) {
+    for (const key of [SeoKey.Description, SeoKey.OgTitle, SeoKey.OgDescription, SeoKey.Image, SeoKey.Video, SeoKey.Canonical] as const) {
       const read = SPECS[key].map((spec) => readSpec(text, region, spec)).find(Boolean);
       read && (out[key] = read);
     }
@@ -245,6 +247,8 @@ type Setter = (text: string, dialect: Dialect, value: string) => Wrote;
 const SETTERS: Record<SeoKey, Setter> = {
   [SeoKey.Title]: setTitle,
   [SeoKey.Description]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.Description][0], value),
+  [SeoKey.OgTitle]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.OgTitle][0], value),
+  [SeoKey.OgDescription]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.OgDescription][0], value),
   [SeoKey.Image]: setImage,
   [SeoKey.Video]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.Video][0], value),
   [SeoKey.Canonical]: (text, dialect, value) => setSpec(text, dialect, SPECS[SeoKey.Canonical][0], value),

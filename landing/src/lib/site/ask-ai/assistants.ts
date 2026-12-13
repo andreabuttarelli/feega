@@ -38,6 +38,6 @@ export const ASSISTANTS: readonly Assistant[] = [
   }
 ];
 
-export function askUrl(assistant: Pick<Assistant, 'endpoint'>): string {
-  return `${assistant.endpoint}?${PROMPT_PARAM}=${encodeURIComponent(ASK_PROMPT)}`;
+export function askUrl(assistant: Pick<Assistant, 'endpoint'>, prompt: string = ASK_PROMPT): string {
+  return `${assistant.endpoint}?${PROMPT_PARAM}=${encodeURIComponent(prompt)}`;
 }

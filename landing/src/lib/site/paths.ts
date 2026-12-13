@@ -6,6 +6,7 @@ import { topicPath } from './topics/topic';
 import { TEMPLATE_PATHS } from './templates';
 import { AGENCIES_PATH } from './agencies';
 import { HEADLESS_PATH } from './headless';
+import { SLOP_PATH, TOOLS_PATH, USER_TEST_PATH } from './tools';
 import { ALTERNATIVES, ALTERNATIVES_PATH, alternativePath } from './alternatives';
 
 export const PRICING_PATH = '/pricing';
@@ -15,6 +16,7 @@ export type SiteGroup = { readonly name: string; readonly paths: readonly string
 export const SITE_GROUPS: readonly SiteGroup[] = [
   { name: 'pages', paths: ['/', PRICING_PATH, AGENCIES_PATH, HEADLESS_PATH, DOWNLOAD_PATH, '/changelog', ...Object.keys(LEGAL_DOCS).map((slug) => `/${slug}`)] },
   { name: 'plugins', paths: [PLUGINS_PATH, ICONS_PATH] },
+  { name: 'tools', paths: [TOOLS_PATH, SLOP_PATH, USER_TEST_PATH] },
   { name: 'alternatives', paths: [ALTERNATIVES_PATH, ...Object.keys(ALTERNATIVES).map(alternativePath)] },
   { name: 'templates', paths: TEMPLATE_PATHS },
   { name: 'integrations', paths: HUBS.flatMap((h) => [h.path, ...Object.keys(h.topics).map((slug) => topicPath(h, slug))]) }

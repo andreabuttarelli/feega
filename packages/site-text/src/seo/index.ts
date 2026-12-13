@@ -4,7 +4,7 @@ import { unprefixed } from '../routes';
 import { Outcome, referenceOf, resolveReference, writeTranslation, type Found } from '../i18n-resolve';
 import type { ProjectFiles } from '../i18n-files';
 import type { PageContext } from '../i18n-locale';
-import { Framework, KEYS, Origin, REFUSED, SeoKey, State, type Changes, type Reading, type Readings } from './model';
+import { Framework, KEYS, LOCKED_NOTE, Origin, REFUSED, SeoKey, State, type Changes, type Reading, type Readings } from './model';
 import { RULES, type Rule } from './rules';
 
 export { Framework, Origin, SeoKey } from './model';
@@ -81,7 +81,7 @@ function fieldOf(key: SeoKey, readings: Readings, layers: Layer[], target: Targe
     return { key, value: own.value, origin: Origin.Page, file: target.page, note: '' };
   }
   if (own.state === State.Dynamic) {
-    return { key, value: '', origin: Origin.Locked, file: target.page, note: REFUSED.dynamic };
+    return { key, value: '', origin: Origin.Locked, file: target.page, note: LOCKED_NOTE };
   }
   const above = layers.find((layer) => layer.readings[key].state === State.Literal);
 

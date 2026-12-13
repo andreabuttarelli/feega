@@ -4,6 +4,7 @@ import type { Probe } from '../host/content/agency-types';
 import { FieldType, Input } from '../host/content/field-types';
 import type { FieldView } from '../host/content/content-state';
 import { FormKind, Patch, fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
+import type { Seen } from '../messages';
 import { OutlineKind, type OutlineItem } from './content-outline';
 
 const at = (line: number) => ({ file: 'index.html', line, col: 1 });
@@ -147,5 +148,62 @@ describe('formItems with languages and formats', () => {
     expect(shown.locale).toBeUndefined();
     expect(shown.siblings).toBeUndefined();
     expect(shown.patch).toBe(Patch.Text);
+  });
+});
+
+describe('hidden fields', () => {
+  const shown: Seen = { display: 'block', visibility: 'visible', width: 120, height: 20, ariaHidden: false, text: 'Back to top' };
+  const outline = (seen: Seen): OutlineItem[] => [{ ...item(1, 'p', OutlineKind.Text), seen }];
+  const probes = { [key(1)]: probe(1, 'p', { text: 'Back to top' }) };
+
+  it('lists a field that is on the page', () => {
+    expect(formItems(outline(shown), probes)).toHaveLength(1);
+  });
+
+  it('lists a field whose live data is unknown', () => {
+    expect(formItems([item(1, 'p', OutlineKind.Text)], probes)).toHaveLength(1);
+  });
+
+  it.each([
+    ['display none', { display: 'none' }],
+    ['visibility hidden', { visibility: 'hidden' }],
+    ['no width', { width: 0 }],
+    ['no height', { height: 0 }],
+    ['aria-hidden', { ariaHidden: true }]
+  ])('does not list a field with %s', (_name, change) => {
+    expect(formItems(outline({ ...shown, ...change }), probes)).toEqual([]);
+  });
+
+  it('lists a field that has no box of its own but shows its children', () => {
+    expect(formItems(outline({ ...shown, display: 'contents', width: 0, height: 0 }), probes)).toHaveLength(1);
+  });
+
+  it('keeps a visible locked field', () => {
+    const locked = { [key(1)]: probe(1, 'p', { editability: Editability.CodeText, hint: 'Set by the developer' }) };
+
+    expect(formItems(outline(shown), locked)[0].locked).toBe(true);
+  });
+});
+
+describe('locked fields', () => {
+  const seen = (text: string, src?: string): Seen => ({ display: 'block', visibility: 'visible', width: 120, height: 20, ariaHidden: false, text, ...(src && { src }) });
+  const locked = (line: number, tag: string, rest: Partial<Probe> = {}) => ({ [key(line)]: probe(line, tag, { editability: tag === 'img' ? Editability.CodeMedia : Editability.CodeText, hint: 'Set by the developer', ...rest }) });
+
+  it('shows the text the page renders, read only', () => {
+    const [field] = formItems([{ ...item(1, 'p', OutlineKind.Text), seen: seen('click any element of your running app') }], locked(1, 'p'));
+
+    expect(field.value).toBe('click any element of your running app');
+    expect(field.locked).toBe(true);
+    expect(field.patch).toBe(Patch.None);
+  });
+
+  it('shows the picture the page renders', () => {
+    const [field] = formItems([{ ...item(1, 'img', OutlineKind.Media), seen: seen('', '/hero.svg') }], locked(1, 'img'));
+
+    expect(field.value).toBe('/hero.svg');
+  });
+
+  it('does not list a locked element that renders no text', () => {
+    expect(formItems([{ ...item(1, 'a', OutlineKind.Action), seen: seen('') }], locked(1, 'a'))).toEqual([]);
   });
 });

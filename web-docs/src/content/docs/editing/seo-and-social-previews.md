@@ -13,6 +13,7 @@ Every page has a SEO panel. It reads the page's metadata from your code and writ
 
 - Design mode: the SEO entry in the rail opens the page checks and Page SEO in the left bar, with or without a selection.
 - Social video: an og:video address, written as openGraph.videos, ogVideo or an og:video tag. The previews switch between Google, X, LinkedIn, Facebook, WhatsApp and iMessage, and Slack and Discord.
+- Right bar: with an element selected on a page, the **SEO** tab sits between **Style** and **Issues**. It holds the same fields and previews. It is not shown in a component view.
 - CMS mode: the page form ends with a SEO section.
 - Studio: the page form has the same SEO section. Changes save as a draft and go live when you publish. Picture upload is not available there yet, so the social image takes an address.
 
@@ -22,6 +23,8 @@ Every page has a SEO panel. It reads the page's metadata from your code and writ
 |---|---|
 | Title | The page title. Keep it near 60 characters |
 | Description | The summary under the title in search results. Keep it near 155 characters |
+| Share title | The title shown in social cards, written as `og:title`. Empty means the page title is used |
+| Share description | The text shown in social cards, written as `og:description` |
 | Social image | The picture shown when the page is shared. Upload one or type an address |
 | Canonical address | The preferred address of the page. Developers only |
 | Hide from search engines | Adds `noindex`. Developers only |
@@ -47,7 +50,7 @@ When the page has no value of its own but its layout does, the field shows the l
 
 ## Values that are not literals
 
-A value computed in code, such as `generateMetadata` or `title={data.title}`, is shown locked with the reason. Feega never overwrites it. A Next.js client component cannot export metadata, so its fields are locked too.
+A value computed in code, such as `generateMetadata` or `title={data.title}`, is shown locked as **Set by the developer**, with the value the page renders and its length counted. Feega never overwrites it. A Next.js client component cannot export metadata, so its fields are locked too.
 
 ## Translated metadata
 

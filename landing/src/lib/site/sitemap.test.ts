@@ -15,7 +15,7 @@ const lastmods = (xml: string): string[] => [...xml.matchAll(/<lastmod>([^<]+)<\
 
 describe('sitemap files', () => {
   it('split the site by kind, so Search Console reports each kind apart', () => {
-    expect(SITEMAPS.map((s) => s.name)).toEqual(['pages', 'plugins', 'alternatives', 'templates', 'integrations']);
+    expect(SITEMAPS.map((s) => s.name)).toEqual(['pages', 'plugins', 'tools', 'alternatives', 'templates', 'integrations']);
   });
 
   it('together list every site path once and no other', () => {

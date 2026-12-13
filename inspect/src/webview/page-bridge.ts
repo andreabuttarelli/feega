@@ -4,7 +4,7 @@ import type { PropControl, Variant } from './prop-controls';
 import { frameIsExternal, routeFromFrame } from './external-pages';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
+import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -39,6 +39,7 @@ export type PageEvents = {
   stepQuiet?: (url: string, viewport: Viewport) => void;
   scrolled: () => void;
   tree: (tree: LayerNode[]) => void;
+  head?: (head: Record<string, string>) => void;
   palette: (palette: Palette) => void;
   settled: (source: string, unapplied: string[]) => void;
   text: (source: string, text: string, was: string, next?: boolean) => void;
@@ -108,6 +109,10 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     }
     if (data?.type === PALETTE_RESULT) {
       on.palette({ document: data.document, tokens: data.tokens, fonts: data.fonts, missing: data.missing ?? [], faces: data.faces ?? [] });
+      return;
+    }
+    if (data?.type === HEAD_RESULT) {
+      on.head?.(data.head);
       return;
     }
     if (data?.type === TREE_RESULT) {
@@ -213,6 +218,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     force: (source: Source | null, state: ElementState) => send({ type: FORCE, source: source ? sourceText(source) : '', state }),
     theme: (themes: Apply[], active: Apply[]) => send({ type: THEME, themes, active: active[0] ?? null, also: active.slice(1) }),
     tree: () => send({ type: TREE }),
+    head: () => send({ type: HEAD }),
     record: (on: boolean) => send({ type: RECORD, on }, Target.Page),
     openPath: (steps: PathStep[]) => send({ type: OPEN_PATH, steps: steps.map(({ act, ...rest }) => ({ ...rest, kind: act })) }, Target.Page),
     palette: () => send({ type: PALETTE }),

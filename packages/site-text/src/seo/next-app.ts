@@ -12,6 +12,8 @@ type Path = string[];
 
 const PATHS: Partial<Record<SeoKey, Path[]>> = {
   [SeoKey.Description]: [['description']],
+  [SeoKey.OgTitle]: [['openGraph', 'title']],
+  [SeoKey.OgDescription]: [['openGraph', 'description']],
   [SeoKey.Canonical]: [['alternates', 'canonical']]
 };
 
@@ -105,6 +107,8 @@ function read(text: string): Readings {
   }
   out[SeoKey.Title] = titleOf(text, root);
   out[SeoKey.Description] = valueAt(text, root, PATHS[SeoKey.Description]![0]);
+  out[SeoKey.OgTitle] = valueAt(text, root, PATHS[SeoKey.OgTitle]![0]);
+  out[SeoKey.OgDescription] = valueAt(text, root, PATHS[SeoKey.OgDescription]![0]);
   out[SeoKey.Canonical] = valueAt(text, root, PATHS[SeoKey.Canonical]![0]);
   out[SeoKey.Image] = mediaOf(text, root, 'images');
   out[SeoKey.Video] = mediaOf(text, root, 'videos');
@@ -237,6 +241,8 @@ type Setter = (text: string, open: number, value: string, unit: string) => strin
 const SETTERS: Record<SeoKey, Setter> = {
   [SeoKey.Title]: setTitle,
   [SeoKey.Description]: (text, open, value, unit) => setText(text, open, PATHS[SeoKey.Description]![0], value, unit),
+  [SeoKey.OgTitle]: (text, open, value, unit) => setText(text, open, PATHS[SeoKey.OgTitle]![0], value, unit),
+  [SeoKey.OgDescription]: (text, open, value, unit) => setText(text, open, PATHS[SeoKey.OgDescription]![0], value, unit),
   [SeoKey.Canonical]: (text, open, value, unit) => setText(text, open, PATHS[SeoKey.Canonical]![0], value, unit),
   [SeoKey.Image]: setMedia(IMAGES),
   [SeoKey.Video]: setMedia(VIDEOS),

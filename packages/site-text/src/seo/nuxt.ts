@@ -17,6 +17,8 @@ const META: Partial<Record<SeoKey, Entry>> = {
 const SEO_KEYS: Record<SeoKey, string[]> = {
   [SeoKey.Title]: ['title'],
   [SeoKey.Description]: ['description'],
+  [SeoKey.OgTitle]: ['ogTitle'],
+  [SeoKey.OgDescription]: ['ogDescription'],
   [SeoKey.Image]: ['ogImage', 'twitterImage'],
   [SeoKey.Video]: ['ogVideo'],
   [SeoKey.Canonical]: [],
@@ -24,6 +26,8 @@ const SEO_KEYS: Record<SeoKey, string[]> = {
 };
 
 const OG_VIDEO: Entry = { by: 'property', is: 'og:video', holds: 'content' };
+const OG_TITLE: Entry = { by: 'property', is: 'og:title', holds: 'content' };
+const OG_DESCRIPTION: Entry = { by: 'property', is: 'og:description', holds: 'content' };
 
 const openOf = (text: string, pattern: RegExp): number | null => {
   const found = pattern.exec(text);
@@ -82,6 +86,8 @@ function read(text: string): Readings {
   const first = (...options: Reading[]) => options.find(present) ?? options[0];
   out[SeoKey.Title] = first(stringProp(text, seo, 'title'), stringProp(text, head, 'title'));
   out[SeoKey.Description] = first(stringProp(text, seo, 'description'), entryValue(text, head, META[SeoKey.Description]!, 'meta'));
+  out[SeoKey.OgTitle] = first(stringProp(text, seo, 'ogTitle'), entryValue(text, head, OG_TITLE, 'meta'));
+  out[SeoKey.OgDescription] = first(stringProp(text, seo, 'ogDescription'), entryValue(text, head, OG_DESCRIPTION, 'meta'));
   out[SeoKey.Image] = first(stringProp(text, seo, 'ogImage'), entryValue(text, head, { by: 'property', is: 'og:image', holds: 'content' }, 'meta'));
   out[SeoKey.Video] = first(stringProp(text, seo, 'ogVideo'), entryValue(text, head, OG_VIDEO, 'meta'));
   out[SeoKey.Canonical] = entryValue(text, head, { by: 'rel', is: 'canonical', holds: 'href' }, 'link');
@@ -168,6 +174,8 @@ function setSeoKeys(text: string, key: SeoKey, value: string, unit: string): str
 
 const ALTERNATE: Partial<Record<SeoKey, { list: 'meta'; entry: Entry }>> = {
   [SeoKey.Description]: { list: 'meta', entry: META[SeoKey.Description]! },
+  [SeoKey.OgTitle]: { list: 'meta', entry: OG_TITLE },
+  [SeoKey.OgDescription]: { list: 'meta', entry: OG_DESCRIPTION },
   [SeoKey.Image]: { list: 'meta', entry: { by: 'property', is: 'og:image', holds: 'content' } },
   [SeoKey.Video]: { list: 'meta', entry: OG_VIDEO }
 };

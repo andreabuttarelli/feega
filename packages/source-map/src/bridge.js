@@ -11,6 +11,7 @@ import { watchLinks } from './links.js';
 import { watchErrors } from './site-errors.js';
 import { CHECK, CHECKED, CHECK_LINKS, LINKS_CHECKED, checkReport, linkStatuses } from './site-check.js';
 import { OUTLINE, OUTLINED, outlineOf } from './outline.js';
+import { HEAD, HEAD_RESULT, headOf } from './head-read.js';
 import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
 import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
@@ -192,6 +193,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       const answer = reply;
       siteErrors && linkStatuses(request.paths, { fetchFn: siteErrors.quietFetch, concurrency: request.concurrency }).then((results) => answer({ type: LINKS_CHECKED, results }));
     },
+    [HEAD]: () => reply({ type: HEAD_RESULT, head: headOf(doc) }),
     [FREEZE]: () => freezePage(doc),
     [CAPTURE]: (request) => {
       const answer = reply;

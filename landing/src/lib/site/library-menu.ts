@@ -1,5 +1,6 @@
 import { PixelIcon } from './alternatives/pixel';
 import { HEADER_LINKS } from './links';
+import { TOOLS_PATH } from './tools';
 
 export const LIBRARY_LABEL = 'library';
 
@@ -17,7 +18,8 @@ export const LIBRARY_ITEMS: readonly LibraryItem[] = [
     icon: PixelIcon.Templates,
     describe: () => 'free sections and components for Svelte, React, Vue and Astro'
   },
-  { href: '/plugins', label: 'plugins', icon: PixelIcon.Plugin, describe: () => 'extend the editor' }
+  { href: '/plugins', label: 'plugins', icon: PixelIcon.Plugin, describe: () => 'extend the editor' },
+  { href: TOOLS_PATH, label: 'free tools', icon: PixelIcon.Gauge, describe: () => 'small checkers for your own site, no sign-up' }
 ];
 
 const LIBRARY_HREFS: readonly string[] = LIBRARY_ITEMS.map((item) => item.href);
