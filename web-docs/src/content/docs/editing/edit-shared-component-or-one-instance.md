@@ -14,7 +14,8 @@ In Figma, a main component lives in a design file and instances follow it there.
 One line under the breadcrumb is the impact label. It updates when you select an element and when the scope, state, breakpoint or theme changes.
 
 - **This element only** means the edit stays in this element. In a list, it reads **This file only · ×N on this page**.
-- **Button component · used in 4 files · ×3 here** means the edit lands in the source of the component, so every file that imports it is affected. The first number is the files that use the component. The second is the instances on the current page, and it shows when there is more than one.
+- **Button component · used in 4 places · ×3 here** means the edit lands in the source of the component, so every file that imports it is affected. The first number is the files that use the component. The second is the instances on the current page, and it shows when there is more than one.
+- **.card used in 14 places · 3 files** and **--brand used in 7 places** mean the edit lands in a CSS class or a variable that many elements share.
 - **Impact unknown** means Feega cannot tell where the edit lands. Hover the label for the reason.
 
 Click the label to list the files that use the component. Click a file to open it at the usage. Tests and stories do not count.
@@ -28,7 +29,7 @@ The scope toggle sits below the impact label. It has two buttons:
 
 ## How do I change just one instance?
 
-To change a single usage of a shared component, click **Only this one** next to the impact label. The right-click menu of the selected element has the same action as **Detach instance**.
+To change a single usage of a shared component, click **This element only** next to the impact label, opposite **Everywhere**. For a class edit held for preview, **This element only** writes the edit on the element instead of the class. A variable has no per-element override, so Feega only warns that the edit changes every place. The right-click menu of the selected element has the same action as **Detach instance**.
 
 Detach does this:
 
@@ -45,3 +46,7 @@ Detach works on React (`.tsx`, `.jsx`), Svelte, Vue and Astro components. On oth
 - [Components](/editing/components/) lists every component and how many files use each one.
 - [Classes](/editing/classes/) edits a CSS rule once for every element that uses it.
 - [Undo and changes](/editing/undo-and-changes/) shows and reverts what you changed.
+
+## How do I see what an edit changed?
+
+Each row in the Changes list shows a one-line summary such as **padding 12px → 16px**, the files and line counts (**Button.svelte +1 −1**), and, for a shared component, class or variable, a badge **used in N places**. Click the line counts to expand the exact lines, old in red and new in green. Click the badge to list the places and open one.

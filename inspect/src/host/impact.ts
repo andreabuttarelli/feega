@@ -79,6 +79,7 @@ const HOLD_REASON: { [K in ImpactKind]: (impact: Extract<Impact, { kind: K }>) =
   [ImpactKind.Local]: () => null,
   [ImpactKind.Component]: () => null,
   [ImpactKind.Class]: (impact) => (impact.elements > 1 ? `.${impact.name} is used in ${impact.elements} elements, ${impact.files.length} files` : null),
+  [ImpactKind.Token]: (impact) => (impact.places > 1 ? `${impact.name} is used in ${impact.places} places` : null),
   [ImpactKind.Unknown]: (impact) => impact.reason
 };
 

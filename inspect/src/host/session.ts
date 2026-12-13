@@ -35,7 +35,7 @@ import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type Blast, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { addPlugin } from './add-plugin';
@@ -71,13 +71,15 @@ import { copyImage, previewImage } from './image-copy';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
 import { ignoredProblems } from './ignored-config';
-import { fileEdits, type Snapshot, type Written } from './file-edits';
+import { fileEdits, type Change, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
 import { classOf, classesAt, classIndex } from './classes';
 import { classImpactOf, holdReason, impactOf } from './impact';
 import { usageIndex } from './usages';
 import { fsWatch } from './file-watch';
 import { diffOf } from './diff-preview';
+import { reviewOf } from './change-diff';
+import { blastOf, tokenImpactOf } from './blast';
 import type { KeptServers } from './kept-servers';
 import { forget, remember, type Memo } from './orphans';
 import { Stored, type Platform } from './platform';
@@ -219,7 +221,8 @@ const WEBVIEW_USAGE: Record<WebviewUsage, UsageKind> = {
 const IMPACT_CLASS: Partial<Record<ImpactKind, string>> = {
   [ImpactKind.Local]: 'local',
   [ImpactKind.Component]: 'shared',
-  [ImpactKind.Class]: 'class'
+  [ImpactKind.Class]: 'class',
+  [ImpactKind.Token]: 'token'
 };
 
 const ONBOARDING_MCP_CHOICE = 'mcp';
@@ -399,10 +402,23 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling } });
   }
 
+  const reviews = new Map<number, { summary: string; diffs: FileDiff[] }>();
+  const blasts = new Map<number, Blast>();
+  let blastNext: Blast | null = null;
+
+  function reviewed(change: Change): { summary: string; diffs: FileDiff[]; blast?: Blast } {
+    if (!reviews.has(change.id)) {
+      reviews.set(change.id, reviewOf(change, edits.changesOf(change.id)));
+    }
+    const blast = blasts.get(change.id);
+
+    return { ...reviews.get(change.id)!, ...(blast ? { blast } : {}) };
+  }
+
   async function postHistory() {
     await platform.store(Stored.History, edits.snapshot());
     await post({ kind: ToView.Ignored, entries: await ignoredProblems(root) });
-    await post({ kind: ToView.History, changes: edits.history().map((change) => ({ ...change, by: authors.get(change.id) })), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
+    await post({ kind: ToView.History, changes: edits.history().map((change) => ({ ...change, ...reviewed(change), by: authors.get(change.id) })), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   }
 
   async function editDetails(out: Written & { ok: true }, ask: EditAsk | null, replay: Replay): Promise<EditDetails> {
@@ -481,6 +497,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (out.ok && replay === Replay.Fresh && author && written !== null) {
       authors.set(written, author.name);
     }
+    if (out.ok && replay === Replay.Fresh && blastNext && written !== null) {
+      blasts.set(written, blastNext);
+    }
+    blastNext = null;
     usages.invalidate();
     classes.invalidate();
     await postHistory();
@@ -990,8 +1010,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     })
     ?.catch(() => null);
 
+  async function impactFound(ask: ImpactAsk): Promise<Impact> {
+    if (ask.cls) {
+      return classImpactOf(classOf(await classes.snapshot(), ask.cls));
+    }
+    const found = await impactOf(root, ask, edits.targets, usages);
+    const token = found.kind === ImpactKind.Unknown && ask.value ? tokenImpactOf(await edits.designScan(), ask.value) : null;
+
+    return token ?? found;
+  }
+
   async function impact(ask: ImpactAsk) {
-    const found = ask.cls ? classImpactOf(classOf(await classes.snapshot(), ask.cls)) : await impactOf(root, ask, edits.targets, usages);
+    const found = await impactFound(ask);
     lastImpact = IMPACT_CLASS[found.kind];
 
     return found;
@@ -1064,6 +1094,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (gate === Gate.Ask && (await held(ask))) {
       return null;
     }
+    blastNext = blastOf(await impactFound(ask));
     return edits.edit(ask).then((out) => edited(out, ask));
   }
   const showMotion = () => edits.motionScan().then((model) => post({ kind: ToView.Motion, model }));

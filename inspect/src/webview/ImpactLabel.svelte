@@ -3,6 +3,7 @@
   import Layers from '@lucide/svelte/icons/layers';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { Impact, Source } from '../messages';
+  import { blastOf, placesOf } from '../host/blast';
   import { ImpactIcon, impactView } from './impact-view';
 
   type Props = { impact: Impact | null; instances: number; detachable: boolean; detachReason?: string; ondetach: () => void; onopen: (at: Source) => void };
@@ -13,6 +14,7 @@
 
   const view = $derived(impactView(impact, instances));
   const Icon = $derived(ICONS[view.icon]);
+  const blast = $derived(impact ? blastOf(impact) : null);
 
   let listed = $state(false);
 </script>
@@ -24,8 +26,13 @@
     {:else}
       <span class="chip" title={view.hint}><Icon size={12} />{view.label}</span>
     {/if}
-    {#if view.files.length && detachable}
-      <button type="button" class="link" data-action="detach" disabled={Boolean(detachReason)} title={detachReason} onclick={ondetach}>Only this one</button>
+    {#if detachable && (blast || view.files.length)}
+      <span class="choice" role="group" aria-label="Where this edit lands">
+        <button type="button" class="link" data-testid="scope-element" disabled={Boolean(detachReason)} title={detachReason} onclick={ondetach}>This element only</button>
+        <button type="button" class="link" data-testid="scope-everywhere" aria-pressed="true" disabled>Everywhere</button>
+      </span>
+    {:else if blast}
+      <span class="warning" data-testid="blast-warning">Changes all {placesOf(blast.places)}</span>
     {/if}
   </span>
   {#if listed && view.files.length}
@@ -46,18 +53,16 @@
   .line {
     display: flex;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 2px 8px;
     min-width: 0;
-    white-space: nowrap;
   }
 
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: none;
     border: 0;
     background: none;
     padding: 0;
@@ -93,6 +98,15 @@
   .link:disabled {
     color: var(--ui-text-3);
     cursor: not-allowed;
+  }
+
+  .choice {
+    display: inline-flex;
+    gap: 8px;
+  }
+
+  .warning {
+    color: var(--ui-warning, var(--ui-text-2));
   }
 
   .files {

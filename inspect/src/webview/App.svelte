@@ -256,7 +256,7 @@
   import StructureMenu from './StructureMenu.svelte';
   import ImpactLabel from './ImpactLabel.svelte';
   import PreviewBar from './PreviewBar.svelte';
-  import { applyMessage, heldOf, muteMessage, type Held } from './preview-gate';
+  import { applyMessage, elementMessage, heldOf, muteMessage, type Held } from './preview-gate';
   import { detachState } from './detach';
   import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
@@ -3196,6 +3196,14 @@
     }
   }
 
+  function elementHeld() {
+    const message = held && elementMessage(held);
+    if (message) {
+      toHost(message);
+      held = null;
+    }
+  }
+
   function cancelHeld() {
     held = null;
     if (picked) {
@@ -3844,7 +3852,7 @@
             <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
           </div>
           {/if}
-          {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} />{/if}
+          {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
           <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />

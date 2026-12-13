@@ -103,6 +103,7 @@ export enum ImpactKind {
   Local = 'local',
   Component = 'component',
   Class = 'class',
+  Token = 'token',
   Unknown = 'unknown'
 }
 
@@ -112,7 +113,7 @@ export type ClassInfo = Omit<ClassEntry, 'uses'> & { uses: UseSite[]; elements: 
 
 export type ClassesView = { at: string; element: ClassInfo[]; inFile: ClassInfo[]; dynamic: boolean };
 
-export type Impact = { kind: ImpactKind.Local } | { kind: ImpactKind.Component; name: string; files: UsageSite[] } | { kind: ImpactKind.Class; name: string; elements: number; files: UsageSite[] } | { kind: ImpactKind.Unknown; reason: string };
+export type Impact = { kind: ImpactKind.Local } | { kind: ImpactKind.Component; name: string; files: UsageSite[] } | { kind: ImpactKind.Class; name: string; elements: number; files: UsageSite[] } | { kind: ImpactKind.Token; name: string; places: number; files: UsageSite[] } | { kind: ImpactKind.Unknown; reason: string };
 
 export type ReadAsk = { component: string; usage: string; which?: { index: number; count: number } };
 
@@ -611,7 +612,21 @@ export type BranchView = { state: GitState; branch: string | null; detached: str
 
 export type LaterEdit = { file: string; text: string };
 
-export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
+export enum DiffLineKind {
+  Context = 'context',
+  Added = 'added',
+  Removed = 'removed'
+}
+
+export type DiffLine = { kind: DiffLineKind; old: number | null; now: number | null; text: string };
+
+export type DiffHunk = { lines: DiffLine[] };
+
+export type FileDiff = { path: string; added: number; removed: number; hunks: DiffHunk[]; truncated?: boolean };
+
+export type Blast = { name: string; places: number; sites: UsageSite[] };
+
+export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; summary?: string; diffs?: FileDiff[]; blast?: Blast };
 
 export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 

@@ -34,14 +34,21 @@ export const IMPACT_VIEW: { [K in ImpactKind]: Row<K> } = {
   [ImpactKind.Component]: {
     icon: ImpactIcon.Layers,
     tone: Tone.Shared,
-    label: (impact, instances) => `${impact.name} component · used in ${count(impact.files.length, 'file')}${instances > 1 ? ` · ×${instances} here` : ''}`,
+    label: (impact, instances) => `${impact.name} component · used in ${count(impact.files.length, 'place')}${instances > 1 ? ` · ×${instances} here` : ''}`,
     files: (impact) => impact.files,
     hint: NO_HINT
   },
   [ImpactKind.Class]: {
     icon: ImpactIcon.Layers,
     tone: Tone.Shared,
-    label: (impact) => `.${impact.name} in ${count(impact.elements, 'element')}, ${count(impact.files.length, 'file')}`,
+    label: (impact) => `.${impact.name} used in ${count(impact.elements, 'place')} · ${count(impact.files.length, 'file')}`,
+    files: (impact) => impact.files,
+    hint: NO_HINT
+  },
+  [ImpactKind.Token]: {
+    icon: ImpactIcon.Layers,
+    tone: Tone.Shared,
+    label: (impact) => `${impact.name} used in ${count(impact.places, 'place')}`,
     files: (impact) => impact.files,
     hint: NO_HINT
   },

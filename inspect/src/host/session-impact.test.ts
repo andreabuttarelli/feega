@@ -115,4 +115,28 @@ describe('impact in the session', () => {
     expect(answers[0]).toMatchObject({ id: 1, impact: { kind: ImpactKind.Local } });
     expect(answers[1]).toMatchObject({ id: 2, impact: { kind: ImpactKind.Component, name: 'Card' } });
   });
+
+  it('la riga della cronologia porta il diff esatto e il raggio d azione', async () => {
+    const { session, sent } = setup();
+
+    await session.edit({ ...cardAsk, at: 'src/components/Button.tsx:4:10' });
+
+    const history = sent.filter((m) => m.kind === ToView.History).at(-1) as Extract<ViewMessage, { kind: ToView.History }>;
+    const [row] = history.changes;
+    expect(row.diffs).toHaveLength(1);
+    expect(row.diffs![0]).toMatchObject({ path: 'src/components/Button.module.css', added: 1, removed: 1 });
+    expect(row.summary).toMatch(/→/);
+    expect(row.blast).toMatchObject({ name: 'Button' });
+    expect(row.blast!.places).toBeGreaterThan(1);
+  });
+
+  it('una riga locale non ha badge', async () => {
+    const { session, sent } = setup();
+
+    await session.edit(cardAsk);
+
+    const history = sent.filter((m) => m.kind === ToView.History).at(-1) as Extract<ViewMessage, { kind: ToView.History }>;
+    expect(history.changes[0].blast).toBeUndefined();
+    expect(history.changes[0].diffs).toHaveLength(1);
+  });
 });

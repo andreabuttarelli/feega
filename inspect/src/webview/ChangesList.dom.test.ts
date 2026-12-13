@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GitHost, GitState, ToHost, type ChangeRow } from '../messages';
+import { DiffLineKind, GitHost, GitState, ToHost, type ChangeRow } from '../messages';
 import ChangesList from './ChangesList.svelte';
 import { git } from './git-state.svelte';
 
@@ -125,5 +125,78 @@ describe('the changes panel', () => {
     expect(list.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(dock.contains(byId('git-commit'))).toBe(true);
     expect(dock.contains(byId('discard-all'))).toBe(true);
+  });
+});
+
+const ctx = (n: number, text: string) => ({ kind: DiffLineKind.Context, old: n, now: n, text });
+
+const REVIEWED: ChangeRow[] = [
+  {
+    id: 9,
+    at: 'src/lib/Button.svelte:4:2',
+    prop: 'padding',
+    value: '16px',
+    scope: '',
+    files: ['src/lib/Button.svelte'],
+    time: 0,
+    summary: 'padding 12px → 16px',
+    diffs: [
+      {
+        path: 'src/lib/Button.svelte',
+        added: 1,
+        removed: 1,
+        hunks: [{ lines: [ctx(3, '.btn {'), { kind: DiffLineKind.Removed, old: 4, now: null, text: '  padding: 12px;' }, { kind: DiffLineKind.Added, old: null, now: 4, text: '  padding: 16px;' }, ctx(5, '}')] }]
+      }
+    ],
+    blast: { name: 'Button', places: 3, sites: [{ file: 'src/Home.svelte', line: 3 }, { file: 'src/Pricing.svelte', line: 8 }, { file: 'src/Team.svelte', line: 2 }] }
+  }
+];
+
+const showReviewed = () => {
+  const handlers = { onselect: vi.fn(), onopen: vi.fn(), ondiff: vi.fn(), onrevert: vi.fn(), onrevertall: vi.fn(), onscm: vi.fn(), onai: vi.fn() };
+  mounted = mount(ChangesList, { target: document.body, props: { changes: REVIEWED, ...handlers } });
+  flushSync();
+
+  return handlers;
+};
+
+describe('the change review', () => {
+  it('summarises the edit and counts the lines per file', () => {
+    showReviewed();
+
+    const row = document.querySelector('.row')!;
+    expect(row.querySelector('[data-testid="change-summary"]')!.textContent).toBe('padding 12px → 16px');
+    expect(row.querySelector('[data-testid="change-stat"]')!.textContent).toBe('Button.svelte +1 −1');
+  });
+
+  it('expands to the exact old and new lines, colour-coded', () => {
+    showReviewed();
+
+    expect(byId('change-diff')).toBeNull();
+    click('change-stat');
+
+    const diff = byId('change-diff')!;
+    expect(diff.querySelector('.removed')!.textContent).toContain('padding: 12px;');
+    expect(diff.querySelector('.added')!.textContent).toContain('padding: 16px;');
+    expect(diff.querySelectorAll('.context')).toHaveLength(2);
+  });
+
+  it('shows the badge on the row and lists the places on demand', () => {
+    const { onopen } = showReviewed();
+
+    expect(byId('blast-badge')!.textContent).toContain('Button used in 3 places');
+    expect(byId('blast-sites')).toBeNull();
+
+    click('blast-badge');
+    (byId('blast-sites')!.querySelector('button') as HTMLElement).click();
+
+    expect(onopen).toHaveBeenCalledWith({ file: 'src/Home.svelte', line: 3, col: 1 });
+  });
+
+  it('has no badge or diff on a plain row', () => {
+    show();
+
+    expect(byId('blast-badge')).toBeNull();
+    expect(byId('change-stat')).toBeNull();
   });
 });

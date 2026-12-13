@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { Gate, ToHost, ToView, type EditAsk } from '../messages';
 import { SettingKey } from '../settings';
-import { applyMessage, heldOf, muteMessage, summaryOf } from './preview-gate';
+import { Scope } from '@feega/live-edit/scoped-rule';
+import { applyMessage, elementMessage, heldOf, muteMessage, summaryOf } from './preview-gate';
 
 const ask: EditAsk = { at: 'src/Hero.tsx:4:10', prop: LiveProp.Color, value: 'blue' };
 const files = [{ path: 'src/Hero.css', line: 2, removed: ['  color: red;'], added: ['  color: blue;'] }];
@@ -33,5 +34,15 @@ describe('preview gate', () => {
   it('il riepilogo dice quali file cambiano', () => {
     expect(summaryOf(files)).toBe('src/Hero.css:2');
     expect(summaryOf([...files, { path: 'a.tsx', line: 1, removed: [], added: ['x'] }])).toBe('src/Hero.css:2, a.tsx:1');
+  });
+
+  it('una modifica di classe puo essere ridotta a questo elemento solo', () => {
+    const classed: EditAsk = { ...ask, cls: { name: 'card' } as unknown as EditAsk['cls'] };
+
+    expect(elementMessage({ ask: classed, reason: '', files })).toEqual({ kind: ToHost.Edit, ask: { ...ask, scope: Scope.Element }, gate: Gate.Apply });
+  });
+
+  it('senza classe non c e un percorso di sovrascrittura', () => {
+    expect(elementMessage({ ask, reason: '', files })).toBeNull();
   });
 });
