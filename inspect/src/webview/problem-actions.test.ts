@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProblemAction, actionsOf } from './problem-actions';
+import { ProblemAction, actionsOf, rolesOf } from './problem-actions';
 import { Origin, type Problem } from './problem-pins';
 import { Severity } from './site-issues';
 
@@ -24,5 +24,21 @@ describe('actionsOf', () => {
 
   it('offers only Restore for an ignored problem', () => {
     expect(actionsOf(problem({ ignored: true }))).toEqual([ProblemAction.Restore]);
+  });
+});
+
+describe('rolesOf', () => {
+  const drift = { scope: 'colour', token: '--white', at: { file: 'a', line: 1, col: 1 } } as Problem['drift'];
+
+  it('makes the direct fix primary and the agent secondary', () => {
+    expect(rolesOf(problem({ origin: Origin.Drift, drift }))).toEqual({ primary: ProblemAction.Link, secondary: ProblemAction.Agent, tertiary: ProblemAction.Ignore });
+  });
+
+  it('makes the agent primary when there is no direct fix', () => {
+    expect(rolesOf(problem({ origin: Origin.Check }))).toEqual({ primary: ProblemAction.Agent, secondary: null, tertiary: ProblemAction.Ignore });
+  });
+
+  it('keeps Restore alone as the tertiary of an ignored problem', () => {
+    expect(rolesOf(problem({ ignored: true }))).toEqual({ primary: null, secondary: null, tertiary: ProblemAction.Restore });
   });
 });

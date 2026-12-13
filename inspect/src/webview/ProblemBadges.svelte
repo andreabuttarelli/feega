@@ -1,16 +1,28 @@
 <script lang="ts">
+  import EyeOff from '@lucide/svelte/icons/eye-off';
+  import Link from '@lucide/svelte/icons/link';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import SpellCheck from '@lucide/svelte/icons/spell-check';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import type { Rect } from '../messages';
+  import type { Component } from 'svelte';
+  import type { Rect, Source } from '../messages';
   import { anchorOf, placeCard, type CardSpot } from './float-card';
   import { portal } from './portal';
-  import { ACTION_LABEL, actionsOf, type ProblemAction } from './problem-actions';
-  import { shown, type Problem, type ProblemPin } from './problem-pins';
+  import { ACTION_LABEL, ProblemAction, rolesOf } from './problem-actions';
+  import { LEVEL_LABEL, LEVEL_SCORE, SCORE_MAX, levelOf, shown, type Problem, type ProblemPin } from './problem-pins';
 
-  type Props = { area?: HTMLElement | null; pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void };
+  type Props = { area?: HTMLElement | null; pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void; onopen: (at: Source) => void };
 
-  let { area = null, pins, rects, scale, onact, onselect }: Props = $props();
+  let { area = null, pins, rects, scale, onact, onselect, onopen }: Props = $props();
 
   const BADGE_PX = 18;
+  const ICON_PX = 14;
+  const ACTION_ICON: Record<ProblemAction, Component> = { [ProblemAction.Agent]: Sparkles, [ProblemAction.Text]: SpellCheck, [ProblemAction.Link]: Link, [ProblemAction.Ignore]: EyeOff, [ProblemAction.Restore]: RotateCcw };
+  const SCORE_DOTS = Array.from({ length: SCORE_MAX }, (_, index) => index);
+
+  const dirOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
+  const baseOf = (source: Source) => `${source.file.slice(source.file.lastIndexOf('/') + 1)}:${source.line}`;
   const CLOSE_DELAY_MS = 150;
 
   let openId = $state<string | null>(null);
@@ -68,17 +80,32 @@
 {#if open}
   <div class="card" data-testid="problem-card" role="dialog" aria-label="Problems" tabindex="-1" use:portal bind:this={cardEl} style={`cursor:default;left:${spot?.left ?? 0}px;top:${spot?.top ?? 0}px;max-width:${spot ? `${spot.maxWidth}px` : 'none'};max-height:${spot ? `${spot.maxHeight}px` : 'none'};visibility:${spot ? 'visible' : 'hidden'}`} onpointerenter={keepOpen} onpointerleave={leave} onpointerdown={swallow} onpointerup={swallow} onclick={swallow} ondblclick={swallow} oncontextmenu={swallow}>
     {#each open.problems as problem (problem.id)}
+      {@const level = levelOf(problem)}
+      {@const roles = rolesOf(problem)}
       <div class="card-body" data-testid="problem-item" data-severity={problem.severity}>
-        <span class="kind"><i class="mark"></i>{problem.from} · {problem.label}</span>
+        <div class="head">
+          <span class="level" data-testid="problem-level" data-level={level}>
+            <span class="score" data-testid="problem-score" aria-hidden="true">{#each SCORE_DOTS as dotIndex (dotIndex)}<i class:on={dotIndex < LEVEL_SCORE[level]}></i>{/each}</span>
+            {LEVEL_LABEL[level]}
+          </span>
+          <span class="kind">{problem.from} · {problem.label}</span>
+        </div>
         <p>{problem.text}</p>
-        <span class="acts">
-          {#each actionsOf(problem) as action (action)}
-            <button type="button" style="cursor:pointer" data-testid={`problem-${action}`} onclick={(e) => (e.stopPropagation(), onact(problem, action))}>{ACTION_LABEL[action]}</button>
+        <div class="acts">
+          {#each [roles.primary, roles.secondary] as action, index (index)}
+            {#if action}
+              {@const Icon = ACTION_ICON[action]}
+              <button type="button" class={index === 0 ? 'primary' : 'secondary'} data-role={index === 0 ? 'primary' : 'secondary'} style="cursor:pointer" data-testid={`problem-${action}`} onclick={(e) => (e.stopPropagation(), onact(problem, action))}><Icon size={ICON_PX} strokeWidth={2} />{ACTION_LABEL[action]}</button>
+            {/if}
           {/each}
-        </span>
+          {#if roles.tertiary}
+            {@const Icon = ACTION_ICON[roles.tertiary]}
+            <button type="button" class="tertiary" data-role="tertiary" style="cursor:pointer" data-testid={`problem-${roles.tertiary}`} onclick={(e) => (e.stopPropagation(), onact(problem, roles.tertiary!))}><Icon size={ICON_PX} strokeWidth={2} />{ACTION_LABEL[roles.tertiary]}</button>
+          {/if}
+        </div>
       </div>
     {/each}
-    <small>{open.source.file}:{open.source.line}</small>
+    <button type="button" class="path" style="cursor:pointer" data-testid="problem-path" title={`${open.source.file}:${open.source.line}`} onclick={(e) => (e.stopPropagation(), onopen(open.source))}><span class="dir">{dirOf(open.source.file)}</span><span class="base">{baseOf(open.source)}</span></button>
   </div>
 {/if}
 
@@ -92,23 +119,6 @@
     font-size: 10px;
     font-weight: 600;
     line-height: 1;
-  }
-
-  .mark {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: 6px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-orange);
-  }
-
-  .card-body[data-severity='error'] .mark {
-    background: var(--ui-danger, #e5484d);
-  }
-
-  .card-body[data-severity='info'] .mark {
-    background: var(--ui-accent);
   }
 
   .dot {
@@ -141,74 +151,172 @@
     position: fixed;
     z-index: 1000;
     box-sizing: border-box;
-    width: 230px;
+    width: 360px;
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-2);
-    padding: var(--ui-space-2) var(--ui-space-3);
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-4);
     overflow: auto;
     border-radius: var(--ui-radius-md);
     background: var(--ui-panel);
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent),
-      0 6px 20px color-mix(in srgb, #000 28%, transparent);
+      0 8px 28px color-mix(in srgb, #000 32%, transparent);
     color: var(--ui-text);
-    font-size: var(--ui-text-sm);
-  }
-
-  .card small {
-    overflow-wrap: anywhere;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
+    font-size: var(--ui-text-md);
   }
 
   .card-body {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+    gap: var(--ui-space-3);
   }
 
   .card-body + .card-body {
-    padding-top: var(--ui-space-2);
+    padding-top: var(--ui-space-3);
     border-top: 1px solid color-mix(in srgb, var(--ui-text) 10%, transparent);
   }
 
-  .kind {
-    color: var(--ui-text-2);
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space-2);
+    min-width: 0;
+  }
+
+  .level {
+    --tone: var(--ui-orange);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 var(--ui-space-2);
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--tone) 16%, transparent);
+    color: var(--tone);
     font-size: var(--ui-text-xs);
     font-weight: 600;
   }
 
-  p {
-    margin: 0;
+  .level[data-level='high'] {
+    --tone: var(--ui-danger, #e5484d);
   }
 
-  small {
-    color: var(--ui-text-3);
+  .level[data-level='low'] {
+    --tone: var(--ui-accent);
+  }
+
+  .score {
+    display: inline-flex;
+    gap: 2px;
+  }
+
+  .score i {
+    width: 5px;
+    height: 5px;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--tone) 30%, transparent);
+  }
+
+  .score i.on {
+    background: var(--tone);
+  }
+
+  .kind {
+    overflow: hidden;
+    color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
   }
 
   .acts {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 2px;
+    align-items: center;
+    gap: var(--ui-space-2);
   }
 
-  .card-body button {
-    height: 24px;
-    padding: 0 8px;
-    border: 0;
+  .acts button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 var(--ui-space-3);
+    border: 1px solid transparent;
     border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-xs);
+    font-size: var(--ui-text-sm);
+    font-weight: 500;
     cursor: pointer;
   }
 
-  .card-body button:hover {
+  .acts .primary {
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+  }
+
+  .acts .primary:hover {
+    background: color-mix(in srgb, var(--ui-accent) 85%, #000);
+  }
+
+  .acts .secondary {
+    border-color: color-mix(in srgb, var(--ui-text) 22%, transparent);
+    background: transparent;
+    color: var(--ui-text);
+  }
+
+  .acts .secondary:hover {
     background: var(--ui-input-hover);
+  }
+
+  .acts .tertiary {
+    margin-left: auto;
+    padding: 0 var(--ui-space-2);
+    background: transparent;
+    color: var(--ui-text-2);
+  }
+
+  .acts .tertiary:hover {
+    color: var(--ui-text);
+  }
+
+  .path {
+    display: flex;
+    min-width: 0;
+    padding: var(--ui-space-3) 0 0;
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--ui-text) 10%, transparent);
+    background: transparent;
+    color: var(--ui-text-3);
+    font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+    font-size: var(--ui-text-xs);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .path:hover {
+    color: var(--ui-text-2);
+  }
+
+  .dir {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .base {
+    flex: none;
+    white-space: nowrap;
   }
 </style>

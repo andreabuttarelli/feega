@@ -172,3 +172,25 @@ export function problemsAt(source: Pick<Source, 'file' | 'line'>, problems: Prob
 }
 
 export const worstFirst = (problems: Problem[]): Problem[] => [...problems].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
+
+export enum Level {
+  High = 'high',
+  Medium = 'medium',
+  Low = 'low'
+}
+
+export const LEVEL_LABEL: Record<Level, string> = { [Level.High]: 'High', [Level.Medium]: 'Medium', [Level.Low]: 'Low' };
+
+export const LEVEL_SCORE: Record<Level, number> = { [Level.High]: 3, [Level.Medium]: 2, [Level.Low]: 1 };
+
+export const SCORE_MAX = LEVEL_SCORE[Level.High];
+
+const SEVERITY_LEVEL: Record<Severity, Level> = { [Severity.Error]: Level.High, [Severity.Warning]: Level.Medium, [Severity.Info]: Level.Low };
+
+const RULE_LEVEL: Record<string, Level> = {
+  [`${Origin.Drift}|${DRIFT_LABEL[DriftScope.Colour]}`]: Level.Low,
+  [`${Origin.Drift}|${DRIFT_LABEL[DriftScope.Text]}`]: Level.Low,
+  [`${Origin.Drift}|Detached button`]: Level.Low
+};
+
+export const levelOf = (problem: Problem): Level => RULE_LEVEL[`${problem.origin}|${problem.label}`] ?? SEVERITY_LEVEL[problem.severity];

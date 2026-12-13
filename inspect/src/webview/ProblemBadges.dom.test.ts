@@ -38,12 +38,15 @@ function show(area: HTMLElement | null = null, pins: ProblemPin[] = [pin]) {
   const picked = vi.fn();
   overlay.addEventListener('click', picked);
   overlay.addEventListener('pointerdown', picked);
-  const handlers = { onact: vi.fn(), onselect: vi.fn() };
+  const handlers = { onact: vi.fn(), onselect: vi.fn(), onopen: vi.fn() };
   mounted = mount(ProblemBadges, { target: overlay, props: { pins, area, rects: { a: { x: 10, y: 10, width: 40, height: 20 }, b: { x: 80, y: 10, width: 40, height: 20 } }, scale: 1, ...handlers } });
   flushSync();
 
   return { overlay, picked, ...handlers };
 }
+
+const drift = { scope: 'colour', token: '--sx-accent', at: { file: 'src/Nav.svelte', line: 3, col: 1 } } as NonNullable<ProblemPin['problems'][number]['drift']>;
+const unlinked: ProblemPin['problems'][number] = { id: 'u', origin: Origin.Drift, severity: Severity.Warning, from: 'Design system', label: 'Unlinked colour', text: '#ff5100 should be var(--sx-accent)', src: null, drift };
 
 const dot = () => document.querySelector<HTMLElement>('[data-testid=problem-badge]')!;
 const card = () => document.querySelector<HTMLElement>('[data-testid=problem-card]');
@@ -150,8 +153,64 @@ describe('the problem card', () => {
     fire(dot(), 'pointerenter');
     const rule = (name: string) => readFileSync(resolve(process.cwd(), 'inspect/src/webview/ProblemBadges.svelte'), 'utf8').match(new RegExp(`\\n  ${name} \\{[^}]*\\}`))?.[0] ?? '';
 
-    expect(card()!.querySelector('small')?.textContent).toContain('src/Nav.svelte:3');
+    expect(card()!.querySelector('[data-testid=problem-path]')?.textContent).toContain('src/Nav.svelte:3');
     expect(rule('.card')).toContain('background');
     expect(rule('.card-body')).not.toContain('background');
+  });
+
+  it('shows the level chip of the rule, with its score', () => {
+    show(null, [{ ...pin, problems: [unlinked] }]);
+    fire(dot(), 'pointerenter');
+    const chip = card()!.querySelector<HTMLElement>('[data-testid=problem-level]')!;
+
+    expect(chip.dataset.level).toBe('low');
+    expect(chip.textContent).toContain('Low');
+    expect(card()!.querySelectorAll('[data-testid=problem-score] i.on')).toHaveLength(1);
+  });
+
+  it('shows High for an error', () => {
+    show(null, [{ ...pin, problems: [{ ...pin.problems[0], severity: Severity.Error }] }]);
+    fire(dot(), 'pointerenter');
+
+    expect(card()!.querySelector<HTMLElement>('[data-testid=problem-level]')!.dataset.level).toBe('high');
+  });
+
+  it('puts the direct fix first as primary, the agent second, Ignore last as tertiary', () => {
+    show(null, [{ ...pin, problems: [unlinked] }]);
+    fire(dot(), 'pointerenter');
+    const buttons = [...card()!.querySelectorAll<HTMLElement>('[data-testid=problem-item] button')];
+
+    expect(buttons.map((b) => b.dataset.role)).toEqual(['primary', 'secondary', 'tertiary']);
+    expect(buttons.map((b) => b.dataset.testid ?? b.getAttribute('data-testid'))).toEqual(['problem-link', 'problem-agent', 'problem-ignore']);
+    expect(buttons[0].classList.contains('primary')).toBe(true);
+  });
+
+  it('makes the agent the primary button when there is no direct fix', () => {
+    show();
+    fire(dot(), 'pointerenter');
+    const agent = card()!.querySelector<HTMLElement>('[data-testid=problem-agent]')!;
+
+    expect(agent.dataset.role).toBe('primary');
+    expect(card()!.querySelectorAll('[data-role=secondary]')).toHaveLength(0);
+  });
+
+  it('opens the file from the path', () => {
+    const onopen = vi.fn();
+    const overlay = document.body.appendChild(document.createElement('div'));
+    mounted = mount(ProblemBadges, { target: overlay, props: { pins: [pin], area: null, rects: { a: { x: 10, y: 10, width: 40, height: 20 } }, scale: 1, onact: vi.fn(), onselect: vi.fn(), onopen } });
+    flushSync();
+    fire(dot(), 'pointerenter');
+    card()!.querySelector<HTMLElement>('[data-testid=problem-path]')!.click();
+
+    expect(onopen).toHaveBeenCalledWith(pin.source);
+  });
+
+  it('gives every problem of a multi-problem card its own level chip and buttons', () => {
+    show(null, [{ ...pin, problems: [pin.problems[0], unlinked] }]);
+    fire(dot(), 'pointerenter');
+
+    expect(card()!.querySelectorAll('[data-testid=problem-level]')).toHaveLength(2);
+    expect(card()!.querySelectorAll('[data-testid=problem-item] [data-role=primary]')).toHaveLength(2);
+    expect(card()!.querySelectorAll('[data-testid=problem-path]')).toHaveLength(1);
   });
 });

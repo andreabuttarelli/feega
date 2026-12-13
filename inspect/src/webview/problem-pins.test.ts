@@ -4,7 +4,7 @@ import { DesignSeverity, type DesignFinding } from '../host/design-audit/design-
 import { ReviewStatus, type ReviewNote } from '../personas/reviews';
 import { IssueKind, Severity, type Issue } from './site-issues';
 import { Severity as Friction } from './swarm-scenario';
-import { Origin, driftIgnoredProblems, splitIgnored, type Problem, checkProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, onPage, BadgeVisibility } from './problem-pins';
+import { Origin, driftIgnoredProblems, splitIgnored, type Problem, checkProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, onPage, BadgeVisibility, Level, levelOf, LEVEL_SCORE } from './problem-pins';
 
 const issue = (patch: Partial<Issue>): Issue => ({ kind: IssueKind.ElementOverflow, severity: Severity.Warning, message: 'sticks out', src: 'src/a.svelte:10:3', count: 1, ...patch });
 const note = (patch: Partial<ReviewNote>): ReviewNote => ({ id: 'n', route: '/', persona: 'mia', text: 'x', severity: Friction.Friction, status: ReviewStatus.Open, at: 0, source: 'src/a.svelte:10:3', ...patch });
@@ -178,5 +178,23 @@ describe('ignoring problems', () => {
     const [one] = driftIgnoredProblems(DriftScope.Colour, view);
 
     expect(one).toMatchObject({ ignored: true, origin: Origin.Drift, drift: { scope: DriftScope.Colour, token: '--white', at: { file: 'src/a.svelte', line: 2, col: 3 } } });
+  });
+});
+
+describe('levelOf', () => {
+  it('reads the level of a rule from the table', () => {
+    const drift = { id: 'd', origin: Origin.Drift, severity: Severity.Warning, from: 'Design system', label: 'Unlinked colour', text: 't', src: null } as Problem;
+
+    expect(levelOf(drift)).toBe(Level.Low);
+  });
+
+  it('falls back to the severity for a rule the table does not name', () => {
+    const base = { id: 'c', origin: Origin.Check, from: 'Checks', label: 'Broken link', text: 't', src: null } as const;
+
+    expect([Severity.Error, Severity.Warning, Severity.Info].map((severity) => levelOf({ ...base, severity }))).toEqual([Level.High, Level.Medium, Level.Low]);
+  });
+
+  it('scores High above Medium above Low', () => {
+    expect([LEVEL_SCORE[Level.High], LEVEL_SCORE[Level.Medium], LEVEL_SCORE[Level.Low]]).toEqual([3, 2, 1]);
   });
 });

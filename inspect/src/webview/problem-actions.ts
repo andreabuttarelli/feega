@@ -27,3 +27,18 @@ const OFFERS: Record<Origin, Offer> = {
 };
 
 export const actionsOf = (problem: Problem): ProblemAction[] => (problem.ignored ? [ProblemAction.Restore] : [...OFFERS[problem.origin](problem), ProblemAction.Ignore]);
+
+export type Roles = { primary: ProblemAction | null; secondary: ProblemAction | null; tertiary: ProblemAction | null };
+
+const DIRECT: ProblemAction[] = [ProblemAction.Text, ProblemAction.Link];
+
+const TERTIARY: ProblemAction[] = [ProblemAction.Ignore, ProblemAction.Restore];
+
+export function rolesOf(problem: Problem): Roles {
+  const actions = actionsOf(problem);
+  const tertiary = actions.find((action) => TERTIARY.includes(action)) ?? null;
+  const direct = actions.find((action) => DIRECT.includes(action)) ?? null;
+  const agent = actions.includes(ProblemAction.Agent) ? ProblemAction.Agent : null;
+
+  return { primary: direct ?? agent, secondary: direct ? agent : null, tertiary };
+}

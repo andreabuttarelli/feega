@@ -170,8 +170,43 @@ async function hoverShot(panel: Awaited<ReturnType<typeof openPanel>>, axis: 'x'
   await page.waitForTimeout(500);
 }
 
+type Panel = Awaited<ReturnType<typeof openPanel>>;
+
+async function cardShot(panel: Panel, matches: (card: { text: string; items: number }) => boolean, name: string) {
+  const { page } = panel;
+  const count = await page.locator('[data-testid=problem-badge]').count();
+  for (let index = 0; index < count; index += 1) {
+    const badge = page.locator('[data-testid=problem-badge]').nth(index);
+    if (!(await badge.isVisible())) {
+      continue;
+    }
+    await badge.hover();
+    await page.waitForTimeout(400);
+    const card = page.locator('[data-testid=problem-card]');
+    const seen = (await card.count()) ? { text: await card.innerText(), items: await card.locator('[data-testid=problem-item]').count() } : null;
+    if (seen && matches(seen)) {
+      await page.waitForTimeout(300);
+      await cardFits(page);
+      await shoot(page, name);
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(400);
+      return;
+    }
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(300);
+  }
+  throw new Error(`no card for ${name}`);
+}
+
 const wide = await open(full, '/pricing');
 await toHubReady(wide);
+await cardShot(wide, (card) => card.items <= 2 && card.text.split('Unlinked colour').length - 1 === card.items, '21-card-ds.png');
+await cardShot(wide, (card) => card.items === 1 && card.text.includes('Broken link'), '21-card-error.png');
+await cardShot(wide, (card) => card.items === 3, '21-card-multi.png');
+if (process.env.ONLY_CARD_UI) {
+  await wide.close();
+  process.exit(0);
+}
 await hoverShot(wide, 'x', '14-card-right.png');
 await hoverShot(wide, 'x', '14-card-rightbar.png');
 await hoverShot(wide, 'y', '14-card-bottom.png');
