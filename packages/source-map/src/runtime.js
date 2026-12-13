@@ -595,6 +595,10 @@ function fontsOf(doc) {
   return [...names];
 }
 
+function facesOf(doc) {
+  return [...(doc.fonts ?? [])].map((face) => ({ family: unquoted(face.family), weight: String(face.weight), style: String(face.style) }));
+}
+
 export function paletteOf(doc) {
   const counts = new Map();
   for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
@@ -607,7 +611,7 @@ export function paletteOf(doc) {
     }
   }
   const document = [...counts].sort((a, b) => b[1] - a[1]).slice(0, PALETTE_MAX).map(([value]) => value);
-  return { document, tokens: rootTokens(doc), fonts: fontsOf(doc) };
+  return { document, tokens: rootTokens(doc), fonts: fontsOf(doc), faces: facesOf(doc) };
 }
 
 export function relativeOf(doc, source, move) {

@@ -68,7 +68,7 @@ const MISSING_ITEM = 'that style is no longer in the project';
 const EMPTY_VALUE = 'nothing to write: the value is empty';
 const NOTHING_CHANGES = 'nothing to change';
 
-const blanked = (text: string) => text.replace(COMMENT, (c) => c.replace(/[^\n]/g, ' '));
+export const blanked = (text: string) => text.replace(COMMENT, (c) => c.replace(/[^\n]/g, ' '));
 const spaced = (value: string) => value.replace(/_/g, ' ').trim();
 const underscored = (value: string) => value.trim().replace(/\s+/g, '_');
 const squeezed = (value: string) => value.trim().replace(/\s+/g, ' ').replace(/,\s+/g, ',');
@@ -122,7 +122,7 @@ const TEXT_PARTS: Record<string, { re: RegExp; prefix: string }> = {
 
 type Place = (offset: number) => { line: number; col: number };
 
-function placer(text: string): Place {
+export function placer(text: string): Place {
   const starts = [0];
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\n') {
@@ -217,7 +217,7 @@ function addTextStyle(index: Index, parts: Record<string, Use & { key: string }>
   index.raw.set(id, item);
 }
 
-function stylesIn(path: string, text: string): { offset: number; css: string }[] {
+export function stylesIn(path: string, text: string): { offset: number; css: string }[] {
   if (SHEET_FILE.test(path)) {
     return [{ offset: 0, css: text }];
   }
@@ -265,7 +265,7 @@ export function scanDesign(files: Sheet[]): Item[] {
   return all.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.uses.length - a.uses.length || a.id.localeCompare(b.id));
 }
 
-function offsetOf(text: string, line: number, col: number): number {
+export function offsetOf(text: string, line: number, col: number): number {
   let offset = 0;
   for (let i = 1; i < line; i++) {
     offset = text.indexOf('\n', offset) + 1;
@@ -273,7 +273,7 @@ function offsetOf(text: string, line: number, col: number): number {
   return offset + col - 1;
 }
 
-type Splice = { offset: number; length: number; next: string };
+export type Splice = { offset: number; length: number; next: string };
 
 const arbitrary = (prefix: string, value: string) => `${prefix}[${underscored(value)}]`;
 
@@ -288,7 +288,7 @@ const CLASS_TEXT: Record<Kind, (prefix: string, value: string) => string> = {
   [Kind.Other]: arbitrary
 };
 
-const spliced = (text: string, edits: Splice[]) => [...edits].sort((a, b) => b.offset - a.offset).reduce((out, e) => out.slice(0, e.offset) + e.next + out.slice(e.offset + e.length), text);
+export const spliced = (text: string, edits: Splice[]) => [...edits].sort((a, b) => b.offset - a.offset).reduce((out, e) => out.slice(0, e.offset) + e.next + out.slice(e.offset + e.length), text);
 
 async function tokenPlan(read: ReadFile, token: Token, value: string, mode: string | undefined): Promise<Planned> {
   const { at: place } = (mode && token.modes[mode]) || token;
