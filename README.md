@@ -2,7 +2,7 @@
 
 <h1 align="center">Feega</h1>
 
-<p align="center"><b>A free, open-source visual editor for your codebase.</b><br>Click any element of your running app, edit it like in Figma, and the change is written to your code. No AI, no tokens, every edit a diff.</p>
+<p align="center"><b>A free, open-source visual editor for your codebase.</b><br>Click any element of your running app, edit it like in Figma, and the change is written to your code. Visual edits use no model, no credits, every edit a diff. Bring your own agent for personas, flows and agent teams.</p>
 
 <p align="center">
 <a href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega"><img alt="VS Marketplace" src="https://img.shields.io/visual-studio-marketplace/v/andreabuttarelli.feega?label=marketplace&style=flat-square&color=ff5100&labelColor=121212"></a>
@@ -15,6 +15,8 @@
 </p>
 
 <p align="center"><a href="https://feega.app/video/feega-demo.mp4"><img src="docs/readme/feega-demo.gif" alt="Feega demo: select an element, edit it, review the diff" width="720"></a><br><sub><a href="https://feega.app/video/feega-demo.mp4">Watch the full-quality video</a></sub></p>
+
+<p align="center"><code>npx feega</code> &nbsp;or&nbsp; <a href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega">install the VS Code extension</a><br>⭐ <a href="https://github.com/andreabuttarelli/feega"><b>Star the repo</b></a> if Feega saves you a round trip to the code.</p>
 
 ## What it is
 
@@ -65,7 +67,7 @@ SvelteKit, React, Next.js and Vue, with Tailwind or plain CSS (CSS modules, scop
 
 ## Use Feega with your AI agent
 
-Feega has no AI of its own: you design, your agent codes, same files, every change a diff. The Feega skill sets up the project, starts the editor and writes markup Feega can edit back.
+Bring your own agent, no credits. Feega has no model of its own and bills no tokens: you design, your agent codes, same files, every change a diff. Personas, flows and agent teams run on your own agent (Claude Code, Codex, Cursor) over Feega's MCP. The Feega skill sets up the project, starts the editor and writes markup Feega can edit back.
 
 ```bash
 npx skills add andreabuttarelli/feega
