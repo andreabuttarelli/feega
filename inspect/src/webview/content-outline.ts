@@ -1,5 +1,5 @@
 import { Editability } from '../host/content/editability';
-import type { LayerNode, Source } from '../messages';
+import type { LayerNode, Seen, Source } from '../messages';
 
 export enum OutlineKind {
   Heading = 'heading',
@@ -8,7 +8,7 @@ export enum OutlineKind {
   Action = 'action'
 }
 
-export type OutlineItem = { source: Source; tag: string; label: string; kind: OutlineKind; depth: number };
+export type OutlineItem = { seen?: Seen; source: Source; tag: string; label: string; kind: OutlineKind; depth: number };
 
 const HEADING_LEVEL = /^h([1-6])$/;
 const IN_OUTLINE: Record<string, OutlineKind> = { p: OutlineKind.Text, blockquote: OutlineKind.Text, img: OutlineKind.Media, video: OutlineKind.Media, a: OutlineKind.Action, button: OutlineKind.Action };
@@ -25,7 +25,7 @@ export function outlineOf(tree: LayerNode[]): OutlineItem[] {
       if (kind && each.source && !each.component) {
         const level = Number(each.tag.match(HEADING_LEVEL)?.[1]);
         under = kind === OutlineKind.Heading ? level - 1 : under;
-        items.push({ source: each.source, tag: each.tag, label: each.name, kind, depth: kind === OutlineKind.Heading ? level - 1 : under + 1 });
+        items.push({ ...(each.seen && { seen: each.seen }), source: each.source, tag: each.tag, label: each.name, kind, depth: kind === OutlineKind.Heading ? level - 1 : under + 1 });
       }
       visit(each.children);
     }

@@ -9,7 +9,9 @@ CMS mode is for the words and media of your pages. Switch to CMS in the top bar.
 
 ## Edit as a form
 
-Each text, image, video and link of the page is an input, grouped by the sections of the page. Edit one and press Enter or click away: it is written to your source, like an edit in the preview. Text that comes from code is shown as Set by the developer and cannot be edited.
+Each text, image, video and link of the page is an input, grouped by the sections of the page. Edit one and press Enter or click away: it is written to your source, like an edit in the preview. Text that comes from code is shown as Set by the developer and cannot be edited. A field whose element is not visible on the page is not listed: hidden with CSS, `aria-hidden`, zero size, or not shown at the current preview width. Next to each label, See in the interface scrolls the preview to that element, outlines it and puts the cursor in the field.
+
+The preview scrolls with the wheel, the trackpad and its scrollbar. The bar under it in CMS mode has only Undo and Redo.
 
 ## Team sites and drafts
 

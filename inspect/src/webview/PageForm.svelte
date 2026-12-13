@@ -1,5 +1,6 @@
 <script lang="ts">
   import ImageUp from '@lucide/svelte/icons/image-up';
+  import ScanEye from '@lucide/svelte/icons/scan-eye';
   import Lock from '@lucide/svelte/icons/lock';
   import type { AgentPresent, Present } from '../../../packages/share-protocol/src/frame';
   import Byline from './Byline.svelte';
@@ -26,9 +27,10 @@
     ontyping?: (item: FormItem, value: string) => void;
     onpicture?: (item: FormItem, src: string) => void;
     onsibling?: (item: FormItem, sibling: Sibling, value: string) => void;
+    onsee?: (item: FormItem) => void;
   };
 
-  let { title, lead = 'Edit the text and pictures of this page. Changes save as a draft until you Publish.', sections, base, ready, uploads, onset, onsrc, onalt, onupload, trailOf = () => null, peers = [], agents = [], now = Date.now(), ontyping = () => undefined, onpicture = () => undefined, onsibling = () => undefined }: Props = $props();
+  let { title, lead = 'Edit the text and pictures of this page. Changes save as a draft until you Publish.', sections, base, ready, uploads, onset, onsrc, onalt, onupload, trailOf = () => null, peers = [], agents = [], now = Date.now(), ontyping = () => undefined, onpicture = () => undefined, onsibling = () => undefined, onsee = () => undefined }: Props = $props();
 
   let drafts = $state<Record<string, string>>({});
   let choosing = $state<string | null>(null);
@@ -52,6 +54,12 @@
     value !== item.value && onset(item, value);
   };
   const preview = (src: string) => (/^(https?:|data:|blob:)/.test(src) ? src : `${base}${src}`);
+
+  function see(item: FormItem, e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    const field = e.currentTarget.closest('.pf-field');
+    onsee(item);
+    field?.querySelector<HTMLElement>('input:not(.file):not(:disabled), textarea:not(:disabled), [data-action="replace"]')?.focus();
+  }
 
   function chosen(item: FormItem, e: Event & { currentTarget: HTMLInputElement }) {
     const file = e.currentTarget.files?.[0];
@@ -91,6 +99,7 @@
           <div class="head">
             <label for={`pf-${item.key}`}>{item.label}</label>
             {#if item.locale}<span class="locale-tag" data-testid="field-locale">{item.locale}</span>{/if}
+            <button type="button" class="see" data-action="see" title="See in the interface" aria-label={`See ${item.label} in the interface`} onclick={(e) => see(item, e)}><ScanEye size={12} /></button>
             {#if item.locked}<span class="lock" title={item.lockNote ?? LOCKED_TIP}><Lock size={10} />{item.lockNote ?? LOCKED_TIP}</span>{/if}
           </div>
           {#if trailOf(item)}
@@ -239,6 +248,29 @@
   label {
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
+  }
+
+  .see {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-3);
+    cursor: pointer;
+  }
+
+  .see:hover,
+  .see:focus-visible {
+    color: var(--ui-accent);
+  }
+
+  .see:focus-visible {
+    outline: 2px solid var(--ui-accent);
   }
 
   .lock {

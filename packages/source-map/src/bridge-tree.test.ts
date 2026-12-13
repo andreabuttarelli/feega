@@ -201,4 +201,13 @@ describe('multi-root components', () => {
 
     expect(root.children).toEqual([expect.objectContaining({ name: 'Card', component: true, count: 2 })]);
   });
+
+  it('says what the page shows of each node', () => {
+    const win = new JSDOM(`<body><main data-feega-src="a.tsx:1:1"><p data-feega-src="a.tsx:2:1" style="visibility:hidden">x</p><div aria-hidden="true"><p data-feega-src="a.tsx:3:1">y</p></div></main></body>`).window;
+    const [main] = treeOf(win.document)[0].children[0].children;
+    const [hidden, covered] = main.children;
+
+    expect(hidden.seen).toEqual({ display: 'block', visibility: 'hidden', width: 0, height: 0, ariaHidden: false });
+    expect(covered.seen.ariaHidden).toBe(true);
+  });
 });

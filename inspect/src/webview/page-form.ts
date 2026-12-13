@@ -1,3 +1,4 @@
+import type { Seen } from '../messages';
 import { Editability } from '../host/content/editability';
 import type { Probe } from '../host/content/agency-types';
 import type { FieldView } from '../host/content/content-state';
@@ -52,6 +53,15 @@ const FIELD = new Set([Editability.Text, Editability.Media, Editability.CodeText
 const ENTITY = /&(#\d+|\w+);/g;
 const MEDIA = new Set([FormKind.Image, FormKind.Video]);
 
+const HIDDEN_BY: ((seen: Seen) => boolean)[] = [
+  (seen) => seen.display === 'none',
+  (seen) => seen.visibility === 'hidden' || seen.visibility === 'collapse',
+  (seen) => seen.display !== 'contents' && (seen.width === 0 || seen.height === 0),
+  (seen) => seen.ariaHidden
+];
+
+export const shownOf = (seen: Seen | undefined): boolean => seen === undefined || !HIDDEN_BY.some((hidden) => hidden(seen));
+
 export function formItems(outline: OutlineItem[], probes: Record<string, Probe>): FormItem[] {
   const items: FormItem[] = [];
   let section = UNTITLED;
@@ -60,6 +70,9 @@ export function formItems(outline: OutlineItem[], probes: Record<string, Probe>)
 
   for (const each of outline) {
     const found = probes[outlineKey(each)];
+    if (!shownOf(each.seen)) {
+      continue;
+    }
     if (seen.has(outlineKey(each))) {
       continue;
     }
