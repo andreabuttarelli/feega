@@ -15,9 +15,18 @@
 <style>
   .form {
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    max-width: 640px;
+    align-items: center;
+    width: 100%;
+    max-width: 560px;
+    margin-top: 28px;
+    padding: 6px;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.06);
+  }
+
+  .form:focus-within {
+    border-color: rgb(255 255 255 / 0.5);
   }
 
   .sr {
@@ -29,26 +38,25 @@
   }
 
   input {
-    flex: 1 1 260px;
-    height: 52px;
+    flex: 1;
+    min-width: 0;
+    height: 44px;
     padding: 0 18px;
-    border: 1px solid var(--site-line);
-    border-radius: 999px;
-    background: #000;
-    color: var(--site-ink);
+    border: 0;
+    background: transparent;
+    color: #fff;
     font: inherit;
     font-size: 17px;
+    outline: none;
   }
 
-  input:focus-visible {
-    border-color: #2f6bff;
-    outline: 2px solid #2f6bff;
-    outline-offset: 2px;
+  input::placeholder {
+    color: rgb(255 255 255 / 0.4);
   }
 
   button {
-    height: 52px;
-    padding: 0 26px;
+    flex: none;
+    height: 44px;
   }
 
   button:disabled {

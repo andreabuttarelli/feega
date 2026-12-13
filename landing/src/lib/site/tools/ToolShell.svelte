@@ -4,77 +4,80 @@
   let { children }: { children: Snippet } = $props();
 </script>
 
-<div class="raised">
-  <main class="page site-wide">
-    {@render children()}
-  </main>
-</div>
+<svelte:head>
+  <link rel="preload" href="/site/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+</svelte:head>
+
+<main class="page">
+  {@render children()}
+</main>
 
 <style>
-  .raised {
-    background: var(--site-raised);
-  }
-
   .page {
-    padding: 140px 12px var(--site-section);
+    max-width: var(--site-max);
+    margin: 0 auto;
+    padding: 180px 20px var(--site-section);
     color: var(--site-ink);
     font-size: 16px;
-    line-height: 1.45;
+    line-height: 1.6;
   }
 
   .page :global(a) {
     color: inherit;
   }
 
-  .page :global(.eyebrow) {
-    margin: 0 0 16px;
-    font-family: 'Fragment Mono', monospace;
-    font-size: 13px;
-    color: #ff7a33;
+  .page :global(.hero) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
   }
 
-  .page :global(h1) {
+  .page :global(h1.site-display) {
     margin: 0;
-    max-width: 16ch;
-    font-size: 56px;
-    font-weight: 600;
-    line-height: 0.98;
-    letter-spacing: -0.05em;
+    font-size: clamp(56px, 18vw, 84px);
+    line-height: 0.95;
+    text-wrap: balance;
   }
 
-  .page :global(h2) {
-    margin: 0 0 12px;
-    font-size: 32px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.045em;
-  }
-
-  .page :global(h3) {
-    margin: 0 0 8px;
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
+  .page :global(h2.site-display) {
+    margin: 0 0 14px;
+    font-size: clamp(40px, 10vw, 56px);
+    line-height: 0.95;
   }
 
   .page :global(.lead) {
     max-width: 640px;
-    margin: 24px 0 28px;
-    font-size: 20px;
-    line-height: 1.35;
-    opacity: 0.8;
+    margin: 22px 0 0;
+    line-height: 1.9;
+    color: rgb(255 255 255 / 0.8);
+  }
+
+  .page :global(.fine) {
+    margin: 16px 0 0;
+    font-size: 14px;
+    color: rgb(255 255 255 / 0.55);
   }
 
   .page :global(.block) {
-    margin-top: 96px;
+    margin-top: 112px;
+  }
+
+  .page :global(.box) {
+    position: relative;
+    width: 100%;
+    margin-top: 64px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #0d0d0d;
   }
 
   .page :global(.primary),
   .page :global(.ghost) {
     display: inline-flex;
     align-items: center;
-    height: 44px;
-    padding: 0 20px;
+    height: 48px;
+    padding: 0 24px;
     border: 0;
     border-radius: 999px;
     font: inherit;
@@ -84,23 +87,31 @@
   }
 
   .page :global(.primary) {
-    background: #ff5100;
-    color: #fff;
+    background: #fff;
+    color: #000;
   }
 
   .page :global(.ghost) {
-    background: transparent;
-    border: 1px solid #2f6bff;
-    color: #b6cbff;
+    background: rgb(255 255 255 / 0.1);
+    color: #fff;
+  }
+
+  .page :global(.ghost:hover) {
+    background: rgb(255 255 255 / 0.18);
   }
 
   @media (min-width: 810px) {
     .page {
-      padding: 160px 0 var(--site-section);
+      padding: 150px 24px var(--site-section);
     }
 
-    .page :global(h1) {
-      font-size: 84px;
+    .page :global(h1.site-display) {
+      font-size: 80px;
+      line-height: 64px;
+    }
+
+    .page :global(.lead) {
+      font-size: 16px;
     }
   }
 </style>

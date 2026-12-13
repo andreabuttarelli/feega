@@ -326,7 +326,7 @@ export const RULES: readonly Rule[] = [
     severity: Severity.Major,
     weight: 6,
     title: 'too many distinct colours',
-    why: 'More than eight saturated colours means colours were added per component, not drawn from a palette.',
+    why: 'More than sixteen saturated colours means colours were added per component, not drawn from a palette.',
     fix: 'Reduce to a brand colour, an accent and neutrals, and define them as tokens.',
     sources: ['S10'],
     detect: system.tooManyColors
@@ -338,7 +338,7 @@ export const RULES: readonly Rule[] = [
     severity: Severity.Minor,
     weight: 3,
     title: 'too many font sizes',
-    why: 'More than six sizes hides the hierarchy. A type scale has fewer steps than a page that grew by accident.',
+    why: 'More than twelve sizes hides the hierarchy. A type scale has fewer steps than a page that grew by accident.',
     fix: 'Define a scale of five or six sizes and use only those.',
     sources: ['S3'],
     detect: system.tooManySizes
@@ -350,7 +350,7 @@ export const RULES: readonly Rule[] = [
     severity: Severity.Minor,
     weight: 3,
     title: 'too many corner radii',
-    why: 'Five or more radius values means each component picked its own roundness.',
+    why: 'Seven or more radius values means each component picked its own roundness.',
     fix: 'Keep two or three radius tokens: small, medium and large.',
     sources: ['S1', 'S7'],
     detect: system.tooManyRadii

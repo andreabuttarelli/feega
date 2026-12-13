@@ -1,5 +1,5 @@
 import { SITE_URL } from '../links';
-import { GROUP_ORDER } from './slop/score';
+import { GROUP_ORDER, scoreOf, toFindings } from './slop/score';
 import { Group, RULES, type Rule } from './slop/rules';
 
 export const TOOLS_PATH = '/tools';
@@ -36,12 +36,12 @@ export const TOOLS: readonly Tool[] = [
 export const SLOP_HERO = {
   eyebrow: 'free tool',
   heading: 'ai slop checker',
-  lead: 'Paste a URL. Feega reads the copy, the CSS and the layout, then scores how AI-made the page looks from 0 to 100.',
+  lead: 'paste a url. feega reads the copy, the css and the layout, then scores how ai-made the page looks, from 0 to 100.',
   label: 'page address',
   placeholder: 'yoursite.com',
   button: 'check my page',
   busy: 'checking',
-  fine: 'Free, no sign-up. The page is read once and nothing is stored.'
+  fine: 'free, no sign-up. the page is read once and nothing is stored.'
 } as const;
 
 export const SLOP_GROUP_INTRO: Readonly<Record<Group, string>> = {
@@ -91,11 +91,17 @@ export const SLOP_FAQ = [
   }
 ] as const;
 
-export const SLOP_STEPS = [
-  { title: 'paste a URL', body: 'Any public page. The home page is a good start.' },
-  { title: 'get a score', body: `${SLOP_RULE_COUNT} rules run on the copy, the visuals and the design system. Each adds its weight to a score out of 100.` },
-  { title: 'read the tells', body: 'Each finding shows the quote, why it reads as AI-made, a one-line fix and where the rule comes from.' }
+export const SLOP_NOTE = `${SLOP_RULE_COUNT} fixed rules. No AI model, no sign-up, nothing stored.`;
+
+export const SLOP_SAMPLE_HITS = [
+  { id: 'purple-gradient', snippets: ['linear-gradient(135deg, #6366f1, #8b5cf6)'] },
+  { id: 'overused-font', snippets: ['only inter'] },
+  { id: 'icon-feature-grid', snippets: ['3 icon, title and blurb columns'] }
 ] as const;
+
+export const SLOP_SAMPLE_SCORE = scoreOf(SLOP_SAMPLE_HITS);
+
+export const SLOP_SAMPLE = toFindings(SLOP_SAMPLE_HITS);
 
 export const reportPath = (url: string): string => `${SLOP_REPORT_PATH}?url=${encodeURIComponent(url)}`;
 

@@ -7,7 +7,7 @@ type Case = { readonly id: string; readonly yes: readonly string[]; readonly no:
 const sizes = (n: number) => `<style>${Array.from({ length: n }, (_, i) => `.s${i}{font-size:${10 + i * 2}px}`).join('')}</style>`;
 const radii = (values: readonly number[]) => `<style>${values.map((v, i) => `.r${i}{border-radius:${v}px}`).join('')}</style>`;
 const colors = (hexes: readonly string[]) => `<style>${hexes.map((h, i) => `.c${i}{color:${h}}`).join('')}</style>`;
-const NINE = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff', '#ff8000', '#8000ff', '#00ff80', '#80ff00'];
+const MANY = Array.from({ length: 18 }, (_, i) => `hsl(${i * 20} 80% 50%)`);
 const HEX_HEAVY = `<style>${Array.from({ length: 14 }, (_, i) => `.h${i}{color:#${(i * 16 + 20).toString(16).padStart(2, '0')}3344}`).join('')}</style>`;
 
 const CASES: readonly Case[] = [
@@ -97,9 +97,9 @@ const CASES: readonly Case[] = [
     no: ['<h1>Big</h1><span class="badge">x</span>', '<p>text</p><h1>Big</h1>']
   },
 
-  { id: 'too-many-colors', yes: [colors(NINE)], no: [colors(NINE.slice(0, 3)), '<style>.a{color:#111;background:#fff;border:1px solid #888}</style>'] },
-  { id: 'too-many-sizes', yes: [sizes(9)], no: [sizes(4)] },
-  { id: 'too-many-radii', yes: [radii([2, 4, 6, 8, 12])], no: [radii([4, 8]), '<style>.pill{border-radius:999px}.z{border-radius:0}</style>'] },
+  { id: 'too-many-colors', yes: [colors(MANY)], no: [colors(MANY.slice(0, 3)), '<style>.a{color:#111;background:#fff;border:1px solid #888}</style>'] },
+  { id: 'too-many-sizes', yes: [sizes(14)], no: [sizes(4), sizes(10)] },
+  { id: 'too-many-radii', yes: [radii([2, 4, 6, 8, 10, 12, 16])], no: [radii([4, 8]), radii([2, 4, 6, 8, 12]), '<style>.pill{border-radius:999px}.z{border-radius:0}</style>'] },
   {
     id: 'overused-font',
     yes: ['<style>body{font-family:Inter,sans-serif}</style>', '<style>h1{font-family:Poppins}body{font-family:Inter}</style>', '<style>body{font-family:system-ui,sans-serif}</style>'],

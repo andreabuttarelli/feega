@@ -34,23 +34,19 @@
 </svelte:head>
 
 <ToolShell>
-  <p class="eyebrow">{SLOP_HERO.heading}</p>
-
   {#if result.outcome === Outcome.Report}
     {@const report = result.report}
-    <div class="top">
+    <section class="hero">
       <Dial score={report.score} label={report.band.label} />
-      <div class="summary">
-        <h1>{report.band.label}</h1>
-        <p class="lead">{report.band.line}</p>
-        <p class="meta">{report.finalUrl}</p>
-        <p class="meta">{report.findings.length} {report.findings.length === 1 ? 'rule' : 'rules'} fired, {report.stats.stylesheets} {report.stats.stylesheets === 1 ? 'stylesheet' : 'stylesheets'} read</p>
-        <div class="actions">
-          <button class="ghost" type="button" onclick={copyLink}>{copied ? 'link copied' : 'copy share link'}</button>
-          <a class="ghost" href={SLOP_PATH}>check another page</a>
-        </div>
+      <h1 class="site-display">{report.band.label}</h1>
+      <p class="lead">{report.band.line}</p>
+      <p class="meta">{report.finalUrl}</p>
+      <p class="meta">{report.findings.length} {report.findings.length === 1 ? 'rule' : 'rules'} fired, {report.stats.stylesheets} {report.stats.stylesheets === 1 ? 'stylesheet' : 'stylesheets'} read</p>
+      <div class="actions">
+        <button class="ghost" type="button" onclick={copyLink}>{copied ? 'link copied' : 'copy share link'}</button>
+        <a class="ghost" href={SLOP_PATH}>check another page</a>
       </div>
-    </div>
+    </section>
 
     {#each report.notes as note (note)}<p class="note">{note}</p>{/each}
 
@@ -60,87 +56,65 @@
       <Findings groups={report.groups} />
     {/if}
 
-    <section class="block cta">
-      <p>{SLOP_CTA.text}</p>
-      <a class="primary" href={SLOP_CTA.href} {...eventAttrs('download_click', { target: 'download_page', place: 'slop_report' })}>{SLOP_CTA.label}</a>
+    <section class="block hero">
+      <h2 class="site-display">fix them where they live</h2>
+      <p class="lead">{SLOP_CTA.text}</p>
+      <p class="cta"><a class="primary" href={SLOP_CTA.href} {...eventAttrs('download_click', { target: 'download_page', place: 'slop_report' })}>{SLOP_CTA.label}</a></p>
     </section>
   {:else if result.outcome === Outcome.Refused}
-    <h1>that page could not be checked</h1>
-    <p class="lead">{result.message}</p>
-    <SlopForm value={data.target} />
+    <section class="hero">
+      <h1 class="site-display">that page could not be checked</h1>
+      <p class="lead">{result.message}</p>
+      <SlopForm value={data.target} />
+    </section>
   {:else if result.outcome === Outcome.Limited}
-    <h1>slow down a little</h1>
-    <p class="lead">That is a lot of checks in a short time. Try again in {result.retryAfterSec} seconds.</p>
-    <SlopForm value={data.target} />
+    <section class="hero">
+      <h1 class="site-display">slow down a little</h1>
+      <p class="lead">That is a lot of checks in a short time. Try again in {result.retryAfterSec} seconds.</p>
+      <SlopForm value={data.target} />
+    </section>
   {/if}
 </ToolShell>
 
 <style>
-  .top {
-    display: grid;
-    gap: 28px;
-    justify-items: start;
-    align-items: center;
-  }
-
-  .summary h1 {
-    max-width: 14ch;
+  .hero :global(h1.site-display) {
+    margin-top: 28px;
   }
 
   .meta {
-    margin: 0 0 4px;
+    margin: 10px 0 0;
     font-family: 'Fragment Mono', monospace;
     font-size: 13px;
-    color: #b4b1ab;
+    color: rgb(255 255 255 / 0.55);
     overflow-wrap: anywhere;
+  }
+
+  .meta + .meta {
+    margin-top: 2px;
   }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 10px;
-    margin-top: 20px;
+    margin-top: 24px;
   }
 
   .note {
     max-width: 640px;
-    margin: 32px 0 0;
-    padding-left: 14px;
-    border-left: 2px solid #ff5100;
-    opacity: 0.85;
+    margin: 40px auto 0;
+    text-align: center;
+    color: rgb(255 255 255 / 0.65);
   }
 
   .empty {
-    margin: 56px 0 0;
-    font-size: 22px;
+    margin: 64px 0 0;
+    text-align: center;
+    font-size: 20px;
   }
 
   .cta {
-    display: grid;
-    justify-items: start;
-    gap: 20px;
-    padding: 32px 28px;
-    border-radius: var(--ui-radius-md, 6px);
-    background: #2f6bff;
-    color: #fff;
-  }
-
-  .cta p {
-    max-width: 640px;
-    margin: 0;
-    font-size: 22px;
-    line-height: 1.3;
-  }
-
-  .cta :global(.primary) {
-    background: #fff;
-    color: #000;
-  }
-
-  @media (min-width: 810px) {
-    .top {
-      grid-template-columns: auto 1fr;
-      gap: 48px;
-    }
+    margin: 28px 0 0;
   }
 </style>

@@ -15,15 +15,16 @@
 </svelte:head>
 
 <ToolShell>
-  <p class="eyebrow">library</p>
-  <h1>{TOOLS_HERO.heading}</h1>
-  <p class="lead">{TOOLS_HERO.lead}</p>
+  <section class="hero">
+    <h1 class="site-display">{TOOLS_HERO.heading}</h1>
+    <p class="lead">{TOOLS_HERO.lead}</p>
+  </section>
 
   <ul class="grid">
     {#each TOOLS as tool (tool.path)}
       <li>
         <a class="tool" href={tool.path}>
-          <h2>{tool.name}</h2>
+          <h2 class="site-display">{tool.name}</h2>
           <p>{tool.blurb}</p>
           <span class="go">{tool.cta}</span>
         </a>
@@ -31,19 +32,19 @@
     {/each}
   </ul>
 
-  <section class="block">
-    <h2>made by the Feega team</h2>
+  <section class="block hero">
+    <h2 class="site-display">made by the Feega team</h2>
     <p class="lead">Feega is a free editor for your running app. Click an element, change it, and the change lands in your code.</p>
-    <a class="primary" href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'tools_index' })}>download Feega</a>
+    <p class="cta"><a class="primary" href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'tools_index' })}>download Feega</a></p>
   </section>
 </ToolShell>
 
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 12px;
-    margin: 56px 0 0;
+    margin: 64px 0 0;
     padding: 0;
     list-style: none;
   }
@@ -53,27 +54,26 @@
     flex-direction: column;
     height: 100%;
     min-height: 220px;
-    padding: 24px;
-    border: 1px solid var(--site-line);
-    border-radius: var(--ui-radius-md, 6px);
-    background: #000;
+    padding: 28px;
+    border-radius: 16px;
+    background: #0d0d0d;
     text-decoration: none;
   }
 
   .tool:hover,
   .tool:focus-visible {
-    border-color: #ff5100;
+    background: #17181c;
     outline: none;
   }
 
   .tool h2 {
     margin: 0 0 12px;
-    font-size: 28px;
+    font-size: 40px;
   }
 
   .tool p {
     margin: 0;
-    opacity: 0.75;
+    color: rgb(255 255 255 / 0.65);
   }
 
   .go {
@@ -81,6 +81,10 @@
     padding-top: 24px;
     font-family: 'Fragment Mono', monospace;
     font-size: 13px;
-    color: #ff7a33;
+    color: #c24a14;
+  }
+
+  .cta {
+    margin: 28px 0 0;
   }
 </style>

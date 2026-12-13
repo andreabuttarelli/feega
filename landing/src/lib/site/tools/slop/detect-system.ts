@@ -1,8 +1,8 @@
 import type { Page } from './page';
 
-const COLOR_LIMIT = 8;
-const SIZE_LIMIT = 6;
-const RADII_LIMIT = 4;
+const COLOR_LIMIT = 16;
+const SIZE_LIMIT = 12;
+const RADII_LIMIT = 6;
 const HEX_LIMIT = 12;
 
 const LISTED_MAX = 8;

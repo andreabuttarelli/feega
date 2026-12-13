@@ -14,7 +14,7 @@
 
 {#each groups as group (group.group)}
   <section class="group" aria-labelledby={`group-${group.group.replace(/\s+/g, '-')}`}>
-    <h2 id={`group-${group.group.replace(/\s+/g, '-')}`}>{group.group}</h2>
+    <h2 class="site-display" id={`group-${group.group.replace(/\s+/g, '-')}`}>{group.group}</h2>
     <p class="intro">{SLOP_GROUP_INTRO[group.group]}</p>
 
     <ul>
@@ -42,27 +42,26 @@
 
 <style>
   .group {
-    margin-top: 72px;
+    margin-top: 88px;
   }
 
   .intro {
     margin: 0 0 24px;
-    opacity: 0.7;
+    color: rgb(255 255 255 / 0.6);
   }
 
   ul {
     display: grid;
-    gap: 12px;
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .finding {
-    padding: 22px 24px;
-    border: 1px solid var(--site-line);
-    border-radius: var(--ui-radius-md, 6px);
-    background: #000;
+    padding: 18px 20px;
+    border-radius: 12px;
+    background: #0d0d0d;
   }
 
   .head {
@@ -74,6 +73,8 @@
 
   .head h3 {
     margin: 0;
+    font-size: 18px;
+    font-weight: 500;
   }
 
   .chip,
@@ -85,32 +86,31 @@
   }
 
   .chip {
-    padding: 3px 8px;
+    padding: 2px 8px;
     border-radius: 999px;
-    background: #1f1f1f;
-    color: #b4b1ab;
+    background: #22252d;
+    color: rgb(255 255 255 / 0.7);
   }
 
   .sev-3 .chip {
-    background: #ff5100;
-    color: #000;
+    background: #c24a14;
+    color: #fff;
   }
 
   .sev-2 .chip {
-    background: transparent;
-    border: 1px solid #ff5100;
-    color: #ff8a3d;
+    background: #7a3418;
+    color: #ffd9c4;
   }
 
   .count {
-    color: #8a8780;
+    color: rgb(255 255 255 / 0.45);
   }
 
   .quote {
-    margin: 14px 0 10px;
-    padding: 10px 12px;
-    border-radius: var(--ui-radius-sm, 4px);
-    background: #1f1f1f;
+    margin: 12px 0 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #17181c;
     font-family: 'Fragment Mono', monospace;
     font-size: 13px;
     overflow-wrap: anywhere;
@@ -118,25 +118,27 @@
 
   .why,
   .fix {
-    margin: 0 0 6px;
+    margin: 0 0 4px;
     max-width: 70ch;
+    font-size: 15px;
+    line-height: 1.5;
   }
 
   .why {
-    opacity: 0.8;
+    color: rgb(255 255 255 / 0.65);
   }
 
   .fix span {
     margin-right: 6px;
-    color: #8fb0ff;
+    color: #c24a14;
   }
 
   .src {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 14px;
-    margin: 12px 0 0;
-    color: #8a8780;
+    gap: 4px 14px;
+    margin: 10px 0 0;
+    color: rgb(255 255 255 / 0.4);
   }
 
   .src a {

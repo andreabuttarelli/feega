@@ -12,7 +12,7 @@
 
 <figure class="dial" aria-label={`Slop score ${score} out of 100, ${label}`}>
   <svg viewBox="0 0 200 200" width="220" height="220" aria-hidden="true">
-    <circle cx="100" cy="100" r={RADIUS} fill="none" stroke="#1f1f1f" stroke-width="14" />
+    <circle cx="100" cy="100" r={RADIUS} fill="none" stroke="#22252d" stroke-width="14" />
     <circle cx="100" cy="100" r={RADIUS} fill="none" stroke={tone} stroke-width="14" stroke-linecap="butt" stroke-dasharray={`${arc} ${CIRCUMFERENCE}`} transform="rotate(-90 100 100)" />
   </svg>
   <figcaption>
@@ -29,7 +29,7 @@
     width: 220px;
     height: 220px;
     margin: 0;
-    background: #000;
+    background: #0d0d0d;
     border-radius: 50%;
   }
 
