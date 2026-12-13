@@ -5,8 +5,6 @@ const VIDEO_BASE = 'https://klnswzhhgrqvbfjzioul.supabase.co/storage/v1/object/p
 
 export const HERO_HEADLINE = 'Design in your codebase';
 
-export const HERO_HINT = { before: 'Built with Claude Code or Cursor? Run', command: 'npx feega', after: 'in your project' };
-
 export const CANVAS_VIDEO = `${VIDEO_BASE}/feega-canvas-hero.MP4`;
 
 export const AGENT_LOGOS = [
