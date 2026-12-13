@@ -48,7 +48,7 @@ export const CMS: Topic = {
     {
       heading: 'What it needs and what it costs',
       html: `<p>CMS mode inside the editor needs no account. The extension, <code>npx feega</code> and the desktop app are free and open source under Apache-2.0, and edits go straight to your files with no model in the loop.</p>
-<p>Team sites, shared drafts, Studio, roles and the GitHub connection need a signed-in team. Team is €15 per editor a month, or €12 on the annual plan, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Only admins and developers take a paid seat. Content editors and viewers are free and unlimited, so you can invite every client. The pricing page also says that for a limited time Feega Cloud is free for every team.</p>`
+<p>Team sites, shared drafts, Studio, roles and the GitHub connection need a signed-in team. Pro is €15 per editor a month, or €12 on the annual plan, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Only admins and developers take a paid seat. Content editors and viewers are free and unlimited, so you can invite every client. The pricing page also says that for a limited time Feega Cloud is free for every team.</p>`
     },
     {
       heading: 'Where it stops',

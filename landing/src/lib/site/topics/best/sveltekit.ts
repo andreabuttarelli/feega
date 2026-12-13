@@ -44,7 +44,7 @@ export const BEST_SVELTEKIT: Topic = {
 <p>The client side is Studio. Handoff puts the script in <code>src/app.html</code> and the header in <code>vercel.json</code>, <code>netlify.toml</code>, <code>static/_headers</code> or <code>src/hooks.server.ts</code>.</p>`,
         {
           type: 'Visual editor and file-based CMS. No content store.',
-          from: 'The editor is free under Apache-2.0. Studio is part of Team, €15 per editor a month, with content editors free.',
+          from: 'The editor is free under Apache-2.0. Studio is part of Pro, €15 per editor a month, with content editors free.',
           support: 'Selection, text and property edits, with source mapping through components. SvelteKit collections come from plain folders and mdsvex routes.',
           bestFor: 'A SvelteKit site with copy in components and a folder of markdown, edited by the developer or a client.',
           drawback: 'Text from a prop or a constant is refused, {#each} items cannot be reordered one by one, and there is no API for other apps.',

@@ -59,7 +59,7 @@ export const BEST_NUXT: Topic = {
 <p>For clients, Studio applies the same drafts and publish flow. The automatic Handoff setup lists Next.js, Astro, SvelteKit and plain HTML, so on Nuxt you add the Studio script to your layout yourself and send the frame header from your server or host.</p>`,
         {
           type: 'Visual editor and file-based CMS. No content store.',
-          from: 'The editor is free under Apache-2.0. Studio needs Team at €15 per editor a month, with content editors free.',
+          from: 'The editor is free under Apache-2.0. Studio needs Pro at €15 per editor a month, with content editors free.',
           support: 'Nuxt 3.21 and Nuxt 4 are tested on macOS, Linux and Windows. Feega must start the dev server itself.',
           bestFor: 'A Nuxt site where layout, page copy and content all need hands, and where a client edits copy on the live page.',
           drawback: 'No API for other apps, and text from props or data is read only.',

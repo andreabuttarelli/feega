@@ -10,6 +10,7 @@
   import type { LayerNode, Pick, Source } from '../messages';
   import { ADD_DRAG_TYPE, rowPlace } from './insert-drop';
   import { sourceText } from './page-bridge';
+  import { lineKey, type Flags } from './problem-pins';
   import { actionsOf, roleOf } from './roles';
   import { hiddenHere } from './layer-state';
   import { Shortcut, isMac, shortcutOf } from './selection-keys';
@@ -21,6 +22,7 @@
     picked: Pick | null;
     selected: Set<string>;
     badge?: string;
+    flags?: Flags;
     depth?: number;
     open: Record<string, boolean>;
     onselect: (source: Source, instance: number, e?: MouseEvent) => void;
@@ -39,9 +41,10 @@
     ondelete: (source: Source, instance: number) => void;
   };
 
-  let { nodes, picked, selected, badge = '', depth = 0, open, onselect, onhover, onopen, onmove, dragging, parentFile = null, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete }: Props = $props();
+  let { nodes, picked, selected, badge = '', flags = {}, depth = 0, open, onselect, onhover, onopen, onmove, dragging, parentFile = null, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete }: Props = $props();
 
   const INDENT_PX = 12;
+  const flagOf = (n: LayerNode) => (n.source ? flags[lineKey(n.source)] : undefined);
   const EDGE_BAND = 0.25;
   const key = (n: LayerNode) => (n.source ? sourceText(n.source) : `group:${n.name}`);
   const isPicked = (n: LayerNode) => picked !== null && n.source !== null && sourceText(picked.source) === sourceText(n.source);
@@ -150,6 +153,7 @@
     {/if}
     <svg class="type tree-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICON_SVG[iconOf(node)]}</svg>
     <span class="name tree-name" class:component={node.component}>{node.name}</span>{#if badge && isPicked(node)}<span class="state-badge" data-testid="layer-state-badge">{badge}</span>{/if}
+    {#if flagOf(node)}<span class="flag" data-testid="layer-problem" data-severity={flagOf(node)} title="Has a problem" aria-label="Has a problem"></span>{/if}
     {#if hiddenHere(node)}<span class="hidden-here" title="Hidden at this size" aria-label="Hidden at this size" data-hidden-here><EyeOff size={11} /></span>{/if}
     {#if floatingOf(node.position)}<span class={`float ${floatingOf(node.position)}`} data-float={floatingOf(node.position)} title={FLOAT_HINT[floatingOf(node.position)!]} aria-label={FLOAT_HINT[floatingOf(node.position)!]}><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">{@html FLOAT_GLYPH[floatingOf(node.position)!]}</svg></span>{/if}
     {#if node.count > 1 && node.source}<span class="count" title={`Rendered ${node.count} times by a loop in ${node.source.file}:${node.source.line} — edits apply to all ${node.count}`}>×{node.count}</span>{:else if !node.source}<span class="count">{node.count}</span>{/if}
@@ -159,7 +163,7 @@
     </span>{/if}
   </div>
   {#if node.children.length && open[id]}
-    <Self nodes={node.children} {picked} {selected} {badge} depth={depth + 1} {open} {onselect} {onhover} {onopen} {onmove} {dragging} parentFile={node.source?.file ?? null} {onusage} {hidden} {locked} {ontoggle} {oncontext} {onadd} {onfocus} {ondelete} />
+    <Self nodes={node.children} {flags} {picked} {selected} {badge} depth={depth + 1} {open} {onselect} {onhover} {onopen} {onmove} {dragging} parentFile={node.source?.file ?? null} {onusage} {hidden} {locked} {ontoggle} {oncontext} {onadd} {onfocus} {ondelete} />
   {/if}
 {/each}
 
@@ -181,6 +185,22 @@
   .row.drop-child {
     box-shadow: inset 0 0 0 1px var(--ui-accent);
     background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  }
+
+  .flag {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-orange);
+  }
+
+  .flag[data-severity='info'] {
+    background: var(--ui-accent);
+  }
+
+  .flag[data-severity='error'] {
+    background: var(--ui-danger, #e5484d);
   }
 
   .state-badge {

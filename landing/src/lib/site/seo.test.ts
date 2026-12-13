@@ -143,7 +143,7 @@ describe('llms surfaces', () => {
       expect(text).toMatch(/Desktop app: macOS, Windows \(beta\) and Linux, at https:\/\/www\.feega\.app\/download/);
       expect(text).not.toMatch(/Desktop app: coming soon/);
       expect(text).toMatch(/Feega Cloud: the browser editor is free for one editor/);
-      expect(text).toMatch(/Live share and collaboration need Team/);
+      expect(text).toMatch(/Live share and collaboration need Pro/);
       expect(text).not.toMatch(/coming soon/i);
       expect(text).not.toMatch(/\.dmg|desktop-latest/);
     }

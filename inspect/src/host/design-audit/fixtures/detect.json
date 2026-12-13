@@ -1,0 +1,23 @@
+[
+  {
+    "antipattern": "gradient-text",
+    "name": "Gradient text",
+    "description": "Gradient text is decorative rather than meaningful — a common AI tell, especially on headings and metrics. Use solid colors for text.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "/work/site/src/routes/pricing/+page.svelte",
+    "line": 4,
+    "snippet": "background-clip: text + gradient"
+  },
+  {
+    "antipattern": "low-contrast",
+    "name": "Low contrast text",
+    "description": "Text does not reach a readable contrast ratio against its background.",
+    "severity": "warning",
+    "category": "quality",
+    "file": "http://127.0.0.1:8765/",
+    "line": 0,
+    "selector": "p.sub",
+    "snippet": "2.1:1 on #ffffff"
+  }
+]

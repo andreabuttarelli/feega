@@ -154,6 +154,8 @@ import { signIn as browserSignInOf, type Choice } from './chrome-session/sign-in
 import { secretKeys } from './chrome-session/secret-keys';
 import { answerEmail, noticesFor } from './whats-new';
 import { sessionLoop } from './agent-loop/session-loop';
+import { AuditScope } from './design-audit/design-audit';
+import { impeccableAudit, installImpeccable } from './design-audit/impeccable';
 
 const ADAPTER_DIR = 'feega-adapters';
 const CHAT_IMAGES_DIR = 'feega-chat-images';
@@ -1612,6 +1614,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
     },
     [ToHost.AuditPaths]: async () => post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) }),
+    [ToHost.DesignAudit]: async (m) => post({ kind: ToView.DesignFindings, scope: m.scope, ...(await impeccableAudit(root).run(m.scope, m.url)) }),
+    [ToHost.DesignAuditInstall]: async () => {
+      await installImpeccable(root);
+      await post({ kind: ToView.DesignFindings, scope: AuditScope.Source, ...(await impeccableAudit(root).run(AuditScope.Source)) });
+    },
     [ToHost.SeoRead]: async (m) => post({ kind: ToView.Seo, route: m.route, seo: await seoRead(root, m.route, m.locale) }),
     [ToHost.SeoWrite]: async (m) => {
       await edits.seo({ route: m.route, changes: m.changes, context: m.locale }).then((out) => edited(out, null));

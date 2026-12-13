@@ -42,7 +42,7 @@ export const LIVE_SHARE: Topic = {
     {
       heading: 'What it needs and what it costs',
       html: `<p>The editor is free and works without an account. Starting a link needs a signed-in team with a seat. Signed out, Share asks you to sign in. Signed in with no seat, it says Live share is part of Feega Cloud and offers an upgrade.</p>
-<p>Team is €15 per editor a month, or €12 on the annual plan, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Every editor who shares needs a seat, and viewers are free. The pricing page and the docs say that for a limited time live links and real-time collaboration are free for every team. A link that is already running when a subscription ends keeps running until it ends.</p>
+<p>Pro is €15 per editor a month, or €12 on the annual plan, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Every editor who shares needs a seat, and viewers are free. The pricing page and the docs say that for a limited time live links and real-time collaboration are free for every team. A link that is already running when a subscription ends keeps running until it ends.</p>
 <p>A session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.</p>`
     },
     {

@@ -1,8 +1,9 @@
 import { occurrencesAt, type Drift, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
-import { DriftScope, ToView, type DriftPlace, type ViewMessage } from '../messages';
+import { DriftScope, ToView, type DriftPlace, type DriftView, type ViewMessage } from '../messages';
 import { LinkAction, matching, NOTHING_MATCHES, type LinkAsk, type Linked, DriftKind } from './agent-loop/unlinked';
 import { driftExceptions, ExceptionOp } from './design-config';
 import { driftOf } from './design-view';
+import { withSelectors } from './rule-selector';
 import type { fileEdits } from './file-edits';
 
 type Edits = Pick<ReturnType<typeof fileEdits>, 'colourDrift' | 'textDrift' | 'buttonScan' | 'typeScan' | 'driftLink' | 'driftExceptions' | 'designScan'>;
@@ -24,11 +25,17 @@ export function driftHost({ root, edits, post, written, designShown }: Deps) {
     [DriftScope.Text]: (exceptions) => edits.textDrift(exceptions)
   };
 
+  async function located(view: DriftView): Promise<DriftView> {
+    const styles = await Promise.all(view.styles.map(async (style) => ({ ...style, occurrences: await withSelectors(root, style.occurrences) })));
+
+    return { ...view, styles };
+  }
+
   async function show() {
     const exceptions = await driftExceptions(root);
-    post({ kind: ToView.Drift, ...driftOf(await scans[DriftScope.Colour]([]), exceptions) });
+    post({ kind: ToView.Drift, ...(await located(driftOf(await scans[DriftScope.Colour]([]), exceptions))) });
     const text = await edits.textDrift([]);
-    post({ kind: ToView.TextDrift, ...driftOf(text, exceptions), repeated: text.repeated });
+    post({ kind: ToView.TextDrift, ...(await located(driftOf(text, exceptions))), repeated: text.repeated });
     post({ kind: ToView.Buttons, report: await edits.buttonScan(exceptions) });
     post({ kind: ToView.Typography, rows: await edits.typeScan() });
   }

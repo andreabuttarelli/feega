@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Move } from '../messages';
-import { BINDINGS, MOVES, Shortcut, isRedo, letterOf, shortcutOf, typingIn } from './selection-keys';
+import { BINDINGS, MOVES, Shortcut, isBadgesKey, isRedo, letterOf, shortcutOf, typingIn } from './selection-keys';
 
 const press = (key: string, mods: { shift?: boolean; mod?: boolean } = {}, mac = true) => shortcutOf({ key, shiftKey: Boolean(mods.shift), metaKey: mac && Boolean(mods.mod), ctrlKey: !mac && Boolean(mods.mod) }, mac);
 
@@ -117,5 +117,22 @@ describe('redo shortcut', () => {
 
   it('follows the physical key on a Cyrillic layout', () => {
     expect(isRedo(key('н', { ctrl: true }, 'KeyY'), false)).toBe(true);
+  });
+});
+
+describe('badges shortcut', () => {
+  const press = (patch: Partial<Parameters<typeof isBadgesKey>[0]>) => ({ key: 'I', code: 'KeyI', shiftKey: true, metaKey: false, ctrlKey: false, ...patch });
+
+  it('is Shift+I', () => {
+    expect(isBadgesKey(press({}))).toBe(true);
+  });
+
+  it('needs Shift', () => {
+    expect(isBadgesKey(press({ key: 'i', shiftKey: false }))).toBe(false);
+  });
+
+  it('leaves the modified chords alone', () => {
+    expect(isBadgesKey(press({ metaKey: true }))).toBe(false);
+    expect(isBadgesKey(press({ ctrlKey: true }))).toBe(false);
   });
 });

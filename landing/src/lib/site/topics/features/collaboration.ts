@@ -43,7 +43,7 @@ export const COLLABORATION: Topic = {
     },
     {
       heading: 'What it needs and what it costs',
-      html: `<p>Collaboration is part of Team, €15 per editor a month, or €12 on the annual plan, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Every editor needs a seat, and viewers are free. The pricing page says that for a limited time live links and real-time collaboration are free for every team. The editor on its own is free and needs no account.</p>`
+      html: `<p>Collaboration is part of Pro, €15 per editor a month, or €12 on the annual plan, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Every editor needs a seat, and viewers are free. The pricing page says that for a limited time live links and real-time collaboration are free for every team. The editor on its own is free and needs no account.</p>`
     },
     {
       heading: 'Where it stops',
@@ -71,7 +71,7 @@ export const COLLABORATION: Topic = {
     { q: 'Is this like Figma multiplayer?', a: 'It shares presence and selection in a similar way, but the shared object is your running app and its files, not a design file.' },
     { q: 'Where do the edits go?', a: 'Into your project files on the host machine, where Changes lists them with the name of the author.' },
     { q: 'Can clients join?', a: 'Yes, as viewers through a link, or as content editors in Studio on a live site.' },
-    { q: 'What does it cost?', a: 'Editors take a Team seat. Viewers and content editors are free, and for a limited time live links are free for every team.' }
+    { q: 'What does it cost?', a: 'Editors take a Pro seat. Viewers and content editors are free, and for a limited time live links are free for every team.' }
   ],
   sources: [FEEGA_SOURCE, MARKETPLACE, DOCS_LIVE, DOCS_ROLES, DOCS_CMS, { label: 'Feega pricing', href: 'https://www.feega.app/pricing' }],
   readNext: ['/features/live-share', '/features/git-based-cms', '/alternatives/ngrok-and-vs-code-live-share', '/alternatives/figma', '/pricing', '/download']
