@@ -72,7 +72,6 @@
   .use-cases {
     width: 100%;
     max-width: var(--site-max);
-    margin: 36px auto 0;
   }
 
   .stage {
@@ -117,7 +116,8 @@
     max-width: 100%;
     padding: var(--sx-s1, 4px);
     border-radius: 9999px;
-    background: var(--sx-pill, rgb(255 255 255 / 0.1));
+    background: rgb(0 0 0 / 0.6);
+    backdrop-filter: blur(12px);
     overflow-x: auto;
     scrollbar-width: none;
   }

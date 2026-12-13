@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { secondaryCtas, starCta } from './install';
+  import { starCta } from './install';
   import { detectOs, downloadFor, Os } from './desktop-download';
   import { SIGN_IN_URL } from './links';
   import InstallMenu from './InstallMenu.svelte';
@@ -16,9 +16,7 @@
     os = detectOs(navigator.userAgent);
   });
 
-  const secondary = secondaryCtas();
 
-  const HERO_FACTS = ['free, forever', 'every edit a diff', 'bring your own agent, no credits'] as const;
 </script>
 
 <div class="install" data-agent-id={id}>
@@ -27,12 +25,6 @@
     <a class="signin" href={SIGN_IN_URL} {...eventAttrs('sign_in_click', { place })}>sign in for free</a>
     <a class="star" href={starCta.href} {...eventAttrs('github_click', { place: id })}>{starCta.label}</a>
   </div>
-  <p class="more">
-    {#each secondary as cta (cta.label)}<a href={cta.href}>{cta.label}</a>{/each}
-  </p>
-  <ul class="facts">
-    {#each HERO_FACTS as fact (fact)}<li>{fact}</li>{/each}
-  </ul>
 </div>
 
 <style>
@@ -98,47 +90,9 @@
     border-color: #fff;
   }
 
-  .more {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px 16px;
-    margin: 0;
-    font-size: 14px;
-  }
 
-  .more a {
-    color: rgb(255 255 255 / 0.7);
-    text-decoration: none;
-  }
 
-  .more a:hover {
-    color: #fff;
-  }
 
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px 24px;
-    margin: 4px 0 0;
-    padding: 0;
-    list-style: none;
-    font-size: 15px;
-    color: #fff;
-  }
 
-  .facts li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
 
-  .facts li::before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    border-radius: var(--ui-radius-xs, 2px);
-    background: #ff5100;
-  }
 </style>

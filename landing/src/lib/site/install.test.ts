@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { follow, installOptions, Outcome, primaryCta, runOption, starCta, secondaryCtas, type Env } from './install';
+import { follow, installOptions, Outcome, primaryCta, runOption, starCta, type Env } from './install';
 import { DOWNLOAD_PATH, GITHUB_URL, MARKETPLACE_URL } from './links';
 
 const DEEP_LINK = 'vscode:extension/andreabuttarelli.feega';
@@ -21,7 +21,6 @@ describe('install CTAs', () => {
   it('every download CTA is a plain link to the download page', () => {
     expect(primaryCta()).toEqual({ label: 'download for free', href: DOWNLOAD_PATH });
     expect(starCta).toEqual({ label: 'star on github', href: GITHUB_URL });
-    expect(secondaryCtas().map((c) => c.label)).toEqual(['support with a coffee']);
   });
 });
 

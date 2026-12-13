@@ -1,4 +1,4 @@
-import { COFFEE_URL, DOWNLOAD_PATH, EDITORS, EXTENSION_PUBLISHED, GITHUB_URL, NPX_COMMAND, NPX_LISTED, type Editor } from './links';
+import { DOWNLOAD_PATH, EDITORS, EXTENSION_PUBLISHED, GITHUB_URL, NPX_COMMAND, NPX_LISTED, type Editor } from './links';
 
 const DOWNLOAD_LABEL = 'download for free';
 
@@ -19,7 +19,6 @@ export const primaryCta = (): Cta => ({ label: DOWNLOAD_LABEL, href: DOWNLOAD_PA
 
 export const starCta: Cta = { label: 'star on github', href: GITHUB_URL };
 
-export const secondaryCtas = (): readonly Cta[] => [{ label: 'support with a coffee', href: COFFEE_URL }];
 
 export type InstallOption = { label: string; href: string; deepLink?: string; command?: string; soon: boolean };
 
