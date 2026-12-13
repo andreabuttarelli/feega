@@ -23,6 +23,8 @@
   });
 
   const canonical = $derived(SITE_URL + page.url.pathname);
+  const ogImage = $derived(page.data.ogImage ?? OG.image.url);
+  const ogImageAlt = $derived(page.data.ogAlt ?? OG.image.alt);
   const trail = $derived(page.url.pathname === '/' ? [] : trailOf(page.url.pathname));
 </script>
 
@@ -39,19 +41,21 @@
   <meta property="og:site_name" content="Feega" />
   {#if trail.length}{@html breadcrumbJsonLd(trail)}{/if}
   <meta property="og:url" content={canonical} />
-  <meta property="og:image" content={OG.image.url} />
+  <meta property="og:image" content={ogImage} />
   <meta property="og:image:width" content={String(OG.image.width)} />
   <meta property="og:image:height" content={String(OG.image.height)} />
   <meta property="og:image:type" content={OG.image.type} />
-  <meta property="og:image:alt" content={OG.image.alt} />
-  <meta property="og:video" content={OG.video.url} />
-  <meta property="og:video:secure_url" content={OG.video.url} />
-  <meta property="og:video:type" content={OG.video.type} />
-  <meta property="og:video:width" content={String(OG.video.width)} />
-  <meta property="og:video:height" content={String(OG.video.height)} />
+  <meta property="og:image:alt" content={ogImageAlt} />
+  {#if !page.data.ogImage}
+    <meta property="og:video" content={OG.video.url} />
+    <meta property="og:video:secure_url" content={OG.video.url} />
+    <meta property="og:video:type" content={OG.video.type} />
+    <meta property="og:video:width" content={String(OG.video.width)} />
+    <meta property="og:video:height" content={String(OG.video.height)} />
+  {/if}
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content={OG.image.url} />
-  <meta name="twitter:image:alt" content={OG.image.alt} />
+  <meta name="twitter:image" content={ogImage} />
+  <meta name="twitter:image:alt" content={ogImageAlt} />
   <meta name="twitter:creator" content="@andreabttrll" />
   <meta name="toolfolio-verify" content="mEU-mRjL86Y9jvxtfTc-HjIKkyjXxNRg" />
   <meta name="robots" content={robotsFor(page.url.pathname)} />

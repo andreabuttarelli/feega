@@ -66,6 +66,7 @@ export const HEADER_LINKS = [
   { href: DOCS_URL, label: 'Docs' },
   { href: STORY_URL, label: 'Blog' },
   { href: '/plugins', label: 'Plugins' },
+  { href: '/tools', label: 'Free tools' },
   { href: '/pricing', label: 'Pricing' },
   { href: DISCORD_URL, label: 'Community' }
 ] as const;

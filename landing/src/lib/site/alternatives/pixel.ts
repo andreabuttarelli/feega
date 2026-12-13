@@ -29,7 +29,8 @@ export enum PixelIcon {
   Components = 'components',
   Grid = 'grid',
   Sun = 'sun',
-  History = 'history'
+  History = 'history',
+  Gauge = 'gauge'
 }
 
 export const PIXEL_PALETTE: Readonly<Record<string, string>> = {
@@ -72,7 +73,8 @@ export const PIXEL_ROWS: Readonly<Record<PixelIcon, readonly string[]>> = {
   [PixelIcon.Components]: ['..bbbbbb', '..b....b', '####...b', '#oo#...b', '#oo#bbbb', '#oo#....', '####....'],
   [PixelIcon.Grid]: ['g..g..g.', '........', '........', 'g.oo..g.', '..oo....', '........', 'g..g..g.'],
   [PixelIcon.Sun]: ['...#....', '.#.#.#..', '..ooo...', '##ooo##.', '..ooo...', '.#.#.#..', '...#....'],
-  [PixelIcon.History]: ['..#.....', '.##.....', '#######.', '.##...#.', '..#....#', '.......#', '..#####.']
+  [PixelIcon.History]: ['..#.....', '.##.....', '#######.', '.##...#.', '..#....#', '.......#', '..#####.'],
+  [PixelIcon.Gauge]: ['..####..', '.#....#.', '#..#...#', '#...#..#', '#o.o.o.#', '.#....#.', '..####..']
 };
 
 export type PixelCell = { readonly x: number; readonly y: number; readonly fill: string };
