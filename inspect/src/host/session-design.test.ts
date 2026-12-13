@@ -2,10 +2,13 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DriftScope, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { DriftScope, ToHost, ToView, type HostMessage, type Source, type ViewMessage } from '../messages';
 import { SettingKey } from '../settings';
 import { memoryAccountStore } from './account';
+import { LinkAction } from './agent-loop/unlinked';
+import { driftExceptions } from './design-config';
 import { memoryOnboardingStore } from './onboarding';
+import type { BridgeState } from './local-bridge/server';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -21,6 +24,8 @@ function setup(files: Record<string, string> = {}) {
     writeFileSync(join(root, path), text);
   }
   const sent: ViewMessage[] = [];
+  const opened: [string, Source][] = [];
+  const bridge: { state?: BridgeState } = {};
   let deliver: (m: HostMessage) => unknown = () => undefined;
   const platform = {
     version: '1',
@@ -31,19 +36,30 @@ function setup(files: Record<string, string> = {}) {
     stored: () => undefined,
     store: async () => undefined,
     log: () => undefined,
+    openSource: async (from: string, at: Source) => void opened.push([from, at]),
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
-    watchFiles: () => ({ dispose: () => undefined })
+    watchFiles: () => ({ dispose: () => undefined }),
+    localBridge: async (_root: string, state: BridgeState) => ((bridge.state = state), { dispose: () => undefined })
   } as unknown as Platform;
   inspectSession(platform, root);
-  return { root, sent, send: (m: HostMessage) => deliver(m) };
+  return { root, sent, opened, bridge, send: (m: HostMessage) => deliver(m) };
 }
 
+const histories = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.History).map((m) => (m as Extract<ViewMessage, { kind: ToView.History }>).changes);
 const drifts = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Drift) as Extract<ViewMessage, { kind: ToView.Drift }>[];
 const typographies = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Typography) as Extract<ViewMessage, { kind: ToView.Typography }>[];
 const designs = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Design) as Extract<ViewMessage, { kind: ToView.Design }>[];
 
 describe('design system through the session', () => {
+  it('opens the source of a reference in the code editor of the platform', async () => {
+    const { root, opened, send } = setup();
+
+    await send({ kind: ToHost.Open, at: { file: 'src/Card.svelte', line: 1, col: 14 } });
+
+    expect(opened).toEqual([[root, { file: 'src/Card.svelte', line: 1, col: 14 }]]);
+  });
+
   it('answers a read with the items found in the project', async () => {
     const { sent, send } = setup();
 
@@ -123,6 +139,79 @@ describe('colours that skip their style, through the session', () => {
     expect(JSON.parse(readFileSync(join(root, '.feega/design.json'), 'utf8')).driftExceptions).toEqual([{ file: 'src/Hero.svelte', context: '<p style="color: white">b</p>', literal: 'white' }]);
     expect(drifts(sent).at(-1)).toMatchObject({ excepted: 1 });
     expect(drifts(sent).at(-1)!.styles[0].occurrences).toHaveLength(1);
+  });
+
+  it('lists an exception in Changes and undoes it with the history of the editor', async () => {
+    const { root, sent, send } = setup(DRIFT);
+    const at = { file: 'src/Hero.svelte', line: 2, col: 18 };
+
+    await send({ kind: ToHost.DriftExcept, scope: DriftScope.Colour, token: '--white', at });
+
+    expect(histories(sent).at(-1)!.map((c) => [c.prop, c.files])).toEqual([['exception', ['.feega/design.json']]]);
+
+    await send({ kind: ToHost.Undo });
+
+    expect(await driftExceptions(root)).toEqual([]);
+    expect(histories(sent).at(-1)).toEqual([]);
+  });
+
+  it('shows an excepted occurrence under its style and restores it as an undoable edit', async () => {
+    const { root, sent, send } = setup(DRIFT);
+    const at = { file: 'src/Hero.svelte', line: 2, col: 18 };
+    await send({ kind: ToHost.DriftExcept, scope: DriftScope.Colour, token: '--white', at });
+
+    expect(drifts(sent).at(-1)!.styles[0].excepted.map((o) => o.line)).toEqual([2]);
+
+    await send({ kind: ToHost.DriftRestore, scope: DriftScope.Colour, token: '--white', at });
+
+    expect(JSON.parse(readFileSync(join(root, '.feega/design.json'), 'utf8')).driftExceptions).toEqual([]);
+    expect(drifts(sent).at(-1)).toMatchObject({ excepted: 0 });
+    expect(drifts(sent).at(-1)!.styles[0].occurrences).toHaveLength(2);
+    expect(histories(sent).at(-1)!.map((c) => c.value)).toEqual(['restore white', 'white']);
+
+    await send({ kind: ToHost.Undo });
+    await send({ kind: ToHost.DesignRead });
+
+    expect(drifts(sent).at(-1)!.styles[0].excepted).toHaveLength(1);
+  });
+
+  it('links through the bridge of the agent as a change that the editor can undo', async () => {
+    const { root, sent, bridge, send } = setup(DRIFT);
+
+    const out = await bridge.state!.drift!.apply({ token: '--white', action: LinkAction.Link });
+
+    expect(out).toEqual({ ok: true, changed: 2 });
+    expect(histories(sent).at(-1)).toHaveLength(1);
+
+    await send({ kind: ToHost.Undo });
+
+    expect(readFileSync(join(root, 'src/Hero.svelte'), 'utf8')).toBe(DRIFT['src/Hero.svelte']);
+  });
+
+  it('excepts through the bridge of the agent as a change that the editor can undo', async () => {
+    const { root, sent, bridge, send } = setup(DRIFT);
+
+    await bridge.state!.drift!.apply({ token: '--white', line: 2, action: LinkAction.Except });
+
+    expect(await driftExceptions(root)).toHaveLength(1);
+    expect(histories(sent).at(-1)!.map((c) => c.prop)).toEqual(['exception']);
+
+    await send({ kind: ToHost.Undo });
+
+    expect(await driftExceptions(root)).toEqual([]);
+  });
+
+  it('lists a link of every place as one change and one undo', async () => {
+    const { root, sent, send } = setup({ ...DRIFT, 'src/Footer.svelte': '<p style="color: #fff">c</p>\n' });
+
+    await send({ kind: ToHost.DriftLink, scope: DriftScope.Colour, token: '--white' });
+
+    expect(histories(sent).at(-1)).toHaveLength(1);
+
+    await send({ kind: ToHost.Undo });
+
+    expect(readFileSync(join(root, 'src/Hero.svelte'), 'utf8')).toBe(DRIFT['src/Hero.svelte']);
+    expect(readFileSync(join(root, 'src/Footer.svelte'), 'utf8')).toBe('<p style="color: #fff">c</p>\n');
   });
 });
 

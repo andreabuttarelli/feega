@@ -4,7 +4,7 @@
   import { Kind } from '@feega/live-edit/design-kind';
   import type { TypeRow } from '@feega/live-edit/type-styles';
   import type { ButtonReport } from '@feega/live-edit/detached-buttons';
-  import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type TextDriftView } from '../messages';
+  import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
   import { groupsOf, placesLabel, tokenEditOf, type TokenChange } from './design-groups';
   import { modeOfTheme, valueIn } from './design-controls';
   import { resolveColour } from './design-colour';
@@ -15,12 +15,12 @@
   import DriftList from './DriftList.svelte';
   import TypographyPreview from './TypographyPreview.svelte';
   import ComponentsSection from './ComponentsSection.svelte';
-  import { badgeLabel, driftFor, totalLabel, unlinkedTotal } from './design-drift';
+  import { driftFor, styleBadge, totalLabel, unlinkedTotal } from './design-drift';
   import { tokenPreview } from './token-preview';
 
-  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: string) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void };
+  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void };
 
-  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onbutton = () => undefined, onagent = () => undefined }: Props = $props();
+  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined }: Props = $props();
 
   const KEEPS_OPEN = '[data-testid=design-card], [data-testid=design-editor], [role=dialog], .fill-popover';
 
@@ -114,17 +114,17 @@
                 <span class="uses">{placesLabel(item.count)}</span>
               </button>
               {#if style}
-                <button type="button" class="badge" data-testid="drift-badge" data-token={item.token} aria-expanded={openDrift === item.token} onclick={() => (openDrift = openDrift === item.token ? null : item.token!)}>{badgeLabel(style.occurrences.length)}</button>
+                <button type="button" class="badge" data-testid="drift-badge" data-token={item.token} aria-expanded={openDrift === item.token} onclick={() => (openDrift = openDrift === item.token ? null : item.token!)}>{styleBadge(style)}</button>
               {/if}
             </div>
           {/each}
         </div>
         {#if listed && listedItem && group.items.includes(listedItem)}
-          <DriftList style={listed} paint={paintOf(listedItem)} onlink={(at) => onlink(DriftScope.Colour, listed.token, at)} onexcept={(at) => onexcept(DriftScope.Colour, listed.token, at)} {onopen} onclose={() => (openDrift = null)} />
+          <DriftList style={listed} paint={paintOf(listedItem)} onlink={(at) => onlink(DriftScope.Colour, listed.token, at)} onexcept={(at) => onexcept(DriftScope.Colour, listed.token, at)} onrestore={(at) => onrestore(DriftScope.Colour, listed.token, at)} {onopen} onclose={() => (openDrift = null)} />
         {/if}
       </section>
     {/each}
-    <TypographyPreview rows={typography} {palette} {onopen} drift={textDrift} onlink={(token, at) => onlink(DriftScope.Text, token, at)} onexcept={(token, at) => onexcept(DriftScope.Text, token, at)} {onagent} />
+    <TypographyPreview rows={typography} {palette} {onopen} drift={textDrift} onlink={(token, at) => onlink(DriftScope.Text, token, at)} onexcept={(token, at) => onexcept(DriftScope.Text, token, at)} onrestore={(token, at) => onrestore(DriftScope.Text, token, at)} {onagent} />
     <ComponentsSection report={buttons} {onopen} {onagent} onexcept={onbutton} />
   </div>
   {#if selected}

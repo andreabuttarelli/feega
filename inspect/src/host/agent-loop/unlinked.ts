@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { scanButtons } from '@feega/live-edit/detached-buttons';
 import { planLink, scanUnlinked, type Drift, type Occurrence } from '@feega/live-edit/unlinked-colours';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
-import { addException, driftExceptions } from '../design-config';
+import { driftExceptions, ExceptionOp, writeExceptions } from '../design-config';
 import type { Exception } from '@feega/live-edit/unlinked-colours';
 import { sourcesOf } from './design-brief';
 
@@ -23,7 +23,7 @@ export type LinkAsk = { kind?: DriftKind; token?: string; file?: string; line?: 
 
 export type Linked = { ok: true; changed: number } | { ok: false; reason: string };
 
-const NOTHING_MATCHES = 'no unlinked colour matches';
+export const NOTHING_MATCHES = 'no unlinked colour matches';
 
 const SCANS: Record<DriftKind, (files: { path: string; text: string }[], exceptions: Exception[]) => Drift> = {
   [DriftKind.Colour]: scanUnlinked,
@@ -52,6 +52,8 @@ export async function unlinkedColours(root: string, kind = DriftKind.Colour): Pr
 
 const matches = (o: Occurrence, ask: LinkAsk) => (ask.token === undefined || o.token === ask.token) && (ask.file === undefined || o.file === ask.file) && (ask.line === undefined || o.line === ask.line);
 
+export const matching = (occurrences: Occurrence[], ask: LinkAsk): Occurrence[] => occurrences.filter((o) => matches(o, ask));
+
 const ACTIONS: Record<LinkAction, (root: string, found: Occurrence[]) => Promise<Linked>> = {
   [LinkAction.Link]: async (root, found) => {
     const read = async (path: string) => (await sourcesOf(root)).find((f) => f.path === path)?.text ?? null;
@@ -67,9 +69,7 @@ const ACTIONS: Record<LinkAction, (root: string, found: Occurrence[]) => Promise
     return { ok: true, changed: found.length };
   },
   [LinkAction.Except]: async (root, found) => {
-    for (const { file, context, literal } of found) {
-      await addException(root, { file, context, literal });
-    }
+    await writeExceptions(root, ExceptionOp.Add, found.map(({ file, context, literal }) => ({ file, context, literal })));
 
     return { ok: true, changed: found.length };
   }
@@ -77,7 +77,7 @@ const ACTIONS: Record<LinkAction, (root: string, found: Occurrence[]) => Promise
 
 export async function linkColours(root: string, ask: LinkAsk): Promise<Linked> {
   const { styles } = await driftOf(root, ask.kind ?? DriftKind.Colour);
-  const found = styles.flatMap((style) => style.occurrences).filter((o) => matches(o, ask));
+  const found = matching(styles.flatMap((style) => style.occurrences), ask);
 
   return found.length ? ACTIONS[ask.action](root, found) : { ok: false, reason: NOTHING_MATCHES };
 }

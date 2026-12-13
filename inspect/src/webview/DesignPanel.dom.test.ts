@@ -7,7 +7,7 @@ import type { DesignEdit } from '@feega/live-edit/design-system';
 import { Origin } from '@feega/live-edit/type-origin';
 import type { TypeRow } from '@feega/live-edit/type-styles';
 import type { ButtonReport } from '@feega/live-edit/detached-buttons';
-import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type TextDriftView } from '../messages';
+import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
 import DesignPanel from './DesignPanel.svelte';
 
 const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
@@ -30,15 +30,16 @@ const palette: Palette = { document: [], tokens: [], fonts: [], missing: [] };
 function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport } = {}) {
   document.head.insertAdjacentHTML('beforeend', `<style>${SOURCE_CSS}</style>`);
   const edits: DesignEdit[] = [];
-  const opened: string[] = [];
+  const opened: Source[] = [];
+  const restored: [DriftScope, string, DriftPlace][] = [];
   const linked: [DriftScope, string, DriftPlace | undefined][] = [];
   const excepted: [DriftScope, string, DriftPlace][] = [];
   const asked: string[] = [];
   const buttonExceptions: DriftPlace[] = [];
-  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: string) => opened.push(at), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), ...extra } });
+  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: Source) => opened.push(at), onrestore: (scope: DriftScope, token: string, at: DriftPlace) => restored.push([scope, token, at]), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), ...extra } });
   flushSync();
 
-  return { edits, opened, linked, excepted, asked, buttonExceptions };
+  return { edits, opened, linked, excepted, restored, asked, buttonExceptions };
 }
 
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
@@ -120,7 +121,7 @@ describe('design system page', () => {
 
     click(document.querySelector('[data-testid=design-use] button')!);
 
-    expect(opened).toEqual(['src/lib/Card.svelte:18:3']);
+    expect(opened).toEqual([{ file: 'src/lib/Card.svelte', line: 18, col: 3 }]);
   });
 
   it('paints every swatch of a project-sized colour list', () => {
@@ -189,7 +190,7 @@ describe('design card layout', () => {
 });
 
 const place = (line: number) => ({ file: 'src/Hero.svelte', line, col: 18, literal: '#ff6a1a', replacement: 'var(--brand)' });
-const drift: DriftView = { excepted: 0, styles: [{ token: '--brand', value: '#ff6a1a', occurrences: [place(3), place(9)] }] };
+const drift: DriftView = { excepted: 0, styles: [{ token: '--brand', value: '#ff6a1a', occurrences: [place(3), place(9)], excepted: [] }] };
 const all = (testid: string) => [...document.querySelectorAll(`[data-testid="${testid}"]`)] as HTMLElement[];
 
 describe('unlinked colours on the design system page', () => {
@@ -240,7 +241,92 @@ describe('unlinked colours on the design system page', () => {
     click(one('drift-badge'));
     click(all('drift-occurrence')[0].querySelector('.place')!);
 
-    expect(opened).toEqual(['src/Hero.svelte:3:18']);
+    expect(opened).toEqual([{ file: 'src/Hero.svelte', line: 3, col: 18 }]);
+  });
+});
+
+describe('exceptions of a swatch', () => {
+  const kept: DriftView = { excepted: 1, styles: [{ token: '--brand', value: '#ff6a1a', occurrences: [place(3)], excepted: [place(12)] }] };
+
+  it('hides the exceptions until the toggle is pressed', () => {
+    show([brand], { drift: kept });
+
+    click(one('drift-badge'));
+
+    expect(one('drift-exceptions')).toBeNull();
+    expect(one('drift-exceptions-toggle').textContent).toBe('Show exceptions (1)');
+
+    click(one('drift-exceptions-toggle'));
+
+    expect(all('drift-exception').map((li) => li.querySelector('.place')!.textContent)).toEqual(['src/Hero.svelte:12']);
+    expect(one('drift-exceptions-toggle').textContent).toBe('Hide exceptions (1)');
+  });
+
+  it('restores an exception from its row', () => {
+    const { restored } = show([brand], { drift: kept });
+
+    click(one('drift-badge'));
+    click(one('drift-exceptions-toggle'));
+    click(one('drift-restore'));
+
+    expect(restored).toEqual([[DriftScope.Colour, '--brand', { file: 'src/Hero.svelte', line: 12, col: 18 }]]);
+  });
+
+  it('opens an exception in the source', () => {
+    const { opened } = show([brand], { drift: kept });
+
+    click(one('drift-badge'));
+    click(one('drift-exceptions-toggle'));
+    click(all('drift-exception')[0].querySelector('.place')!);
+
+    expect(opened).toEqual([{ file: 'src/Hero.svelte', line: 12, col: 18 }]);
+  });
+
+  it('keeps a swatch whose every place is an exception reachable, without Link all', () => {
+    show([brand], { drift: { excepted: 1, styles: [{ token: '--brand', value: '#ff6a1a', occurrences: [], excepted: [place(12)] }] } });
+
+    expect(one('drift-badge').textContent).toBe('1 excepted');
+
+    click(one('drift-badge'));
+
+    expect(one('drift-link-all')).toBeNull();
+    expect(one('drift-exceptions-toggle')).not.toBeNull();
+  });
+
+  it('restores a text style exception in the text scope', () => {
+    const { restored } = show([brand], { typography: [lg], textDrift: { ...textDrift, styles: [{ token: 'text-lg', value: '18px', occurrences: [], excepted: [textPlace(5)] }] } });
+
+    click(one('text-badge'));
+    click(one('drift-exceptions-toggle'));
+    click(one('drift-restore'));
+
+    expect(restored).toEqual([[DriftScope.Text, 'text-lg', { file: 'src/Title.svelte', line: 5, col: 20 }]]);
+  });
+});
+
+describe('every reference opens the source', () => {
+  it('opens the place of a repeated one-off', () => {
+    const { opened } = show([brand], { typography: [lg], textDrift });
+
+    click(one('type-repeat-place'));
+
+    expect(opened).toEqual([{ file: 'src/a.css', line: 1, col: 1 }]);
+  });
+
+  it('opens a type style from its name', () => {
+    const { opened } = show([brand], { typography: [lg] });
+
+    click(document.querySelector('[data-testid="type-row"] .name')!);
+
+    expect(opened).toEqual([{ file: 'src/app.css', line: 2, col: 3 }]);
+  });
+
+  it('opens a detached button from its place', () => {
+    const { opened } = show([brand], { buttons });
+
+    click(document.querySelector('[data-testid="detached-button"] .place')!);
+
+    expect(opened).toEqual([{ file: 'src/Page.svelte', line: 3, col: 1 }]);
   });
 });
 
@@ -272,7 +358,7 @@ describe('typography preview', () => {
 
 const textPlace = (line: number) => ({ file: 'src/Title.svelte', line, col: 20, literal: '18px', replacement: 'var(--text-lg)' });
 const lg: TypeRow = { id: 'token:--text-lg', name: 'text-lg', origin: Origin.Token, family: null, weight: null, size: '1.125rem', leading: '1.75rem', tracking: null, file: 'src/app.css', line: 2, col: 3 };
-const textDrift: TextDriftView = { excepted: 0, styles: [{ token: 'text-lg', value: '18px', occurrences: [textPlace(1), textPlace(2)] }], repeated: [{ label: '23px / 700', count: 3, places: [{ file: 'src/a.css', line: 1, col: 1 }] }] };
+const textDrift: TextDriftView = { excepted: 0, styles: [{ token: 'text-lg', value: '18px', occurrences: [textPlace(1), textPlace(2)], excepted: [] }], repeated: [{ label: '23px / 700', count: 3, places: [{ file: 'src/a.css', line: 1, col: 1 }] }] };
 
 describe('unlinked text styles in the typography preview', () => {
   it('badges the style and links one occurrence in the text scope', () => {
