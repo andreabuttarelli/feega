@@ -3,6 +3,19 @@
 
   let active = $state(0);
   let tabs: HTMLButtonElement[] = [];
+  let track: HTMLDivElement;
+  let pill = $state({ left: 0, width: 0 });
+
+  $effect(() => {
+    const tab = tabs[active];
+    if (!tab) {
+      return;
+    }
+
+    pill = { left: tab.offsetLeft, width: tab.offsetWidth };
+    const centred = tab.offsetLeft - (track.clientWidth - tab.offsetWidth) / 2;
+    track.scrollTo({ left: centred, behavior: 'auto' });
+  });
 
   function onKey(event: KeyboardEvent) {
     const next = tabAfterKey(active, event.key, USE_CASES.length);
@@ -33,7 +46,9 @@
     {/each}
   </div>
 
-  <div class="tabs" role="tablist" aria-label="what feega does">
+  <div class="dock">
+  <div class="tabs" role="tablist" aria-label="what feega does" bind:this={track}>
+    <span class="pill" aria-hidden="true" style="left: {pill.left}px; width: {pill.width}px"></span>
     {#each USE_CASES as shot, i (shot.id)}
       <button
         bind:this={tabs[i]}
@@ -49,6 +64,7 @@
         {shot.label}
       </button>
     {/each}
+  </div>
   </div>
 </div>
 
@@ -88,11 +104,20 @@
     object-fit: cover;
   }
 
-  .tabs {
+  .dock {
     display: flex;
-    gap: var(--sx-s2, 8px);
     justify-content: center;
-    margin-top: 20px;
+    margin-top: var(--sx-s5, 24px);
+  }
+
+  .tabs {
+    position: relative;
+    display: flex;
+    gap: var(--sx-s1, 4px);
+    max-width: 100%;
+    padding: var(--sx-s1, 4px);
+    border-radius: 9999px;
+    background: var(--sx-pill, rgb(255 255 255 / 0.1));
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -101,40 +126,43 @@
     display: none;
   }
 
+  .pill {
+    position: absolute;
+    top: var(--sx-s1, 4px);
+    bottom: var(--sx-s1, 4px);
+    border-radius: 9999px;
+    background: #fff;
+    transition: left 280ms cubic-bezier(0.22, 1, 0.36, 1), width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   button {
+    position: relative;
     flex: none;
-    min-height: 40px;
-    padding: 0 var(--sx-s4, 16px);
-    border: 1px solid var(--sx-line, #2a2a2a);
-    border-radius: 20px;
+    min-height: 48px;
+    padding: 0 var(--sx-s5, 24px);
+    border: 0;
+    border-radius: 9999px;
     background: transparent;
     color: var(--sx-ink-2, #b4b1ab);
     font: inherit;
-    font-size: var(--sx-fs-small, 15px);
+    font-size: 17px;
     white-space: nowrap;
     cursor: pointer;
-    transition: background 120ms, color 120ms, border-color 120ms;
+    transition: color 200ms;
   }
 
   button:hover {
-    background: var(--sx-hover, rgb(255 255 255 / 0.07));
     color: #fff;
   }
 
-  button[aria-selected='true'] {
-    border-color: transparent;
-    background: var(--sx-pill, rgb(255 255 255 / 0.1));
-    color: #fff;
-  }
-
-  @media (max-width: 809.98px) {
-    .tabs {
-      justify-content: flex-start;
-    }
+  button[aria-selected='true'],
+  button[aria-selected='true']:hover {
+    color: #000;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .panel,
+    .pill,
     button {
       transition: none;
     }
