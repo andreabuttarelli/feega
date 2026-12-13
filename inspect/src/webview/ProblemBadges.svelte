@@ -9,25 +9,28 @@
   let { pins, rects, scale, onact, onselect }: Props = $props();
 
   const BADGE_PX = 18;
-  const STACK_PX = 20;
 </script>
 
 {#each pins as pin (pin.id)}
   {@const rect = rects[pin.id]}
   {#if shown(rect)}
-    <div class="problem" data-testid="problem-badge" data-severity={pin.problem.severity} style={`left:${rect.x * scale - BADGE_PX / 2}px;top:${(rect.y + rect.height) * scale - BADGE_PX / 2 + pin.stack * STACK_PX}px`} onpointerdown={(e) => e.stopPropagation()} role="presentation">
-      <button type="button" class="dot" aria-label="Show problems" data-testid="problem-dot" onclick={(e) => (e.stopPropagation(), onselect(pin))}><TriangleAlert size={10} strokeWidth={2.25} /></button>
-      <div class="card" data-testid="problem-card" role="dialog" aria-label="Problem">
-        <div class="card-body">
-          <span class="kind">{pin.problem.from} · {pin.problem.label}</span>
-          <p>{pin.problem.text}</p>
-          <small>{pin.source.file}:{pin.source.line}</small>
-          <span class="acts">
-            {#each actionsOf(pin.problem) as action (action)}
-              <button type="button" data-testid={`problem-${action}`} onclick={(e) => (e.stopPropagation(), onact(pin.problem, action))}>{ACTION_LABEL[action]}</button>
-            {/each}
-          </span>
-        </div>
+    <div class="problem" data-testid="problem-badge" data-severity={pin.severity} data-count={pin.problems.length} style={`left:${rect.x * scale - BADGE_PX / 2}px;top:${(rect.y + rect.height) * scale - BADGE_PX / 2}px`} onpointerdown={(e) => e.stopPropagation()} role="presentation">
+      <button type="button" class="dot" aria-label="Show problems" data-testid="problem-dot" onclick={(e) => (e.stopPropagation(), onselect(pin))}>
+        {#if pin.problems.length > 1}<span class="count">{pin.problems.length}</span>{:else}<TriangleAlert size={10} strokeWidth={2.25} />{/if}
+      </button>
+      <div class="card" data-testid="problem-card" role="dialog" aria-label="Problems">
+        {#each pin.problems as problem (problem.id)}
+          <div class="card-body" data-testid="problem-item" data-severity={problem.severity}>
+            <span class="kind"><i class="mark"></i>{problem.from} · {problem.label}</span>
+            <p>{problem.text}</p>
+            <span class="acts">
+              {#each actionsOf(problem) as action (action)}
+                <button type="button" data-testid={`problem-${action}`} onclick={(e) => (e.stopPropagation(), onact(problem, action))}>{ACTION_LABEL[action]}</button>
+              {/each}
+            </span>
+          </div>
+        {/each}
+        <small>{pin.source.file}:{pin.source.line}</small>
       </div>
     </div>
   {/if}
@@ -37,6 +40,29 @@
   .problem {
     position: absolute;
     z-index: 5;
+  }
+
+  .count {
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .mark {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-orange);
+  }
+
+  .card-body[data-severity='error'] .mark {
+    background: var(--ui-danger, #e5484d);
+  }
+
+  .card-body[data-severity='info'] .mark {
+    background: var(--ui-accent);
   }
 
   .dot {
@@ -74,7 +100,17 @@
   }
 
   .problem:hover .card {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 60vh;
+    overflow: auto;
+  }
+
+  .card small {
+    padding: 0 var(--ui-space-3);
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
   }
 
   .card-body {

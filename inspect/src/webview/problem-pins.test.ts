@@ -11,9 +11,22 @@ const note = (patch: Partial<ReviewNote>): ReviewNote => ({ id: 'n', route: '/',
 const finding = (patch: Partial<DesignFinding>): DesignFinding => ({ rule: 'gradient-text', name: 'Gradient text', description: 'Use solid colours.', severity: DesignSeverity.Warning, category: 'slop', file: 'src/a.svelte', line: 10, selector: null, snippet: '', ...patch });
 
 describe('problemPins', () => {
-  it('skips problems without a source, personas, and stacks those on one line', () => {
-    const problems = [...checkProblems([issue({}), issue({ message: 'again' }), issue({ src: null, message: 'page' })]), ...personaProblems([note({})], '/')];
-    expect(problemPins(problems).map((pin) => pin.stack)).toEqual([0, 1]);
+  it('skips problems without a source and personas', () => {
+    const problems = [...checkProblems([issue({}), issue({ src: null, message: 'page' })]), ...personaProblems([note({})], '/')];
+    expect(problemPins(problems)).toHaveLength(1);
+  });
+
+  it('collapses the problems of one element into one pin, worst first', () => {
+    const problems = checkProblems([issue({ severity: Severity.Warning }), issue({ message: 'again', severity: Severity.Error })]);
+    const pins = problemPins(problems);
+    expect(pins).toHaveLength(1);
+    expect(pins[0].problems.map((one) => one.severity)).toEqual([Severity.Error, Severity.Warning]);
+    expect(pins[0].severity).toBe(Severity.Error);
+  });
+
+  it('keeps one pin per element', () => {
+    const problems = checkProblems([issue({}), issue({ message: 'other', src: 'src/a.svelte:20:3' })]);
+    expect(problemPins(problems)).toHaveLength(2);
   });
 });
 

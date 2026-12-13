@@ -21,7 +21,7 @@ export type DriftFix = { scope: DriftScope; token: string; at: DriftPlace };
 
 export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; places?: string[]; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding; drift?: DriftFix; button?: Detached };
 
-export type ProblemPin = { id: string; source: Source; stack: number; problem: Problem };
+export type ProblemPin = { id: string; source: Source; severity: Severity; problems: Problem[] };
 
 export type Flags = Record<string, Severity>;
 
@@ -91,24 +91,25 @@ export const selectorsOf = (view: DriftView | null): string[] => (view?.styles ?
 export const copyProblems = (findings: CopyFinding[]): Problem[] => findings.map((found) => ({ id: `copy|${found.rule}|${found.at}`, origin: Origin.Copy, severity: found.severity, from: COPY, label: found.label, text: found.message, src: found.at, copy: found }));
 
 export function problemPins(problems: Problem[]): ProblemPin[] {
-  const onLine = new Map<string, number>();
-
-  return problems.flatMap((problem) => {
+  const pins = new Map<string, ProblemPin>();
+  for (const problem of problems) {
     if (problem.origin === Origin.Persona) {
-      return [];
+      continue;
     }
-
-    return placesOf(problem).flatMap((place, at) => {
+    for (const place of placesOf(problem)) {
       const source = sourceOf(place);
       if (!source) {
-        return [];
+        continue;
       }
-      const stack = onLine.get(lineKey(source)) ?? 0;
-      onLine.set(lineKey(source), stack + 1);
+      const key = lineKey(source);
+      const pin = pins.get(key) ?? { id: key, source, severity: problem.severity, problems: [] };
+      pin.problems = worstFirst([...pin.problems, problem]);
+      pin.severity = pin.problems[0].severity;
+      pins.set(key, pin);
+    }
+  }
 
-      return [{ id: `${problem.id}~${at}`, source, stack, problem }];
-    });
-  });
+  return [...pins.values()];
 }
 
 export function flagsOf(problems: Problem[]): Flags {
