@@ -35,6 +35,8 @@ import { breakpointsOf } from '../src/host/breakpoints.ts';
 import { themesOf } from '../src/host/themes.ts';
 import { commentsHost, type CommentsCloud } from '../src/host/comments.ts';
 import { appendDesignRule } from '../src/host/design-rule.ts';
+import { driftHost } from '../src/host/drift-host.ts';
+import { viewOf } from '../src/host/design-view.ts';
 import { auditedPaths } from '../src/audit.ts';
 import { impeccableAudit } from '../src/host/design-audit/impeccable.ts';
 import { filesIn } from '../src/host/wiring.ts';
@@ -201,6 +203,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const swarmBox = mailbox({ send: (persona, action) => void reply({ kind: ToView.SwarmAct, persona, action }), waitMs: 20000 });
   const swarmBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, swarm: { next: swarmBox.next, act: swarmBox.act } });
 
+  const drift = driftHost({ root: appRoot, edits, post: reply, written: async () => undefined, designShown: () => designShown() });
+  const designShown = async () => {
+    reply({ kind: ToView.Design, items: viewOf(await edits.designScan()) });
+    await drift.show();
+  };
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
     if (visitor && !gate.check(visitor, m).ok) {
       refusals.push(m.kind);
@@ -225,6 +232,23 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (swarmMessage.kind === ToHost.SwarmStop) {
       swarmBox.stop();
+    }
+    const designMessage = m as unknown as HostMessage;
+    if (designMessage.kind === ToHost.DesignRead) {
+      await designShown();
+      return;
+    }
+    if (designMessage.kind === ToHost.DriftLink) {
+      await drift.link(designMessage.scope, designMessage.token, designMessage.at);
+      return;
+    }
+    if (designMessage.kind === ToHost.DriftExcept) {
+      await drift.except(designMessage.scope, designMessage.token, designMessage.at);
+      return;
+    }
+    if (designMessage.kind === ToHost.ButtonExcept) {
+      await drift.exceptButton(designMessage.at);
+      return;
     }
     const variantsShown = async (refused?: string) => reply({ kind: ToView.PageVariants, view: await variants.view(), refused });
     const appShown = showApp;

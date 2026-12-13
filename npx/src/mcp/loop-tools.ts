@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { designBrief } from '../../../inspect/src/host/agent-loop/design-brief';
 import { Device } from '../../../inspect/src/host/agent-loop/frames';
+import { DriftKind, LinkAction, detachedButtons, linkColours, unlinkedColours } from '../../../inspect/src/host/agent-loop/unlinked';
 import { Shots } from './shots';
 import type { Tool } from './tools';
 
@@ -65,6 +66,49 @@ export function loopTools(answer: Answer, cwd: string): Record<string, Tool> {
         'The design context of this project, to keep edits consistent: colour, font, text style, spacing, radius and shadow tokens with their uses, the type scale, the breakpoints, the themes, and the contents of DESIGN.md when the project has one. Read it before the first edit and reuse these values instead of inventing new ones. Reads the project folder; no editor needed.',
       input: { project: PROJECT },
       run: ({ project }: Ask) => designBrief(project ?? cwd)
+    },
+    feega_unlinked_colors: {
+      description:
+        'Style drift: raw colours (hex, rgb, hsl, oklch, named, Tailwind arbitrary values, inline styles, gradient stops) in the source that equal, or are within a barely visible difference of, a colour style or token the project already has. Per style: the count and each occurrence with file:line, the literal and the reference that would replace it. Translucent variants are a different value. Exceptions the human marked are left out. Reads the project folder; no editor needed. Link what it lists with feega_link_colors.',
+      input: { project: PROJECT },
+      run: ({ project }: Ask) => unlinkedColours(project ?? cwd)
+    },
+    feega_unlinked_text: {
+      description:
+        'Style drift in type: text declared with a hand-written font-size (with weight, line height or letter spacing) that equals or nearly equals a text style the project has (theme token or Tailwind preset), and one-off combinations repeated 3 or more times. Per style: each occurrence with file:line and the reference that would replace it. Link with feega_link_text. Reads the project folder; no editor needed.',
+      input: { project: PROJECT },
+      run: ({ project }: Ask) => unlinkedColours(project ?? cwd, DriftKind.Text)
+    },
+    feega_link_text: {
+      description: 'Replace hand-written font sizes with the text style they match: var(--text-x) in CSS and inline styles, the Tailwind class in class lists. Narrow it with token (like text-lg), file and line. Pass action except to keep one raw on purpose (saved in .feega/design.json). Writes the files, so review with git diff.',
+      input: { token: z.string().optional().describe('Text style, like text-lg'), file: z.string().optional(), line: z.number().int().optional(), action: z.nativeEnum(LinkAction).optional(), project: PROJECT },
+      run: async ({ project, token, file, line, action = LinkAction.Link }: Ask & { token?: string; file?: string; line?: number; action?: LinkAction }) => {
+        const out = await linkColours(project ?? cwd, { kind: DriftKind.Text, token, file, line, action });
+        if (!out.ok) {
+          throw new Error(out.reason);
+        }
+
+        return out;
+      }
+    },
+    feega_detached_buttons: {
+      description:
+        'Buttons that skip the shared one: finds the Button component or button class the project uses most, then lists every raw button, a styled as a button and role=button, with file:line, the nearest variant and how it differs (padding, radius, colour, font). Replace each with the shared Button yourself, keeping its label and handlers; this is not a mechanical edit. Reads the project folder; no editor needed.',
+      input: { project: PROJECT },
+      run: ({ project }: Ask) => detachedButtons(project ?? cwd)
+    },
+    feega_link_colors: {
+      description:
+        'Replace raw colours with the reference to the colour style they equal: var(--x), or the Tailwind class of a theme colour. Narrow it with token (one style), file and line; with none of them it links every unlinked colour. Writes the files in the project folder, so review with git diff. Pass action except to keep an occurrence raw on purpose: it is saved in .feega/design.json and no longer listed. Run feega_unlinked_colors first.',
+      input: { token: z.string().optional().describe('Colour style, like --white'), file: z.string().optional().describe('Project-relative file path'), line: z.number().int().optional(), action: z.nativeEnum(LinkAction).optional().describe('link (default) or except'), project: PROJECT },
+      run: async ({ project, token, file, line, action = LinkAction.Link }: Ask & { token?: string; file?: string; line?: number; action?: LinkAction }) => {
+        const out = await linkColours(project ?? cwd, { token, file, line, action });
+        if (!out.ok) {
+          throw new Error(out.reason);
+        }
+
+        return out;
+      }
     }
   };
 }

@@ -100,3 +100,32 @@ describe('page checks', () => {
     expect(worstSeverity([])).toBeNull();
   });
 });
+
+describe('style drift', () => {
+  const facts = (drift: number): Facts => ({ seo: null, h1: null, paths: ['AGENTS.md', 'DESIGN.md', 'LESSONS.md', 'CONTEXT.md', 'static/llms.txt', 'static/robots.txt', 'static/sitemap.xml'], drift });
+
+  it('warns with the count of unlinked colours', () => {
+    expect(findingsOf(facts(12))).toEqual([{ check: Check.StyleDrift, severity: Severity.Warning, label: 'Style drift: 12 unlinked colours', fix: Fix.None }]);
+  });
+
+  it('uses the singular for one', () => {
+    expect(findingsOf(facts(1))[0].label).toBe('Style drift: 1 unlinked colour');
+  });
+
+  it('passes when every colour is linked or the scan has not answered', () => {
+    expect(findingsOf(facts(0))).toEqual([]);
+    expect(findingsOf({ ...facts(0), drift: undefined })).toEqual([]);
+  });
+});
+
+describe('text and button drift', () => {
+  const base: Facts = { seo: null, h1: null, paths: ['AGENTS.md', 'DESIGN.md', 'LESSONS.md', 'CONTEXT.md', 'static/llms.txt', 'static/robots.txt', 'static/sitemap.xml'] };
+
+  it('warns about text written by hand and about detached buttons', () => {
+    expect(findingsOf({ ...base, textDrift: 4, detached: 1 }).map((f) => [f.check, f.label])).toEqual([[Check.TextDrift, 'Style drift: 4 text styles written by hand'], [Check.DetachedButtons, '1 button does not use the shared Button']]);
+  });
+
+  it('stays quiet when there is none', () => {
+    expect(findingsOf({ ...base, textDrift: 0, detached: 0 })).toEqual([]);
+  });
+});

@@ -37,7 +37,7 @@ const usedOf = (item: Item): Used => ({ ...(item.token ? { token: item.token.nam
 
 const ofKind = (items: Item[], kind: Kind): Used[] => items.filter((item) => item.kind === kind).slice(0, LISTED).map(usedOf);
 
-async function sourcesOf(root: string): Promise<{ path: string; text: string }[]> {
+export async function sourcesOf(root: string): Promise<{ path: string; text: string }[]> {
   const scan = await scanProject(root, SCAN_FILES);
   const files = await Promise.all([...scan.sheets, ...scan.sources].map(async (file) => ({ path: relative(root, file), text: await readFile(file, 'utf8').catch(() => null) })));
 

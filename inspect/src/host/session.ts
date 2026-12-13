@@ -35,7 +35,7 @@ import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type DevStop, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { addPlugin } from './add-plugin';
@@ -69,6 +69,7 @@ import { appStateOf } from './share/page-answers';
 import { SignedIn, shareSession } from './share/share-session';
 import { copyImage, previewImage } from './image-copy';
 import { viewOf } from './design-view';
+import { driftHost } from './drift-host';
 import { fileEdits, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
 import { classOf, classesAt, classIndex } from './classes';
@@ -1078,7 +1079,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
     }
   });
-  const showDesign = () => edits.designScan().then((items) => post({ kind: ToView.Design, items: viewOf(items) }));
+  const drift = driftHost({ root, edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
+  const showDesign = () => edits.designScan().then((items) => post({ kind: ToView.Design, items: viewOf(items) })).then(drift.show);
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
   async function revert(id: number | null) {
@@ -1479,6 +1481,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.FigmaConnect]: figma.connect,
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
+    [ToHost.DriftLink]: (m) => drift.link(m.scope, m.token, m.at),
+    [ToHost.DriftExcept]: (m) => drift.except(m.scope, m.token, m.at),
+    [ToHost.ButtonExcept]: (m) => drift.exceptButton(m.at),
     [ToHost.DesignApply]: ({ kind: _kind, ...edit }) => edits.designApply(edit).then((out) => edited(out, null)).then(showDesign),
     [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),

@@ -31,6 +31,10 @@ import { motionMeta } from '@feega/live-edit/motion-meta';
 import { DEFAULT_ANIMATION_CSS, declaresKeyframes, keyframed, sheetOf } from '@feega/live-edit/motion-add';
 import { scanMotion } from '@feega/live-edit/motion-scan';
 import { planDesign, scanDesign, type DesignEdit, type Item } from '@feega/live-edit/design-system';
+import { scanTypography } from '@feega/live-edit/type-styles';
+import { scanButtons } from '@feega/live-edit/detached-buttons';
+import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
+import { planLink, scanUnlinked, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
 import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
@@ -337,6 +341,16 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const wiring = await fontWiring(afterChanges(readNow(), planned.changes), edit.loads ?? '', edit.loads !== undefined);
     const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
+  }
+
+  async function driftLinked(occurrences: Occurrence[]): Promise<Written> {
+    const planned = await planLink(readNow(), occurrences);
+    if (!planned.ok) {
+      return planned;
+    }
+    meta = { at: '', prop: 'style', value: `link ${occurrences.length}`, scope: DESIGN_SCOPE };
+
+    return writtenAll(planned.changes, '');
   }
 
   async function tokensImported(rows: ImportRow[]): Promise<{ written: Written; skipped: ImportSkipped[] }> {
@@ -797,6 +811,11 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     motion: (edit: MotionEdit) => inTurn(() => motionWritten(edit)),
     motionAdd: (at: string) => inTurn(() => motionAdded(at)),
     designApply: (edit: DesignEdit) => inTurn(() => designApplied(edit)),
+    colourDrift: (exceptions: Exception[]) => inTurn(async () => scanUnlinked(await projectSources(), exceptions)),
+    driftLink: (occurrences: Occurrence[]) => inTurn(() => driftLinked(occurrences)),
+    textDrift: (exceptions: Exception[]) => inTurn(async () => scanUnlinkedText(await projectSources(), exceptions)),
+    buttonScan: (exceptions: Exception[]) => inTurn(async () => scanButtons(await projectSources(), exceptions)),
+    typeScan: () => inTurn(async () => scanTypography(await projectSources())),
     tokensImport: (rows: ImportRow[]) => inTurn(() => tokensImported(rows)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),

@@ -105,6 +105,7 @@ Local tools, no sign-in, need Feega open in the project (`npx feega` or the VS C
 - `feega_where`: where the user is right now: the mode (design, design-system, flows, cms, personas, changes) and what it has open (page, CMS collection and entry, Flows frame and device, selected persona). Every chat message already carries it as a "Feega view" block; call this mid-task to check the user has not moved.
 - `feega_session`: where the user edits: `local`, or `cloud` with repo, branch, folder and the people in the room.
 - `feega_look`, `feega_check`, `feega_compare`, `feega_design_brief`: see a page at a device width, find its problems, compare a variant with the base and read the project's design tokens. Follow [design-loop.md](design-loop.md) when asked to design or restyle a page.
+- `feega_unlinked_colors`, `feega_link_colors`, `feega_unlinked_text`, `feega_link_text`, `feega_detached_buttons`: list raw colours and hand-set text that skip an existing style, link them, and list buttons that skip the shared Button (swap those yourself, keeping label and handlers).
 - `feega_team`, `feega_message_agent`: the agents of this project, and a message to one of them (`wait` returns its reply). Only inside an agent chat opened from Feega; the reply otherwise comes back to your thread.
 - `feega_editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
 
