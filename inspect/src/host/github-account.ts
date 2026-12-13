@@ -1,3 +1,5 @@
+import type { PullInput } from './branches/pull-request';
+
 export enum GithubLink {
   Connected = 'connected',
   Disconnected = 'disconnected',
@@ -9,6 +11,7 @@ export type GithubMenu = { link: GithubLink; login: string | null; settingsUrl: 
 export type GithubApi = {
   githubUrl: string;
   github: () => Promise<GithubMenu>;
+  pullRequest?: (input: PullInput) => Promise<{ url: string; number: number }>;
 };
 
 type Body = { state?: string; login?: string | null };

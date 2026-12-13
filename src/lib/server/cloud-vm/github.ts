@@ -261,6 +261,12 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return pull.html_url;
   }
 
+  async function openPull({ repo, head, base, title, body, draft }: { repo: string; head: string; base: string; title: string; body: string; draft: boolean }) {
+    const pull = await write(`/repos/${repo}/pulls`, { title, head, base, body, draft });
+
+    return { url: pull.html_url as string, number: pull.number as number };
+  }
+
   async function treeAt(repo: string, commit: string): Promise<{ path: string; sha: string; size: number }[]> {
     const { tree } = await read(`/repos/${repo}/git/commits/${commit}`);
     const listed = await read(`/repos/${repo}/git/trees/${tree.sha}?recursive=1`);
@@ -303,5 +309,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
   }
 
-  return { token: keeper.current, user, account, createRepo, startHistory, repos, canRead, permissionsOf, branches, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
+  return { token: keeper.current, user, account, createRepo, startHistory, repos, canRead, permissionsOf, branches, tarball, headOf, pullRequest, openPull, treeAt, blobText, commitFiles };
 }

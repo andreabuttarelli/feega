@@ -7,9 +7,10 @@ import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
-import { GIT_MISSING, gitPanel } from './git-panel';
+import { GIT_MISSING, gitPanel, type GitRun } from './git-panel';
 import { branchHost } from './branches/branch-host';
 import { gitBranches } from './branches/git-branches';
+import { pullRequests } from './branches/pull-request';
 import { agencyContent } from './content/agency-content';
 import { formMessagesIn } from './content/form-messages';
 import { localeInfo, translationTable } from './content/translations';
@@ -135,7 +136,7 @@ import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
-import { githubHost } from './github-account';
+import { GithubLink, githubHost } from './github-account';
 import { figmaHost } from './figma-import';
 import { profileHost } from './onboarding-profile';
 import { teamsHost } from './teams-host';
@@ -737,8 +738,17 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     : null;
 
   const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
+  const repoGit: GitRun = async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' });
+  const teamPulls = platform.teams?.github && platform.teams.pullRequest ? { github: platform.teams.github, open: platform.teams.pullRequest } : null;
   const branchesNow = branchHost({
-    branches: gitBranches({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), open: platform.openProject }),
+    branches: gitBranches({ run: repoGit, open: platform.openProject }),
+    pulls: pullRequests({
+      run: repoGit,
+      gh: platform.gh?.(root),
+      api: teamPulls ? { connected: async () => Boolean(await platform.account.read()) && (await teamPulls.github()).link === GithubLink.Connected, open: teamPulls.open } : undefined,
+      openUrl: platform.openExternal
+    }),
+    openUrl: platform.openExternal,
     post,
     moved: async () => {
       await showApp();
@@ -1571,6 +1581,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.GitBranchNew]: (m) => branchesNow.createBranch(m.name),
     [ToHost.GitCheckoutCommit]: (m) => branchesNow.checkoutCommit(m.sha),
     [ToHost.GitOpenWorktree]: (m) => branchesNow.openWorktree(m.path),
+    [ToHost.GitBranchFrom]: (m) => branchesNow.branchFromCurrent(m.name),
+    [ToHost.GitPullState]: () => branchesNow.pullState(),
+    [ToHost.GitPullCreate]: ({ kind: _kind, ...form }) => branchesNow.createPull(form),
+    [ToHost.GitPullOpen]: (m) => branchesNow.openPull(m.url),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,

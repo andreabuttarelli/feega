@@ -1,4 +1,4 @@
-import { BranchOutcome } from '../../messages';
+import { BranchOutcome, PullDraft, PullPush } from '../../messages';
 import type { BranchHost } from './branch-host';
 import type { Outcome } from './git-branches';
 
@@ -20,6 +20,14 @@ const write =
     return value === null ? missing(field) : act(value);
   };
 
+const textOf = (body: unknown, field: string): string => {
+  const value = (body as Record<string, unknown> | null)?.[field];
+
+  return typeof value === 'string' ? value : '';
+};
+
+const flagOf = (body: unknown, field: string) => (body as Record<string, unknown> | null)?.[field] === true;
+
 export const gitRoutes = (host: BranchHost): Record<string, Route> => ({
   '/git/status': async () => {
     const { state, branch, detached, dirty } = await host.show();
@@ -35,6 +43,20 @@ export const gitRoutes = (host: BranchHost): Record<string, Route> => ({
   '/git/commits': async () => ({ commits: (await host.show()).commits }),
   '/git/switch': write('name', host.switchBranch),
   '/git/branch/create': write('name', host.createBranch),
+  '/git/branch/from-current': write('name', host.branchFromCurrent),
+  '/git/pr': async () => host.pullState(),
+  '/git/pr/create': async (_query, body) => {
+    const given = (field: string) => typeof (body as Record<string, unknown> | null)?.[field] === 'string';
+    const defaults = given('title') && given('body') ? null : await host.pullState();
+
+    return host.createPull({
+      base: textOf(body, 'base'),
+      title: given('title') ? textOf(body, 'title') : (defaults?.title ?? ''),
+      body: given('body') ? textOf(body, 'body') : (defaults?.body ?? ''),
+      draft: flagOf(body, 'draft') ? PullDraft.Yes : PullDraft.No,
+      push: flagOf(body, 'push') ? PullPush.Push : PullPush.Skip
+    });
+  },
   '/git/checkout': write('sha', host.checkoutCommit),
   '/git/worktree/open': write('path', host.openWorktree)
 });

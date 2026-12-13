@@ -81,6 +81,36 @@ describe('a real repository', () => {
     expect(text()).toBe('in progress\n');
   });
 
+  it('moves uncommitted work to a new branch and leaves the original branch exactly as it was', async () => {
+    const { root, git, text } = repo();
+    const before = sh(root, 'rev-parse', 'main');
+    writeFileSync(join(root, 'hero.txt'), 'in progress\n');
+    writeFileSync(join(root, 'new.txt'), 'x\n');
+
+    const out = await git.branchFromCurrent('wip/hero');
+
+    expect(out).toEqual({ outcome: BranchOutcome.Done, text: 'Moved your 2 changes to wip/hero. main is as it was.' });
+    expect(sh(root, 'branch', '--show-current')).toBe('wip/hero');
+    expect(text()).toBe('in progress\n');
+    expect(existsSync(join(root, 'new.txt'))).toBe(true);
+    expect(sh(root, 'rev-parse', 'main')).toBe(before);
+    expect(sh(root, 'show', 'main:hero.txt')).toBe('main');
+    expect(sh(root, 'stash', 'list')).toBe('');
+    expect((await git.view()).dirty).toBe(2);
+
+    sh(root, 'switch', '-f', 'main');
+    expect(text()).toBe('main\n');
+  });
+
+  it('refuses a bad or taken name when moving changes and keeps the tree on the branch', async () => {
+    const { root, git } = repo();
+    writeFileSync(join(root, 'hero.txt'), 'wip\n');
+
+    expect((await git.branchFromCurrent('has space')).outcome).toBe(BranchOutcome.Failed);
+    expect((await git.branchFromCurrent('feat/hero')).text).toBe('A branch named feat/hero already exists.');
+    expect(sh(root, 'branch', '--show-current')).toBe('main');
+  });
+
   it('refuses a bad or taken branch name', async () => {
     const { git } = repo();
 

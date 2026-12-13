@@ -525,6 +525,10 @@ export enum ToHost {
   GitBranchNew = 'git-branch-new',
   GitCheckoutCommit = 'git-checkout-commit',
   GitOpenWorktree = 'git-open-worktree',
+  GitBranchFrom = 'git-branch-from',
+  GitPullState = 'git-pull-state',
+  GitPullCreate = 'git-pull-create',
+  GitPullOpen = 'git-pull-open',
   EmailAnswer = 'email-answer'
 }
 
@@ -597,6 +601,37 @@ export type WorktreeRow = { path: string; branch: string | null; current: boolea
 export type CommitRow = { sha: string; short: string; subject: string; author: string; at: number };
 
 export type BranchView = { state: GitState; branch: string | null; detached: string | null; dirty: number; branches: BranchRow[]; worktrees: WorktreeRow[]; commits: CommitRow[]; canOpenWorktree: boolean };
+
+export enum PullStatus {
+  Unsupported = 'unsupported',
+  Refused = 'refused',
+  Existing = 'existing',
+  Ready = 'ready'
+}
+
+export enum PullRoute {
+  Gh = 'gh',
+  Api = 'api',
+  Url = 'url'
+}
+
+export enum PullDraft {
+  Yes = 'yes',
+  No = 'no'
+}
+
+export enum PullPush {
+  Push = 'push',
+  Skip = 'skip'
+}
+
+export type PullChecks = { passing: number; failing: number; pending: number };
+
+export type PullExisting = { number: number; url: string; state: string; draft: boolean; checks: PullChecks };
+
+export type PullForm = { base: string; title: string; body: string; draft: PullDraft; push: PullPush };
+
+export type PullView = { status: PullStatus; reason: string; branch: string | null; base: string; bases: string[]; title: string; body: string; pushed: boolean; dirty: number; warning: string; route: PullRoute; existing: PullExisting | null };
 
 export type LaterEdit = { file: string; text: string };
 
@@ -743,6 +778,7 @@ export enum ToView {
   GitResult = 'git-result',
   GitBranches = 'git-branches',
   GitBranchResult = 'git-branch-result',
+  GitPull = 'git-pull',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
   InvitePrepared = 'invite-prepared',
@@ -1025,6 +1061,10 @@ export type HostMessage =
   | { kind: ToHost.GitBranchNew; name: string }
   | { kind: ToHost.GitCheckoutCommit; sha: string }
   | { kind: ToHost.GitOpenWorktree; path: string }
+  | { kind: ToHost.GitBranchFrom; name: string }
+  | { kind: ToHost.GitPullState }
+  | ({ kind: ToHost.GitPullCreate } & PullForm)
+  | { kind: ToHost.GitPullOpen; url: string }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.AgentFile; id: number; ask: AgentAsk.Read | AgentAsk.Write; file: AgentFileAsk }
   | { kind: ToHost.SwarmBegin; personas: LivePersona[] }
@@ -1148,7 +1188,8 @@ export type ViewMessage =
   | { kind: ToView.Git; view: GitView }
   | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }
   | { kind: ToView.GitBranches; view: BranchView }
-  | { kind: ToView.GitBranchResult; outcome: BranchOutcome; text: string }
+  | { kind: ToView.GitBranchResult; outcome: BranchOutcome; text: string; url?: string }
+  | { kind: ToView.GitPull; view: PullView }
   | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean };
 
 export const INSPECT = 'feega:inspect';

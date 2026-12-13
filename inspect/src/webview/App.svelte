@@ -1998,6 +1998,7 @@
     [ToView.GitResult]: gitHeard,
     [ToView.GitBranches]: branchHeard,
     [ToView.GitBranchResult]: branchHeard,
+    [ToView.GitPull]: branchHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),

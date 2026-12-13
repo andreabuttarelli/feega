@@ -174,8 +174,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['github_connections']
   },
   {
-    path: 'src/lib/server/repos/github-connections.ts — orgGithubVault (routes /api/cloud/github, /api/v1/site-edit/*)',
-    why: "The team's GitHub grant is sealed with the server secret and org_github_connections grants the authenticated role only the non-secret columns, so the sealed grant is readable and writable by the server alone. Every call takes the org id of a verified membership: connecting needs owner or admin (ManageSites), and the Studio and extension routes use the grant only after the caller is a member allowed to use Studio and the site belongs to that org. The sealed grant never reaches the browser.",
+    path: 'src/lib/server/repos/github-connections.ts — orgGithubVault (routes /api/cloud/github, /api/v1/site-edit/* and /api/v1/me/github/pulls)',
+    why: "The team's GitHub grant is sealed with the server secret and org_github_connections grants the authenticated role only the non-secret columns, so the sealed grant is readable and writable by the server alone. Every call takes the org id of a verified membership: connecting needs owner or admin (ManageSites), and the Studio and extension routes use the grant only after the caller is a member allowed to use Studio and the site belongs to that org, and the pull request route only for a member allowed to use GitHub. The sealed grant never reaches the browser.",
     tables: ['org_github_connections']
   },
   {

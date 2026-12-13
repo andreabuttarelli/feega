@@ -33,7 +33,7 @@ async function legacyGrants(userIds: string[]) {
 
 export const liveTeamDeps = (): TeamGrantDeps => ({ secret: cloudSecret(), orgVault: orgGithubVault(), members: membersOf, legacyGrants });
 
-export async function teamGithubOf(orgId: string): Promise<Github | null> {
+export async function teamHubOf(orgId: string): Promise<ReturnType<typeof github> | null> {
   const app = githubApp();
   const held = app ? await teamGrantOf(liveTeamDeps(), orgId) : null;
   if (!app || !held) {
@@ -45,6 +45,8 @@ export async function teamGithubOf(orgId: string): Promise<Github | null> {
 
   return github(keeperOf({ grant: held.grant, app: { clientId: app.clientId, secret: app.secret }, onRenew }), { installUrl: installUrlOf(app.slug) });
 }
+
+export const teamGithubOf: (orgId: string) => Promise<Github | null> = teamHubOf;
 
 export async function teamInstallationIds(orgId: string): Promise<number[]> {
   await teamGrantOf(liveTeamDeps(), orgId);

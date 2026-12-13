@@ -198,6 +198,21 @@ test('without a known base commit the head of the base branch is used', async ()
   assert.deepEqual(calls.find((c) => c.method === 'POST' && c.url.endsWith('/git/commits'))?.body.parents, ['c9']);
 });
 
+test('openPull opens a pull request from a pushed branch and answers its number and link', async () => {
+  const { calls, send } = recorder([['POST https://api.github.com/repos/ada/site/pulls', { html_url: 'https://github.com/ada/site/pull/9', number: 9 }]]);
+
+  const opened = await github(fixed('gho_1'), { send }).openPull({ repo: 'ada/site', head: 'feat/hero', base: 'main', title: 'Add hero', body: '- Add hero', draft: true });
+
+  assert.deepEqual(opened, { url: 'https://github.com/ada/site/pull/9', number: 9 });
+  assert.deepEqual(calls.at(-1)?.body, { title: 'Add hero', head: 'feat/hero', base: 'main', body: '- Add hero', draft: true });
+});
+
+test('openPull says GitHub refused when the branch is missing or a pull request exists', async () => {
+  const { send } = recorder([['/pulls', new Response('{}', { status: 422 })]]);
+
+  await assert.rejects(github(fixed('gho_1'), { send }).openPull({ repo: 'ada/site', head: 'x', base: 'main', title: 't', body: '', draft: false }), /POST \/repos\/ada\/site\/pulls: 422/);
+});
+
 test('a GitHub error names the call that failed', async () => {
   const { send } = recorder([]);
 

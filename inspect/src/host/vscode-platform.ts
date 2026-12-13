@@ -8,7 +8,7 @@ import { Column, openTarget, revealColumn } from './open-source';
 import { accountToken, renewAt, renewing, type Account, type AccountStore } from './account';
 import { CLOUD_BASE, cloudApi } from './cloud-api';
 import { IMAGE_EXTENSIONS } from './image-copy';
-import { nodeGit } from './node-git';
+import { nodeGh, nodeGit } from './node-git';
 import { catalogFile } from './library';
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { machineAgents } from './agents';
@@ -171,6 +171,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     openSettings: (key) => vscode.commands.executeCommand('workbench.action.openSettings', key),
     sourceControl: () => vscode.commands.executeCommand('workbench.view.scm'),
     git: (at) => nodeGit(at),
+    gh: (at) => nodeGh(at),
     openProject: host.openFolder,
     notify: (text) => vscode.window.showInformationMessage(`Feega: ${text}`),
     warn: async (text, action) => (await vscode.window.showWarningMessage(`Feega: ${text}`, ...(action ? [action] : []))) === action,

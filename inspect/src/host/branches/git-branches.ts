@@ -1,11 +1,11 @@
 import { BranchOutcome, GitState, type BranchRow, type BranchView, type CommitRow, type WorktreeRow } from '../../messages';
 import { GIT_DISABLED, GIT_MISSING, type GitRun } from '../git-panel';
 import { parseStatus } from '../git-status';
-import { BranchAction, POLICY, WhenDirty } from './branch-policy';
+import { BranchAction, POLICY, WhenDirty, plural } from './branch-policy';
 
 export type OpenFolder = (path: string) => Promise<unknown>;
 
-export type Outcome = { outcome: BranchOutcome; text: string };
+export type Outcome = { outcome: BranchOutcome; text: string; url?: string };
 
 type Ports = { run: GitRun; open?: OpenFolder };
 
@@ -13,7 +13,7 @@ type Head = { branch: string | null; detached: string | null; dirty: number };
 
 const FIELD = '\x1f';
 const COMMIT_LIMIT = 20;
-const STATUS_ARGS = ['status', '--porcelain=v2', '--branch', '--untracked-files=all'];
+export const STATUS_ARGS = ['status', '--porcelain=v2', '--branch', '--untracked-files=all'];
 const BRANCH_ARGS = ['for-each-ref', '--sort=-committerdate', `--format=%(refname:short)%1f%(committerdate:unix)`, 'refs/heads'];
 const LOG_ARGS = ['log', '-n', String(COMMIT_LIMIT), '--format=%H%x1f%h%x1f%an%x1f%ct%x1f%s'];
 const COMMIT_ID = /^[0-9a-f]{7,40}$/i;
@@ -23,8 +23,6 @@ const FATAL = /^(fatal|error): /;
 
 const done = (text: string): Outcome => ({ outcome: BranchOutcome.Done, text });
 const failed = (text: string): Outcome => ({ outcome: BranchOutcome.Failed, text });
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const reasonOf = (err: string) => (err.split('\n').find((line) => line.trim()) ?? 'git failed').replace(FATAL, '').trim();
 
@@ -119,7 +117,7 @@ export function gitBranches({ run, open }: Ports) {
     return moved(['switch', name], `Switched to ${name}.`);
   }
 
-  async function createBranch(raw: string): Promise<Outcome> {
+  async function branchOff(raw: string, text: (name: string, from: string, dirty: number) => string): Promise<Outcome> {
     const name = raw.trim();
     if (!name) {
       return failed('Type a name for the branch.');
@@ -130,10 +128,15 @@ export function gitBranches({ run, open }: Ports) {
     if ((await branches(null)).some((row) => row.name === name)) {
       return failed(`A branch named ${name} already exists.`);
     }
-    const from = nowAt(await head());
+    const here = await head();
 
-    return moved(['switch', '-c', name], `Created ${name} from ${from} and switched to it.`);
+    return moved(['switch', '-c', name], text(name, nowAt(here), here.dirty));
   }
+
+  const createBranch = (raw: string) => branchOff(raw, (name, from) => `Created ${name} from ${from} and switched to it.`);
+
+  const branchFromCurrent = (raw: string) =>
+    branchOff(raw, (name, from, dirty) => (dirty ? `Moved your ${plural(dirty, 'change')} to ${name}. ${from} is as it was.` : `Created ${name} from ${from} and switched to it.`));
 
   async function checkoutCommit(sha: string): Promise<Outcome> {
     const refused = await refusal(BranchAction.CheckoutCommit);
@@ -159,7 +162,7 @@ export function gitBranches({ run, open }: Ports) {
     return done(`Opening ${path}.`);
   }
 
-  return { view, switchBranch, createBranch, checkoutCommit, openWorktree };
+  return { view, switchBranch, createBranch, branchFromCurrent, checkoutCommit, openWorktree };
 }
 
 export type GitBranches = ReturnType<typeof gitBranches>;

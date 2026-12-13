@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CloudError, CloudFailure, VisitorRole, cloudApi } from './cloud-api';
+import { PullDraft } from '../messages';
 import { SyncSurface } from '../../../packages/project-sync/src/sync';
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
@@ -23,6 +24,23 @@ describe('cloud api client github line', () => {
     expect(await api.github()).toEqual({ link: 'connected', login: 'ada', settingsUrl: 'https://oh.test/app/settings/github' });
     expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/github', method: 'GET', auth: 'Bearer jwt-1' });
     expect(api.githubUrl).toBe('https://oh.test/app/settings/github');
+  });
+});
+
+describe('cloud api client pull requests', () => {
+  const INPUT = { repo: 'acme/shop', head: 'feat/hero', base: 'main', title: 'Add hero', body: '- Add hero', draft: PullDraft.No };
+
+  it('asks the team GitHub of the account to open the pull request', async () => {
+    const { api, calls } = recorder(200, { url: 'https://github.com/acme/shop/pull/4', number: 4 });
+
+    expect(await api.pullRequest(INPUT)).toEqual({ url: 'https://github.com/acme/shop/pull/4', number: 4 });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/github/pulls', method: 'POST', auth: 'Bearer jwt-1', body: INPUT });
+  });
+
+  it('throws what the server said when GitHub is not connected', async () => {
+    const { api } = recorder(409, { error: 'github_not_connected', message: 'Connect GitHub for your team in the Feega settings first.' });
+
+    await expect(api.pullRequest(INPUT)).rejects.toThrow('Connect GitHub for your team');
   });
 });
 

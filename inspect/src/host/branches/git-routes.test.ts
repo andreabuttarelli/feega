@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BranchOutcome, GitState, type BranchView } from '../../messages';
+import { BranchOutcome, GitState, PullDraft, PullPush, PullRoute, PullStatus, type BranchView, type PullForm, type PullView } from '../../messages';
 import type { BranchHost } from './branch-host';
 import { gitRoutes } from './git-routes';
 
@@ -14,18 +14,25 @@ const VIEW: BranchView = {
   canOpenWorktree: true
 };
 
+const PULL: PullView = { status: PullStatus.Ready, reason: '', branch: 'feat', base: 'main', bases: ['main'], title: 'T', body: '', pushed: true, dirty: 0, warning: '', route: PullRoute.Gh, existing: null };
+
 function rig(refuse = false) {
   const asked: string[] = [];
+  const forms: PullForm[] = [];
   const out = refuse ? { outcome: BranchOutcome.Dirty, text: 'Commit your 2 changes first, then switch branch.' } : { outcome: BranchOutcome.Done, text: 'ok' };
   const host: BranchHost = {
     show: async () => VIEW,
     switchBranch: async (name) => (asked.push(`switch ${name}`), out),
     createBranch: async (name) => (asked.push(`create ${name}`), out),
     checkoutCommit: async (sha) => (asked.push(`checkout ${sha}`), out),
-    openWorktree: async (path) => (asked.push(`open ${path}`), out)
+    openWorktree: async (path) => (asked.push(`open ${path}`), out),
+    branchFromCurrent: async (name) => (asked.push(`from-current ${name}`), out),
+    pullState: async () => PULL,
+    createPull: async (form) => (forms.push(form), out),
+    openPull: () => undefined
   };
 
-  return { routes: gitRoutes(host), asked };
+  return { routes: gitRoutes(host), asked, forms };
 }
 
 const none = new URLSearchParams();
@@ -53,6 +60,38 @@ describe('the git routes', () => {
 
     expect(out).toEqual({ outcome: BranchOutcome.Dirty, text: 'Commit your 2 changes first, then switch branch.' });
     expect(asked).toEqual(['switch feat', 'create fresh', 'checkout aaaaaaa1', 'open /work/app-hero']);
+  });
+
+  it('moves the changes to a new branch', async () => {
+    const { routes, asked } = rig();
+
+    await routes['/git/branch/from-current'](none, { name: 'wip/hero' });
+
+    expect(asked).toEqual(['from-current wip/hero']);
+  });
+
+  it('answers the pull request state', async () => {
+    expect(await rig().routes['/git/pr'](none, null)).toEqual(PULL);
+  });
+
+  it('creates a pull request from the fields sent, draft and push only when true', async () => {
+    const { routes, forms } = rig();
+
+    await routes['/git/pr/create'](none, { title: 'T', body: 'B', base: 'develop', draft: true, push: true });
+    await routes['/git/pr/create'](none, { title: 'T' });
+
+    expect(forms).toEqual([
+      { base: 'develop', title: 'T', body: 'B', draft: PullDraft.Yes, push: PullPush.Push },
+      { base: '', title: 'T', body: '', draft: PullDraft.No, push: PullPush.Skip }
+    ]);
+  });
+
+  it('fills the title and body from the commits when the agent sends none', async () => {
+    const { routes, forms } = rig();
+
+    await routes['/git/pr/create'](none, {});
+
+    expect(forms).toEqual([{ base: '', title: 'T', body: '', draft: PullDraft.No, push: PullPush.Skip }]);
   });
 
   it('refuses a write without its argument', async () => {

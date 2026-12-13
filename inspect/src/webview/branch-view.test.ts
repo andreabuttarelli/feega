@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GitState, type BranchRow, type BranchView, type CommitRow, type WorktreeRow } from '../messages';
-import { commitLine, dirtyLabel, filterBranches, newBranchName, triggerOf, worktreeLabel } from './branch-view';
+import { GitState, PullRoute, type BranchRow, type BranchView, type CommitRow, type WorktreeRow } from '../messages';
+import { checksLabel, commitLine, dirtyLabel, filterBranches, newBranchName, pullLabel, routeLabel, suggestBranchName, triggerOf, worktreeLabel } from './branch-view';
 
 const READY: BranchView = { state: GitState.Ready, branch: 'main', detached: null, dirty: 0, branches: [], worktrees: [], commits: [], canOpenWorktree: true };
 const ROWS: BranchRow[] = [
@@ -70,5 +70,47 @@ describe('the dirty label', () => {
     expect(dirtyLabel(0)).toBe('No uncommitted changes');
     expect(dirtyLabel(1)).toBe('1 uncommitted change');
     expect(dirtyLabel(4)).toBe('4 uncommitted changes');
+  });
+});
+
+describe('the suggested name for the branch that takes the changes', () => {
+  const day = new Date(2026, 11, 13);
+
+  it('is a dated name under changes/', () => {
+    expect(suggestBranchName(day, ROWS)).toBe('changes/2026-12-13');
+  });
+
+  it('adds a number when the name is taken', () => {
+    const taken = [...ROWS, { name: 'changes/2026-12-13', current: false, at: 0 }, { name: 'changes/2026-12-13-2', current: false, at: 0 }];
+
+    expect(suggestBranchName(day, taken)).toBe('changes/2026-12-13-3');
+  });
+
+  it('pads the month and the day', () => {
+    expect(suggestBranchName(new Date(2026, 0, 5), [])).toBe('changes/2026-01-05');
+  });
+});
+
+describe('the pull request labels', () => {
+  it('summarises the checks, leaving out the empty kinds', () => {
+    expect(checksLabel({ passing: 2, failing: 1, pending: 0 })).toBe('2 passing · 1 failing');
+    expect(checksLabel({ passing: 0, failing: 0, pending: 3 })).toBe('3 pending');
+  });
+
+  it('says when there are no checks', () => {
+    expect(checksLabel({ passing: 0, failing: 0, pending: 0 })).toBe('No checks');
+  });
+
+  it('names the pull request, its state and its checks', () => {
+    const open = { number: 7, url: 'u', state: 'OPEN', draft: false, checks: { passing: 1, failing: 0, pending: 0 } };
+
+    expect(pullLabel(open)).toBe('PR #7 · Open · 1 passing');
+    expect(pullLabel({ ...open, draft: true })).toBe('PR #7 · Draft · 1 passing');
+  });
+
+  it('says how the pull request will be created', () => {
+    expect(routeLabel(PullRoute.Gh)).toBe('with the GitHub CLI');
+    expect(routeLabel(PullRoute.Api)).toBe('with your team GitHub');
+    expect(routeLabel(PullRoute.Url)).toBe('in your browser on GitHub');
   });
 });

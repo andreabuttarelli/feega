@@ -5,15 +5,20 @@
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import GitCommitHorizontal from '@lucide/svelte/icons/git-commit-horizontal';
   import Plus from '@lucide/svelte/icons/plus';
+  import GitBranchPlus from '@lucide/svelte/icons/git-branch-plus';
   import { BranchOutcome, ToHost } from '../messages';
   import { branch } from './branch-state.svelte';
-  import { commitLine, dirtyLabel, filterBranches, newBranchName, triggerOf, worktreeLabel } from './branch-view';
+  import { commitLine, dirtyLabel, filterBranches, newBranchName, suggestBranchName, triggerOf, worktreeLabel } from './branch-view';
+  import PullSection from './PullSection.svelte';
   import { toHost } from './host';
 
   let { edits, oncommit }: { edits: number; oncommit: () => void } = $props();
 
   let open = $state(false);
   let query = $state('');
+  let pullOpen = $state(false);
+  let naming = $state(false);
+  let name = $state('');
 
   const view = $derived(branch.view);
   const trigger = $derived(view ? triggerOf(view) : null);
@@ -23,6 +28,7 @@
   const problem = $derived(branch.result?.outcome === BranchOutcome.Failed ? branch.result.text : null);
   const from = $derived(trigger?.text ?? '');
   const now = $derived(Date.now());
+  const carried = $derived(view?.dirty ? `keeps your ${view.dirty} change${view.dirty === 1 ? '' : 's'}` : '');
 
   $effect(() => {
     void edits;
@@ -30,9 +36,10 @@
   });
 
   $effect(() => {
-    if (branch.result?.outcome === BranchOutcome.Done) {
+    if (branch.result?.outcome === BranchOutcome.Done && !branch.result.url) {
       open = false;
       query = '';
+      naming = false;
     }
   });
 
@@ -42,7 +49,38 @@
     }
     branch.result = null;
     query = '';
+    naming = false;
+    pullOpen = false;
     toHost({ kind: ToHost.GitBranches });
+    toHost({ kind: ToHost.GitPullState });
+  }
+
+  function escaped(event: KeyboardEvent) {
+    if (!pullOpen && !branch.result?.url) {
+      return;
+    }
+    event.preventDefault();
+    pullOpen = false;
+    if (branch.result?.url) {
+      branch.result = null;
+    }
+  }
+
+  function nameIt(initial: string) {
+    name = initial;
+    naming = true;
+  }
+
+  function moveChanges() {
+    branch.result = null;
+    nameIt(suggestBranchName(new Date(), view?.branches ?? []));
+  }
+
+  function submitName() {
+    if (!name.trim()) {
+      return;
+    }
+    act({ kind: ToHost.GitBranchFrom, name: name.trim() });
   }
 
   function commitFirst() {
@@ -63,7 +101,8 @@
       <GitBranch size={12} /><span class="branch-name" data-testid="branch-name">{trigger.text}</span>{#if trigger.dirty}<span class="branch-dot" title={dirtyLabel(view.dirty)} data-testid="branch-dirty"></span>{/if}
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content class="review-popover branch-popover" align="start" sideOffset={10} data-testid="branch-popover">
+      <Popover.Content class="branch-shell" align="start" sideOffset={10} onEscapeKeydown={escaped} data-testid="branch-popover">
+        <div class="review-popover branch-popover">
         <p class="state" data-dirty={trigger.dirty} data-testid="branch-state">{dirtyLabel(view.dirty)}</p>
         {#if trigger.detached}
           <p class="notice" data-testid="branch-detached">HEAD is detached at {trigger.text}. New commits belong to no branch until you create one.</p>
@@ -73,13 +112,24 @@
             <p>{branch.result.text}</p>
             <div class="actions">
               <button type="button" class="primary" data-testid="branch-commit-first" onclick={commitFirst}>Commit first</button>
+              <button type="button" data-testid="branch-move" onclick={moveChanges}>Move changes to a new branch</button>
               <button type="button" data-testid="branch-cancel" onclick={() => (branch.result = null)}>Cancel</button>
             </div>
           </div>
         {/if}
         {#if problem}<p class="problem" role="alert" data-testid="branch-problem">{problem}</p>{/if}
 
+        {#if naming}
+          <form class="naming" data-testid="branch-new-form" onsubmit={(event) => (event.preventDefault(), submitName())}>
+            <input class="search" type="text" aria-label="New branch name" placeholder="New branch name" data-testid="branch-new-name" bind:value={name} />
+            <button type="submit" class="primary" disabled={!name.trim()} data-testid="branch-new-submit">Create and switch</button>
+          </form>
+        {/if}
+
         <h4>Branches</h4>
+        <button type="button" class="row" data-testid="branch-new" onclick={() => nameIt('')}>
+          <span class="mark"><GitBranchPlus size={12} /></span><span class="grow">New branch from {from}</span>{#if carried}<span class="meta">{carried}</span>{/if}
+        </button>
         <input class="search" type="text" placeholder="Search or name a new branch" aria-label="Search branches" data-testid="branch-search" bind:value={query} />
         <ul class="list" data-testid="branch-list">
           {#each shown as row (row.name)}
@@ -99,6 +149,10 @@
             </li>
           {/if}
         </ul>
+
+        {#if branch.pull}
+          <PullSection pull={branch.pull} oncommit={commitFirst} bind:open={pullOpen} />
+        {/if}
 
         <h4>Worktrees</h4>
         <ul class="list" data-testid="worktree-list">
@@ -126,6 +180,7 @@
             <li class="empty">No commits yet.</li>
           {/each}
         </ul>
+        </div>
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>
@@ -174,8 +229,16 @@
     background: var(--ui-orange);
   }
 
-  :global(.branch-popover) {
+  :global(.branch-shell) {
+    position: relative;
+    z-index: 20;
     width: 320px;
+    outline: none;
+  }
+
+  :global(.branch-popover) {
+    width: 100%;
+    box-sizing: border-box;
     gap: 4px;
   }
 
@@ -223,12 +286,14 @@
 
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     margin-top: 8px;
   }
 
   .actions button {
     height: 24px;
+    white-space: nowrap;
     padding: 0 10px;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -241,6 +306,29 @@
   .actions .primary {
     background: var(--ui-accent);
     color: var(--ui-accent-ink);
+  }
+
+  .naming {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .naming button {
+    height: 26px;
+    flex: none;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .naming button:disabled {
+    cursor: default;
+    opacity: 0.55;
   }
 
   .search {

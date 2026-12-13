@@ -1919,3 +1919,10 @@ dopo l'onboarding; sugli altri OS `installed` è vuoto e non compare mai. Mossa:
 l'intro con `dismissIntro` (`npx/test/intro.mjs`), che salta anche il dialogo di accesso; e per
 capire cosa copre un clic, registrare nel punto del fallimento `elementFromPoint` e il testo del
 bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
+
+## Un nuovo `ToView` rompe `view-filter.test.ts` finché non è nella tabella
+Segnale: `classifies every view kind in one table` o `sends everything classified as visible`
+fallisce con il nome del nuovo tipo (`git-pull: expected null not to be null`). Causa: ogni
+`ToView` va classificato in `VIEW_RULES` (`inspect/src/host/share/view-filter.ts`) e, se è
+privato dell'host, anche in `PRIVATE_TO_HOST` nel test. Mossa: una riga nella tabella
+(`Show.Nobody`) e il tipo nell'elenco del test, nello stesso commit del messaggio.
