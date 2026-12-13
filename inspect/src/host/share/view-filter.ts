@@ -87,6 +87,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Edited]: Show.Everyone,
   [ToView.Design]: Show.Everyone,
   [ToView.Drift]: Show.Everyone,
+  [ToView.Ignored]: Show.Everyone,
   [ToView.TextDrift]: Show.Everyone,
   [ToView.Buttons]: Show.Everyone,
   [ToView.Typography]: Show.Everyone,

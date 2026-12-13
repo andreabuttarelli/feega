@@ -1,7 +1,7 @@
 import type { DesignFinding } from '../host/design-audit/design-audit';
 import { DesignSeverity } from '../host/design-audit/design-audit';
 import type { Detached } from '@feega/live-edit/detached-buttons';
-import { DriftScope, type DriftPlace, type DriftView, type Rect, type Source } from '../messages';
+import { DriftScope, type DriftPlace, type DriftView, type Ignored, type Rect, type Source } from '../messages';
 import { sourceOf } from '../personas/review-pins';
 import { ReviewStatus, type ReviewNote } from '../personas/reviews';
 import type { CopyFinding } from './copy-checks';
@@ -19,7 +19,7 @@ export enum Origin {
 
 export type DriftFix = { scope: DriftScope; token: string; at: DriftPlace };
 
-export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; places?: string[]; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding; drift?: DriftFix; button?: Detached };
+export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; places?: string[]; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding; drift?: DriftFix; button?: Detached; ignored?: boolean };
 
 export type ProblemPin = { id: string; source: Source; severity: Severity; problems: Problem[] };
 
@@ -89,6 +89,32 @@ export function driftProblems(scope: DriftScope, view: DriftView | null, resolve
     }))
   );
 }
+
+export const ignoredEntry = (problem: Problem): Ignored => ({ id: problem.id, text: problem.text });
+
+export function splitIgnored(problems: Problem[], entries: Ignored[]): { live: Problem[]; ignored: Problem[] } {
+  const ids = new Set(entries.map((entry) => entry.id));
+
+  return {
+    live: problems.filter((one) => !ids.has(one.id)),
+    ignored: problems.filter((one) => ids.has(one.id)).map((one) => ({ ...one, ignored: true }))
+  };
+}
+
+export const driftIgnoredProblems = (scope: DriftScope, view: DriftView | null): Problem[] =>
+  (view?.styles ?? []).flatMap((style) =>
+    style.excepted.map((one) => ({
+      id: `drift|${scope}|${one.file}|${one.line}|${one.col}`,
+      origin: Origin.Drift,
+      severity: Severity.Warning,
+      from: DRIFT,
+      label: DRIFT_LABEL[scope],
+      text: `${one.literal} should be ${one.replacement}`,
+      src: `${one.file}:${one.line}:${one.col}`,
+      ignored: true,
+      drift: { scope, token: style.token, at: { file: one.file, line: one.line, col: one.col } }
+    }))
+  );
 
 export const buttonProblems = (detached: Detached[]): Problem[] =>
   detached.map((one) => ({ id: `button|${one.file}|${one.line}|${one.col}`, origin: Origin.Drift, severity: Severity.Warning, from: DRIFT, label: 'Detached button', text: `<${one.tag}> "${one.label}" does not use the shared Button`, src: `${one.file}:${one.line}:${one.col}`, button: one }));

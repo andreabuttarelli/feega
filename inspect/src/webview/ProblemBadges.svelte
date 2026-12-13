@@ -1,40 +1,85 @@
 <script lang="ts">
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { Rect } from '../messages';
+  import { placeCard, type CardSpot } from './float-card';
+  import { portal } from './portal';
   import { ACTION_LABEL, actionsOf, type ProblemAction } from './problem-actions';
   import { shown, type Problem, type ProblemPin } from './problem-pins';
 
-  type Props = { pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void };
+  type Props = { area?: HTMLElement | null; pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void };
 
-  let { pins, rects, scale, onact, onselect }: Props = $props();
+  let { area = null, pins, rects, scale, onact, onselect }: Props = $props();
 
   const BADGE_PX = 18;
+  const CLOSE_DELAY_MS = 150;
+
+  let openId = $state<string | null>(null);
+  let dots = $state<Record<string, HTMLElement | undefined>>({});
+  let cardEl = $state<HTMLElement | null>(null);
+  let spot = $state<CardSpot | null>(null);
+  let innerWidth = $state(0);
+  let innerHeight = $state(0);
+  let closing: ReturnType<typeof setTimeout> | undefined;
+
+  const open = $derived(pins.find((pin) => pin.id === openId) ?? null);
+
+  const keepOpen = () => clearTimeout(closing);
+
+  function show(id: string) {
+    keepOpen();
+    openId = id;
+  }
+
+  function leave() {
+    keepOpen();
+    closing = setTimeout(() => ((openId = null), (spot = null)), CLOSE_DELAY_MS);
+  }
+
+  const swallow = (e: Event) => e.stopPropagation();
+
+  $effect(() => {
+    const dot = openId ? dots[openId] : undefined;
+    const card = cardEl;
+    if (!dot || !card) {
+      return;
+    }
+
+    const box = dot.getBoundingClientRect();
+    const canvas = area?.getBoundingClientRect();
+    const view = canvas ? { x: canvas.left, y: canvas.top, width: canvas.width, height: canvas.height } : { x: 0, y: 0, width: innerWidth, height: innerHeight };
+    spot = placeCard({ anchor: { x: box.left, y: box.top, width: box.width, height: box.height }, card: { width: card.offsetWidth, height: card.scrollHeight }, view });
+  });
 </script>
+
+<svelte:window bind:innerWidth bind:innerHeight />
 
 {#each pins as pin (pin.id)}
   {@const rect = rects[pin.id]}
   {#if shown(rect)}
-    <div class="problem" data-testid="problem-badge" data-severity={pin.severity} data-count={pin.problems.length} style={`left:${rect.x * scale - BADGE_PX / 2}px;top:${(rect.y + rect.height) * scale - BADGE_PX / 2}px`} onpointerdown={(e) => e.stopPropagation()} role="presentation">
-      <button type="button" class="dot" aria-label="Show problems" data-testid="problem-dot" onclick={(e) => (e.stopPropagation(), onselect(pin))}>
+    <div class="problem" data-testid="problem-badge" data-severity={pin.severity} data-count={pin.problems.length} style={`left:${rect.x * scale - BADGE_PX / 2}px;top:${(rect.y + rect.height) * scale - BADGE_PX / 2}px`} onpointerdown={swallow} onpointerenter={() => show(pin.id)} onpointerleave={leave} role="presentation">
+      <button type="button" class="dot" aria-label="Show problems" data-testid="problem-dot" bind:this={dots[pin.id]} onclick={(e) => (e.stopPropagation(), onselect(pin))}>
         {#if pin.problems.length > 1}<span class="count">{pin.problems.length}</span>{:else}<TriangleAlert size={10} strokeWidth={2.25} />{/if}
       </button>
-      <div class="card" data-testid="problem-card" role="dialog" aria-label="Problems">
-        {#each pin.problems as problem (problem.id)}
-          <div class="card-body" data-testid="problem-item" data-severity={problem.severity}>
-            <span class="kind"><i class="mark"></i>{problem.from} · {problem.label}</span>
-            <p>{problem.text}</p>
-            <span class="acts">
-              {#each actionsOf(problem) as action (action)}
-                <button type="button" data-testid={`problem-${action}`} onclick={(e) => (e.stopPropagation(), onact(problem, action))}>{ACTION_LABEL[action]}</button>
-              {/each}
-            </span>
-          </div>
-        {/each}
-        <small>{pin.source.file}:{pin.source.line}</small>
-      </div>
     </div>
   {/if}
 {/each}
+
+{#if open}
+  <div class="card" data-testid="problem-card" role="dialog" aria-label="Problems" tabindex="-1" use:portal bind:this={cardEl} style={`cursor:default;left:${spot?.left ?? 0}px;top:${spot?.top ?? 0}px;max-width:${spot ? `${spot.maxWidth}px` : 'none'};max-height:${spot ? `${spot.maxHeight}px` : 'none'};visibility:${spot ? 'visible' : 'hidden'}`} onpointerenter={keepOpen} onpointerleave={leave} onpointerdown={swallow} onpointerup={swallow} onclick={swallow} ondblclick={swallow} oncontextmenu={swallow}>
+    {#each open.problems as problem (problem.id)}
+      <div class="card-body" data-testid="problem-item" data-severity={problem.severity}>
+        <span class="kind"><i class="mark"></i>{problem.from} · {problem.label}</span>
+        <p>{problem.text}</p>
+        <span class="acts">
+          {#each actionsOf(problem) as action (action)}
+            <button type="button" style="cursor:pointer" data-testid={`problem-${action}`} onclick={(e) => (e.stopPropagation(), onact(problem, action))}>{ACTION_LABEL[action]}</button>
+          {/each}
+        </span>
+      </div>
+    {/each}
+    <small>{open.source.file}:{open.source.line}</small>
+  </div>
+{/if}
 
 <style>
   .problem {
@@ -92,23 +137,18 @@
   }
 
   .card {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    display: none;
-    padding-top: 6px;
-  }
-
-  .problem:hover .card {
+    position: fixed;
+    z-index: 1000;
+    width: 230px;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    max-height: 60vh;
     overflow: auto;
   }
 
   .card small {
     padding: 0 var(--ui-space-3);
+    overflow-wrap: anywhere;
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
   }

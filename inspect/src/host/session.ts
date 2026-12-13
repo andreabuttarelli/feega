@@ -70,6 +70,7 @@ import { SignedIn, shareSession } from './share/share-session';
 import { copyImage, previewImage } from './image-copy';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
+import { ignoredProblems } from './ignored-config';
 import { fileEdits, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
 import { classOf, classesAt, classIndex } from './classes';
@@ -400,6 +401,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   async function postHistory() {
     await platform.store(Stored.History, edits.snapshot());
+    await post({ kind: ToView.Ignored, entries: await ignoredProblems(root) });
     await post({ kind: ToView.History, changes: edits.history().map((change) => ({ ...change, by: authors.get(change.id) })), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   }
 
@@ -1482,6 +1484,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.FigmaConnect]: figma.connect,
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
+    [ToHost.IgnoreProblems]: (m) => edits.problemsIgnored(m.op, m.entries).then((out) => edited(out, null)),
     [ToHost.DriftLink]: (m) => drift.link(m.scope, m.token, m.at),
     [ToHost.DriftExcept]: (m) => drift.except(m.scope, m.token, m.at),
     [ToHost.DriftRestore]: (m) => drift.restore(m.scope, m.token, m.at),

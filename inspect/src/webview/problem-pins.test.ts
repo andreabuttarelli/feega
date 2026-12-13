@@ -4,7 +4,7 @@ import { DesignSeverity, type DesignFinding } from '../host/design-audit/design-
 import { ReviewStatus, type ReviewNote } from '../personas/reviews';
 import { IssueKind, Severity, type Issue } from './site-issues';
 import { Severity as Friction } from './swarm-scenario';
-import { Origin, checkProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, onPage, BadgeVisibility } from './problem-pins';
+import { Origin, driftIgnoredProblems, splitIgnored, type Problem, checkProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, onPage, BadgeVisibility } from './problem-pins';
 
 const issue = (patch: Partial<Issue>): Issue => ({ kind: IssueKind.ElementOverflow, severity: Severity.Warning, message: 'sticks out', src: 'src/a.svelte:10:3', count: 1, ...patch });
 const note = (patch: Partial<ReviewNote>): ReviewNote => ({ id: 'n', route: '/', persona: 'mia', text: 'x', severity: Friction.Friction, status: ReviewStatus.Open, at: 0, source: 'src/a.svelte:10:3', ...patch });
@@ -152,5 +152,31 @@ describe('onPage', () => {
 
     expect(onPage(problems, sources, BadgeVisibility.Hidden)).toEqual([]);
     expect(onPage(problems, sources, BadgeVisibility.Shown).map((one) => one.origin)).toEqual([Origin.Design]);
+  });
+});
+
+describe('ignoring problems', () => {
+  const entry = (problem: Problem) => ({ id: problem.id, text: problem.text });
+
+  it('hides an ignored problem and hands it back flagged', () => {
+    const [first, second] = checkProblems([issue({ message: 'one' }), issue({ message: 'two' })]);
+    const { live, ignored } = splitIgnored([first, second], [entry(first)]);
+
+    expect(live.map((one) => one.text)).toEqual(['two']);
+    expect(ignored).toEqual([{ ...first, ignored: true }]);
+  });
+
+  it('lets a problem back when it is restored', () => {
+    const [first] = checkProblems([issue({})]);
+
+    expect(splitIgnored([first], []).live).toEqual([first]);
+  });
+
+  it('turns the excepted colours into ignored problems that restore through the exception path', () => {
+    const place = { file: 'src/a.svelte', line: 2, col: 3, literal: 'white', replacement: 'var(--white)' };
+    const view = { styles: [{ token: '--white', value: '#fff', occurrences: [], excepted: [place] }], excepted: 1 };
+    const [one] = driftIgnoredProblems(DriftScope.Colour, view);
+
+    expect(one).toMatchObject({ ignored: true, origin: Origin.Drift, drift: { scope: DriftScope.Colour, token: '--white', at: { file: 'src/a.svelte', line: 2, col: 3 } } });
   });
 });

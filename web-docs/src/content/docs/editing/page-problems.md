@@ -25,6 +25,14 @@ Click a badge to select the element and open its **Issues** tab. The tab sits ne
 
 **Fix text** rewrites the text in the source through the normal edit path, so it shows in Changes and can be undone. **Link** replaces the raw value with its token.
 
+## Ignore a problem
+
+Every card has an **Ignore** action, in the badge card and in the Issues tab. An ignored problem leaves the badges, the layer dots and the Issues list, and stays hidden after a reload.
+
+For **Design system**, Ignore adds an exception to `.feega/design.json`. For every other source it adds the problem to `.feega/ignored.json`, which you can commit so the team shares it. Both edits show in Changes and can be undone.
+
+Under the list, **Show ignored (N)** lists what you ignored. **Restore** brings a problem back. An ignored detached button is not listed there. Undo it from Changes.
+
 ## Hide badges
 
 Open the Checks menu in the top bar. The **Badges** group has one switch per source and **Hide all**. The choice is kept between sessions and applies to the page badges and the layer dots.

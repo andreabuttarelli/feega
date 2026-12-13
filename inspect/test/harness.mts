@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
+import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
@@ -244,6 +245,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (designMessage.kind === ToHost.DriftExcept) {
       await drift.except(designMessage.scope, designMessage.token, designMessage.at);
+      return;
+    }
+    if (designMessage.kind === ToHost.IgnoreProblems) {
+      await edits.problemsIgnored(designMessage.op, designMessage.entries);
+      await reply({ kind: ToView.Ignored, entries: await ignoredProblems(appRoot) });
       return;
     }
     if (designMessage.kind === ToHost.ButtonExcept) {

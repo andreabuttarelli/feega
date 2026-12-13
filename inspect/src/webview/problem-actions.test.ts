@@ -7,18 +7,22 @@ const problem = (patch: Partial<Problem>): Problem => ({ id: 'x', origin: Origin
 
 describe('actionsOf', () => {
   it('offers the agent for checks, personas and Impeccable', () => {
-    expect([Origin.Check, Origin.Persona, Origin.Design].map((origin) => actionsOf(problem({ origin })))).toEqual([[ProblemAction.Agent], [ProblemAction.Agent], [ProblemAction.Agent]]);
+    expect([Origin.Check, Origin.Persona, Origin.Design].map((origin) => actionsOf(problem({ origin })))).toEqual([[ProblemAction.Agent, ProblemAction.Ignore], [ProblemAction.Agent, ProblemAction.Ignore], [ProblemAction.Agent, ProblemAction.Ignore]]);
   });
 
   it('offers a text fix only when there is one', () => {
     const copy = { rule: 'em-dash', at: 'a:1:1', was: 'a — b', label: 'Em dash', message: 'm', severity: Severity.Warning };
-    expect(actionsOf(problem({ origin: Origin.Copy, copy: { ...copy, fixed: 'a, b' } }))).toEqual([ProblemAction.Text, ProblemAction.Agent]);
-    expect(actionsOf(problem({ origin: Origin.Copy, copy: { ...copy, fixed: null } }))).toEqual([ProblemAction.Agent]);
+    expect(actionsOf(problem({ origin: Origin.Copy, copy: { ...copy, fixed: 'a, b' } }))).toEqual([ProblemAction.Text, ProblemAction.Agent, ProblemAction.Ignore]);
+    expect(actionsOf(problem({ origin: Origin.Copy, copy: { ...copy, fixed: null } }))).toEqual([ProblemAction.Agent, ProblemAction.Ignore]);
   });
 
   it('offers Link for a token and only the agent for a button', () => {
     const drift = { scope: 'colour', token: '--white', at: { file: 'a', line: 1, col: 1 } } as Problem['drift'];
-    expect(actionsOf(problem({ origin: Origin.Drift, drift }))).toEqual([ProblemAction.Link, ProblemAction.Agent]);
-    expect(actionsOf(problem({ origin: Origin.Drift }))).toEqual([ProblemAction.Agent]);
+    expect(actionsOf(problem({ origin: Origin.Drift, drift }))).toEqual([ProblemAction.Link, ProblemAction.Agent, ProblemAction.Ignore]);
+    expect(actionsOf(problem({ origin: Origin.Drift }))).toEqual([ProblemAction.Agent, ProblemAction.Ignore]);
+  });
+
+  it('offers only Restore for an ignored problem', () => {
+    expect(actionsOf(problem({ ignored: true }))).toEqual([ProblemAction.Restore]);
   });
 });
