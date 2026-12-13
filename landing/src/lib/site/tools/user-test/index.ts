@@ -11,7 +11,7 @@ export const USER_TEST_META = {
 export const USER_TEST_HERO = {
   heading: 'ai user test',
   lead: 'ai visitors use your site like real customers. you get a report on where they got stuck and what to fix first.',
-  fine: 'free. paste it into your coding assistant, in the folder of your site.'
+  fine: 'free. pick an assistant and the prompt is ready to send.'
 } as const;
 
 export const USER_TEST_VIDEO = {

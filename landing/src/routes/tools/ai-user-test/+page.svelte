@@ -19,7 +19,7 @@
     USER_TEST_VIDEO
   } from '$lib/site/tools/user-test';
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
-  import CopyField from '$lib/site/tools/user-test/CopyField.svelte';
+  import ProviderRow from '$lib/site/tools/user-test/ProviderRow.svelte';
   import AiCursors from '$lib/site/tools/user-test/AiCursors.svelte';
   import PersonaGrid from '$lib/site/tools/user-test/PersonaGrid.svelte';
   import PixelField from '$lib/site/home/PixelField.svelte';
@@ -46,7 +46,7 @@
   <section class="hero">
     <h1 class="site-display">{USER_TEST_HERO.heading}</h1>
     <p class="lead">{USER_TEST_HERO.lead}</p>
-    <CopyField prompt={USER_TEST_PROMPT} place="hero" />
+    <ProviderRow prompt={USER_TEST_PROMPT} place="hero" />
     <p class="fine">{USER_TEST_HERO.fine}</p>
   </section>
 

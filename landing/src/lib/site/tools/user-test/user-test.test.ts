@@ -12,7 +12,9 @@ import { TOOLS, TOOLS_PATH } from '../index';
 import { analyze } from '../slop/check';
 import { USER_TEST_APP_JSON_LD, USER_TEST_CLAUDE_URL, USER_TEST_FAQ, USER_TEST_META, USER_TEST_PATH, PlaceStatus, USER_TEST_PLACES, USER_TEST_PROMPT, USER_TEST_SKILL } from './index';
 import * as userTest from './index';
+import { ASK_PROMPT, ASSISTANTS, askUrl } from '../../ask-ai/assistants';
 import { CURSORS } from './cursors';
+import { copyText } from './copy';
 import { Device, USER_TEST_PERSONAS } from './personas';
 
 const text = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -35,9 +37,24 @@ describe('the ai user test page', () => {
     expect(body).toMatch(/class="box[ "]/);
   });
 
-  it('has the copy prompt button inside one pill field', () => {
-    expect(body).toContain('copy prompt');
-    expect(body).toMatch(/class="field[ "]/);
+  it('shows the shared assistants as links with the encoded prompt filled in', () => {
+    for (const a of ASSISTANTS) {
+      const href = askUrl(a, USER_TEST_PROMPT);
+
+      expect(href).toContain(encodeURIComponent(USER_TEST_PROMPT));
+      expect(body).toContain(`aria-label="open in ${a.name}"`);
+      expect(body).toContain(`href="${href.replace(/&/g, '&amp;')}"`);
+    }
+    expect(body).toMatch(/target="_blank"[^>]*rel="noopener noreferrer"/);
+  });
+
+  it('keeps the ask widget prompt for the home', () => {
+    expect(askUrl(ASSISTANTS[0])).toContain(encodeURIComponent(ASK_PROMPT));
+  });
+
+  it('has a text button to copy the prompt and no fake field', () => {
+    expect(body).toContain('copy the prompt');
+    expect(body).not.toMatch(/class="field[ "]/);
   });
 
   it('asks the agent for the feega-test skill by its exact name', () => {
@@ -159,5 +176,20 @@ describe('the ai users grid', () => {
     for (const c of CURSORS) {
       expect(body).toContain(c.name);
     }
+  });
+});
+
+describe('copying the prompt', () => {
+  it('writes the whole prompt to the clipboard', async () => {
+    const written: string[] = [];
+
+    await copyText({ writeText: async (t: string) => void written.push(t) }, USER_TEST_PROMPT);
+
+    expect(written).toEqual([USER_TEST_PROMPT]);
+  });
+
+  it('reports a missing clipboard as not copied', async () => {
+    expect(await copyText(undefined, USER_TEST_PROMPT)).toBe(false);
+    expect(await copyText({ writeText: async () => Promise.reject(new Error('denied')) }, USER_TEST_PROMPT)).toBe(false);
   });
 });
