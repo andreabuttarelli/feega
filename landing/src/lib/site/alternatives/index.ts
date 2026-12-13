@@ -7,6 +7,7 @@ import { FEATURE_ARTICLES } from './features';
 import { ROUNDUPS } from './roundups';
 import { RICH } from './rich';
 import { SINGLES } from './singles';
+import { VS_ARTICLES } from './vs/competitors';
 
 export const ALTERNATIVES_PATH = '/alternatives';
 
@@ -37,7 +38,7 @@ const switchSection = (v: Variant): Section => ({
 });
 
 const withRich = ([slug, article]: [string, Article]): [string, Article] => {
-  const base = RICH[slug];
+  const base = RICH[slug] ?? article.rich;
   const extras = EXTRAS[slug];
   const rich = base && extras ? { ...base, takeaways: extras.takeaways, tables: extras.tables, hero: extras.hero } : base;
   const kept = article.sections.filter((s) => !rich?.highlights.some((h) => h.heading === s.heading));
@@ -57,7 +58,7 @@ const withRich = ([slug, article]: [string, Article]): [string, Article] => {
   ];
 };
 
-export const ALTERNATIVES: Readonly<Record<string, Article>> = Object.fromEntries(Object.entries({ ...ROUNDUPS, ...SINGLES, ...FEATURE_ARTICLES, ...AGENT_ARTICLES }).map(withRich));
+export const ALTERNATIVES: Readonly<Record<string, Article>> = Object.fromEntries(Object.entries({ ...ROUNDUPS, ...SINGLES, ...FEATURE_ARTICLES, ...AGENT_ARTICLES, ...VS_ARTICLES }).map(withRich));
 
 export const alternativePath = (slug: string) => `${ALTERNATIVES_PATH}/${slug}`;
 

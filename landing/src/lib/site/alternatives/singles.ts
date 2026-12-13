@@ -66,31 +66,32 @@ export const SINGLES: Readonly<Record<string, Article>> = {
   'onlook': {
     kind: ArticleKind.Single,
     title: 'Onlook alternatives when you want it inside your editor | Feega',
-    description: 'Onlook is a free, open-source Mac editor for your code. When you work on another OS or want it inside your editor, here is the difference.',
+    description: 'Onlook is a free, open-source desktop editor for your code. When you want it inside your editor, here is the difference.',
     heading: 'Onlook alternatives when you want it inside your editor',
     hook: 'The closest tool to Feega, and where they differ.',
-    lead: 'Keep Onlook if you work alone on a Mac and want a free local app. It is the closest tool to Feega: open source under Apache-2.0, it opens your repo and ships one-press pull requests. Feega covers a different case, the editor you already use.',
-    pickThem: { name: 'Onlook', points: ['You want a desktop app on macOS.', 'You want your own folder on your own machine.', 'You like its Storybook and shadcn/ui support.'] },
-    pickFeega: ['You work in VS Code, Cursor, Windsurf or VSCodium, on any OS.', 'You want it inside your editor, not a separate app.', 'You want a free tool with no account that sends nothing.'],
+    lead: 'Keep Onlook if you want a free standalone desktop app for macOS or Windows with a built-in agent. It is the closest tool to Feega: open source under Apache-2.0, it opens your repo and ships one-press pull requests. Feega covers a different case, the editor you already use.',
+    pickThem: { name: 'Onlook', points: ['You want a standalone desktop app on macOS or Windows.', 'You want your own folder on your own machine.', 'You like its Storybook and shadcn/ui support.'] },
+    pickFeega: ['You work in VS Code, Cursor, Windsurf or VSCodium, on any OS.', 'You want it inside your editor, not a separate app.', 'You want a free open-source editor that needs no account.'],
     sections: [
       {
         heading: 'The difference is where it lives',
-        html: '<p>Onlook is a Mac app that runs your dev server for you and can open a pull request in one press. Feega is a VS Code extension, also on Cursor, Windsurf and VSCodium, or <code>npx feega</code>, and it runs on any OS. It does not open pull requests. If you need your team to edit together, Onlook is the nearer fit today.</p>'
+        html: '<p>Onlook is a desktop app for macOS and Windows that runs your dev server and whose agent can open pull requests. Feega is a VS Code extension, also on Cursor, Windsurf and VSCodium, or <code>npx feega</code>, and it runs on macOS, Windows and Linux. It does not open pull requests. For teams, Feega has live links and a CMS mode.</p>'
       }
     ],
     mistakes: [
       { q: 'Choosing on licence.', a: 'Both are Apache-2.0.' },
-      { q: 'Forgetting the second person.', a: 'Check how a colleague opens the same work. Feega has no shared editing yet.' }
+      { q: 'Forgetting the second person.', a: 'Check how a colleague opens the same work. Feega has live links; Onlook describes sharing by export and pull requests.' }
     ],
     questions: [
-      { q: 'Is Onlook free?', a: 'Self-hosted is free on GitHub. The hosted version is sold through a demo.' },
+      { q: 'Is Onlook free?', a: 'Its pricing page lists a free download and a For Teams plan with custom pricing, as of December 2026.' },
       { q: 'Are both open source?', a: 'Yes, under Apache-2.0.' }
     ],
     sources: [
       { label: 'Onlook', href: 'https://onlook.com' },
+      { label: 'Onlook pricing', href: 'https://onlook.com/pricing' },
       { label: 'Onlook on GitHub', href: 'https://github.com/onlook-dev/onlook' }
     ],
-    checked: CHECKED
+    checked: '2026-12-13'
   },
   'cursor-design-mode': {
     kind: ArticleKind.Single,
