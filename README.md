@@ -11,6 +11,7 @@
 <a href="https://www.npmjs.com/package/feega"><img alt="npm" src="https://img.shields.io/npm/v/feega?style=flat-square&color=ff5100&labelColor=121212"></a>
 <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-ff5100?style=flat-square&labelColor=121212"></a>
 <img alt="Platforms" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-ff5100?style=flat-square&labelColor=121212&label=platforms">
+<a href="https://glama.ai/mcp/servers/andreabuttarelli/feega"><img alt="feega MCP server" src="https://glama.ai/mcp/servers/andreabuttarelli/feega/badges/score.svg"></a>
 </p>
 
 <p align="center"><a href="https://feega.app/video/feega-demo.mp4"><img src="docs/readme/feega-demo.gif" alt="Feega demo: select an element, edit it, review the diff" width="720"></a><br><sub><a href="https://feega.app/video/feega-demo.mp4">Watch the full-quality video</a></sub></p>
