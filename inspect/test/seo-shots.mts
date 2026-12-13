@@ -53,6 +53,7 @@ assert.ok((await field('image').inputValue()).length > 0, 'uploaded image addres
 console.log(`${HOME_FILE} after image:\n${source(HOME_FILE)}`);
 await shot('04-social-image');
 
+await page.locator('[data-testid=seo-toggle-advanced]').first().click();
 await field('canonical').fill('https://northwind.coffee/');
 await field('canonical').blur();
 await wait(2000);

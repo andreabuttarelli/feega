@@ -6,6 +6,18 @@ export enum Hint {
   Long = 'long'
 }
 
+export enum Section {
+  Preview = 'preview',
+  Search = 'search',
+  Social = 'social',
+  Advanced = 'advanced'
+}
+
+export enum FieldKind {
+  Line = 'line',
+  Area = 'area'
+}
+
 export const LIMITS: Partial<Record<SeoKey, number>> = { [SeoKey.Title]: 60, [SeoKey.Description]: 155 };
 
 const ELLIPSIS = '…';
@@ -59,9 +71,7 @@ export enum Network {
   Google = 'google',
   X = 'x',
   LinkedIn = 'linkedin',
-  Facebook = 'facebook',
-  Messages = 'messages',
-  Slack = 'slack'
+  Messages = 'messages'
 }
 
 export const NETWORKS = Object.values(Network);
@@ -70,9 +80,7 @@ export const NETWORK_LABEL: Record<Network, string> = {
   [Network.Google]: 'Google',
   [Network.X]: 'X',
   [Network.LinkedIn]: 'LinkedIn',
-  [Network.Facebook]: 'Facebook',
-  [Network.Messages]: 'WhatsApp, iMessage',
-  [Network.Slack]: 'Slack, Discord'
+  [Network.Messages]: 'WhatsApp'
 };
 
 type Shape = { ratio: number; titleLimit: number; descriptionLimit: number; host: (host: string) => string };
@@ -82,9 +90,7 @@ const LARGE_RATIO = 1.91;
 const SHAPES: Record<Exclude<Network, Network.Google>, Shape> = {
   [Network.X]: { ratio: 2, titleLimit: 70, descriptionLimit: 125, host: (host) => `From ${host}` },
   [Network.LinkedIn]: { ratio: LARGE_RATIO, titleLimit: 70, descriptionLimit: 0, host: (host) => host },
-  [Network.Facebook]: { ratio: LARGE_RATIO, titleLimit: 88, descriptionLimit: 110, host: (host) => host.toUpperCase() },
-  [Network.Messages]: { ratio: LARGE_RATIO, titleLimit: 80, descriptionLimit: 160, host: (host) => host },
-  [Network.Slack]: { ratio: LARGE_RATIO, titleLimit: 80, descriptionLimit: 300, host: (host) => host }
+  [Network.Messages]: { ratio: LARGE_RATIO, titleLimit: 80, descriptionLimit: 160, host: (host) => host }
 };
 
 export type NetworkCard = { host: string; title: string; description: string; image: string; ratio: number; video: boolean };

@@ -1,9 +1,11 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ImageUp from '@lucide/svelte/icons/image-up';
   import Lock from '@lucide/svelte/icons/lock';
   import Play from '@lucide/svelte/icons/play';
   import { developerOnly, Origin, SeoKey, type Changes, type Seo, type SeoField } from '@feega/site-text/seo/index';
-  import { addressOf, Hint, hintOf, Network, NETWORKS, NETWORK_LABEL, networkCardOf, resultOf } from './seo-view';
+  import { addressOf, Hint, Section, FieldKind, hintOf, Network, NETWORKS, NETWORK_LABEL, networkCardOf, resultOf } from './seo-view';
 
   type Props = {
     seo: Seo | null;
@@ -29,20 +31,34 @@
     [SeoKey.Canonical]: 'Canonical address',
     [SeoKey.Noindex]: 'Hide from search engines'
   };
+  const SECTION_LABEL: Record<Section, string> = {
+    [Section.Preview]: 'Preview',
+    [Section.Search]: 'Search',
+    [Section.Social]: 'Social',
+    [Section.Advanced]: 'Advanced'
+  };
+  const SECTIONS = Object.values(Section);
   const BADGE: Record<Origin, string> = {
     [Origin.Page]: '',
     [Origin.Inherited]: 'Inherited',
     [Origin.Absent]: '',
-    [Origin.Locked]: 'Locked',
+    [Origin.Locked]: '',
     [Origin.Translated]: 'Translated'
   };
+  const SAME_AS: Partial<Record<SeoKey, { source: SeoKey; words: string }>> = {
+    [SeoKey.OgTitle]: { source: SeoKey.Title, words: 'Same as title' },
+    [SeoKey.OgDescription]: { source: SeoKey.Description, words: 'Same as description' }
+  };
   const NOINDEX_ON = 'true';
+  const LOCK_TIP = 'Set by the developer, edit it in code';
+  const NOT_SET = 'Not set';
 
   let drafts = $state<Changes>({});
   let dropping = $state(false);
   let picker = $state<HTMLInputElement | null>(null);
   let network = $state(Network.Google);
   let shownPicture = $state<{ from: string; src: string } | null>(null);
+  let shut = $state<Record<Section, boolean>>({ [Section.Preview]: false, [Section.Search]: false, [Section.Social]: false, [Section.Advanced]: true });
 
   $effect(() => {
     seo;
@@ -53,13 +69,21 @@
   const valueOf = (key: SeoKey): string => drafts[key] ?? pending[key] ?? fieldOf(key)?.value ?? '';
   const locked = (key: SeoKey) => fieldOf(key)?.origin === Origin.Locked;
   const visible = (key: SeoKey) => developer || !developerOnly(key);
+  const shownOf = (key: SeoKey): string => {
+    const same = SAME_AS[key];
+    return same && drafts[key] === undefined && valueOf(key) === valueOf(same.source) ? '' : valueOf(key);
+  };
+  const emptyWords = (key: SeoKey) => SAME_AS[key]?.words ?? NOT_SET;
+  const placeholderOf = (key: SeoKey, fallback: string) => SAME_AS[key]?.words ?? fallback;
   const picture = $derived(shownPicture && shownPicture.from === valueOf(SeoKey.Image) ? shownPicture.src : addressOf(valueOf(SeoKey.Image), base));
+  const cardTitle = $derived(valueOf(SeoKey.OgTitle) || valueOf(SeoKey.Title));
+  const cardDescription = $derived(valueOf(SeoKey.OgDescription) || valueOf(SeoKey.Description));
   const result = $derived(resultOf(origin, route, valueOf(SeoKey.Title), valueOf(SeoKey.Description)));
-  const card = $derived(network === Network.Google ? null : networkCardOf(network, { origin, base, title: valueOf(SeoKey.Title), description: valueOf(SeoKey.Description), image: picture, video: valueOf(SeoKey.Video) }));
+  const card = $derived(network === Network.Google ? null : networkCardOf(network, { origin, base, title: cardTitle, description: cardDescription, image: picture, video: valueOf(SeoKey.Video) }));
 
   function finish(key: SeoKey, value: string) {
     delete drafts[key];
-    value !== valueOf(key) && onsave({ [key]: value });
+    value !== shownOf(key) && onsave({ [key]: value });
   }
 
   function chosen(e: Event & { currentTarget: HTMLInputElement }) {
@@ -82,121 +106,168 @@
 
   function keyed(key: SeoKey, e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur());
-    e.key === 'Escape' && ((e.currentTarget.value = valueOf(key)), delete drafts[key], e.currentTarget.blur());
+    e.key === 'Escape' && ((e.currentTarget.value = shownOf(key)), delete drafts[key], e.currentTarget.blur());
   }
 </script>
 
 {#snippet head(key: SeoKey)}
   {@const field = fieldOf(key)}
+  {@const hint = hintOf(key, valueOf(key))}
   <div class="head">
     <label for={`seo-${key}`}>{LABEL[key]}</label>
     {#if field && BADGE[field.origin]}<span class="badge" data-origin={field.origin} title={field.note}>{BADGE[field.origin]}</span>{/if}
-    {#if locked(key)}<span class="lock" title={field?.note}><Lock size={10} />{field?.note}</span>{/if}
+    {#if locked(key)}<span class="lock" title={LOCK_TIP} role="img" aria-label={LOCK_TIP} data-testid={`seo-lock-${key}`}><Lock size={11} /></span>{/if}
+    {#if hint.limit}<span class="count" data-state={hint.state} data-testid={`seo-count-${key}`} title={hint.state === Hint.Long ? 'Search engines will cut it' : undefined}>{hint.count}/{hint.limit}</span>{/if}
   </div>
 {/snippet}
 
-{#snippet counter(key: SeoKey)}
-  {@const hint = hintOf(key, valueOf(key))}
-  {#if hint.limit}<span class="count" data-state={hint.state} data-testid={`seo-count-${key}`}>{hint.count} / {hint.limit}{hint.state === Hint.Long ? '. Search engines will cut it' : ''}</span>{/if}
+{#snippet text(key: SeoKey, id: string, kind: FieldKind, placeholder: string)}
+  <div class="seo-field">
+    {@render head(key)}
+    {#if locked(key)}
+      <p class="plain" class:muted={!shownOf(key)} data-testid={`seo-${id}`}>{shownOf(key) || emptyWords(key)}</p>
+    {:else if kind === FieldKind.Area}
+      <textarea id={`seo-${key}`} class="input area" rows="1" placeholder={placeholderOf(key, placeholder)} value={shownOf(key)} data-testid={`seo-${id}`} oninput={(e) => (drafts[key] = e.currentTarget.value)} onblur={(e) => finish(key, e.currentTarget.value)}></textarea>
+    {:else}
+      <input id={`seo-${key}`} class="input" type="text" placeholder={placeholderOf(key, placeholder)} value={shownOf(key)} data-testid={`seo-${id}`} oninput={(e) => (drafts[key] = e.currentTarget.value)} onblur={(e) => finish(key, e.currentTarget.value)} onkeydown={(e) => keyed(key, e)} />
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet section(id: Section, body: Snippet)}
+  <section class="section" data-testid={`seo-section-${id}`}>
+    <button type="button" class="section-head" aria-expanded={!shut[id]} data-testid={`seo-toggle-${id}`} onclick={() => (shut[id] = !shut[id])}>
+      <span class="chevron" class:shut={shut[id]}><ChevronDown size={12} /></span>{SECTION_LABEL[id]}
+    </button>
+    {#if !shut[id]}<div class="body">{@render body()}</div>{/if}
+  </section>
+{/snippet}
+
+{#snippet previews()}
+  {#if !card}
+    <div class="google" data-testid="seo-google">
+      <span class="crumb">{result.crumb}</span>
+      <span class="g-title">{result.title}</span>
+      <span class="g-desc">{result.description || 'No description. Search engines will pick text from the page.'}</span>
+    </div>
+  {:else}
+    <div class="card" data-network={network} data-testid="seo-card">
+      <div class="media" style={`aspect-ratio: ${card.ratio} / 1`}>
+        {#if card.image}<img src={card.image} alt="" />{:else}<div class="card-blank">{card.video ? '' : 'No image'}</div>{/if}
+        {#if card.video}<span class="play" data-testid="seo-video-badge"><Play size={18} fill="currentColor" /></span>{/if}
+      </div>
+      <div class="card-text">
+        <span class="c-host">{card.host}</span>
+        <span class="c-title">{card.title}</span>
+        {#if card.description}<span class="c-desc">{card.description}</span>{/if}
+      </div>
+    </div>
+  {/if}
+
+  <div class="networks" role="tablist" aria-label="Preview as" data-testid="seo-networks">
+    {#each NETWORKS as one (one)}
+      <button type="button" role="tab" class="seg" aria-selected={network === one} data-state={network === one ? 'active' : 'inactive'} data-testid="seo-network" data-network={one} onclick={() => (network = one)}>{NETWORK_LABEL[one]}</button>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet searching()}
+  {@render text(SeoKey.Title, 'title', FieldKind.Line, '')}
+  {@render text(SeoKey.Description, 'description', FieldKind.Area, '')}
+{/snippet}
+
+{#snippet social()}
+  {@render text(SeoKey.OgTitle, 'og-title', FieldKind.Line, '')}
+  {@render text(SeoKey.OgDescription, 'og-description', FieldKind.Area, '')}
+
+  <div class="seo-field">
+    {@render head(SeoKey.Image)}
+    <div class="picture" class:over={dropping} role="group" aria-label="Social image" ondragover={(e) => uploads && !locked(SeoKey.Image) && (e.preventDefault(), (dropping = true))} ondragleave={() => (dropping = false)} ondrop={(e) => uploads && !locked(SeoKey.Image) && dropped(e)}>
+      {#if picture}<img class="thumb" src={picture} alt="" data-testid="seo-picture" />{:else}<div class="thumb"></div>{/if}
+      {#if locked(SeoKey.Image)}
+        <p class="plain" class:muted={!valueOf(SeoKey.Image)} data-testid="seo-image">{valueOf(SeoKey.Image) || NOT_SET}</p>
+      {:else}
+        <input id="seo-image" class="input" type="text" placeholder="/og.png or a full address" value={valueOf(SeoKey.Image)} data-testid="seo-image" oninput={(e) => (drafts[SeoKey.Image] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Image, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Image, e)} />
+        {#if uploads}
+          <input class="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" bind:this={picker} data-testid="seo-file" onchange={chosen} />
+          <button type="button" class="upload" data-action="upload" title="Upload an image, or drop one here" onclick={() => picker?.click()}><ImageUp size={12} />Upload</button>
+        {/if}
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
+{#snippet advanced()}
+  {#if visible(SeoKey.Canonical)}{@render text(SeoKey.Canonical, 'canonical', FieldKind.Line, 'https://')}{/if}
+  {@render text(SeoKey.Video, 'video', FieldKind.Line, '/intro.mp4 or a full address')}
+
+  {#if visible(SeoKey.Noindex)}
+    <div class="toggle" data-testid="seo-noindex-row">
+      <label for="seo-noindex">{LABEL[SeoKey.Noindex]}</label>
+      {#if locked(SeoKey.Noindex)}
+        <span class="lock" title={LOCK_TIP} role="img" aria-label={LOCK_TIP}><Lock size={11} /></span>
+        <span class="plain end" data-testid="seo-noindex">{valueOf(SeoKey.Noindex) === NOINDEX_ON ? 'On' : 'Off'}</span>
+      {:else}
+        <input id="seo-noindex" class="switch" type="checkbox" role="switch" checked={valueOf(SeoKey.Noindex) === NOINDEX_ON} data-testid="seo-noindex" onchange={(e) => onsave({ [SeoKey.Noindex]: e.currentTarget.checked ? NOINDEX_ON : '' })} />
+      {/if}
+    </div>
+  {/if}
 {/snippet}
 
 <div class="seo" data-testid="seo-panel">
   {#if !seo}
     <p class="empty" data-testid="seo-empty">This page has no source file to read metadata from.</p>
   {:else}
-    <div class="seo-field">
-      {@render head(SeoKey.Title)}
-      <input id="seo-title" class="input" type="text" disabled={locked(SeoKey.Title)} value={valueOf(SeoKey.Title)} data-testid="seo-title" oninput={(e) => (drafts[SeoKey.Title] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Title, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Title, e)} />
-      {@render counter(SeoKey.Title)}
-    </div>
-
-    <div class="seo-field">
-      {@render head(SeoKey.Description)}
-      <textarea id="seo-description" class="input" rows="3" disabled={locked(SeoKey.Description)} value={valueOf(SeoKey.Description)} data-testid="seo-description" oninput={(e) => (drafts[SeoKey.Description] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Description, e.currentTarget.value)}></textarea>
-      {@render counter(SeoKey.Description)}
-    </div>
-
-    <div class="seo-field">
-      {@render head(SeoKey.OgTitle)}
-      <input id="seo-og-title" class="input" type="text" placeholder={valueOf(SeoKey.Title)} disabled={locked(SeoKey.OgTitle)} value={valueOf(SeoKey.OgTitle)} data-testid="seo-og-title" oninput={(e) => (drafts[SeoKey.OgTitle] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.OgTitle, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.OgTitle, e)} />
-    </div>
-
-    <div class="seo-field">
-      {@render head(SeoKey.OgDescription)}
-      <textarea id="seo-og-description" class="input" rows="2" placeholder={valueOf(SeoKey.Description)} disabled={locked(SeoKey.OgDescription)} value={valueOf(SeoKey.OgDescription)} data-testid="seo-og-description" oninput={(e) => (drafts[SeoKey.OgDescription] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.OgDescription, e.currentTarget.value)}></textarea>
-    </div>
-
-    <div class="seo-field">
-      {@render head(SeoKey.Image)}
-      <div class="picture" class:over={dropping} role="group" aria-label="Social image" ondragover={(e) => uploads && !locked(SeoKey.Image) && (e.preventDefault(), (dropping = true))} ondragleave={() => (dropping = false)} ondrop={(e) => uploads && !locked(SeoKey.Image) && dropped(e)}>
-        {#if picture}<img src={picture} alt="" data-testid="seo-picture" />{:else}<div class="blank"></div>{/if}
-        {#if !locked(SeoKey.Image) && uploads}
-          <div class="actions">
-            <input class="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" bind:this={picker} data-testid="seo-file" onchange={chosen} />
-            <button type="button" data-action="upload" onclick={() => picker?.click()}><ImageUp size={12} />Upload</button>
-            <span class="hint">or drop a file here</span>
-          </div>
-        {/if}
-      </div>
-      <input id="seo-image" class="input" type="text" placeholder="/og.png or a full address" disabled={locked(SeoKey.Image)} value={valueOf(SeoKey.Image)} data-testid="seo-image" oninput={(e) => (drafts[SeoKey.Image] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Image, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Image, e)} />
-    </div>
-
-    <div class="seo-field">
-      {@render head(SeoKey.Video)}
-      <input id="seo-video" class="input" type="text" placeholder="/intro.mp4 or a full address" disabled={locked(SeoKey.Video)} value={valueOf(SeoKey.Video)} data-testid="seo-video" oninput={(e) => (drafts[SeoKey.Video] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Video, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Video, e)} />
-    </div>
-
-    {#if visible(SeoKey.Canonical)}
-      <div class="seo-field">
-        {@render head(SeoKey.Canonical)}
-        <input id="seo-canonical" class="input" type="text" placeholder="https://" disabled={locked(SeoKey.Canonical)} value={valueOf(SeoKey.Canonical)} data-testid="seo-canonical" oninput={(e) => (drafts[SeoKey.Canonical] = e.currentTarget.value)} onblur={(e) => finish(SeoKey.Canonical, e.currentTarget.value)} onkeydown={(e) => keyed(SeoKey.Canonical, e)} />
-      </div>
-    {/if}
-
-    {#if visible(SeoKey.Noindex)}
-      <label class="toggle" data-testid="seo-noindex-row">
-        <input type="checkbox" disabled={locked(SeoKey.Noindex)} checked={valueOf(SeoKey.Noindex) === NOINDEX_ON} data-testid="seo-noindex" onchange={(e) => onsave({ [SeoKey.Noindex]: e.currentTarget.checked ? NOINDEX_ON : '' })} />
-        <span>{LABEL[SeoKey.Noindex]}</span>
-        {#if locked(SeoKey.Noindex)}<span class="lock"><Lock size={10} />{fieldOf(SeoKey.Noindex)?.note}</span>{/if}
-      </label>
-    {/if}
-
-    <div class="previews">
-      <div class="networks" role="tablist" aria-label="Preview as" data-testid="seo-networks">
-        {#each NETWORKS as one (one)}
-          <button type="button" role="tab" aria-selected={network === one} class:on={network === one} data-testid="seo-network" data-network={one} onclick={() => (network = one)}>{NETWORK_LABEL[one]}</button>
-        {/each}
-      </div>
-
-      {#if !card}
-        <div class="google" data-testid="seo-google">
-          <span class="crumb">{result.crumb}</span>
-          <span class="g-title">{result.title}</span>
-          <span class="g-desc">{result.description || 'No description. Search engines will pick text from the page.'}</span>
-        </div>
-      {:else}
-        <div class="card" data-network={network} data-testid="seo-card">
-          <div class="media" style={`aspect-ratio: ${card.ratio} / 1`}>
-            {#if card.image}<img src={card.image} alt="" />{:else}<div class="card-blank">{card.video ? '' : 'No image'}</div>{/if}
-            {#if card.video}<span class="play" data-testid="seo-video-badge"><Play size={18} fill="currentColor" /></span>{/if}
-          </div>
-          <div class="card-text">
-            <span class="c-host">{card.host}</span>
-            <span class="c-title">{card.title}</span>
-            {#if card.description}<span class="c-desc">{card.description}</span>{/if}
-          </div>
-        </div>
-      {/if}
-    </div>
+    {@render section(Section.Preview, previews)}
+    {@render section(Section.Search, searching)}
+    {@render section(Section.Social, social)}
+    {@render section(Section.Advanced, advanced)}
   {/if}
 </div>
 
 <style>
   .seo {
     display: grid;
-    gap: 12px;
-    padding: 4px 0;
+    gap: 16px;
     color: var(--ui-text);
+  }
+
+  .section {
+    display: grid;
+    gap: 4px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .chevron {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    color: var(--ui-text-3);
+    transition: transform 120ms ease;
+  }
+
+  .chevron.shut {
+    transform: rotate(-90deg);
+  }
+
+  .body {
+    display: grid;
+    gap: 12px;
   }
 
   .seo-field {
@@ -206,9 +277,9 @@
 
   .head {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: 6px;
+    min-height: 16px;
   }
 
   label {
@@ -218,147 +289,203 @@
 
   .badge {
     padding: 0 6px;
-    border-radius: 9999px;
-    background: color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
     color: var(--ui-text-2);
     font-size: 10px;
   }
 
   .lock {
     display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-left: auto;
     color: var(--ui-text-3);
-    font-size: 11px;
-  }
-
-  .input {
-    box-sizing: border-box;
-    width: 100%;
-    padding: 8px 10px;
-    border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font: inherit;
-    font-size: var(--ui-text-md);
-    outline: 0;
-  }
-
-  textarea.input {
-    resize: vertical;
-    line-height: 1.45;
-  }
-
-  .input:focus {
-    border-color: var(--ui-accent);
-  }
-
-  .input:disabled {
-    background: none;
-    border-style: dashed;
-    color: var(--ui-text-2);
-    cursor: not-allowed;
+    cursor: help;
   }
 
   .count {
+    margin-left: auto;
     color: var(--ui-text-3);
-    font-size: 11px;
+    font-size: var(--ui-text-xs);
+    font-variant-numeric: tabular-nums;
   }
 
   .count[data-state='long'] {
     color: var(--ui-orange);
   }
 
-  .picture {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px;
-    border: 1px dashed var(--ui-divider);
-    border-radius: var(--ui-radius-md);
+  .input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-md);
+    box-shadow: none;
+    outline: 0;
   }
 
-  .picture.over {
+  .input:hover {
+    border-color: var(--ui-field-border-hover);
+  }
+
+  .input:focus {
     border-color: var(--ui-accent);
   }
 
-  .picture img,
-  .blank {
+  .input::placeholder {
+    color: var(--ui-text-3);
+  }
+
+  .area {
+    height: auto;
+    min-height: 28px;
+    padding: 5px 8px;
+    field-sizing: content;
+    line-height: 1.4;
+    resize: none;
+  }
+
+  .plain {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .plain.muted {
+    color: var(--ui-text-3);
+  }
+
+  .plain.end {
+    margin-left: auto;
+  }
+
+  .picture {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: var(--ui-radius-sm);
+    outline: 1px dashed transparent;
+    outline-offset: 4px;
+  }
+
+  .picture.over {
+    outline-color: var(--ui-accent);
+  }
+
+  .thumb {
     flex: none;
-    width: 96px;
-    height: 50px;
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--ui-field-border);
     border-radius: var(--ui-radius-sm);
     background: var(--ui-input);
     object-fit: cover;
   }
 
-  .actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .actions button {
+  .upload {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 5px;
-    height: 26px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-divider);
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: none;
     color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-sm);
     cursor: pointer;
+  }
+
+  .upload:hover {
+    background: var(--ui-input-hover);
   }
 
   .file {
     display: none;
   }
 
-  .hint {
-    color: var(--ui-text-3);
-    font-size: 11px;
-  }
-
   .toggle {
     display: flex;
     align-items: center;
-    gap: 8px;
-    cursor: pointer;
+    gap: 6px;
+    min-height: 28px;
   }
 
-  .previews {
-    display: grid;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--ui-divider);
+  .switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 28px;
+    height: 16px;
+    margin: 0 0 0 auto;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-field-border-hover);
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--ui-radius-full);
+    background: #fff;
+    transition: transform 120ms ease;
+  }
+
+  .switch:checked {
+    background: var(--ui-accent-solid, var(--ui-accent));
+  }
+
+  .switch:checked::after {
+    transform: translateX(12px);
   }
 
   .networks {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    height: 28px;
+    padding: 2px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
   }
 
-  .networks button {
-    padding: 3px 8px;
+  .seg {
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 8px;
     border: 0;
-    border-radius: 9999px;
+    border-radius: var(--ui-radius-full);
     background: none;
-    color: var(--ui-text-3);
+    color: var(--ui-text-2);
     font: inherit;
     font-size: var(--ui-text-sm);
     cursor: pointer;
   }
 
-  .networks button.on {
-    background: var(--ui-hover, rgba(127, 127, 127, 0.18));
-    color: var(--ui-text);
+  .seg[data-state='active'] {
+    background: var(--ui-thumb);
+    color: var(--ui-thumb-ink);
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.18),
+      0 0 0 0.5px rgb(0 0 0 / 0.06);
   }
 
   .google {
@@ -366,24 +493,25 @@
     gap: 2px;
     padding: 12px 14px;
     border-radius: var(--ui-radius-md);
+    overflow-wrap: anywhere;
     background: #fff;
     font-family: Arial, sans-serif;
   }
 
   .crumb {
     color: #202124;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .g-title {
     color: #1a0dab;
-    font-size: 18px;
+    font-size: 16px;
     line-height: 1.3;
   }
 
   .g-desc {
     color: #4d5156;
-    font-size: 13px;
+    font-size: 12px;
     line-height: 1.5;
   }
 
@@ -487,11 +615,6 @@
     order: 2;
   }
 
-  .card[data-network='facebook'] .card-text {
-    background: #f2f3f5;
-    border-top: 1px solid #dadde1;
-  }
-
   .card[data-network='messages'] {
     border: 0;
     border-radius: 14px;
@@ -500,29 +623,6 @@
 
   .card[data-network='messages'] .card-text {
     background: #f0f2f5;
-  }
-
-  .card[data-network='slack'] {
-    border: 0;
-    border-left: 4px solid #dddddd;
-    border-radius: 4px;
-    padding: 2px 0 2px 10px;
-    flex-direction: column-reverse;
-  }
-
-  .card[data-network='slack'] .media {
-    max-width: 280px;
-    margin: 6px 0;
-    border-radius: 6px;
-    overflow: hidden;
-  }
-
-  .card[data-network='slack'] .card-text {
-    padding: 0;
-  }
-
-  .card[data-network='slack'] .c-title {
-    color: #1264a3;
   }
 
   .empty {
