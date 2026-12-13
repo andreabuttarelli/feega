@@ -2,7 +2,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { Rect } from '../messages';
   import { ACTION_LABEL, actionsOf, type ProblemAction } from './problem-actions';
-  import type { Problem, ProblemPin } from './problem-pins';
+  import { shown, type Problem, type ProblemPin } from './problem-pins';
 
   type Props = { pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void };
 
@@ -14,7 +14,7 @@
 
 {#each pins as pin (pin.id)}
   {@const rect = rects[pin.id]}
-  {#if rect}
+  {#if shown(rect)}
     <div class="problem" data-testid="problem-badge" data-severity={pin.problem.severity} style={`left:${rect.x * scale - BADGE_PX / 2}px;top:${(rect.y + rect.height) * scale - BADGE_PX / 2 + pin.stack * STACK_PX}px`} onpointerdown={(e) => e.stopPropagation()} role="presentation">
       <button type="button" class="dot" aria-label="Show problems" data-testid="problem-dot" onclick={(e) => (e.stopPropagation(), onselect(pin))}><TriangleAlert size={10} strokeWidth={2.25} /></button>
       <div class="card" data-testid="problem-card" role="dialog" aria-label="Problem">

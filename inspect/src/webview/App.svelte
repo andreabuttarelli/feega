@@ -275,6 +275,7 @@
   import { Origin as ProblemOrigin, SOURCES, buttonProblems, checkProblems, driftProblems, selectorsOf, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
   import { designFixPrompt } from './design-fix';
   import { ProblemAction } from './problem-actions';
+  import { MANY, everyMatch, narrowTo, resolveKey, type Candidate } from './selector-match';
   import { copyFindings, copyFixPrompt } from './copy-checks';
   import { AuditScope, AuditState, type DesignFinding } from '../host/design-audit/design-audit';
   import { problemTracking } from './problem-tracking.svelte';
@@ -1656,13 +1657,28 @@
     problem.issue && askAiAbout(fixPrompt(hubProblems ?? { route: shownRoute, path: shownRoute, issues: [problem.issue], count: 1, worst: problem.issue.severity, checked: true, changed: false }, hubPage?.file ?? null, problem.issue));
   }
 
-  async function resolveSelectors(findings: DesignFinding[]) {
-    const found: Resolved = {};
-    for (const selector of new Set(findings.flatMap((one) => (one.selector ? [one.selector] : [])))) {
-      const hit = await bridge.find(selector);
-      if (hit) {
-        found[selector] = sourceText(hit.source);
+  async function matchesOf(selector: string): Promise<Candidate[]> {
+    const found: Candidate[] = [];
+    for (let index = 0; index <= MANY; index++) {
+      const hit = await bridge.find(selector, index);
+      if (!hit) {
+        break;
       }
+      found.push({ source: sourceText(hit.source), text: hit.inner ?? hit.rendered ?? '', colour: hit.styles.color ?? '' });
+    }
+
+    return found;
+  }
+
+  async function resolveSelectors(wanted: { selector: string; snippet?: string }[]) {
+    const found: Resolved = {};
+    for (const { selector, snippet } of wanted) {
+      const key = resolveKey(selector, snippet);
+      if (key in found) {
+        continue;
+      }
+      const matches = await matchesOf(selector);
+      found[key] = snippet === undefined ? everyMatch(matches) : narrowTo(matches, snippet);
     }
     designResolved = { ...designResolved, ...found };
   }
@@ -1675,7 +1691,7 @@
       return;
     }
     designBrowser = { route: shownRoute, findings: m.findings };
-    void resolveSelectors(m.findings);
+    void resolveSelectors(m.findings.flatMap((one) => (one.selector ? [{ selector: one.selector, snippet: one.snippet }] : [])));
   }
 
   $effect(() => {
@@ -1684,7 +1700,7 @@
     if (!bridged || wanted.length === 0) {
       return;
     }
-    untrack(() => void resolveSelectors(wanted.map((selector) => ({ selector }) as DesignFinding)));
+    untrack(() => void resolveSelectors(wanted.map((selector) => ({ selector }))));
   });
 
   function auditDesign() {

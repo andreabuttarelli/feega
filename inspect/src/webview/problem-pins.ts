@@ -1,10 +1,11 @@
 import type { DesignFinding } from '../host/design-audit/design-audit';
 import { DesignSeverity } from '../host/design-audit/design-audit';
 import type { Detached } from '@feega/live-edit/detached-buttons';
-import { DriftScope, type DriftPlace, type DriftView, type Source } from '../messages';
+import { DriftScope, type DriftPlace, type DriftView, type Rect, type Source } from '../messages';
 import { sourceOf } from '../personas/review-pins';
 import { ReviewStatus, type ReviewNote } from '../personas/reviews';
 import type { CopyFinding } from './copy-checks';
+import { resolveKey } from './selector-match';
 import { RULES, Severity, severityRank, type Issue } from './site-issues';
 import { Severity as Friction } from './swarm-scenario';
 
@@ -18,13 +19,17 @@ export enum Origin {
 
 export type DriftFix = { scope: DriftScope; token: string; at: DriftPlace };
 
-export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding; drift?: DriftFix; button?: Detached };
+export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; places?: string[]; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding; drift?: DriftFix; button?: Detached };
 
 export type ProblemPin = { id: string; source: Source; stack: number; problem: Problem };
 
 export type Flags = Record<string, Severity>;
 
-export type Resolved = Record<string, string>;
+export type Resolved = Record<string, string[]>;
+
+export const placesOf = (problem: Problem): string[] => problem.places ?? (problem.src ? [problem.src] : []);
+
+export const shown = (rect: Rect | null | undefined): rect is Rect => Boolean(rect) && (rect?.width ?? 0) > 0 && (rect?.height ?? 0) > 0;
 
 const SLOT_PREFIX = 'problem:';
 const CHECKS = 'Checks';
@@ -44,7 +49,7 @@ export const lineKey = (source: Pick<Source, 'file' | 'line'>) => `${source.file
 
 export const issueId = (issue: Issue) => `${issue.kind}|${issue.message}|${issue.src}`;
 
-const designSrc = (finding: DesignFinding, resolved: Resolved): string | null => (finding.file && finding.line ? `${finding.file}:${finding.line}` : finding.selector ? (resolved[finding.selector] ?? null) : null);
+const designPlaces = (finding: DesignFinding, resolved: Resolved): string[] => (finding.file && finding.line ? [`${finding.file}:${finding.line}`] : finding.selector ? (resolved[resolveKey(finding.selector, finding.snippet)] ?? []) : []);
 
 export const checkProblems = (issues: Issue[]): Problem[] => issues.map((issue) => ({ id: issueId(issue), origin: Origin.Check, severity: issue.severity, from: CHECKS, label: RULES[issue.kind].label, text: issue.message, src: issue.src, issue }));
 
@@ -52,7 +57,7 @@ export const personaProblems = (notes: ReviewNote[], route: string): Problem[] =
   notes.filter((note) => note.route === route && note.status !== ReviewStatus.Resolved).map((note) => ({ id: note.id, origin: Origin.Persona, severity: FRICTION_SEVERITY[note.severity], from: `Persona ${note.persona}`, label: 'Review note', text: note.text, src: note.source ?? null, note }));
 
 export const designProblems = (findings: DesignFinding[], resolved: Resolved): Problem[] =>
-  findings.map((finding) => ({ id: `design|${finding.rule}|${finding.file}|${finding.line}|${finding.selector}`, origin: Origin.Design, severity: DESIGN_SEVERITY[finding.severity], from: DESIGN, label: finding.name, text: finding.description, src: designSrc(finding, resolved), finding }));
+  findings.map((finding) => ({ id: `design|${finding.rule}|${finding.file}|${finding.line}|${finding.selector}`, origin: Origin.Design, severity: DESIGN_SEVERITY[finding.severity], from: DESIGN, label: finding.name, text: finding.description, src: designPlaces(finding, resolved)[0] ?? null, places: designPlaces(finding, resolved), finding }));
 
 export const SOURCE_LABEL: Record<Origin, string> = { [Origin.Check]: CHECKS, [Origin.Persona]: 'Personas', [Origin.Design]: DESIGN, [Origin.Copy]: COPY, [Origin.Drift]: DRIFT };
 
@@ -60,7 +65,7 @@ export const SOURCES = Object.values(Origin);
 
 const DRIFT_LABEL: Record<DriftScope, string> = { [DriftScope.Colour]: 'Unlinked colour', [DriftScope.Text]: 'Hand-set text style' };
 
-const driftSrc = (place: DriftPlace & { selector?: string }, resolved: Resolved): string | null => (place.selector ? (resolved[place.selector] ?? null) : `${place.file}:${place.line}:${place.col}`);
+const driftPlaces = (place: DriftPlace & { selector?: string }, resolved: Resolved): string[] => (place.selector ? (resolved[resolveKey(place.selector)] ?? []) : [`${place.file}:${place.line}:${place.col}`]);
 
 export function driftProblems(scope: DriftScope, view: DriftView | null, resolved: Resolved): Problem[] {
   return (view?.styles ?? []).flatMap((style) =>
@@ -71,7 +76,8 @@ export function driftProblems(scope: DriftScope, view: DriftView | null, resolve
       from: DRIFT,
       label: DRIFT_LABEL[scope],
       text: `${one.literal} should be ${one.replacement}`,
-      src: driftSrc(one, resolved),
+      src: driftPlaces(one, resolved)[0] ?? null,
+      places: driftPlaces(one, resolved),
       drift: { scope, token: style.token, at: { file: one.file, line: one.line, col: one.col } }
     }))
   );
@@ -88,26 +94,34 @@ export function problemPins(problems: Problem[]): ProblemPin[] {
   const onLine = new Map<string, number>();
 
   return problems.flatMap((problem) => {
-    const source = problem.origin === Origin.Persona ? null : sourceOf(problem.src ?? undefined);
-    if (!source) {
+    if (problem.origin === Origin.Persona) {
       return [];
     }
-    const stack = onLine.get(lineKey(source)) ?? 0;
-    onLine.set(lineKey(source), stack + 1);
 
-    return [{ id: problem.id, source, stack, problem }];
+    return placesOf(problem).flatMap((place, at) => {
+      const source = sourceOf(place);
+      if (!source) {
+        return [];
+      }
+      const stack = onLine.get(lineKey(source)) ?? 0;
+      onLine.set(lineKey(source), stack + 1);
+
+      return [{ id: `${problem.id}~${at}`, source, stack, problem }];
+    });
   });
 }
 
 export function flagsOf(problems: Problem[]): Flags {
   const flags: Flags = {};
   for (const problem of problems) {
-    const source = sourceOf(problem.src ?? undefined);
-    if (!source) {
-      continue;
+    for (const place of placesOf(problem)) {
+      const source = sourceOf(place);
+      if (!source) {
+        continue;
+      }
+      const key = lineKey(source);
+      flags[key] = flags[key] === undefined || severityRank(problem.severity) > severityRank(flags[key]) ? problem.severity : flags[key];
     }
-    const key = lineKey(source);
-    flags[key] = flags[key] === undefined || severityRank(problem.severity) > severityRank(flags[key]) ? problem.severity : flags[key];
   }
 
   return flags;
@@ -116,11 +130,11 @@ export function flagsOf(problems: Problem[]): Flags {
 export function problemsAt(source: Pick<Source, 'file' | 'line'>, problems: Problem[]): Problem[] {
   const here = lineKey(source);
 
-  return problems.filter((problem) => {
-    const found = sourceOf(problem.src ?? undefined);
+  return problems.filter((problem) => placesOf(problem).some((place) => {
+    const found = sourceOf(place);
 
     return found !== null && lineKey(found) === here;
-  });
+  }));
 }
 
 export const worstFirst = (problems: Problem[]): Problem[] => [...problems].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));

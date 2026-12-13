@@ -1,3 +1,4 @@
+import { resolveKey } from './selector-match';
 import { describe, expect, it } from 'vitest';
 import { DesignSeverity, type DesignFinding } from '../host/design-audit/design-audit';
 import { ReviewStatus, type ReviewNote } from '../personas/reviews';
@@ -22,7 +23,7 @@ describe('designProblems', () => {
   });
 
   it('locates a browser finding through its resolved selector', () => {
-    const [problem] = designProblems([finding({ file: null, line: 0, selector: 'p.sub' })], { 'p.sub': 'src/a.svelte:3:5' });
+    const [problem] = designProblems([finding({ file: null, line: 0, selector: 'p.sub' })], { [resolveKey('p.sub', '')]: ['src/a.svelte:3:5'] });
     expect(problem.src).toBe('src/a.svelte:3:5');
   });
 
@@ -64,7 +65,7 @@ const drift = { excepted: 0, styles: [{ token: '--white', value: '#fff', occurre
 
 describe('driftProblems', () => {
   it('places a rule occurrence through its resolved selector', () => {
-    const [first] = driftProblems(DriftScope.Colour, drift, { '.lead': 'src/a.svelte:2:3' });
+    const [first] = driftProblems(DriftScope.Colour, drift, { [resolveKey('.lead')]: ['src/a.svelte:2:3'] });
     expect(first).toMatchObject({ origin: Origin.Drift, from: 'Design system', label: 'Unlinked colour', src: 'src/a.svelte:2:3' });
   });
 
@@ -87,5 +88,37 @@ describe('buttonProblems', () => {
   it('shows a detached button on its element', () => {
     const [one] = buttonProblems([{ file: 'src/a.svelte', line: 12, col: 3, tag: 'button', label: 'Buy now', variant: null, differences: [], context: '' }]);
     expect(one).toMatchObject({ label: 'Detached button', src: 'src/a.svelte:12:3' });
+  });
+});
+
+import { placesOf, shown } from './problem-pins';
+
+describe('places', () => {
+  it('pins an element on every place, never just the first', () => {
+    const [first] = driftProblems(DriftScope.Colour, drift, { [resolveKey('.lead')]: ['src/a.svelte:2:3', 'src/a.svelte:8:3'] });
+    const pins = problemPins([first]);
+    expect(pins.map((pin) => pin.source.line)).toEqual([2, 8]);
+    expect(new Set(pins.map((pin) => pin.id)).size).toBe(2);
+  });
+
+  it('finds the problem from each of its elements', () => {
+    const [first] = driftProblems(DriftScope.Colour, drift, { [resolveKey('.lead')]: ['src/a.svelte:2:3', 'src/a.svelte:8:3'] });
+    expect(problemsAt({ file: 'src/a.svelte', line: 8 }, [first])).toHaveLength(1);
+    expect(placesOf(first)).toHaveLength(2);
+  });
+
+  it('shows a problem on no element when the selector is ambiguous', () => {
+    const [first] = driftProblems(DriftScope.Colour, drift, { [resolveKey('.lead')]: [] });
+    expect(problemPins([first])).toEqual([]);
+    expect(first.src).toBeNull();
+  });
+});
+
+describe('shown', () => {
+  it('skips a zero size rect', () => {
+    expect(shown(null)).toBe(false);
+    expect(shown(undefined)).toBe(false);
+    expect(shown({ x: 0, y: 0, width: 0, height: 0 })).toBe(false);
+    expect(shown({ x: 4, y: 4, width: 20, height: 10 })).toBe(true);
   });
 });
