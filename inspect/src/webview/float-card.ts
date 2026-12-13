@@ -13,6 +13,13 @@ type Input = { anchor: Box; card: CardSize; view: Box };
 export const CARD_MARGIN_PX = 8;
 export const CARD_GAP_PX = 6;
 
+export function anchorOf(dot: Box, element: CardSize, scale: number): Box {
+  const half = dot.width / 2;
+  const height = element.height * scale;
+
+  return { x: dot.x, y: dot.y + half - height, width: Math.max(dot.width, half + element.width * scale), height: height + half };
+}
+
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
 function horizontal({ anchor, view }: Input, width: number): number {

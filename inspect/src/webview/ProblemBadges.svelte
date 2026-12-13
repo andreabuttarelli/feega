@@ -1,7 +1,7 @@
 <script lang="ts">
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { Rect } from '../messages';
-  import { placeCard, type CardSpot } from './float-card';
+  import { anchorOf, placeCard, type CardSpot } from './float-card';
   import { portal } from './portal';
   import { ACTION_LABEL, actionsOf, type ProblemAction } from './problem-actions';
   import { shown, type Problem, type ProblemPin } from './problem-pins';
@@ -40,14 +40,15 @@
   $effect(() => {
     const dot = openId ? dots[openId] : undefined;
     const card = cardEl;
-    if (!dot || !card) {
+    const element = openId ? rects[openId] : null;
+    if (!dot || !card || !element) {
       return;
     }
 
     const box = dot.getBoundingClientRect();
     const canvas = area?.getBoundingClientRect();
     const view = canvas ? { x: canvas.left, y: canvas.top, width: canvas.width, height: canvas.height } : { x: 0, y: 0, width: innerWidth, height: innerHeight };
-    spot = placeCard({ anchor: { x: box.left, y: box.top, width: box.width, height: box.height }, card: { width: card.offsetWidth, height: card.scrollHeight }, view });
+    spot = placeCard({ anchor: anchorOf({ x: box.left, y: box.top, width: box.width, height: box.height }, element, scale), card: { width: card.offsetWidth, height: card.scrollHeight }, view });
   });
 </script>
 
@@ -139,15 +140,23 @@
   .card {
     position: fixed;
     z-index: 1000;
+    box-sizing: border-box;
     width: 230px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--ui-space-2);
+    padding: var(--ui-space-2) var(--ui-space-3);
     overflow: auto;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-panel);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent),
+      0 6px 20px color-mix(in srgb, #000 28%, transparent);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
   }
 
   .card small {
-    padding: 0 var(--ui-space-3);
     overflow-wrap: anywhere;
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
@@ -158,15 +167,11 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
-    width: 230px;
-    padding: var(--ui-space-2) var(--ui-space-3);
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-panel);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent),
-      0 6px 20px color-mix(in srgb, #000 28%, transparent);
-    color: var(--ui-text);
-    font-size: var(--ui-text-sm);
+  }
+
+  .card-body + .card-body {
+    padding-top: var(--ui-space-2);
+    border-top: 1px solid color-mix(in srgb, var(--ui-text) 10%, transparent);
   }
 
   .kind {

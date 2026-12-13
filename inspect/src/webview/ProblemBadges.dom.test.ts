@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProblemBadges from './ProblemBadges.svelte';
@@ -141,5 +143,15 @@ describe('the problem card', () => {
 
     expect(document.querySelectorAll('[data-testid=problem-card]')).toHaveLength(1);
     expect(card()!.textContent).toContain('Other problem');
+  });
+
+  it('keeps the source line inside the card box, which is the one that has the background', () => {
+    show();
+    fire(dot(), 'pointerenter');
+    const rule = (name: string) => readFileSync(resolve(process.cwd(), 'inspect/src/webview/ProblemBadges.svelte'), 'utf8').match(new RegExp(`\\n  ${name} \\{[^}]*\\}`))?.[0] ?? '';
+
+    expect(card()!.querySelector('small')?.textContent).toContain('src/Nav.svelte:3');
+    expect(rule('.card')).toContain('background');
+    expect(rule('.card-body')).not.toContain('background');
   });
 });

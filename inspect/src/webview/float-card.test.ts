@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_GAP_PX, CARD_MARGIN_PX, CardSide, placeCard } from './float-card';
+import { CARD_GAP_PX, CARD_MARGIN_PX, CardSide, anchorOf, placeCard } from './float-card';
 
 const VIEW = { x: 0, y: 0, width: 1000, height: 800 };
 const CARD = { width: 230, height: 200 };
@@ -75,5 +75,30 @@ describe('placeCard', () => {
 
     expect(spot.left).toBe(300);
     expect(spot.top).toBe(55 + 18 + CARD_GAP_PX);
+  });
+});
+
+describe('anchorOf', () => {
+  const BADGE = 18;
+  const element = { width: 100, height: 40 };
+
+  it('spans the element and its badge, which sits on the bottom left corner', () => {
+    const anchor = anchorOf({ x: 91, y: 131, width: BADGE, height: BADGE }, element, 1);
+
+    expect(anchor).toEqual({ x: 91, y: 100, width: 109, height: 49 });
+  });
+
+  it('follows the preview scale', () => {
+    const anchor = anchorOf({ x: 91, y: 131, width: BADGE, height: BADGE }, element, 0.5);
+
+    expect(anchor).toEqual({ x: 91, y: 120, width: 59, height: 29 });
+  });
+
+  it('keeps a card flipped above off the element it belongs to', () => {
+    const anchor = anchorOf({ x: 91, y: 731, width: BADGE, height: BADGE }, element, 1);
+    const spot = placeCard({ anchor, card: { width: 230, height: 100 }, view: VIEW });
+
+    expect(spot.side).toBe(CardSide.Above);
+    expect(spot.top + spot.maxHeight).toBeLessThanOrEqual(anchor.y - CARD_GAP_PX);
   });
 });
