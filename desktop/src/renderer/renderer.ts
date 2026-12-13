@@ -18,7 +18,7 @@ import { ICON_HOME } from './nav-icons';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
-import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webview/views';
+import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
 import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
@@ -120,7 +120,7 @@ const tabChip = (tab: TabInfo, active: boolean, fresh: boolean) => {
   const close = el('span', { class: 'x', html: CROSS, title: 'close', on: run(() => bridge.closeTab(tab.id)) });
   close.addEventListener('click', (event) => event.stopPropagation());
   const open = tab.views.length ? () => bridge.pickView(tab.id, ViewKind.Editor) : () => bridge.activate(tab.id);
-  const own = active && inEditorTab(tab.view as ViewKind);
+  const own = projectTabOn(active, tab.view as ViewKind);
   return el('button', { class: `tab${own ? ' on' : ''}${fresh ? ' fresh' : ''}`, on: run(open) }, el('span', { class: `dot ${tab.status === TabStatus.Choosing ? 'starting' : tab.status}` }), el('span', { class: 'name', text: tab.name }), close);
 };
 

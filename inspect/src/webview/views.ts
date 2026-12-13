@@ -80,6 +80,8 @@ const IN_EDITOR_TAB: ViewKind[] = [ViewKind.Editor, ViewKind.Focus];
 
 export const inEditorTab = (kind: ViewKind): boolean => IN_EDITOR_TAB.includes(kind);
 
+export const projectTabOn = (tabActive: boolean, view: ViewKind): boolean => tabActive && Object.values(ViewKind).includes(view);
+
 export function tabsOf(open: OpenViews, active: ViewKind): ViewTab[] {
   const editor = { ...tabOf(ViewKind.Editor, '', active), active: inEditorTab(active) };
   const tabs = [editor];

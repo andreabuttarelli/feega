@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, isFlowsKey, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf, besideOf } from './views';
+import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, isFlowsKey, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, projectTabOn, rowShownOf, besideOf } from './views';
 import { TabRow } from '../messages';
 
 const NONE = { focus: null, components: false };
@@ -182,5 +182,19 @@ describe('besideOf', () => {
   it('keeps the side bars next to Flows only', () => {
     expect(besideOf(ViewKind.PagesCanvas)).toBe(true);
     expect([ViewKind.Editor, ViewKind.ComponentsCanvas, ViewKind.Focus].map(besideOf)).toEqual([false, false, false]);
+  });
+});
+
+describe('projectTabOn', () => {
+  it('keeps the active project tab on in every view', () => {
+    for (const kind of Object.values(ViewKind)) {
+      expect(projectTabOn(true, kind)).toBe(true);
+    }
+  });
+
+  it('leaves an inactive project tab off', () => {
+    for (const kind of Object.values(ViewKind)) {
+      expect(projectTabOn(false, kind)).toBe(false);
+    }
   });
 });
