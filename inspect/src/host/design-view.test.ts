@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Kind, Rewrite, type Item, type Use } from '@feega/live-edit/design-system';
-import { MAX_VIEW_USES, viewOf } from './design-view';
+import { MAX_VIEW_USES, driftOf, viewOf } from './design-view';
 
 const use = (line: number): Use => ({ file: 'src/a.css', line, col: 1, text: 'x', rewrite: Rewrite.Css, prefix: '', part: '' });
 
@@ -29,5 +29,14 @@ describe('viewOf', () => {
     const token = { ...item(0), token: { name: '--c', raw: '#fff', at, modes: { Light: { raw: '#fff', at }, Dark: { raw: '#000', at } } } };
 
     expect(viewOf([token])[0].modes).toEqual({ Light: '#fff', Dark: '#000' });
+  });
+});
+
+describe('driftOf', () => {
+  it('sends the place, literal and replacement of each occurrence, and the count of exceptions', () => {
+    const occurrence = { token: '--white', file: 'src/a.css', line: 2, col: 4, text: '#fff', literal: '#fff', context: 'color: #fff;', replacement: 'var(--white)' };
+    const drift = { styles: [{ id: 'colour:--white', token: '--white', value: '#fff', occurrences: [occurrence] }], excepted: 3 };
+
+    expect(driftOf(drift)).toEqual({ excepted: 3, styles: [{ token: '--white', value: '#fff', occurrences: [{ file: 'src/a.css', line: 2, col: 4, literal: '#fff', replacement: 'var(--white)' }] }] });
   });
 });

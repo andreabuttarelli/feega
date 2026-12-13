@@ -31,4 +31,14 @@ describe('paletteOf', () => {
       { name: '--ink', value: 'rgb(17, 17, 17)' }
     ]);
   });
+
+  it('lists the loaded font faces with their weights', () => {
+    const doc = new JSDOM(page).window.document;
+    Object.defineProperty(doc, 'fonts', { value: [{ family: '"Inter"', weight: '100 900', style: 'normal' }, { family: 'Fraunces', weight: '400', style: 'italic' }] });
+
+    expect(paletteOf(doc).faces).toEqual([
+      { family: 'Inter', weight: '100 900', style: 'normal' },
+      { family: 'Fraunces', weight: '400', style: 'italic' }
+    ]);
+  });
 });

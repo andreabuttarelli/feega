@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -102,5 +102,42 @@ describe('feega_design_brief', () => {
     expect(brief.colours.map((c) => c.token)).toContain('--brand');
     expect(brief.rules).toContain('pill shaped');
     expect(brief.styling).toBe('css');
+  });
+});
+
+describe('feega_unlinked_colors and feega_link_colors', () => {
+  function drifted() {
+    const root = mkdtempSync(join(tmpdir(), 'drift-tool-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(join(root, 'src/app.css'), ':root { --white: #fff; }\n.a { color: #ffffff; }\n');
+
+    return root;
+  }
+
+  it('lists the unlinked colours of the folder without asking an editor', async () => {
+    const { tools, asked } = rig({}, drifted());
+
+    const report = (await tools.feega_unlinked_colors.run({})) as { total: number; styles: { token: string; occurrences: { file: string; line: number }[] }[] };
+
+    expect(asked).toEqual([]);
+    expect(report.total).toBe(1);
+    expect(report.styles[0]).toMatchObject({ token: '--white', occurrences: [{ file: 'src/app.css', line: 2 }] });
+  });
+
+  it('links them through the same tool server an agent calls', async () => {
+    const root = drifted();
+    const { ready } = rig({}, root);
+
+    const result = (await (await ready).callTool({ name: 'feega_link_colors', arguments: { token: '--white' } })) as { content: { text: string }[] };
+
+    expect(JSON.parse(result.content[0].text)).toEqual({ ok: true, changed: 1 });
+    expect(readFileSync(join(root, 'src/app.css'), 'utf8')).toContain('.a { color: var(--white); }');
+  });
+
+  it('throws when nothing matches', async () => {
+    const { tools } = rig({}, drifted());
+
+    await expect(tools.feega_link_colors.run({ token: '--none' })).rejects.toThrow('no unlinked colour matches');
   });
 });

@@ -1,0 +1,38 @@
+:root {
+  --white: #fff;
+  --ink: #111111;
+  --brand: #ff6a1a;
+  --accent: #1f6bff;
+  --glass: rgba(255, 255, 255, 0.5);
+  --font-body: 'Inter', system-ui, sans-serif;
+}
+
+@theme {
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --font-display: 'Fraunces', serif;
+}
+
+body {
+  margin: 0;
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+h1 {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+.caption {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}

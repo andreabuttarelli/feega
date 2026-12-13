@@ -61,6 +61,9 @@ import type { ClassTarget } from '@feega/live-edit/class-rule';
 import type { Scope } from '@feega/live-edit/scoped-rule';
 import type { DesignEdit, Kind as DesignKind } from '@feega/live-edit/design-system';
 import type { PageTarget } from '@feega/live-edit/page-rule';
+import type { TypeRow } from '@feega/live-edit/type-styles';
+import type { ButtonReport } from '@feega/live-edit/detached-buttons';
+import type { Repeated } from '@feega/live-edit/unlinked-text';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { EventHandler } from '@feega/live-edit/event-handlers';
 import type { GoAsk } from '@feega/live-edit/go-action';
@@ -233,7 +236,24 @@ export type DesignUse = { file: string; line: number; col: number; text: string;
 
 export type DesignItem = { id: string; kind: DesignKind; value: string; parts?: Record<string, string>; token?: string; modes?: Record<string, string>; count: number; uses: DesignUse[] };
 
-export type Palette = { document: string[]; tokens: { name: string; value: string }[]; fonts: string[]; missing: MissingFont[] };
+export type FontFaceInfo = { family: string; weight: string; style: string };
+
+export type Palette = { document: string[]; tokens: { name: string; value: string }[]; fonts: string[]; missing: MissingFont[]; faces?: FontFaceInfo[] };
+
+export type DriftPlace = { file: string; line: number; col: number };
+
+export type DriftOccurrence = DriftPlace & { literal: string; replacement: string };
+
+export type DriftStyle = { token: string; value: string; occurrences: DriftOccurrence[] };
+
+export type DriftView = { styles: DriftStyle[]; excepted: number };
+
+export type TextDriftView = DriftView & { repeated: Repeated[] };
+
+export enum DriftScope {
+  Colour = 'colour',
+  Text = 'text'
+}
 
 export enum PluginCall {
   Project = 'project',
@@ -311,6 +331,9 @@ export enum ToHost {
   EditMany = 'edit-many',
   DesignRead = 'design-read',
   DesignApply = 'design-apply',
+  DriftLink = 'drift-link',
+  DriftExcept = 'drift-except',
+  ButtonExcept = 'button-except',
   FigmaStatus = 'figma-status',
   FigmaConnect = 'figma-connect',
   FigmaDiff = 'figma-diff',
@@ -642,6 +665,10 @@ export enum ToView {
   Status = 'status',
   Edited = 'edited',
   Design = 'design',
+  Drift = 'drift',
+  TextDrift = 'text-drift',
+  Buttons = 'buttons',
+  Typography = 'typography',
   Pick = 'pick',
   Change = 'change',
   Server = 'server',
@@ -804,6 +831,9 @@ export type HostMessage =
   | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.DesignRead }
   | ({ kind: ToHost.DesignApply } & DesignEdit)
+  | { kind: ToHost.DriftLink; scope: DriftScope; token: string; at?: DriftPlace }
+  | { kind: ToHost.DriftExcept; scope: DriftScope; token: string; at: DriftPlace }
+  | { kind: ToHost.ButtonExcept; at: DriftPlace }
   | { kind: ToHost.FigmaStatus }
   | { kind: ToHost.FigmaConnect }
   | { kind: ToHost.FigmaDiff; file: string }
@@ -1020,6 +1050,10 @@ export type ViewMessage =
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Status; text: string }
   | { kind: ToView.Design; items: DesignItem[] }
+  | ({ kind: ToView.Drift } & DriftView)
+  | ({ kind: ToView.TextDrift } & TextDriftView)
+  | { kind: ToView.Buttons; report: ButtonReport }
+  | { kind: ToView.Typography; rows: TypeRow[] }
   | { kind: ToView.Edited; ok: boolean; fromHistory?: boolean; reason?: string; written?: string; at?: Source; saved?: Source; note?: string; select?: Source; inject?: Record<string, string> }
   | { kind: ToView.Change; row: string; value: string }
   | { kind: ToView.Pick; id: number; x: number; y: number }

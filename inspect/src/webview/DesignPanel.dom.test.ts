@@ -4,7 +4,10 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Kind } from '@feega/live-edit/design-kind';
 import type { DesignEdit } from '@feega/live-edit/design-system';
-import type { DesignItem, Palette } from '../messages';
+import { Origin } from '@feega/live-edit/type-origin';
+import type { TypeRow } from '@feega/live-edit/type-styles';
+import type { ButtonReport } from '@feega/live-edit/detached-buttons';
+import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type TextDriftView } from '../messages';
 import DesignPanel from './DesignPanel.svelte';
 
 const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
@@ -24,14 +27,18 @@ const note: DesignItem = { id: '--note', kind: Kind.Other, token: '--note', valu
 const heading: DesignItem = { id: 'h1', kind: Kind.TextStyle, value: '48px / 600', parts: { size: '48px', weight: '600' }, count: 1, uses: [{ ...use, part: 'size' }] };
 const palette: Palette = { document: [], tokens: [], fonts: [], missing: [] };
 
-function show(items: DesignItem[]) {
+function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport } = {}) {
   document.head.insertAdjacentHTML('beforeend', `<style>${SOURCE_CSS}</style>`);
   const edits: DesignEdit[] = [];
   const opened: string[] = [];
-  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: string) => opened.push(at), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined } });
+  const linked: [DriftScope, string, DriftPlace | undefined][] = [];
+  const excepted: [DriftScope, string, DriftPlace][] = [];
+  const asked: string[] = [];
+  const buttonExceptions: DriftPlace[] = [];
+  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: string) => opened.push(at), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), ...extra } });
   flushSync();
 
-  return { edits, opened };
+  return { edits, opened, linked, excepted, asked, buttonExceptions };
 }
 
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
@@ -178,5 +185,151 @@ describe('design card layout', () => {
     const swatch = card(lost.id).querySelector('[data-testid=design-sample]') as HTMLElement;
 
     expect(swatch.style.border).toContain('dashed');
+  });
+});
+
+const place = (line: number) => ({ file: 'src/Hero.svelte', line, col: 18, literal: '#ff6a1a', replacement: 'var(--brand)' });
+const drift: DriftView = { excepted: 0, styles: [{ token: '--brand', value: '#ff6a1a', occurrences: [place(3), place(9)] }] };
+const all = (testid: string) => [...document.querySelectorAll(`[data-testid="${testid}"]`)] as HTMLElement[];
+
+describe('unlinked colours on the design system page', () => {
+  it('shows a badge on the swatch and the total of unlinked colours', () => {
+    show([brand], { drift });
+
+    expect(one('drift-badge').textContent).toBe('2 unlinked');
+    expect(one('drift-total').textContent).toBe('2 unlinked colours');
+  });
+
+  it('shows no badge and no total for a project without drift', () => {
+    show([brand], { drift: { styles: [], excepted: 0 } });
+
+    expect([one('drift-badge'), one('drift-total')]).toEqual([null, null]);
+  });
+
+  it('lists the occurrences with file and line once the badge is open', () => {
+    show([brand], { drift });
+
+    click(one('drift-badge'));
+
+    expect(all('drift-occurrence').map((li) => li.querySelector('.place')!.textContent)).toEqual(['src/Hero.svelte:3', 'src/Hero.svelte:9']);
+    expect(all('drift-occurrence')[0].textContent).toContain('var(--brand)');
+  });
+
+  it('links one occurrence, or all of them', () => {
+    const { linked } = show([brand], { drift });
+
+    click(one('drift-badge'));
+    click(all('drift-link')[1]);
+    click(one('drift-link-all'));
+
+    expect(linked).toEqual([[DriftScope.Colour, '--brand', { file: 'src/Hero.svelte', line: 9, col: 18 }], [DriftScope.Colour, '--brand', undefined]]);
+  });
+
+  it('marks an occurrence as an exception', () => {
+    const { excepted } = show([brand], { drift });
+
+    click(one('drift-badge'));
+    click(all('drift-except')[0]);
+
+    expect(excepted).toEqual([[DriftScope.Colour, '--brand', { file: 'src/Hero.svelte', line: 3, col: 18 }]]);
+  });
+
+  it('opens an occurrence in the source', () => {
+    const { opened } = show([brand], { drift });
+
+    click(one('drift-badge'));
+    click(all('drift-occurrence')[0].querySelector('.place')!);
+
+    expect(opened).toEqual(['src/Hero.svelte:3:18']);
+  });
+});
+
+const h1Row: TypeRow = { id: 'rule:a:h1', name: 'h1', origin: Origin.Rule, family: "'Inter', sans-serif", weight: '600', size: '48px', leading: '1.05', tracking: '-0.05em', file: 'src/app.css', line: 4, col: 1 };
+
+describe('typography preview', () => {
+  it('renders each style as a sample in that style, with its specs beside it', () => {
+    show([brand], { typography: [h1Row] });
+
+    const sample = one('type-sample');
+
+    expect(sample.style.fontSize).toBe('48px');
+    expect(sample.style.fontWeight).toBe('600');
+    expect(all('type-spec').map((s) => s.textContent)).toEqual(['FamilyInter', 'Weight600', 'Size48px', 'Line height1.05', 'Tracking-0.05em']);
+  });
+
+  it('shows the weight ramp of a loaded font from its faces', () => {
+    show([brand], { typography: [h1Row], palette: { ...palette, fonts: ['Inter'], faces: [{ family: 'Inter', weight: '400', style: 'normal' }, { family: 'Inter', weight: '700', style: 'normal' }] } });
+
+    expect(one('type-ramp').textContent).toBe('Aa400Aa700');
+  });
+
+  it('shows nothing when the project defines no text style', () => {
+    show([brand], { typography: [] });
+
+    expect(one('typography')).toBeNull();
+  });
+});
+
+const textPlace = (line: number) => ({ file: 'src/Title.svelte', line, col: 20, literal: '18px', replacement: 'var(--text-lg)' });
+const lg: TypeRow = { id: 'token:--text-lg', name: 'text-lg', origin: Origin.Token, family: null, weight: null, size: '1.125rem', leading: '1.75rem', tracking: null, file: 'src/app.css', line: 2, col: 3 };
+const textDrift: TextDriftView = { excepted: 0, styles: [{ token: 'text-lg', value: '18px', occurrences: [textPlace(1), textPlace(2)] }], repeated: [{ label: '23px / 700', count: 3, places: [{ file: 'src/a.css', line: 1, col: 1 }] }] };
+
+describe('unlinked text styles in the typography preview', () => {
+  it('badges the style and links one occurrence in the text scope', () => {
+    const { linked } = show([brand], { typography: [lg], textDrift });
+
+    expect(one('text-badge').textContent).toBe('2 unlinked');
+    click(one('text-badge'));
+    click(all('drift-link')[0]);
+    click(one('drift-link-all'));
+
+    expect(linked).toEqual([[DriftScope.Text, 'text-lg', { file: 'src/Title.svelte', line: 1, col: 20 }], [DriftScope.Text, 'text-lg', undefined]]);
+  });
+
+  it('suggests creating a text style for a repeated one-off through the agent', () => {
+    const { asked } = show([brand], { typography: [lg], textDrift });
+
+    click(one('type-create'));
+
+    expect(asked[0]).toContain('23px / 700');
+  });
+});
+
+const buttons: ButtonReport = {
+  excepted: 0,
+  reference: { name: 'Button', kind: 'component', uses: 3, variants: ['primary', 'ghost'], importFrom: '$lib/Button.svelte' },
+  detached: [{ file: 'src/Page.svelte', line: 3, col: 1, tag: 'button', label: 'Buy', variant: 'primary', context: '', differences: [{ prop: 'padding', found: '6px 10px', expected: '8px 16px' }] }]
+};
+
+describe('components section', () => {
+  it('counts the detached buttons and shows how each differs', () => {
+    show([brand], { buttons });
+
+    expect(one('components-count').textContent).toBe('1');
+    expect(one('components-reference').textContent).toContain('used 3 times');
+    expect(one('detached-diff').textContent).toContain('padding 6px 10px vs 8px 16px');
+  });
+
+  it('sends a precise prompt to the agent', () => {
+    const { asked } = show([brand], { buttons });
+
+    click(one('detached-use'));
+
+    expect(one('detached-use').textContent).toBe('Use <Button variant="primary">');
+    expect(asked[0]).toContain('src/Page.svelte:3');
+  });
+
+  it('marks a detached button as an exception', () => {
+    const { buttonExceptions } = show([brand], { buttons });
+
+    click(one('detached-except'));
+
+    expect(buttonExceptions).toEqual([{ file: 'src/Page.svelte', line: 3, col: 1 }]);
+  });
+
+  it('shows no section without a shared button', () => {
+    show([brand], { buttons: { detached: [], excepted: 0, reference: null } });
+
+    expect(one('components')).toBeNull();
   });
 });
