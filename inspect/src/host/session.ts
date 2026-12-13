@@ -981,7 +981,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       loop: designLoop.loop,
-      git: branchesNow
+      git: branchesNow,
+      drift: { apply: (ask) => drift.apply(ask) }
     })
     ?.catch(() => null);
 
@@ -1481,6 +1482,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
     [ToHost.DriftLink]: (m) => drift.link(m.scope, m.token, m.at),
     [ToHost.DriftExcept]: (m) => drift.except(m.scope, m.token, m.at),
+    [ToHost.DriftRestore]: (m) => drift.restore(m.scope, m.token, m.at),
     [ToHost.ButtonExcept]: (m) => drift.exceptButton(m.at),
     [ToHost.DesignApply]: ({ kind: _kind, ...edit }) => edits.designApply(edit).then((out) => edited(out, null)).then(showDesign),
     [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),

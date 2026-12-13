@@ -1,4 +1,4 @@
-import type { DriftOccurrence, DriftStyle, DriftView } from '../messages';
+import type { DriftOccurrence, DriftPlace, DriftStyle, DriftView, Source } from '../messages';
 
 export const unlinkedTotal = (drift: DriftView | null): number => drift?.styles.reduce((sum, style) => sum + style.occurrences.length, 0) ?? 0;
 
@@ -10,4 +10,8 @@ export const driftFor = (drift: DriftView | null, token: string | undefined): Dr
 
 export const placeLabel = (o: DriftOccurrence): string => `${o.file}:${o.line}`;
 
-export const openAt = (o: DriftOccurrence): string => `${o.file}:${o.line}:${o.col}`;
+export const sourceOf = ({ file, line, col }: DriftPlace): Source => ({ file, line, col });
+
+export const exceptedLabel = (count: number): string => `${count} excepted`;
+
+export const styleBadge = (style: DriftStyle): string => (style.occurrences.length ? badgeLabel(style.occurrences.length) : exceptedLabel(style.excepted.length));

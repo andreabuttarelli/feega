@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { DriftView } from '../messages';
-import { badgeLabel, driftFor, openAt, placeLabel, totalLabel, unlinkedTotal } from './design-drift';
+import { badgeLabel, driftFor, placeLabel, sourceOf, styleBadge, totalLabel, unlinkedTotal } from './design-drift';
 
 const occurrence = { file: 'src/Hero.svelte', line: 12, col: 18, literal: '#fff', replacement: 'var(--white)' };
-const view: DriftView = { excepted: 0, styles: [{ token: '--white', value: '#fff', occurrences: [occurrence, occurrence] }, { token: '--ink', value: '#111', occurrences: [occurrence] }] };
+const view: DriftView = { excepted: 0, styles: [{ token: '--white', value: '#fff', occurrences: [occurrence, occurrence], excepted: [] }, { token: '--ink', value: '#111', occurrences: [occurrence], excepted: [] }] };
 
 describe('design drift labels', () => {
   it('totals the unlinked colours of every style', () => {
@@ -25,6 +25,12 @@ describe('design drift labels', () => {
   });
 
   it('shows the place as file:line and opens it at the column', () => {
-    expect([placeLabel(occurrence), openAt(occurrence)]).toEqual(['src/Hero.svelte:12', 'src/Hero.svelte:12:18']);
+    expect(placeLabel(occurrence)).toBe('src/Hero.svelte:12');
+    expect(sourceOf(occurrence)).toEqual({ file: 'src/Hero.svelte', line: 12, col: 18 });
+  });
+
+  it('words the badge by what the style still has to offer', () => {
+    expect(styleBadge(view.styles[0])).toBe('2 unlinked');
+    expect(styleBadge({ ...view.styles[0], occurrences: [], excepted: [occurrence] })).toBe('1 excepted');
   });
 });

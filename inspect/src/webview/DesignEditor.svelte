@@ -1,14 +1,15 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
   import type { DesignEdit } from '@feega/live-edit/design-system';
-  import type { DesignItem, Palette } from '../messages';
+  import type { DesignItem, Palette, Source } from '../messages';
+  import { sourceOf } from './design-drift';
   import { affectedOf, editOf, placeOf, placeParts, placesLabel, seeMoreLabel, usesShown, USES_SHOWN, type Draft, type TokenChange } from './design-groups';
   import { valueIn } from './design-controls';
   import { EDITOR_SWATCH_PX } from './design-look';
   import DesignSample from './DesignSample.svelte';
   import TokenEditor from './TokenEditor.svelte';
 
-  type Props = { item: DesignItem; mode: string; palette: Palette; onpreview: (value: string) => void; oncommit: (change: TokenChange) => void; onreplace: (edit: DesignEdit) => void; onopen: (at: string) => void; onclose: () => void };
+  type Props = { item: DesignItem; mode: string; palette: Palette; onpreview: (value: string) => void; oncommit: (change: TokenChange) => void; onreplace: (edit: DesignEdit) => void; onopen: (at: Source) => void; onclose: () => void };
 
   let { item, mode, palette, onpreview, oncommit, onreplace, onopen, onclose }: Props = $props();
 
@@ -91,7 +92,7 @@
         {#each usesShown(item.uses, expanded) as use (placeOf(use) + use.part)}
           {@const parts = placeParts(use)}
           <li data-testid="design-use">
-            <button type="button" class="place" title={placeOf(use)} onclick={() => onopen(placeOf(use))}><span class="dir">{parts.dir}</span><span class="file">{parts.name}</span><span class="tail">{parts.position}</span></button>
+            <button type="button" class="place" title={placeOf(use)} onclick={() => onopen(sourceOf(use))}><span class="dir">{parts.dir}</span><span class="file">{parts.name}</span><span class="tail">{parts.position}</span></button>
             <code title={use.text}>{use.text}</code>
           </li>
         {:else}

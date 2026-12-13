@@ -2,28 +2,56 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Exception } from '@feega/live-edit/unlinked-colours';
 
-const CONFIG_FILE = join('.feega', 'design.json');
+export const DESIGN_CONFIG = '.feega/design.json';
+
 const JSON_INDENT = 2;
+
+export enum ExceptionOp {
+  Add = 'add',
+  Restore = 'restore'
+}
 
 type DesignConfig = Record<string, unknown> & { driftExceptions?: Exception[] };
 
-async function configOf(root: string): Promise<DesignConfig> {
+const same = (a: Exception, b: Exception) => a.file === b.file && a.context === b.context && a.literal === b.literal;
+
+const CHANGES: Record<ExceptionOp, (known: Exception[], list: Exception[]) => Exception[]> = {
+  [ExceptionOp.Add]: (known, list) => [...known, ...list.filter((e, i) => !known.some((k) => same(k, e)) && list.findIndex((o) => same(o, e)) === i)],
+  [ExceptionOp.Restore]: (known, list) => known.filter((k) => !list.some((e) => same(k, e)))
+};
+
+function parsed(text: string): DesignConfig {
   try {
-    return JSON.parse(await readFile(join(root, CONFIG_FILE), 'utf8')) as DesignConfig;
+    return JSON.parse(text) as DesignConfig;
   } catch {
     return {};
   }
 }
 
-export const driftExceptions = async (root: string): Promise<Exception[]> => (await configOf(root)).driftExceptions ?? [];
-
-export async function addException(root: string, added: Exception): Promise<void> {
-  const config = await configOf(root);
+export function withExceptions(text: string, op: ExceptionOp, list: Exception[]): string {
+  const config = parsed(text);
   const known = config.driftExceptions ?? [];
-  if (known.some((e) => e.file === added.file && e.context === added.context && e.literal === added.literal)) {
+  const next = CHANGES[op](known, list);
+  if (next.length === known.length) {
+    return text;
+  }
+
+  return `${JSON.stringify({ ...config, driftExceptions: next }, null, JSON_INDENT)}\n`;
+}
+
+export const configText = (root: string): Promise<string> => readFile(join(root, DESIGN_CONFIG), 'utf8').catch(() => '');
+
+export const driftExceptions = async (root: string): Promise<Exception[]> => parsed(await configText(root)).driftExceptions ?? [];
+
+export async function writeExceptions(root: string, op: ExceptionOp, list: Exception[]): Promise<void> {
+  const before = await configText(root);
+  const after = withExceptions(before, op, list);
+  if (after === before) {
     return;
   }
-  const path = join(root, CONFIG_FILE);
+  const path = join(root, DESIGN_CONFIG);
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify({ ...config, driftExceptions: [...known, added] }, null, JSON_INDENT)}\n`);
+  await writeFile(path, after);
 }
+
+export const addException = (root: string, added: Exception): Promise<void> => writeExceptions(root, ExceptionOp.Add, [added]);

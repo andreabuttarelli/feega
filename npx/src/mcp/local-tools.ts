@@ -96,7 +96,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...variantTools(cwd),
     ...swarmTools((path, project) => answer(path, wantOf({ project })), cwd),
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
-    ...loopTools((path, ask) => answer(path, wantOf(ask)), cwd),
+    ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...teamTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     feega_editors: {

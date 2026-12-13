@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { ButtonReport } from '@feega/live-edit/detached-buttons';
-  import type { DriftPlace } from '../messages';
+  import type { DriftPlace, Source } from '../messages';
+  import { sourceOf } from './design-drift';
   import { buttonPrompt } from './design-prompts';
 
-  type Props = { report: ButtonReport | null; onopen: (at: string) => void; onagent: (prompt: string) => void; onexcept: (at: DriftPlace) => void };
+  type Props = { report: ButtonReport | null; onopen: (at: Source) => void; onagent: (prompt: string) => void; onexcept: (at: DriftPlace) => void };
 
   let { report, onopen, onagent, onexcept }: Props = $props();
 
@@ -17,7 +18,7 @@
     <p class="reference" data-testid="components-reference"><span class="name">{reference.kind === 'component' ? `<${reference.name}>` : `.${reference.name}`}</span> used {reference.uses} times{reference.variants.length ? `, variants ${reference.variants.join(', ')}` : ''}</p>
     {#each report.detached as d (`${d.file}:${d.line}:${d.col}`)}
       <div class="row" data-testid="detached-button">
-        <button type="button" class="place" title={`${d.file}:${d.line}`} onclick={() => onopen(`${d.file}:${d.line}:${d.col}`)}>{d.file}:{d.line}</button>
+        <button type="button" class="place" title={`${d.file}:${d.line}`} onclick={() => onopen(sourceOf(d))}>{d.file}:{d.line}</button>
         <code class="tag">&lt;{d.tag}&gt; {d.label}</code>
         <span class="diffs">
           {#each d.differences as diff (diff.prop)}
@@ -82,7 +83,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--ui-text);
+    color: var(--ui-text-2);
     font: inherit;
     font-family: var(--ui-mono);
     text-overflow: ellipsis;
@@ -91,6 +92,7 @@
   }
 
   .place:hover {
+    color: var(--ui-text);
     text-decoration: underline;
   }
 

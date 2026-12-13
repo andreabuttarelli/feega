@@ -244,7 +244,7 @@ export type DriftPlace = { file: string; line: number; col: number };
 
 export type DriftOccurrence = DriftPlace & { literal: string; replacement: string };
 
-export type DriftStyle = { token: string; value: string; occurrences: DriftOccurrence[] };
+export type DriftStyle = { token: string; value: string; occurrences: DriftOccurrence[]; excepted: DriftOccurrence[] };
 
 export type DriftView = { styles: DriftStyle[]; excepted: number };
 
@@ -333,6 +333,7 @@ export enum ToHost {
   DesignApply = 'design-apply',
   DriftLink = 'drift-link',
   DriftExcept = 'drift-except',
+  DriftRestore = 'drift-restore',
   ButtonExcept = 'button-except',
   FigmaStatus = 'figma-status',
   FigmaConnect = 'figma-connect',
@@ -833,6 +834,7 @@ export type HostMessage =
   | ({ kind: ToHost.DesignApply } & DesignEdit)
   | { kind: ToHost.DriftLink; scope: DriftScope; token: string; at?: DriftPlace }
   | { kind: ToHost.DriftExcept; scope: DriftScope; token: string; at: DriftPlace }
+  | { kind: ToHost.DriftRestore; scope: DriftScope; token: string; at: DriftPlace }
   | { kind: ToHost.ButtonExcept; at: DriftPlace }
   | { kind: ToHost.FigmaStatus }
   | { kind: ToHost.FigmaConnect }
