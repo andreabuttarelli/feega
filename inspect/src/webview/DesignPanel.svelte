@@ -13,6 +13,7 @@
   import FigmaMark from './FigmaMark.svelte';
   import DesignSample from './DesignSample.svelte';
   import DriftList from './DriftList.svelte';
+  import Paged from './Paged.svelte';
   import TypographyPreview from './TypographyPreview.svelte';
   import ComponentsSection from './ComponentsSection.svelte';
   import { driftFor, styleBadge, totalLabel, unlinkedTotal } from './design-drift';
@@ -101,24 +102,28 @@
       {@const layout = layoutOf(group.kind)}
       <section data-kind={group.kind} data-testid="design-group">
         <h4>{group.title} <span class="count">{group.items.length}</span></h4>
-        <div class="grid" data-layout={layout}>
-          {#each group.items as item (item.id)}
-            {@const style = driftFor(drift, item.token)}
-            <div class="cell">
-              <button type="button" class="card" data-testid="design-card" data-id={item.id} data-layout={layout} aria-pressed={item.id === selectedId} onclick={() => select(item.id)}>
-                <span class="visual"><DesignSample {item} value={paintOf(item)} height={CARD_SWATCH_PX} /></span>
-                <span class="text">
-                  <span class="name" title={labelOf(item)}>{labelOf(item)}</span>
-                  {#if valueIn(item, mode) !== labelOf(item)}<span class="value" title={valueIn(item, mode)}>{valueIn(item, mode)}</span>{/if}
-                </span>
-                <span class="uses">{placesLabel(item.count)}</span>
-              </button>
-              {#if style}
-                <button type="button" class="badge" data-testid="drift-badge" data-token={item.token} aria-expanded={openDrift === item.token} onclick={() => (openDrift = openDrift === item.token ? null : item.token!)}>{styleBadge(style)}</button>
-              {/if}
+        <Paged items={group.items} section={group.title}>
+          {#snippet children(visible)}
+            <div class="grid" data-layout={layout}>
+              {#each visible as item (item.id)}
+                {@const style = driftFor(drift, item.token)}
+                <div class="cell">
+                  <button type="button" class="card" data-testid="design-card" data-id={item.id} data-layout={layout} aria-pressed={item.id === selectedId} onclick={() => select(item.id)}>
+                    <span class="visual"><DesignSample {item} value={paintOf(item)} height={CARD_SWATCH_PX} /></span>
+                    <span class="text">
+                      <span class="name" title={labelOf(item)}>{labelOf(item)}</span>
+                      {#if valueIn(item, mode) !== labelOf(item)}<span class="value" title={valueIn(item, mode)}>{valueIn(item, mode)}</span>{/if}
+                    </span>
+                    <span class="uses">{placesLabel(item.count)}</span>
+                  </button>
+                  {#if style}
+                    <button type="button" class="badge" data-testid="drift-badge" data-token={item.token} aria-expanded={openDrift === item.token} onclick={() => (openDrift = openDrift === item.token ? null : item.token!)}>{styleBadge(style)}</button>
+                  {/if}
+                </div>
+              {/each}
             </div>
-          {/each}
-        </div>
+          {/snippet}
+        </Paged>
         {#if listed && listedItem && group.items.includes(listedItem)}
           <DriftList style={listed} paint={paintOf(listedItem)} onlink={(at) => onlink(DriftScope.Colour, listed.token, at)} onexcept={(at) => onexcept(DriftScope.Colour, listed.token, at)} onrestore={(at) => onrestore(DriftScope.Colour, listed.token, at)} {onopen} onclose={() => (openDrift = null)} />
         {/if}

@@ -8,6 +8,7 @@ import { Origin } from '@feega/live-edit/type-origin';
 import type { TypeRow } from '@feega/live-edit/type-styles';
 import type { ButtonReport } from '@feega/live-edit/detached-buttons';
 import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
+import { PAGE_SIZE, Section } from './design-groups';
 import DesignPanel from './DesignPanel.svelte';
 
 const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
@@ -124,14 +125,14 @@ describe('design system page', () => {
     expect(opened).toEqual([{ file: 'src/lib/Card.svelte', line: 18, col: 3 }]);
   });
 
-  it('paints every swatch of a project-sized colour list', () => {
+  it('paints every swatch of the first pages of a project-sized colour list', () => {
     const values = ['#ffffff', '#ff5100', '#00000000', 'rgb(255 81 0 / 0.08)', '#ffffff1a', '#fff'];
     const many = Array.from({ length: 78 }, (_, at): DesignItem => ({ id: `c${at}`, kind: Kind.Colour, token: at % 2 ? `--c${at}` : undefined, value: values[at % values.length], count: at, uses: [] }));
     show(many);
 
     const swatches = [...document.querySelectorAll('[data-testid=design-card] [data-testid=design-sample]')] as HTMLElement[];
 
-    expect(swatches).toHaveLength(78);
+    expect(swatches).toHaveLength(PAGE_SIZE[Section.Colours] + PAGE_SIZE[Section.RawColours]);
     expect(swatches.every((swatch) => swatch.style.height === '72px')).toBe(true);
     expect(document.querySelectorAll('[data-testid=design-group]')).toHaveLength(2);
   });
@@ -417,5 +418,50 @@ describe('components section', () => {
     show([brand], { buttons: { detached: [], excepted: 0, reference: null } });
 
     expect(one('components')).toBeNull();
+  });
+});
+
+describe('design system paging', () => {
+  const rawColours = (count: number) => Array.from({ length: count }, (_, at): DesignItem => ({ id: `raw${at}`, kind: Kind.Colour, value: `#${String(at).padStart(6, '0')}`, count: 1, uses: [] }));
+  const named = (count: number) => Array.from({ length: count }, (_, at): DesignItem => ({ id: `--c${at}`, kind: Kind.Colour, token: `--c${at}`, value: '#ffffff', count: 1, uses: [] }));
+  const group = (title: string) => [...document.querySelectorAll('[data-testid=design-group]')].find((el) => el.querySelector('h4')!.textContent!.startsWith(title)) as HTMLElement;
+  const cards = (title: string) => group(title).querySelectorAll('[data-testid=design-card]').length;
+  const more = (title: string) => group(title).querySelector('[data-testid=see-more]') as HTMLButtonElement | null;
+
+  it('shows one page of raw colours and keeps the total in the header', () => {
+    show([...named(3), ...rawColours(49)]);
+
+    expect(cards('Raw colours')).toBe(PAGE_SIZE[Section.RawColours]);
+    expect(group('Raw colours').querySelector('.count')!.textContent).toBe('49');
+    expect(more('Raw colours')!.textContent).toContain('See more (37)');
+    expect(more('Colours')).toBeNull();
+  });
+
+  it('adds a page of raw colours per click without touching the other sections', () => {
+    show([...named(20), ...rawColours(49)]);
+
+    click(more('Raw colours')!);
+
+    expect(cards('Raw colours')).toBe(24);
+    expect(cards('Colours')).toBe(PAGE_SIZE[Section.Colours]);
+    expect(more('Raw colours')!.textContent).toContain('See more (25)');
+  });
+
+  it('keeps a section expanded after choosing a card', () => {
+    show([...named(3), ...rawColours(30)]);
+    click(more('Raw colours')!);
+
+    click(card('raw0'));
+
+    expect(cards('Raw colours')).toBe(24);
+  });
+
+  it('pages the text styles and the fonts loaded', () => {
+    const rows: TypeRow[] = Array.from({ length: 11 }, (_, at) => ({ id: `t${at}`, name: `.t${at}`, origin: Origin.Class, family: `Face${at}, serif`, weight: null, size: '16px', leading: null, tracking: null, file: 'a.css', line: at + 1, col: 1 }));
+    show([brand], { typography: rows });
+
+    expect(document.querySelectorAll('[data-testid=type-row]')).toHaveLength(PAGE_SIZE[Section.Typography]);
+    expect(document.querySelectorAll('[data-testid=type-family]')).toHaveLength(PAGE_SIZE[Section.LoadedFonts]);
+    expect(document.querySelectorAll('[data-testid=see-more]')).toHaveLength(2);
   });
 });

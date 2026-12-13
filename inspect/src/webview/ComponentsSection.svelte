@@ -3,6 +3,8 @@
   import type { DriftPlace, Source } from '../messages';
   import { sourceOf } from './design-drift';
   import { buttonPrompt } from './design-prompts';
+  import Paged from './Paged.svelte';
+  import { Section } from './design-groups';
 
   type Props = { report: ButtonReport | null; onopen: (at: Source) => void; onagent: (prompt: string) => void; onexcept: (at: DriftPlace) => void };
 
@@ -16,23 +18,27 @@
   <section data-testid="components">
     <h4>Components <span class="count" data-testid="components-count">{report.detached.length}</span></h4>
     <p class="reference" data-testid="components-reference"><span class="name">{reference.kind === 'component' ? `<${reference.name}>` : `.${reference.name}`}</span> used {reference.uses} times{reference.variants.length ? `, variants ${reference.variants.join(', ')}` : ''}</p>
-    {#each report.detached as d (`${d.file}:${d.line}:${d.col}`)}
-      <div class="row" data-testid="detached-button">
-        <button type="button" class="place" title={`${d.file}:${d.line}`} onclick={() => onopen(sourceOf(d))}>{d.file}:{d.line}</button>
-        <code class="tag">&lt;{d.tag}&gt; {d.label}</code>
-        <span class="diffs">
-          {#each d.differences as diff (diff.prop)}
-            <span class="diff" data-testid="detached-diff"><span class="prop">{diff.prop}</span> {diff.found} <span class="prop">vs</span> {diff.expected}</span>
-          {:else}
-            <span class="prop">no styles to compare</span>
-          {/each}
-        </span>
-        <button type="button" class="action" data-testid="detached-use" onclick={() => onagent(buttonPrompt(reference, d))}>{useLabel(reference.name, reference.kind, d.variant)}</button>
-        <button type="button" class="action" data-testid="detached-except" onclick={() => onexcept({ file: d.file, line: d.line, col: d.col })}>Exception</button>
-      </div>
-    {:else}
-      <p class="empty">Every button uses {reference.name}.</p>
-    {/each}
+    <Paged items={report.detached} section={Section.Components}>
+      {#snippet children(visible)}
+        {#each visible as d (`${d.file}:${d.line}:${d.col}`)}
+          <div class="row" data-testid="detached-button">
+            <button type="button" class="place" title={`${d.file}:${d.line}`} onclick={() => onopen(sourceOf(d))}>{d.file}:{d.line}</button>
+            <code class="tag">&lt;{d.tag}&gt; {d.label}</code>
+            <span class="diffs">
+              {#each d.differences as diff (diff.prop)}
+                <span class="diff" data-testid="detached-diff"><span class="prop">{diff.prop}</span> {diff.found} <span class="prop">vs</span> {diff.expected}</span>
+              {:else}
+                <span class="prop">no styles to compare</span>
+              {/each}
+            </span>
+            <button type="button" class="action" data-testid="detached-use" onclick={() => onagent(buttonPrompt(reference, d))}>{useLabel(reference.name, reference.kind, d.variant)}</button>
+            <button type="button" class="action" data-testid="detached-except" onclick={() => onexcept({ file: d.file, line: d.line, col: d.col })}>Exception</button>
+          </div>
+        {:else}
+          <p class="empty">Every button uses {reference.name}.</p>
+        {/each}
+      {/snippet}
+    </Paged>
   </section>
 {/if}
 

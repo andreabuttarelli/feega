@@ -7,6 +7,8 @@
   import { driftFor, sourceOf, styleBadge } from './design-drift';
   import { textStylePrompt } from './design-prompts';
   import DriftList from './DriftList.svelte';
+  import Paged from './Paged.svelte';
+  import { Section } from './design-groups';
 
   type Props = { rows: TypeRow[]; palette: Palette; onopen: (at: Source) => void; drift?: TextDriftView | null; onlink?: (token: string, at?: DriftPlace) => void; onexcept?: (token: string, at: DriftPlace) => void; onrestore?: (token: string, at: DriftPlace) => void; onagent?: (prompt: string) => void };
 
@@ -28,56 +30,68 @@
 {#if rows.length || families.length || repeated.length}
   <section data-testid="typography">
     <h4>Typography <span class="count">{rows.length}</span></h4>
-    <ul class="rows">
-      {#each rows as row (row.id)}
-        {@const style = driftFor(drift, row.name)}
-        <li data-testid="type-row" data-origin={row.origin}>
-          <span class="sample" data-testid="type-sample" style={sampleStyleOf(row)}>{SAMPLE_TEXT}</span>
-          <span class="meta">
-            {#if row.file}<button type="button" class="name" title={`${row.file}:${row.line}`} onclick={() => onopen(sourceOf(row))}>{row.name}</button>{:else}<span class="name">{row.name}</span>{/if}
-            <span class="specs">
-              {#each specsOf(row) as spec (spec.label)}
-                <span class="spec" data-testid="type-spec" data-label={spec.label}><span class="label">{spec.label}</span>{spec.value}</span>
-              {/each}
-            </span>
-          </span>
-          {#if style}
-            <button type="button" class="badge" data-testid="text-badge" aria-expanded={openText === row.name} onclick={() => (openText = openText === row.name ? null : row.name)}>{styleBadge(style)}</button>
-          {/if}
-        </li>
-        {#if listed && listed.token === row.name}
-          <li class="list"><DriftList style={listed} paint="" onlink={(at) => onlink(listed.token, at)} onexcept={(at) => onexcept(listed.token, at)} onrestore={(at) => onrestore(listed.token, at)} {onopen} onclose={() => (openText = null)} /></li>
-        {/if}
-      {/each}
-    </ul>
+    <Paged items={rows} section={Section.Typography}>
+      {#snippet children(visible)}
+        <ul class="rows">
+          {#each visible as row (row.id)}
+            {@const style = driftFor(drift, row.name)}
+            <li data-testid="type-row" data-origin={row.origin}>
+              <span class="sample" data-testid="type-sample" style={sampleStyleOf(row)}>{SAMPLE_TEXT}</span>
+              <span class="meta">
+                {#if row.file}<button type="button" class="name" title={`${row.file}:${row.line}`} onclick={() => onopen(sourceOf(row))}>{row.name}</button>{:else}<span class="name">{row.name}</span>{/if}
+                <span class="specs">
+                  {#each specsOf(row) as spec (spec.label)}
+                    <span class="spec" data-testid="type-spec" data-label={spec.label}><span class="label">{spec.label}</span>{spec.value}</span>
+                  {/each}
+                </span>
+              </span>
+              {#if style}
+                <button type="button" class="badge" data-testid="text-badge" aria-expanded={openText === row.name} onclick={() => (openText = openText === row.name ? null : row.name)}>{styleBadge(style)}</button>
+              {/if}
+            </li>
+            {#if listed && listed.token === row.name}
+              <li class="list"><DriftList style={listed} paint="" onlink={(at) => onlink(listed.token, at)} onexcept={(at) => onexcept(listed.token, at)} onrestore={(at) => onrestore(listed.token, at)} {onopen} onclose={() => (openText = null)} /></li>
+            {/if}
+          {/each}
+        </ul>
+      {/snippet}
+    </Paged>
     {#if repeated.length}
       <h4 class="fonts">Repeated one-offs <span class="count">{repeated.length}</span></h4>
-      <ul class="repeats">
-        {#each repeated as one (one.label)}
-          <li data-testid="type-repeat"><span class="label-text">{one.label}</span><span class="count">{one.count} places</span>
-            <span class="places">
-              {#each one.places as at (`${at.file}:${at.line}:${at.col}`)}
-                <button type="button" class="place" data-testid="type-repeat-place" title={`${at.file}:${at.line}`} onclick={() => onopen(sourceOf(at))}>{at.file}:{at.line}</button>
-              {/each}
-            </span>
-            <button type="button" class="action" data-testid="type-create" onclick={() => onagent(textStylePrompt(one))}>Create text style</button></li>
-        {/each}
-      </ul>
+      <Paged items={repeated} section={Section.RepeatedOneOffs}>
+        {#snippet children(visible)}
+          <ul class="repeats">
+            {#each visible as one (one.label)}
+              <li data-testid="type-repeat"><span class="label-text">{one.label}</span><span class="count">{one.count} places</span>
+                <span class="places">
+                  {#each one.places as at (`${at.file}:${at.line}:${at.col}`)}
+                    <button type="button" class="place" data-testid="type-repeat-place" title={`${at.file}:${at.line}`} onclick={() => onopen(sourceOf(at))}>{at.file}:{at.line}</button>
+                  {/each}
+                </span>
+                <button type="button" class="action" data-testid="type-create" onclick={() => onagent(textStylePrompt(one))}>Create text style</button></li>
+            {/each}
+          </ul>
+        {/snippet}
+      </Paged>
     {/if}
     {#if families.length}
       <h4 class="fonts">Loaded fonts <span class="count">{families.length}</span></h4>
-      <ul class="families">
-        {#each families as family (family)}
-          <li data-testid="type-family">
-            <span class="family" style:font-family={`'${family}'`}>{family}</span>
-            <span class="ramp" data-testid="type-ramp">
-              {#each rampOf(family, palette.faces ?? [], rows) as weight (weight)}
-                <span class="stop"><span class="aa" style:font-family={`'${family}'`} style:font-weight={weight}>Aa</span><span class="weight">{weight}</span></span>
-              {/each}
-            </span>
-          </li>
-        {/each}
-      </ul>
+      <Paged items={families} section={Section.LoadedFonts}>
+        {#snippet children(visible)}
+          <ul class="families">
+            {#each visible as family (family)}
+              <li data-testid="type-family">
+                <span class="family" style:font-family={`'${family}'`}>{family}</span>
+                <span class="ramp" data-testid="type-ramp">
+                  {#each rampOf(family, palette.faces ?? [], rows) as weight (weight)}
+                    <span class="stop"><span class="aa" style:font-family={`'${family}'`} style:font-weight={weight}>Aa</span><span class="weight">{weight}</span></span>
+                  {/each}
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/snippet}
+      </Paged>
     {/if}
   </section>
 {/if}

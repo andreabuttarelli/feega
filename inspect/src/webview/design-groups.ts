@@ -2,28 +2,58 @@ import { Kind } from '@feega/live-edit/design-kind';
 import type { DesignEdit } from '@feega/live-edit/design-system';
 import type { DesignItem, DesignUse } from '../messages';
 
-export type Group = { kind: Kind; title: string; items: DesignItem[] };
+export enum Section {
+  Colours = 'Colours',
+  RawColours = 'Raw colours',
+  Fonts = 'Fonts',
+  TextStyles = 'Text styles',
+  FontSizes = 'Font sizes',
+  Radii = 'Radii',
+  Spacing = 'Spacing',
+  Shadows = 'Shadows',
+  Other = 'Other',
+  Typography = 'Typography',
+  RepeatedOneOffs = 'Repeated one-offs',
+  LoadedFonts = 'Loaded fonts',
+  Components = 'Components'
+}
+
+export const PAGE_SIZE: Record<Section, number> = {
+  [Section.Colours]: 12,
+  [Section.RawColours]: 12,
+  [Section.Fonts]: 6,
+  [Section.TextStyles]: 8,
+  [Section.FontSizes]: 8,
+  [Section.Radii]: 12,
+  [Section.Spacing]: 12,
+  [Section.Shadows]: 8,
+  [Section.Other]: 8,
+  [Section.Typography]: 8,
+  [Section.RepeatedOneOffs]: 6,
+  [Section.LoadedFonts]: 6,
+  [Section.Components]: 6
+};
+
+export type Group = { kind: Kind; title: Section; items: DesignItem[] };
 
 export type Draft = { value?: string; parts?: Record<string, string> };
 
-const TITLES: [Kind, string][] = [
-  [Kind.Colour, 'Colours'],
-  [Kind.Font, 'Fonts'],
-  [Kind.TextStyle, 'Text styles'],
-  [Kind.Size, 'Font sizes'],
-  [Kind.Radius, 'Radii'],
-  [Kind.Spacing, 'Spacing'],
-  [Kind.Shadow, 'Shadows'],
-  [Kind.Other, 'Other']
+const TITLES: [Kind, Section][] = [
+  [Kind.Colour, Section.Colours],
+  [Kind.Font, Section.Fonts],
+  [Kind.TextStyle, Section.TextStyles],
+  [Kind.Size, Section.FontSizes],
+  [Kind.Radius, Section.Radii],
+  [Kind.Spacing, Section.Spacing],
+  [Kind.Shadow, Section.Shadows],
+  [Kind.Other, Section.Other]
 ];
-
-const RAW_COLOURS = 'Raw colours';
 
 function splitRaw(group: Group): Group[] {
   const tokens = group.items.filter((i) => i.token);
   const raw = group.items.filter((i) => !i.token);
 
-  return group.kind === Kind.Colour && tokens.length && raw.length ? [{ ...group, items: tokens }, { ...group, title: RAW_COLOURS, items: raw }] : [group];
+  return group.kind === Kind.Colour && tokens.length && raw.length ? [{ ...group, items: tokens }, { ...group, title: Section.RawColours, items: raw }] : [group];
 }
 
 export const groupsOf = (items: DesignItem[]): Group[] =>
