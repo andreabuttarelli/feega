@@ -270,6 +270,7 @@
   import PageHub from './PageHub.svelte';
   import ElementIssues from './ElementIssues.svelte';
   import ElementTabs from './ElementTabs.svelte';
+  import { barSelection } from './right-bar';
   import { ElementTab } from './tabs';
   import ProblemBadges from './ProblemBadges.svelte';
   import { HubSection, fieldsOnPage, hubRows } from './page-hub';
@@ -406,6 +407,7 @@
   const selectedKeys = $derived(new Set(selection.refs.map((r) => sourceText(r.source))));
   const selectionId = $derived(selection.refs.map(keyOf).join(' '));
   const several = $derived(selection.refs.length > 1);
+  const barShown = $derived(barSelection(mode, { picked, several }));
 
   function setSingle(pick: Pick | null) {
     picked = pick;
@@ -3745,6 +3747,7 @@
       </ScrollTabs>
       {/if}
       <Tabs.Content value={Tab.Properties}>
+        {@const { picked, several } = barShown}
         {#if mount && viewing === View.Focus && mount.controls.length}
           <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} />
         {/if}
