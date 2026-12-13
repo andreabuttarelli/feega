@@ -81,6 +81,11 @@
       "statusCode": 301
     },
     {
+      "source": "/test",
+      "destination": "/tools/ai-user-test",
+      "statusCode": 301
+    },
+    {
       "source": "/refunds",
       "destination": "/terms#refunds",
       "statusCode": 301

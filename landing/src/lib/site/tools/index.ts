@@ -4,12 +4,13 @@ import { Group, RULES, type Rule } from './slop/rules';
 
 export const TOOLS_PATH = '/tools';
 export const SLOP_PATH = `${TOOLS_PATH}/ai-slop-checker`;
+export const USER_TEST_PATH = `${TOOLS_PATH}/ai-user-test`;
 export const SLOP_REPORT_PATH = `${SLOP_PATH}/report`;
 export const SLOP_OG_PATH = `${SLOP_PATH}/og`;
 
 export const TOOLS_META = {
   title: 'Free tools for your site | Feega',
-  description: 'Small free checkers from Feega. Paste a URL, get an answer, no sign-up. Start with the AI slop checker.'
+  description: 'Small free checkers from Feega. Paste a URL, get an answer, no sign-up. Start with the AI slop checker or the AI user test.'
 } as const;
 
 export const SLOP_META = {
@@ -30,6 +31,12 @@ export const TOOLS: readonly Tool[] = [
     name: 'ai slop checker',
     blurb: 'Scores how AI-made a page looks, from 0 to 100. Every tell comes with the reason and the fix.',
     cta: 'check a page'
+  },
+  {
+    path: USER_TEST_PATH,
+    name: 'ai user test',
+    blurb: 'AI visitors use your site like real customers. See where they get stuck and what to fix first.',
+    cta: 'run the test'
   }
 ];
 

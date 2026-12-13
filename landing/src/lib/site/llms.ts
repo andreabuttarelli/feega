@@ -4,6 +4,7 @@ import { ICONS_PATH, PLUGINS, PLUGINS_PATH, pluginPage, pluginPath } from './plu
 import { COFFEE_URL, DOWNLOAD_PATH, EDITORS, EXTENSION_PUBLISHED, GITHUB_URL, SITE_URL } from './links';
 import { PRICING_PATH, SITE_PATHS } from './paths';
 import { SLOP_META, SLOP_PATH, TOOLS_META, TOOLS_PATH } from './tools';
+import { USER_TEST_META, USER_TEST_PATH } from './tools/user-test';
 import { AGENCIES_META, AGENCIES_PATH } from './agencies';
 import { HEADLESS_META, HEADLESS_PATH } from './headless';
 import { CLAUDE_CODE_COMMAND, MCP_CLIENT_CONFIG, MCP_URL, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../../packages/connect/src/connect';
@@ -74,6 +75,7 @@ export const PAGE_TITLES: Record<string, string> = {
   [ICONS_PATH]: 'Icon and logo plugins',
   [TOOLS_PATH]: TOOLS_META.title,
   [SLOP_PATH]: SLOP_META.title,
+  [USER_TEST_PATH]: USER_TEST_META.title,
   ...Object.fromEntries(PLUGINS.filter((p) => pluginPage(p.id)).map((p) => [pluginPath(p.id), `${p.name} plugin`])),
   '/changelog': 'Changelog',
   [ALTERNATIVES_PATH]: ALTERNATIVES_INDEX.title,

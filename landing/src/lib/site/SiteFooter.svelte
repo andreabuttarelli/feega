@@ -10,7 +10,7 @@
   import { ALTERNATIVES_PATH } from './alternatives';
   import { HUBS } from './topics';
   import { TEMPLATES_PATH } from './templates/paths';
-  import { TOOLS_PATH } from './tools';
+  import { TOOLS_PATH, USER_TEST_PATH } from './tools';
   import { eventAttrs } from './analytics/attrs';
 
   const legal = Object.entries(LEGAL_DOCS).map(([slug, doc]) => ({ href: `/${slug}`, label: doc.label }));
@@ -52,6 +52,7 @@
       {/each}
       <a href={ALTERNATIVES_PATH}>alternatives</a>
       <a href={TOOLS_PATH}>free tools</a>
+      <a href={USER_TEST_PATH}>ai user test</a>
       <a href={STORY_URL}>blog</a>
     </nav>
 
