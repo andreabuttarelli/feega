@@ -3,13 +3,17 @@ import { Origin, type Problem } from './problem-pins';
 export enum ProblemAction {
   Agent = 'agent',
   Text = 'text',
-  Link = 'link'
+  Link = 'link',
+  Ignore = 'ignore',
+  Restore = 'restore'
 }
 
 export const ACTION_LABEL: Record<ProblemAction, string> = {
   [ProblemAction.Agent]: 'Ask agent to fix',
   [ProblemAction.Text]: 'Fix text',
-  [ProblemAction.Link]: 'Link'
+  [ProblemAction.Link]: 'Link',
+  [ProblemAction.Ignore]: 'Ignore',
+  [ProblemAction.Restore]: 'Restore'
 };
 
 type Offer = (problem: Problem) => ProblemAction[];
@@ -22,4 +26,4 @@ const OFFERS: Record<Origin, Offer> = {
   [Origin.Drift]: (problem) => (problem.drift ? [ProblemAction.Link, ProblemAction.Agent] : [ProblemAction.Agent])
 };
 
-export const actionsOf = (problem: Problem): ProblemAction[] => OFFERS[problem.origin](problem);
+export const actionsOf = (problem: Problem): ProblemAction[] => (problem.ignored ? [ProblemAction.Restore] : [...OFFERS[problem.origin](problem), ProblemAction.Ignore]);

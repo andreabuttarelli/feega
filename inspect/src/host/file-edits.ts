@@ -8,6 +8,8 @@ import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-ed
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
 import { DESIGN_CONFIG, ExceptionOp, configText, withExceptions } from './design-config';
+import { IgnoreOp, type Ignored } from '../messages';
+import { IGNORED_CONFIG, ignoredText, withIgnored } from './ignored-config';
 import { formMessageWritten } from './content/form-messages';
 import { formatWritten } from './content/formats';
 import { cellWritten, translatedText } from './content/translations';
@@ -364,6 +366,13 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     meta = { at: '', prop: 'exception', value: EXCEPTION_VALUES[op](list), scope: DESIGN_SCOPE };
 
     return writtenAll([{ path: DESIGN_CONFIG, before, after: withExceptions(before, op, list) }], '');
+  }
+
+  async function ignoredEdited(op: IgnoreOp, list: Ignored[]): Promise<Written> {
+    const before = await ignoredText(root);
+    meta = { at: '', prop: 'ignore', value: `${op === IgnoreOp.Restore ? 'restore ' : ''}${list.length === 1 ? list[0].text : `${list.length} problems`}`, scope: DESIGN_SCOPE };
+
+    return writtenAll([{ path: IGNORED_CONFIG, before, after: withIgnored(before, op, list) }], '');
   }
 
   async function tokensImported(rows: ImportRow[]): Promise<{ written: Written; skipped: ImportSkipped[] }> {
@@ -827,6 +836,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     colourDrift: (exceptions: Exception[]) => inTurn(async () => scanUnlinked(await projectSources(), exceptions)),
     driftLink: (occurrences: Occurrence[]) => inTurn(() => driftLinked(occurrences)),
     driftExceptions: (op: ExceptionOp, list: Exception[]) => inTurn(() => exceptionsEdited(op, list)),
+    problemsIgnored: (op: IgnoreOp, list: Ignored[]) => inTurn(() => ignoredEdited(op, list)),
     textDrift: (exceptions: Exception[]) => inTurn(async () => scanUnlinkedText(await projectSources(), exceptions)),
     buttonScan: (exceptions: Exception[]) => inTurn(async () => scanButtons(await projectSources(), exceptions)),
     typeScan: () => inTurn(async () => scanTypography(await projectSources())),

@@ -1919,3 +1919,7 @@ dopo l'onboarding; sugli altri OS `installed` è vuoto e non compare mai. Mossa:
 l'intro con `dismissIntro` (`npx/test/intro.mjs`), che salta anche il dialogo di accesso; e per
 capire cosa copre un clic, registrare nel punto del fallimento `elementFromPoint` e il testo del
 bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
+
+## Le shots di inspect non passano dalla sessione vera
+
+**Segnale:** un'azione del webview funziona nei test della sessione ma negli screenshot non cambia nulla (un `ToHost` nuovo, nessun effetto). **Mossa:** `inspect/test/harness.mts` è un host finto che inoltra a mano solo certi messaggi: ogni `ToHost` nuovo che le shots devono esercitare va aggiunto lì. Le shots lasciano vivo il server sulla porta `PANEL_PORT`: chiudere lo script con `process.exit(0)` e usare un log e una porta propri, perché lo scratchpad è condiviso con altri agenti.

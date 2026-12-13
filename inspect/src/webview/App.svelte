@@ -23,7 +23,7 @@
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { DriftScope, AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, toHost } from './host';
   import SessionEnded from './SessionEnded.svelte';
   import { imageSaved } from './image-file.svelte';
@@ -277,7 +277,7 @@
   import { ElementTab } from './tabs';
   import ProblemBadges from './ProblemBadges.svelte';
   import { HubSection, fieldsOnPage, hubRows } from './page-hub';
-  import { BadgeVisibility, Origin as ProblemOrigin, SOURCES, onPage, buttonProblems, checkProblems, driftProblems, selectorsOf, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
+  import { BadgeVisibility, Origin as ProblemOrigin, SOURCES, onPage, buttonProblems, checkProblems, driftIgnoredProblems, driftProblems, ignoredEntry, splitIgnored, selectorsOf, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
   import { designFixPrompt } from './design-fix';
   import { ProblemAction } from './problem-actions';
   import { MANY, everyMatch, narrowTo, resolveKey, type Candidate } from './selector-match';
@@ -506,6 +506,8 @@
   let tab = $state<string>(DEFAULT_TAB);
   let design = $state<DesignItem[] | null>(null);
   let drift = $state<DriftView | null>(null);
+  let ignoredEntries = $state<Ignored[]>([]);
+  let stageEl = $state<HTMLElement | null>(null);
   let typography = $state<TypeRow[]>([]);
   let textDrift = $state<TextDriftView | null>(null);
   let buttons = $state<ButtonReport | null>(null);
@@ -650,6 +652,8 @@
   });
   const CLIENT_CAN_EDIT = 'Your client can now edit this in the CMS';
   const WRITING_SLOT = 'writing';
+  const CMS_HOVER_SLOT = 'cms-hover';
+  let cmsHover = $state<Pick['rect'] | null>(null);
   let contentWriting = $state<Pick['rect'] | null>(null);
   $effect(() => {
     if (!editing && contentWriting) {
@@ -996,10 +1000,14 @@
   let auditPaths = $state<string[]>([]);
   const findings = $derived(findingsOf({ seo, h1: h1Of(layers), paths: auditPaths, drift: unlinkedTotal(drift), textDrift: unlinkedTotal(textDrift), detached: buttons?.detached.length ?? 0 }));
   const copyList = $derived(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value }))));
-  const allProblems = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
+  const detected = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
+  const ignoredSplit = $derived(splitIgnored(detected, ignoredEntries));
+  const allProblems = $derived(ignoredSplit.live);
+  const ignoredProblemList = $derived([...ignoredSplit.ignored, ...driftIgnoredProblems(DriftScope.Colour, drift), ...driftIgnoredProblems(DriftScope.Text, textDrift)]);
   const shownProblems = $derived(onPage(allProblems, sourcesShown, badgeVisibility));
   const problemList = $derived(problemPins(shownProblems));
   const problemFlags = $derived(flagsOf(shownProblems));
+  const pickedIgnored = $derived(picked ? worstFirst(problemsAt(picked.source, ignoredProblemList)) : []);
   const pickedProblems = $derived(picked ? worstFirst(problemsAt(picked.source, allProblems)) : []);
   const problemTrack = problemTracking((slot, source) => bridge.track(slot, source));
   const hubFacts = $derived({
@@ -1257,6 +1265,10 @@
       }
       if (slot === WRITING_SLOT) {
         contentWriting = rect;
+        return;
+      }
+      if (slot === CMS_HOVER_SLOT) {
+        cmsHover = rect;
         return;
       }
       const pin = pinIdOf(slot);
@@ -1628,9 +1640,31 @@
     const run: Record<ProblemAction, () => void> = {
       [ProblemAction.Agent]: () => askAboutProblem(problem),
       [ProblemAction.Text]: () => applyCopy(problem),
-      [ProblemAction.Link]: () => problem.drift && toHost({ kind: ToHost.DriftLink, ...problem.drift })
+      [ProblemAction.Link]: () => problem.drift && toHost({ kind: ToHost.DriftLink, ...problem.drift }),
+      [ProblemAction.Ignore]: () => ignore(problem),
+      [ProblemAction.Restore]: () => restoreProblem(problem)
     };
     run[action]();
+  }
+
+  function ignore(problem: Problem) {
+    if (problem.drift) {
+      toHost({ kind: ToHost.DriftExcept, ...problem.drift });
+      return;
+    }
+    if (problem.button) {
+      toHost({ kind: ToHost.ButtonExcept, at: { file: problem.button.file, line: problem.button.line, col: problem.button.col } });
+      return;
+    }
+    toHost({ kind: ToHost.IgnoreProblems, op: IgnoreOp.Add, entries: [ignoredEntry(problem)] });
+  }
+
+  function restoreProblem(problem: Problem) {
+    if (problem.drift) {
+      toHost({ kind: ToHost.DriftRestore, ...problem.drift });
+      return;
+    }
+    toHost({ kind: ToHost.IgnoreProblems, op: IgnoreOp.Restore, entries: [ignoredEntry(problem)] });
   }
 
   function applyCopy(problem: Problem) {
@@ -2075,6 +2109,7 @@
     [ToView.Status]: (m) => (problem = { text: m.text }),
     [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
+    [ToView.Ignored]: (m) => (ignoredEntries = m.entries),
     [ToView.Drift]: (m) => (drift = { styles: m.styles, excepted: m.excepted }),
     [ToView.Typography]: (m) => (typography = m.rows),
     [ToView.TextDrift]: (m) => (textDrift = { styles: m.styles, excepted: m.excepted, repeated: m.repeated }),
@@ -3586,7 +3621,7 @@
 
     {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
     <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />
-    <div class="backdrop" role="presentation" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
+    <div class="backdrop" role="presentation" bind:this={stageEl} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
         <div class="screen">
         <div class="page" style={`left:${pageBox.left * fit.scale}px;top:${pageBox.top * fit.scale}px;width:${pageBox.width * fit.scale}px;height:${pageBox.height * fit.scale}px`}>
@@ -3594,7 +3629,7 @@
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
         {#if cms && bridged}
-          <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} />
+          <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} followed={cmsHover} ontrack={(source) => ((cmsHover = null), bridge.track(CMS_HOVER_SLOT, source))} />
         {:else if mode === Mode.Design && bridged && !editing}
           <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
             {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}>{#if hoverTranslation}<div class="tags"><TranslationBadge name={hoverTranslation.key} /></div>{/if}</div>{/if}
@@ -3607,7 +3642,7 @@
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
-          <ProblemBadges pins={problemList} rects={problemTrack.rects} scale={fit.scale} onact={act} onselect={(pin) => ((wantIssues = true), select(pin.source))} />
+          <ProblemBadges area={stageEl} pins={problemList} rects={problemTrack.rects} scale={fit.scale} onact={act} onselect={(pin) => ((wantIssues = true), select(pin.source))} />
           <ReviewPins pins={reviewPins} rects={reviewTrack.rects} notes={personasShared.notes} folk={personaFolk} scale={fit.scale} onfix={(note) => askAiAbout(fixNotePrompt(note, fileOfRoute(note.route)))} onreview={(note) => askAiAbout(reviewPrompt(note.route, note.persona, note.device ?? 'desktop', personasShared.notes))} onresolve={(note) => personasShared.update(note.id, { status: ReviewStatus.Resolved })} />
           {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           {#each pins as pin (pin.id)}
@@ -3787,7 +3822,7 @@
         {:else if picked}
           <ElementTabs value={tabShown} issues={pickedProblems.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
           {#if tabShown === ElementTab.Issues}
-            <ElementIssues items={pickedProblems} onact={act} />
+            <ElementIssues items={pickedProblems} ignored={pickedIgnored} onact={act} />
           {:else if tabShown === ElementTab.Seo}
             <div class="element-seo" data-testid="element-seo"><SeoPanel seo={seoShown} route={seoRoute!} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} /></div>
           {:else}

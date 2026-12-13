@@ -251,6 +251,13 @@ export type DriftView = { styles: DriftStyle[]; excepted: number };
 
 export type TextDriftView = DriftView & { repeated: Repeated[] };
 
+export enum IgnoreOp {
+  Add = 'add',
+  Restore = 'restore'
+}
+
+export type Ignored = { id: string; text: string };
+
 export enum DriftScope {
   Colour = 'colour',
   Text = 'text'
@@ -335,6 +342,7 @@ export enum ToHost {
   DriftLink = 'drift-link',
   DriftExcept = 'drift-except',
   DriftRestore = 'drift-restore',
+  IgnoreProblems = 'ignore-problems',
   ButtonExcept = 'button-except',
   FigmaStatus = 'figma-status',
   FigmaConnect = 'figma-connect',
@@ -669,6 +677,7 @@ export enum ToView {
   Status = 'status',
   Edited = 'edited',
   Design = 'design',
+  Ignored = 'ignored',
   Drift = 'drift',
   TextDrift = 'text-drift',
   Buttons = 'buttons',
@@ -839,6 +848,7 @@ export type HostMessage =
   | { kind: ToHost.DriftLink; scope: DriftScope; token: string; at?: DriftPlace }
   | { kind: ToHost.DriftExcept; scope: DriftScope; token: string; at: DriftPlace }
   | { kind: ToHost.DriftRestore; scope: DriftScope; token: string; at: DriftPlace }
+  | { kind: ToHost.IgnoreProblems; op: IgnoreOp; entries: Ignored[] }
   | { kind: ToHost.ButtonExcept; at: DriftPlace }
   | { kind: ToHost.FigmaStatus }
   | { kind: ToHost.FigmaConnect }
@@ -1058,6 +1068,7 @@ export type ViewMessage =
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Status; text: string }
   | { kind: ToView.Design; items: DesignItem[] }
+  | { kind: ToView.Ignored; entries: Ignored[] }
   | ({ kind: ToView.Drift } & DriftView)
   | ({ kind: ToView.TextDrift } & TextDriftView)
   | { kind: ToView.Buttons; report: ButtonReport }

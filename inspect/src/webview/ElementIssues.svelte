@@ -3,11 +3,14 @@
   import { SOURCES, SOURCE_LABEL, type Origin, type Problem } from './problem-pins';
   import { Severity } from './site-issues';
 
-  type Props = { items: Problem[]; onact: (problem: Problem, action: ProblemAction) => void };
+  type Props = { items: Problem[]; ignored?: Problem[]; onact: (problem: Problem, action: ProblemAction) => void };
 
-  let { items, onact }: Props = $props();
+  let { items: live, ignored = [], onact }: Props = $props();
 
   let only = $state<Origin | null>(null);
+  let showIgnored = $state(false);
+
+  const items = $derived(showIgnored ? [...live, ...ignored] : live);
 
   const NAME: Record<Severity, string> = { [Severity.Error]: 'Error', [Severity.Warning]: 'Warning', [Severity.Info]: 'Note' };
 
@@ -26,7 +29,7 @@
     </div>
   {/if}
   {#each shown as item (item.id)}
-    <article class="issue" data-testid="element-issue" data-severity={item.severity} data-origin={item.origin}>
+    <article class="issue" class:ignored={item.ignored} data-testid="element-issue" data-severity={item.severity} data-origin={item.origin}>
       <header><i class="dot"></i><b>{NAME[item.severity]}</b><span class="from">{item.from} · {item.label}</span></header>
       <p>{item.text}</p>
       <footer>
@@ -39,9 +42,29 @@
   {:else}
     <p class="empty" data-testid="element-issues-empty">No problems on this element</p>
   {/each}
+  {#if ignored.length}
+    <button type="button" class="reveal" aria-pressed={showIgnored} data-testid="show-ignored" onclick={() => (showIgnored = !showIgnored)}>{showIgnored ? 'Hide' : 'Show'} ignored ({ignored.length})</button>
+  {/if}
 </section>
 
 <style>
+  .ignored {
+    opacity: 0.6;
+  }
+
+  .reveal {
+    align-self: flex-start;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
   .issues {
     display: flex;
     flex-direction: column;

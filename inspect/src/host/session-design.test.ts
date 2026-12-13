@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { DriftScope, ToHost, ToView, type HostMessage, type Source, type ViewMessage } from '../messages';
+import { describe, expect, it, vi } from 'vitest';
+import { DriftScope, IgnoreOp, ToHost, ToView, type HostMessage, type Source, type ViewMessage } from '../messages';
 import { SettingKey } from '../settings';
 import { memoryAccountStore } from './account';
 import { LinkAction } from './agent-loop/unlinked';
@@ -250,5 +250,42 @@ describe('text styles and buttons, through the session', () => {
 
     expect(found).toMatchObject({ file: 'src/Page.svelte', line: 3, variant: 'primary' });
     expect(buttons(sent).at(-1)!.report.detached).toEqual([]);
+  });
+});
+
+describe('ignored problems through the session', () => {
+  const lastIgnored = (sent: ViewMessage[]) => (sent.filter((m) => m.kind === ToView.Ignored).at(-1) as Extract<ViewMessage, { kind: ToView.Ignored }> | undefined)?.entries;
+  const ENTRY = { id: 'check|link|/gone|src/Card.svelte:1', text: 'Broken link' };
+
+  it('tells the view what is ignored, shows it in Changes and gives it back after an undo', async () => {
+    const { sent, send } = setup();
+
+    await send({ kind: ToHost.IgnoreProblems, op: IgnoreOp.Add, entries: [ENTRY] });
+
+    expect(lastIgnored(sent)).toEqual([ENTRY]);
+    expect(histories(sent).at(-1)).toHaveLength(1);
+
+    await send({ kind: ToHost.Undo });
+
+    expect(lastIgnored(sent)).toEqual([]);
+  });
+
+  it('restores it', async () => {
+    const { sent, send } = setup();
+
+    await send({ kind: ToHost.IgnoreProblems, op: IgnoreOp.Add, entries: [ENTRY] });
+    await send({ kind: ToHost.IgnoreProblems, op: IgnoreOp.Restore, entries: [ENTRY] });
+
+    expect(lastIgnored(sent)).toEqual([]);
+  });
+
+  it('reads the list back for a view that opens later', async () => {
+    const { sent, send } = setup();
+    await send({ kind: ToHost.IgnoreProblems, op: IgnoreOp.Add, entries: [ENTRY] });
+    sent.length = 0;
+
+    await send({ kind: ToHost.Ready });
+
+    await vi.waitFor(() => expect(lastIgnored(sent)).toEqual([ENTRY]));
   });
 });
