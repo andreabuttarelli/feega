@@ -20,6 +20,10 @@ export function anchorOf(dot: Box, element: CardSize, scale: number): Box {
   return { x: dot.x, y: dot.y + half - height, width: Math.max(dot.width, half + element.width * scale), height: height + half };
 }
 
+export function isVisible(anchor: Box, view: Box): boolean {
+  return anchor.x <= view.x + view.width && anchor.x + anchor.width >= view.x && anchor.y <= view.y + view.height && anchor.y + anchor.height >= view.y;
+}
+
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
 function horizontal({ anchor, view }: Input, width: number): number {

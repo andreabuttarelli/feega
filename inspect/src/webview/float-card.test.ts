@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_GAP_PX, CARD_MARGIN_PX, CardSide, anchorOf, placeCard } from './float-card';
+import { CARD_GAP_PX, CARD_MARGIN_PX, CardSide, anchorOf, isVisible, placeCard } from './float-card';
 
 const VIEW = { x: 0, y: 0, width: 1000, height: 800 };
 const CARD = { width: 230, height: 200 };
@@ -100,5 +100,19 @@ describe('anchorOf', () => {
 
     expect(spot.side).toBe(CardSide.Above);
     expect(spot.top + spot.maxHeight).toBeLessThanOrEqual(anchor.y - CARD_GAP_PX);
+  });
+});
+
+describe('isVisible', () => {
+  it('is true while any part of the anchor is inside the view', () => {
+    expect(isVisible(dot(100, 100), VIEW)).toBe(true);
+    expect(isVisible(dot(-10, 100), VIEW)).toBe(true);
+    expect(isVisible(dot(990, 790), VIEW)).toBe(true);
+  });
+
+  it('is false once the anchor has left the view', () => {
+    expect(isVisible(dot(100, -40), VIEW)).toBe(false);
+    expect(isVisible(dot(100, 900), VIEW)).toBe(false);
+    expect(isVisible(dot(1100, 100), VIEW)).toBe(false);
   });
 });

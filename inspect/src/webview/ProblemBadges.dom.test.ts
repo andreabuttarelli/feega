@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProblemBadges from './ProblemBadges.svelte';
+import { liveProps } from './test-props.svelte';
 import { Origin, type ProblemPin } from './problem-pins';
 import { Severity } from './site-issues';
 
@@ -212,5 +213,98 @@ describe('the problem card', () => {
     expect(card()!.querySelectorAll('[data-testid=problem-level]')).toHaveLength(2);
     expect(card()!.querySelectorAll('[data-testid=problem-item] [data-role=primary]')).toHaveLength(2);
     expect(card()!.querySelectorAll('[data-testid=problem-path]')).toHaveLength(1);
+  });
+
+  describe('follows its anchor', () => {
+    const AREA = { left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800 };
+    const watchers: Array<() => void> = [];
+
+    class FakeObserver {
+      constructor(private readonly callback: () => void) {
+        watchers.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        watchers.splice(watchers.indexOf(this.callback), 1);
+      }
+    }
+
+    function live() {
+      globalThis.ResizeObserver = FakeObserver as never;
+      const area = document.body.appendChild(document.createElement('div'));
+      sized(area, AREA);
+      const overlay = document.body.appendChild(document.createElement('div'));
+      const props = liveProps({ pins: [pin], area, rects: { a: { x: 10, y: 10, width: 40, height: 20 } } as Record<string, { x: number; y: number; width: number; height: number } | null>, scale: 1, viewKey: '/', onact: vi.fn(), onselect: vi.fn(), onopen: vi.fn() });
+      mounted = mount(ProblemBadges, { target: overlay, props });
+      flushSync();
+      const button = dot().querySelector('button')!;
+      const moveTo = (top: number) => (sized(button, { left: 100, top, width: 18, height: 18 }), (props.rects = { a: { x: 10, y: top - 10, width: 40, height: 20 } }), flushSync());
+      moveTo(100);
+      fire(dot(), 'pointerenter');
+
+      return { props, moveTo, topOf: () => parseFloat(card()!.style.top) };
+    }
+
+    it('moves with the badge when the page scrolls', () => {
+      const { moveTo, topOf } = live();
+      const before = topOf();
+      moveTo(300);
+
+      expect(topOf()).toBe(before + 200);
+    });
+
+    it('closes once the badge has scrolled out of the canvas', () => {
+      const { moveTo } = live();
+      moveTo(-200);
+
+      expect(card()).toBeNull();
+    });
+
+    it('closes when the element is no longer tracked', () => {
+      const { props } = live();
+      props.rects = { a: null };
+      flushSync();
+
+      expect(card()).toBeNull();
+    });
+
+    it('stays open while the pointer is on the card and the badge is visible', () => {
+      const { moveTo } = live();
+      fire(dot(), 'pointerleave');
+      fire(card()!, 'pointerenter');
+      moveTo(200);
+      vi.advanceTimersByTime(CLOSE_WAIT_MS);
+      flushSync();
+
+      expect(card()).not.toBeNull();
+    });
+
+    it('closes on navigation', () => {
+      const { props } = live();
+      props.viewKey = '/pricing';
+      flushSync();
+
+      expect(card()).toBeNull();
+    });
+
+    it('closes on zoom', () => {
+      const { props } = live();
+      props.scale = 0.5;
+      flushSync();
+
+      expect(card()).toBeNull();
+    });
+
+    it('flips above when the card grows taller than the room below', () => {
+      const { moveTo, topOf } = live();
+      moveTo(500);
+      const below = topOf();
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300);
+      watchers.forEach((notify) => notify());
+      flushSync();
+
+      expect(topOf()).toBeLessThan(below);
+    });
   });
 });

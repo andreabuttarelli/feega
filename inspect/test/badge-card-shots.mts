@@ -65,6 +65,8 @@ const PRICING = `<script>
   <button class="cta">Buy now</button>
   <a class="edge" href="/gone-edge">Sign in</a>
   <a class="low" href="/gone-low">Pay now</a>
+  <div class="gap"></div>
+  <footer class="foot"><a class="legal" href="/gone-foot">Terms</a></footer>
   <a href="/signup">Start free — no card</a><a href="/gone">Compare plans</a><a href="/about">Learn more…</a>
 </section>
 
@@ -72,6 +74,8 @@ const PRICING = `<script>
   .cta { padding: 6px 10px; border-radius: 0; background: #ff6a1a; color: #ffffff; font-size: 14px; }
   .lede { color: #fff; }
   .edge { position: fixed; top: 18px; right: 14px; margin: 0; padding: 8px 14px; z-index: 9; }
+  .gap { height: 520px; }
+  .foot { padding: 0 0 0; }
   .low { position: fixed; bottom: 10px; left: 50%; margin: 0; padding: 8px 14px; z-index: 9; }
 </style>
 `;
@@ -198,8 +202,49 @@ async function cardShot(panel: Panel, matches: (card: { text: string; items: num
   throw new Error(`no card for ${name}`);
 }
 
+async function cardTop(page: import('@playwright/test').Page) {
+  return (await page.locator('[data-testid=problem-card]').boundingBox())!.y;
+}
+
+async function boxesOf(page: import('@playwright/test').Page) {
+  return page.locator('[data-testid=problem-badge]').evaluateAll((els) => els.map((el, index) => ({ index, ...el.getBoundingClientRect().toJSON() })));
+}
+
+async function scrollShots(panel: Panel) {
+  const { page } = panel;
+  const body = page.frameLocator('[data-testid=app-frame]').locator('body');
+  const middle = (await boxesOf(page)).filter((b) => b.width > 0 && b.x > 360 && b.y > 250 && b.y < 600).sort((a, b) => a.y - b.y)[0];
+  await page.locator('[data-testid=problem-badge]').nth(middle.index).hover();
+  await page.locator('[data-testid=problem-card]').waitFor({ timeout: 5000 });
+  await page.waitForTimeout(400);
+  const before = await cardTop(page);
+  const card = (await page.locator('[data-testid=problem-card]').boundingBox())!;
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await body.evaluate(() => window.scrollBy(0, 40));
+  console.log('SCROLLY', await body.evaluate(() => window.scrollY));
+  await page.waitForTimeout(900);
+  console.log('SCROLL CARD', before, '->', await cardTop(page));
+  await shoot(page, '25-card-scroll.png');
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(400);
+  await body.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(800);
+  const lowest = (await boxesOf(page)).filter((b) => b.width > 0 && b.y < 960).sort((a, b) => b.y - a.y)[0];
+  await page.locator('[data-testid=problem-badge]').nth(lowest.index).hover();
+  await page.locator('[data-testid=problem-card]').waitFor({ timeout: 5000 });
+  await page.waitForTimeout(500);
+  console.log('FOOTER BADGE', JSON.stringify(lowest), 'CARD', JSON.stringify(await page.locator('[data-testid=problem-card]').boundingBox()), 'AREA', JSON.stringify(await page.locator('.backdrop').first().boundingBox()), page.viewportSize());
+  await shoot(page, '25-card-footer.png');
+  await page.mouse.move(5, 5);
+}
+
 const wide = await open(full, '/pricing');
 await toHubReady(wide);
+if (process.env.ONLY_SCROLL) {
+  await scrollShots(wide);
+  await wide.close();
+  process.exit(0);
+}
 await cardShot(wide, (card) => card.items <= 2 && card.text.split('Unlinked colour').length - 1 === card.items, '21-card-ds.png');
 await cardShot(wide, (card) => card.items === 1 && card.text.includes('Broken link'), '21-card-error.png');
 await cardShot(wide, (card) => card.items === 3, '21-card-multi.png');

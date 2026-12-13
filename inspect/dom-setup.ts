@@ -8,3 +8,4 @@ class IdleObserver {
 }
 
 globalThis.IntersectionObserver ??= IdleObserver as never;
+globalThis.ResizeObserver ??= IdleObserver as never;

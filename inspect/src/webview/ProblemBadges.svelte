@@ -7,14 +7,14 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { Component } from 'svelte';
   import type { Rect, Source } from '../messages';
-  import { anchorOf, placeCard, type CardSpot } from './float-card';
+  import { anchorOf, isVisible, placeCard, type Box, type CardSpot } from './float-card';
   import { portal } from './portal';
   import { ACTION_LABEL, ProblemAction, rolesOf } from './problem-actions';
   import { LEVEL_LABEL, LEVEL_SCORE, SCORE_MAX, levelOf, shown, type Problem, type ProblemPin } from './problem-pins';
 
-  type Props = { area?: HTMLElement | null; pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void; onopen: (at: Source) => void };
+  type Props = { area?: HTMLElement | null; viewKey?: string; pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void; onopen: (at: Source) => void };
 
-  let { area = null, pins, rects, scale, onact, onselect, onopen }: Props = $props();
+  let { area = null, viewKey = '', pins, rects, scale, onact, onselect, onopen }: Props = $props();
 
   const BADGE_PX = 18;
   const ICON_PX = 14;
@@ -42,25 +42,79 @@
     openId = id;
   }
 
+  function close() {
+    keepOpen();
+    openId = null;
+    spot = null;
+  }
+
   function leave() {
     keepOpen();
-    closing = setTimeout(() => ((openId = null), (spot = null)), CLOSE_DELAY_MS);
+    closing = setTimeout(close, CLOSE_DELAY_MS);
   }
 
   const swallow = (e: Event) => e.stopPropagation();
 
-  $effect(() => {
+  const toBox = (rect: DOMRect): Box => ({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+
+  function viewBox(): Box {
+    const canvas = area?.getBoundingClientRect();
+
+    return canvas ? toBox(canvas) : { x: 0, y: 0, width: innerWidth, height: innerHeight };
+  }
+
+  function follow() {
     const dot = openId ? dots[openId] : undefined;
-    const card = cardEl;
     const element = openId ? rects[openId] : null;
-    if (!dot || !card || !element) {
+    if (!dot || !element) {
+      close();
       return;
     }
 
-    const box = dot.getBoundingClientRect();
-    const canvas = area?.getBoundingClientRect();
-    const view = canvas ? { x: canvas.left, y: canvas.top, width: canvas.width, height: canvas.height } : { x: 0, y: 0, width: innerWidth, height: innerHeight };
-    spot = placeCard({ anchor: anchorOf({ x: box.left, y: box.top, width: box.width, height: box.height }, element, scale), card: { width: card.offsetWidth, height: card.scrollHeight }, view });
+    const view = viewBox();
+    const box = toBox(dot.getBoundingClientRect());
+    if (!isVisible(box, view)) {
+      close();
+      return;
+    }
+    if (!cardEl) {
+      return;
+    }
+
+    spot = placeCard({ anchor: anchorOf(box, element, scale), card: { width: cardEl.offsetWidth, height: cardEl.scrollHeight }, view });
+  }
+
+  $effect(() => {
+    if (openId) {
+      follow();
+    }
+  });
+
+  $effect(() => {
+    if (!openId || !cardEl) {
+      return;
+    }
+
+    const observer = new ResizeObserver(follow);
+    observer.observe(cardEl);
+    window.addEventListener('scroll', follow, true);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', follow, true);
+    };
+  });
+
+  let openedAt = `${viewKey}|${scale}`;
+
+  $effect(() => {
+    const now = `${viewKey}|${scale}`;
+    if (now === openedAt) {
+      return;
+    }
+
+    openedAt = now;
+    close();
   });
 </script>
 
