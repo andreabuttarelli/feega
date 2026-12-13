@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { RULES_BY_GROUP, SLOP_APP_JSON_LD, SLOP_CTA, SLOP_FAQ, SLOP_GROUP_INTRO, SLOP_HERO, SLOP_META, SLOP_NOTE } from '$lib/site/tools';
+  import { RULES_BY_GROUP, SLOP_APP_JSON_LD, SLOP_CTA, SLOP_FAQ, SLOP_GROUP_INTRO, SLOP_HERO, SLOP_META, SLOP_NOTE, SLOP_ALL_RULES } from '$lib/site/tools';
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import SlopForm from '$lib/site/tools/SlopForm.svelte';
+  import SlopGrid from '$lib/site/tools/SlopGrid.svelte';
   import SampleCard from '$lib/site/tools/SampleCard.svelte';
   import PixelField from '$lib/site/home/PixelField.svelte';
   import Faq from '$lib/site/alternatives/Faq.svelte';
@@ -37,13 +38,17 @@
 
   <section class="block">
     <h2 class="site-display">what it looks for</h2>
-    {#each RULES_BY_GROUP as group (group.group)}
-      <h3 class="group">{group.group}</h3>
-      <p class="intro">{SLOP_GROUP_INTRO[group.group]}</p>
-      <ul class="rules">
-        {#each group.rules as rule (rule.id)}<li>{rule.title}</li>{/each}
-      </ul>
-    {/each}
+    <SlopGrid />
+    <details class="all" id="all-rules">
+      <summary>{SLOP_ALL_RULES}</summary>
+      {#each RULES_BY_GROUP as group (group.group)}
+        <h3 class="group">{group.group}</h3>
+        <p class="intro">{SLOP_GROUP_INTRO[group.group]}</p>
+        <ul class="rules">
+          {#each group.rules as rule (rule.id)}<li>{rule.title}</li>{/each}
+        </ul>
+      {/each}
+    </details>
   </section>
 
   <section class="block">
@@ -101,6 +106,27 @@
 
   .cta {
     margin: 28px 0 0;
+  }
+
+  .all {
+    margin-top: 28px;
+    text-align: center;
+  }
+
+  .all summary {
+    display: inline-block;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    color: rgb(255 255 255 / 0.8);
+  }
+
+  .all[open] summary {
+    margin-bottom: 8px;
+  }
+
+  .all .rules {
+    justify-content: center;
   }
 
   .block :global(.faq details) {

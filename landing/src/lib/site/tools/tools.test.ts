@@ -11,12 +11,13 @@ import { SITE_PATHS } from '../paths';
 import { robotsFor } from '../seo';
 import { sitemapXml } from '../sitemap';
 import { GET as robots } from '../../../routes/robots.txt/+server';
-import { ogImageUrl, reportPath, RULES_BY_GROUP, SLOP_APP_JSON_LD, SLOP_FAQ, SLOP_META, SLOP_PATH, SLOP_REPORT_PATH, TOOLS, TOOLS_META, TOOLS_PATH } from './index';
+import { ogImageUrl, SLOP_ALL_RULES, SLOP_FAMILIES, SLOP_RULE_COUNT, reportPath, RULES_BY_GROUP, SLOP_APP_JSON_LD, SLOP_FAQ, SLOP_META, SLOP_PATH, SLOP_REPORT_PATH, TOOLS, TOOLS_META, TOOLS_PATH } from './index';
 import { runCheck } from './slop/check';
+import { buildPage } from './slop/page';
 import { analyze } from './slop/check';
 import { Outcome } from './slop/handle';
 import type { ReportData } from './slop/load';
-import { Group } from './slop/rules';
+import { Group, RULES } from './slop/rules';
 
 const SLOP_HTML = `<html><body class="text-center"><h1>Unlock Seamless Workflows</h1><p>It's not a tool. It's a system — robust and effortless.</p><p>Elevate your team today.</p></body></html>`;
 
@@ -175,15 +176,48 @@ describe('the pages are not slop themselves', () => {
   });
 
   it('keeps the brand voice: no semicolons and no dashes as punctuation in copy', () => {
-    const copy = [render(IndexPage).body, render(SlopPage).body].map(text).join(' ');
+    const copy = [render(IndexPage).body, render(SlopPage).body].map((html) => buildPage(html).text).join(' ');
 
     expect(copy).not.toMatch(/;|—|\s[-–]\s/);
   });
 });
 
+describe('the families of tells grid', () => {
+  const { body } = render(SlopPage);
+  const MAX_TITLE = 28;
+
+  it('shows six cards, each with a drawn example flagged for the checker', () => {
+    expect(SLOP_FAMILIES).toHaveLength(6);
+    expect(body.match(/<li class="card[^"]*" data-family=/g)).toHaveLength(6);
+    expect(body.match(/data-slop-example/g)).toHaveLength(6);
+  });
+
+  it('keeps titles on one line and points each card at real rules', () => {
+    const known = new Set(RULES.map((r) => r.id));
+
+    for (const family of SLOP_FAMILIES) {
+      expect(family.title.length, family.title).toBeLessThanOrEqual(MAX_TITLE);
+      expect(family.rules.length).toBeGreaterThan(0);
+      for (const id of family.rules) {
+        expect(known.has(id), id).toBe(true);
+      }
+    }
+  });
+
+  it('links to the full list of rules', () => {
+    expect(SLOP_ALL_RULES).toBe(`all ${SLOP_RULE_COUNT} rules`);
+    expect(body).toContain('id="all-rules"');
+    expect(body).toMatch(new RegExp(`<summary[^>]*>${SLOP_ALL_RULES}</summary>`));
+  });
+
+  it('draws the examples with markup only, no screenshots', () => {
+    expect(body).not.toMatch(/<img/);
+  });
+});
+
 describe('the browser bundle', () => {
   it('imports no node module from what the pages and components pull in', () => {
-    const files = ['index.ts', 'slop/outcome.ts', 'slop/rules.ts', 'slop/score.ts', 'slop/sources.ts', 'slop/detect-copy.ts', 'slop/detect-visual.ts', 'slop/detect-system.ts', 'slop/page.ts', 'slop/html.ts', 'slop/css.ts', 'Dial.svelte', 'Findings.svelte', 'SlopForm.svelte', 'ToolShell.svelte'];
+    const files = ['index.ts', 'slop/outcome.ts', 'slop/rules.ts', 'slop/score.ts', 'slop/sources.ts', 'slop/detect-copy.ts', 'slop/detect-visual.ts', 'slop/detect-system.ts', 'slop/page.ts', 'slop/html.ts', 'slop/css.ts', 'Dial.svelte', 'SlopGrid.svelte', 'SampleCard.svelte', 'Findings.svelte', 'SlopForm.svelte', 'ToolShell.svelte'];
 
     for (const file of files) {
       expect(readFileSync(resolve(import.meta.dirname, file), 'utf8'), file).not.toMatch(/from 'node:/);

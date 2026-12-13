@@ -1,3 +1,4 @@
+import type { Seen } from '../messages';
 import { Editability } from '../host/content/editability';
 import type { Probe } from '../host/content/agency-types';
 import type { FieldView } from '../host/content/content-state';
@@ -52,6 +53,15 @@ const FIELD = new Set([Editability.Text, Editability.Media, Editability.CodeText
 const ENTITY = /&(#\d+|\w+);/g;
 const MEDIA = new Set([FormKind.Image, FormKind.Video]);
 
+const HIDDEN_BY: ((seen: Seen) => boolean)[] = [
+  (seen) => seen.display === 'none',
+  (seen) => seen.visibility === 'hidden' || seen.visibility === 'collapse',
+  (seen) => seen.display !== 'contents' && (seen.width === 0 || seen.height === 0),
+  (seen) => seen.ariaHidden
+];
+
+export const shownOf = (seen: Seen | undefined): boolean => seen === undefined || !HIDDEN_BY.some((hidden) => hidden(seen));
+
 export function formItems(outline: OutlineItem[], probes: Record<string, Probe>): FormItem[] {
   const items: FormItem[] = [];
   let section = UNTITLED;
@@ -60,6 +70,9 @@ export function formItems(outline: OutlineItem[], probes: Record<string, Probe>)
 
   for (const each of outline) {
     const found = probes[outlineKey(each)];
+    if (!shownOf(each.seen)) {
+      continue;
+    }
     if (seen.has(outlineKey(each))) {
       continue;
     }
@@ -68,11 +81,16 @@ export function formItems(outline: OutlineItem[], probes: Record<string, Probe>)
     if (!found || !FIELD.has(found.editability) || (found.text !== undefined && found.text.replace(ENTITY, '').trim() === '')) {
       continue;
     }
+    const rendered = each.seen;
     const look = LOOK[each.tag] ?? FALLBACK;
+    const isMedia = MEDIA.has(look.kind);
+    if (found.text === undefined && !isMedia && rendered && rendered.text === '') {
+      continue;
+    }
     const { translation, format } = found;
     const template = translation?.template === true;
     const kind = template ? FormKind.Template : format ? FormKind.Short : look.kind;
-    const value = template ? translation!.value : MEDIA.has(look.kind) ? (found.src ?? '') : (found.text ?? '');
+    const value = template ? translation!.value : isMedia ? (found.src ?? rendered?.src ?? '') : (found.text ?? rendered?.text ?? '');
     const locked = !template && found.editability !== Editability.Text && found.editability !== Editability.Media;
 
     items.push({ key: outlineKey(each), at: found.at, tag: each.tag, section, label: format?.description ?? look.label, kind, value, locked, patch: locked ? Patch.None : format ? Patch.Format : Patch.Text, ...(translation && { locale: translation.locale, row: translation.row, ...(translation.siblings.length && { siblings: translation.siblings }) }), ...(found.alt !== undefined && { alt: found.alt }), ...(found.choices && { choices: found.choices }) });

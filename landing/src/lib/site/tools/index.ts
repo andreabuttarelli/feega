@@ -4,12 +4,13 @@ import { Group, RULES, type Rule } from './slop/rules';
 
 export const TOOLS_PATH = '/tools';
 export const SLOP_PATH = `${TOOLS_PATH}/ai-slop-checker`;
+export const USER_TEST_PATH = `${TOOLS_PATH}/ai-user-test`;
 export const SLOP_REPORT_PATH = `${SLOP_PATH}/report`;
 export const SLOP_OG_PATH = `${SLOP_PATH}/og`;
 
 export const TOOLS_META = {
   title: 'Free tools for your site | Feega',
-  description: 'Small free checkers from Feega. Paste a URL, get an answer, no sign-up. Start with the AI slop checker.'
+  description: 'Small free checkers from Feega. Paste a URL, get an answer, no sign-up. Start with the AI slop checker or the AI user test.'
 } as const;
 
 export const SLOP_META = {
@@ -30,6 +31,12 @@ export const TOOLS: readonly Tool[] = [
     name: 'ai slop checker',
     blurb: 'Scores how AI-made a page looks, from 0 to 100. Every tell comes with the reason and the fix.',
     cta: 'check a page'
+  },
+  {
+    path: USER_TEST_PATH,
+    name: 'ai user test',
+    blurb: 'AI visitors use your site like real customers. See where they get stuck and what to fix first.',
+    cta: 'run the test'
   }
 ];
 
@@ -90,6 +97,21 @@ export const SLOP_FAQ = [
     a: 'Public pages on http and https. Private networks, localhost and anything behind a login are refused.'
   }
 ] as const;
+
+export type FamilyId = 'copy' | 'gradient' | 'columns' | 'centred' | 'nested' | 'sprawl';
+
+export type Family = { readonly id: FamilyId; readonly title: string; readonly text: string; readonly alt: string; readonly rules: readonly string[] };
+
+export const SLOP_FAMILIES: readonly Family[] = [
+  { id: 'copy', title: 'stock words and dashes', text: 'The same dozen buzzwords and a long dash in every sentence.', alt: 'A sentence with stock words and an em dash highlighted.', rules: ['em-dash', 'stock-words', 'not-x-but-y', 'throat-clearing'] },
+  { id: 'gradient', title: 'the purple gradient', text: 'Indigo to violet on the hero, the default brand colour of generated sites.', alt: 'A small hero with a purple to indigo gradient.', rules: ['purple-gradient', 'indigo-primary', 'gradient-text'] },
+  { id: 'columns', title: 'three icon columns', text: 'An icon, a two-word title and one line, three times in a row.', alt: 'A wireframe of three equal columns, each with an icon and two lines.', rules: ['icon-feature-grid', 'emoji-bullets', 'emoji-in-copy'] },
+  { id: 'centred', title: 'everything centred', text: 'One axis for the whole page, topped by a pill badge.', alt: 'A hero wireframe with a pill badge, headline and two buttons, all centred.', rules: ['centred-everything', 'pill-badge-hero', 'generic-ctas'] },
+  { id: 'nested', title: 'cards inside cards', text: 'Boxes in boxes, with frosted glass and glow on every surface.', alt: 'Three nested rounded cards with shadows.', rules: ['nested-cards', 'glassmorphism', 'glow-blobs'] },
+  { id: 'sprawl', title: 'design system sprawl', text: 'Fourteen nearly identical colours and a size for every mood.', alt: 'A strip of fourteen slightly different colour dots and seven type sizes.', rules: ['too-many-colors', 'too-many-sizes', 'too-many-radii', 'overused-font', 'hardcoded-colors'] }
+];
+
+export const SLOP_ALL_RULES = `all ${SLOP_RULE_COUNT} rules`;
 
 export const SLOP_NOTE = `${SLOP_RULE_COUNT} fixed rules. No AI model, no sign-up, nothing stored.`;
 

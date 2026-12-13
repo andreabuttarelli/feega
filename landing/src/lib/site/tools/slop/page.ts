@@ -69,8 +69,27 @@ function collect(el: El, out: Block[]): void {
   }
 }
 
+const EXAMPLE_ATTR = 'data-slop-example';
+
+function pruneExamples(el: El): void {
+  for (let i = el.children.length - 1; i >= 0; i--) {
+    const child = el.children[i];
+
+    if (typeof child === 'string') {
+      continue;
+    }
+
+    if (EXAMPLE_ATTR in child.attrs) {
+      el.children.splice(i, 1);
+    } else {
+      pruneExamples(child);
+    }
+  }
+}
+
 export function buildPage(html: string, stylesheets: readonly string[] = []): Page {
   const parsed = parseHtml(html);
+  pruneExamples(parsed.root);
   const body = bodyOf(parsed.root);
   const blocks: Block[] = [];
   collect(body, blocks);

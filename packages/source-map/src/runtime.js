@@ -449,6 +449,15 @@ function instanceIndexes(doc) {
   return index;
 }
 
+const SEEN_TEXT_MAX = 600;
+
+function seenOf(element, style) {
+  const { width, height } = element.getBoundingClientRect();
+  const src = element.getAttribute('src');
+
+  return { display: style.display, visibility: style.visibility, width: Math.round(width), height: Math.round(height), ariaHidden: element.closest('[aria-hidden="true"]') !== null, text: (element.textContent ?? '').trim().slice(0, SEEN_TEXT_MAX), ...(src && { src }) };
+}
+
 function nodeOf(element, depth, budget) {
   budget.left--;
   const parent = taggedParent(element);
@@ -458,6 +467,7 @@ function nodeOf(element, depth, budget) {
     name: nameOf(element),
     tag: element.tagName.toLowerCase(),
     display: style.display,
+    seen: seenOf(element, style),
     direction: style.flexDirection || 'row',
     position: style.position || 'static',
     source: parseSource(element.getAttribute(SOURCE_ATTR)),
