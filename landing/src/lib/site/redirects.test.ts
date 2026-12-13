@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { SITE_PATHS } from './paths';
 import { llmsFullTxt } from './llms';
 import { redirect } from './redirect-rules';
+import { isGone } from './gone/gone';
 
 const BLOG_URL = 'https://blog.feega.app/';
 const PERMANENT = 301;
@@ -21,24 +22,11 @@ const OLD_URLS: [string, string][] = [
 ];
 
 const OLD_PRODUCT_URLS: [string, string][] = [
-  ['/ai-video-generator', '/'],
-  ['/ai-video-styles', '/'],
-  ['/claymation-ai', '/'],
-  ['/3d-animation-maker', '/'],
-  ['/ai-commercial-maker', '/'],
-  ['/paper-cutout-animation', '/'],
-  ['/80s-retro-video', '/'],
-  ['/anime-video-generator', '/'],
-  ['/spotify-canvas-maker', '/'],
-  ['/ai-node-editor', '/'],
   ['/design-in-your-codebase', '/'],
-  ['/ai-video-upscaler', '/'],
   ['/guides', '/alternatives'],
   ['/guides/can-claude-code-make-videos', '/alternatives'],
   ['/guides/launch-video-with-claude-code', '/alternatives'],
-  ['/guides/animate-ui-with-ai-agent', '/alternatives'],
-  ['/work/pulse', '/'],
-  ['/work/rift-studio', '/']
+  ['/guides/animate-ui-with-ai-agent', '/alternatives']
 ];
 
 describe('the old video product URLs', () => {
@@ -48,6 +36,15 @@ describe('the old video product URLs', () => {
 
   it.each(OLD_PRODUCT_URLS)('%s lands in one hop', (from) => {
     expect(redirect(redirect(from)!.to)).toBeUndefined();
+  });
+});
+
+const RETIRED_PATHS = ['/spotify-canvas-maker', '/claymation-ai', '/paper-cutout-animation', '/ai-node-editor', '/work/pulse', '/work/rift-studio'];
+
+describe('the retired video product pages', () => {
+  it.each(RETIRED_PATHS)('%s is gone, not redirected', (path) => {
+    expect(redirect(path)).toBeUndefined();
+    expect(isGone(path.slice(1))).toBe(true);
   });
 });
 
