@@ -915,6 +915,10 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       const step = [...paths].find(([, c]) => c.id === id)?.[0];
       return step ? step.map(({ full, before }) => ({ full, before })) : [];
     },
+    changesOf: (id: number): FileChange[] => {
+      const entry = [...paths].find(([, c]) => c.id === id);
+      return entry ? entry[0].map((s, i) => ({ path: entry[1].files[i] ?? s.full, before: s.before, after: s.after, encoding: s.encoding })) : [];
+    },
     snapshot: (): Snapshot => ({ steps: steps.map((step) => ({ step, change: paths.get(step)! })), undone: undone.map((step) => ({ step, change: paths.get(step)! })) })
   };
 }

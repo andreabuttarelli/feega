@@ -22,7 +22,10 @@ import type { MotionField } from '@feega/live-edit/framer-motion';
 import { diffOf } from '../src/host/diff-preview.ts';
 import { Gate, type ApplyAsk, type ReadAsk } from '../src/messages.ts';
 import { classIndex, classesAt, classOf } from '../src/host/classes.ts';
-import { classImpactOf } from '../src/host/impact.ts';
+import { classImpactOf, impactOf } from '../src/host/impact.ts';
+import { blastOf } from '../src/host/blast.ts';
+import { reviewOf } from '../src/host/change-diff.ts';
+import { usageIndex } from '../src/host/usages.ts';
 import { SETTINGS, SettingKey } from '../src/settings.ts';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import { searchIcons } from '../src/host/icon-search.ts';
@@ -153,8 +156,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
   const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
+  const blasts = new Map<number, unknown>();
+  const usages = usageIndex(appRoot);
   const history = async () => {
-    await reply({ kind: ToView.History, changes: edits.history(), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
+    await reply({ kind: ToView.History, changes: edits.history().map((c) => ({ ...c, ...reviewOf(c, edits.changesOf(c.id)), ...(blasts.has(c.id) ? { blast: blasts.get(c.id) } : {}) })), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
     const view = await book?.view();
     view && (await reply({ kind: ToView.Session, view }));
   };
@@ -428,14 +433,17 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.Impact) {
       const ask = (m as unknown as { ask: EditAsk }).ask;
-      if (ask.cls) {
-        await reply({ kind: ToView.Impact, id: m.id as number, impact: classImpactOf(classOf(await classes.snapshot(), ask.cls)) });
-      }
+      const found = ask.cls ? classImpactOf(classOf(await classes.snapshot(), ask.cls)) : await impactOf(appRoot, ask, edits.targets, usages);
+      await reply({ kind: ToView.Impact, id: m.id as number, impact: found });
     }
     if (m.kind === ToHost.Edit) {
       classes.invalidate();
-      const out = await edits.edit(m.ask!);
+      const ask = m.ask!;
+      const blast = blastOf(ask.cls ? classImpactOf(classOf(await classes.snapshot(), ask.cls)) : await impactOf(appRoot, ask, edits.targets, usages));
+      const out = await edits.edit(ask);
       saves.push(out);
+      const latest = edits.latest();
+      blast && latest !== null && blasts.set(latest, blast);
       await history();
       await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written, saved: liveAtOf(m.ask!.at), note: out.note } : { kind: ToView.Edited, ok: false, reason: out.reason, at: out.at });
     }

@@ -36,7 +36,7 @@ assert.match(editing, new RegExp(`Editing: \\.${CLASS} \\(global\\)`));
 await page.waitForTimeout(500);
 const impact = await page.locator('[data-testid=impact]').innerText();
 console.log({ impact });
-assert.match(impact, new RegExp(`\\.${CLASS} in \\d+ elements?, \\d+ files?`), 'the impact line names the class');
+assert.match(impact, new RegExp(`\\.${CLASS} used in \\d+ places? · \\d+ files?`), 'the impact line names the class');
 await page.locator('[data-testid=class-editing]').scrollIntoViewIfNeeded();
 await page.screenshot({ path: join(SHOTS, '3-editing-class.png') });
 

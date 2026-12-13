@@ -30,15 +30,15 @@ describe('impactView', () => {
   });
 
   it('un componente dice il nome e in quanti file e usato', () => {
-    expect(impactView(component(5), 1)).toMatchObject({ label: 'Button component · used in 5 files', tone: Tone.Shared, icon: ImpactIcon.Layers });
+    expect(impactView(component(5), 1)).toMatchObject({ label: 'Button component · used in 5 places', tone: Tone.Shared, icon: ImpactIcon.Layers });
   });
 
   it('un componente usato in un file solo usa il singolare', () => {
-    expect(impactView(component(1), 1).label).toBe('Button component · used in 1 file');
+    expect(impactView(component(1), 1).label).toBe('Button component · used in 1 place');
   });
 
   it('un componente aggiunge le istanze di questa pagina', () => {
-    expect(impactView(component(5), 3).label).toBe('Button component · used in 5 files · ×3 here');
+    expect(impactView(component(5), 3).label).toBe('Button component · used in 5 places · ×3 here');
   });
 
   it('un componente porta la lista dei file da aprire', () => {
@@ -61,8 +61,18 @@ describe('class impact', () => {
   it('says the class, its elements and files', () => {
     const view = impactView({ kind: ImpactKind.Class, name: 'card', elements: 14, files: [{ file: 'a.html', line: 1 }, { file: 'b.html', line: 2 }] }, 1);
 
-    expect(view.label).toBe('.card in 14 elements, 2 files');
+    expect(view.label).toBe('.card used in 14 places · 2 files');
     expect(view.tone).toBe(Tone.Shared);
     expect(view.files).toHaveLength(2);
+  });
+});
+
+describe('token impact', () => {
+  it('says the variable and how many places use it', () => {
+    const view = impactView({ kind: ImpactKind.Token, name: '--brand', places: 7, files: [{ file: 'a.css', line: 1 }] }, 1);
+
+    expect(view.label).toBe('--brand used in 7 places');
+    expect(view.tone).toBe(Tone.Shared);
+    expect(view.files).toHaveLength(1);
   });
 });
