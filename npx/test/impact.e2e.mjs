@@ -30,7 +30,7 @@ const changedFiles = () => git('diff', '--name-only', '--relative').split('\n').
 const pathWithoutCode = () => (process.env.PATH ?? '').split(delimiter).filter((dir) => !CODE_BINARIES.some((name) => existsSync(join(dir, name)))).join(delimiter);
 
 function started() {
-  const env = { ...process.env, FEEGA_STOP_ON_STDIN_END: '1' };
+  const env = { ...process.env, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0' };
   if (process.platform !== 'win32') {
     env.PATH = pathWithoutCode();
   }

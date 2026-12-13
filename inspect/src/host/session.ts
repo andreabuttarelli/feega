@@ -32,6 +32,7 @@ import { readVariants } from '@feega/live-edit/read-variants';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
+import { starPromptAllowed } from './star-prompt';
 import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type DevStop, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
@@ -204,6 +205,8 @@ const WEBVIEW_USAGE: Record<WebviewUsage, UsageKind> = {
   [WebviewUsage.FocusVariantsShown]: UsageKind.FocusVariantsShown,
   [WebviewUsage.StateSwitch]: UsageKind.StateSwitch,
   [WebviewUsage.BreakpointSwitch]: UsageKind.BreakpointSwitch,
+  [WebviewUsage.StarPromptShown]: UsageKind.StarPromptShown,
+  [WebviewUsage.StarPromptClicked]: UsageKind.StarPromptClicked,
   [WebviewUsage.ErrorWebview]: UsageKind.ErrorWebview
 };
 
@@ -886,6 +889,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await post({ kind: ToView.Onboarding, state });
   }
 
+  async function showStarPrompt() {
+    await post({ kind: ToView.StarPrompt, allowed: starPromptAllowed(process.env) });
+  }
+
   async function showSupport() {
     await post({ kind: ToView.Support, done: (await platform.support?.read()) ?? [] });
   }
@@ -1449,7 +1456,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
+    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),

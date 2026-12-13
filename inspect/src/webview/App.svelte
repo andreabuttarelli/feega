@@ -136,6 +136,8 @@
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
+  import StarPrompt from './StarPrompt.svelte';
+  import { STAR_URL, starVisible } from '../star-prompt';
   import ServerPopover from './ServerPopover.svelte';
   import SignInDialog from './SignInDialog.svelte';
   import SignInMenu from './SignInMenu.svelte';
@@ -1515,6 +1517,20 @@
   });
 
   let flowsHintDismissed = $state(false);
+  let starAllowed = $state(false);
+  let starDone = $state(false);
+  let starEdited = $state(false);
+  const starShown = $derived(starVisible({ allowed: starAllowed, done: starDone, edited: starEdited }));
+
+  $effect(() => {
+    starShown && toHost({ kind: ToHost.Usage, event: WebviewUsage.StarPromptShown });
+  });
+
+  function closeStar(clicked: boolean) {
+    starDone = true;
+    clicked && (toHost({ kind: ToHost.Usage, event: WebviewUsage.StarPromptClicked }), external.link(STAR_URL));
+    savePrefs();
+  }
   let landing = $state<FlowsFocus | null>(null);
 
   function askAiAbout(prompt: string) {
@@ -1789,7 +1805,7 @@
   }
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -1804,6 +1820,7 @@
     agentWidth = prefs.agentWidth ?? PANEL_PX;
     pendingDock = prefs.agentDock ?? [];
     flowsHintDismissed = prefs.flowsHintDismissed ?? false;
+    starDone = prefs.starPromptDone ?? false;
     flowsView = parseFlowsView(prefs.flowsView);
     swarmDock.restore(flowsView.runs);
     flowsView.externals.length > 0 && toHost({ kind: ToHost.Externals, urls: flowsView.externals });
@@ -1901,6 +1918,7 @@
       afterSave = null;
       follow?.();
       savedEdits += m.fromHistory ? 0 : 1;
+      starEdited = starEdited || !m.fromHistory;
       saved = m.saved ?? null;
       warning = m.note ?? '';
       injected = null;
@@ -1949,6 +1967,7 @@
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
+    [ToView.StarPrompt]: (m) => (starAllowed = m.allowed),
     [ToView.Support]: (m) => (support = m.done),
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.AiAgents]: aiHeard,
@@ -3416,6 +3435,7 @@
       {/if}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
       {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
+      {#if starShown}<StarPrompt onstar={() => closeStar(true)} ondismiss={() => closeStar(false)} />{/if}
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>

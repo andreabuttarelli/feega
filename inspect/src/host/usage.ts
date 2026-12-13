@@ -58,6 +58,8 @@ export enum UsageKind {
   BreakpointSwitch = 'breakpoint_switch',
   StateSwitch = 'state_switch',
   CopyForAgent = 'copy_for_agent',
+  StarPromptShown = 'star_prompt_shown',
+  StarPromptClicked = 'star_prompt_clicked',
   FocusOpened = 'focus_opened',
   FocusPropsChanged = 'focus_props_changed',
   FocusVariantsShown = 'focus_variants_shown',

@@ -42,7 +42,7 @@ const newFiles = () => untracked().filter((f) => !created.has(f));
 const writtenText = () => diffText() + newFiles().map((f) => readFileSync(join(APP, f), 'utf8')).join('\n');
 
 function started() {
-  const env = { ...process.env, FEEGA_STOP_ON_STDIN_END: '1' };
+  const env = { ...process.env, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0' };
   const cli = spawn(process.execPath, [CLI, APP, '--port', String(PORT), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env });
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('the editor did not start')), READY_MS);

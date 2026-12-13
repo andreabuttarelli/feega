@@ -506,6 +506,8 @@ export enum WebviewUsage {
   FocusVariantsShown = 'focus_variants_shown',
   StateSwitch = 'state_switch',
   BreakpointSwitch = 'breakpoint_switch',
+  StarPromptShown = 'star_prompt_shown',
+  StarPromptClicked = 'star_prompt_clicked',
   ErrorWebview = 'error_webview'
 }
 
@@ -557,7 +559,7 @@ export type LaterEdit = { file: string; text: string };
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentWidth?: number; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; slug: string | null; title: string; updatedAt: number; running: boolean };
 
@@ -638,6 +640,7 @@ export enum ToView {
   Profile = 'profile',
   TeamInvited = 'team-invited',
   Onboarding = 'onboarding',
+  StarPrompt = 'star-prompt',
   Support = 'support',
   Agents = 'agents',
   SkillHint = 'skill-hint',
@@ -1003,6 +1006,7 @@ export type ViewMessage =
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
   | { kind: ToView.Onboarding; state: Onboarding }
+  | { kind: ToView.StarPrompt; allowed: boolean }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
   | { kind: ToView.SkillHint; command: string }

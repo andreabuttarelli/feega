@@ -22,7 +22,7 @@ const stranger = spawn(process.execPath, [VITE, '--port', String(STRANGER_PORT),
 const instances = [];
 
 function instance(port) {
-  const cli = spawn(process.execPath, [CLI, APP, '--port', String(port), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, FEEGA_STOP_ON_STDIN_END: '1' } });
+  const cli = spawn(process.execPath, [CLI, APP, '--port', String(port), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0' } });
   instances.push(cli);
   return new Promise((done, fail) => {
     let output = '';

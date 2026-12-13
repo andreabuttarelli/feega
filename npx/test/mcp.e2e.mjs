@@ -16,7 +16,7 @@ const FIRST_PORT = 4731;
 const SECOND_PORT = 4732;
 
 const home = mkdtempSync(join(tmpdir(), 'feega-mcp-'));
-const env = { ...process.env, HOME: home, USERPROFILE: home, FEEGA_STOP_ON_STDIN_END: '1' };
+const env = { ...process.env, HOME: home, USERPROFILE: home, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0' };
 
 function started(port) {
   const cli = spawn(process.execPath, [CLI, APP, '--port', String(port), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env });

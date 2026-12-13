@@ -74,6 +74,7 @@ Sent once per session with `project_detected`.
 | `breakpoint_switch`, `state_switch` | You switched breakpoint or state. | `breakpoint`, `state` |
 | `library_insert` | A library item was inserted. | `library_item` (the catalog id), `library_category`, `tier` |
 | `copy_for_agent` | You copied a change for an agent. | |
+| `star_prompt_shown`, `star_prompt_clicked` | The one-time GitHub star prompt appeared, or you clicked its button. | |
 | `focus_opened` | Focus mode opened. | `variant` (`focus`), `mode`, `framework` |
 | `focus_props_changed` | Props were changed in focus mode, once per control kind when focus closes. | `control`, `prop_count` (a number, never the prop names or values) |
 | `focus_variants_shown` | The variants grid was shown in focus mode. | |

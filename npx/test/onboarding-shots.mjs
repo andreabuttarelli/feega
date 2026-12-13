@@ -15,7 +15,7 @@ const READY_MS = 120_000;
 const SLIDE_COUNT = 4;
 
 const home = mkdtempSync(join(tmpdir(), 'feega-onb-home-'));
-const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), FEEGA_STOP_ON_STDIN_END: '1' };
+const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0' };
 
 const cli = spawn(process.execPath, [CLI, APP, '--port', String(PORT), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env });
 const url = await new Promise((done, fail) => {
