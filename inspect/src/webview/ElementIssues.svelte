@@ -1,23 +1,39 @@
 <script lang="ts">
-  import type { Problem } from './problem-pins';
+  import { ACTION_LABEL, actionsOf, type ProblemAction } from './problem-actions';
+  import { SOURCES, SOURCE_LABEL, type Origin, type Problem } from './problem-pins';
   import { Severity } from './site-issues';
 
-  type Props = { items: Problem[]; onfix: (item: Problem) => void; onapply: (item: Problem) => void };
+  type Props = { items: Problem[]; onact: (problem: Problem, action: ProblemAction) => void };
 
-  let { items, onfix, onapply }: Props = $props();
+  let { items, onact }: Props = $props();
+
+  let only = $state<Origin | null>(null);
 
   const NAME: Record<Severity, string> = { [Severity.Error]: 'Error', [Severity.Warning]: 'Warning', [Severity.Info]: 'Note' };
+
+  const present = $derived(SOURCES.filter((origin) => items.some((item) => item.origin === origin)));
+  const shown = $derived(only === null ? items : items.filter((item) => item.origin === only));
+  const countOf = (origin: Origin) => items.filter((item) => item.origin === origin).length;
 </script>
 
 <section class="issues" data-testid="element-issues">
-  {#each items as item (item.id)}
+  {#if present.length > 1}
+    <div class="sources" role="group" aria-label="Source" data-testid="issue-sources">
+      <button type="button" class="chip" class:on={only === null} aria-pressed={only === null} data-testid="issue-source-all" onclick={() => (only = null)}>All {items.length}</button>
+      {#each present as origin (origin)}
+        <button type="button" class="chip" class:on={only === origin} aria-pressed={only === origin} data-testid="issue-source" data-source={origin} onclick={() => (only = only === origin ? null : origin)}>{SOURCE_LABEL[origin]} {countOf(origin)}</button>
+      {/each}
+    </div>
+  {/if}
+  {#each shown as item (item.id)}
     <article class="issue" data-testid="element-issue" data-severity={item.severity} data-origin={item.origin}>
       <header><i class="dot"></i><b>{NAME[item.severity]}</b><span class="from">{item.from} · {item.label}</span></header>
       <p>{item.text}</p>
       <footer>
         <small>{item.src ?? 'Page'}</small>
-        {#if item.copy?.fixed}<button type="button" data-testid="element-issue-apply" onclick={() => onapply(item)}>Fix text</button>{/if}
-        <button type="button" data-testid="element-issue-fix" onclick={() => onfix(item)}>Ask agent to fix</button>
+        {#each actionsOf(item) as action (action)}
+          <button type="button" data-testid={`element-issue-${action}`} onclick={() => onact(item, action)}>{ACTION_LABEL[action]}</button>
+        {/each}
       </footer>
     </article>
   {:else}
@@ -31,6 +47,29 @@
     flex-direction: column;
     gap: var(--ui-space-2);
     padding: var(--ui-space-3);
+  }
+
+  .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .chip {
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .chip.on {
+    background: var(--ui-thumb);
+    color: var(--ui-thumb-ink);
   }
 
   .issue {
@@ -83,9 +122,6 @@
 
   small {
     flex: 1;
-  }
-
-  small {
     overflow: hidden;
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
@@ -93,7 +129,7 @@
     white-space: nowrap;
   }
 
-  button {
+  footer button {
     flex: none;
     height: 24px;
     padding: 0 8px;
@@ -106,7 +142,7 @@
     cursor: pointer;
   }
 
-  button:hover {
+  footer button:hover {
     background: var(--ui-input-hover);
   }
 

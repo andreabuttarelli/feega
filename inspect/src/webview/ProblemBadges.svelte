@@ -1,11 +1,12 @@
 <script lang="ts">
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { Rect } from '../messages';
-  import type { ProblemPin } from './problem-pins';
+  import { ACTION_LABEL, actionsOf, type ProblemAction } from './problem-actions';
+  import type { Problem, ProblemPin } from './problem-pins';
 
-  type Props = { pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onfix: (pin: ProblemPin) => void; onselect: (pin: ProblemPin) => void; onapply: (pin: ProblemPin) => void };
+  type Props = { pins: ProblemPin[]; rects: Record<string, Rect | null>; scale: number; onact: (problem: Problem, action: ProblemAction) => void; onselect: (pin: ProblemPin) => void };
 
-  let { pins, rects, scale, onfix, onselect, onapply }: Props = $props();
+  let { pins, rects, scale, onact, onselect }: Props = $props();
 
   const BADGE_PX = 18;
   const STACK_PX = 20;
@@ -21,8 +22,11 @@
           <span class="kind">{pin.problem.from} · {pin.problem.label}</span>
           <p>{pin.problem.text}</p>
           <small>{pin.source.file}:{pin.source.line}</small>
-          {#if pin.problem.copy?.fixed}<button type="button" data-testid="problem-apply" onclick={(e) => (e.stopPropagation(), onapply(pin))}>Fix text</button>{/if}
-          <button type="button" data-testid="problem-ask" onclick={(e) => (e.stopPropagation(), onfix(pin))}>Ask agent to fix</button>
+          <span class="acts">
+            {#each actionsOf(pin.problem) as action (action)}
+              <button type="button" data-testid={`problem-${action}`} onclick={(e) => (e.stopPropagation(), onact(pin.problem, action))}>{ACTION_LABEL[action]}</button>
+            {/each}
+          </span>
         </div>
       </div>
     </div>
@@ -104,9 +108,15 @@
     font-size: var(--ui-text-xs);
   }
 
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
   .card-body button {
     height: 24px;
-    margin-top: 2px;
     padding: 0 8px;
     border: 0;
     border-radius: var(--ui-radius-sm);

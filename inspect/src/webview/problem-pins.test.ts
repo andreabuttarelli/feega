@@ -56,3 +56,36 @@ describe('problemsAt', () => {
     expect(problemsAt({ file: 'src/a.svelte', line: 99 }, checkProblems([issue({})]))).toEqual([]);
   });
 });
+
+import { DriftScope } from '../messages';
+import { buttonProblems, driftProblems, selectorsOf } from './problem-pins';
+
+const drift = { excepted: 0, styles: [{ token: '--white', value: '#fff', occurrences: [{ file: 'src/a.svelte', line: 4, col: 3, literal: 'white', replacement: 'var(--white)', selector: '.lead' }, { file: 'src/a.svelte', line: 9, col: 3, literal: '#fff', replacement: 'var(--white)' }] }] };
+
+describe('driftProblems', () => {
+  it('places a rule occurrence through its resolved selector', () => {
+    const [first] = driftProblems(DriftScope.Colour, drift, { '.lead': 'src/a.svelte:2:3' });
+    expect(first).toMatchObject({ origin: Origin.Drift, from: 'Design system', label: 'Unlinked colour', src: 'src/a.svelte:2:3' });
+  });
+
+  it('leaves a rule occurrence without a place until its selector resolves', () => {
+    expect(driftProblems(DriftScope.Colour, drift, {})[0].src).toBeNull();
+  });
+
+  it('places an inline occurrence at its own position and keeps the link target', () => {
+    const second = driftProblems(DriftScope.Colour, drift, {})[1];
+    expect(second.src).toBe('src/a.svelte:9:3');
+    expect(second.drift).toEqual({ scope: DriftScope.Colour, token: '--white', at: { file: 'src/a.svelte', line: 9, col: 3 } });
+  });
+
+  it('collects the selectors to resolve', () => {
+    expect(selectorsOf(drift)).toEqual(['.lead']);
+  });
+});
+
+describe('buttonProblems', () => {
+  it('shows a detached button on its element', () => {
+    const [one] = buttonProblems([{ file: 'src/a.svelte', line: 12, col: 3, tag: 'button', label: 'Buy now', variant: null, differences: [], context: '' }]);
+    expect(one).toMatchObject({ label: 'Detached button', src: 'src/a.svelte:12:3' });
+  });
+});

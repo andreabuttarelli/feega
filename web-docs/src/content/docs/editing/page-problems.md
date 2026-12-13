@@ -1,0 +1,34 @@
+---
+title: Page problems
+description: Every problem on the page, as a badge on the element and a list in the right bar.
+sidebar:
+  order: 40
+---
+
+With nothing selected, the right bar shows a summary of the page: Flow, Personas, Checks, Content and Changes. Click a row to open it.
+
+## Badges on the page
+
+A round badge sits on each element that has a problem. Orange is a warning, red is an error, blue is a note. Hover for the message, the source file and line, and the actions. Layers with a problem carry a dot of the same colour.
+
+Click a badge to select the element and open its **Issues** tab. The tab sits next to **Style** in the right bar and shows a count. Cards show the source, severity, message, `file:line` and the actions. With more than one source, chips at the top filter the list.
+
+## Sources
+
+| Source | What it finds | Action |
+|---|---|---|
+| Checks | Broken links, missing images, console errors, overflow | Ask agent to fix |
+| Personas | Notes from persona reviews | Ask agent to fix |
+| Impeccable | Design findings such as gradient text or low contrast | Ask agent to fix |
+| Copy | Em dashes, mixed quotes, ellipses, stock AI words, odd spaces | Fix text |
+| Design system | Colours and text styles not linked to a token, buttons that do not use the shared Button | Link, or Ask agent to fix |
+
+**Fix text** rewrites the text in the source through the normal edit path, so it shows in Changes and can be undone. **Link** replaces the raw value with its token.
+
+## Hide badges
+
+Open the Checks menu in the top bar. The **Badges** group has one switch per source and **Hide all**. The choice is kept between sessions and applies to the page badges and the layer dots.
+
+## Impeccable
+
+Impeccable runs `npx impeccable detect --json --changed` after you save. **Audit design** in the Checks menu scans the running page. If Impeccable is not in the project, the menu offers **Install Impeccable**, which runs `npm i -D impeccable` only when you click.

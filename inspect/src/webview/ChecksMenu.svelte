@@ -8,16 +8,19 @@
   import ChecksPanel from './ChecksPanel.svelte';
   import { SECTION_OF_FIX, Section } from './checks-section';
   import { tabCount } from './tab-badge';
+  import { SOURCES, SOURCE_LABEL, type Origin } from './problem-pins';
   import { AuditState } from '../host/design-audit/design-audit';
 
   const NO_SEVERITY = 'none';
 
-  let { findings, onshow, seo, open = $bindable(false), badges = true, onbadges = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; badges?: boolean; onbadges?: (on: boolean) => void; design?: { state: AuditState; running: boolean }; onaudit?: () => void; oninstall?: () => void } = $props();
+  let { findings, onshow, seo, open = $bindable(false), shown = [], onshown = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; shown?: Origin[]; onshown?: (shown: Origin[]) => void; design?: { state: AuditState; running: boolean }; onaudit?: () => void; oninstall?: () => void } = $props();
 
   let section = $state(Section.Checks);
 
   const badge = $derived(tabCount(findings.length));
   const severity = $derived(worstSeverity(findings) ?? NO_SEVERITY);
+
+  const toggled = (origin: Origin) => (shown.includes(origin) ? shown.filter((one) => one !== origin) : [...shown, origin]);
 
   const fix = (chosen: Fix) => (section = SECTION_OF_FIX[chosen]);
 </script>
@@ -42,7 +45,13 @@
         {:else}
           <button type="button" class="checks-seo" data-testid="design-audit" disabled={design.running} onclick={onaudit}>{design.running ? 'Auditing design…' : 'Audit design'}</button>
         {/if}
-        <button type="button" class="checks-seo" data-testid="checks-badges" aria-pressed={badges} onclick={() => onbadges(!badges)}>{badges ? 'Hide problem badges' : 'Show problem badges'}</button>
+        <div class="checks-badges" role="group" aria-label="Badges on the page" data-testid="checks-badges">
+          <span class="checks-badges-title">Badges</span>
+          {#each SOURCES as origin (origin)}
+            <button type="button" class="checks-source" class:on={shown.includes(origin)} aria-pressed={shown.includes(origin)} data-testid="badge-source" data-source={origin} onclick={() => onshown(toggled(origin))}>{SOURCE_LABEL[origin]}</button>
+          {/each}
+          <button type="button" class="checks-source" data-testid="badges-all" onclick={() => onshown(shown.length === SOURCES.length ? [] : [...SOURCES])}>{shown.length === SOURCES.length ? 'Hide all' : 'Show all'}</button>
+        </div>
         <button type="button" class="checks-seo" data-testid="checks-seo" onclick={() => (section = Section.Seo)}>Edit page SEO</button>
       {/if}
     </Popover.Content>
@@ -107,6 +116,38 @@
     font-size: var(--ui-text-sm);
     text-align: left;
     cursor: pointer;
+  }
+
+  .checks-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 10px var(--ui-space-4);
+    border-top: 1px solid var(--ui-divider);
+  }
+
+  .checks-badges-title {
+    width: 100%;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .checks-source {
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .checks-source.on {
+    background: var(--ui-thumb);
+    color: var(--ui-thumb-ink);
   }
 
   .checks-back {

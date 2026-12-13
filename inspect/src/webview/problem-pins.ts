@@ -1,6 +1,7 @@
 import type { DesignFinding } from '../host/design-audit/design-audit';
 import { DesignSeverity } from '../host/design-audit/design-audit';
-import type { Source } from '../messages';
+import type { Detached } from '@feega/live-edit/detached-buttons';
+import { DriftScope, type DriftPlace, type DriftView, type Source } from '../messages';
 import { sourceOf } from '../personas/review-pins';
 import { ReviewStatus, type ReviewNote } from '../personas/reviews';
 import type { CopyFinding } from './copy-checks';
@@ -11,10 +12,13 @@ export enum Origin {
   Check = 'check',
   Persona = 'persona',
   Design = 'design',
-  Copy = 'copy'
+  Copy = 'copy',
+  Drift = 'drift'
 }
 
-export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding };
+export type DriftFix = { scope: DriftScope; token: string; at: DriftPlace };
+
+export type Problem = { id: string; origin: Origin; severity: Severity; from: string; label: string; text: string; src: string | null; issue?: Issue; note?: ReviewNote; finding?: DesignFinding; copy?: CopyFinding; drift?: DriftFix; button?: Detached };
 
 export type ProblemPin = { id: string; source: Source; stack: number; problem: Problem };
 
@@ -26,6 +30,7 @@ const SLOT_PREFIX = 'problem:';
 const CHECKS = 'Checks';
 const DESIGN = 'Impeccable';
 const COPY = 'Copy';
+const DRIFT = 'Design system';
 
 const FRICTION_SEVERITY: Record<Friction, Severity> = { [Friction.Blocker]: Severity.Error, [Friction.Friction]: Severity.Warning };
 
@@ -48,6 +53,34 @@ export const personaProblems = (notes: ReviewNote[], route: string): Problem[] =
 
 export const designProblems = (findings: DesignFinding[], resolved: Resolved): Problem[] =>
   findings.map((finding) => ({ id: `design|${finding.rule}|${finding.file}|${finding.line}|${finding.selector}`, origin: Origin.Design, severity: DESIGN_SEVERITY[finding.severity], from: DESIGN, label: finding.name, text: finding.description, src: designSrc(finding, resolved), finding }));
+
+export const SOURCE_LABEL: Record<Origin, string> = { [Origin.Check]: CHECKS, [Origin.Persona]: 'Personas', [Origin.Design]: DESIGN, [Origin.Copy]: COPY, [Origin.Drift]: DRIFT };
+
+export const SOURCES = Object.values(Origin);
+
+const DRIFT_LABEL: Record<DriftScope, string> = { [DriftScope.Colour]: 'Unlinked colour', [DriftScope.Text]: 'Hand-set text style' };
+
+const driftSrc = (place: DriftPlace & { selector?: string }, resolved: Resolved): string | null => (place.selector ? (resolved[place.selector] ?? null) : `${place.file}:${place.line}:${place.col}`);
+
+export function driftProblems(scope: DriftScope, view: DriftView | null, resolved: Resolved): Problem[] {
+  return (view?.styles ?? []).flatMap((style) =>
+    style.occurrences.map((one) => ({
+      id: `drift|${scope}|${one.file}|${one.line}|${one.col}`,
+      origin: Origin.Drift,
+      severity: Severity.Warning,
+      from: DRIFT,
+      label: DRIFT_LABEL[scope],
+      text: `${one.literal} should be ${one.replacement}`,
+      src: driftSrc(one, resolved),
+      drift: { scope, token: style.token, at: { file: one.file, line: one.line, col: one.col } }
+    }))
+  );
+}
+
+export const buttonProblems = (detached: Detached[]): Problem[] =>
+  detached.map((one) => ({ id: `button|${one.file}|${one.line}|${one.col}`, origin: Origin.Drift, severity: Severity.Warning, from: DRIFT, label: 'Detached button', text: `<${one.tag}> "${one.label}" does not use the shared Button`, src: `${one.file}:${one.line}:${one.col}`, button: one }));
+
+export const selectorsOf = (view: DriftView | null): string[] => (view?.styles ?? []).flatMap((style) => style.occurrences.flatMap((one) => (one.selector ? [one.selector] : [])));
 
 export const copyProblems = (findings: CopyFinding[]): Problem[] => findings.map((found) => ({ id: `copy|${found.rule}|${found.at}`, origin: Origin.Copy, severity: found.severity, from: COPY, label: found.label, text: found.message, src: found.at, copy: found }));
 

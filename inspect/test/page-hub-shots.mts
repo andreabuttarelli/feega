@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ const SITE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url))
 const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
 const SETTLE_MS = 2500;
 const PROBE_WAIT_MS = 90_000;
+const DRIFT = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/design-drift');
 const PRICING_FILE = 'src/routes/pricing/+page.svelte';
 mkdirSync(SHOTS, { recursive: true });
 
@@ -23,6 +24,15 @@ function site(prefix: string, write: (root: string, file: string, text: string) 
   symlinkSync(MODULES, join(root, 'node_modules'));
   write(root, 'src/routes/+page.svelte', '');
   return root;
+}
+
+function withImpeccable(root: string) {
+  if (existsSync(join(root, 'node_modules/impeccable'))) {
+    return;
+  }
+  mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
+  symlinkSync(join(MODULES, 'impeccable'), join(root, 'node_modules/impeccable'));
+  symlinkSync(join(MODULES, '.bin/impeccable'), join(root, 'node_modules/.bin/impeccable'));
 }
 
 const put = (root: string, file: string, text: string) => (mkdirSync(dirname(join(root, file)), { recursive: true }), writeFileSync(join(root, file), text));
@@ -41,6 +51,7 @@ const bare = site('hub-empty-', (root) => {
 
 const PRICING = `<script>
   import { onMount } from 'svelte';
+  import Button from '$lib/Button.svelte';
   onMount(() => console.error('Plan table failed to load'));
 </script>
 
@@ -54,10 +65,15 @@ const PRICING = `<script>
   <img src="/plans-missing.png" alt="Plan comparison" width="160" height="60" />
   <p class="lede">Unlock seamless billing. We don't lock you in.</p>
   <h3>Empower robust teams</h3>
+  <Button variant="primary">Choose plan</Button>
+  <button class="cta">Buy now</button>
   <a href="/signup">Start free — no card</a><a href="/gone">Compare plans</a><a href="/about">Learn more…</a>
 </section>
 
-<style>${CSS}</style>
+<style>${CSS}
+  .cta { padding: 6px 10px; border-radius: 0; background: #ff6a1a; color: #ffffff; font-size: 14px; }
+  .lede { color: #fff; }
+</style>
 `;
 
 const full = site('hub-full-', (root) => {
@@ -65,6 +81,8 @@ const full = site('hub-full-', (root) => {
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
   put(root, 'src/routes/+page.svelte', `<section class="hero"><h1>Home</h1><a href="/pricing">See pricing</a></section><style>${CSS}</style>`);
   put(root, PRICING_FILE, PRICING);
+  put(root, 'src/app.css', readFileSync(join(DRIFT, 'src/app.css'), 'utf8'));
+  put(root, 'src/lib/Button.svelte', readFileSync(join(DRIFT, 'src/lib/Button.svelte'), 'utf8'));
   put(root, 'src/routes/pricing/+error.svelte', `<h1>Something broke</h1>`);
   put(root, 'src/routes/signup/+page.svelte', `<section class="hero"><h1>Sign up</h1><a href="/pricing">Back to pricing</a></section><style>${CSS}</style>`);
   put(root, 'src/routes/about/+page.svelte', `<section class="hero"><h1>About</h1><a href="/pricing">Pricing</a></section><style>${CSS}</style>`);
@@ -107,6 +125,7 @@ async function clickIn(panel: Awaited<ReturnType<typeof openPanel>>, selector: s
 
 async function open(root: string, route: string) {
   const panel = await openPanel(root, DARK);
+  withImpeccable(root);
   await panel.page.setViewportSize({ width: 1600, height: 1000 });
   await panel.page.waitForTimeout(SETTLE_MS);
   await panel.reply({ kind: 'app', url: panel.url, styling: panel.styling, prefs: { size: 'full', custom: { width: 1280, height: 800 }, barClosed: false, editorMode: 'design', route }, breakpoints: await breakpointsOf(root), themes: await themesOf(root) });
@@ -154,12 +173,12 @@ await page.locator('[data-testid=element-style-tab]').click();
 await page.waitForTimeout(600);
 await shoot(page, '4-style-tab.png');
 await page.locator('[data-testid=checks-button]').click();
-await page.locator('[data-testid=checks-badges]').click();
+await page.locator('[data-testid=badges-all]').click();
 await page.keyboard.press('Escape');
 await page.waitForTimeout(600);
 await shoot(page, '6-badges-hidden.png');
 await page.locator('[data-testid=checks-button]').click();
-await page.locator('[data-testid=checks-badges]').click();
+await page.locator('[data-testid=badges-all]').click();
 await page.evaluate(() => { (window as unknown as { __df: unknown[] }).__df = []; window.addEventListener('message', (e) => { if (e.data?.kind === 'design-findings') { (window as unknown as { __df: unknown[] }).__df.push({ scope: e.data.scope, state: e.data.state, n: e.data.findings.length, sel: e.data.findings.map((f: { selector: string | null; file: string | null; line: number; rule: string }) => `${f.rule}@${f.selector ?? f.file + ':' + f.line}`) }); } }); });
 await page.locator('[data-testid=design-audit]').click();
 await page.keyboard.press('Escape');
@@ -173,12 +192,32 @@ await page.waitForTimeout(600);
 await shoot(page, '7-impeccable.png');
 await clickIn(panel, 'a[href="/signup"]');
 await page.locator('[data-testid=element-issues-tab]').click();
+await page.waitForTimeout(2000);
+await page.locator('[data-testid=element-issues-tab]').click();
+await page.waitForTimeout(800);
+console.log('ORIGINS', await page.locator('[data-testid=element-issue]').evaluateAll((els) => els.map((el) => el.getAttribute('data-origin'))), await page.locator('[data-testid=problem-badge]').count());
 await page.locator('[data-testid=element-issue][data-origin=copy]').first().waitFor({ timeout: 20_000 });
 await page.waitForTimeout(600);
 await shoot(page, '8-copy.png');
-await page.locator('[data-testid=element-issue][data-origin=copy] [data-testid=element-issue-apply]').first().click();
+await page.locator('[data-testid=element-issue][data-origin=copy] [data-testid=element-issue-text]').first().click();
 await page.waitForTimeout(2500);
 const written = readFileSync(join(full, PRICING_FILE), 'utf8');
 console.log('copy fix written', written.includes('Start free, no card'), !written.includes('Start free — no card'));
+
+await page.keyboard.press('Escape');
+await page.locator('[aria-label="Dismiss"], [data-testid=toast-close]').first().click({ timeout: 1000 }).catch(() => undefined);
+await page.waitForTimeout(1500);
+await shoot(page, '9-sources-on-page.png');
+await clickIn(panel, 'button.cta');
+await page.locator('[data-testid=element-issues-tab]').click();
+await page.locator('[data-testid=element-issue]').first().waitFor({ timeout: 20_000 });
+console.log('SOURCES', await page.locator('[data-testid=issue-source]').allTextContents());
+await shoot(page, '10-issues-all.png');
+const chip = page.locator('[data-testid=issue-source][data-source=drift]');
+if (await chip.count()) {
+  await chip.click();
+  await page.waitForTimeout(500);
+}
+await shoot(page, '11-issues-filtered.png');
 console.log('page hub shots: ok');
 await panel.close();

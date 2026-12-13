@@ -23,7 +23,7 @@
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { DriftScope, AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, toHost } from './host';
   import SessionEnded from './SessionEnded.svelte';
   import { imageSaved } from './image-file.svelte';
@@ -76,7 +76,7 @@
   import ContentSide from './ContentSide.svelte';
   import PageForm from './PageForm.svelte';
   import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
-  import { Fix, findingsOf, h1Of } from '../audit';
+  import { Check, Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
@@ -272,8 +272,9 @@
   import { ElementTab } from './tabs';
   import ProblemBadges from './ProblemBadges.svelte';
   import { HubSection, fieldsOnPage, hubRows } from './page-hub';
-  import { Origin as ProblemOrigin, checkProblems, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
+  import { Origin as ProblemOrigin, SOURCES, buttonProblems, checkProblems, driftProblems, selectorsOf, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
   import { designFixPrompt } from './design-fix';
+  import { ProblemAction } from './problem-actions';
   import { copyFindings, copyFixPrompt } from './copy-checks';
   import { AuditScope, AuditState, type DesignFinding } from '../host/design-audit/design-audit';
   import { problemTracking } from './problem-tracking.svelte';
@@ -551,7 +552,7 @@
   const hubPage = $derived(pages.find((one) => one.route === shownRoute) ?? pages.find((one) => one.dynamic && matchRoute(one.route, shownRoute)));
   const hubProblems = $derived(siteChecks.problems(pages).find((one) => one.route === (hubPage?.route ?? shownRoute)));
   const hubIssues = $derived(hubProblems?.issues ?? []);
-  let problemsHidden = $state(false);
+  let sourcesShown = $state<ProblemOrigin[]>([...SOURCES]);
   let elementTab = $state(ElementTab.Style);
   let wantIssues = false;
   let designSource = $state<DesignFinding[]>([]);
@@ -559,23 +560,8 @@
   let designResolved = $state<Resolved>({});
   let designState = $state(AuditState.Ready);
   let designRunning = $state(false);
-  const copyList = $derived(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value }))));
-  const allProblems = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
-  const shownProblems = $derived(problemsHidden ? [] : allProblems);
-  const problemList = $derived(problemPins(shownProblems));
-  const problemFlags = $derived(flagsOf(shownProblems));
-  const pickedProblems = $derived(picked ? worstFirst(problemsAt(picked.source, allProblems)) : []);
-  const problemTrack = problemTracking((slot, source) => bridge.track(slot, source));
-  const hubFacts = $derived({
-    route: hubPage?.route ?? shownRoute,
-    pages,
-    notes: personasShared.notes,
-    findings: findings.length,
-    issues: { errors: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona && one.severity === SiteSeverity.Error).length, total: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona).length, checked: hubProblems?.checked ?? false },
-    fields: fieldsOnPage((contentState?.fields ?? []).map((field) => ({ at: field.at, value: field.value })), hubPage?.file),
-    changes
-  });
   let checksOpen = $state(false);
+  const DRIFT_CHECKS = new Set([Check.StyleDrift, Check.TextDrift, Check.DetachedButtons]);
   const DESIGN_SCAN_DEBOUNCE_MS = 1500;
   const personaFolk = $derived(folkOf(personasShared.personas));
   const fileOfRoute = (at: string) => pages.find((row) => row.route === at)?.file ?? null;
@@ -645,7 +631,7 @@
 
   $effect(() => {
     const items = outline.slice(0, OUTLINE_PROBE_CAP);
-    if (editorMode !== EditorMode.Cms || !bridged || role === Role.Client) {
+    if (!bridged || role === Role.Client) {
       return;
     }
     let live = true;
@@ -1005,6 +991,22 @@
 
   let auditPaths = $state<string[]>([]);
   const findings = $derived(findingsOf({ seo, h1: h1Of(layers), paths: auditPaths, drift: unlinkedTotal(drift), textDrift: unlinkedTotal(textDrift), detached: buttons?.detached.length ?? 0 }));
+  const copyList = $derived(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value }))));
+  const allProblems = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
+  const shownProblems = $derived(allProblems.filter((one) => sourcesShown.includes(one.origin)));
+  const problemList = $derived(problemPins(shownProblems));
+  const problemFlags = $derived(flagsOf(shownProblems));
+  const pickedProblems = $derived(picked ? worstFirst(problemsAt(picked.source, allProblems)) : []);
+  const problemTrack = problemTracking((slot, source) => bridge.track(slot, source));
+  const hubFacts = $derived({
+    route: hubPage?.route ?? shownRoute,
+    pages,
+    notes: personasShared.notes,
+    findings: findings.filter((one) => !DRIFT_CHECKS.has(one.check)).length,
+    issues: { errors: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona && one.severity === SiteSeverity.Error).length, total: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona).length, checked: hubProblems?.checked ?? false },
+    fields: fieldsOnPage((contentState?.fields ?? []).map((field) => ({ at: field.at, value: field.value })), hubPage?.file),
+    changes
+  });
   $effect(() => {
     void seoRoute;
     toHost({ kind: ToHost.AuditPaths });
@@ -1617,6 +1619,15 @@
 
   let pendingState: PageStateChoice | null = null;
 
+  function act(problem: Problem, action: ProblemAction) {
+    const run: Record<ProblemAction, () => void> = {
+      [ProblemAction.Agent]: () => askAboutProblem(problem),
+      [ProblemAction.Text]: () => applyCopy(problem),
+      [ProblemAction.Link]: () => problem.drift && toHost({ kind: ToHost.DriftLink, ...problem.drift })
+    };
+    run[action]();
+  }
+
   function applyCopy(problem: Problem) {
     const found = problem.copy;
     if (!found?.fixed) {
@@ -1632,6 +1643,10 @@
     }
     if (problem.origin === ProblemOrigin.Copy && problem.copy) {
       askAiAbout(copyFixPrompt(problem.copy, shownRoute));
+      return;
+    }
+    if (problem.origin === ProblemOrigin.Drift) {
+      askAiAbout(driftFixPrompt(problem, shownRoute, hubPage?.file ?? null));
       return;
     }
     if (problem.origin === ProblemOrigin.Design) {
@@ -1663,6 +1678,15 @@
     void resolveSelectors(m.findings);
   }
 
+  $effect(() => {
+    shownRoute;
+    const wanted = [...selectorsOf(drift), ...selectorsOf(textDrift)];
+    if (!bridged || wanted.length === 0) {
+      return;
+    }
+    untrack(() => void resolveSelectors(wanted.map((selector) => ({ selector }) as DesignFinding)));
+  });
+
   function auditDesign() {
     designRunning = true;
     toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Browser, url: url ? pageUrlOf(shownRoute, url) : undefined });
@@ -1673,7 +1697,7 @@
     if (!bridged) {
       return;
     }
-    const timer = setTimeout(() => toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), DESIGN_SCAN_DEBOUNCE_MS);
+    const timer = setTimeout(() => (toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), toHost({ kind: ToHost.DesignRead })), DESIGN_SCAN_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
   });
@@ -1944,7 +1968,7 @@
   }
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemsHidden, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -1972,7 +1996,7 @@
     manual = prefs.examples ?? manual;
     chosenExamples = prefs.chosenExamples ?? chosenExamples;
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
-    problemsHidden = prefs.problemsHidden ?? problemsHidden;
+    sourcesShown = (prefs.problemSources ?? sourcesShown) as ProblemOrigin[];
     editorMode = editorModeOf(prefs.editorMode);
     tab = DEFAULT_TAB;
     editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
@@ -3437,7 +3461,7 @@
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BranchMenu edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), pickSwitch(SwitchMode.Changes))} />
-      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} badges={!problemsHidden} onbadges={(on) => ((problemsHidden = !on), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
+      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
@@ -3535,7 +3559,7 @@
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
-          <ProblemBadges pins={problemList} rects={problemTrack.rects} scale={fit.scale} onfix={(pin) => askAboutProblem(pin.problem)} onapply={(pin) => applyCopy(pin.problem)} onselect={(pin) => ((wantIssues = true), select(pin.source))} />
+          <ProblemBadges pins={problemList} rects={problemTrack.rects} scale={fit.scale} onact={act} onselect={(pin) => ((wantIssues = true), select(pin.source))} />
           <ReviewPins pins={reviewPins} rects={reviewTrack.rects} notes={personasShared.notes} folk={personaFolk} scale={fit.scale} onfix={(note) => askAiAbout(fixNotePrompt(note, fileOfRoute(note.route)))} onreview={(note) => askAiAbout(reviewPrompt(note.route, note.persona, note.device ?? 'desktop', personasShared.notes))} onresolve={(note) => personasShared.update(note.id, { status: ReviewStatus.Resolved })} />
           {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           {#each pins as pin (pin.id)}
@@ -3712,7 +3736,7 @@
         {:else if picked}
           <ElementTabs value={elementTab} issues={pickedProblems.length} onpick={(next) => (elementTab = next)} />
           {#if elementTab === ElementTab.Issues}
-            <ElementIssues items={pickedProblems} onfix={askAboutProblem} onapply={applyCopy} />
+            <ElementIssues items={pickedProblems} onact={act} />
           {:else}
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />

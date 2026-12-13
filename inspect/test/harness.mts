@@ -552,7 +552,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await auditPaths();
     }
     if (m.kind === ToHost.DesignAudit) {
-      await reply({ kind: ToView.DesignFindings, scope: m.scope, ...(await impeccableAudit(appRoot).run(m.scope, m.url)) });
+      const audited = await impeccableAudit(appRoot).run(m.scope, m.url);
+      await reply({ kind: ToView.DesignFindings, scope: m.scope, ...audited });
     }
     if (m.kind === ToHost.Undo || m.kind === ToHost.Revert) {
       const out = await edits.undo();
