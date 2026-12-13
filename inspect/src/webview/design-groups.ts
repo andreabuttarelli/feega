@@ -18,20 +18,40 @@ export enum Section {
   Components = 'Components'
 }
 
-export const PAGE_SIZE: Record<Section, number> = {
-  [Section.Colours]: 12,
-  [Section.RawColours]: 12,
-  [Section.Fonts]: 6,
-  [Section.TextStyles]: 8,
-  [Section.FontSizes]: 8,
-  [Section.Radii]: 12,
-  [Section.Spacing]: 12,
-  [Section.Shadows]: 8,
-  [Section.Other]: 8,
-  [Section.Typography]: 8,
-  [Section.RepeatedOneOffs]: 6,
-  [Section.LoadedFonts]: 6,
-  [Section.Components]: 6
+enum PageUnit {
+  Rows = 'rows',
+  Items = 'items'
+}
+
+type Page = { unit: PageUnit; count: number };
+
+const rows = (count: number): Page => ({ unit: PageUnit.Rows, count });
+const items = (count: number): Page => ({ unit: PageUnit.Items, count });
+
+const PAGE: Record<Section, Page> = {
+  [Section.Colours]: rows(2),
+  [Section.RawColours]: rows(2),
+  [Section.Fonts]: items(6),
+  [Section.TextStyles]: items(8),
+  [Section.FontSizes]: items(8),
+  [Section.Radii]: rows(2),
+  [Section.Spacing]: rows(2),
+  [Section.Shadows]: rows(2),
+  [Section.Other]: items(8),
+  [Section.Typography]: items(8),
+  [Section.RepeatedOneOffs]: items(6),
+  [Section.LoadedFonts]: items(6),
+  [Section.Components]: items(6)
+};
+
+export const FALLBACK_COLUMNS = 6;
+
+export const isGrid = (section: Section) => PAGE[section].unit === PageUnit.Rows;
+
+export const pageSizeOf = (section: Section, columns: number) => {
+  const page = PAGE[section];
+
+  return page.unit === PageUnit.Rows ? page.count * columns : page.count;
 };
 
 export type Group = { kind: Kind; title: Section; items: DesignItem[] };

@@ -8,7 +8,7 @@ import { Origin } from '@feega/live-edit/type-origin';
 import type { TypeRow } from '@feega/live-edit/type-styles';
 import type { ButtonReport } from '@feega/live-edit/detached-buttons';
 import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
-import { PAGE_SIZE, Section } from './design-groups';
+import { FALLBACK_COLUMNS, Section, pageSizeOf } from './design-groups';
 import DesignPanel from './DesignPanel.svelte';
 
 const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
@@ -132,7 +132,7 @@ describe('design system page', () => {
 
     const swatches = [...document.querySelectorAll('[data-testid=design-card] [data-testid=design-sample]')] as HTMLElement[];
 
-    expect(swatches).toHaveLength(PAGE_SIZE[Section.Colours] + PAGE_SIZE[Section.RawColours]);
+    expect(swatches).toHaveLength(pageSizeOf(Section.Colours, FALLBACK_COLUMNS) + pageSizeOf(Section.RawColours, FALLBACK_COLUMNS));
     expect(swatches.every((swatch) => swatch.style.height === '72px')).toBe(true);
     expect(document.querySelectorAll('[data-testid=design-group]')).toHaveLength(2);
   });
@@ -431,9 +431,9 @@ describe('design system paging', () => {
   it('shows one page of raw colours and keeps the total in the header', () => {
     show([...named(3), ...rawColours(49)]);
 
-    expect(cards('Raw colours')).toBe(PAGE_SIZE[Section.RawColours]);
+    expect(cards('Raw colours')).toBe(pageSizeOf(Section.RawColours, FALLBACK_COLUMNS));
     expect(group('Raw colours').querySelector('.count')!.textContent).toBe('49');
-    expect(more('Raw colours')!.textContent).toContain('See more (37)');
+    expect(more('Raw colours')!.textContent).toContain(`See more (${49 - FALLBACK_COLUMNS * 2})`);
     expect(more('Colours')).toBeNull();
   });
 
@@ -442,9 +442,9 @@ describe('design system paging', () => {
 
     click(more('Raw colours')!);
 
-    expect(cards('Raw colours')).toBe(24);
-    expect(cards('Colours')).toBe(PAGE_SIZE[Section.Colours]);
-    expect(more('Raw colours')!.textContent).toContain('See more (25)');
+    expect(cards('Raw colours')).toBe(FALLBACK_COLUMNS * 4);
+    expect(cards('Colours')).toBe(pageSizeOf(Section.Colours, FALLBACK_COLUMNS));
+    expect(more('Raw colours')!.textContent).toContain(`See more (${49 - FALLBACK_COLUMNS * 4})`);
   });
 
   it('keeps a section expanded after choosing a card', () => {
@@ -453,15 +453,15 @@ describe('design system paging', () => {
 
     click(card('raw0'));
 
-    expect(cards('Raw colours')).toBe(24);
+    expect(cards('Raw colours')).toBe(FALLBACK_COLUMNS * 4);
   });
 
   it('pages the text styles and the fonts loaded', () => {
     const rows: TypeRow[] = Array.from({ length: 11 }, (_, at) => ({ id: `t${at}`, name: `.t${at}`, origin: Origin.Class, family: `Face${at}, serif`, weight: null, size: '16px', leading: null, tracking: null, file: 'a.css', line: at + 1, col: 1 }));
     show([brand], { typography: rows });
 
-    expect(document.querySelectorAll('[data-testid=type-row]')).toHaveLength(PAGE_SIZE[Section.Typography]);
-    expect(document.querySelectorAll('[data-testid=type-family]')).toHaveLength(PAGE_SIZE[Section.LoadedFonts]);
+    expect(document.querySelectorAll('[data-testid=type-row]')).toHaveLength(pageSizeOf(Section.Typography, FALLBACK_COLUMNS));
+    expect(document.querySelectorAll('[data-testid=type-family]')).toHaveLength(pageSizeOf(Section.LoadedFonts, FALLBACK_COLUMNS));
     expect(document.querySelectorAll('[data-testid=see-more]')).toHaveLength(2);
   });
 });

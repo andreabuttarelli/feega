@@ -104,7 +104,7 @@
         <h4>{group.title} <span class="count">{group.items.length}</span></h4>
         <Paged items={group.items} section={group.title}>
           {#snippet children(visible)}
-            <div class="grid" data-layout={layout}>
+            <div class="grid" data-layout={layout} data-paged-grid>
               {#each visible as item (item.id)}
                 {@const style = driftFor(drift, item.token)}
                 <div class="cell">

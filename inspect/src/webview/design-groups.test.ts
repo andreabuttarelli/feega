@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Kind } from '@feega/live-edit/design-system';
 import type { DesignItem } from '../messages';
-import { PAGE_SIZE, Section, affectedOf, editOf, groupsOf, placeOf, placesLabel, placeParts, seeMoreLabel, tokenEditOf, usesShown, USES_SHOWN } from './design-groups';
+import { Section, pageSizeOf, affectedOf, editOf, groupsOf, placeOf, placesLabel, placeParts, seeMoreLabel, tokenEditOf, usesShown, USES_SHOWN } from './design-groups';
 
 const item = (id: string, kind: Kind, extra: Partial<DesignItem> = {}): DesignItem => ({ id, kind, value: id.split(':')[1], count: 1, uses: [], ...extra });
 
@@ -102,16 +102,20 @@ describe('usage list', () => {
 });
 
 describe('page sizes', () => {
-  it('give colour grids two rows and the lists their own page', () => {
-    expect(PAGE_SIZE[Section.Colours]).toBe(12);
-    expect(PAGE_SIZE[Section.RawColours]).toBe(12);
-    expect(PAGE_SIZE[Section.Fonts]).toBe(6);
-    expect(PAGE_SIZE[Section.TextStyles]).toBe(8);
+  it('give grid sections whole rows of the columns on screen', () => {
+    expect(pageSizeOf(Section.Colours, 10)).toBe(20);
+    expect(pageSizeOf(Section.RawColours, 6)).toBe(12);
+    expect(pageSizeOf(Section.Radii, 4)).toBe(8);
+  });
+
+  it('give list sections a fixed number of items whatever the columns', () => {
+    expect(pageSizeOf(Section.Fonts, 10)).toBe(6);
+    expect(pageSizeOf(Section.TextStyles, 3)).toBe(8);
   });
 
   it('cover every titled group', () => {
     const groups = groupsOf([item('colour:#fff', Kind.Colour), item('--ink', Kind.Colour, { token: '--ink' }), item('other:--x', Kind.Other, { token: '--x' })]);
 
-    expect(groups.every((g) => PAGE_SIZE[g.title] > 0)).toBe(true);
+    expect(groups.every((g) => pageSizeOf(g.title, 5) > 0)).toBe(true);
   });
 });

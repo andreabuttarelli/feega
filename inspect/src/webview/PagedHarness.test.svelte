@@ -16,7 +16,7 @@
 
 <Paged items={listed} {section} resetKey={filtered ? 'unlinked' : 'all'}>
   {#snippet children(visible)}
-    <ul>
+    <ul data-paged-grid>
       {#each visible as item (item)}
         <li data-testid="entry">{item}</li>
       {/each}
