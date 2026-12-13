@@ -221,11 +221,20 @@ describe('scrolling from the inspector', () => {
   it('a wheel forwarded by the inspector scrolls the page and reports it', () => {
     const { win, send, replies } = bridged();
     const scrolled: number[] = [];
-    win.scrollBy = ((_x: number, y: number) => scrolled.push(y)) as never;
+    win.scrollBy = ((options: ScrollToOptions) => scrolled.push(options.top!)) as never;
     send({ type: 'feega:scroll', dx: 0, dy: 120 });
 
     expect(scrolled).toEqual([120]);
     expect(replies).toContainEqual({ type: 'feega:scrolled' });
+  });
+
+  it('lands at once even when the page smooths its own scrolling', () => {
+    const { win, send } = bridged();
+    const behaviors: (string | undefined)[] = [];
+    win.scrollBy = ((options: ScrollToOptions) => behaviors.push(options.behavior)) as never;
+    send({ type: 'feega:scroll', dx: 0, dy: 100 });
+
+    expect(behaviors).toEqual(['instant']);
   });
 });
 

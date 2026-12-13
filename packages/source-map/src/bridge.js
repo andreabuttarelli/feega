@@ -224,7 +224,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       sendTree();
     },
     [SCROLL]: (request) => {
-      win.scrollBy(request.dx, request.dy);
+      win.scrollBy({ left: request.dx, top: request.dy, behavior: 'instant' });
       reply({ type: SCROLLED });
     },
     [REVEAL]: (request) => revealSource(win, request),
