@@ -6,6 +6,7 @@ export enum BottomItem {
   Redo = 'redo',
   QuickAsk = 'quick-ask',
   Variant = 'variant',
+  Session = 'session',
   Runtime = 'runtime',
   Focus = 'focus',
   Comments = 'comments',

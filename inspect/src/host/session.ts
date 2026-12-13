@@ -72,6 +72,8 @@ import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
 import { ignoredProblems } from './ignored-config';
 import { fileEdits, type Snapshot, type Written } from './file-edits';
+import { sessions, type Saved } from './git-session/sessions';
+import { DISCARD_ACTION, DISCARD_QUESTION, appliedText } from './git-session/view';
 import { editQueue } from './edit-queue';
 import { classOf, classesAt, classIndex } from './classes';
 import { classImpactOf, holdReason, impactOf } from './impact';
@@ -300,7 +302,22 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await new Promise((done) => setTimeout(done, WATCHER_SEES_WRITE_MS));
     await fetch(new URL(route ?? '/', running.upstream), { signal: AbortSignal.timeout(COMPILE_TIMEOUT_MS) }).catch(() => undefined);
   };
-  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled, () => pageVariantsNow?.active() ?? null);
+  const bookAt = (dir: string) => {
+    if (!platform.sessionRepo) {
+      return undefined;
+    }
+
+    const kept = platform.stored<{ root: string; saved: Saved }>(Stored.Session);
+
+    return sessions({
+      repo: platform.sessionRepo(dir),
+      warn: (text) => void platform.warn(text),
+      save: (saved) => platform.store(Stored.Session, { root: dir, saved }),
+      restored: kept?.root === dir ? kept.saved : undefined
+    });
+  };
+  let book = bookAt(root);
+  const editsAt = (dir: string) => fileEdits(dir, stylingChoice, platform.stored<Snapshot>(Stored.History), pageCompiled, () => pageVariantsNow?.active() ?? null, book);
   let pageVariantsNow: ReturnType<typeof pageVariants>;
   let edits = editsAt(root);
   const queue = editQueue();
@@ -399,8 +416,34 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling } });
   }
 
+  async function postSession() {
+    const view = await book?.view();
+    if (view) {
+      await post({ kind: ToView.Session, view });
+    }
+  }
+
+  async function applySession() {
+    const out = await book?.apply();
+    if (out) {
+      await platform.notify(out.ok ? appliedText(out) : `Could not apply: ${out.reason}`);
+    }
+    await gitChanges.refresh();
+    await postSession();
+  }
+
+  async function discardSession() {
+    if (!(await platform.confirm(DISCARD_QUESTION, DISCARD_ACTION))) {
+      return;
+    }
+
+    reverted();
+    await edited(await edits.discardSession(), null, Replay.History);
+  }
+
   async function postHistory() {
     await platform.store(Stored.History, edits.snapshot());
+    await postSession();
     await post({ kind: ToView.Ignored, entries: await ignoredProblems(root) });
     await post({ kind: ToView.History, changes: edits.history().map((change) => ({ ...change, by: authors.get(change.id) })), canUndo: edits.canUndo(), canRedo: edits.canRedo() });
   }
@@ -1173,6 +1216,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   async function useApp(next: string) {
     app = next;
     root = join(workspace, next);
+    book = bookAt(root);
     edits = editsAt(root);
     usages.dispose();
     usages = usagesOf(root);
@@ -1512,6 +1556,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.FontReplace]: (m) => edits.replaceFont(m.from, m.to, m.google).then((out) => edited(out, null)),
     [ToHost.FontLoad]: (m) => edits.loadFont(m.family).then((out) => edited(out, null)),
     [ToHost.Redo]: () => edits.redo().then((out) => edited(out, null, Replay.History)),
+    [ToHost.SessionApply]: applySession,
+    [ToHost.SessionDiscard]: discardSession,
     [ToHost.Revert]: (m) => revert(m.id),
     [ToHost.RevertThrough]: (m) => revertThrough(m.id),
     [ToHost.Diff]: (m) => showDiff(m.id),

@@ -1,4 +1,5 @@
 import type { GitRun } from './git-panel';
+import type { SessionRepo } from './git-session/repo';
 import type { PublishedBridge } from './local-bridge/publish';
 import type { BridgeState } from './local-bridge/server';
 import type { AgentId, Browser, HostMessage, Source, ViewMessage } from '../messages';
@@ -33,7 +34,8 @@ export enum Stored {
   SkillInstalledSent = 'feegaInspect.skillInstalledSent',
   AiPolicy = 'feegaInspect.aiPolicy',
   AiChats = 'feegaInspect.aiChats',
-  SignInChoice = 'feegaInspect.signInChoice'
+  SignInChoice = 'feegaInspect.signInChoice',
+  Session = 'feegaInspect.session'
 }
 
 import type { Password } from './chrome-session/read';
@@ -67,6 +69,7 @@ export type Platform = Transport & {
   openSettings: (key: SettingKey) => unknown;
   sourceControl: () => unknown;
   git?: (root: string) => GitRun;
+  sessionRepo?: (root: string) => SessionRepo;
   openProject?: (dir: string) => Promise<unknown>;
   notify: (text: string) => unknown;
   warn: (text: string, action?: string) => Promise<boolean>;

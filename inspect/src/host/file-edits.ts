@@ -72,6 +72,7 @@ import { proposalChanges } from './proposal';
 import { filesIn } from './wiring';
 import { scanProject } from './project-scan';
 import { overrideOf, removeOverride, writeOverride } from '../../../packages/source-map/src/variants-store';
+import { Kind, bytesOf, type Sessions } from './git-session/sessions';
 
 export type StructureAsk = { op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace; markup?: string }; wrap?: WrapTag };
 
@@ -167,7 +168,21 @@ const FIGMA_LABEL = 'Figma';
 
 export type ActiveVariant = () => string | null;
 
-export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null) {
+export type Checkpoints = Pick<Sessions, 'record' | 'discardPlan'>;
+
+const labelOf = (change: Change) => [change.prop, change.value, change.at && `at ${change.at}`].filter(Boolean).join(' ');
+
+const textOf = (bytes: Buffer | null): { text: string; encoding?: 'base64' } => {
+  if (bytes === null) {
+    return { text: '' };
+  }
+
+  const text = bytes.toString('utf8');
+
+  return Buffer.from(text, 'utf8').equals(bytes) ? { text } : { text: bytes.toString('base64'), encoding: 'base64' };
+};
+
+export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints) {
   const readNow = (): ReadFile => {
     const id = activeVariant();
     const real = reader(root);
@@ -192,7 +207,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return next;
   };
 
-  async function writtenAll(changes: FileChange[], token: string, note?: string, mode = Commit.Write): Promise<Written> {
+  async function writtenAll(changes: FileChange[], token: string, note?: string, mode = Commit.Write, kind = Kind.Edit): Promise<Written> {
     const step: Step = [];
     const moving = changes.filter((c) => c.before !== c.after);
     if (mode === Commit.Preview) {
@@ -212,15 +227,24 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (mode === Commit.Write) {
       await Promise.all(step.filter((s) => !s.variant).map((s) => mkdir(dirname(s.full), { recursive: true })));
       await Promise.all(step.map((s) => staged(s.full, s.before, s.after, s.encoding, s.variant)));
-      await Promise.all(step.map((s) => (s.variant ? put(s.full, s.after, s.encoding, s.variant) : writeFile(s.full, s.after, s.encoding))));
+      const removes = kind === Kind.Discard;
+      await Promise.all(step.map((s) => (s.variant || removes ? put(s.full, s.after, s.encoding, s.variant) : writeFile(s.full, s.after, s.encoding))));
     }
     steps.push(step);
     undone.length = 0;
     const change = { ...meta, id: ++nextId, files: moving.map((c) => c.path), time: Date.now() };
     log.unshift(change);
     paths.set(step, change);
+    await checkpointed(kind, step, change);
     return { ok: true, path: changes[0]?.path ?? '', written: token, note, touched: moving };
   }
+
+  const checkpointed = async (kind: Kind, step: Step, change: Change, from: 'before' | 'after' = 'before', to: 'before' | 'after' = 'after') => {
+    const files = step.filter((s) => !s.variant).map((s) => ({ path: relative(root, s.full), before: bytesOf(s[from], s.encoding), after: bytesOf(s[to], s.encoding) }));
+    if (checkpoints && files.length) {
+      await checkpoints.record({ kind, label: labelOf(change), files });
+    }
+  };
 
   const callers = async () => (await scanProject(root, Infinity)).sources.map((full) => relative(root, full));
 
@@ -605,7 +629,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
   }
 
-  async function replay(from: Step[], to: Step[], expect: 'before' | 'after', write: 'before' | 'after', empty: string): Promise<Written> {
+  async function replay(from: Step[], to: Step[], expect: 'before' | 'after', write: 'before' | 'after', empty: string, kind: Kind): Promise<Written> {
     const step = from.at(-1);
     if (!step) {
       return { ok: false, reason: empty };
@@ -618,11 +642,12 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     await Promise.all(step.map((s) => staged(s.full, s[expect], s[write], s.encoding, s.variant)));
     await Promise.all(step.map((s) => put(s.full, s[write], s.encoding, s.variant)));
     to.push(step);
+    await checkpointed(kind, step, paths.get(step)!, expect, write);
     return { ok: true, path: step[0]?.full ?? '', written: '' };
   }
 
   async function undoStep(): Promise<Written> {
-    const out = await replay(steps, undone, 'after', 'before', NOTHING_TO_UNDO);
+    const out = await replay(steps, undone, 'after', 'before', NOTHING_TO_UNDO, Kind.Undo);
     const step = undone.at(-1);
     if (out.ok && step) {
       log.splice(log.indexOf(paths.get(step)!), 1);
@@ -631,7 +656,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   }
 
   async function redoOne(): Promise<Written> {
-    const out = await replay(undone, steps, 'before', 'after', NOTHING_TO_REDO);
+    const out = await replay(undone, steps, 'before', 'after', NOTHING_TO_REDO, Kind.Redo);
     const step = steps.at(-1);
     if (out.ok && step) {
       log.unshift(paths.get(step)!);
@@ -769,6 +794,20 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll([{ path, before, after }], '', undefined, Commit.Record);
   }
 
+  async function sessionDiscarded(): Promise<Written> {
+    meta = { at: '', prop: 'discard', value: 'session', scope: '' };
+    const plan = await checkpoints!.discardPlan();
+    const changes = plan.restore.map((r) => {
+      const before = textOf(r.before);
+      const after = textOf(r.after);
+
+      return { path: r.path, before: before.text, after: after.text, encoding: before.encoding ?? after.encoding };
+    });
+    const note = plan.left.length ? `Not restored, changed since Feega: ${plan.left.map((l) => l.path).join(', ')}` : undefined;
+
+    return writtenAll(changes, '', note, Commit.Write, Kind.Discard);
+  }
+
   const skippedNote = (total: number, skipped: Skipped[]): string | undefined => {
     const reasons = [...new Set(skipped.map((s) => s.reason))].join('; ');
     return skipped.length ? `${total - skipped.length} of ${total} changed · skipped: ${reasons}` : undefined;
@@ -860,6 +899,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     propsPlan: (ask: ApplyAsk) => inTurn(() => propsPlanned(ask)),
     applyProps: (ask: ApplyAsk) => inTurn(() => propsWritten(ask)),
     go: (at: string, ask: GoAsk) => inTurn(() => goWritten(at, ask)),
+    discardSession: () => inTurn(sessionDiscarded),
     undo: () => inTurn(undoStep),
     redo: () => inTurn(redoStep),
     undoThrough: (id: number) => inTurn(() => undoThroughStep(id)),
