@@ -13,7 +13,7 @@ export const LOVABLE: Rich = {
       ['Commit author', 'lovable-dev[bot]', 'You'],
       ['Hosting', 'Included', 'Wherever you host today'],
       ['Usage', 'Free has 5 build credits a day', 'No limits'],
-      ['Price', 'Pro is $25 a month', 'Free, Apache-2.0'],
+      ['Price', 'Pro is $25 a month', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
       ['Uses AI', 'Yes', 'No']
     ]
   ),
@@ -54,7 +54,7 @@ export const LOVABLE: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Free has 5 build credits a day and Pro is $25 a month, per Lovable’s plans page when we checked. Credits run per build, so check how many your edits take.',
-      'Feega is free and has no credits. It is open source under Apache-2.0.'
+      'Feega’s editor is free, has no credits and is open source under Apache-2.0. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free.'
     ]
   },
   stepsHeading: 'Try Feega on your repo in five steps',
@@ -64,6 +64,6 @@ export const LOVABLE: Rich = {
     { q: 'Can Lovable push to my existing repo?', a: 'Not directly; sync creates a new repository.' },
     { q: 'When is Lovable the better choice?', a: 'When you have no code yet and want a hosted full-stack app from a prompt.' },
     { q: 'Does Feega host my app?', a: 'No. You keep your own hosting.' },
-    { q: 'Does Feega need a database or login?', a: 'No. It edits front-end files; there is no account.' }
+    { q: 'Does Feega need a database or login?', a: 'Not for the editor: it edits front-end files locally. Feega Cloud and live links need a sign-in.' }
   ]
 };

@@ -14,7 +14,7 @@ export const STITCH: Rich = {
       ['Your repo', 'Stitch Loop opens pull requests, waitlist only', 'Edited directly'],
       ['Design rules file', 'DESIGN.md', 'Your own CSS or Tailwind'],
       ['Uses AI', 'Yes', 'No, no tokens'],
-      ['Cost', 'Google’s pages do not state a price', 'Free, Apache-2.0']
+      ['Cost', 'Google’s pages do not state a price', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period']
     ]
   ),
   highlights: [
@@ -54,7 +54,7 @@ export const STITCH: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Google’s Stitch pages did not state a price when we checked, so we cannot compare numbers. Read its current terms before you plan around it.',
-      'Feega is free. There is nothing to meter, because nothing in it calls a model.'
+      'Feega’s editor is free, and a hand edit calls no model, so there is nothing to meter. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free.'
     ]
   },
   stepsHeading: 'Try Feega on a shipped page in five steps',

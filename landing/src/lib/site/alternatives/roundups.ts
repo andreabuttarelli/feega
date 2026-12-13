@@ -20,7 +20,7 @@ const S = {
   framerPricing: { label: 'Framer pricing', href: 'https://www.framer.com/pricing' },
   claudeDesign: { label: 'Introducing Claude Design', href: 'https://www.anthropic.com/news/claude-design-anthropic-labs' },
   claudeDesignHelp: { label: 'Get started with Claude Design', href: 'https://support.claude.com/en/articles/14604416-get-started-with-claude-design' },
-  stitch: { label: 'Stitch updates', href: 'https://blog.google/technology/google-labs/stitch-updates/' },
+  stitch: { label: 'Stitch Loop', href: 'https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-loop/' },
   designMd: { label: 'DESIGN.md', href: 'https://blog.google/technology/google-labs/stitch-design-md/' },
   pencil: { label: 'Pencil.dev', href: 'https://www.pen.dev/' },
   firebaseMigration: { label: 'Migrate from Firebase Studio', href: 'https://firebase.google.com/docs/studio/migrating-project' }

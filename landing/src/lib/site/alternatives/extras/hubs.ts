@@ -21,9 +21,9 @@ export const LOVABLE_HUB: Extras = {
       head: ['', 'Lovable', 'A coding agent in your repo', 'Feega'],
       rows: [
         ['Where the code lives', `In a Lovable project, synced to a new private repository (${cite(LOVABLE_GITHUB)})`, 'In your repo', 'In your repo'],
-        ['Pricing model', `Free: 5 daily build credits, capped at 30 a month. Pro from $25 a month, or $250 a year (${cite(LOVABLE_PLANS)}, 22 November 2026)`, 'Your agent’s own plan', 'Free, Apache-2.0'],
+        ['Pricing model', `Free: 5 daily build credits, capped at 30 a month. Pro from $25 a month, or $250 a year (${cite(LOVABLE_PLANS)}, 22 November 2026)`, 'Your agent’s own plan', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
         ['Export and git', 'Upload code takes a ZIP; sync covers one branch at a time', 'Plain git, any branch', 'Plain git; Feega never commits'],
-        ['Local or cloud', 'Hosted project', 'Local terminal or editor', 'Local, no account'],
+        ['Local or cloud', 'Hosted project', 'Local terminal or editor', 'Local, and the editor needs no account'],
         ['Who commits', 'lovable-dev[bot], sometimes crediting the member', 'You', 'You'],
         ['Who it fits', 'First versions from a prompt', 'Building and refactoring', 'Hand edits on an existing page']
       ],
@@ -67,9 +67,9 @@ export const FRAMER_HUB: Extras = {
       head: ['', 'Framer', 'A coding agent in your repo', 'Feega'],
       rows: [
         ['Where the code lives', `In a Framer project, hosted by Framer (${cite(FRAMER_PUBLISHING)})`, 'In your repo', 'In your repo'],
-        ['Pricing model', `Free $0, Basic $10, Pro $30 a month, plus add-ons and AI credits (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'Your agent’s own plan', 'Free, Apache-2.0'],
+        ['Pricing model', `Free $0, Basic $10, Pro $30 a month, plus add-ons and AI credits (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'Your agent’s own plan', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
         ['Export and git', 'Not stated on the pages we read', 'Plain git', 'Plain git; Feega never commits'],
-        ['Local or cloud', 'Cloud editor and hosting', 'Local terminal or editor', 'Local, no account'],
+        ['Local or cloud', 'Cloud editor and hosting', 'Local terminal or editor', 'Local, and the editor needs no account'],
         ['Agent access', `External Agents through MCP or a local CLI (${cite(FRAMER_DEVELOPERS)})`, 'Reads and writes your files', 'Shows the selected element’s source'],
         ['Who it fits', 'Designers who publish themselves', 'Developers building pages', 'Developers adjusting pages by eye']
       ],

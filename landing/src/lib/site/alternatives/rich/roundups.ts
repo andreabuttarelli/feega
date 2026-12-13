@@ -5,7 +5,7 @@ const roundupCost = (what: string): Rich['cost'] => ({
   heading: 'What it costs',
   paragraphs: [
     `${what} The prices on this page are the ones each company published on the date shown, and they change. Check the source links at the bottom before you decide.`,
-    'Feega is free and open source under Apache-2.0. It has no AI and no tokens, so a hand edit costs nothing to make.'
+    'Feega is open source under Apache-2.0 and the editor is free. A hand edit uses no model and no tokens. Live collaboration is in Feega Cloud: free for a limited time, then €15 per editor a month, with content editors and viewers free.'
   ]
 });
 
@@ -16,8 +16,8 @@ export const VISUAL_EDITORS: Rich = {
   snapshot: table(
     ['Tool', 'Best for', 'Watch out for'],
     [
-      ['Feega', 'Click-and-set edits inside VS Code, Cursor, Windsurf or VSCodium', 'No shared editing yet'],
-      ['Onlook', 'A solo developer on a Mac who wants pull requests in one press', 'macOS only'],
+      ['Feega', 'Click-and-set edits inside VS Code, Cursor, Windsurf or VSCodium', 'Not for drawing from scratch'],
+      ['Onlook', 'A developer who wants a standalone desktop app whose agent opens pull requests', 'Desktop app for macOS and Windows; Linux on a waitlist'],
       ['Cursor Design Mode', 'Developers who want an agent to make the edit', 'Needs Cursor and a running dev server'],
       ['Figma Make local', 'Teams whose system lives in Figma', 'Closed beta on the Mac desktop app'],
       ['Gui', 'Developers who want a local tool with their own agent', 'Alpha'],
@@ -108,8 +108,8 @@ export const AI_BUILDER_OR_REPO: Rich = {
     {
       heading: 'Drag a change, do not prompt it',
       paragraphs: [
-        'Feega gives you layers, the live page and a Properties bar inside VS Code, Cursor, Windsurf or VSCodium, on any OS. Click, set a value, read the diff.',
-        'There is no AI, so no messages to count and no tokens to buy.'
+        'Feega gives you layers, the live page and a Properties bar inside VS Code, Cursor, Windsurf or VSCodium, on macOS, Windows and Linux. Click, set a value, read the diff.',
+        'A hand edit uses no model, so there are no messages to count and no tokens to buy.'
       ],
       visual: PROPERTIES_VISUAL,
       caption: 'The Properties bar for a selected element.'
@@ -137,7 +137,7 @@ export const DESIGN_HANDOFF: Rich = {
       ['Claude Design', 'New designs that Claude Code builds', 'Reads your repo; does not write to it'],
       ['Stitch', 'New screens by prompt and voice', 'Stitch Loop is a waitlist'],
       ['Pencil.dev', 'Designing in a .pen file in your IDE', 'Imports apps and HTML; output is HTML and Tailwind'],
-      ['Feega', 'Editing what shipped, written as a diff', 'No generation, no shared editing yet']
+      ['Feega', 'Editing what shipped, written as a diff', 'No drawing from scratch; Angular and CRA unsupported']
     ]
   ),
   highlights: [
@@ -223,7 +223,7 @@ export const DESIGN_WITH_CLAUDE_CODE: Rich = {
     {
       heading: 'Same files, no AI of its own',
       paragraphs: [
-        'Feega and Claude Code work on the same files. Feega has no AI and spends no tokens; it writes your hand edits to the source, and Claude Code can read the result on its next turn.',
+        'Feega and Claude Code work on the same files. Feega has no model and spends no tokens on a hand edit; it writes your hand edits to the source, and Claude Code can read the result on its next turn.',
         'That keeps the agent’s budget for the work only an agent can do.'
       ],
       visual: TAILWIND_DIFF,

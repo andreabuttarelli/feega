@@ -10,10 +10,10 @@ export const CURSOR_DESIGN_MODE: Rich = {
     [
       ['How you ask for a change', 'Annotate the running app; an agent edits', 'Click an element and set a value'],
       ['Who makes the edit', 'An AI agent', 'You; Feega writes it to source'],
-      ['Tokens', 'Agent usage applies', 'None; no AI'],
+      ['Tokens', 'Agent usage applies', 'None for hand edits'],
       ['Needs', 'Cursor 3.24.18 or later and a running dev server', 'An editor, or npx feega; it starts the dev server for you'],
       ['Editors', 'Cursor', 'VS Code, Cursor, Windsurf, VSCodium'],
-      ['Cost', 'Free to start; Plus is $8 a month', 'Free'],
+      ['Cost', 'Per your Cursor plan; check its pricing page', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
       ['Commits', 'Its page does not say; you commit in Cursor', 'You commit as usual']
     ]
   ),
@@ -62,8 +62,8 @@ export const CURSOR_DESIGN_MODE: Rich = {
   cost: {
     heading: 'What each one costs',
     paragraphs: [
-      'Cursor is free to start and Plus is $8 a month, per its pricing page when we checked. Agent edits draw on that usage.',
-      'Feega is free and open source under Apache-2.0, and a hand edit uses nothing.'
+      'Agent edits draw on your Cursor plan. We could not confirm Cursor’s current plan prices in December 2026, so we state none: read its pricing page before you decide.',
+      'Feega’s editor is free and open source under Apache-2.0, and a hand edit uses nothing. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free.'
     ]
   },
   stepsHeading: 'Try Feega inside Cursor in five steps',
@@ -71,7 +71,7 @@ export const CURSOR_DESIGN_MODE: Rich = {
   closing: 'Keep Design Mode for agent edits. Click and set values by hand.',
   moreQuestions: [
     { q: 'Does Feega work inside Cursor?', a: 'Yes. Cursor is one of the four editors the extension supports, with VS Code, Windsurf and VSCodium.' },
-    { q: 'Does Feega have an agent?', a: 'No. It has no AI. It writes your hand edits to source.' },
+    { q: 'Does Feega have an agent?', a: 'Not of its own. Hand edits use no model. Flows, personas and agent teams run on your own agent, such as the one in Cursor, over MCP, with no credits.' },
     { q: 'Do I need to start my dev server first?', a: 'No. Feega starts it when you open the project. Design Mode needs one already running.' },
     { q: 'Which frameworks work?', a: 'SvelteKit, React, Next.js, Vue, Nuxt, React Router, Astro and Vite, with CSS or Tailwind.' }
   ]

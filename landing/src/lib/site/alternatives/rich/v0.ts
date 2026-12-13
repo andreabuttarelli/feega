@@ -12,8 +12,8 @@ export const V0: Rich = {
       ['Existing repo', 'Import from GitHub', 'Open the folder in your editor'],
       ['How changes land', 'A branch and a pull request on publish', 'A diff in your files'],
       ['Hosting', 'Vercel', 'Wherever you host today'],
-      ['Usage limits', 'Free allows 7 messages a day', 'None'],
-      ['Price', 'Plus is $30 per user a month', 'Free, Apache-2.0'],
+      ['Usage limits', 'Free allows 7 messages a day; Plus uses monthly credits', 'None for hand edits'],
+      ['Price', 'Plus is $30 per user a month, Business $100', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
       ['Uses AI', 'Yes', 'No']
     ]
   ),
@@ -43,8 +43,8 @@ export const V0: Rich = {
     {
       heading: 'Free, with no message count',
       paragraphs: [
-        'Counting messages is a real cost of working in a chat. The free plan allows 7 a day, and Plus is $30 per user a month, per v0’s pricing page when we checked.',
-        'Feega has nothing to count. It has no AI, so no tokens, and it is open source under Apache-2.0.'
+        'Counting messages is a real cost of working in a chat. The free plan allows 7 a day. Plus is $30 per user a month and works on credits: $30 of monthly credits plus $2 of free daily credits. Business is $100 per user a month. Figures are from v0’s pricing page in December 2026.',
+        'Feega has nothing to count for a hand edit: no model, no tokens. It is open source under Apache-2.0. Its flows, personas and agent teams run on your own agent over MCP, so Feega adds no credits.'
       ],
       visual: TAILWIND_DIFF,
       caption: 'A hand edit costs nothing to make.'
@@ -63,7 +63,7 @@ export const V0: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'The prices above are the ones v0 published when we checked on the date shown. They may have changed.',
-      'Feega is free with no tier to upgrade to. You pay nothing to edit, and you pay your usual host for what you ship.'
+      'Feega’s editor is free. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free. You pay your usual host for what you ship.'
     ]
   },
   stepsHeading: 'Try Feega on your app in five steps',

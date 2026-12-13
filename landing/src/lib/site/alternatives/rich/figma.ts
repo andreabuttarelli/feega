@@ -12,9 +12,9 @@ export const FIGMA: Rich = {
       ['What you edit', 'A design file', 'The real page, with your own components'],
       ['How it reaches code', 'Handoff, then a developer rebuilds it', 'It is already in the source file'],
       ['Code access', 'Dev Mode reads code through MCP; Make local is a closed beta on the Mac app', 'Edits your repo directly'],
-      ['Team collaboration', 'Strong, built in', 'Not yet; no shared editing'],
-      ['Cost', 'Paid plans per seat', 'Free, Apache-2.0'],
-      ['Uses AI', 'Optional features', 'No, no tokens']
+      ['Team collaboration', 'Strong, built in', 'Live links for real-time editing; content editors and viewers free'],
+      ['Cost', 'Paid plans per seat', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
+      ['Uses AI', 'Optional features', 'None for hand edits; flows, personas and agent teams run on your own agent']
     ]
   ),
   highlights: [
@@ -62,8 +62,8 @@ export const FIGMA: Rich = {
   cost: {
     heading: 'What each one costs',
     paragraphs: [
-      'Figma charges per seat on its paid plans, and for a team the cost scales with the number of designers and developers who need access to the library. Check its pricing page for the current numbers.',
-      'Feega is free, with no seat, no account and no limit. The honest cost is the missing feature: there is no shared editing yet, so two people cannot work in the same session.'
+      'Figma charges per seat. Its pricing page in December 2026 lists a free Starter plan, Professional at $16 for a Full seat and $12 for a Dev seat, and Organization at $55 and $25 on annual billing, with AI credits per seat. Check the page for current numbers.',
+      'Feega’s editor is free and open source. Live collaboration is in Feega Cloud, which is free for a limited time and then €15 per editor a month, with content editors and viewers free. The honest cost is the missing feature: Feega has no shared design library or drawing canvas.'
     ]
   },
   stepsHeading: 'Try Feega on a shipped page in five steps',

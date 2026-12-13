@@ -13,7 +13,7 @@ export const ONLOOK: Rich = {
       ['Licence', 'Apache-2.0', 'Apache-2.0'],
       ['Opens your repo', 'Yes, a local folder or GitHub', 'Yes, the folder your editor has open'],
       ['Pull requests', 'Yes, from its agent', 'No; you commit as usual'],
-      ['Cost', 'Free download; a For Teams plan with custom pricing (December 2026)', 'Editor free; Cloud free for a limited time, then €15 per editor per month'],
+      ['Cost', 'Free download; a For Teams plan with custom pricing (December 2026)', 'Editor free. Cloud free for a limited time, then €15 per editor per month'],
       ['AI', 'Connects your own Claude or Codex plan', 'None of its own; your agent over MCP, no credits'],
       ['Shared editing', 'Sharing by export and pull requests; no real-time editing described', 'Live links, and a CMS mode for content editors']
     ]

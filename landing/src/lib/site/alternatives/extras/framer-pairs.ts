@@ -23,9 +23,9 @@ export const FRAMER_CLAUDE_CODE: Extras = {
       head: TABLE_HEAD('Claude Code'),
       rows: [
         ['Where the code lives', `In a Framer project, published to Framer hosting (${cite(FRAMER_PUBLISHING)})`, 'In your repo', 'In your repo'],
-        ['Pricing model', `Free $0, Basic $10, Pro $30 a month, with AI credits (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'Your Claude plan or API usage', 'Free, Apache-2.0'],
+        ['Pricing model', `Free $0, Basic $10, Pro $30 a month, with AI credits (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'Your Claude plan or API usage', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
         ['Export and git', NOT_STATED, 'Plain git', 'Plain git; Feega never commits'],
-        ['Local or cloud', 'Cloud editor and hosting', `Terminal and editor (${cite(CLAUDE_SKILLS)})`, 'Local, no account'],
+        ['Local or cloud', 'Cloud editor and hosting', `Terminal and editor (${cite(CLAUDE_SKILLS)})`, 'Local, and the editor needs no account'],
         ['Agent access', `Claude Code connects through MCP or a local CLI (${cite(FRAMER_AI)})`, 'Reads and writes your files', 'Shows the selected element’s source'],
         ['Fits', 'Designer-owned marketing sites', 'Writing and refactoring code', 'Hand edits on code that exists']
       ],
@@ -68,7 +68,7 @@ export const FRAMER_CODEX: Extras = {
       head: TABLE_HEAD('Codex'),
       rows: [
         ['Where the code lives', `In a Framer project (${cite(FRAMER_PUBLISHING)})`, 'In your local repo', 'In your local repo'],
-        ['Pricing model', `Free $0, Basic $10, Pro $30 a month (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'A ChatGPT plan or an API key', 'Free, Apache-2.0'],
+        ['Pricing model', `Free $0, Basic $10, Pro $30 a month (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'A ChatGPT plan or an API key', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
         ['Export and git', NOT_STATED, 'Your git, with checkpoints advised', 'Writes files; you commit'],
         ['Local or cloud', 'Cloud editor and hosting', `CLI, IDE and desktop app are local; Codex Web is cloud (${cite(CODEX_REPO)})`, 'Local'],
         ['Agent access', `Codex through MCP or a local CLI setup (${cite(FRAMER_DEVELOPERS)})`, 'Edits files directly', 'Shows the source of the selected element'],
@@ -113,7 +113,7 @@ export const FRAMER_CURSOR: Extras = {
       head: TABLE_HEAD('Cursor'),
       rows: [
         ['Where the code lives', `In a Framer project (${cite(FRAMER_PUBLISHING)})`, 'In your workspace', 'In your workspace'],
-        ['Pricing model', `Free $0, Basic $10, Pro $30 a month (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'Per your Cursor plan', 'Free, Apache-2.0'],
+        ['Pricing model', `Free $0, Basic $10, Pro $30 a month (${cite(FRAMER_PRICING)}, 22 November 2026)`, 'Per your Cursor plan', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
         ['Export and git', NOT_STATED, 'Your git, with agent checkpoints', 'Writes files; you commit'],
         ['Local or cloud', 'Cloud editor and hosting', `Desktop editor (${cite(CURSOR_AGENT)})`, 'Extension in the editor, or npx feega'],
         ['Visual editing', 'Canvas in Framer', `Annotate with Design Mode (${cite(CURSOR_DESIGN)})`, 'Properties bar on your own page'],

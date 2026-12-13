@@ -62,7 +62,7 @@ const LOVABLE: Subject = {
     ['GitHub', 'Sync creates a new repository', 'Edits your folder in place'],
     ['Commit author', 'lovable-dev[bot], co-attributed to the member who triggered it', 'You'],
     ['Branches', 'One synced branch at a time', 'Whatever branch you are on'],
-    ['Price', 'Free has 5 build credits a day, Pro is $25 a month', 'Free, Apache-2.0']
+    ['Price', 'Free has 5 build credits a day, Pro is $25 a month', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period']
   ],
   workflow: {
     heading: 'Lovable wants the app inside Lovable',
@@ -79,7 +79,7 @@ const LOVABLE: Subject = {
   },
   costParagraphs: [
     'Lovable’s free plan has 5 build credits a day and Pro is $25 a month, per its plans page when we checked on 22 November 2026. Credits run per build, so count how many your edits actually take.',
-    'Feega is free and open source under Apache-2.0, with no credits and no account. You still pay for your own agent and your own hosting, as you do now.'
+    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free. You still pay for your own agent and your own hosting, as you do now.'
   ],
   winsHeading: 'Where Lovable is still the better choice',
   winsHtml:
@@ -108,7 +108,7 @@ const FRAMER: Subject = {
     ['Where the page lives', 'In a Framer project, hosted by Framer', 'In your repo, hosted wherever you host'],
     ['Source files', 'No code export or git sync on the pages we read', 'Your own files, edited in place'],
     ['Agents', 'External Agents connect through MCP or a local CLI setup', 'They read the files Feega writes'],
-    ['Price', 'Free at $0, Basic $10 a month, Pro $30 a month', 'Free, Apache-2.0']
+    ['Price', 'Free at $0, Basic $10 a month, Pro $30 a month', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period']
   ],
   workflow: {
     heading: 'Framer wants the page inside Framer',
@@ -125,7 +125,7 @@ const FRAMER: Subject = {
   },
   costParagraphs: [
     'Framer’s free plan is $0 with 500 AI credits a month and a Framer domain. A custom domain needs Basic at $10 a month, and Pro is $30 a month, per its pricing page on 22 November 2026. Agents and other AI features spend credits.',
-    'Feega is free and open source under Apache-2.0, with no credits and no account. Hosting and your agent’s plan stay what they are today.'
+    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free. Hosting and your agent’s plan stay what they are today.'
   ],
   winsHeading: 'Where Framer is still the better choice',
   winsHtml:
@@ -157,7 +157,7 @@ const CLAUDE_CODE: Agent = {
   handoff: {
     heading: 'Claude Code codes, you design, one set of files',
     paragraphs: [
-      'Feega has no AI of its own. It sits next to Claude Code: Claude Code writes the component, you open the running page, click the element and set the padding or the type by hand. Both of you write to the same file, and git shows both as ordinary diffs.',
+      'Feega has no model of its own, and its flows, personas and agent team run on your own agent over MCP. It sits next to Claude Code: Claude Code writes the component, you open the running page, click the element and set the padding or the type by hand. Both of you write to the same file, and git shows both as ordinary diffs.',
       'Feega also reveals the selected element’s source in a text editor beside it, so Claude Code sees the line you picked. Right-click the element and choose Copy for agent to hand it the file, line, selector and preview width in one paste.'
     ]
   },
@@ -178,7 +178,7 @@ const CLAUDE_CODE: Agent = {
   questions: [
     { q: 'How do I install the Feega skill in Claude Code?', a: 'Run /plugin install feega --marketplace andreabuttarelli/feega, or npx skills add andreabuttarelli/feega in the project.' },
     { q: 'Does Claude Code see what I select in Feega?', a: 'Feega reveals the selected element’s source beside it, and Claude Code is one of the agents that read the editor selection per the Feega docs.' },
-    { q: 'Does Feega use Claude Code’s tokens?', a: 'No. Feega has no model behind it and sends nothing anywhere.' }
+    { q: 'Does Feega use Claude Code’s tokens?', a: 'No. Feega has no model behind it. Its flows, personas and agent team use your own agent and plan over MCP, and Feega adds no credits.' }
   ],
   sources: [
     { label: 'Claude Code: skills', href: 'https://code.claude.com/docs/en/skills' },
@@ -218,7 +218,7 @@ const CODEX: Agent = {
   questions: [
     { q: 'How do I use Feega with Codex?', a: 'Install the skill with npx skills add andreabuttarelli/feega, run npx feega, and let Codex edit the same files.' },
     { q: 'Does Codex see what I select in Feega?', a: 'Feega reveals the selected element’s source beside it, and Codex is one of the agents that read the editor selection per the Feega docs.' },
-    { q: 'Does Feega need an OpenAI account?', a: 'No. Feega has no account and no model.' }
+    { q: 'Does Feega need an OpenAI account?', a: 'No. Feega has no model, and the editor needs no account. Feega Cloud needs a sign-in.' }
   ],
   sources: [
     { label: 'OpenAI Codex on GitHub', href: 'https://github.com/openai/codex' }

@@ -11,7 +11,7 @@ export const FRAMER: Rich = {
       ['Where the page lives', 'In a Framer project, hosted by Framer', 'In your repo, hosted wherever you host'],
       ['Source files', 'No code export or git sync on the pages we read', 'Your own files, edited in place'],
       ['Coding agents', 'Connect through MCP or a local CLI setup', 'Read the same files Feega writes'],
-      ['Free plan', '$0, 500 AI credits a month, a Framer domain', 'Free, Apache-2.0, no limits'],
+      ['Free plan', '$0, 500 AI credits a month, a Framer domain', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period'],
       ['Paid plans', 'Basic $10 a month, Pro $30 a month', 'None'],
       ['Uses AI', 'Yes, agents spend credits', 'No']
     ]
@@ -53,7 +53,7 @@ export const FRAMER: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Framer has a free plan at $0 with 500 AI credits a month and a Framer domain. A custom domain needs Basic at $10 a month, and Pro is $30 a month, per its pricing page on 21 November 2026. Its agents spend AI credits, so heavy use can run past the monthly allowance.',
-      'Feega is free and open source under Apache-2.0, with no credits and no account. You still pay for hosting and for your coding agent, as you do today.'
+      'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free. You still pay for hosting and for your coding agent, as you do today.'
     ]
   },
   stepsHeading: 'Try Feega on your landing page in five steps',

@@ -48,7 +48,7 @@ const tinaRich: Rich = {
       ['Editing', 'A form, plus visual editing for React', 'A form and the live page, for the stacks Feega supports'],
       ['API for your pages', 'Generated GraphQL client', 'None. Your pages read their content as they do now'],
       ['Client access', 'Tina Cloud or your own backend', 'Studio, with a team and your GitHub connection'],
-      ['Cost', 'Free for 2 users, Team $24 per project a month', 'Editor free, Team €15 per editor a month']
+      ['Cost', 'Free for 2 users, Team $24 per project a month', 'Editor free. Cloud free for a limited time, then €15 per editor a month']
     ]
   ),
   takeaways: [
@@ -108,7 +108,7 @@ const tinaRich: Rich = {
     heading: 'What each costs, with a date',
     paragraphs: [
       `On 12 December 2026 ${cite(TINA_PRICING)} lists a free plan with two users and unlimited projects, Team at $24 a project a month with an editorial workflow, and Business at $249 a project a month. Prices are per project.`,
-      'Feega is free in the editor. Studio, shared drafts and roles are part of Team at €15 per editor a month, with content editors and viewers free. The prices count different things, a project for Tina and an editor for Feega, so compare them on your own team size.'
+      'Feega is free in the editor. Studio, shared drafts and roles are in Feega Cloud, free for a limited time and then €15 per editor a month, with content editors and viewers free. The prices count different things, a project for Tina and an editor for Feega, so compare them on your own team size.'
     ]
   },
   stepsHeading: 'Try Feega CMS mode on your project in four steps',
@@ -138,7 +138,7 @@ const decapRich: Rich = {
       ['Content', 'Files in your Git repository', 'Source files and Markdown in your Git repository'],
       ['Configuration', 'config.yml with collections and fields, in your admin folder', 'None for pages. Markdown schema or front matter is read'],
       ['Login', 'GitHub, GitLab, Bitbucket and other backends', 'Feega account and team GitHub connection'],
-      ['Cost', 'Free software, backend and hosting are yours', 'Editor free, Team €15 per editor a month']
+      ['Cost', 'Free software, backend and hosting are yours', 'Editor free. Cloud free for a limited time, then €15 per editor a month']
     ]
   ),
   takeaways: [
@@ -198,7 +198,7 @@ const decapRich: Rich = {
     heading: 'What each costs',
     paragraphs: [
       `Decap is free software under the MIT license, per ${cite(DECAP_INTRO)}. What you pay for is hosting and any authentication backend you pick.`,
-      'Feega is free in the editor. Studio, shared drafts and roles need a Team plan at €15 per editor a month on 12 December 2026, with content editors and viewers free. Check the pricing page for current figures.'
+      'Feega is free in the editor. Studio, shared drafts and roles are in Feega Cloud, which is free for a limited time and then €15 per editor a month as of December 2026, with content editors and viewers free. Check the pricing page for current figures.'
     ]
   },
   stepsHeading: 'Try Feega CMS mode on your project in four steps',
@@ -292,7 +292,7 @@ const relayRich: Rich = {
     heading: 'What each costs, with a date',
     paragraphs: [
       `On 12 December 2026 ${cite(NGROK_PRICING)} lists a free plan with 3 endpoints, 1 GB of data transfer out and one development domain, and a Hobbyist plan from $10 a month, or $8 billed yearly.`,
-      'Feega live share needs a Team seat at €15 per editor a month, or €12 annually, and viewers are free. The pricing page says that for a limited time links and real-time collaboration are free for every team. Live Share is a Microsoft extension, so read their current terms on their pages.'
+      'For a limited time Feega links and real-time collaboration are free for every team. Afterwards live share needs a seat at €15 per editor a month, or €12 annually, and content editors and viewers are free. Live Share is a Microsoft extension, so read their current terms on their pages.'
     ]
   },
   stepsHeading: 'Share a local app for review in four steps',
@@ -340,7 +340,7 @@ export const FEATURE_ARTICLES: Readonly<Record<string, Article>> = {
     ],
     mistakes: [
       { q: 'Comparing a content model with a page editor.', a: 'They answer different questions. Tina asks what your content is. Feega asks where it is written.' },
-      { q: 'Judging price per project against price per editor.', a: 'Tina Team is $24 a project a month. Feega Team is €15 per editor a month. Count your own team.' },
+      { q: 'Judging price per project against price per editor.', a: 'Tina Team is $24 a project a month. Feega Cloud is €15 per editor a month after its free period. Count your own team.' },
       { q: 'Assuming visual editing means the same in both.', a: 'Tina updates pages from its data layer. Feega writes to markup and Markdown.' }
     ],
     questions: [
@@ -366,7 +366,7 @@ export const FEATURE_ARTICLES: Readonly<Record<string, Article>> = {
       },
       {
         heading: 'Where Feega stops',
-        html: `<p>Feega is not a drop-in replacement for a Decap config. It has no widgets library and no per-collection field definitions you write by hand. Its Markdown support follows the stacks it finds, and your content folders must match one of them. On a team site, links and images are not drafts yet. Studio needs a Team plan, see <a href="/pricing">pricing</a>, while Decap itself costs nothing. Read ${cite(DECAP_CONFIG)} for what Decap adds. See the <a href="/features/realtime-collaboration">collaboration page</a> for working together on the same app.</p>`,
+        html: `<p>Feega is not a drop-in replacement for a Decap config. It has no widgets library and no per-collection field definitions you write by hand. Its Markdown support follows the stacks it finds, and your content folders must match one of them. On a team site, links and images are not drafts yet. Studio is part of Feega Cloud, free for a limited time and then €15 per editor a month, see <a href="/pricing">pricing</a>, while Decap itself costs nothing. Read ${cite(DECAP_CONFIG)} for what Decap adds. See the <a href="/features/realtime-collaboration">collaboration page</a> for working together on the same app.</p>`,
         callout: { tone: CalloutTone.Warning, title: 'Different cost shape', text: 'Decap is free software, and your backend or host may cost money. Feega charges per developer seat for Studio.' },
         cta: { text: 'Invite client explains the Handoff step in full.', label: 'Read the Invite client docs', href: FEEGA_INVITE.href }
       }

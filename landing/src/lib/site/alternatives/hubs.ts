@@ -40,7 +40,7 @@ export const FRAMER_ARTICLE: Article = {
     name: 'Framer',
     points: ['Designers own the site and publish it themselves.', 'You want hosting, a CMS and analytics in one place.', 'The page needs no shared code with your app.']
   },
-  pickFeega: ['The landing page lives in your repo next to the app.', 'A coding agent writes it, and you want to adjust it by hand.', 'You want every change as a diff, with no AI and no credits.'],
+  pickFeega: ['The landing page lives in your repo next to the app.', 'A coding agent writes it, and you want to adjust it by hand.', 'You want every change as a diff, with no credits.'],
   sections: [
     {
       heading: 'Where Framer is the better choice',
@@ -60,7 +60,7 @@ export const FRAMER_ARTICLE: Article = {
     {
       heading: 'What Feega edits and what it does not',
       html: `<p>Feega works on SvelteKit, React with Vite, Next.js and Vue projects that run from your own folder. It writes Tailwind classes, or rules in your CSS, at the line of the element you clicked. Class names built by an expression and text that comes from data are refused with a message that points at the line.</p>
-<p>It has no CMS, no hosting and no publishing. If your landing page needs editors who never open a repo, a CMS in Framer is a better fit. Read <a href="/alternatives/ai-site-builder-or-your-repo">AI site builder or your repo</a> for how to weigh that.</p>`
+<p>Its CMS mode edits the content of your own project for content editors, but it has no hosting and no publishing. If your landing page needs editors who never open a repo, a CMS in Framer is a better fit. Read <a href="/alternatives/ai-site-builder-or-your-repo">AI site builder or your repo</a> for how to weigh that.</p>`
     },
     otherAgents('Framer')
   ],
@@ -72,7 +72,7 @@ export const FRAMER_ARTICLE: Article = {
   questions: [
     { q: 'Is Framer free?', a: 'There is a free plan at $0. A custom domain starts at Basic, $10 a month. Pro is $30 a month.' },
     { q: 'Does Framer host the site?', a: 'Yes. It publishes to its own hosting, and it documents a reverse-proxy setup for putting the site behind another host.' },
-    { q: 'Is Feega a Framer replacement?', a: 'Only for pages that live in code. It has no CMS or hosting.' }
+    { q: 'Is Feega a Framer replacement?', a: 'Only for pages that live in code. It has a CMS mode for your own content, but no hosting or publishing.' }
   ],
   sources: [
     { label: 'Framer pricing', href: 'https://www.framer.com/pricing' },

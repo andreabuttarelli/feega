@@ -13,7 +13,7 @@ export const SINGLES: Readonly<Record<string, Article>> = {
     hook: 'Keep Claude Design for something new. Edit what exists in place.',
     lead: 'Keep Claude Design if you start something new and already pay for Claude. It makes designs, prototypes and slides from a chat, and hands them to Claude Code. Feega edits the product you have already built, by hand.',
     pickThem: { name: 'Claude Design', points: ['You start from a prompt or a document.', 'You need slides or a PDF too.', 'You want no extra seat beyond Claude.'] },
-    pickFeega: ['The app exists and must change in place.', 'You want to edit by hand, with no AI and no tokens.', 'The change should be a diff in your files, not a new build.'],
+    pickFeega: ['The app exists and must change in place.', 'You want to edit by hand, with no tokens.', 'The change should be a diff in your files, not a new build.'],
     sections: [
       {
         heading: 'It reads your repo; it does not write to it',
@@ -26,7 +26,7 @@ export const SINGLES: Readonly<Record<string, Article>> = {
     ],
     questions: [
       { q: 'Is Claude Design free?', a: 'It is included in every Claude plan and shares that plan’s usage.' },
-      { q: 'Can Claude Code use Feega too?', a: 'They edit the same files. Feega has no AI of its own; it writes your hand edits to source.' }
+      { q: 'Can Claude Code use Feega too?', a: 'They edit the same files. Feega has no model of its own; it writes your hand edits to source, and Claude Code can drive it over MCP.' }
     ],
     sources: [
       { label: 'Introducing Claude Design', href: 'https://www.anthropic.com/news/claude-design-anthropic-labs' },
@@ -59,7 +59,8 @@ export const SINGLES: Readonly<Record<string, Article>> = {
     ],
     sources: [
       { label: 'Figma Make in your local codebase', href: 'https://help.figma.com/hc/en-us/articles/40775535020695-Make-in-your-local-codebase' },
-      { label: 'Figma Dev Mode', href: 'https://www.figma.com/dev-mode/' }
+      { label: 'Figma Dev Mode', href: 'https://www.figma.com/dev-mode/' },
+      { label: 'Figma pricing', href: 'https://www.figma.com/pricing/' }
     ],
     checked: CHECKED
   },
@@ -101,7 +102,7 @@ export const SINGLES: Readonly<Record<string, Article>> = {
     hook: 'Keep Design Mode for agent edits. Click and set values by hand.',
     lead: 'Keep Design Mode if you live in Cursor. You annotate the running app and the agent edits the source with the exact component stack. Inside an IDE, little beats it.',
     pickThem: { name: 'Cursor', points: ['You are a developer.', 'You run the dev server yourself.', 'You commit and review in the same window.'] },
-    pickFeega: ['You want a Properties bar, not annotations.', 'You want the edit made by hand, with no tokens.', 'You want the change written the same way every time, with no AI.'],
+    pickFeega: ['You want a Properties bar, not annotations.', 'You want the edit made by hand, with no tokens.', 'You want the change written the same way every time, by a rule and not a model.'],
     sections: [
       {
         heading: 'Design Mode hands the edit to an agent',
@@ -113,7 +114,7 @@ export const SINGLES: Readonly<Record<string, Article>> = {
       { q: 'Choosing one.', a: 'You can use both. Feega installs in Cursor and edits the same source.' }
     ],
     questions: [
-      { q: 'What does Cursor cost?', a: 'Free to start; Plus is $8 a month.' },
+      { q: 'What does Cursor cost?', a: 'Agent edits draw on your Cursor plan. We could not confirm its current prices in December 2026, so check its pricing page.' },
       { q: 'Does Design Mode commit for me?', a: 'Its page does not say. Commits happen in Cursor as usual.' }
     ],
     sources: [
@@ -146,8 +147,7 @@ export const SINGLES: Readonly<Record<string, Article>> = {
       { q: 'Does Stitch edit my repo?', a: 'Stitch Loop opens GitHub pull requests, for waitlist users only.' }
     ],
     sources: [
-      { label: 'Stitch updates', href: 'https://blog.google/technology/google-labs/stitch-updates/' },
-      { label: 'Stitch Loop', href: 'https://blog.google/technology/google-labs/stitch-loop/' }
+      { label: 'Stitch Loop', href: 'https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-loop/' }
     ],
     checked: CHECKED
   },
@@ -163,7 +163,7 @@ export const SINGLES: Readonly<Record<string, Article>> = {
     sections: [],
     mistakes: [
       { q: 'Prompting a two-second drag.', a: 'Some changes are faster by hand.' },
-      { q: 'Counting messages.', a: 'Free allows 7 a day; Plus is $30 per user a month.' }
+      { q: 'Counting messages.', a: 'Free allows 7 a day; Plus is $30 per user a month, in credits, as of December 2026.' }
     ],
     questions: [
       { q: 'Can v0 open my existing repo?', a: 'Yes, through Import from GitHub.' },
@@ -183,7 +183,7 @@ export const SINGLES: Readonly<Record<string, Article>> = {
     hook: 'Keep Lovable for a new app. Keep your repo for the one you have.',
     lead: 'Keep Lovable if there is no code yet. It turns a prompt into a hosted full-stack app.',
     pickThem: { name: 'Lovable', points: ['You start from nothing.', 'Chat is all you want.', 'You want hosting included.'] },
-    pickFeega: ['The repo already exists.', 'You want your own commits, not a bot’s.', 'You want edits in your own files, with no AI.'],
+    pickFeega: ['The repo already exists.', 'You want your own commits, not a bot’s.', 'You want edits in your own files, by hand, with no credits.'],
     sections: [
       {
         heading: 'Lovable does not open your repo',
