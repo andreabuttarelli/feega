@@ -14,11 +14,11 @@
 
 <div class="scroll">
   <table data-testid="crm-influencers">
-    <thead><tr><th>Creator</th><th>Score</th><th>Fit</th><th>Cost</th><th>€ / 1k reach</th><th>Platform</th><th>Audience</th><th>Stage</th><th>Contact</th></tr></thead>
+    <thead><tr><th>Creator</th><th>Score</th><th>Fit</th><th>Cost</th><th>€ / 1k reach</th><th>Platform</th><th class="audience">Audience</th><th>Stage</th><th>Contact</th></tr></thead>
     <tbody>
       {#each influencers as row (row.id)}
         <tr>
-          <td>
+          <td class="creator">
             <a class="contact" href={href(row.id)}>
               <span class="who">{row.name}</span>
               {#if row.topic}<span class="sub">{row.topic}</span>{/if}
@@ -51,9 +51,9 @@
               </form>
             {/key}
           </td>
-          <td>
+          <td class="reach">
             {#if row.contactEmail}
-              <a href="mailto:{row.contactEmail}">{row.contactEmail}</a>
+              <a href="mailto:{row.contactEmail}" title={row.contactEmail}>{row.contactEmail}</a>
             {:else if row.contactUrl}
               <a href={row.contactUrl} target="_blank" rel="noreferrer">Contact page</a>
             {:else}
