@@ -6,13 +6,29 @@
   let track: HTMLDivElement;
   let pill = $state({ left: 0, width: 0 });
 
-  $effect(() => {
+  function measure() {
     const tab = tabs[active];
     if (!tab) {
       return;
     }
 
     pill = { left: tab.offsetLeft, width: tab.offsetWidth };
+  }
+
+  $effect(() => {
+    const watcher = new ResizeObserver(measure);
+    tabs.forEach((tab) => watcher.observe(tab));
+    document.fonts?.ready.then(measure);
+    return () => watcher.disconnect();
+  });
+
+  $effect(() => {
+    const tab = tabs[active];
+    if (!tab) {
+      return;
+    }
+
+    measure();
     const centred = tab.offsetLeft - (track.clientWidth - tab.offsetWidth) / 2;
     track.scrollTo({ left: centred, behavior: 'auto' });
   });
