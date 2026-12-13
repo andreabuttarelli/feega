@@ -34,16 +34,6 @@ export const USER_TEST_STEPS = [
   { title: 'get a report with fixes', body: 'Where they got stuck, who would buy and what to change first.' }
 ] as const;
 
-export type Visitor = { readonly name: string; readonly role: string; readonly device: string; readonly face: number };
-
-export const USER_TEST_VISITORS: readonly Visitor[] = [
-  { name: 'Ada', role: 'tours every page and leaves a note', device: 'on a desktop', face: 0 },
-  { name: 'Bo', role: 'looks for the download link, fast', device: 'on a phone', face: 1 },
-  { name: 'Cleo', role: 'checks pricing before she signs up', device: 'on a phone', face: 2 }
-];
-
-export const USER_TEST_VISITORS_NOTE = 'Ada, Bo and Cleo ran on our own site. Yours are made for your customers.';
-
 export const USER_TEST_SKILL = 'feega-test';
 
 export const USER_TEST_PLUGIN_URL = 'https://docs.feega.app/more/connect-your-agent-via-mcp/';

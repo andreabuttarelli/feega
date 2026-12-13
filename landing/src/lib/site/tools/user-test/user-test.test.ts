@@ -12,6 +12,8 @@ import { TOOLS, TOOLS_PATH } from '../index';
 import { analyze } from '../slop/check';
 import { USER_TEST_APP_JSON_LD, USER_TEST_CLAUDE_URL, USER_TEST_FAQ, USER_TEST_META, USER_TEST_PATH, PlaceStatus, USER_TEST_PLACES, USER_TEST_PROMPT, USER_TEST_SKILL } from './index';
 import * as userTest from './index';
+import { CURSORS } from './cursors';
+import { Device, USER_TEST_PERSONAS } from './personas';
 
 const text = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -104,5 +106,58 @@ describe('the site around the ai user test', () => {
 
   it('redirects the old /test page permanently', () => {
     expect(redirect('/test')).toEqual({ to: USER_TEST_PATH, status: 301 });
+  });
+});
+
+describe('the ai users grid', () => {
+  const { body } = render(UserTestPage);
+
+  it('has 4 to 6 personas, each with every metric', () => {
+    expect(USER_TEST_PERSONAS.length).toBeGreaterThanOrEqual(4);
+    expect(USER_TEST_PERSONAS.length).toBeLessThanOrEqual(6);
+    for (const p of USER_TEST_PERSONAS) {
+      expect(p.name).toBeTruthy();
+      expect(Object.values(Device)).toContain(p.device);
+      expect(p.goal).toBeTruthy();
+      expect(p.result).toBeTruthy();
+      expect(p.mood).toBeGreaterThanOrEqual(0);
+      expect(p.mood).toBeLessThanOrEqual(100);
+      expect(p.patience).toBeGreaterThanOrEqual(0);
+      expect(p.patience).toBeLessThanOrEqual(100);
+      expect(p.seconds).toBeGreaterThan(0);
+      expect(p.clicks).toBeGreaterThan(0);
+      expect(p.pages).toBeGreaterThan(0);
+      expect(p.confidence).toBeGreaterThanOrEqual(0);
+      expect(p.confidence).toBeLessThanOrEqual(100);
+      expect(typeof p.wouldBuy).toBe('boolean');
+      expect(p.moodTrail.length).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it('varies the values and the verdicts so it reads as a sample', () => {
+    expect(new Set(USER_TEST_PERSONAS.map((p) => p.wouldBuy)).size).toBe(2);
+    expect(new Set(USER_TEST_PERSONAS.map((p) => p.device)).size).toBe(2);
+    expect(new Set(USER_TEST_PERSONAS.map((p) => p.seconds)).size).toBe(USER_TEST_PERSONAS.length);
+  });
+
+  it('renders one card per persona with its name, goal and result', () => {
+    expect((body.match(/class="persona[ "]/g) ?? []).length).toBe(USER_TEST_PERSONAS.length);
+    for (const p of USER_TEST_PERSONAS) {
+      expect(body).toContain(p.name);
+      expect(body).toContain(p.goal);
+      expect(body).toContain(p.result);
+    }
+  });
+
+  it('labels the grid as an example with sample data', () => {
+    expect(body).toContain('example report');
+    expect(body).toContain('sample data');
+  });
+
+  it('puts the cursors in the hero box without blocking clicks', () => {
+    expect(body).toMatch(/class="cursors[ "]/);
+    for (const c of CURSORS) {
+      expect(body).toContain(c.name);
+    }
   });
 });

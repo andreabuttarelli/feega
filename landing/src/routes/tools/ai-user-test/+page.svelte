@@ -16,13 +16,12 @@
     USER_TEST_PROOF,
     USER_TEST_SIGN_IN_URL,
     USER_TEST_STEPS,
-    USER_TEST_VIDEO,
-    USER_TEST_VISITORS,
-    USER_TEST_VISITORS_NOTE
+    USER_TEST_VIDEO
   } from '$lib/site/tools/user-test';
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import CopyField from '$lib/site/tools/user-test/CopyField.svelte';
-  import PixelFace from '$lib/site/tools/user-test/PixelFace.svelte';
+  import AiCursors from '$lib/site/tools/user-test/AiCursors.svelte';
+  import PersonaGrid from '$lib/site/tools/user-test/PersonaGrid.svelte';
   import PixelField from '$lib/site/home/PixelField.svelte';
   import Faq from '$lib/site/alternatives/Faq.svelte';
   import { eventAttrs } from '$lib/site/analytics/attrs';
@@ -56,6 +55,7 @@
     <div class="inset">
       <video class="film" src={USER_TEST_VIDEO.src} poster={USER_TEST_VIDEO.poster} aria-label={USER_TEST_VIDEO.label} autoplay muted loop playsinline preload="metadata"></video>
     </div>
+    <AiCursors />
   </div>
 
   <p class="note">{USER_TEST_NOTE}</p>
@@ -116,19 +116,7 @@
   </section>
 
   <section class="block">
-    <h2 class="site-display">the ai visitors</h2>
-    <div class="faces">
-      {#each USER_TEST_VISITORS as visitor (visitor.name)}<PixelFace face={visitor.face} />{/each}
-    </div>
-    <dl class="rows">
-      {#each USER_TEST_VISITORS as visitor (visitor.name)}
-        <div class="row">
-          <dt>{visitor.name}</dt>
-          <dd>{visitor.role}, {visitor.device}</dd>
-        </div>
-      {/each}
-    </dl>
-    <p class="small">{USER_TEST_VISITORS_NOTE}</p>
+    <PersonaGrid />
   </section>
 
   <section class="block" id="run">
@@ -223,12 +211,6 @@
     margin: 0;
     max-width: 60ch;
     color: rgb(255 255 255 / 0.65);
-  }
-
-  .faces {
-    display: flex;
-    gap: 16px;
-    margin-bottom: 8px;
   }
 
   .pair {
