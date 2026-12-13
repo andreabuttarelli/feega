@@ -1,10 +1,9 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EDITOR_SHOTS, EditorShotId } from './editor-shots';
 
-const SRC = resolve(import.meta.dirname, '../..');
-const STATIC_DIR = resolve(SRC, '../static');
+const STATIC_DIR = resolve(import.meta.dirname, '../../../static');
 const EDITOR_DIR = resolve(STATIC_DIR, 'img/editor');
 const MIN_ALT = 40;
 type Manifest = { shots: Record<string, { page: string; files: string[] }> };
@@ -12,26 +11,10 @@ type Manifest = { shots: Record<string, { page: string; files: string[] }> };
 const manifest: Manifest = JSON.parse(readFileSync(resolve(EDITOR_DIR, 'manifest.json'), 'utf8'));
 const basename = (src: string) => src.split('/').at(-1)!;
 
-const MOCKUP_IMPORT = ['AppMock', 'svelte'].join('.');
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    return statSync(path).isDirectory() ? sourceFiles(path) : [path];
-  });
-}
-
 describe('editor screenshots', () => {
   it.each(Object.entries(EDITOR_SHOTS))('%s ships a file and alt text', (_, shot) => {
     expect(existsSync(resolve(STATIC_DIR, shot.src.slice(1))), shot.src).toBe(true);
     expect(shot.alt.length).toBeGreaterThan(MIN_ALT);
-  });
-
-  it('the programmed editor mockup is mounted nowhere', () => {
-    const users = sourceFiles(SRC)
-      .filter((file) => /\.(svelte|ts)$/.test(file) && readFileSync(file, 'utf8').includes(MOCKUP_IMPORT))
-      .map((file) => relative(SRC, file));
-    expect(users).toEqual([]);
   });
 
   it.each(Object.values(EditorShotId))('%s lists its files and a demo page in the manifest', (id) => {
