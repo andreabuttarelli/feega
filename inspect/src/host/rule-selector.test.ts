@@ -20,4 +20,9 @@ describe('selectorAt', () => {
   it('is null on an element with an inline style', () => {
     expect(selectorAt(SOURCE, 1, 19)).toBeNull();
   });
+  it('finds the rule deep in a large file without crashing the host', () => {
+    const big = `${'.pad { color: red; }\n'.repeat(20000)}.hero {\n  color: blue;\n}`;
+
+    expect(selectorAt(big, 20002, 3)).toBe('.hero');
+  });
 });

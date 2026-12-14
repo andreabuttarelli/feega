@@ -26,6 +26,16 @@ function openBrace(prefix: string): number {
   return -1;
 }
 
+function lastBoundary(head: string): number {
+  for (let at = head.length - 1; at >= 0; at--) {
+    if (BOUNDARY.test(head[at])) {
+      return at;
+    }
+  }
+
+  return -1;
+}
+
 export function selectorAt(text: string, line: number, col: number): string | null {
   const lines = text.split('\n');
   const prefix = [...lines.slice(0, line - 1), (lines[line - 1] ?? '').slice(0, Math.max(col - 1, 0))].join('\n');
@@ -37,7 +47,7 @@ export function selectorAt(text: string, line: number, col: number): string | nu
     return null;
   }
   const head = prefix.slice(0, open);
-  const start = Math.max(...[...head].map((char, at) => (BOUNDARY.test(char) ? at : -1)));
+  const start = lastBoundary(head);
 
   return head.slice(start + 1).trim().replace(PSEUDO, '').match(FIRST_SELECTOR)?.[0].trim() || null;
 }
