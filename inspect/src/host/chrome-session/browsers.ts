@@ -22,6 +22,7 @@ const SYSTEM_APPS = '/Applications';
 const USER_APPS = 'Applications';
 const PROFILES_INI = 'profiles.ini';
 const FIREFOX_COOKIES = 'cookies.sqlite';
+const LOCAL_STATE = 'Local State';
 
 const chromium = (folder: string, service: string, profile = DEFAULT_PROFILE): Store => ({ kind: Kind.Chromium, folder, profile, service });
 
@@ -49,12 +50,28 @@ const exists = (path: string) => access(path).then(() => true, () => false);
 
 export const safariFile = (home: string) => join(home, 'Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies');
 
+async function lastUsedProfile(folder: string): Promise<string | null> {
+  const state = await readFile(join(folder, LOCAL_STATE), 'utf8').catch(() => null);
+  if (state === null) {
+    return null;
+  }
+  try {
+    const used = (JSON.parse(state) as { profile?: { last_used?: unknown } }).profile?.last_used;
+
+    return typeof used === 'string' && used ? used : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function cookieFile(home: string, browser: Browser): Promise<string | null> {
   const { store } = BROWSERS[browser];
   if (store.kind !== Kind.Chromium) {
     return null;
   }
-  const candidates = COOKIE_FILES.map((file) => join(home, SUPPORT_DIR, store.folder, store.profile, file));
+  const folder = join(home, SUPPORT_DIR, store.folder);
+  const profile = (await lastUsedProfile(folder)) ?? store.profile;
+  const candidates = COOKIE_FILES.map((file) => join(folder, profile, file));
   for (const candidate of candidates) {
     if (await exists(candidate)) {
       return candidate;
