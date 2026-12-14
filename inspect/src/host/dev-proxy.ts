@@ -152,11 +152,27 @@ function pathCovers(cookiePath: string, requestPath: string) {
   return requestPath === cookiePath || requestPath.startsWith(cookiePath.endsWith('/') ? cookiePath : `${cookiePath}/`);
 }
 
+const COOKIE_HEADER_BUDGET = 8 * 1024;
+
+function withinBudget(pairs: string[]): string[] {
+  const kept: string[] = [];
+  let size = 0;
+  for (const pair of pairs) {
+    if (size + pair.length + 2 > COOKIE_HEADER_BUDGET) {
+      continue;
+    }
+    kept.push(pair);
+    size += pair.length + 2;
+  }
+
+  return kept;
+}
+
 function withCarried(carried: Carried[], existing: string | undefined, requestPath: string): string | undefined {
   const held = existing ? existing.split('; ') : [];
   const names = new Set(held.map((pair) => pair.slice(0, pair.indexOf('=')).trim()));
-  const added = carried.filter((cookie) => !names.has(cookie.name) && pathCovers(cookie.path, requestPath)).map((cookie) => `${cookie.name}=${cookie.value}`);
-  const all = [...held, ...added];
+  const added = carried.filter((cookie) => !names.has(cookie.name) && pathCovers(cookie.path, requestPath)).map((cookie) => `${cookie.name}=${cookie.value}`).reverse();
+  const all = withinBudget([...held, ...added]);
 
   return all.length > 0 ? all.join('; ') : undefined;
 }

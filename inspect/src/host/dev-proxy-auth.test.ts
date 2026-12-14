@@ -206,6 +206,18 @@ describe('devProxy with an app behind a login', () => {
     expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
   });
 
+  it('keeps the page loading when the browser holds more cookies than a request can carry', async () => {
+    const app = await serve(pkceApp());
+    const preview = await proxied(app);
+    const pile = Array.from({ length: 40 }, (_, i) => ({ name: `other-app-${i}`, value: 'x'.repeat(800), path: '/' }));
+    setOauthCookies(async () => [...pile, { name: 'sid', value: 'ok', path: '/' }]);
+
+    await fetch(`${preview}/auth`, { ...noFollow, headers: document });
+    const page = await fetch(`${preview}/`);
+
+    expect(page.status).toBe(200);
+  });
+
   it('a generic provider redirect keeps the app callback and signs the preview in', async () => {
     const app = await serve(genericOAuth('https://provider.test'));
     const preview = await proxied(app);
