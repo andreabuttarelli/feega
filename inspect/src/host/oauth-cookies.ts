@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { Browser, Problem } from '../messages';
-import { defaultBrowser } from './chrome-session/default-browser';
+import { signInBrowser } from './chrome-session/sign-in-browser';
 import { keychainPassword } from './chrome-session/keychain';
 import { readSignIn, type KeyCache, type Password, type SignIn } from './chrome-session/read';
 import { setOauthCookies, setOauthReady, type CarriedCookie } from './oauth-return';
@@ -17,7 +17,7 @@ type Install = {
   ready?: () => void;
 };
 
-export function installOauthCookies({ home = homedir(), password = keychainPassword, browser = () => defaultBrowser(home), read = readSignIn, ready = () => undefined }: Install = {}) {
+export function installOauthCookies({ home = homedir(), password = keychainPassword, browser = () => signInBrowser(home), read = readSignIn, ready = () => undefined }: Install = {}) {
   const keys = new Map<string, string>();
   const cache: KeyCache = { get: async (service) => keys.get(service) ?? null, set: async (service, key) => void keys.set(service, key), drop: async (service) => void keys.delete(service) };
   let chosen: Browser | null | undefined;
