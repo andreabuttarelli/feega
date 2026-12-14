@@ -102,7 +102,7 @@ describe('the /mcp tools of Claude, through the real relay, on the real host, wa
         clock: { now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
         audit: { record: async (entry) => void audit.push(entry) }
       },
-      { userId: 'user-9', orgIds: [ORG], editOrgIds: [ORG], client: 'Claude' }
+      { userId: 'host-1', orgIds: [ORG], editOrgIds: [ORG], client: 'Claude' }
     );
     const [near, far] = InMemoryTransport.createLinkedPair();
     claude = new Client({ name: 'claude', version: '0.0.0' });

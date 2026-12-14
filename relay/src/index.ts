@@ -2,7 +2,7 @@ import { AGENT_RULES, isAskKind, levelAllows } from '../../packages/share-protoc
 import { VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/share-protocol/src/visitor';
 import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../../packages/share-protocol/src/token';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
-import { AGENT_HEADER, ASK_HEADER, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, keysOf, signingKeyOf, type Env } from './env';
 import { Route, fromOwnPage, isUpgrade, loginUrl, routeOf, safeNext, visitCookie, visitTokenOf } from './routing';
 
 export { Session } from './session';
@@ -43,8 +43,8 @@ async function host(request: Request, env: Env): Promise<Response> {
   if (verified.claims.role !== 'host' || !audienceOk(verified.claims, Audience.Host)) {
     return text(HTTP_FORBIDDEN, 'host token required');
   }
-  const { sid, exp, sx } = verified.claims;
-  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS) }));
+  const { sid, exp, sx, sub } = verified.claims;
+  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS), [HOST_SUB_HEADER]: sub }));
 }
 
 async function ask(request: Request, env: Env): Promise<Response> {

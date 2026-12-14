@@ -2,7 +2,7 @@ import type { ClientRequest } from 'node:http';
 import WebSocket from 'ws';
 import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type AgentPresent, type Frame, type ErrorBody, type Point, type Present, type Presence, type ReqHead, type VisitorInfo, type VisitorRole, type WsClose, type WsOpen, CONTROL_STREAM } from '../../../../packages/share-protocol/src/frame';
-import { NO_ANSWER, UNKNOWN_QUESTION, isAskKind, type AskArgs } from '../../../../packages/share-protocol/src/ask';
+import { Asker, NO_ANSWER, UNKNOWN_QUESTION, isAskKind, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { CLOUD_BASE } from '../cloud-api';
 import { SHARE_LANE } from '../feega-server';
 import { VISITOR_HEADER, decodeVisitor } from '../../../../packages/share-protocol/src/visitor';
@@ -119,12 +119,12 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     streams.set(streamId, { abort: () => request.destroy(), request });
   }
 
-  async function asked(streamId: number, question: { kind?: unknown; args?: AskArgs } | null) {
+  async function asked(streamId: number, question: { kind?: unknown; args?: AskArgs; by?: unknown } | null) {
     if (!isAskKind(question?.kind)) {
       sendJson(streamId, FrameType.Answer, { ...NO_ANSWER, error: UNKNOWN_QUESTION });
       return;
     }
-    const answer = (await answers?.(question.kind, question.args).catch(() => NO_ANSWER)) ?? NO_ANSWER;
+    const answer = (await answers?.(question.kind, question.args, question.by === Asker.Host ? Asker.Host : Asker.Other).catch(() => NO_ANSWER)) ?? NO_ANSWER;
     sendJson(streamId, FrameType.Answer, answer);
   }
 
@@ -241,7 +241,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       [FrameType.WsBinary]: () => fromVisitor(frame),
       [FrameType.WsClose]: () => release(frame.streamId),
       [FrameType.Error]: () => release(frame.streamId),
-      [FrameType.Ask]: () => void asked(frame.streamId, jsonOf<{ kind?: unknown; args?: AskArgs }>(frame)),
+      [FrameType.Ask]: () => void asked(frame.streamId, jsonOf<{ kind?: unknown; args?: AskArgs; by?: unknown }>(frame)),
       [FrameType.Presence]: () => presenceOf(jsonOf<Presence>(frame))
     };
     handlers[frame.type]?.();

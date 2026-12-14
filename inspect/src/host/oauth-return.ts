@@ -6,7 +6,7 @@ export type CarriedCookie = { name: string; value: string; path: string };
 type Reader = (hostname: string) => Promise<CarriedCookie[] | null>;
 
 let readCookies: Reader = async () => null;
-let ready = () => undefined;
+let ready: () => void = () => undefined;
 
 export function setOauthCookies(reader: Reader) {
   readCookies = reader;

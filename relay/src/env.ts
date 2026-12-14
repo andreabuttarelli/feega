@@ -30,6 +30,7 @@ export const EXP_HEADER = 'x-feega-exp';
 export const SID_HEADER = 'x-feega-sid';
 export const ASK_HEADER = 'x-feega-ask';
 export const AGENT_HEADER = 'x-feega-agent';
+export const HOST_SUB_HEADER = 'x-feega-host-sub';
 
 export enum Intent {
   Host = 'host',

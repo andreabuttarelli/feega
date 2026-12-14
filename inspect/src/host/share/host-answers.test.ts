@@ -85,7 +85,7 @@ describe('hostAnswers', () => {
     const write = vi.fn(async () => null);
 
     expect(await hostAnswers(facts({ write }))(AskKind.WriteFile, { path: 'src/a.ts', content: 'x' })).toEqual({ text: 'written', png: null });
-    expect(write).toHaveBeenCalledWith('src/a.ts', 'x');
+    expect(write).toHaveBeenCalledWith('src/a.ts', 'x', 'other');
   });
 
   it('carries the reason the editor refused a write', async () => {
@@ -206,7 +206,7 @@ describe('hostAnswers', () => {
     await answer(AskKind.ReadFile, { path: 'a.ts' });
 
     expect((await answer(AskKind.WriteFile, { path: 'a.ts', content: 'agent' })).error).toBeUndefined();
-    expect(write).toHaveBeenCalledWith('a.ts', 'agent');
+    expect(write).toHaveBeenCalledWith('a.ts', 'agent', 'other');
   });
 });
 

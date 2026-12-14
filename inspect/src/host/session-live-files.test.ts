@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AskKind, SayKind } from '../../../packages/share-protocol/src/ask';
+import { AskKind, Asker, SayKind } from '../../../packages/share-protocol/src/ask';
 import { MessageKind, StepKind, StepStatus, type AgentStep } from '../agent-steps';
 import { AgentAsk, ToHost, ToView, type ChangeRow, type HostMessage, type ViewMessage } from '../messages';
 import type { Platform } from './platform';
@@ -48,6 +48,16 @@ describe('files of the open session, written by the MCP', () => {
 
     expect(answer.error).toMatch(/approved/i);
     expect(read('src/App.svelte')).toBe('<h1>Hi</h1>\n');
+    await session.stop();
+  });
+
+  it('lets the host own agent write without asking', async () => {
+    const { session, ask, read } = await setup();
+
+    const answer = await ask(AskKind.WriteFile, { path: 'src/App.svelte', content: '<h1>Hello</h1>\n' }, Asker.Host);
+
+    expect(answer).toEqual({ text: 'written, step 1', png: null });
+    expect(read('src/App.svelte')).toBe('<h1>Hello</h1>\n');
     await session.stop();
   });
 

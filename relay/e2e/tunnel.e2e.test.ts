@@ -73,9 +73,9 @@ describe('the real host client through the real relay', () => {
   it('proxies a websocket to the app', async () => {
     const visitor = await openVisitor(relay, sid, '/echo', await cookieOf(sid, 'viewer', 'ws-user'));
 
-    visitor.socket.send('ping');
+    visitor.socket.send('{"type":"ping"}');
 
-    expect(await until(() => visitor.inbox[0])).toBe('echo:ping');
+    expect(await until(() => visitor.inbox[0])).toBe('echo:{"type":"ping"}');
     visitor.socket.terminate();
   });
 

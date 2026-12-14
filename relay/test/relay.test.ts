@@ -592,10 +592,21 @@ describe('asking the host', () => {
 
     const pending = asking(sid, 'write_file', {}, { path: './src//a.ts', content: 'x' });
     const ask = await host.next((f) => f.type === FrameType.Ask);
-    expect(jsonOf(ask)).toEqual({ kind: 'write_file', args: { path: 'src/a.ts', content: 'x' } });
+    expect(jsonOf(ask)).toEqual({ kind: 'write_file', args: { path: 'src/a.ts', content: 'x' }, by: 'host' });
     host.sendJson(ask.streamId, FrameType.Answer, { text: 'written', png: null });
 
     expect(await (await pending).json()).toEqual({ text: 'written', png: null });
+  });
+
+  it('tells the host when the agent asking is someone else than the host', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid, { sub: 'ada' });
+
+    const pending = asking(sid, 'write_file', { sub: 'bo' }, { path: 'src/a.ts', content: 'x' });
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    expect(jsonOf(ask)).toMatchObject({ by: 'other' });
+    host.sendJson(ask.streamId, FrameType.Answer, { text: 'written', png: null });
+    await pending;
   });
 
   it('hands the host the text of a message from the agent, and the step to undo', async () => {
@@ -604,13 +615,13 @@ describe('asking the host', () => {
 
     const say = asking(sid, 'say', { lvl: 'write' }, { text: 'Shortening the headline', say: 'note' });
     const said = await host.next((f) => f.type === FrameType.Ask);
-    expect(jsonOf(said)).toEqual({ kind: 'say', args: { path: '', text: 'Shortening the headline', say: 'note' } });
+    expect(jsonOf(said)).toEqual({ kind: 'say', args: { path: '', text: 'Shortening the headline', say: 'note' }, by: 'host' });
     host.sendJson(said.streamId, FrameType.Answer, { text: 'shown', png: null });
     await say;
 
     const undo = asking(sid, 'undo', { lvl: 'write' }, { id: 4 });
     const undone = await host.next((f) => f.type === FrameType.Ask && jsonOf(f).kind === 'undo');
-    expect(jsonOf(undone)).toEqual({ kind: 'undo', args: { path: '', id: 4 } });
+    expect(jsonOf(undone)).toEqual({ kind: 'undo', args: { path: '', id: 4 }, by: 'host' });
     host.sendJson(undone.streamId, FrameType.Answer, { text: 'undone', png: null });
     await undo;
   });
@@ -624,7 +635,7 @@ describe('asking the host', () => {
 
     const search = asking(sid, 'search_files', { lvl: 'read' }, { query: 'hero' });
     const asked = await host.next((f) => f.type === FrameType.Ask);
-    expect(jsonOf(asked)).toEqual({ kind: 'search_files', args: { path: '', query: 'hero' } });
+    expect(jsonOf(asked)).toEqual({ kind: 'search_files', args: { path: '', query: 'hero' }, by: 'host' });
     host.sendJson(asked.streamId, FrameType.Answer, { text: 'No matches.', png: null });
     expect((await search).status).toBe(200);
   });
@@ -655,7 +666,7 @@ describe('asking the host', () => {
 
     const pending = asking(sid, 'selection');
     const ask = await host.next((f) => f.type === FrameType.Ask);
-    expect(jsonOf(ask)).toEqual({ kind: 'selection' });
+    expect(jsonOf(ask)).toEqual({ kind: 'selection', by: 'host' });
     host.sendJson(ask.streamId, FrameType.Answer, { text: 'src/App.svelte:4:2', png: null });
     const response = await pending;
 

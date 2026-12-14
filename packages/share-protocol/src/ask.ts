@@ -1,5 +1,10 @@
 import { Access, guardedPath } from './file-path';
 
+export enum Asker {
+  Host = 'host',
+  Other = 'other'
+}
+
 export enum AskKind {
   Selection = 'selection',
   Changes = 'changes',

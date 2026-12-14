@@ -1,9 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CONTROL_STREAM, FrameType, MAX_STREAM_ID, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type AgentPresent, type ErrorBody, type Frame, type Kick, type Present, type Roled, type ReqHead, type ResHead, type WsClose } from '../../packages/share-protocol/src/frame';
-import { AGENT_PRESENT_MS, AGENT_RULES, UNKNOWN_QUESTION, answeredOf, isAskKind, questionOf, type Answered } from '../../packages/share-protocol/src/ask';
+import { AGENT_PRESENT_MS, AGENT_RULES, Asker, UNKNOWN_QUESTION, answeredOf, isAskKind, questionOf, type Answered } from '../../packages/share-protocol/src/ask';
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
-import { AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
+import { AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
 import { takeToken, type Bucket } from './bucket';
 import { guestAdmittable } from './guest-rate';
 import { refusalOf } from './guards';
@@ -44,7 +44,8 @@ enum Key {
   Roles = 'roles',
   Closed = 'closed',
   NoGuests = 'noGuests',
-  Block = 'streamBlock'
+  Block = 'streamBlock',
+  HostSub = 'hostSub'
 }
 
 type Attachment = { host: true; replaced?: true } | { host: false; streamId: number; visitor: VisitorInfo; editor: boolean };
@@ -109,7 +110,8 @@ export class Session extends DurableObject<Env> {
       const timer = setTimeout(() => resolve(null), this.scaled(AGENT_RULES[kind].timeoutMs));
       this.asking.set(streamId, (answer) => (clearTimeout(timer), resolve(answer)));
     });
-    this.sendToHost(jsonFrame(streamId, FrameType.Ask, { kind, args: question.args }));
+    const by = await this.askerOf(request.headers.get(AGENT_HEADER));
+    this.sendToHost(jsonFrame(streamId, FrameType.Ask, { kind, args: question.args, by }));
     const answer = await answered;
     const waiting = this.asking.delete(streamId);
     if (answer) {
@@ -120,6 +122,13 @@ export class Session extends DurableObject<Env> {
 
   private scaled(ms: number): number {
     return ms * Number(this.env.ASK_TIMEOUT_SCALE ?? 1);
+  }
+
+  private async askerOf(header: string | null): Promise<Asker> {
+    const agent = header ? (JSON.parse(header) as AgentPresent) : null;
+    const hostSub = await this.ctx.storage.get<string>(Key.HostSub);
+
+    return agent && hostSub && agent.userId === hostSub ? Asker.Host : Asker.Other;
   }
 
   private markAgent(header: string | null) {
@@ -206,6 +215,7 @@ export class Session extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [Tag.Host]);
     server.serializeAttachment({ host: true } satisfies Attachment);
     await this.ctx.storage.put(Key.Exp, Number(request.headers.get(EXP_HEADER)));
+    await this.ctx.storage.put(Key.HostSub, request.headers.get(HOST_SUB_HEADER) ?? '');
     previous?.serializeAttachment({ host: true, replaced: true } satisfies Attachment);
     previous?.close(CloseCode.Replaced, 'replaced by a newer host connection');
     await this.markPresence(this.visitorSockets().length > 0);

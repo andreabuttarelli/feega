@@ -64,7 +64,7 @@ import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
 import { searchProject } from './share/project-search';
 import { Access, protectedPath } from '../../../packages/share-protocol/src/file-path';
-import { AskKind } from '../../../packages/share-protocol/src/ask';
+import { AskKind, Asker } from '../../../packages/share-protocol/src/ask';
 import { appStateOf } from './share/page-answers';
 import { SignedIn, shareSession } from './share/share-session';
 import { copyImage, previewImage } from './image-copy';
@@ -994,16 +994,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
   const NOT_APPROVED = 'The host has not approved this change.';
-  const agentFiles = contained(root, {
-    read: (path) => reader(root)(path),
-    write: async (path, content) => {
-      if ((await platform.remoteWrite?.(path)) !== true) {
-        throw new Error(NOT_APPROVED);
-      }
-
-      return agentWrote(path, content, REMOTE_AGENT);
+  const agentFiles = contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
+  const approvedWrite = async (path: string, content: string, by: Asker) => {
+    if (by !== Asker.Host && (await platform.remoteWrite?.(path)) !== true) {
+      throw new Error(NOT_APPROVED);
     }
-  });
+
+    return agentFiles.write(path, content);
+  };
   const listed = async (folder: string) => ((await realInside(root, folder)) ? (await filesIn(root, folder)).filter((path) => !protectedPath(path, Access.Read)) : []);
   const liveAnswers = hostAnswers({
     root: workspace,
@@ -1013,7 +1011,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     render: pageRenderer(realRender(() => running?.upstream ?? null)),
     view: async () => (await viewAsks.ask(AgentAsk.Context, false, VIEW_CONTEXT_MS))?.text ?? null,
     pages: routesNow,
-    ...agentFiles,
+    read: agentFiles.read,
+    write: approvedWrite,
     files: listed,
     search: (query, folder) => searchProject({ files: listed, read: agentFiles.read }, query, folder),
     undo: agentUndid,
@@ -1927,7 +1926,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ReviewUpdate]: (m) => personasNow.updateNote(m.id, m.patch),
     [ToHost.ReviewRemove]: (m) => personasNow.removeNote(m.id),
     [ToHost.AgentFile]: async (m) => {
-      const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
+      const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file, Asker.Host);
       await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });
     },
     [ToHost.AiCancel]: (m) => (aiStats?.cancelled(), ai.cancel(m.chat)),

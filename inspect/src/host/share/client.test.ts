@@ -680,7 +680,7 @@ describe('shareClient', () => {
     await relay.send(jsonFrame(8, FrameType.Ask, { kind: AskKind.WriteFile, args: { path: 'src/a.ts', content: 'x' } }));
     const reply = await relay.next((f) => f.streamId === 8 && f.type === FrameType.Answer);
 
-    expect(answers).toHaveBeenCalledWith(AskKind.WriteFile, { path: 'src/a.ts', content: 'x' });
+    expect(answers).toHaveBeenCalledWith(AskKind.WriteFile, { path: 'src/a.ts', content: 'x' }, 'other');
     expect(jsonOf(reply)).toEqual({ text: 'written', png: null });
   });
 

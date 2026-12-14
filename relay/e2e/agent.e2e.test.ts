@@ -37,7 +37,7 @@ describe('Claude driving a host through the real relay and the real session', ()
   const read = (file: string) => readFileSync(join(root, file), 'utf8');
 
   const ask = async (kind: AskKind, body?: unknown, level = Level.Write): Promise<{ status: number; answer: Answered }> => {
-    const agent = await signToken({ sid, role: 'agent', sub: 'user-9', org: 'org-1', exp: nowS() + 60, name: 'Claude', ask: kind, aud: Audience.Agent, lvl: level }, SECRET);
+    const agent = await signToken({ sid, role: 'agent', sub: 'host-1', org: 'org-1', exp: nowS() + 60, name: 'Claude', ask: kind, aud: Audience.Agent, lvl: level }, SECRET);
     const response = await fetch(`http://${LOOPBACK}:${relay.port}/ask?kind=${kind}`, { method: 'POST', headers: { authorization: `Bearer ${agent}` }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = response.headers.get('content-type')?.includes('json') ? await response.json() : { text: null, png: null, error: await response.text() };
 
@@ -97,7 +97,7 @@ describe('Claude driving a host through the real relay and the real session', ()
     expect(status).toBe(200);
     expect(JSON.parse(answer.text!)).toMatchObject({ devServer: 'down', paused: false });
     const present = await until(() => heard(ada).find((m) => m.kind === ToView.AgentPresence && m.agents.length > 0));
-    expect(present).toMatchObject({ agents: [{ userId: 'user-9', name: 'Claude' }] });
+    expect(present).toMatchObject({ agents: [{ userId: 'host-1', name: 'Claude' }] });
   });
 
   it('finds the headline by searching, reads the file and shortens it through the journal, and the guest sees every step', async () => {

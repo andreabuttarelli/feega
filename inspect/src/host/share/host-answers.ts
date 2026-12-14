@@ -1,4 +1,4 @@
-import { AGENT_RULES, AskKind, MAX_FILE_CHARS, NO_ANSWER, UNKNOWN_QUESTION, Viewport, answeredOf, questionOf, type Answered, type AskArgs } from '../../../../packages/share-protocol/src/ask';
+import { AGENT_RULES, AskKind, Asker, MAX_FILE_CHARS, NO_ANSWER, UNKNOWN_QUESTION, Viewport, answeredOf, questionOf, type Answered, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import type { ChangeRow } from '../../messages';
 import type { PageRoute } from '../page-route';
 import type { Reply } from './agent-log';
@@ -22,7 +22,7 @@ export type HostFacts = {
   view: () => Promise<string | null>;
   pages: () => Promise<PageRoute[]>;
   read: (path: string) => Promise<string | null>;
-  write: (path: string, content: string) => Promise<number | null>;
+  write: (path: string, content: string, by: Asker) => Promise<number | null>;
   files: (folder: string) => Promise<string[]>;
   search: (query: string, folder: string) => Promise<SearchHit[]>;
   undo: (change: number) => Promise<void>;
@@ -30,11 +30,11 @@ export type HostFacts = {
   agent: AgentPort;
 };
 
-export type HostAnswers = (kind: AskKind, args?: AskArgs) => Promise<Answered>;
+export type HostAnswers = (kind: AskKind, args?: AskArgs, by?: Asker) => Promise<Answered>;
 
 type Reads = Map<string, string>;
 
-type Answer = { reply: (facts: HostFacts, args: AskArgs, reads: Reads) => Promise<Reply>; scrubsRoot: boolean };
+type Answer = { reply: (facts: HostFacts, args: AskArgs, reads: Reads, by: Asker) => Promise<Reply>; scrubsRoot: boolean };
 
 const ROOT_MARK = '.';
 const WRITTEN = 'written';
@@ -87,13 +87,13 @@ const ANSWERS: Record<AskKind, Answer> = {
   },
   [AskKind.WriteFile]: {
     scrubsRoot: false,
-    reply: async (facts, { path, content }, reads) => {
+    reply: async (facts, { path, content }, reads, by) => {
       const base = reads.get(path);
       if (base !== undefined && (await facts.read(path)) !== base) {
         return refused(changedSinceRead(path));
       }
 
-      const change = await facts.write(path, content ?? '');
+      const change = await facts.write(path, content ?? '', by);
       reads.delete(path);
 
       return change === null ? { text: WRITTEN, png: null } : { text: `${WRITTEN}, step ${change}`, png: null, change };
@@ -171,7 +171,7 @@ const withoutRoot = (text: string | null, root: string): string | null => {
 export function hostAnswers(facts: HostFacts): HostAnswers {
   const reads: Reads = new Map();
 
-  return async (kind, args) => {
+  return async (kind, args, by = Asker.Other) => {
     if (!Object.hasOwn(AGENT_RULES, kind)) {
       return refused(UNKNOWN_QUESTION);
     }
@@ -187,7 +187,7 @@ export function hostAnswers(facts: HostFacts): HostAnswers {
     const { reply, scrubsRoot } = ANSWERS[kind];
 
     try {
-      const { text, png, error } = answeredOf(await facts.agent.run(kind, question.args, () => reply(facts, question.args as AskArgs, reads)));
+      const { text, png, error } = answeredOf(await facts.agent.run(kind, question.args, () => reply(facts, question.args as AskArgs, reads, by)));
       const answered = { text: scrubsRoot ? withoutRoot(text, facts.root) : text, png };
 
       return error === undefined ? answered : { ...answered, error };
