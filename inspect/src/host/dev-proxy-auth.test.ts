@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { cookieApp, listen, oauthApp, provider, SESSION } from '../../test/fixtures/auth-apps/apps';
 import { OPEN_EXTERNAL } from '../messages';
@@ -72,7 +73,71 @@ describe('devProxy with an app behind a login', () => {
     expect(leave.headers.get('location')).toBe(`${auth}/authorize?redirect_uri=${encodeURIComponent(`${app}/callback`)}`);
   });
 
-  it('a document redirect to a login provider stays in the preview and opens the app address', async () => {
+  it('a posted sign-in form stays in the preview and opens the app sign-in page', async () => {
+    const app = await serve(postedOAuth('https://provider.test'));
+    const preview = await proxied(app);
+
+    const leave = await fetch(`${preview}/login?/github`, { ...noFollow, method: 'POST', headers: { ...document, referer: `${preview}/login`, origin: preview } });
+    const html = await leave.text();
+    const message = JSON.parse(html.match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
+
+    expect(leave.status).toBe(200);
+    expect(leave.headers.get('location')).toBeNull();
+    expect(message).toEqual({ type: OPEN_EXTERNAL, url: `${app}/login` });
+    expect(html).toContain('const openNow = true');
+    expect(html).toContain('localhost also works for 127.0.0.1');
+    expect(html).not.toContain('provider.test');
+  });
+
+  it('a posted action opens the sign-in page on a host that accepts connections', async () => {
+    const app = await serve(postedOAuth('https://provider.test'));
+    const preview = await proxied(app);
+
+    const leave = await fetch(`${preview}/login?/github`, { ...noFollow, method: 'POST', headers: { ...document, referer: `${preview}/login?/github`, origin: preview } });
+    const html = await leave.text();
+    const message = JSON.parse(html.match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
+
+    expect(leave.status).toBe(200);
+    expect(message).toEqual({ type: OPEN_EXTERNAL, url: `${app}/login` });
+    expect(message.url).not.toContain('?/github');
+  });
+
+  it('opens localhost when the app listens on ::1 and the recorded host is 127.0.0.1', async () => {
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
+      if (req.method === 'POST' && url.pathname === '/login') {
+        res.writeHead(303, { location: `https://provider.test/authorize?redirect_to=${encodeURIComponent(`http://${req.headers.host}/auth/callback`)}` }).end();
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('login');
+    });
+    open.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '::1', () => resolve()));
+    const port = (server.address() as AddressInfo).port;
+    const preview = await proxied(`http://127.0.0.1:${port}`);
+
+    const leave = await fetch(`${preview}/login?/github`, { ...noFollow, method: 'POST', headers: { ...document, referer: `${preview}/login?/github`, origin: preview } });
+    const html = await leave.text();
+    const message = JSON.parse(html.match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
+
+    expect(leave.status).toBe(200);
+    expect(message).toEqual({ type: OPEN_EXTERNAL, url: `http://localhost:${port}/login` });
+  });
+
+  it('a posted sign-in without a document header still stays in the preview', async () => {
+    const app = await serve(postedOAuth('https://provider.test'));
+    const preview = await proxied(app);
+
+    const leave = await fetch(`${preview}/login?/github`, { ...noFollow, method: 'POST', headers: { referer: `${preview}/login`, origin: preview } });
+    const html = await leave.text();
+
+    expect(leave.status).toBe(200);
+    expect(leave.headers.get('location')).toBeNull();
+    expect(html).toContain('const openNow = true');
+    expect(html).not.toContain('provider.test');
+  });
+
+  it('a document redirect to a login provider stays in the preview until the sign-in button', async () => {
     const app = await serve(remoteOAuth('https://provider.test'));
     const preview = await proxied(app);
 
@@ -83,6 +148,7 @@ describe('devProxy with an app behind a login', () => {
     expect(leave.status).toBe(200);
     expect(leave.headers.get('location')).toBeNull();
     expect(message).toEqual({ type: OPEN_EXTERNAL, url: `${app}/auth` });
+    expect(html).toContain('const openNow = false');
     expect(html).toContain('href="/login"');
     expect(html).not.toContain('52847');
   });
@@ -171,6 +237,18 @@ async function signedIn(preview: string): Promise<string> {
   }
 
   return '';
+}
+
+function postedOAuth(providerUrl: string): Server {
+  return createServer((req, res) => {
+    const host = `http://${req.headers.host}`;
+    const url = new URL(req.url ?? '/', host);
+    if (req.method === 'POST' && url.pathname === '/login') {
+      res.writeHead(303, { location: `${providerUrl}/authorize?redirect_to=${encodeURIComponent(`${host}/auth/callback`)}` }).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/plain' }).end('login');
+  });
 }
 
 function remoteOAuth(providerUrl: string): Server {

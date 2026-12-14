@@ -24,6 +24,12 @@ describe('cookiesOf', () => {
     expect(cookiesOf(db, FIXTURE_PASSWORD, LOCAL, NOW)).toEqual([{ name: 'theme', value: 'dark', path: '/' }]);
   });
 
+  it('reads a localhost session when the app is on 127.0.0.1', async () => {
+    const db = await cookiesDb([{ host: 'localhost', name: 'sid', value: '1' }]);
+
+    expect(cookiesOf(db, FIXTURE_PASSWORD, { hostname: '127.0.0.1' }, NOW).map((cookie) => cookie.name)).toEqual(['sid']);
+  });
+
   it('keeps only the cookies of the asked host', async () => {
     const db = await cookiesDb([
       { host: 'localhost', name: 'mine', value: '1' },

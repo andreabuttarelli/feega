@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Browser, Problem, type SignInView } from '../messages';
-import { dialogKind, DialogKind, headingOf, needsAccess, problemText, reloadWanted, syncLabel } from './sign-in-view';
+import { dialogKind, DialogKind, headingOf, needsAccess, problemText, reloadWanted, skipPersists, syncLabel } from './sign-in-view';
 
 const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, busy: null, defaultBrowser: null, icons: {}, ...over });
 
@@ -14,6 +14,11 @@ describe('sign-in view', () => {
 
   it('never asks while a browser is synced', () => {
     expect(dialogKind(view({ synced: Browser.Chrome, chosen: Browser.Chrome, asked: true }))).toBeNull();
+  });
+
+  it('remembers Not now for a dialog the app opened, and not for one opened from the menu', () => {
+    expect(skipPersists(false)).toBe(true);
+    expect(skipPersists(true)).toBe(false);
   });
 
   it('asks again only when the chosen browser has a problem', () => {

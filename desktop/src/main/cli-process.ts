@@ -2,6 +2,7 @@ import { app } from 'electron';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { OAUTH_READY_LINE } from '../../../inspect/src/host/oauth-cookies';
 import { killTree } from '../../../inspect/src/host/process-tree';
 import { cliEnv, type EnvOptions } from './cli-env';
 import { type PidFile } from './pid-file';
@@ -15,6 +16,7 @@ const TAIL_LINES = 4;
 export type CliEvents = {
   onUrl: (url: string) => void;
   onPreview: (app: string, preview: string) => void;
+  onFocus: () => void;
   onLine: (line: string) => void;
   onExit: (tail: string) => void;
 };
@@ -85,6 +87,9 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
       const preview = PREVIEW_OF.exec(line);
       if (preview) {
         events.onPreview(preview[1], preview[2]);
+      }
+      if (line === OAUTH_READY_LINE) {
+        events.onFocus();
       }
     }
   };

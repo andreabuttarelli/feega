@@ -47,9 +47,10 @@ export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: Proxy
 
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
 const POLL_MS = 200;
-const POLL_TRIES = 150;
+const CONNECT_MS = 300;
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1'];
 
-type ReturnGate = { path: string; next: string | null };
+type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null };
 
 export const VARIANT_HEADER = 'x-feega-variant';
 
@@ -170,10 +171,20 @@ function oauthStart(location: string, origins: Origins): boolean {
   return [...url.searchParams].some(([key, value]) => RETURN_KEYS.test(key) && inPreview(value, origins) !== null);
 }
 
+function postedSignIn(headers: IncomingMessage['headers'], method: string | undefined): boolean {
+  if ((method ?? 'GET').toUpperCase() !== 'POST') {
+    return false;
+  }
+  const accept = String(headers.accept ?? '');
+
+  return accept === '' || accept.includes('text/html') || accept.includes('*/*');
+}
+
 function externalDocument(req: IncomingMessage, reply: IncomingMessage, headers: OutgoingHttpHeaders, origins: Origins): string | null {
   const status = reply.statusCode ?? 0;
   const location = headerValue(headers.location);
-  if (!isPageLoad(req.headers) || status < REDIRECT_FROM || status >= REDIRECT_BELOW || !location || !URL.canParse(location)) {
+  const navigation = isPageLoad(req.headers) || String(req.headers['sec-fetch-mode'] ?? '') === 'navigate' || postedSignIn(req.headers, req.method);
+  if (!navigation || status < REDIRECT_FROM || status >= REDIRECT_BELOW || !location || !URL.canParse(location)) {
     return null;
   }
   const url = new URL(location);
@@ -200,7 +211,12 @@ function attr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
-function signInPage(url: string, back: string, lead: string): string {
+enum BrowserOpen {
+  Now = 'now',
+  OnClick = 'on-click'
+}
+
+function signInPage(url: string, back: string, lead: string, when: BrowserOpen): string {
   const message = JSON.stringify({ type: OPEN_EXTERNAL, url }).replace(/</g, '\\u003c');
 
   return `<!doctype html>
@@ -224,7 +240,8 @@ function signInPage(url: string, back: string, lead: string): string {
 </main>
 <script>
 const open = () => parent.postMessage(${message}, '*');
-open();
+const openNow = ${when === BrowserOpen.Now ? 'true' : 'false'};
+if (openNow) open();
 document.getElementById('open')?.addEventListener('click', open);
 const wait = async () => {
   try {
@@ -255,36 +272,87 @@ function adopt(carried: Carried[], cookies: CarriedCookie[]) {
   }
 }
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function watchSession(hostname: string, carried: Carried[], gate: ReturnGate, release: () => void) {
-  const read = async () => (await readOauthCookies(hostname).catch(() => null)) ?? [];
-  const before = JSON.stringify(await read());
-  release();
-  for (let i = 0; i < POLL_TRIES; i++) {
-    await delay(POLL_MS);
-    const cookies = await read();
-    if (cookies.length > 0 && JSON.stringify(cookies) !== before) {
-      adopt(carried, cookies);
-      gate.next = '/';
-      oauthReady();
-      return;
-    }
-  }
+function accepts(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port });
+    const done = (ok: boolean) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(CONNECT_MS, () => done(false));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
 }
 
-function browserStart(req: IncomingMessage, origins: Origins): { url: string; posted: boolean } {
-  const posted = (req.method ?? 'GET') !== 'GET' && (req.method ?? 'GET') !== 'HEAD';
-  if (!posted) {
-    return { url: `${origins.app.origin}${req.url ?? '/'}`, posted };
+export async function reachableLoopback(url: string): Promise<string> {
+  const parsed = new URL(url);
+  if (!isLoopback(parsed.hostname)) {
+    return url;
   }
+
+  const port = portOf(parsed);
+  const hosts = [parsed.hostname, ...LOOPBACK_HOSTS.filter((host) => host !== parsed.hostname)];
+  for (const host of hosts) {
+    if (await accepts(host, port)) {
+      parsed.hostname = host;
+      return parsed.toString();
+    }
+  }
+
+  return url;
+}
+
+function signInPath(value: string): string {
+  const url = new URL(value || '/', 'http://base');
+  if (url.search.startsWith('?/')) {
+    url.search = '';
+  }
+
+  return `${url.pathname}${url.search}` || '/';
+}
+
+async function remembered(hostname: string): Promise<string> {
+  const cookies = (await readOauthCookies(hostname).catch(() => null)) ?? [];
+
+  return JSON.stringify(cookies);
+}
+
+async function pullSession(carried: Carried[], gate: ReturnGate): Promise<void> {
+  if (!gate.hostname || gate.before === null || gate.next) {
+    return;
+  }
+
+  const now = await remembered(gate.hostname);
+  const cookies = JSON.parse(now) as CarriedCookie[];
+  if (cookies.length === 0 || now === gate.before) {
+    return;
+  }
+
+  adopt(carried, cookies);
+  gate.next = '/';
+  oauthReady();
+}
+
+function pageOf(req: IncomingMessage, origins: Origins, posted: boolean): string {
+  if (!posted) {
+    return req.url ?? '/';
+  }
+
   const referer = headerValue(req.headers.referer);
   const fromPreview = referer && URL.canParse(referer) ? new URL(referer) : null;
   if (fromPreview && fromPreview.origin === origins.preview) {
-    return { url: `${origins.app.origin}${fromPreview.pathname}${fromPreview.search}`, posted };
+    return `${fromPreview.pathname}${fromPreview.search}`;
   }
 
-  return { url: `${origins.app.origin}/`, posted };
+  return '/';
+}
+
+async function browserStart(req: IncomingMessage, origins: Origins): Promise<{ url: string; posted: boolean }> {
+  const posted = (req.method ?? 'GET') !== 'GET' && (req.method ?? 'GET') !== 'HEAD';
+  const origin = new URL(await reachableLoopback(origins.app.origin)).origin;
+
+  return { url: `${origin}${signInPath(pageOf(req, origins, posted))}`, posted };
 }
 
 function pageHeaders(replyHeaders: OutgoingHttpHeaders): OutgoingHttpHeaders {
@@ -367,24 +435,11 @@ function forward(origins: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     const away = externalDocument(req, reply, replyHeaders, origins);
     if (away) {
       reply.resume();
-      const back = backPath(headerValue(req.headers.referer) ?? undefined, origins.preview);
-      const oauth = oauthStart(away, origins);
-      const start = oauth ? browserStart(req, origins) : { url: away, posted: false };
-      const lead = !oauth
-        ? 'That page opened in your browser. This preview stays here.'
-        : start.posted
-          ? 'Your browser is open on the sign-in page. Choose the provider there. This preview signs in when that finishes, on the redirect address your app already uses.'
-          : 'Your browser is signing in on the redirect address your app already uses. This preview continues when that finishes.';
-      const release = () => {
+      void holdForSignIn(req, res, replyHeaders, away, origins, carried, gate).catch(() => {
         if (!res.headersSent) {
-          res.writeHead(200, pageHeaders(replyHeaders)).end(signInPage(start.url, back, lead));
+          res.writeHead(502, feegaHeaders(FeegaServer.Proxy)).end();
         }
-      };
-      if (!oauth) {
-        release();
-        return;
-      }
-      void watchSession(origins.app.hostname, carried, gate, release).catch(release);
+      });
       return;
     }
     if (!HTML.test(String(reply.headers['content-type'] ?? ''))) {
@@ -405,22 +460,44 @@ function forward(origins: Origins, jar: CookieJar, carried: Carried[], gate: Ret
   req.pipe(upstream);
 }
 
+async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHeaders: OutgoingHttpHeaders, away: string, origins: Origins, carried: Carried[], gate: ReturnGate) {
+  const back = backPath(headerValue(req.headers.referer) ?? undefined, origins.preview);
+  const oauth = oauthStart(away, origins);
+  const start = oauth ? await browserStart(req, origins) : { url: away, posted: false };
+  const when = oauth && start.posted ? BrowserOpen.Now : BrowserOpen.OnClick;
+  const sameHost = 'A sign-in saved for localhost also works for 127.0.0.1.';
+  const lead = !oauth
+    ? 'This preview stays here. Open that page in your browser when you want it.'
+    : when === BrowserOpen.Now
+      ? `Your browser is opening on the sign-in page. Choose the provider there. This preview stays here and signs in when that finishes. ${sameHost}`
+      : `This preview stays here. Open the sign-in page to continue in your browser. ${sameHost}`;
+  if (oauth) {
+    gate.next = null;
+    gate.hostname = new URL(start.url).hostname;
+    gate.before = await remembered(gate.hostname);
+  }
+  if (!res.headersSent) {
+    res.writeHead(200, pageHeaders(replyHeaders)).end(signInPage(start.url, back, lead, when));
+  }
+}
+
 const unstamped: Stamp = async (html) => html;
 
 export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stamp = unstamped, options: ProxyOptions = {}): Promise<{ url: string; jar: CookieJar; onLogin: (listener: LoginListener) => void; close: () => void }> {
-  const target = new URL(targetUrl);
+  const target = new URL(await reachableLoopback(targetUrl));
   const jar = new CookieJar();
   const carried: Carried[] = [];
-  const gate: ReturnGate = { path: '', next: null };
+  const gate: ReturnGate = { path: '', next: null, hostname: null, before: null };
   const logins: LoginListener[] = [];
   const origins: Origins = { app: target, preview: '' };
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const bridgeFile = bridgeFileOf(req.url);
     if (bridgeFile) {
       serveBridge(bridgeDir, bridgeFile, res);
       return;
     }
     if (new URL(req.url ?? '/', 'http://base').pathname === OAUTH_WAIT_PATH) {
+      await pullSession(carried, gate);
       res.writeHead(gate.next ? 200 : 204, { 'content-type': 'text/plain', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(gate.next ?? '');
       return;
     }

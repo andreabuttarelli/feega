@@ -1,4 +1,4 @@
-import { session, WebContentsView, type BrowserWindow, type WebContents } from 'electron';
+import { session, WebContentsView, WebFrameMain, type BrowserWindow, type WebContents } from 'electron';
 import { basename, join } from 'node:path';
 import { chosenApp } from '../../../inspect/src/host/app-root';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
@@ -9,6 +9,7 @@ import { OpenStep, openStep } from './open-plan';
 import { frameworkOf } from './project-info';
 import { ViewKind } from '../../../inspect/src/webview/views';
 import { TAB_BAR_HEIGHT } from './platform';
+import { FrameDecision, frameAfterFailure, frameDecision } from './frame-nav';
 import { Channel, TabStatus, type AppOption, type TabInfo, type ViewInfo } from './types';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
@@ -114,6 +115,32 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const id = `tab-${++next}`;
     const view = new WebContentsView({ webPreferences: { preload: VIEW_PRELOAD, contextIsolation: true, sandbox: true } });
     view.setBackgroundColor(OPAQUE_BACKGROUND);
+    view.webContents.on('will-frame-navigate', (event) => {
+      const tab = tabs.get(id);
+      const decision = frameDecision(event.url, tab?.info.url ?? '', tab?.origins ?? null, event.isMainFrame);
+      if (decision === FrameDecision.Allow) {
+        return;
+      }
+      event.preventDefault();
+    });
+    view.webContents.on('did-fail-load', (_event, _code, _desc, failedUrl, isMainFrame, frameProcessId, frameRoutingId) => {
+      const tab = tabs.get(id);
+      const editor = tab?.info.url;
+      if (isMainFrame) {
+        if (!editor || failedUrl === editor) {
+          return;
+        }
+        void view.webContents.loadURL(editor);
+        return;
+      }
+      const next = tab?.origins ? frameAfterFailure(tab.origins.preview, failedUrl) : null;
+      const frame = WebFrameMain.fromId(frameProcessId, frameRoutingId);
+      const parent = frame?.parent;
+      if (!next || !parent || parent.isDestroyed()) {
+        return;
+      }
+      void parent.executeJavaScript(`document.querySelector('iframe[data-testid="app-frame"]')?.setAttribute('src', ${JSON.stringify(next)})`);
+    });
     const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', apps: [], views: [], view: ViewKind.Editor };
     tabs.set(id, { info, view, stop: async () => undefined, pick: null, origins: null });
     window.contentView.addChildView(view);
@@ -143,6 +170,13 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       onUrl: (url) => {
         patch(id, { status: TabStatus.Ready, url });
         void view.webContents.loadURL(url);
+      },
+      onFocus: () => {
+        if (window.isDestroyed()) {
+          return;
+        }
+        window.show();
+        window.focus();
       },
       onExit: (tail) => {
         if (tabs.get(id)?.info.status === TabStatus.Starting) {

@@ -5,7 +5,7 @@ import { timeline, timelineModeOf } from './timeline';
 import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { connect, createServer } from 'node:net';
 import { basename, join, posix } from 'node:path';
-import { devProxy, PageBridge } from './dev-proxy';
+import { devProxy, PageBridge, reachableLoopback } from './dev-proxy';
 import { listenerCommand, portsServing, servesWorkspace, type Listener } from './listener';
 import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, lockfileFile, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
@@ -505,8 +505,9 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     }
     return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }
-  hooks.log(`feega: started the dev server on ${ready}\n`);
-  const reply = await replyOf(ready);
+  const opened = await reachableLoopback(ready);
+  hooks.log(`feega: started the dev server on ${opened}\n`);
+  const reply = await replyOf(opened);
   if (reply && answersAsApi(reply.status, reply.type)) {
     stopGroup(child);
     return { refused: apiMessage(ANSWERS_JSON), cause: StartCause.NotWeb, framework: planned.framework };
@@ -515,8 +516,8 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
   }
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);
-  const proxy = await devProxy(ready, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge });
+  const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge });
   const stop = () => (proxy.close(), stopGroup(child));
   time.done('started');
-  return { url: proxy.url, upstream: ready, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
+  return { url: proxy.url, upstream: opened, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
 }

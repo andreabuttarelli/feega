@@ -24,12 +24,14 @@ export const BROWSER_LABEL: Record<Browser, string> = {
 const PROBLEM_TEXT: Record<Problem, string> = {
   [Problem.NoCookies]: 'No cookie file found for that browser.',
   [Problem.KeychainRefused]: 'macOS did not share the browser key. Sync again and choose Always Allow.',
-  [Problem.NoneForApp]: 'That browser has no sign-in for this app. Sign in to it there first, then sync again.',
+  [Problem.NoneForApp]: 'That browser has no sign-in for this app yet. Use the provider button on the page: Feega opens your browser then, and reads the session back. A sign-in saved for localhost also works for 127.0.0.1.',
   [Problem.FullDiskAccess]: 'macOS blocks reading that browser. Give VS Code Full Disk Access in System Settings, restart VS Code, then sync again.',
   [Problem.NoApp]: 'Start the app first, then sync again.',
   [Problem.Failed]: 'Reading the browser sign-in failed. Sync again.',
   [Problem.KeychainSlow]: 'macOS is asking for Keychain access. Check behind this window, then sync again.'
 };
+
+export const skipPersists = (openedFromMenu: boolean): boolean => !openedFromMenu;
 
 export function dialogKind(sign: SignInView | null): DialogKind | null {
   if (sign === null || sign.synced !== null) {

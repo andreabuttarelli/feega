@@ -29,6 +29,7 @@ import { deviceDimsOf, nodeMachine } from './device-dims';
 import { nodeDeviceId } from './device-id';
 import { Device, terminalEditor, fileFirstEdit, fileInstallStore, installOf, nodeUsageEnabled, type FirstEditFlag, type InstallStore } from './usage';
 import { hostOfEnv } from '../sources';
+import { installOauthCookies, OAUTH_READY_LINE } from './oauth-cookies';
 
 const FEEGA_DIR = '.feega';
 const ADAPTERS_DIR = 'adapters';
@@ -94,6 +95,7 @@ const nodeNotices = (launcher: string, env: NodeJS.ProcessEnv): NoticeHost => {
 };
 
 export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding = terminalOnboardingStore(env), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, projects, teams, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
+  installOauthCookies({ ready: () => print(OAUTH_READY_LINE) });
   const dir = join(root, FEEGA_DIR);
   const settingsPath = env[SETTINGS_FILE_ENV] || join(dir, SETTINGS_FILE);
   const stateDir = stateDirFor(root, env);
