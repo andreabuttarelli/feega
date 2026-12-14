@@ -338,6 +338,10 @@ function watchBrowser(carried: Carried[], gate: ReturnGate) {
   setTimeout(look, WATCH_EVERY_MS).unref();
 }
 
+function carries(carried: Carried[], cookies: CarriedCookie[]): boolean {
+  return cookies.every((cookie) => carried.some((held) => held.name === cookie.name && held.value === cookie.value));
+}
+
 async function pullSession(carried: Carried[], gate: ReturnGate): Promise<void> {
   if (!gate.hostname || gate.before === null || gate.next) {
     return;
@@ -345,7 +349,7 @@ async function pullSession(carried: Carried[], gate: ReturnGate): Promise<void> 
 
   const now = await remembered(gate.hostname);
   const cookies = JSON.parse(now) as CarriedCookie[];
-  if (cookies.length === 0 || now === gate.before) {
+  if (cookies.length === 0 || (now === gate.before && carries(carried, cookies))) {
     return;
   }
 
