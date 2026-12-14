@@ -62,6 +62,7 @@ import { commentsHost } from './comments';
 import { appendDesignRule } from './design-rule';
 import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
+import { onOauthReady } from './oauth-return';
 import { searchProject } from './share/project-search';
 import { Access, protectedPath } from '../../../packages/share-protocol/src/file-path';
 import { AskKind, Asker } from '../../../packages/share-protocol/src/ask';
@@ -1019,6 +1020,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     status: () => ({ project: basename(project), devServer: running ? 'up' : 'down', paused: agentSteps.paused(), changes: edits.history().length }),
     agent: agentSteps
   });
+  const forgetOauth = onOauthReady(() => void post({ kind: ToView.Reload }));
   const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
 
   const postAccount = (state: AccountState, email?: string) => {
@@ -2018,6 +2020,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     attachUrl,
     addPlugin: installPlugin,
     stop: async () => {
+      forgetOauth();
       close();
       ai.close();
       await runsNow?.closeAll();

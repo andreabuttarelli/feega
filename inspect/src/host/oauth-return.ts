@@ -7,6 +7,7 @@ type Reader = (hostname: string) => Promise<CarriedCookie[] | null>;
 
 let readCookies: Reader = async () => null;
 let ready: () => void = () => undefined;
+const reloads = new Set<() => void>();
 
 export function setOauthCookies(reader: Reader) {
   readCookies = reader;
@@ -18,8 +19,15 @@ export function setOauthReady(focus: () => void) {
 
 export const readOauthCookies = (hostname: string) => readCookies(hostname);
 
+export function onOauthReady(reload: () => void): () => void {
+  reloads.add(reload);
+
+  return () => void reloads.delete(reload);
+}
+
 export function oauthReady() {
   ready();
+  reloads.forEach((reload) => reload());
 }
 
 export function editorOauthLink(scheme: string): string | null {

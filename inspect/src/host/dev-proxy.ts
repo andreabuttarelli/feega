@@ -48,6 +48,8 @@ export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: Proxy
 
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
 const POLL_MS = 200;
+const WATCH_EVERY_MS = 1000;
+const WATCH_FOR_MS = 10 * 60 * 1000;
 const CONNECT_MS = 300;
 const LOOPBACK_PROBES = [
   { probe: '127.0.0.1', browser: '127.0.0.1' },
@@ -55,7 +57,7 @@ const LOOPBACK_PROBES = [
   { probe: 'localhost', browser: 'localhost' }
 ];
 
-type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null };
+type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null; closed: boolean };
 
 export const VARIANT_HEADER = 'x-feega-variant';
 
@@ -323,6 +325,19 @@ async function remembered(hostname: string): Promise<string> {
   return JSON.stringify(cookies);
 }
 
+function watchBrowser(carried: Carried[], gate: ReturnGate) {
+  const before = gate.before;
+  const until = Date.now() + WATCH_FOR_MS;
+  const look = async () => {
+    if (gate.closed || gate.before !== before || gate.next || Date.now() > until) {
+      return;
+    }
+    await pullSession(carried, gate).catch(() => undefined);
+    setTimeout(look, WATCH_EVERY_MS).unref();
+  };
+  setTimeout(look, WATCH_EVERY_MS).unref();
+}
+
 async function pullSession(carried: Carried[], gate: ReturnGate): Promise<void> {
   if (!gate.hostname || gate.before === null || gate.next) {
     return;
@@ -481,6 +496,7 @@ async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHea
     gate.next = null;
     gate.hostname = new URL(start.url).hostname;
     gate.before = await remembered(gate.hostname);
+    watchBrowser(carried, gate);
   }
   if (!res.headersSent) {
     res.writeHead(200, pageHeaders(replyHeaders)).end(signInPage(start.url, back, lead, when));
@@ -493,7 +509,7 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   const target = new URL(await reachableLoopback(targetUrl));
   const jar = new CookieJar();
   const carried: Carried[] = [];
-  const gate: ReturnGate = { path: '', next: null, hostname: null, before: null };
+  const gate: ReturnGate = { path: '', next: null, hostname: null, before: null, closed: false };
   const logins: LoginListener[] = [];
   const origins: Origins = { app: target, preview: '' };
   const server = createServer(async (req, res) => {
@@ -529,5 +545,5 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
   const { port } = server.address() as { port: number };
   origins.preview = `http://${HOST}:${port}`;
-  return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => (server.closeAllConnections(), server.close()) };
+  return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => ((gate.closed = true), server.closeAllConnections(), server.close()) };
 }
