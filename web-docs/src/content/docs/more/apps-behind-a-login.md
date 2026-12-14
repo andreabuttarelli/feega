@@ -31,14 +31,45 @@ Nothing changes outside local development: only your own dev server's address is
 
 ## Login providers (OAuth)
 
-A login provider refuses to be shown inside the preview. Loading it there leaves the preview blank.
-Feega keeps the preview on a sign-in page and opens your app’s own sign-in address in the browser,
-so the provider still redirects to the callback your app already allows, such as
-`http://localhost:5173/auth/callback`. Nothing is added to the provider.
+A login provider refuses to be shown inside the preview, so Feega takes the sign-in out of it.
+There are two ways, depending on how your app starts the login.
 
-When that sign-in finishes, Feega reads the new session cookies from the browser and the preview
-continues signed in. The editor comes forward. A form that posts to the provider opens the sign-in
-page first: choose the provider there once. Feega can read Chrome, Edge, Brave, Firefox, Safari and
-the other browsers it already knows. The first time, macOS may ask for the keychain, and Safari may
-need Full Disk Access. If those cookies cannot be read, the preview stays on the sign-in page, with
-a way back to the app. It does not go blank.
+### Started by your app's server
+
+NextAuth, Supabase with a server, Rails, Laravel and Django redirect from the server to the
+provider. Feega keeps the preview on a sign-in page and opens your app's own sign-in address in
+the browser, so the provider still returns to the callback your app already allows, such as
+`http://localhost:3000/api/auth/callback/github`. Nothing is added to the provider.
+
+When that sign-in finishes, Feega copies the new session cookies from the browser and the preview
+continues signed in. On a Mac the sign-in opens in Chrome, Edge, Brave or another Chromium browser
+even when Safari is the default: Safari drops the session cookies of local addresses. Chrome can
+take up to 30 seconds to save the new cookies, so the preview may wait that long. The first time,
+macOS may ask for the keychain: choose Always Allow.
+
+### Started by the page
+
+Supabase without a server, Firebase and Clerk start the login from JavaScript and keep the session
+in the page's own storage. Feega opens the provider in a small popup that belongs to the preview.
+When the provider returns, the session is saved where the preview reads it, the popup closes and
+the preview reloads signed in. No browser cookies are read.
+
+Your provider must accept the preview address as a return address, for example
+`http://127.0.0.1:*`. Many providers allow `localhost` only.
+
+## What is tested
+
+| Login | How the session is kept | Works | Tested on |
+|---|---|---|---|
+| NextAuth 4 with GitHub | Cookie, sign-in started by the server | Yes | `npx feega`, Chrome, 14/12/2026 |
+| Supabase with SSR (`@supabase/ssr`) | Cookie, sign-in started by the server | Yes | `npx feega`, Chrome, 14/12/2026 |
+| Supabase without a server (`supabase-js`) | Page storage, sign-in started by the page | Yes | `npx feega`, Chrome, 14/12/2026 |
+| Clerk (React, development instance) | Page storage and Clerk's hosted pages | Yes | `npx feega`, Chrome, 14/12/2026 |
+| Firebase Auth | Page storage | Not tested yet | |
+
+Known limits:
+
+- NextAuth 4.24.11 fails with GitHub on its own (`issuer must be configured`). Use 4.24.15 or later.
+- A callback fixed on one port, such as `localhost:3000`, needs the app to run on that port.
+- The popup is tested in the browser editor (`npx feega`). The desktop app and VS Code are not
+  tested yet.
