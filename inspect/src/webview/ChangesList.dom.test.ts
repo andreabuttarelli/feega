@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 const show = () => {
-  const handlers = { onselect: vi.fn(), onopen: vi.fn(), ondiff: vi.fn(), onrevert: vi.fn(), onrevertall: vi.fn(), onscm: vi.fn(), onai: vi.fn() };
+  const handlers = { onselect: vi.fn(), onopen: vi.fn(), ondiff: vi.fn(), onrevert: vi.fn(), onrevertall: vi.fn(), onscm: vi.fn(), onai: vi.fn(), oncopy: vi.fn() };
   mounted = mount(ChangesList, { target: document.body, props: { changes: ROWS, ...handlers } });
   flushSync();
 
@@ -47,6 +47,14 @@ const click = (id: string) => {
 };
 
 describe('the changes panel', () => {
+  it('copies the session when asked', () => {
+    const { oncopy } = show();
+
+    click('copy-session');
+
+    expect(oncopy).toHaveBeenCalledOnce();
+  });
+
   it('has no revert icon in the header', () => {
     show();
 

@@ -85,6 +85,16 @@ describe('local tools', () => {
     expect(await tools.feega_changes.run({})).toEqual({ changes: [change] });
   });
 
+  it('feega_changes format prompt is one block with file, line and the value before', async () => {
+    const change = { id: 1, at: 'src/Card.svelte:4:2', prop: 'padding', value: '24px', was: '16px', scope: 'element', files: ['src/Card.svelte'], time: 3, selector: 'div.card', page: '/pricing', viewport: 1280 };
+    const { tools } = rig([shop], { 4001: { changes: [change] } });
+    const result = await tools.feega_changes.run({ format: 'prompt' });
+
+    expect(result).toMatchObject({ prompt: expect.stringContaining('- src/Card.svelte:4:2 · style · padding · 16px → 24px · <div.card> · /pricing') });
+    expect((result as { prompt: string }).prompt).toContain('page: /pricing');
+    expect((result as { prompt: string }).prompt).toContain('preview: 1280px');
+  });
+
   it('project targets another editor', async () => {
     const { tools, asked } = rig([shop, blog], { 4002: { context: 'blog' } });
     await tools.feega_selection.run({ project: '/work/blog' });

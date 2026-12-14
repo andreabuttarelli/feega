@@ -51,6 +51,18 @@ describe('askOf', () => {
 
     expect(ask).toMatchObject({ at: 'src/A.svelte:4:3', prop: LiveProp.FontSize, value: '24px', rem: 16, viewport: 1200, css: { 'font-size': '24px' } });
   });
+
+  it('carries the previous value, the selector and the page', () => {
+    const ask = askOf({ ...pick(4), selector: 'h1' }, row('font-size'), '24px', undefined, { ...CONTEXT, route: '/pricing' });
+
+    expect(ask).toMatchObject({ was: '16', selector: 'h1', route: '/pricing' });
+  });
+
+  it('omits a previous value the element does not have', () => {
+    const ask = askOf({ ...pick(4), styles: { ...styles({}), color: '' } }, row('color'), '#fff', undefined, CONTEXT);
+
+    expect(ask.was).toBeUndefined();
+  });
 });
 
 describe('multiAsksOf', () => {

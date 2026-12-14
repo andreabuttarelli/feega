@@ -85,7 +85,7 @@ They need no sign-in. Open Feega in the project first, with `npx feega` or the V
 | `feega_selection` | The selected element: source file and line, selector, component and view. The same text as **Copy for agent**. |
 | `feega_screenshot` | A screenshot of the tab you are looking at, as an image. Pass `selection` to crop it to the selected element. |
 | `feega_context` | The block the Agents chat attaches: selection, page, preview width, breakpoint, theme, state and focused component. Answers even with nothing selected. |
-| `feega_changes` | The visual edits made in this session: property, value, scope and the files each one touched. |
+| `feega_changes` | The visual edits made in this session: property, value, scope and the files each one touched. Pass `format: "prompt"` for one block of those edits: file and line, kind, and the value before and after. **Copy for agent** in Changes is that block plus the open comments. |
 | `feega_edit_state` | Where your edits go: branch, destination, worktree and its base, pull request link, pending changes and files, action in progress, last error |
 | `feega_edit_set_destination` | Send edits to `current-branch` or a separate `worktree` |
 | `feega_session_apply` | Apply the session as one commit on your branch |

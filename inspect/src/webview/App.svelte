@@ -150,7 +150,7 @@
   import ServerPopover from './ServerPopover.svelte';
   import SignInDialog from './SignInDialog.svelte';
   import SignInMenu from './SignInMenu.svelte';
-  import { dialogKind, DialogKind, reloadWanted } from './sign-in-view';
+  import { dialogKind, DialogKind, reloadWanted, skipPersists } from './sign-in-view';
   import { isLoginPath } from '../login-page';
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
@@ -269,7 +269,9 @@
   import PageAddress from './PageAddress.svelte';
   import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
-  import { agentContexts, askAgentContext, commentContext, commentPrompt, type AgentView } from './agent-context';
+  import { agentContexts, askAgentContext, commentContext, commentPrompt, selectorOf, type AgentView } from './agent-context';
+  import { sessionPrompt } from '../host/session-prompt';
+  import { handoffLines } from './session-handoff';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
   import FlowsSidebar from './FlowsSidebar.svelte';
@@ -379,7 +381,7 @@
   const signInShown = $derived(signInKind ?? DialogKind.First);
 
   function skipSignIn() {
-    if (signInShown === DialogKind.First && !signInAsked) {
+    if (skipPersists(signInAsked)) {
       toHost({ kind: ToHost.SignInSkip });
     }
     dismissedSignIn = [...dismissedSignIn, signInShown];
@@ -777,7 +779,7 @@
 
   function setHidden(source: Source, hide: boolean) {
     const display = hide ? 'none' : SHOWN;
-    toHost({ kind: ToHost.Edit, ask: { at: sourceText(source), prop: LiveProp.Class, family: ClassFamily.Hidden, value: hide ? 'hidden' : '', css: { display }, scope } });
+    toHost({ kind: ToHost.Edit, ask: { at: sourceText(source), prop: LiveProp.Class, family: ClassFamily.Hidden, value: hide ? 'hidden' : '', css: { display }, scope, ...handoff(null) } });
   }
 
   function toggleFlag(flag: LayerFlag, source: Source) {
@@ -1309,7 +1311,7 @@
     },
     textEnded: () => (editing = false),
     slash: (source) => ((editing = false), (contentSlash = source)),
-    removed: (source) => ((editing = false), toHost({ kind: ToHost.Structure, op: StructureOp.Delete, at: source })),
+    removed: (source) => ((editing = false), toHost({ kind: ToHost.Structure, op: StructureOp.Delete, at: source, ...handoff(null) })),
     text: async (source, text, was, next) => {
       editing = false;
       const kind = next && editorMode === EditorMode.Cms ? await nextKindOf(source) : null;
@@ -1319,7 +1321,7 @@
       }
       textPending = source;
       afterSave = kind ? () => insertBlock(source, kind, Placement.After) : null;
-      toHost({ kind: ToHost.Edit, ask: { at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk() } });
+      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk() } });
     }
   });
 
@@ -1726,7 +1728,7 @@
     if (!found?.fixed) {
       return;
     }
-    toHost({ kind: ToHost.Edit, ask: { at: found.at, prop: LiveProp.Text, value: found.fixed, was: found.was, locale: localeAsk(Origin.Page) } });
+    toHost({ kind: ToHost.Edit, ask: { ...handoff(null), at: found.at, prop: LiveProp.Text, value: found.fixed, was: found.was, locale: localeAsk(Origin.Page) } });
   }
 
   function askAboutProblem(problem: Problem) {
@@ -2431,12 +2433,12 @@
       return toHost({ kind: ToHost.ContentSet, id: item.field, value });
     }
     if (item.patch === Patch.Format) {
-      return toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, format: { value }, locale: localeAsk() } });
+      return toHost({ kind: ToHost.Edit, ask: { ...handoff(null), at: item.at, prop: LiveProp.Text, value, format: { value }, locale: localeAsk() } });
     }
     const was = item.source ?? item.value;
     const origin = item.kind === FormKind.Template ? Origin.Field : Origin.Page;
 
-    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { at: item.at, prop: LiveProp.Text, value, was, locale: localeAsk(origin) } });
+    return contentState?.team ? toHost({ kind: ToHost.ContentDraft, at: item.at, was, value }) : toHost({ kind: ToHost.Edit, ask: { ...handoff(null), at: item.at, prop: LiveProp.Text, value, was, locale: localeAsk(origin) } });
   }
 
   function setSibling(item: FormItem, sibling: Sibling, value: string) {
@@ -2490,7 +2492,7 @@
 
   function changeFormat(edit: FormatEdit) {
     if (picked) {
-      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value: '', format: edit, locale: localeAsk() } });
+      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: sourceText(picked.source), prop: LiveProp.Text, value: '', format: edit, locale: localeAsk() } });
     }
   }
 
@@ -2554,7 +2556,7 @@
 
   function translate(value: string) {
     if (picked) {
-      toHost({ kind: ToHost.Edit, ask: { at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, locale: localeAsk(Origin.Field) } });
+      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, locale: localeAsk(Origin.Field) } });
     }
   }
 
@@ -2688,8 +2690,9 @@
     }
   }
 
-  const askContext = $derived({ scope, state: writtenState, breakpoint: target, theme: writtenThemeName, cls: classTarget ?? undefined });
-  const askOf = (row: Row, value: string, token?: string) => askOfTarget(picked!, row, value, token, askContext);
+  const askContext = $derived({ scope, state: writtenState, breakpoint: target, theme: writtenThemeName, cls: classTarget ?? undefined, route });
+  const marked = (pick: Pick) => ({ ...pick, selector: selectorOf(pick) });
+  const askOf = (row: Row, value: string, token?: string) => askOfTarget(marked(picked!), row, value, token, askContext);
   const selectedPicks = () => (picked ? [...others, picked] : []);
 
   function change(row: Row, value: string, token?: string) {
@@ -2698,7 +2701,7 @@
     }
     preview(row, value);
     if (several) {
-      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks(), row, value, token, askContext), google: false });
+      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks().map(marked), row, value, token, askContext), google: false });
       return;
     }
     toHost({ kind: ToHost.Edit, ask: askOf(row, value, token) });
@@ -2847,14 +2850,14 @@
 
   function moveLayer(from: Source, to: Source, place: Place) {
     if (place === Place.Inside) {
-      toHost({ kind: ToHost.Structure, op: StructureOp.MoveInto, at: sourceText(from), to: sourceText(to) });
+      toHost({ kind: ToHost.Structure, op: StructureOp.MoveInto, at: sourceText(from), to: sourceText(to), ...handoff(null) });
       return;
     }
-    toHost({ kind: ToHost.Move, from: sourceText(from), to: sourceText(to), place });
+    toHost({ kind: ToHost.Move, from: sourceText(from), to: sourceText(to), place, ...handoff(null) });
   }
 
   function moveUsage(file: string, from: string, to: string, place: Place) {
-    toHost({ kind: ToHost.Structure, op: StructureOp.MoveUsage, at: `${file}:1:1`, usage: { from, to, place } });
+    toHost({ kind: ToHost.Structure, op: StructureOp.MoveUsage, at: `${file}:1:1`, usage: { from, to, place }, ...handoff(null) });
   }
 
   let addMenu = $state<{ x: number; y: number } | null>(null);
@@ -2914,7 +2917,7 @@
 
   function insertElement(kind: AddKind, target: Source, place: AddPlace) {
     const at = sourceText(target);
-    toHost(kind === AddKind.Image ? { kind: ToHost.AddImage, at, place } : { kind: ToHost.Structure, op: StructureOp.Add, at, add: { kind, place } });
+    toHost(kind === AddKind.Image ? { kind: ToHost.AddImage, at, place } : { kind: ToHost.Structure, op: StructureOp.Add, at, add: { kind, place }, ...handoff(null) });
   }
 
   function pasted(e: ClipboardEvent) {
@@ -2993,7 +2996,7 @@
   const targetsOf = () => selection.refs.map((r) => ({ at: sourceText(r.source), instance: r.instance }));
 
   function restructureMany(op: StructureOp, wrap?: WrapTag) {
-    toHost({ kind: ToHost.StructureMany, op, targets: targetsOf(), wrap });
+    toHost({ kind: ToHost.StructureMany, op, targets: targetsOf(), wrap, ...handoff(null) });
     if (op === StructureOp.Delete) {
       setSingle(null);
     }
@@ -3005,7 +3008,7 @@
       return;
     }
     if (picked) {
-      toHost({ kind: ToHost.Structure, op: StructureOp.Wrap, at: sourceText(picked.source), instance: picked.instanceIndex, wrap: tag });
+      toHost({ kind: ToHost.Structure, op: StructureOp.Wrap, at: sourceText(picked.source), instance: picked.instanceIndex, wrap: tag, ...handoff() });
     }
   }
 
@@ -3374,6 +3377,25 @@
     focus: focus && viewing === View.Focus ? { name: focus.name, source: focus.source } : undefined
   });
 
+  function handoff(pick: Pick | null = picked) {
+    return {
+      route,
+      viewport: pick?.viewport ?? Math.round(fit.width),
+      ...(pick ? { selector: selectorOf(pick) } : {})
+    };
+  }
+
+  async function copySession() {
+    toHost({ kind: ToHost.Usage, event: WebviewUsage.CopyForAgent });
+    const text = sessionPrompt(handoffLines(changes, cloud.comments, route), { page: route, viewport: Math.round(fit.width) });
+    if (inVscode) {
+      toHost({ kind: ToHost.Copy, text });
+    } else {
+      void navigator.clipboard?.writeText(text);
+    }
+    showToast('Copied for your agent');
+  }
+
   async function copyForAgent() {
     toHost({ kind: ToHost.Usage, event: WebviewUsage.CopyForAgent });
     const text = await agentText();
@@ -3411,7 +3433,7 @@
     if (!picked) {
       return;
     }
-    toHost({ kind: ToHost.Structure, op, at: sourceText(picked.source), instance: picked.instanceIndex });
+    toHost({ kind: ToHost.Structure, op, at: sourceText(picked.source), instance: picked.instanceIndex, ...handoff() });
     if (op === StructureOp.Delete) {
       setSingle(null);
     }
@@ -3422,7 +3444,7 @@
       restructure(StructureOp.Delete);
       return;
     }
-    toHost({ kind: ToHost.Structure, op: StructureOp.Delete, at: sourceText(source), instance });
+    toHost({ kind: ToHost.Structure, op: StructureOp.Delete, at: sourceText(source), instance, ...handoff(null) });
   }
 
   function pickFont(font: FontChoice) {
@@ -3434,7 +3456,7 @@
     if (several) {
       const row = ROWS.find((r) => r.name === 'font-family')!;
       selectedPicks().forEach((each) => bridge.preview(each.source, { fontFamily: css }));
-      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks(), row, font.family, undefined, askContext), google: font.google });
+      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks().map(marked), row, font.family, undefined, askContext), google: font.google });
       return;
     }
     toHost({ kind: ToHost.Font, google: font.google, ask: { at: sourceText(picked.source), prop: LiveProp.Class, family: ClassFamily.FontFamily, value: `font-['${font.family.replace(/\s+/g, '_')}']`, css: { 'font-family': css }, rem: picked.rem, viewport: picked.viewport, scope, breakpoint: target, theme: writtenThemeName } });
@@ -3682,7 +3704,7 @@
     {#if row.left === LeftPanel.Collections}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else if row.left === LeftPanel.Changes}
-      <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} />
+      <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
     {:else if row.left === LeftPanel.Flows}
       <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} problems={siteChecks.problems(pages)} order={siteChecks.order} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={openIssue} onfix={askAiAbout} onorder={(order) => (siteChecks.order = order)} onreset={resetFlowsLayout} />
       <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={landOnExternal} />

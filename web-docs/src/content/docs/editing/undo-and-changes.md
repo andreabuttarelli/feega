@@ -7,6 +7,8 @@ sidebar:
 
 Each edit is a step. Undo and redo walk the steps. The **Changes** tab lists every edit with its file and line.
 
+**Copy for agent** at the bottom of Changes copies one prompt: every edit and every open comment, grouped by file and then by line. Each line has the file and line, the kind of change (style, text, dom or comment), the value before and after, the element and the page. Paste it into any agent.
+
 For each change you can select it in the page, open the source, show the diff, or **Revert** it. When later edits sit on the one you revert, a dialog lists them (the first five, then "+N more"). **Revert this and the later edits** reverts them newest first as one step, and one redo brings them all back. **Cancel**, or Esc, changes nothing.
 
 ## Visual diff

@@ -8,9 +8,18 @@ import { sourceText } from './page-bridge';
 
 export const MULTI_ROW_NAMES = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'color', 'fill', 'padding-x', 'padding-y'];
 
-export type AskContext = { scope: Scope; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget };
+export type AskContext = { scope: Scope; state?: ElementState; breakpoint?: string; theme?: string; cls?: ClassTarget; route?: string };
 
-export type Target = Pick<Picked, 'source' | 'styles' | 'rem' | 'viewport' | 'inner' | 'page'>;
+export type Target = Pick<Picked, 'source' | 'styles' | 'rem' | 'viewport' | 'inner' | 'page'> & { selector?: string };
+
+function previousOf(row: Row, styles: Styles): string | undefined {
+  const read = row.read(styles);
+  if (read === '' || read === 0) {
+    return undefined;
+  }
+
+  return String(read);
+}
 
 const rowOf = (name: string) => ROWS.find((r) => r.name === name)!;
 
@@ -24,6 +33,7 @@ const kebab = (style: Record<string, string>) => Object.fromEntries(Object.entri
 
 export function askOf(target: Target, row: Row, value: string, token: string | undefined, context: AskContext): EditAsk {
   const { prop, side, family, value: written } = row.change(value);
+  const was = previousOf(row, target.styles);
 
   return {
     at: sourceText(target.source),
@@ -39,6 +49,9 @@ export function askOf(target: Target, row: Row, value: string, token: string | u
     cls: context.cls,
     inner: target.inner,
     page: target.page,
+    ...(was !== undefined ? { was } : {}),
+    ...(target.selector ? { selector: target.selector } : {}),
+    ...(context.route ? { route: context.route } : {}),
     state: context.state,
     breakpoint: context.breakpoint,
     theme: context.theme

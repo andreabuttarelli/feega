@@ -71,6 +71,23 @@ describe('fileEdits', () => {
     expect(out.ok).toBe(false);
   });
 
+  it('ricorda il valore precedente, il selettore e la pagina', async () => {
+    const root = app();
+    const edits = fileEdits(root);
+    await edits.edit({ at: 'src/Page.svelte:2:3', prop: LiveProp.Text, value: 'Ciao', was: 'Hello', selector: 'h1', route: '/pricing', viewport: 1280 });
+
+    expect(edits.history()[0]).toMatchObject({ was: 'Hello', selector: 'h1', page: '/pricing', viewport: 1280, value: 'Ciao' });
+  });
+
+  it('una modifica di struttura ricorda selettore e pagina', async () => {
+    const root = app();
+    const edits = fileEdits(root);
+    const out = await edits.structure({ op: StructureOp.Delete, at: 'src/Page.svelte:2:3', selector: 'h1', route: '/', viewport: 800 });
+
+    expect(out.ok).toBe(true);
+    expect(edits.history()[0]).toMatchObject({ prop: StructureOp.Delete, selector: 'h1', page: '/', viewport: 800 });
+  });
+
   it('il testo letterale cambia una riga sola, e undo lo rimette', async () => {
     const root = app();
     const edits = fileEdits(root);

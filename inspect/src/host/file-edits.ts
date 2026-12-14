@@ -74,11 +74,11 @@ import { scanProject } from './project-scan';
 import { overrideOf, removeOverride, writeOverride } from '../../../packages/source-map/src/variants-store';
 import { Kind, bytesOf, type Sessions } from './git-session/sessions';
 
-export type StructureAsk = { op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace; markup?: string }; wrap?: WrapTag };
+export type StructureAsk = { op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace; markup?: string }; wrap?: WrapTag } & HandoffAsk;
 
 export type DetachAsk = { at: string; usage: string; which: Which };
 
-export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag };
+export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag } & HandoffAsk;
 
 export type Written = { ok: true; path: string; written: string; note?: string; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -150,7 +150,16 @@ const PROBE_CSS: Css = { 'outline-offset': '7.25px' };
 
 type Step = { full: string; before: string; after: string; encoding?: 'base64'; variant?: string }[];
 
-export type Change = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number };
+export type Change = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; was?: string; selector?: string; page?: string; viewport?: number };
+
+type HandoffAsk = { was?: string; selector?: string; route?: string; viewport?: number };
+
+const noted = (ask: HandoffAsk): Pick<Change, 'was' | 'selector' | 'page' | 'viewport'> => ({
+  ...(ask.was ? { was: ask.was } : {}),
+  ...(ask.selector ? { selector: ask.selector } : {}),
+  ...(ask.route ? { page: ask.route } : {}),
+  ...(typeof ask.viewport === 'number' ? { viewport: ask.viewport } : {})
+});
 
 const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
@@ -253,7 +262,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   const callers = async () => (await scanProject(root, Infinity)).sources.map((full) => relative(root, full));
 
   async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = readNow()): Promise<Written> {
-    meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? '') };
+    meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? ''), ...noted(ask) };
     const written = (changes: FileChange[], token: string, note?: string) => writtenAll([...changes, ...extra.filter((e) => !changes.some((c) => c.path === e.path))], token, note, mode);
     const breakpoint = ask.breakpoint === undefined ? undefined : targetOf(await breakpointsOf(root), ask.breakpoint);
     if (breakpoint === null) {
@@ -349,7 +358,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return planned;
     }
     const wiring = await fontWiring(afterChanges(readNow(), planned.changes), asks[0].value ?? '', google);
-    meta = { at: `${asks.length} elements`, prop: asks[0].prop, value: asks[0].value ?? '', scope: '' };
+    meta = { at: `${asks.length} elements`, prop: asks[0].prop, value: asks[0].value ?? '', scope: '', ...noted(asks[0]) };
     const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
@@ -694,8 +703,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out;
   }
 
-  async function moved(from: string, to: string, place: Place): Promise<Written> {
-    meta = { at: from, prop: 'order', value: `${place} ${to}`, scope: '' };
+  async function moved(from: string, to: string, place: Place, hand: HandoffAsk = {}): Promise<Written> {
+    meta = { at: from, prop: 'order', value: `${place} ${to}`, scope: '', ...noted(hand) };
     const a = liveAtOf(from);
     const b = liveAtOf(to);
     if (!a || !b || !inside(root, a.file)) {
@@ -710,7 +719,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const tailwind = (await stylingOf(root, choice())) === Styling.Tailwind;
     const style = tailwind ? AddStyle.Tailwind : AddStyle.Plain;
     const add = ask.add && { ...ask.add, style };
-    meta = { at: rawAt, prop: op, value: rawTo ?? usage?.from ?? '', scope: '' };
+    meta = { at: rawAt, prop: op, value: rawTo ?? usage?.from ?? '', scope: '', ...noted(ask) };
     const at = liveAtOf(rawAt);
     const to = rawTo ? (liveAtOf(rawTo) ?? undefined) : undefined;
     if (!at || !inside(root, at.file)) {
@@ -833,7 +842,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const { op, wrap } = ask;
     const tailwind = (await stylingOf(root, choice())) === Styling.Tailwind;
     const style = tailwind ? AddStyle.Tailwind : AddStyle.Plain;
-    meta = { at: ask.targets[0]?.at ?? '', prop: op, value: `${ask.targets.length} elements`, scope: '' };
+    meta = { at: ask.targets[0]?.at ?? '', prop: op, value: `${ask.targets.length} elements`, scope: '', ...noted(ask) };
     const outside: Skipped[] = [];
     const targets: Target[] = [];
     for (const target of ask.targets) {
@@ -881,7 +890,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     library: (at: string, place: AddPlace, item: InsertItem, tokens: string) => inTurn(() => libraryWritten(at, place, item, tokens)),
     page: (route: string, changes: FileChange[]) => inTurn(() => pageWritten(route, changes)),
     structureMany: (ask: ManyAsk) => inTurn(() => restructuredMany(ask)),
-    move: (from: string, to: string, place: Place) => inTurn(() => moved(from, to, place)),
+    move: (from: string, to: string, place: Place, hand: HandoffAsk = {}) => inTurn(() => moved(from, to, place, hand)),
     edit: (ask: EditAsk) => inTurn(() => edited(ask)),
     editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
     designScan: (): Promise<Item[]> => inTurn(async () => scanDesign(await projectSources())),

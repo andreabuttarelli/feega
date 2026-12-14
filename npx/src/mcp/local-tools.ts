@@ -9,6 +9,7 @@ import { teamTools } from './team-tools';
 import { editTools } from './edit-tools';
 import { gitTools } from './git-tools';
 import { variantTools } from './variant-tools';
+import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
 
 export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string; chat?: string };
 
@@ -80,9 +81,16 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
       run: (input: Ask) => answer('/where', wantOf(input))
     },
     feega_changes: {
-      description: 'The visual edits made in the running Feega editor this session: property, value, scope and the source files each one touched. Needs Feega open in this project; no sign-in.',
-      input: { project: PROJECT },
-      run: async (input: Ask) => ({ changes: (await answer('/changes', wantOf(input))).changes })
+      description: 'The visual edits made in the running Feega editor this session: property, value, scope and the source files each one touched. Pass format "prompt" for one Markdown block of every change, with file:line, kind, and the value before and after. Needs Feega open in this project; no sign-in.',
+      input: { project: PROJECT, format: z.enum(['prompt']).optional().describe('prompt returns one Markdown block of every change, ordered by file and source line') },
+      run: async (input: Ask & { format?: 'prompt' }) => {
+        const changes = (await answer('/changes', wantOf(input))).changes as ChangeLike[];
+        if (input.format === 'prompt') {
+          return { prompt: promptOf(changes) };
+        }
+
+        return { changes };
+      }
     },
     feega_session: {
       description: 'Where the user is editing: local (npx feega or the VS Code panel) or a Feega Cloud room joined with npx feega connect, with its repo, branch, local folder and the people in the room. In both modes edit the files in the project folder: the browser updates live.',

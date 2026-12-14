@@ -14,7 +14,7 @@
   import { git } from './git-state.svelte';
   import { visual } from './visual-state.svelte';
 
-  let { changes, asking = null, onselect, onopen, ondiff, onrevert, onrevertall, onscm, onai, onvisual = () => undefined, onreview = () => undefined, onfix = () => undefined }: { changes: ChangeRow[]; asking?: number | null; onselect: (source: Source) => void; onopen: (source: Source) => void; ondiff: (id: number) => void; onrevert: (id: number) => void; onrevertall: () => void; onscm: () => void; onai: () => void; onvisual?: (id: number) => void; onreview?: (id: number) => void; onfix?: (id: number) => void } = $props();
+  let { changes, asking = null, copyable = false, onselect, onopen, ondiff, onrevert, onrevertall, onscm, onai, onvisual = () => undefined, onreview = () => undefined, onfix = () => undefined, oncopy = () => undefined }: { changes: ChangeRow[]; asking?: number | null; copyable?: boolean; onselect: (source: Source) => void; onopen: (source: Source) => void; ondiff: (id: number) => void; onrevert: (id: number) => void; onrevertall: () => void; onscm: () => void; onai: () => void; onvisual?: (id: number) => void; onreview?: (id: number) => void; onfix?: (id: number) => void; oncopy?: () => void } = $props();
 
   const AT = /^(.+):(\d+):(\d+)$/;
   const sourceOf = (at: string): Source | null => {
@@ -222,6 +222,7 @@
           </div>
         </div>
       {:else}
+        <button type="button" class="copy-session" data-testid="copy-session" disabled={!changes.length && !copyable} onclick={oncopy}>Copy for agent</button>
         <button type="button" class="discard" data-testid="discard-all" disabled={!changes.length || reverting !== null} aria-busy={reverting === ALL} onclick={() => (confirming = ALL)}>{#if reverting === ALL}{@render spinner()}Discarding…{:else}Discard all changes{/if}</button>
       {/if}
     </div>
@@ -250,9 +251,24 @@
 
   .footer {
     display: flex;
-    justify-content: center;
+    justify-content: space-between;
     padding: 4px 12px 8px;
     border-top: 1px solid var(--ui-divider);
+  }
+
+  .copy-session {
+    padding: 2px 4px;
+    border: 0;
+    background: none;
+    color: var(--ui-fg);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .copy-session:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   .discard {

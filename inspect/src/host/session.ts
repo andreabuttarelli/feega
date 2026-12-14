@@ -1744,7 +1744,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RevertThrough]: (m) => revertThrough(m.id),
     [ToHost.Diff]: (m) => showDiff(m.id),
     [ToHost.SourceControl]: () => platform.sourceControl(),
-    [ToHost.Move]: (m) => edits.move(m.from, m.to, m.place).then((out) => edited(out, null)),
+    [ToHost.Move]: (m) => edits.move(m.from, m.to, m.place, m).then((out) => edited(out, null)),
     [ToHost.StructureMany]: (m) => edits.structureMany(m).then((out) => edited(out, null)),
     [ToHost.Detach]: (m) => edits.detach(m).then((out) => edited(out, null)),
     [ToHost.AddImage]: (m) => imageAdded(m.at, m.place),
