@@ -31,7 +31,7 @@ vi.mock('$lib/server/cloud/notify-db', () => ({
   }
 }));
 
-import { signToken, TokenCheck, verifyToken } from '$lib/server/cloud/token';
+import { Audience, signToken, TokenCheck, verifyToken } from '$lib/server/cloud/token';
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GET, POST } from './+server';
 import { POST as CLOSE } from './[id]/close/+server';
@@ -581,7 +581,7 @@ describe('session comments', () => {
 
   describe('with the host token of a sandbox, which holds no Feega login', () => {
     const FAR_FUTURE_S = Math.floor(Date.now() / 1000) + 3600;
-    const hostToken = (sid = SID, role: 'host' | 'viewer' = 'host') => signToken({ sid, role, sub: 'host-1', org: ORG, exp: FAR_FUTURE_S }, SECRET);
+    const hostToken = (sid = SID, role: 'host' | 'viewer' = 'host') => signToken({ sid, role, sub: 'host-1', org: ORG, exp: FAR_FUTURE_S, aud: role === 'host' ? Audience.Host : Audience.Visitor }, SECRET);
     const withToken = async (method: string, token: string, body?: unknown) => new Request('https://oh.feega.app/x', { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
 
     beforeEach(() => {
