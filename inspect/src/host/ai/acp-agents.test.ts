@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, adapterOf, launchOf } from './acp-agents';
 
-const envWith = (held: string[]): AgentEnv => ({ path: ['/usr/bin'], home: '/home/me', exists: (p) => held.includes(p), appName: 'Visual Studio Code', extensions: [] });
+const envWith = (held: string[], suffixes: string[] = ['']): AgentEnv => ({ path: ['/usr/bin'], home: '/home/me', exists: (p) => held.includes(p), appName: 'Visual Studio Code', extensions: [], suffixes });
 
 const byId = (env: AgentEnv, id: AcpId) => acpAgents(env).find((a) => a.id === id)!;
 
@@ -12,6 +12,11 @@ describe('the ACP agent catalog', () => {
 
     expect(all.every((a) => !a.installed)).toBe(true);
     expect(all.every((a) => a.install.length > 0)).toBe(true);
+  });
+
+  it('finds OpenCode when Windows only has the .cmd shim', () => {
+    expect(byId(envWith(['/usr/bin/opencode.cmd'], ['', '.exe', '.cmd', '.bat', '.ps1']), AcpId.OpenCode).installed).toBe(true);
+    expect(byId(envWith(['/usr/bin/opencode.cmd']), AcpId.OpenCode).installed).toBe(false);
   });
 
   it('finds a native agent by its binary', () => {

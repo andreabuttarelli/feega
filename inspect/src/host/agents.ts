@@ -18,6 +18,7 @@ export type AgentEnv = {
   exists: (path: string) => boolean;
   appName: string;
   extensions: string[];
+  suffixes?: string[];
 };
 
 export const AGENT_CLUES: Record<AgentId, Clue[]> = {
@@ -29,8 +30,14 @@ export const AGENT_CLUES: Record<AgentId, Clue[]> = {
   [AgentId.Gemini]: [{ probe: Probe.Binary, value: 'gemini' }, { probe: Probe.Dir, value: '.gemini' }]
 };
 
+const WINDOWS_SUFFIXES = ['', '.exe', '.cmd', '.bat', '.ps1'];
+
 const PROBES: Record<Probe, (env: AgentEnv, value: string) => boolean> = {
-  [Probe.Binary]: (env, value) => env.path.some((dir) => env.exists(join(dir, value))),
+  [Probe.Binary]: (env, value) => {
+    const suffixes = env.suffixes ?? [''];
+
+    return env.path.some((dir) => suffixes.some((suffix) => env.exists(join(dir, `${value}${suffix}`))));
+  },
   [Probe.Dir]: (env, value) => env.exists(join(env.home, value)),
   [Probe.App]: (env, value) => env.appName.toLowerCase().includes(value),
   [Probe.Extension]: (env, value) => env.extensions.includes(value)
@@ -46,6 +53,6 @@ export const seen = (env: AgentEnv, { probe, value }: Clue): boolean => {
 
 export const detectAgents = (env: AgentEnv): AgentId[] => (Object.values(AgentId) as AgentId[]).filter((id) => AGENT_CLUES[id].some((clue) => seen(env, clue)));
 
-export const machineEnv = (appName = '', extensions: string[] = []): AgentEnv => ({ path: (process.env.PATH ?? '').split(delimiter), home: homedir(), exists: existsSync, appName, extensions });
+export const machineEnv = (appName = '', extensions: string[] = []): AgentEnv => ({ path: (process.env.PATH ?? '').split(delimiter), home: homedir(), exists: existsSync, appName, extensions, suffixes: process.platform === 'win32' ? WINDOWS_SUFFIXES : [''] });
 
 export const machineAgents = (appName = '', extensions: string[] = []): AgentId[] => detectAgents(machineEnv(appName, extensions));
