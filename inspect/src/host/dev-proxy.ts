@@ -48,7 +48,11 @@ export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: Proxy
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
 const POLL_MS = 200;
 const CONNECT_MS = 300;
-const LOOPBACK_HOSTS = ['localhost', '127.0.0.1'];
+const LOOPBACK_PROBES = [
+  { probe: '127.0.0.1', browser: '127.0.0.1' },
+  { probe: '::1', browser: 'localhost' },
+  { probe: 'localhost', browser: 'localhost' }
+];
 
 type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null };
 
@@ -292,10 +296,10 @@ export async function reachableLoopback(url: string): Promise<string> {
   }
 
   const port = portOf(parsed);
-  const hosts = [parsed.hostname, ...LOOPBACK_HOSTS.filter((host) => host !== parsed.hostname)];
-  for (const host of hosts) {
-    if (await accepts(host, port)) {
-      parsed.hostname = host;
+  const probes = [...LOOPBACK_PROBES.filter(({ browser }) => browser === parsed.hostname), ...LOOPBACK_PROBES.filter(({ browser }) => browser !== parsed.hostname)];
+  for (const { probe, browser } of probes) {
+    if (await accepts(probe, port)) {
+      parsed.hostname = browser;
       return parsed.toString();
     }
   }
