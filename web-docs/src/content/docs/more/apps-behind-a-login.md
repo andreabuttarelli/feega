@@ -65,11 +65,15 @@ Your provider must accept the preview address as a return address, for example
 | Supabase with SSR (`@supabase/ssr`) | Cookie, sign-in started by the server | Yes | `npx feega`, Chrome, 14/12/2026 |
 | Supabase without a server (`supabase-js`) | Page storage, sign-in started by the page | Yes | `npx feega`, Chrome, 14/12/2026 |
 | Clerk (React, development instance) | Page storage and Clerk's hosted pages | Yes | `npx feega`, Chrome, 14/12/2026 |
-| Firebase Auth | Page storage | Not tested yet | |
+| Firebase Auth, `signInWithPopup` | Page storage | Yes | `npx feega`, Chrome, 14/12/2026 |
+| Firebase Auth, `signInWithRedirect` | Page storage | No | `npx feega`, Chrome, 14/12/2026 |
 
 Known limits:
 
 - NextAuth 4.24.11 fails with GitHub on its own (`issuer must be configured`). Use 4.24.15 or later.
+- Firebase: add `127.0.0.1` to Authentication → Settings → Authorized domains, and use
+  `signInWithPopup`. `signInWithRedirect` keeps the pending sign-in in the page's session storage,
+  which the popup does not share, so it ends signed out.
 - A callback fixed on one port, such as `localhost:3000`, needs the app to run on that port.
 - The popup is tested in the browser editor (`npx feega`). The desktop app and VS Code are not
   tested yet.
