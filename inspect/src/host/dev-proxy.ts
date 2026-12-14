@@ -338,10 +338,6 @@ function watchBrowser(carried: Carried[], gate: ReturnGate) {
   setTimeout(look, WATCH_EVERY_MS).unref();
 }
 
-function carries(carried: Carried[], cookies: CarriedCookie[]): boolean {
-  return cookies.every((cookie) => carried.some((held) => held.name === cookie.name && held.value === cookie.value));
-}
-
 async function pullSession(carried: Carried[], gate: ReturnGate): Promise<void> {
   if (!gate.hostname || gate.before === null || gate.next) {
     return;
@@ -349,7 +345,7 @@ async function pullSession(carried: Carried[], gate: ReturnGate): Promise<void> 
 
   const now = await remembered(gate.hostname);
   const cookies = JSON.parse(now) as CarriedCookie[];
-  if (cookies.length === 0 || (now === gate.before && carries(carried, cookies))) {
+  if (cookies.length === 0 || now === gate.before) {
     return;
   }
 
@@ -477,7 +473,7 @@ function forward(origins: Origins, jar: CookieJar, carried: Carried[], gate: Ret
       const policy = remote ? reply.headers['content-security-policy'] : undefined;
       const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...feegaHeaders(FeegaServer.Proxy) };
       const page = Buffer.concat(chunks).toString('utf8');
-      const stamped = pageInProxy(await stamp(page).catch(() => page), externals);
+      const stamped = linksInPreview(pageInProxy(await stamp(page).catch(() => page), externals), origins);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });
   });
@@ -500,11 +496,22 @@ async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHea
     gate.next = null;
     gate.hostname = new URL(start.url).hostname;
     gate.before = await remembered(gate.hostname);
+    adopt(carried, JSON.parse(gate.before) as CarriedCookie[]);
     watchBrowser(carried, gate);
   }
   if (!res.headersSent) {
     res.writeHead(200, pageHeaders(replyHeaders)).end(signInPage(start.url, back, lead, when));
   }
+}
+
+const LINK_ATTRIBUTES = ['action', 'formaction', 'href'];
+
+function linksInPreview(page: string, origins: Origins): string {
+  const port = origins.app.port || (origins.app.protocol === 'https:' ? '443' : '80');
+  const hosts = ['localhost', '127\\.0\\.0\\.1', '\\[::1\\]'].join('|');
+  const app = new RegExp(`\\b(${LINK_ATTRIBUTES.join('|')})=(["'])https?://(?:${hosts}):${port}(?=[/"'?#])`, 'g');
+
+  return page.replace(app, (_match, attribute: string, quote: string) => `${attribute}=${quote}${origins.preview}`);
 }
 
 const unstamped: Stamp = async (html) => html;

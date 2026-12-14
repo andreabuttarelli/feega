@@ -192,14 +192,18 @@ describe('devProxy with an app behind a login', () => {
     expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
   });
 
-  it('signs the preview in when the browser was already signed in before the click', async () => {
+  it('carries a session the browser already had, without calling the sign-in finished', async () => {
     const app = await serve(pkceApp());
     const preview = await proxied(app);
     setOauthCookies(async () => [{ name: 'sid', value: 'ok', path: '/' }]);
+    let reloads = 0;
+    setOauthReady(() => void reloads++);
 
     await fetch(`${preview}/auth`, { ...noFollow, headers: document });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
-    expect(await signedIn(preview)).toContain('sid=ok');
+    expect(reloads).toBe(0);
+    expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
   });
 
   it('a generic provider redirect keeps the app callback and signs the preview in', async () => {
