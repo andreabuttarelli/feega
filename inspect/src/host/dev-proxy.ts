@@ -12,6 +12,7 @@ import type { OriginCookies } from './origin-cookies';
 import { OPEN_EXTERNAL } from '../messages';
 import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
+import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
 export const BRIDGE_PATH = '/__feega/';
@@ -395,7 +396,8 @@ function forward(origins: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     const chunks: Buffer[] = [];
     reply.on('data', (c: Buffer) => chunks.push(c));
     reply.on('end', async () => {
-      const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...feegaHeaders(FeegaServer.Proxy) };
+      const policy = remote ? reply.headers['content-security-policy'] : undefined;
+      const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...feegaHeaders(FeegaServer.Proxy) };
       const page = Buffer.concat(chunks).toString('utf8');
       const stamped = pageInProxy(await stamp(page).catch(() => page), externals);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
