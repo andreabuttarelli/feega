@@ -8,6 +8,7 @@ import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
 import { watchPageMount } from './page-mount.js';
 import { watchLinks } from './links.js';
+import { watchSignIn } from './sign-in-popup.js';
 import { watchErrors } from './site-errors.js';
 import { CHECK, CHECKED, CHECK_LINKS, LINKS_CHECKED, checkReport, linkStatuses } from './site-check.js';
 import { OUTLINE, OUTLINED, outlineOf } from './outline.js';
@@ -98,6 +99,9 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const scroll = nested ? { restored: false, leave: () => undefined } : keepScroll(win);
   const tab = focusTab(win, { install: (inner) => installBridge(inner, { nested: true, twin: (element) => tab.twin(element), emit: (message) => win.parent?.postMessage({ ...message, focus: true }, '*') }), prepare: () => stampSources(doc), report: (message) => win.parent?.postMessage(message, '*') });
   const refreshLinks = nested ? () => undefined : watchLinks(win, (paths) => toParent({ type: LINKS, paths }));
+  if (!nested) {
+    watchSignIn(win);
+  }
   let checkRules = null;
   let checkedTimer = null;
   const siteErrors = nested ? null : watchErrors(win, () => refreshChecked());
