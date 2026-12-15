@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_AGENTS, LEGACY_SEED } from '../agents/agent-def';
+import { DEFAULT_AGENTS, LEGACY_SEED, LEGACY_SEEDS, newAgent } from '../agents/agent-def';
 import { loadAgents, removeAgent, saveAgent, withTeam } from './agent-files';
 
 let root = '';
@@ -32,6 +32,24 @@ describe('agent files', () => {
 
     expect(agents.map((agent) => agent.slug)).not.toContain(LEGACY_SEED.slug);
     expect(agents).toHaveLength(DEFAULT_AGENTS.length);
+  });
+
+  it('replaces the old four-agent seed and an untouched blank agent with the team', async () => {
+    await fresh();
+    await Promise.all([...LEGACY_SEEDS, newAgent([])].map((agent) => saveAgent(root, agent)));
+
+    const agents = await withTeam(root, 'claude');
+
+    expect(agents.map((agent) => agent.slug).sort()).toEqual(DEFAULT_AGENTS.map((agent) => agent.slug).sort());
+  });
+
+  it('keeps the old four-agent seed when one of them was edited', async () => {
+    await fresh();
+    await Promise.all(LEGACY_SEEDS.map((agent, i) => saveAgent(root, i === 0 ? { ...agent, instructions: 'mine' } : agent)));
+
+    const agents = await withTeam(root, 'claude');
+
+    expect(agents).toHaveLength(LEGACY_SEEDS.length);
   });
 
   it('keeps an old seeded agent the user edited, and adds nothing', async () => {

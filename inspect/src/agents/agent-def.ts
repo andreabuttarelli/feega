@@ -18,6 +18,13 @@ export const DEFAULT_AGENTS: AgentDef[] = [
 
 export const LEGACY_SEED: AgentDef = { slug: 'ui-polisher', name: 'UI Polisher', role: 'Makes the interface tidy and consistent', provider: DEFAULT_PROVIDER, instructions: 'Fix spacing, alignment, sizes and colours so the page follows its own design system. Change only what was asked and keep the diff small.' };
 
+export const LEGACY_SEEDS: AgentDef[] = [
+  { slug: 'ux-reviewer', name: 'UX Reviewer', role: 'Reviews flows and pages for usability', provider: DEFAULT_PROVIDER, instructions: 'Look for confusing steps, dead ends and missing feedback. Say what a first-time visitor would stumble on, then propose the smallest fix.' },
+  LEGACY_SEED,
+  { slug: 'copy-editor', name: 'Copy Editor', role: 'Tightens the words on the page', provider: DEFAULT_PROVIDER, instructions: 'Cut filler, fix grammar and keep one voice. Never invent claims. Keep headings short.' },
+  { slug: 'flow-tester', name: 'Flow Tester', role: 'Runs the flows and reports what breaks', provider: DEFAULT_PROVIDER, instructions: 'Walk the flows as a visitor with a goal. Report every step that fails or confuses, with the page and the element.' }
+];
+
 export const slugOf = (name: string): string =>
   name
     .toLowerCase()
