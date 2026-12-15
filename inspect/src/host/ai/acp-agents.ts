@@ -31,7 +31,7 @@ const binary = (value: string): Clue[] => [{ probe: Probe.Binary, value }];
 
 const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Claude]: { label: 'Claude Code', launch: null, adapter: { pkg: '@agentclientprotocol/claude-agent-acp', version: '0.110.0' }, clues: AGENT_CLUES[AgentId.ClaudeCode], install: 'npm i -g @anthropic-ai/claude-code' },
-  [AcpId.Codex]: { label: 'Codex', launch: null, adapter: { pkg: '@agentclientprotocol/codex-acp', version: '2.12.0' }, clues: AGENT_CLUES[AgentId.Codex], install: 'npm i -g @openai/codex' },
+  [AcpId.Codex]: { label: 'Codex', launch: null, adapter: { pkg: '@agentclientprotocol/codex-acp', version: '2.15.0' }, clues: AGENT_CLUES[AgentId.Codex], install: 'npm i -g @openai/codex' },
   [AcpId.OpenCode]: { label: 'OpenCode', launch: { command: 'opencode', args: ['acp'] }, adapter: null, clues: binary('opencode'), install: 'npm i -g opencode-ai' },
   [AcpId.Gemini]: { label: 'Gemini CLI', launch: { command: 'gemini', args: ['--acp'] }, adapter: null, clues: AGENT_CLUES[AgentId.Gemini], install: 'npm i -g @google/gemini-cli' },
   [AcpId.Grok]: { label: 'Grok Build', launch: { command: 'grok', args: ['agent', 'stdio'] }, adapter: null, clues: binary('grok'), install: 'npm i -g @xai-official/grok' },
