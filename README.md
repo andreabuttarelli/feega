@@ -159,6 +159,7 @@ And to the people whose feedback shaped Feega:
 
 - [@Mayhopar](https://github.com/Mayhopar), maker of [Starquix](https://github.com/Mayhopar/Starquix): a 40-minute video review in our first days, which we worked through point by point
 - [@Teygeta](https://github.com/Teygeta): reported Node and pnpm not found with nvm and Homebrew ([#3269](https://github.com/andreabuttarelli/feega/pull/3269))
+- [@venx-ecosystem](https://github.com/venx-ecosystem): reported agents missing on Windows and proposed the session handoff prompt ([#3429](https://github.com/andreabuttarelli/feega/issues/3429), [#3430](https://github.com/andreabuttarelli/feega/issues/3430))
 
 ## License
 
