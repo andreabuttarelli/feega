@@ -15,7 +15,7 @@ A notice at the bottom of the left bar says why: the exit code or signal, and th
 
 ## Attached to a dev server Feega didn't start
 
-When your own dev server is already running, Feega attaches to it. Selecting works, but a server without Feega's plugin gives positions Feega cannot trust, so the layers have no component names and edits are refused. The editor shows a notice once: `Attached to a dev server Feega didn't start: selecting works, editing needs Feega's plugin or Let Feega start it.` Click **Add the Feega plugin** (Vite: add `feega-source-map` to `vite.config`, then restart your server) or **Let Feega start the server**. Once the page carries Feega's tags, edits work in attached mode too.
+Feega always starts its own dev server, with its plugin, even when yours is already running: the two run side by side on different ports. To use a server you started yourself, run **Feega: Open from URL**. Selecting works there, but a server without Feega's plugin gives positions Feega cannot trust, so the layers have no component names and edits are refused until you add `feega-source-map` to `vite.config` and restart that server.
 
 ## This element is set in a component or an untracked server
 
