@@ -1,0 +1,343 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import { AccountState, OnboardingOutcome, OnboardingStep } from '../messages';
+  import AgentAvatar from './AgentAvatar.svelte';
+  import { Badge } from './agent-badge';
+  import { Ending, Pace, Phase, flipOf, scriptOf, type Facts } from './onboarding-script';
+  import type { ProjectReport } from './project-report';
+
+  type Props = {
+    account: { state: AccountState };
+    facts: Facts;
+    report: ProjectReport | null;
+    provider: boolean;
+    pace?: Pace;
+    suspended?: boolean;
+    target: () => HTMLElement | null;
+    onsignin: () => void;
+    oncancel: () => void;
+    onsuggest: () => void;
+    ondesign: () => void;
+    oninstall: () => void;
+    onstep: (step: OnboardingStep) => void;
+    ondone: (outcome: OnboardingOutcome) => void;
+  };
+
+  const STEP_OF: Record<Phase, OnboardingStep> = { [Phase.SignIn]: OnboardingStep.SignIn, [Phase.Chat]: OnboardingStep.Chat };
+  const DESIGNER = 'designer';
+  const DESIGNER_PROVIDER = 'claude';
+  const AVATAR_PX = 28;
+  const CHARS_PER_TICK = 2;
+  const TICK_MS = 18;
+  const LINE_PAUSE_MS = 420;
+  const FLY_MS = 520;
+  const FLY_EASING = 'cubic-bezier(0.87, 0, 0.13, 1)';
+
+  let { account, facts, report, provider, pace = Pace.Typed, suspended = false, target, onsignin, oncancel, onsuggest, ondesign, oninstall, onstep, ondone }: Props = $props();
+
+  const reduced = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let phase = $state(untrack(() => (account.state === AccountState.SignedIn ? Phase.Chat : Phase.SignIn)));
+  let root = $state<HTMLDivElement | null>(null);
+  let shown = $state(0);
+  let typed = $state('');
+
+  const script = $derived(scriptOf({ facts, report, provider }));
+  const current = $derived(script.lines[shown]?.text ?? null);
+  const finished = $derived(shown >= script.lines.length);
+  const waiting = $derived(account.state === AccountState.Waiting);
+
+  $effect(() => {
+    if (phase === Phase.SignIn && account.state === AccountState.SignedIn) {
+      phase = Phase.Chat;
+    }
+  });
+
+  $effect(() => onstep(STEP_OF[phase]));
+
+  $effect(() => {
+    if (phase !== Phase.Chat || current === null) {
+      return;
+    }
+    if (pace === Pace.Instant || reduced()) {
+      shown += 1;
+      return;
+    }
+    const text = current;
+    let at = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      at = Math.min(at + CHARS_PER_TICK, text.length);
+      typed = text.slice(0, at);
+      timer = setTimeout(at < text.length ? tick : settle, at < text.length ? TICK_MS : LINE_PAUSE_MS);
+    };
+    const settle = () => {
+      typed = '';
+      shown += 1;
+    };
+    timer = setTimeout(tick, LINE_PAUSE_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  function skip() {
+    if (phase === Phase.SignIn) {
+      phase = Phase.Chat;
+      return;
+    }
+    ondone(OnboardingOutcome.Skipped);
+  }
+
+  function key(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || suspended) {
+      return;
+    }
+    e.stopPropagation();
+    skip();
+  }
+
+  async function flyThen(next: () => void) {
+    const to = target();
+    if (!root || !to || reduced() || typeof root.animate !== 'function') {
+      next();
+      return;
+    }
+    const move = flipOf(root.getBoundingClientRect(), to.getBoundingClientRect());
+    const flight = root.animate(
+      [{ transform: 'none', opacity: 1 }, { transform: `translate(${move.x}px, ${move.y}px) scale(${move.scaleX}, ${move.scaleY})`, opacity: 0 }],
+      { duration: FLY_MS, easing: FLY_EASING, fill: 'forwards' }
+    );
+    await flight.finished.catch(() => undefined);
+    next();
+  }
+
+  function suggest() {
+    void flyThen(() => {
+      onsuggest();
+      ondone(OnboardingOutcome.Finished);
+    });
+  }
+
+  function designPass() {
+    void flyThen(() => {
+      ondesign();
+      ondone(OnboardingOutcome.Finished);
+    });
+  }
+
+  onMount(() => root?.querySelector<HTMLElement>('[data-primary]')?.focus());
+</script>
+
+<svelte:window onkeydown={key} />
+
+<div class="screen" role="alertdialog" aria-modal="true" aria-labelledby="onb-title" tabindex="-1" data-testid="onboarding" bind:this={root}>
+  <button type="button" class="skip" data-testid="onboarding-close" onclick={skip}>Skip</button>
+
+  {#if phase === Phase.SignIn}
+    <div class="center sign-in">
+      <h1 id="onb-title">design in your codebase</h1>
+      <p class="sub">Sign in to sync projects, invite your team and use Feega Cloud. You can use Feega without an account.</p>
+      <button type="button" class="primary" data-primary data-testid="onboarding-sign-in" disabled={waiting} onclick={onsignin}>{waiting ? 'Waiting for the browser…' : 'Sign in'}</button>
+      {#if waiting}<button type="button" class="ghost" data-testid="onboarding-cancel" onclick={oncancel}>cancel</button>{/if}
+      {#if account.state === AccountState.Cancelled}<p class="hint">Sign-in cancelled or timed out.</p>{/if}
+    </div>
+  {:else}
+    <div class="center chat" data-testid="onboarding-chat">
+      <h1 id="onb-title" class="sr">Chat with Designer</h1>
+      <div class="messages" aria-live="polite">
+        {#each script.lines.slice(0, shown) as line (line.text)}
+          <div class="message">
+            <AgentAvatar seed={DESIGNER} provider={DESIGNER_PROVIDER} label={DESIGNER_PROVIDER} size={AVATAR_PX} badge={Badge.Hidden} />
+            <div class="bubble" data-testid="onboarding-message">
+              <p>{line.text}</p>
+              {#if line.items}
+                <ul>{#each line.items as item (item)}<li>{item}</li>{/each}</ul>
+              {/if}
+            </div>
+          </div>
+        {/each}
+        {#if current !== null && typed}
+          <div class="message">
+            <AgentAvatar seed={DESIGNER} provider={DESIGNER_PROVIDER} label={DESIGNER_PROVIDER} size={AVATAR_PX} badge={Badge.Hidden} />
+            <div class="bubble typing" data-testid="onboarding-typing"><p>{typed}</p></div>
+          </div>
+        {/if}
+        {#if finished && script.ending === Ending.Scanning}
+          <p class="scanning" data-testid="onboarding-scanning">looking at your pages…</p>
+        {/if}
+      </div>
+
+      {#if finished}
+        <div class="actions">
+          {#if script.ending === Ending.Issues}
+            <button type="button" class="primary" data-primary data-testid="onboarding-suggest" onclick={suggest}>Suggest fixes</button>
+            <p class="promise">Nothing changes until you approve.</p>
+          {:else if script.ending === Ending.Clean}
+            <button type="button" class="primary" data-primary data-testid="onboarding-design" onclick={designPass}>Start a design pass</button>
+            <p class="promise">Nothing changes until you approve.</p>
+          {:else if script.ending === Ending.NoProvider}
+            <button type="button" class="primary" data-primary data-testid="onboarding-install" onclick={oninstall}>Install a coding agent</button>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--ui-space-2);
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    outline: none;
+  }
+
+  .skip {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    padding: 2px 4px;
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .skip:hover {
+    color: var(--ui-text);
+  }
+
+  .center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: min(560px, 100%);
+    max-height: 100%;
+    text-align: center;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: -0.05em;
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .sub,
+  .hint {
+    margin: 0;
+    color: var(--ui-text-2);
+  }
+
+  .primary {
+    min-width: 200px;
+    height: 38px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-text);
+    color: var(--ui-panel);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .primary:hover:not(:disabled) {
+    filter: brightness(1.12);
+  }
+
+  .primary:disabled {
+    opacity: 0.7;
+    cursor: default;
+  }
+
+  .ghost {
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .chat {
+    align-items: stretch;
+    text-align: left;
+  }
+
+  .messages {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+
+  .message {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .bubble {
+    padding: 8px 12px;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-input);
+  }
+
+  .bubble p {
+    margin: 0;
+  }
+
+  .bubble ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    color: var(--ui-text-2);
+  }
+
+  .scanning {
+    margin: 0 0 0 38px;
+    color: var(--ui-text-3);
+    animation: pulse 1.4s ease-in-out infinite alternate;
+  }
+
+  .actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .promise {
+    margin: 0;
+    color: var(--ui-text-3);
+    font-size: 11px;
+  }
+
+  @keyframes pulse {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scanning {
+      animation: none;
+    }
+  }
+</style>

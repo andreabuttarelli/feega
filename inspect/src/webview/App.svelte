@@ -149,6 +149,7 @@
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
+  import OnboardingFlow from './OnboardingFlow.svelte';
   import StarPrompt from './StarPrompt.svelte';
   import { STAR_URL, starVisible } from '../star-prompt';
   import ServerPopover from './ServerPopover.svelte';
@@ -606,6 +607,7 @@
   const report = $derived(reportClosed ? null : fullReport);
   let prefsHeard = $state(false);
   let ledger: Ledger = { day: '', started: 0, keys: [] };
+  let fixesHeld = $state(false);
   const FIX_ASK = 'Keep the change small. End with one sentence on why it helps a visitor.';
   const ACTIVE_RUNS = new Set<string>([RunStatus.Working, RunStatus.Review]);
   const fixing = $derived(ai.runs.filter((run) => ACTIVE_RUNS.has(run.status)).length);
@@ -614,7 +616,7 @@
 
   function startFixes() {
     const provider = providerOf(ai.agent, ai.agents);
-    if (!fullReport || !prefsHeard || settings === null || role === Role.Client || provider === null) {
+    if (!fullReport || !prefsHeard || settings === null || role === Role.Client || provider === null || fixesHeld) {
       return;
     }
     const today = localDay();
@@ -1195,12 +1197,40 @@
   let reopened = $state(false);
 
   function finishOnboarding(outcome: OnboardingOutcome) {
-    if (reopened) {
-      reopened = false;
-      return;
-    }
     onboarding = Onboarding.Seen;
     toHost({ kind: ToHost.OnboardingDone, outcome });
+  }
+
+  const onboardingFacts = $derived({ framework: serverInfo?.framework ?? null, pages: pages.length, fonts: palette.fonts, colours: palette.tokens.length });
+  const designerAvatar = () => document.querySelector<HTMLElement>(`[data-testid="rail-agent"][data-slug="${QUICK_ASK_SLUG}"]`);
+  const hasProvider = $derived(providerOf(ai.agent, ai.agents) !== null);
+  const DESIGN_PASS_ASK = 'Review the design of this project: spacing, hierarchy, copy and accessibility. Keep the changes small and say what you changed.';
+
+  function openDesigner() {
+    const designer = roster.defs.find((def) => def.slug === QUICK_ASK_SLUG);
+    if (designer) {
+      pickRailAgent(designer);
+    }
+  }
+
+  function approveFixes() {
+    fixesHeld = false;
+    startFixes();
+    openDesigner();
+  }
+
+  function startDesignPass() {
+    const provider = providerOf(ai.agent, ai.agents);
+    if (provider !== null) {
+      toHost({ kind: ToHost.AiSend, text: DESIGN_PASS_ASK, context: null, images: [], run: provider as AcpId, slug: QUICK_ASK_SLUG });
+    }
+    fixesHeld = false;
+    openDesigner();
+  }
+
+  function heardOnboarding(state: Onboarding) {
+    onboarding = state;
+    fixesHeld = state === Onboarding.Pending;
   }
 
   let stalled = $state(false);
@@ -2358,7 +2388,7 @@
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
-    [ToView.Onboarding]: (m) => (onboarding = m.state),
+    [ToView.Onboarding]: (m) => heardOnboarding(m.state),
     [ToView.StarPrompt]: (m) => (starAllowed = m.allowed),
     [ToView.Support]: (m) => (support = m.done),
     [ToView.Agents]: (m) => (agents = m.found),
@@ -4183,8 +4213,11 @@
   </nav>
 {/if}
 
-{#if onboarding === Onboarding.Pending || reopened}
-  <OnboardingDialog start={reopened ? OnboardingStep.Agents : OnboardingStep.Welcome} {account} profile={profileView} invited={teamInvited} onprofile={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskipprofile={() => toHost({ kind: ToHost.ProfileSkip })} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={finishOnboarding} />
+{#if onboarding === Onboarding.Pending}
+  <OnboardingFlow {account} facts={onboardingFacts} report={fullReport} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
+{/if}
+{#if reopened}
+  <OnboardingDialog start={OnboardingStep.Agents} {account} profile={profileView} invited={teamInvited} onprofile={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskipprofile={() => toHost({ kind: ToHost.ProfileSkip })} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={() => (reopened = false)} />
 {/if}
 
 <style>

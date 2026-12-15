@@ -886,7 +886,8 @@ export enum OnboardingStep {
   Team = 'team',
   LiveShare = 'live_share',
   Relay = 'relay',
-  Support = 'support'
+  Support = 'support',
+  Chat = 'chat'
 }
 
 export enum AgentId {

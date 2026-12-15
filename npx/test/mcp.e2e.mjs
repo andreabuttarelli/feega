@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { skipOnboarding } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = process.env.FEEGA_E2E_APP ? resolve(process.env.FEEGA_E2E_APP) : here('../../inspect/test/fixtures/vite-vanilla');
@@ -71,7 +72,7 @@ try {
   await page.goto(first.url);
   await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
-  await page.getByRole('alertdialog').waitFor({ timeout: 3000 }).then(() => page.keyboard.press('Escape'), () => undefined);
+  await page.getByRole('alertdialog').waitFor({ timeout: 3000 }).then(() => skipOnboarding(page), () => undefined);
 
   const empty = JSON.parse((await call(client, 'feega_selection')).text);
   assert.equal(empty.context, null, 'nothing selected yet');

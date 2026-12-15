@@ -57,7 +57,7 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 
 ## Using it
 
-- **Welcome tour.** The first launch shows the same short tour as the editor. Sign-in comes first, with Google, GitHub and email buttons. It stays optional: **Skip for now** moves on, and **skip** or Esc closes the tour. Replay it from Settings.
+- **Welcome chat.** The first launch shows the same flow as the editor: an optional full-screen **Sign in** (**Skip** or Esc moves on), then a chat with Designer about your project. See the [quick start](/getting-started/quick-start/). Replay it from Settings.
 - **Start screen.** With no tab open you see **New project**, **Open folder** and your recent projects. No account is required. See [Start a new project](/getting-started/new-project/).
 - **Node.js.** The app needs Node.js 20 or newer and npm. At launch it reads your shell's `PATH` and adds the usual tool folders (Homebrew, nvm, Volta, `PNPM_HOME`, bun and others), so tools are found even when you open the app from the Dock. If Node.js is missing it shows an **Install Node.js** link and **Check again**.
 - **AI agents.** The AI chat starts the agents installed on your machine, and downloads their adapters into the app's data folder.
@@ -72,6 +72,6 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 | Editor port | Auto, or a custom port for the first editor. More tabs take the next free one. |
 | Open last projects on launch | On by default. Reopens the folders that were open when you quit, in the same order, with the same tab active. A folder that no longer exists is skipped. |
 | Feega Cloud (beta) | Off by default. Also in the Feega menu. Applies to editors opened after you change it. |
-| Onboarding | **Show again** replays the welcome tour. |
+| Onboarding | **Show again** replays the welcome chat. |
 
 The same page lists the editor settings under General, Dev server, AI agents and Notifications. They are the settings of the Feega menu, stored once for every project opened in the desktop app, so a change here or in the editor is the same value. **Anonymous usage counts** is one of them. See [Privacy](/more/privacy/).
