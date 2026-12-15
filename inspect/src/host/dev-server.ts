@@ -6,7 +6,7 @@ import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { connect, createServer } from 'node:net';
 import { basename, join, posix } from 'node:path';
 import { devProxy, PageBridge, reachableLoopback } from './dev-proxy';
-import { servesWorkspace } from './listener';
+import { listenerCommand, portsServing, servesWorkspace, type Listener } from './listener';
 import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, lockfileFile, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
@@ -23,6 +23,7 @@ import { Failure, FailureAction, INSTALL_FAILURES, failureOf, localUrlOf, type F
 import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
+import { Verdict, verdictOf } from './candidate';
 import { firstReply } from './first-reply';
 import { until, type Probes, type Watched } from './ready';
 import { stampedDev } from './stamped-dev';
@@ -38,13 +39,13 @@ import { stampFile, textStamp } from './html-map';
 
 export { Launch, StartCause };
 
-type LaunchRow = { copiesLauncher: boolean; bridge: PageBridge };
+type LaunchRow = { copiesLauncher: boolean; bridge: PageBridge; attaches: boolean };
 
 const LAUNCH_ROWS: Record<Launch, LaunchRow> = {
-  [Launch.Vite]: { copiesLauncher: true, bridge: PageBridge.Present },
-  [Launch.Next]: { copiesLauncher: true, bridge: PageBridge.Inject },
-  [Launch.Script]: { copiesLauncher: true, bridge: PageBridge.Inject },
-  [Launch.Command]: { copiesLauncher: true, bridge: PageBridge.Inject }
+  [Launch.Vite]: { copiesLauncher: true, bridge: PageBridge.Present, attaches: true },
+  [Launch.Next]: { copiesLauncher: true, bridge: PageBridge.Inject, attaches: true },
+  [Launch.Script]: { copiesLauncher: true, bridge: PageBridge.Inject, attaches: true },
+  [Launch.Command]: { copiesLauncher: true, bridge: PageBridge.Inject, attaches: false }
 };
 
 const LAUNCH: Record<Framework, Launch> = {
@@ -319,11 +320,47 @@ const spawnedPids = new Set<number>();
 
 export const stopSpawned = () => spawnedPids.forEach((pid) => killTree(pid, 'SIGKILL'));
 
+const loopbackUrl = (port: number) => `http://localhost:${port}/`;
+
 const replyOf = (url: string) => firstReply(url, READY_STATUS_MS);
 
 async function pageOf(url: string): Promise<string | null> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(POLL_MS * 4) }).catch(() => null);
   return reply ? reply.text().catch(() => '') : null;
+}
+
+const SKIP_NOTE: Partial<Record<Verdict, string>> = {
+  [Verdict.Silent]: 'does not answer',
+  [Verdict.FeegaServer]: 'is a Feega server',
+  [Verdict.OtherProject]: 'does not serve this project',
+  [Verdict.Refusing]: 'refuses the page (401)',
+  [Verdict.Denied]: 'is not a dev server (Claude Code, Feega, an editor, a test runner or a database)'
+};
+
+const defaultListener = async (port: number): Promise<Listener> => ({ port, command: await listenerCommand(port) });
+
+async function userServer(appRoot: string, launch: Launch, framework: Framework, defaultPort: number, hooks: StartHooks): Promise<string | null> {
+  if (!LAUNCH_ROWS[launch].attaches) {
+    return null;
+  }
+  const found = await portsServing(appRoot, undefined, spawnedPids);
+  const listeners = found.length || !(await servesWorkspace(defaultPort, appRoot)) ? found : [await defaultListener(defaultPort)];
+  for (const { port, command } of listeners) {
+    const url = loopbackUrl(port);
+    const verdict = await verdictOf(url, appRoot, launch, command);
+    const declined = attachRefusal(framework);
+    if (verdict === Verdict.Ours && declined) {
+      hooks.log(`feega: not attaching to ${url}: ${declined}\n`);
+      hooks.declined(declined);
+      continue;
+    }
+    if (verdict === Verdict.Ours) {
+      hooks.log(`feega: attaching to the dev server already running on ${url}\n`);
+      return url;
+    }
+    hooks.log(`feega: not attaching to ${url}: it ${SKIP_NOTE[verdict]}\n`);
+  }
+  return null;
 }
 
 async function attachedTo(url: string, plan: RunPlan, appRoot: string, launcherSource: string): Promise<Running> {
@@ -402,6 +439,14 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   const launch = command ? Launch.Command : LAUNCH[planned.framework];
   const row = LAUNCH_ROWS[launch];
   const bridgeDir = join(appRoot, LAUNCHER_DIR);
+  const theirs = attach === Attach.IfRunning ? await userServer(appRoot, launch, planned.framework, planned.defaultPort, hooks) : null;
+  time.mark('look for a running server');
+  if (theirs) {
+    const attached = await attachedTo(theirs, planned, appRoot, launcherSource);
+    time.done('attached');
+    return attached;
+  }
+
   const installed: { failed: Failed | null } = { failed: null };
   if (launch !== Launch.Command) {
     const deps = await ensureDeps({
