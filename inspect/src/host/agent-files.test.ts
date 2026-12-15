@@ -21,7 +21,7 @@ describe('agent files', () => {
 
     expect(agents.map((agent) => agent.name).sort()).toEqual(['Designer', 'Developer', 'Growth', 'SEO & GEO']);
     expect(agents.every((agent) => agent.provider === 'codex')).toBe(true);
-    expect((await readdir(join(root, '.feega', 'agents'))).sort()).toEqual(DEFAULT_AGENTS.map((agent) => `${agent.slug}.md`).sort());
+    expect((await readdir(join(root, '.feega', 'agents'))).filter((name) => name.endsWith('.md')).sort()).toEqual(DEFAULT_AGENTS.map((agent) => `${agent.slug}.md`).sort());
   });
 
   it('replaces the old seeded agent with the team', async () => {
@@ -43,31 +43,42 @@ describe('agent files', () => {
     expect(agents.map((agent) => agent.slug).sort()).toEqual(DEFAULT_AGENTS.map((agent) => agent.slug).sort());
   });
 
-  it('keeps the old four-agent seed when one of them was edited', async () => {
+  it('adds the team next to an edited old agent, and drops the untouched ones', async () => {
     await fresh();
     await Promise.all(LEGACY_SEEDS.map((agent, i) => saveAgent(root, i === 0 ? { ...agent, instructions: 'mine' } : agent)));
 
     const agents = await withTeam(root, 'claude');
 
-    expect(agents).toHaveLength(LEGACY_SEEDS.length);
+    expect(agents.map((agent) => agent.slug).sort()).toEqual([...DEFAULT_AGENTS.map((agent) => agent.slug), LEGACY_SEEDS[0].slug].sort());
   });
 
-  it('keeps an old seeded agent the user edited, and adds nothing', async () => {
+  it('adds the team only once, so a team agent the user deletes stays deleted', async () => {
+    await fresh();
+    await withTeam(root, 'claude');
+    await removeAgent(root, DEFAULT_AGENTS[1].slug);
+
+    const agents = await withTeam(root, 'claude');
+
+    expect(agents).toHaveLength(DEFAULT_AGENTS.length - 1);
+  });
+
+  it('keeps an old seeded agent the user edited, next to the team', async () => {
     await fresh();
     await saveAgent(root, { ...LEGACY_SEED, instructions: 'Mine.' });
 
     const agents = await withTeam(root, 'claude');
 
-    expect(agents.map((agent) => agent.slug)).toEqual([LEGACY_SEED.slug]);
+    expect(agents.map((agent) => agent.slug)).toContain(LEGACY_SEED.slug);
+    expect(agents).toHaveLength(DEFAULT_AGENTS.length + 1);
   });
 
-  it('leaves a project with its own agents alone', async () => {
+  it("keeps the user's own agents and adds the team next to them", async () => {
     await fresh();
     await saveAgent(root, { slug: 'mine', name: 'Mine', role: 'r', provider: 'claude', instructions: 'i' });
 
     const agents = await withTeam(root, 'claude');
 
-    expect(agents.map((agent) => agent.slug)).toEqual(['mine']);
+    expect(agents.map((agent) => agent.slug).sort()).toEqual([...DEFAULT_AGENTS.map((agent) => agent.slug), 'mine'].sort());
   });
 
   it('does not seed without a provider', async () => {
