@@ -160,6 +160,10 @@ export async function ensureOrgCustomer(
   return customer.id;
 }
 
+const AI_SERVICE_TAX_CODE = 'txcd_10105002';
+
+const MANAGED_PAYMENTS = { enabled: true };
+
 export async function createOneTimeCreditCheckout(opts: {
   customerId: string;
   orgId: string;
@@ -176,11 +180,12 @@ export async function createOneTimeCreditCheckout(opts: {
         price_data: {
           currency: PLAN_CURRENCY,
           unit_amount: Math.round(opts.price * CENTS_PER_UNIT),
-          product_data: { name: `${formatCredits(opts.credits)} Feega credits` }
+          product_data: { name: `${formatCredits(opts.credits)} Feega credits`, tax_code: AI_SERVICE_TAX_CODE }
         },
         quantity: 1
       }
     ],
+    managed_payments: MANAGED_PAYMENTS,
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
     metadata: { app: APP_TAG, org_id: opts.orgId, credits: String(opts.credits) }
@@ -204,6 +209,7 @@ export async function createSubscriptionCheckout(opts: {
     customer: opts.customerId,
     line_items: [{ price: opts.priceId, quantity: opts.quantity }],
     allow_promotion_codes: true,
+    managed_payments: MANAGED_PAYMENTS,
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
     subscription_data: { metadata: { app: APP_TAG, org_id: opts.orgId, credits: String(opts.credits) } },

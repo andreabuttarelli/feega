@@ -468,11 +468,12 @@ describe('createOneTimeCreditCheckout', () => {
 					price_data: {
 						currency: 'eur',
 						unit_amount: 1000,
-						product_data: { name: '1,000 Feega credits' }
+						product_data: { name: '1,000 Feega credits', tax_code: 'txcd_10105002' }
 					},
 					quantity: 1
 				}
 			],
+			managed_payments: { enabled: true },
 			success_url: 'https://app/return?ok=1',
 			cancel_url: 'https://app/return?cancel=1',
 			metadata: { app: 'feega', org_id: 'org_1', credits: '1000' }
@@ -517,6 +518,7 @@ describe('createSubscriptionCheckout', () => {
 			customer: 'cus_1',
 			line_items: [{ price: 'price_sub_5', quantity: 3 }],
 			allow_promotion_codes: true,
+			managed_payments: { enabled: true },
 			success_url: 'https://app/return?ok=1',
 			cancel_url: 'https://app/return?cancel=1',
 			subscription_data: { metadata: { app: 'feega', org_id: 'org_1', credits: '500' } },
