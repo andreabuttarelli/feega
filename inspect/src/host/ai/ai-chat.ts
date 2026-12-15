@@ -14,6 +14,7 @@ import { isPolicy, type Policy } from './permission-policy';
 import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import { handoffPrompt } from './handoff';
 import { turnWatch, type TurnWatch } from './turn-changes';
+import { modelFallback } from './model-fallback';
 import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type Item, type PeerFrom } from './transcript';
 
 const OUTSIDE = 'is outside the workspace';
@@ -455,7 +456,9 @@ export function aiChat(deps: AiChatDeps) {
     return { reply: text || NO_REPLY_TEXT };
   };
 
-  async function sendIn(chat: Chat, { text, context, images, peer }: Input): Promise<Outcome> {
+  const answerOf = (turn: Item[]) => turn.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : [])).join('\n\n');
+
+  async function sendIn(chat: Chat, { text, context, images, peer }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
     const refs = await deps.images.save(images);
     const resumedFresh = !chat.live;
@@ -486,7 +489,15 @@ export function aiChat(deps: AiChatDeps) {
     await session.send(prompted, images);
     await chat.settling;
 
-    return outcomeOf(chat, record.items.slice(from));
+    const turn = record.items.slice(from);
+    const fallback = peer ? null : modelFallback(record.configs, answerOf(turn), tried);
+    if (!fallback) {
+      return outcomeOf(chat, turn);
+    }
+    const rejected = record.configs.find((config) => config.id === fallback.id)?.current ?? '';
+    await setConfig(fallback.id, fallback.value, record.id);
+
+    return sendIn(chat, { text, context, images, peer }, [...tried, rejected, fallback.value]);
   }
 
   const untilIdle = async (chat: Chat): Promise<void> => {

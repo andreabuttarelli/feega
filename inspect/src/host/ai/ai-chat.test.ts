@@ -584,6 +584,18 @@ describe('the AI chats', () => {
     t.chat.close();
   });
 
+  it('moves to another model and asks again when the account cannot use the chosen one', async () => {
+    const t = setup({ flags: ['reject=sonnet'] });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('hello', null);
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'lo'));
+
+    expect(currents(t)?.[0]).toBe('haiku');
+    expect(t.saved()[0].chosen).toEqual({ model: 'haiku' });
+    t.chat.close();
+  });
+
   it('keeps the choice in the chat and reports only its category and value', async () => {
     const t = setup();
     await t.chat.start(AcpId.OpenCode);

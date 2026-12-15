@@ -227,6 +227,10 @@ const app = agent({ name: 'fake' })
     if (flagValue('die')) {
       dieWith(flagValue('die'));
     }
+    if (flagValue('reject') === chosen.model) {
+      await cx.client.notify(methods.client.session.update, chunk(`The '${chosen.model}' model is not supported when using Codex with a ChatGPT account.`));
+      return { stopReason: 'end_turn' };
+    }
     const text = textOf(cx.params.prompt);
     const [name, arg] = text.split('\n').pop().replace(PEER_PREFIX, '').split(' ');
     const handler = text.includes(REVIEW_MARK) ? handlers.review : (handlers[name] ?? handlers.hello);
