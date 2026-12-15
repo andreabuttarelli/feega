@@ -4,9 +4,9 @@
   import { fixPrompt } from './site-fix';
   import { RULES, type Issue, type PageProblems } from './site-issues';
 
-  type Props = { report: ProjectReport; fileOf?: (route: string) => string | null; onissue: (page: PageProblems, issue: Issue) => void; onfix: (prompt: string) => void; onall: () => void; onclose: () => void };
+  type Props = { report: ProjectReport; fixing?: number; onreview?: () => void; fileOf?: (route: string) => string | null; onissue: (page: PageProblems, issue: Issue) => void; onfix: (prompt: string) => void; onall: () => void; onclose: () => void };
 
-  let { report, fileOf = () => null, onissue, onfix, onall, onclose }: Props = $props();
+  let { report, fixing = 0, onreview = () => undefined, fileOf = () => null, onissue, onfix, onall, onclose }: Props = $props();
 
   const pagesLabel = $derived(`${report.pages} ${report.pages === 1 ? 'page' : 'pages'}`);
 </script>
@@ -26,6 +26,10 @@
       <button type="button" class="fix" data-testid="report-fix" onclick={() => onfix(fixPrompt(page, fileOf(page.route), issue))}>Fix</button>
     </div>
   {/each}
+
+  {#if fixing > 0}
+    <button type="button" class="review" data-testid="report-review" onclick={onreview}>{fixing} {fixing === 1 ? 'fix' : 'fixes'} on the way. Review them</button>
+  {/if}
 
   {#if report.total > report.top.length}
     <button type="button" class="all" onclick={onall}>See all {report.total}</button>
@@ -91,6 +95,16 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  .review {
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    padding: 6px 8px;
+    cursor: pointer;
+    text-align: left;
   }
 
   .fix,

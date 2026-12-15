@@ -33,6 +33,10 @@ In VS Code, the status bar shows **Feega: 3** with the number of problems. Click
 
 In the desktop app, the dock or taskbar badge counts the problems of your open projects plus agents waiting for permission. The same daily message appears as a system notification, and clicking it brings the project forward. The same two settings turn it off.
 
+## Fixes on the way
+
+Once the report is ready, your agent starts fixing the worst problems by itself: up to 3 a day per project, errors and warnings only, never the same problem twice. Each fix runs in its own copy of the project and changes nothing until you apply it. The report card shows how many are on the way, and **Review them** opens the agents panel to apply or reject each one. It uses the agent of your open chat, or the first one installed, on your own subscription. Visitors never start one.
+
 ## Design checks
 
 Feega reviews each page like a designer and says why something hurts, not only that it does:

@@ -42,6 +42,16 @@ describe('project report card', () => {
     expect(props.onclose).toHaveBeenCalled();
   });
 
+  it('invites a review of the fixes agents are preparing', () => {
+    const onreview = vi.fn();
+    mounted = mount(ProjectReportCard, { target: document.body, props: { report: { pages: 4, total: 1, top: [{ page, issue }] }, fixing: 2, onreview, onissue: vi.fn(), onfix: vi.fn(), onall: vi.fn(), onclose: vi.fn() } });
+    flushSync();
+
+    expect(document.body.textContent).toContain('2 fixes on the way');
+    document.querySelector<HTMLButtonElement>('[data-testid=report-review]')!.click();
+    expect(onreview).toHaveBeenCalled();
+  });
+
   it('says so when the site is clean', () => {
     shown({ pages: 3, total: 0, top: [] });
 

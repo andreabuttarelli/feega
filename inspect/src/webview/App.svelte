@@ -282,6 +282,9 @@
   import { siteChecks } from './site-checks.svelte';
   import ProjectReportCard from './ProjectReportCard.svelte';
   import { projectReport, reportSummary } from './project-report';
+  import { ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
+  import { RunStatus } from '../host/agent-runs/run-view';
+  import type { AcpId } from '../host/ai/acp-agents';
   import { fixPrompt, openOfIssue } from './site-fix';
   import PageHub from './PageHub.svelte';
   import ElementIssues from './ElementIssues.svelte';
@@ -592,6 +595,34 @@
   let reportClosed = $state(false);
   const fullReport = $derived(projectReport(siteChecks.problems(pages)));
   const report = $derived(reportClosed ? null : fullReport);
+  let prefsHeard = $state(false);
+  let ledger: Ledger = { day: '', started: 0, keys: [] };
+  const FIX_ASK = 'Keep the change small. End with one sentence on why it helps a visitor.';
+  const ACTIVE_RUNS = new Set<string>([RunStatus.Working, RunStatus.Review]);
+  const fixing = $derived(ai.runs.filter((run) => ACTIVE_RUNS.has(run.status)).length);
+  const localDay = () => new Date().toLocaleDateString('sv');
+
+  function startFixes() {
+    const provider = providerOf(ai.agent, ai.agents);
+    if (!fullReport || !prefsHeard || role === Role.Client || provider === null) {
+      return;
+    }
+    const today = localDay();
+    const fixes = nextFixes(fullReport, ledger, today);
+    if (fixes.length === 0) {
+      return;
+    }
+    ledger = ledgerAfter(ledger, fixes, today);
+    savePrefs();
+    for (const { page, issue } of fixes) {
+      toHost({ kind: ToHost.AiSend, text: `${fixPrompt(page, fileOfRoute(page.route), issue)}\n${FIX_ASK}`, context: null, images: [], run: provider as AcpId });
+    }
+  }
+
+  $effect(() => {
+    startFixes();
+  });
+
   $effect(() => {
     if (fullReport) {
       const summary = reportSummary(fullReport);
@@ -2112,13 +2143,15 @@
   }
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { proactive: ledger, size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
+    prefsHeard = true;
     if (!prefs) {
       return;
     }
+    ledger = prefs.proactive ?? ledger;
     savedPrefs = true;
     size = savedSize(prefs.size);
     custom = prefs.custom;
@@ -3783,7 +3816,7 @@
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onreplayall={() => void flows.replayAll()} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
-    {#if shown === ViewKind.PagesCanvas && report}<ProjectReportCard {report} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={(page, issue) => ((reportClosed = true), openIssue(page, issue))} onfix={(prompt) => ((reportClosed = true), askAiAbout(prompt))} onall={() => ((reportClosed = true), (leftClosed = false))} onclose={() => (reportClosed = true)} />{/if}
+    {#if shown === ViewKind.PagesCanvas && report}<ProjectReportCard {report} {fixing} onreview={() => ((reportClosed = true), openAgents())} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={(page, issue) => ((reportClosed = true), openIssue(page, issue))} onfix={(prompt) => ((reportClosed = true), askAiAbout(prompt))} onall={() => ((reportClosed = true), (leftClosed = false))} onclose={() => (reportClosed = true)} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
     {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
