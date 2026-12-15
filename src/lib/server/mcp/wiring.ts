@@ -24,6 +24,7 @@ import { sandboxDeps } from '$lib/server/cloud-sandbox/deps';
 import { openSandbox, statusOf, switchApp } from '$lib/server/cloud-sandbox/service';
 import { dbAudit } from './audit-db';
 import { sandboxPortOf } from './sandbox-port';
+import { composioApps } from '$lib/server/composio/composio-apps';
 
 const APP_ORIGIN = 'https://oh.feega.app';
 const DEFAULT_RELAY = 'https://relay.feega.link';
@@ -39,6 +40,7 @@ export function mcpDeps(): McpDeps {
     editOrgIdsOf: dbEditOrgIds,
     sessions: (source) => dbSink([mcpSessionRow(source)]),
     ports: {
+      apps: composioApps({ apiKey: env.COMPOSIO_API_KEY ?? '' }),
       projects: dbProjects,
       cloud,
       sandbox: sandboxPortOf({ engine: sandboxDeps, cloud, account: dbAccountOf, allowance: dbAllowanceOf, nameOf: dbProjectName, github: teamGithubOf, statusOf, openSandbox, switchApp }),

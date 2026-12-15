@@ -29,7 +29,7 @@ let repo: RepoPort;
 let live: LivePort;
 let cloud: CloudPort;
 
-const agentPorts = () => ({ sandbox: { status: vi.fn(), open: vi.fn(), chooseApp: vi.fn() }, clock: { now: () => 0, sleep: async () => undefined }, audit: { record: async () => undefined } });
+const agentPorts = () => ({ apps: { search: vi.fn(), run: vi.fn() }, sandbox: { status: vi.fn(), open: vi.fn(), chooseApp: vi.fn() }, clock: { now: () => 0, sleep: async () => undefined }, audit: { record: async () => undefined } });
 
 const connect = async (orgIds = [MINE], editOrgIds = orgIds) => {
   const server = buildServer({ projects, repo, live, cloud, ...agentPorts() }, { userId: 'u1', orgIds, editOrgIds });
@@ -62,10 +62,10 @@ beforeEach(() => {
 });
 
 describe('tool list', () => {
-  it('exposes the eight tools of the editor and the nine of the remote agent', async () => {
+  it('exposes the eight tools of the editor, the two of connected apps and the nine of the remote agent', async () => {
     const { tools } = await (await connect()).listTools();
 
-    expect(tools.map((tool) => tool.name).filter((name) => !name.startsWith('feega_')).sort()).toEqual(['changes', 'edit_file', 'list_projects', 'open_project', 'project_activity', 'read_file', 'screenshot', 'selection']);
+    expect(tools.map((tool) => tool.name).filter((name) => !name.startsWith('feega_')).sort()).toEqual(['changes', 'edit_file', 'find_app_tools', 'list_projects', 'open_project', 'project_activity', 'read_file', 'run_app_tool', 'screenshot', 'selection']);
   });
 });
 
@@ -105,7 +105,7 @@ describe('directory review', () => {
     const { tools } = await (await connect()).listTools();
     const open = tools.filter((tool) => tool.annotations?.openWorldHint).map((tool) => tool.name).sort();
 
-    expect(open).toEqual(['edit_file', 'read_file']);
+    expect(open).toEqual(['edit_file', 'find_app_tools', 'read_file', 'run_app_tool']);
   });
 
   it('never tells Claude to call another tool', async () => {

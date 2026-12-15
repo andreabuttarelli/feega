@@ -53,6 +53,7 @@ beforeEach(() => {
     orgIdsOf: async (userId) => memberships[userId] ?? [],
     editOrgIdsOf: async (userId) => editors[userId] ?? memberships[userId] ?? [],
     ports: {
+      apps: { search: vi.fn(), run: vi.fn() },
       projects: {
         list: vi.fn(async (orgIds: string[]) => [landing, secret].filter((p) => orgIds.includes(p.orgId)).map((p) => ({ ...p, sandbox: ProjectSandbox.NeverOpened, attached: false, viewers: 0 }))),
         find: vi.fn(async (orgIds: string[], ref: string) => [landing, secret].find((p) => orgIds.includes(p.orgId) && p.name === ref) ?? null),

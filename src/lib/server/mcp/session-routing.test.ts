@@ -23,6 +23,7 @@ async function editThrough(teamProjectId: string | null) {
     repo,
     live: liveOf({ places: (project) => placesIn(db, project), askers: { [Surface.Relay]: relay, [Surface.Cloud]: vi.fn() as unknown as Asker } }),
     cloud: { link: async () => ({ ok: false as const, reason: 'none' }), liveLink: (id: string) => `https://oh.feega.app/s/${id}` },
+    apps: { search: vi.fn(), run: vi.fn() },
     sandbox: { status: vi.fn(), open: vi.fn(), chooseApp: vi.fn() },
     clock: { now: () => 0, sleep: async () => undefined },
     audit: { record: async () => undefined }

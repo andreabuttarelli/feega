@@ -65,6 +65,8 @@ You find the same buttons and copy fields in Feega Cloud at `oh.feega.app/app`, 
 |---|---|---|
 | `list_projects` | Lists the projects of your teams, with repo, branch and last edit | Read only |
 | `project_activity` | Shows who is working on a project now, and who edited it last | Read only |
+| `find_app_tools` | Searches the tools of the apps your team connected, such as Figma, with what each one needs | Read only |
+| `run_app_tool` | Runs one of those tools as your team and returns its data. Needs the member role | Writes |
 | `open_project` | Returns the link that opens a project in Feega Cloud, and the Live link when a session is already open | Read only |
 | `read_file` | Reads a file from the open session's working copy. With no session open, from the project's GitHub repo, on its branch | Read only |
 | `edit_file` | Writes a file in the open session, live. With no session open, commits to the project's branch with the message `Edit via Feega MCP: <summary>` | Writes |
@@ -103,6 +105,7 @@ Feega charges nothing for the AI. Claude uses your own Claude plan. The sandbox 
 - "Read `src/lib/Hero.svelte` in Landing and make the heading larger." Claude reads the file, then writes the change in the open session, or commits it when none is open.
 - "What element do I have selected in Landing?" Claude calls `selection` and answers with the file and line.
 - "Show me the preview of Landing." Claude calls `screenshot`.
+- "Pull the colour styles from our Figma file into Landing." Claude finds the Figma tool with `find_app_tools` and runs it with `run_app_tool`.
 
 `edit_file` is the only tool that writes. Claude marks it as a change and asks you before it runs.
 

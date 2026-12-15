@@ -4,6 +4,7 @@ import { AskKind, type Answered, type AskArgs } from '../../../../packages/share
 import { Access, guardedPath } from '../../../../packages/share-protocol/src/file-path';
 import { AGENT_TOOLS } from './agent-tools';
 import { MAX_READ_CHARS, READS_FEEGA, READS_GITHUB, WRITES_GITHUB, json, mustEdit, pathOf, projectField, projectOf, replaced, text, type Outcome, type Tool } from './tool-kit';
+import { APP_TOOLS } from './app-tools';
 import { Surface, ToolRefusal, type Caller, type CloudLink, type CloudPort, type Landed, type McpPorts, type Place, type ProjectInfo, type RepoTarget } from './ports';
 
 const COMMIT_PREFIX = 'Edit via Feega MCP: ';
@@ -226,7 +227,7 @@ const isRefusal = (error: unknown): error is Error => error instanceof ToolRefus
 export function buildServer(ports: McpPorts, caller: Caller): McpServer {
   const server = new McpServer({ name: 'feega', version: '1.0.0' });
 
-  for (const tool of [...TOOLS, ...AGENT_TOOLS]) {
+  for (const tool of [...TOOLS, ...AGENT_TOOLS, ...APP_TOOLS]) {
     server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: tool.input, annotations: { title: tool.title, ...tool.hints } }, async (input: unknown) => {
       try {
         return { content: await tool.run(ports, caller, input) };
