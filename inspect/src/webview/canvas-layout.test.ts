@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_COLUMNS, COLUMN_GAP, COMPACT_HEIGHT, DEFAULT_CELL, FLOW_GAP_X, FLOW_GAP_Y, GROUP_GAP, HEIGHT_CAP_FACTOR, MAX_CELL, MIN_CELL, ROW_GAP, ROW_HEAD, ROW_WIDTH, columnsFor, groupWidth, layoutCanvas, layoutFlow, startBoundsOf, unionOf } from './canvas-layout';
+import { CANVAS_COLUMNS, COLUMN_GAP, COMPACT_HEIGHT, DEFAULT_CELL, FLOW_GAP_X, FLOW_GAP_Y, GROUP_GAP, HEIGHT_CAP_FACTOR, MAX_CELL, MIN_CELL, ROW_GAP, ROW_HEAD, ROW_WIDTH, columnsFor, groupWidth, layoutCanvas, layoutFlow, probePagesOf, startBoundsOf, unionOf } from './canvas-layout';
 import { Size, SIZES } from './sizes';
 
 describe('layoutFlow', () => {
@@ -291,5 +291,21 @@ describe('startBoundsOf', () => {
 
   it('opens on everything when nothing was recorded', () => {
     expect(startBoundsOf(all, null)).toEqual(all);
+  });
+});
+
+describe('probePagesOf', () => {
+  it('checks every page from the editor too, a dynamic one through its first example', () => {
+    const rows = [
+      { route: '/', dynamic: false, current: false, examples: [] },
+      { route: '/blog/[slug]', dynamic: true, current: false, examples: [{ path: '/blog/hello' }] },
+      { route: '/user/[id]', dynamic: true, current: false, examples: [] }
+    ] as never;
+
+    expect(probePagesOf(rows)).toEqual([
+      { route: '/', target: '/' },
+      { route: '/blog/[slug]', target: '/blog/hello' },
+      { route: '/user/[id]', target: null }
+    ]);
   });
 });

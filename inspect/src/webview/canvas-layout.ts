@@ -67,9 +67,15 @@ function framesOf(page: CanvasPage, columns: Size[], heights: Heights, target: s
   });
 }
 
+const exampleOf = (page: CanvasPage) => (page.dynamic ? (page.examples?.[0] ?? null) : null);
+
+const targetOf = (page: CanvasPage): string | null => (page.dynamic ? (exampleOf(page)?.path ?? null) : page.route);
+
+export const probePagesOf = (pages: CanvasPage[]) => pages.map((page) => ({ route: page.route, target: targetOf(page) }));
+
 export function groupOf(page: CanvasPage, columns: Size[], heights: Heights) {
-  const example = page.dynamic ? (page.examples?.[0] ?? null) : null;
-  const target = page.dynamic ? (example?.path ?? null) : page.route;
+  const example = exampleOf(page);
+  const target = targetOf(page);
 
   return { page, example, target, frames: framesOf(page, columns, heights, target) };
 }
