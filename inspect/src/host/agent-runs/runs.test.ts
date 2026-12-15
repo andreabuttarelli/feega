@@ -57,6 +57,8 @@ describe('agent runs', () => {
     expect(checkout?.dir.startsWith(t.root)).toBe(false);
     expect(existsSync(join(checkout!.dir, 'src/card.css'))).toBe(true);
     expect(t.runs.dirOf('nope')).toBeNull();
+    expect(t.runs.enterable('run1')).toEqual({ dir: checkout!.dir, agent: 'Claude Code' });
+    expect(t.runs.enterable('nope')).toBeNull();
     expect(t.view('run1')).toMatchObject({ status: RunStatus.Working, agent: 'Claude Code', prompt: 'make it rounder' });
 
     const off = setup({ base: false });

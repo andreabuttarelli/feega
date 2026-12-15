@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { gitWorktrees } from './agent-runs/git-worktrees';
+import { AgentCheckout } from './agent-runs/checkout';
 import { RunStatus, type RunView } from './agent-runs/run-view';
+import { SettingKey } from '../settings';
 import type { AgentEnv } from './agents';
 import { AcpId } from './ai/acp-agents';
 import { openAcpAgent } from './ai/acp-session';
@@ -36,7 +38,7 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup({ git = true, leftover = false } = {}) {
+function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree } = {}) {
   const parent = realpathSync(mkdtempSync(join(tmpdir(), 'feega-session-runs-')));
   const dir = join(parent, 'site');
   mkdirSync(join(dir, 'src'), { recursive: true });
@@ -61,7 +63,7 @@ function setup({ git = true, leftover = false } = {}) {
     launcher: '/ext/dist/launcher',
     send: (message: ViewMessage) => void sent.push(message),
     receive: (h: typeof handle) => void (handle = h),
-    settings: () => ({}),
+    settings: () => ({ [SettingKey.AgentCheckout]: checkout }),
     stored: () => undefined,
     store: async () => undefined,
     log: () => undefined,
@@ -80,9 +82,10 @@ function setup({ git = true, leftover = false } = {}) {
   const history = () => sent.flatMap((m) => (m.kind === ToView.History ? [m.changes] : [])).at(-1) ?? [];
   const ask = (text: string, extra: Partial<Extract<HostMessage, { kind: ToHost.AiSend }>> = {}) => handle({ kind: ToHost.AiSend, text, context: null, images: [], run: AcpId.OpenCode, ...extra });
   const reviewed = (count = 1) => eventually(() => runs().filter((r) => r.status === RunStatus.Review).length >= count);
+  const entered = () => sent.flatMap((m) => (m.kind === ToView.AgentEntered ? [m.entered] : [])).at(-1) ?? null;
   const worktrees = () => (existsSync(join(parent, '.feega-worktrees')) ? readdirSync(join(parent, '.feega-worktrees')) : []);
 
-  return { parent, dir, sent, told, session, runs, history, ask, reviewed, worktrees, send: (m: HostMessage) => handle(m), read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)) };
+  return { parent, dir, sent, told, session, runs, history, ask, reviewed, worktrees, entered, send: (m: HostMessage) => handle(m), read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)) };
 }
 
 describe('an agent run from the panel to the working tree', () => {
@@ -242,6 +245,56 @@ describe('an agent run from the panel to the working tree', () => {
 
     await eventually(() => t.worktrees().length === 0 && sh(t.dir, 'branch', '--list', 'feega/agent-*') === '');
 
+    await t.session.stop();
+  });
+
+  it('works in the main checkout when asked to: an ordinary chat, no worktree', async () => {
+    const t = setup({ checkout: AgentCheckout.Main });
+
+    await t.ask('disk src/Page.svelte');
+    await eventually(() => t.history().length === 1);
+
+    expect(t.read('src/Page.svelte')).toBe(AGENT_TEXT);
+    expect(t.runs()).toEqual([]);
+    expect(t.worktrees()).toEqual([]);
+    expect(t.told).toEqual([]);
+    await t.session.stop();
+  });
+
+  it('enters the worktree of a run, edits land there, and going back returns to the main checkout', async () => {
+    const t = setup();
+    await t.ask('disk src/Other.svelte');
+    await t.reviewed();
+    const [run] = t.runs();
+    const tree = join(t.parent, '.feega-worktrees', t.worktrees()[0]);
+
+    await t.send({ kind: ToHost.AgentRunEnter, id: run.id });
+    await t.send({ kind: ToHost.Edit, ask: { at: 'src/Page.svelte:1:1', prop: 'text', value: 'Hello', was: 'Hi' } as never });
+
+    expect(t.entered()).toMatchObject({ run: run.id, agent: 'OpenCode' });
+    expect(readFileSync(join(tree, 'src/Page.svelte'), 'utf8')).not.toBe(PAGE);
+    expect(t.read('src/Page.svelte')).toBe(PAGE);
+
+    await t.send({ kind: ToHost.AgentRunLeave });
+    await t.send({ kind: ToHost.Edit, ask: { at: 'src/Page.svelte:1:1', prop: 'text', value: 'Hey', was: 'Hi' } as never });
+
+    expect(t.entered()).toBeNull();
+    expect(t.read('src/Page.svelte')).not.toBe(PAGE);
+    await t.session.stop();
+  });
+
+  it('goes back to the main checkout before approving the run it is inside', async () => {
+    const t = setup();
+    await t.ask('disk src/Page.svelte');
+    await t.reviewed();
+    const [run] = t.runs();
+    await t.send({ kind: ToHost.AgentRunEnter, id: run.id });
+
+    await t.send({ kind: ToHost.AgentRunApprove, id: run.id });
+    await eventually(() => t.runs().length === 0);
+
+    expect(t.entered()).toBeNull();
+    expect(t.read('src/Page.svelte')).toBe(AGENT_TEXT);
     await t.session.stop();
   });
 });

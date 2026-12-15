@@ -4,7 +4,7 @@
   import type { FileDiff } from '../messages';
   import DiffView from './DiffView.svelte';
 
-  let { run, onapprove, onreject, onagain }: { run: RunView; onapprove: () => void; onreject: () => void; onagain: (text: string) => void } = $props();
+  let { run, onapprove, onreject, onagain, onenter }: { run: RunView; onapprove: () => void; onreject: () => void; onagain: (text: string) => void; onenter: () => void } = $props();
 
   const KIND_LABEL: Record<FileKind, string> = { [FileKind.Added]: 'new', [FileKind.Modified]: 'changed', [FileKind.Deleted]: 'deleted' };
   const HEAD: Record<RunStatus, string> = {
@@ -80,6 +80,7 @@
       <button type="button" class="primary" data-testid="agent-review-approve" disabled={empty || run.status === RunStatus.Conflict} onclick={onapprove}>Approve</button>
       <button type="button" data-testid="agent-review-again" onclick={() => (asking = !asking)}>Ask again</button>
     {/if}
+    <button type="button" data-testid="agent-review-enter" disabled={run.status === RunStatus.Applying} onclick={onenter}>Open its worktree</button>
     <button type="button" class="reject" data-testid="agent-review-reject" disabled={run.status === RunStatus.Applying} onclick={onreject}>{run.status === RunStatus.Working ? 'Stop and discard' : 'Reject'}</button>
   </div>
 </section>

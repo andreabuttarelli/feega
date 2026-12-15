@@ -1,3 +1,4 @@
+import { AgentCheckout } from '../host/agent-runs/checkout';
 import type { ProjectReport, ReportItem } from './project-report';
 import { Severity } from './site-issues';
 
@@ -23,3 +24,10 @@ export function ledgerAfter(ledger: Ledger, started: ReportItem[], today: string
 }
 
 export const providerOf = (open: string | null, agents: { id: string; installed: boolean }[]): string | null => open ?? agents.find((agent) => agent.installed)?.id ?? null;
+
+const BATCH_OF: Record<AgentCheckout, (fixes: ReportItem[], busy: number) => ReportItem[]> = {
+  [AgentCheckout.Worktree]: (fixes) => fixes,
+  [AgentCheckout.Main]: (fixes, busy) => (busy > 0 ? [] : fixes.slice(0, 1))
+};
+
+export const fixBatch = (fixes: ReportItem[], checkout: AgentCheckout, busy: number): ReportItem[] => BATCH_OF[checkout](fixes, busy);

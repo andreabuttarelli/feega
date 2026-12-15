@@ -558,7 +558,7 @@
       {/if}
     {/each}
     {#each runsHere as run (run.id)}
-      <AgentReview {run} onapprove={() => host({ kind: ToHost.AgentRunApprove, id: run.id })} onreject={() => host({ kind: ToHost.AgentRunReject, id: run.id })} onagain={(again) => tohost({ kind: ToHost.AiSend, text: again, context: null, images: [] })} />
+      <AgentReview {run} onapprove={() => host({ kind: ToHost.AgentRunApprove, id: run.id })} onreject={() => host({ kind: ToHost.AgentRunReject, id: run.id })} onenter={() => host({ kind: ToHost.AgentRunEnter, id: run.id })} onagain={(again) => tohost({ kind: ToHost.AiSend, text: again, context: null, images: [] })} />
     {/each}
     {#if activity}<p class="activity" data-testid="ai-activity" aria-live="polite">{activity}</p>{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}

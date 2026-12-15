@@ -1,6 +1,7 @@
 import type { AgentDef } from './agents/agent-def';
 import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
+import type { Entered } from './host/agent-runs/entry';
 import type { RunView } from './host/agent-runs/run-view';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
@@ -350,6 +351,8 @@ export enum ToHost {
   AgentUndo = 'agent-undo',
   AgentRunApprove = 'agent-run-approve',
   AgentRunReject = 'agent-run-reject',
+  AgentRunEnter = 'agent-run-enter',
+  AgentRunLeave = 'agent-run-leave',
   LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
@@ -810,6 +813,7 @@ export enum ToView {
   AiImageData = 'ai-image-data',
   Visual = 'visual',
   AgentRuns = 'agent-runs',
+  AgentEntered = 'agent-entered',
   Alert = 'alert',
   AlertClear = 'alert-clear',
   ShowChat = 'show-chat',
@@ -933,6 +937,8 @@ export type HostMessage =
   | { kind: ToHost.AgentUndo; id: string }
   | { kind: ToHost.AgentRunApprove; id: string }
   | { kind: ToHost.AgentRunReject; id: string }
+  | { kind: ToHost.AgentRunEnter; id: string }
+  | { kind: ToHost.AgentRunLeave }
   | { kind: ToHost.Open; at: Source }
   | { kind: ToHost.Picked; id: number; pick: Pick | null }
   | { kind: ToHost.Restart }
@@ -1244,6 +1250,7 @@ export type ViewMessage =
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AgentRuns; runs: RunView[] }
+  | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }

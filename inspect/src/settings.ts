@@ -1,5 +1,6 @@
 import { POLICY_ROWS, Policy } from './host/ai/permission-policy';
 import { DEFAULT_DESTINATION, EDIT_DESTINATIONS, EditDestination } from './host/edit-destination/destination';
+import { AGENT_CHECKOUTS, AgentCheckout, DEFAULT_CHECKOUT } from './host/agent-runs/checkout';
 import { ChatDetail, DETAIL_DEFAULT, DETAIL_RULES } from './chat-detail';
 
 export enum SettingKey {
@@ -19,7 +20,8 @@ export enum SettingKey {
   RouteGenerators = 'feegaInspect.routeGenerators',
   Motion = 'feegaInspect.motion',
   ChatDetail = 'feegaInspect.chatDetail',
-  EditDestination = 'feegaInspect.editDestination'
+  EditDestination = 'feegaInspect.editDestination',
+  AgentCheckout = 'feegaInspect.agentCheckout'
 }
 
 export enum StylingChoice {
@@ -128,6 +130,13 @@ export const SETTINGS: SettingRow[] = [
     hint: 'Conversation: messages only, with one line saying what the agent is doing. Steps: adds one row per tool call. Full: everything the agent does, with its output.',
     fallback: DETAIL_DEFAULT,
     choices: Object.values(ChatDetail).map((level) => ({ value: level, label: DETAIL_RULES[level].label }))
+  },
+  {
+    key: SettingKey.AgentCheckout, group: SettingGroup.Agents,
+    label: 'Agents work in',
+    hint: 'A separate worktree: an agent edits a copy of your project and nothing lands until you approve. The main checkout: it edits your files directly, like a normal chat; the changes show up in Changes, where you can undo them. Fixes Feega starts on its own then run one at a time.',
+    fallback: DEFAULT_CHECKOUT,
+    choices: Object.values(AgentCheckout).map((value) => ({ value, label: AGENT_CHECKOUTS[value].label }))
   },
   {
     key: SettingKey.EditDestination, group: SettingGroup.General,

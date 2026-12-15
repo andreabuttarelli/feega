@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIXES_PER_DAY, ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
+import { AgentCheckout } from '../host/agent-runs/checkout';
+import { FIXES_PER_DAY, fixBatch, ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
 import { IssueKind, Severity, pageProblems, type Issue } from './site-issues';
 import type { ProjectReport } from './project-report';
 
@@ -48,5 +49,21 @@ describe('providerOf', () => {
     expect(providerOf('codex', [{ id: 'claude', installed: true }])).toBe('codex');
     expect(providerOf(null, [{ id: 'gemini', installed: false }, { id: 'claude', installed: true }])).toBe('claude');
     expect(providerOf(null, [{ id: 'gemini', installed: false }])).toBeNull();
+  });
+});
+
+describe('fixBatch', () => {
+  const fixes = nextFixes(reportOf([issue(IssueKind.LinkBroken, Severity.Error), issue(IssueKind.TitleLong, Severity.Warning)]), EMPTY, '2026-12-15');
+
+  it('starts them all in worktrees, where agents do not meet', () => {
+    expect(fixBatch(fixes, AgentCheckout.Worktree, 2)).toEqual(fixes);
+  });
+
+  it('starts one at a time in the main checkout', () => {
+    expect(fixBatch(fixes, AgentCheckout.Main, 0)).toEqual(fixes.slice(0, 1));
+  });
+
+  it('waits in the main checkout while an agent is busy', () => {
+    expect(fixBatch(fixes, AgentCheckout.Main, 1)).toEqual([]);
   });
 });

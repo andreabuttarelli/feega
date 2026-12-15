@@ -19,6 +19,23 @@ Each run gets its own git worktree, beside your project in `.feega-worktrees/<id
 
 The agent's file writes go to its copy, including those made through the Feega MCP server. The copy has the files git tracks. Ignored files such as `node_modules` and `.env` are not in it.
 
+## Where agents work
+
+The setting **Agents work in** (`feegaInspect.agentCheckout`) picks the place:
+
+| Choice | What happens |
+| --- | --- |
+| **A separate worktree** | The default, described above. |
+| **The main checkout** | The agent edits your files directly, like an ordinary chat. Its edits show up in **Changes**, where you can undo them. There is no review card. |
+
+In the main checkout, the fixes Feega starts on its own begin one at a time: the next one waits until no agent is busy.
+
+## Open an agent's worktree
+
+On the review card, **Open its worktree** moves Feega to that agent's copy: the preview restarts from it, and your own edits and the Changes tab now work on the copy. A coloured border surrounds the editor, and a label at the top reads `<agent> · worktree <id>`. Click **Back to main** to return to your project. Approving or rejecting a run takes you back first, and so does the run disappearing.
+
+The copy has no `node_modules`: Feega installs dependencies for the preview the same way as for your project.
+
 ## Review before it lands
 
 When the agent finishes, a review card appears in the chat with:

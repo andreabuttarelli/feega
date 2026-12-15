@@ -48,7 +48,7 @@ describe('editGate', () => {
   it('keeps git, agent approvals and host confirmations with the host, even for editors', () => {
     const gate = editGate(() => 0);
 
-    for (const kind of [ToHost.EditDestination, ToHost.EditEnd, ToHost.EditAnswer, ToHost.AgentRunApprove, ToHost.AgentRunReject]) {
+    for (const kind of [ToHost.EditDestination, ToHost.EditEnd, ToHost.EditAnswer, ToHost.AgentRunApprove, ToHost.AgentRunReject, ToHost.AgentRunEnter, ToHost.AgentRunLeave]) {
       expect(gate.check(ada, { kind })).toEqual({ ok: false, reason: 'only the host can do that', quiet: true });
     }
   });

@@ -282,8 +282,11 @@
   import { siteChecks } from './site-checks.svelte';
   import ProjectReportCard from './ProjectReportCard.svelte';
   import { projectReport, reportSummary } from './project-report';
-  import { ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
+  import { fixBatch, ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
+  import { checkoutOf } from '../host/agent-runs/checkout';
+  import type { Entered } from '../host/agent-runs/entry';
   import { RunStatus } from '../host/agent-runs/run-view';
+  import WorktreeFrame from './WorktreeFrame.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
   import { fixPrompt, openOfIssue } from './site-fix';
   import PageHub from './PageHub.svelte';
@@ -600,15 +603,16 @@
   const FIX_ASK = 'Keep the change small. End with one sentence on why it helps a visitor.';
   const ACTIVE_RUNS = new Set<string>([RunStatus.Working, RunStatus.Review]);
   const fixing = $derived(ai.runs.filter((run) => ACTIVE_RUNS.has(run.status)).length);
+  const working = $derived(ai.chats.filter((chat) => chat.running).length);
   const localDay = () => new Date().toLocaleDateString('sv');
 
   function startFixes() {
     const provider = providerOf(ai.agent, ai.agents);
-    if (!fullReport || !prefsHeard || role === Role.Client || provider === null) {
+    if (!fullReport || !prefsHeard || settings === null || role === Role.Client || provider === null) {
       return;
     }
     const today = localDay();
-    const fixes = nextFixes(fullReport, ledger, today);
+    const fixes = fixBatch(nextFixes(fullReport, ledger, today), checkout, working);
     if (fixes.length === 0) {
       return;
     }
@@ -691,6 +695,7 @@
   let editorMode = $state<EditorMode>(DEFAULT_EDITOR_MODE);
   let sessionView = $state<SessionView | null>(null);
   let editView = $state<EditView | null>(null);
+  let worktreeEntered = $state<Entered | null>(null);
   let editAsk = $state<{ id: number; confirm: EditConfirm } | null>(null);
   let dataViews = $state<DataSummary[]>([]);
   let dataResults = $state<Record<string, DataResult>>({});
@@ -843,6 +848,7 @@
   const rowShown = $derived(rowShownOf(viewsAt, tabRow, viewTabs, inCloud ? Embedding.Cloud : Embedding.Standalone));
   const rowPx = $derived(rowShown ? rowH : 0);
   let settings = $state<Settings | null>(null);
+  const checkout = $derived(checkoutOf(settings?.[SettingKey.AgentCheckout]));
   saveDetailWith((level) => toHost({ kind: ToHost.Setting, key: SettingKey.ChatDetail, value: level }));
   let facts = $state<ReportFacts | null>(null);
   let account = $state<AccountView>({ state: AccountState.SignedOut });
@@ -2347,6 +2353,7 @@
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
     [ToView.AgentRuns]: aiHeard,
+    [ToView.AgentEntered]: (m) => (worktreeEntered = m.entered),
     [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
     [ToView.Personas]: (m) => personasShared.listed(m.personas, m.unreadable),
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
@@ -4114,6 +4121,7 @@
     <div class="agents-main" data-testid="personas-main"><PersonasScreen onask={askAiAbout} onstart={() => (pickSwitch(SwitchMode.Flows), swarmDock.open())} /></div>
   {/if}
 </main>
+<WorktreeFrame entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
 </div>
 
 {#snippet chat()}

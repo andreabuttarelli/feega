@@ -75,6 +75,8 @@ import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
 import { ignoredProblems } from './ignored-config';
 import { sessions, type Saved } from './git-session/sessions';
+import { AgentCheckout, checkoutOf } from './agent-runs/checkout';
+import { agentEntry } from './agent-runs/entry';
 import { agentEdit } from './edit-destination/agent-edit';
 import { editDestination, type Saved as SavedDestination } from './edit-destination/controller';
 import { userAsk } from './edit-destination/user-ask';
@@ -392,11 +394,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         base: async () => (await book?.tip()) ?? null,
         working: (path) => readFile(join(root, path)).catch(() => null),
         apply: (changes, by) => agentApplied(changes, by),
-        post: (runs) => void post({ kind: ToView.AgentRuns, runs }),
+        post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), entry.listed(runs.map((run) => run.id))),
         newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
       })
     : undefined;
   void runsNow?.sweep();
+  const entry = agentEntry({
+    find: (id) => runsNow?.enterable(id) ?? null,
+    where: () => workspace,
+    useRoot: useTree,
+    post: (entered) => void post({ kind: ToView.AgentEntered, entered })
+  });
   const destination = platform.editWorktrees && platform.editTrees
     ? editDestination({
         trees: platform.editTrees(project),
@@ -603,15 +611,23 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function rejectedRun(id: string) {
+    await entry.leave();
     const chat = runsNow?.list().find((run) => run.id === id)?.chat;
     await (chat ? ai.cancel(chat) : undefined);
     await runsNow?.reject(id);
   }
 
+  const checkoutNow = () => checkoutOf(platform.settings()[SettingKey.AgentCheckout]);
+
   async function sentFromPanel(m: Extract<HostMessage, { kind: ToHost.AiSend }>) {
-    const started = m.run && !m.chat ? await ai.sendRun(m.run, m.text, m.context, m.images) : false;
-    if (m.run && !m.chat && !started) {
+    const asked = m.run && !m.chat ? m.run : null;
+    const isolate = asked !== null && checkoutNow() === AgentCheckout.Worktree;
+    const started = asked && isolate ? await ai.sendRun(asked, m.text, m.context, m.images) : false;
+    if (isolate && !started) {
       void platform.notify(NOT_ISOLATED);
+    }
+    if (asked && !isolate) {
+      await ai.start(asked);
     }
     if (!started) {
       await ai.send(m.text, m.context, m.images, m.chat);
@@ -1717,7 +1733,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1929,7 +1945,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentDefSave]: async (m) => (await saveAgent(root, m.agent), sendAgentDefs()),
     [ToHost.AgentDefRemove]: async (m) => (await removeAgent(root, m.slug), sendAgentDefs()),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void sentFromPanel(m)),
-    [ToHost.AgentRunApprove]: (m) => runsNow?.approve(m.id),
+    [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
+    [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),
+    [ToHost.AgentRunLeave]: () => entry.leave(),
     [ToHost.AgentRunReject]: (m) => rejectedRun(m.id),
     [ToHost.AiPickImage]: aiImagePicked,
     [ToHost.AiImageGet]: (m) => void ai.image(m.image),
