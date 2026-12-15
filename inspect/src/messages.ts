@@ -327,6 +327,11 @@ export enum OpensIn {
 
 export type ViewContext = Record<string, string>;
 
+export enum Hold {
+  Open = 'open',
+  Held = 'held'
+}
+
 export enum DeployTarget {
   Staging = 'staging',
   Production = 'production'
@@ -339,6 +344,7 @@ export type DeployFailure = { target: DeployTarget; log: string[] };
 export enum ToHost {
   Publish = 'publish',
   PublishInfo = 'publish-info',
+  FieldHold = 'field-hold',
   AgentPause = 'agent-pause',
   AgentUndo = 'agent-undo',
   AgentRunApprove = 'agent-run-approve',
@@ -727,6 +733,7 @@ export enum TabRow {
 }
 
 export enum ToView {
+  FieldHolds = 'field-holds',
   Publish = 'publish',
   Motion = 'motion',
   ClientPreview = 'client-preview-answer',
@@ -1061,6 +1068,7 @@ export type HostMessage =
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.Publish; target: DeployTarget }
   | { kind: ToHost.PublishInfo }
+  | { kind: ToHost.FieldHold; at: string; hold: Hold }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }
   | { kind: ToHost.PluginRemove; id: string }
@@ -1177,6 +1185,7 @@ export type ViewMessage =
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
+  | { kind: ToView.FieldHolds; held: string[] }
   | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }

@@ -1,4 +1,5 @@
 import { publish, publishInfo } from './deploy/publish';
+import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
 import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
@@ -1700,7 +1701,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
+    [ToHost.Ready]: () => (showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1828,6 +1829,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ShareRole]: (m) => sharing.setRole(m.userId, m.role),
     [ToHost.InvitePrepare]: invite.prepare,
     [ToHost.Publish]: (m) => publish(root, m.target, post),
+    [ToHost.FieldHold]: (m) => post({ kind: ToView.FieldHolds, held: holdField(root, m.at, m.hold) }),
     [ToHost.PublishInfo]: () => publishInfo(root, post),
     [ToHost.HandoffFacts]: async () => post({ kind: ToView.HandoffFacts, facts: await handoffNow() }),
     [ToHost.InviteAccount]: invite.account,

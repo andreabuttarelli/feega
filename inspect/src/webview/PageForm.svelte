@@ -1,12 +1,13 @@
 <script lang="ts">
   import ImageUp from '@lucide/svelte/icons/image-up';
   import ScanEye from '@lucide/svelte/icons/scan-eye';
-  import Lock from '@lucide/svelte/icons/lock';
+  import LockIcon from '@lucide/svelte/icons/lock';
+  import LockOpen from '@lucide/svelte/icons/lock-open';
+  import { Hold } from '../messages';
   import type { AgentPresent, Present } from '../../../packages/share-protocol/src/frame';
   import Byline from './Byline.svelte';
-  import { LOCKED_TIP } from './content-outline';
   import TemplateInput from '../../../packages/cms-ui/src/TemplateInput.svelte';
-  import { FormKind, Patch, type FormItem, type FormSection, type Sibling } from './page-form';
+  import { CLIENT_LOCK_NOTE, FormKind, Lock, Patch, Viewer, unlockPrompt, type FormItem, type FormSection, type Sibling } from './page-form';
   import { HISTORY_LABEL, agoOf, type Trail } from './page-trail';
 
   type Props = {
@@ -28,9 +29,32 @@
     onpicture?: (item: FormItem, src: string) => void;
     onsibling?: (item: FormItem, sibling: Sibling, value: string) => void;
     onsee?: (item: FormItem) => void;
+    viewer?: Viewer;
+    onhold?: (item: FormItem, hold: Hold) => void;
+    onagent?: (prompt: string) => void;
+    oncopy?: (prompt: string) => void;
   };
 
-  let { title, lead = 'Edit the text and pictures of this page. Changes save as a draft until you Publish.', sections, base, ready, uploads, onset, onsrc, onalt, onupload, trailOf = () => null, peers = [], agents = [], now = Date.now(), ontyping = () => undefined, onpicture = () => undefined, onsibling = () => undefined, onsee = () => undefined }: Props = $props();
+  let { title, lead = 'Edit the text and pictures of this page. Changes save as a draft until you Publish.', sections, base, ready, uploads, onset, onsrc, onalt, onupload, trailOf = () => null, peers = [], agents = [], now = Date.now(), ontyping = () => undefined, onpicture = () => undefined, onsibling = () => undefined, onsee = () => undefined, viewer = Viewer.Developer, onhold = () => undefined, onagent = () => undefined, oncopy = () => undefined }: Props = $props();
+
+  let unlocking = $state<Record<string, FormItem>>({});
+  const toUnlock = $derived(Object.values(unlocking));
+  const developer = $derived(viewer === Viewer.Developer);
+
+  function choose(item: FormItem) {
+    const { [item.key]: was, ...rest } = unlocking;
+    unlocking = was ? rest : { ...rest, [item.key]: item };
+  }
+
+  function askUnlock() {
+    onagent(unlockPrompt(toUnlock));
+    unlocking = {};
+  }
+
+  function copyUnlock() {
+    oncopy(unlockPrompt(toUnlock));
+    unlocking = {};
+  }
 
   let drafts = $state<Record<string, string>>({});
   let choosing = $state<string | null>(null);
@@ -91,6 +115,12 @@
     <p>{lead}</p>
   </header>
 
+  {#if toUnlock.length}
+    <div class="unlock-bar" data-testid="unlock-bar">
+      <button type="button" class="unlock-agent" data-testid="unlock-agent" onclick={askUnlock}>Ask your agent to unlock {toUnlock.length} {toUnlock.length === 1 ? 'field' : 'fields'}</button>
+      <button type="button" class="unlock-copy" data-testid="unlock-copy" onclick={copyUnlock}>Copy prompt for your external agent</button>
+    </div>
+  {/if}
   {#each sections as section, at (at)}
     <section data-section={section.title}>
       <h3>{section.title}</h3>
@@ -100,7 +130,11 @@
             <label for={`pf-${item.key}`}>{item.label}</label>
             {#if item.locale}<span class="locale-tag" data-testid="field-locale">{item.locale}</span>{/if}
             <button type="button" class="see" data-action="see" title="See in the interface" aria-label={`See ${item.label} in the interface`} onclick={(e) => see(item, e)}><ScanEye size={12} /></button>
-            {#if item.locked}<span class="lock" title={item.lockNote ?? LOCKED_TIP}><Lock size={10} />{item.lockNote ?? LOCKED_TIP}</span>{/if}
+            {#if developer && item.lock === Lock.Code}
+              <button type="button" class="lock" class:on={!!unlocking[item.key]} aria-pressed={!!unlocking[item.key]} data-testid="field-unlock" title="Let the client edit this. An agent moves it out of code" onclick={() => choose(item)}><LockIcon size={10} />Unlock</button>
+            {:else if developer}
+              <button type="button" class="lock" data-testid="field-hold" aria-pressed={item.lock === Lock.Held} title={item.lock === Lock.Held ? 'Locked for the client. Click to let them edit it' : 'The client can edit this. Click to lock it'} onclick={() => onhold(item, item.lock === Lock.Held ? Hold.Open : Hold.Held)}>{#if item.lock === Lock.Held}<LockIcon size={10} />{:else}<LockOpen size={10} />{/if}</button>
+            {:else if item.locked}<span class="lock" title={CLIENT_LOCK_NOTE}><LockIcon size={10} />{CLIENT_LOCK_NOTE}</span>{/if}
           </div>
           {#if trailOf(item)}
             {@const trail = trailOf(item)!}
@@ -159,6 +193,54 @@
 </div>
 
 <style>
+  .unlock-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+  }
+
+  .unlock-agent {
+    height: 30px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .unlock-copy {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    opacity: 0.65;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  button.lock {
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button.lock.on {
+    color: var(--ui-accent);
+    opacity: 1;
+  }
+
   .locale-tag {
     padding: 0 5px;
     border-radius: 9999px;

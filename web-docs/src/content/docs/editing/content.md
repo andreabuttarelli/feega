@@ -126,3 +126,9 @@ Every published change has Undo publish. It adds a revert commit on the deploy b
 ## Approve or reject
 
 The agency sees each waiting change with what was and what is now. Approve merges it into the deploy branch and pushes it. Reject sets the branch aside as `feega/rejected-` plus the date, and the site stays as it is. An approved change can be undone like any other.
+
+## Choose what your client can edit
+
+Every text and picture in the CMS is editable by your client by default. Next to each field you see a lock: click it to keep that field closed for clients, click again to open it. Locks are saved in `.feega/locks.json`, so commit them with the project.
+
+Some fields come from code, such as an expression, a prop, a loop or formatted markup, and the CMS cannot write them yet. Click **Unlock** on each one you want to open: they collect in a bar at the top, and one click on **Ask your agent to unlock N fields** sends a single request that moves them into editable content. **Copy prompt for your external agent** copies the same request. Clients see these fields as **Not editable**.

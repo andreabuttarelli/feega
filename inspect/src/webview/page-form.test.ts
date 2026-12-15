@@ -3,7 +3,7 @@ import { Editability } from '../host/content/editability';
 import type { Probe } from '../host/content/agency-types';
 import { FieldType, Input } from '../host/content/field-types';
 import type { FieldView } from '../host/content/content-state';
-import { FormKind, Patch, fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
+import { FormKind, Lock, Patch, Viewer, fieldItems, formItems, sectionsOf, type FormItem } from './page-form';
 import type { Seen } from '../messages';
 import { OutlineKind, type OutlineItem } from './content-outline';
 
@@ -205,5 +205,27 @@ describe('locked fields', () => {
 
   it('does not list a locked element that renders no text', () => {
     expect(formItems([{ ...item(1, 'a', OutlineKind.Action), seen: seen('') }], locked(1, 'a'))).toEqual([]);
+  });
+});
+
+describe('formItems, locks the developer sets', () => {
+  const outline = [item(1, 'h1', OutlineKind.Heading), item(2, 'p', OutlineKind.Text)];
+  const probes = {
+    [key(1)]: probe(1, 'h1', { text: 'Plan your launch' }),
+    [key(2)]: probe(2, 'p', { editability: Editability.CodeText, hint: 'Set by the developer' })
+  };
+  const locks = (viewer: Viewer, held: string[] = []) => formItems(outline, probes, { viewer, held: new Set(held) }).map((i) => [i.lock, i.locked]);
+
+  it('every literal field is open by default, also for the client', () => {
+    expect(locks(Viewer.Client)[0]).toEqual([Lock.Open, false]);
+  });
+
+  it('a field the developer locked stays editable for the developer and closed for the client', () => {
+    expect(locks(Viewer.Developer, [key(1)])[0]).toEqual([Lock.Held, false]);
+    expect(locks(Viewer.Client, [key(1)])[0]).toEqual([Lock.Held, true]);
+  });
+
+  it('a field that comes from code is closed until an agent moves it into content', () => {
+    expect(locks(Viewer.Developer)[1]).toEqual([Lock.Code, true]);
   });
 });

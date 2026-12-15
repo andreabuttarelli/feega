@@ -1,7 +1,8 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Hold } from '../messages';
 import PageForm from './PageForm.svelte';
-import { FormKind, Patch, sectionsOf, type FormItem } from './page-form';
+import { FormKind, Lock, Patch, Viewer, sectionsOf, type FormItem } from './page-form';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -11,7 +12,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const item = (key: string, section: string): FormItem => ({ key, at: key, tag: 'p', section, label: key, kind: FormKind.Short, value: key, locked: false, patch: Patch.Text });
+const item = (key: string, section: string): FormItem => ({ key, at: key, tag: 'p', section, label: key, kind: FormKind.Short, value: key, lock: Lock.Open, locked: false, patch: Patch.Text });
 
 describe('the page form', () => {
   it('shows two sections that share a heading', () => {
@@ -53,5 +54,48 @@ describe('see in the interface', () => {
     document.querySelector<HTMLButtonElement>('[data-action="see"]')!.click();
 
     expect(document.activeElement?.id).toBe('pf-a');
+  });
+});
+
+describe('locks in the page form', () => {
+  const base = { title: 'Home', base: '', ready: true, uploads: false, onset: () => undefined, onsrc: () => undefined, onalt: () => undefined, onupload: () => undefined };
+  const field = (key: string, lock: Lock, locked = lock === Lock.Code): FormItem => ({ ...item(key, 'Hero'), lock, locked });
+  const byId = (id: string) => [...document.querySelectorAll<HTMLButtonElement>(`[data-testid="${id}"]`)];
+
+  function shown(items: FormItem[], viewer: Viewer) {
+    const calls = { hold: vi.fn(), agent: vi.fn(), copy: vi.fn() };
+    mounted = mount(PageForm, { target: document.body, props: { ...base, sections: sectionsOf(items), viewer, onhold: calls.hold, onagent: calls.agent, oncopy: calls.copy } });
+    flushSync();
+
+    return calls;
+  }
+
+  it('the developer locks an open field and opens a locked one', () => {
+    const calls = shown([field('a', Lock.Open), field('b', Lock.Held, false)], Viewer.Developer);
+
+    byId('field-hold').forEach((button) => button.click());
+
+    expect(calls.hold.mock.calls.map(([one, hold]) => [one.key, hold])).toEqual([['a', Hold.Held], ['b', Hold.Open]]);
+  });
+
+  it('unlocking code fields collects them and asks the agent once', () => {
+    const calls = shown([field('a', Lock.Code), field('b', Lock.Code)], Viewer.Developer);
+
+    byId('field-unlock').forEach((button) => (button.click(), button.click(), button.click()));
+    flushSync();
+    byId('unlock-agent')[0].click();
+    flushSync();
+
+    expect(byId('unlock-agent')[0]?.textContent ?? '').toBe('');
+    expect(calls.agent).toHaveBeenCalledOnce();
+    expect(calls.agent.mock.calls[0][0]).toContain('2 fields');
+  });
+
+  it('a client sees no lock controls and no mention of a developer', () => {
+    shown([field('a', Lock.Held, true), field('b', Lock.Code)], Viewer.Client);
+
+    expect(byId('field-hold')).toHaveLength(0);
+    expect(byId('field-unlock')).toHaveLength(0);
+    expect(document.body.textContent).not.toMatch(/developer/i);
   });
 });

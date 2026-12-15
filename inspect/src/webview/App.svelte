@@ -82,7 +82,8 @@
   import { Part, SavedNote, looksOf, roleOfVisitor, Role } from './content-chrome';
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, PREVIEW_MIN_PX, canTogglePreview, previewFits, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
-  import { FormKind, Patch, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
+  import { FormKind, Patch, Viewer, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
+  import { Hold } from '../messages';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import PageStateSwitch from './PageStateSwitch.svelte';
@@ -960,6 +961,15 @@
     toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
   }
   let publishing = $state.raw<Publish>(NO_PUBLISH);
+  let held = $state.raw<Set<string>>(new Set());
+  const access = $derived({ viewer: role === Role.Client ? Viewer.Client : Viewer.Developer, held });
+
+  function holdField(item: FormItem, hold: Hold) {
+    const next = new Set(held);
+    hold === Hold.Held ? next.add(item.at) : next.delete(item.at);
+    held = next;
+    toHost({ kind: ToHost.FieldHold, at: item.at, hold });
+  }
 
   function copyPrompt(text: string) {
     if (inVscode) {
@@ -984,7 +994,7 @@
     sectionsOf(
       role === Role.Client
         ? fieldItems(contentState?.fields ?? [], (file) => cmsAt.kind === CollectionKind.Pages && pageOfFile(file)?.route === cmsAt.route)
-        : [...overlayDrafts(formItems(outline, probed), contentState?.drafts ?? []), ...formMessageItems(formMessages)]
+        : [...overlayDrafts(formItems(outline, probed, access), contentState?.drafts ?? []), ...formMessageItems(formMessages)]
     )
   );
   const finished = $derived(role === Role.Client && contentState !== null && sendState(contentState) === SendState.Sent);
@@ -2317,6 +2327,7 @@
     [ToView.InviteStep]: () => undefined,
     [ToView.InviteDone]: () => undefined,
     [ToView.HandoffFacts]: (m) => (handoffFacts = m.facts),
+    [ToView.FieldHolds]: (m) => (held = new Set(m.held)),
     [ToView.Publish]: (m) => (publishing = { targets: m.targets, running: m.running, failed: m.failed }),
     [ToView.ContentSaved]: (m) => (m.ok ? m.note && showToast(m.note) : (showToast(m.reason ?? ''), restorePreview(m.id))),
     [ToView.Locales]: (m) => (localeInfo = m.info),
@@ -4041,7 +4052,7 @@
             <p class="data-hint" data-testid="collection-missing">This collection is no longer in the project.</p>
           {/if}
         {:else}
-          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} onsee={(item) => seeInPreview(item.at)} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{/if}</div>
+          <div class="cms-scroll"><PageForm title={pageTitle(cmsAt.route, localeCodes)} onsibling={setSibling} sections={formSections} base={url ?? ''} ready={bridged || role === Role.Client} uploads={role !== Role.Client} onset={setText} onsrc={setSrc} onalt={(item, value) => toHost({ kind: ToHost.ContentMedia, at: item.at, attribute: MediaAttribute.Alt, value })} onupload={(item, file) => uploadImage(item.at, file)} trailOf={trailFor} peers={peers} agents={cloudAgent.feed.present} ontyping={(item, value) => bridge.previewText(sourceFrom(item.at), value)} onpicture={(item, src) => bridge.previewSrc(sourceFrom(item.at), src)} onsee={(item) => seeInPreview(item.at)} viewer={access.viewer} onhold={holdField} onagent={askAgentToHandoff} oncopy={copyPrompt} />{#if seoRoute !== null}<section class="seo-form" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads={role !== Role.Client} onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{/if}</div>
         {/if}
       </div>
       {#if changesOpen}

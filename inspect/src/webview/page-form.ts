@@ -19,13 +19,33 @@ export enum Patch {
   None = 'none'
 }
 
+export enum Lock {
+  Open = 'open',
+  Held = 'held',
+  Code = 'code'
+}
+
+export enum Viewer {
+  Developer = 'developer',
+  Client = 'client'
+}
+
+export type Access = { viewer: Viewer; held: Set<string> };
+
+const DEVELOPER: Access = { viewer: Viewer.Developer, held: new Set() };
+
+const CLOSED_FOR: Record<Viewer, Set<Lock>> = {
+  [Viewer.Developer]: new Set([Lock.Code]),
+  [Viewer.Client]: new Set([Lock.Code, Lock.Held])
+};
+
 export type FormSibling = { locale: string; text: string; route: string; value: string };
 
 export type OtherLanguage = { locale: string; value: string };
 
 export type Sibling = FormSibling | OtherLanguage;
 
-export type FormItem = { locale?: string; siblings?: Sibling[]; row?: string; field?: string; key: string; at: string; tag: string; section: string; label: string; kind: FormKind; value: string; locked: boolean; lockNote?: string; source?: string; patch: Patch; alt?: string; choices?: string[] };
+export type FormItem = { locale?: string; siblings?: Sibling[]; row?: string; field?: string; key: string; at: string; tag: string; section: string; label: string; kind: FormKind; value: string; lock: Lock; locked: boolean; lockNote?: string; source?: string; patch: Patch; alt?: string; choices?: string[] };
 
 export type FormSection = { title: string; items: FormItem[] };
 
@@ -62,7 +82,7 @@ const HIDDEN_BY: ((seen: Seen) => boolean)[] = [
 
 export const shownOf = (seen: Seen | undefined): boolean => seen === undefined || !HIDDEN_BY.some((hidden) => hidden(seen));
 
-export function formItems(outline: OutlineItem[], probes: Record<string, Probe>): FormItem[] {
+export function formItems(outline: OutlineItem[], probes: Record<string, Probe>, access: Access = DEVELOPER): FormItem[] {
   const items: FormItem[] = [];
   let section = UNTITLED;
 
@@ -91,9 +111,11 @@ export function formItems(outline: OutlineItem[], probes: Record<string, Probe>)
     const template = translation?.template === true;
     const kind = template ? FormKind.Template : format ? FormKind.Short : look.kind;
     const value = template ? translation!.value : isMedia ? (found.src ?? rendered?.src ?? '') : (found.text ?? rendered?.text ?? '');
-    const locked = !template && found.editability !== Editability.Text && found.editability !== Editability.Media;
+    const literal = template || found.editability === Editability.Text || found.editability === Editability.Media;
+    const lock = !literal ? Lock.Code : access.held.has(found.at) ? Lock.Held : Lock.Open;
+    const locked = CLOSED_FOR[access.viewer].has(lock);
 
-    items.push({ key: outlineKey(each), at: found.at, tag: each.tag, section, label: format?.description ?? look.label, kind, value, locked, patch: locked ? Patch.None : format ? Patch.Format : Patch.Text, ...(translation && { locale: translation.locale, row: translation.row, ...(translation.siblings.length && { siblings: translation.siblings }) }), ...(found.alt !== undefined && { alt: found.alt }), ...(found.choices && { choices: found.choices }) });
+    items.push({ key: outlineKey(each), at: found.at, tag: each.tag, section, label: format?.description ?? look.label, kind, value, lock, locked, patch: locked ? Patch.None : format ? Patch.Format : Patch.Text, ...(translation && { locale: translation.locale, row: translation.row, ...(translation.siblings.length && { siblings: translation.siblings }) }), ...(found.alt !== undefined && { alt: found.alt }), ...(found.choices && { choices: found.choices }) });
   }
 
   return items;
@@ -117,4 +139,11 @@ const fileOf = (at: string) => at.replace(/:\d+:\d+$/, '');
 export const fieldItems = (fields: FieldView[], onPage: (file: string) => boolean): FormItem[] =>
   fields
     .filter((f) => onPage(fileOf(f.at)))
-    .map((f) => ({ field: f.id, key: f.id, at: f.at, tag: '', section: f.group, label: f.label, kind: INPUT_KIND[f.input], value: f.value, locked: false, patch: f.input === Input.Url ? Patch.None : Patch.Text, ...(f.choices && { choices: f.choices }) }));
+    .map((f) => ({ field: f.id, key: f.id, at: f.at, tag: '', section: f.group, label: f.label, kind: INPUT_KIND[f.input], value: f.value, lock: Lock.Open, locked: false, patch: f.input === Input.Url ? Patch.None : Patch.Text, ...(f.choices && { choices: f.choices }) }));
+
+export const CLIENT_LOCK_NOTE = 'Not editable';
+
+const unlockLine = (item: FormItem) => `- ${item.at} (${item.label}: "${item.value.slice(0, 60)}")`;
+
+export const unlockPrompt = (items: FormItem[]) =>
+  `In Feega, the client should be able to edit these ${items.length} fields, but their text comes from code (an expression, a prop, a loop or formatted markup), so the CMS cannot write it:\n\n${items.map(unlockLine).join('\n')}\n\nMove each value into a place the CMS edits as plain content: a literal in the markup, a content or translation file, or a collection entry, keeping the page identical. Do not change the design. Tell me in two lines what you moved and where.`;
