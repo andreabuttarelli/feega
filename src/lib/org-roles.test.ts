@@ -15,6 +15,7 @@ const SPEC: Record<OrgRoleName, OrgAction[]> = {
     OrgAction.UploadViewKeys,
     OrgAction.UseGithub,
     OrgAction.ManageFigma,
+    OrgAction.ManageApps,
     OrgAction.UseStudio,
     OrgAction.PreviewAsEditor,
     OrgAction.Comment,

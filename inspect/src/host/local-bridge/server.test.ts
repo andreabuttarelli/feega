@@ -205,3 +205,20 @@ describe('bridge team routes', () => {
     expect(await reply.json()).toMatchObject({ error: expect.any(String) });
   });
 });
+
+describe('bridge app routes', () => {
+  async function appsCall(path: string, body?: unknown) {
+    open = await startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, apps: { findTools: async (query) => [{ slug: 'POSTHOG_QUERY', query }], runTool: async (tool, args) => ({ tool, args }) } });
+    const reply = await fetch(`http://127.0.0.1:${open.port}${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { authorization: `Bearer ${open.token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+
+    return reply.json();
+  }
+
+  it('finds the tools of the connected apps with the signed-in account of the editor', async () => {
+    expect(await appsCall('/apps/tools?query=pageviews')).toEqual({ tools: [{ slug: 'POSTHOG_QUERY', query: 'pageviews' }] });
+  });
+
+  it('runs a tool of a connected app', async () => {
+    expect(await appsCall('/apps/run', { tool: 'POSTHOG_QUERY', arguments: { q: 1 } })).toEqual({ data: { tool: 'POSTHOG_QUERY', args: { q: 1 } } });
+  });
+});

@@ -16,6 +16,8 @@
   import History from '@lucide/svelte/icons/history';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import Blocks from '@lucide/svelte/icons/blocks';
+  import { openConnectors } from './connectors.svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Heading1 from '@lucide/svelte/icons/heading-1';
   import ImageIcon from '@lucide/svelte/icons/image';
@@ -607,6 +609,7 @@
                     {#if camera}
                       <button type="button" class="row" data-testid="ai-camera" disabled={shooting} onclick={() => ((plus = false), void shoot())}><Camera size={14} /><span class="grow">Screenshot of the page</span></button>
                     {/if}
+                    <button type="button" class="row" data-testid="ai-connectors" onclick={() => ((plus = false), openConnectors())}><Blocks size={14} /><span class="grow">Connectors</span><ChevronRight size={12} /></button>
                     {#if selectionOff}
                       <button type="button" class="row" data-testid="ai-add-selection" onclick={() => ((dropped = null), (plus = false))}><MousePointerClick size={14} /><span class="grow">Add selection</span></button>
                     {/if}

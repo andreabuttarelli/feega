@@ -2,6 +2,7 @@ import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/
 import type { ShareVisibility } from './share-port';
 import { githubMenuOf, githubSettingsUrl } from './github-account';
 import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
+import type { AppToolsApi, AppsApi, AppsListing } from './apps-host';
 import { inviteApi } from './invite/invite-api';
 import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
@@ -152,8 +153,17 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     tokens: (file) => call<ImportedTokens>(Verb.Post, '/figma/tokens', { file })
   };
 
+  const apps: AppsApi & AppToolsApi = {
+    list: (filter) => call<AppsListing>(Verb.Get, `/apps?${new URLSearchParams({ search: filter.search, category: filter.category })}`),
+    connect: (toolkit) => call<{ redirectUrl: string }>(Verb.Post, '/apps', { toolkit }),
+    disconnect: (toolkit) => call<unknown>(Verb.Delete, `/apps?${new URLSearchParams({ toolkit })}`),
+    findTools: async (query) => (await call<{ tools: unknown[] }>(Verb.Get, `/apps/tools?${new URLSearchParams({ query })}`)).tools,
+    runTool: async (tool, args) => (await call<{ data: unknown }>(Verb.Post, '/apps/run', { tool, arguments: args })).data
+  };
+
   return {
     figma,
+    apps,
     startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string, repo?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }), ...(teamProjectId && repo && { repo }) }),
     profileName: async () => (await call<{ name?: string }>(Verb.Get, '/me/profile')).name,
     githubUrl: githubSettingsUrl(base),

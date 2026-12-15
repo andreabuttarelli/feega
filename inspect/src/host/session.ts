@@ -157,6 +157,7 @@ import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
 import { githubHost } from './github-account';
 import { figmaHost } from './figma-import';
+import { appsHost } from './apps-host';
 import { profileHost } from './onboarding-profile';
 import { teamsHost } from './teams-host';
 import { CLOUD_BASE } from './cloud-api';
@@ -1214,6 +1215,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
+      apps: platform.teams?.apps,
       loop: designLoop.loop,
       git: branchesNow,
       drift: { apply: (ask) => drift.apply(ask) }
@@ -1308,6 +1310,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return edits.edit(ask).then((out) => edited(out, ask));
   }
   const showMotion = () => edits.motionScan().then((model) => post({ kind: ToView.Motion, model }));
+
+  const apps = appsHost({
+    api: platform.teams?.apps,
+    signedIn: async () => Boolean(await platform.account.read()),
+    shown: (view) => post({ kind: ToView.ConnectedApps, view }),
+    openExternal: platform.openExternal
+  });
 
   const figma = figmaHost({
     api: platform.teams?.figma,
@@ -1745,6 +1754,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FigmaConnect]: figma.connect,
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
+    [ToHost.AppsList]: (m) => apps.list(m.filter),
+    [ToHost.AppsConnect]: (m) => apps.connect(m.toolkit),
+    [ToHost.AppsDisconnect]: (m) => apps.disconnect(m.toolkit, m.filter),
     [ToHost.ReportSummary]: (m) => nudgeReport(m.summary),
     [ToHost.IgnoreProblems]: (m) => edits.problemsIgnored(m.op, m.entries).then((out) => edited(out, null)),
     [ToHost.DriftLink]: (m) => drift.link(m.scope, m.token, m.at),

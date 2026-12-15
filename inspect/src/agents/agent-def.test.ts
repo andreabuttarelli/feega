@@ -10,6 +10,14 @@ describe('agent definitions', () => {
     });
   });
 
+  it('tells Growth to read analytics through the connected apps', () => {
+    const growth = DEFAULT_AGENTS.find((agent) => agent.slug === 'growth')!;
+
+    expect(growth.instructions).toContain('Google Analytics');
+    expect(growth.instructions).toContain('PostHog');
+    expect(growth.instructions).toContain('feega_find_app_tools');
+  });
+
   it('sends quick asks to the Designer', () => {
     expect(DEFAULT_AGENTS.some((agent) => agent.slug === QUICK_ASK_SLUG && agent.name === 'Designer')).toBe(true);
   });
