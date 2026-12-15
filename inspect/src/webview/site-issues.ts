@@ -1,3 +1,4 @@
+import { designIssues, type DesignFacts } from './design-issues';
 export enum Severity {
   Error = 'error',
   Warning = 'warning',
@@ -12,7 +13,8 @@ export enum PageOrder {
 export enum Group {
   Links = 'links',
   Errors = 'errors',
-  Mobile = 'mobile'
+  Mobile = 'mobile',
+  Design = 'design'
 }
 
 export enum IssueKind {
@@ -26,7 +28,14 @@ export enum IssueKind {
   RequestFailed = 'request-failed',
   PageOverflow = 'page-overflow',
   ElementOverflow = 'element-overflow',
-  TextClipped = 'text-clipped'
+  TextClipped = 'text-clipped',
+  TitleLong = 'title-long',
+  PrimaryCrowd = 'primary-crowd',
+  FontsMany = 'fonts-many',
+  SizesMany = 'sizes-many',
+  CopySlop = 'copy-slop',
+  ImageNoAlt = 'image-no-alt',
+  TapSmall = 'tap-small'
 }
 
 export type Rule = { severity: Severity; group: Group; label: string; threshold: number | null };
@@ -42,7 +51,14 @@ export const RULES: Record<IssueKind, Rule> = {
   [IssueKind.RequestFailed]: { severity: Severity.Warning, group: Group.Errors, label: 'Request without an answer', threshold: null },
   [IssueKind.PageOverflow]: { severity: Severity.Error, group: Group.Mobile, label: 'Page scrolls sideways on a phone', threshold: 2 },
   [IssueKind.ElementOverflow]: { severity: Severity.Warning, group: Group.Mobile, label: 'Element sticks out on a phone', threshold: 2 },
-  [IssueKind.TextClipped]: { severity: Severity.Warning, group: Group.Mobile, label: 'Text cut off on a phone', threshold: 2 }
+  [IssueKind.TextClipped]: { severity: Severity.Warning, group: Group.Mobile, label: 'Text cut off on a phone', threshold: 2 },
+  [IssueKind.TitleLong]: { severity: Severity.Warning, group: Group.Design, label: 'Main title too long', threshold: 10 },
+  [IssueKind.PrimaryCrowd]: { severity: Severity.Warning, group: Group.Design, label: 'Several main buttons side by side', threshold: 1 },
+  [IssueKind.FontsMany]: { severity: Severity.Info, group: Group.Design, label: 'Too many fonts', threshold: 2 },
+  [IssueKind.SizesMany]: { severity: Severity.Info, group: Group.Design, label: 'Too many text sizes', threshold: 8 },
+  [IssueKind.CopySlop]: { severity: Severity.Info, group: Group.Design, label: 'Filler words', threshold: null },
+  [IssueKind.ImageNoAlt]: { severity: Severity.Warning, group: Group.Design, label: 'Image without a description', threshold: null },
+  [IssueKind.TapSmall]: { severity: Severity.Warning, group: Group.Design, label: 'Tap target smaller than a finger', threshold: 44 }
 };
 
 export const LIMITS = { phoneWidth: 480, elements: 5, links: 200, linkConcurrency: 3 };
@@ -65,6 +81,7 @@ export type CheckReport = {
   links: LinkSite[];
   overflow: { page: { scrollWidth: number; width: number } | null; elements: Spill[] };
   clipped: Clip[];
+  design?: DesignFacts;
 };
 
 export type Issue = { kind: IssueKind; severity: Severity; message: string; src: string | null; count: number };
@@ -134,7 +151,7 @@ export function mergeIssues(lists: Issue[][]): Issue[] {
   return [...found.values()].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
 }
 
-export const issuesOfReport = (report: CheckReport, context: Context): Issue[] => mergeIssues([[...errorIssues(report.errors), ...linkIssues(report.links, context), ...mobileIssues(report)]]);
+export const issuesOfReport = (report: CheckReport, context: Context): Issue[] => mergeIssues([[...errorIssues(report.errors), ...linkIssues(report.links, context), ...mobileIssues(report), ...designIssues(report.design)]]);
 
 export type PageProblems = { route: string; path: string; issues: Issue[]; count: number; worst: Severity | null; checked: boolean; changed: boolean };
 

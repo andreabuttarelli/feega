@@ -25,6 +25,22 @@ Click a badge to select the element and open its **Issues** tab. The tab sits ne
 
 **Fix text** rewrites the text in the source through the normal edit path, so it shows in Changes and can be undone. **Link** replaces the raw value with its token.
 
+## Design checks
+
+Feega reviews each page like a designer and says why something hurts, not only that it does:
+
+| Check | When it shows |
+|---|---|
+| Main title too long | the `h1` has more than 10 words |
+| Several main buttons side by side | more than one button in the main colour in one section |
+| Too many fonts | more than 2 font families |
+| Too many text sizes | more than 8 sizes |
+| Filler words | copy like "innovative", "seamless", "cutting-edge" |
+| Image without a description | an `img` with no `alt` |
+| Tap target smaller than a finger | on a phone, a link or button under 44px |
+
+Design checks are warnings or notes, never errors. They run on the page itself, without an AI model. Pick one and choose **Ask your agent** to have it fixed, with the reason included.
+
 ## Ignore a problem
 
 Every card has an **Ignore** action, in the badge card and in the Issues tab. An ignored problem leaves the badges, the layer dots and the Issues list, and stays hidden after a reload.

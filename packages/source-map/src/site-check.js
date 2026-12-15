@@ -1,5 +1,6 @@
 import { linkSitesOf } from './links.js';
 import { clippedOf, overflowOf } from './site-mobile.js';
+import { designFactsOf } from './site-design.js';
 
 export const CHECK = 'feega:check';
 export const CHECKED = 'feega:checked';
@@ -15,7 +16,8 @@ export function checkReport(win, rules, errors) {
     errors,
     links: linkSitesOf(win.document, win.location.origin, rules.linkCap),
     overflow: overflowOf(win, rules),
-    clipped: clippedOf(win, rules)
+    clipped: clippedOf(win, rules),
+    design: designFactsOf(win)
   };
 }
 
