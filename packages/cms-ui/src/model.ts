@@ -6,7 +6,7 @@ import type { ChangedField } from '../../../inspect/src/host/content/content-sta
 import { PageStatus } from '../../../inspect/src/host/content/page-status';
 import type { PageEntry } from '../../../inspect/src/webview/content-pages';
 import { pageTitle } from '../../../inspect/src/webview/page-title';
-import { FormKind, Patch, type FormItem, type FormSection } from '../../../inspect/src/webview/page-form';
+import { FormKind, Lock, Patch, type FormItem, type FormSection } from '../../../inspect/src/webview/page-form';
 
 export type Drafts = Record<string, string>;
 
@@ -31,7 +31,7 @@ export function itemsOf(fields: Field[], drafts: Drafts, remote: Remote[] = [], 
     const locked = field.verdict === Verdict.Locked;
     const waiting = locked && remote.some((draft) => draft.status === PUBLISHED && draft.original === field.text);
 
-    return { key: field.id, at: field.id, tag: 'p', section: field.section ?? SECTION, label: field.label ?? LABEL, kind: field.template !== undefined ? FormKind.Template : field.text.length > LONG_TEXT ? FormKind.Long : FormKind.Short, value: drafts[field.id] ?? field.template ?? field.text, locked, ...(field.locale && { locale: field.locale }), ...(field.siblings?.length && { siblings: field.siblings.map((sibling) => ({ locale: sibling.locale, text: sibling.text, route: sibling.route, value: siblingValue(all, sibling.route, sibling.text) })) }), ...(waiting && { lockNote: WAITING_FOR_SITE }), patch: locked ? Patch.None : Patch.Text };
+    return { key: field.id, at: field.id, tag: 'p', section: field.section ?? SECTION, label: field.label ?? LABEL, kind: field.template !== undefined ? FormKind.Template : field.text.length > LONG_TEXT ? FormKind.Long : FormKind.Short, value: drafts[field.id] ?? field.template ?? field.text, lock: locked ? Lock.Code : Lock.Open, locked, ...(field.locale && { locale: field.locale }), ...(field.siblings?.length && { siblings: field.siblings.map((sibling) => ({ locale: sibling.locale, text: sibling.text, route: sibling.route, value: siblingValue(all, sibling.route, sibling.text) })) }), ...(waiting && { lockNote: WAITING_FOR_SITE }), patch: locked ? Patch.None : Patch.Text };
   });
 }
 

@@ -82,12 +82,12 @@ describe('composioToolkits', () => {
   });
 
   it('logs the upstream status and message when Composio refuses the catalog', async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Invalid API key: ak_**', status: 401 } }), { status: 401 }));
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ error: { message: 'Invalid API key: ak_**', status: 401 } }), { status: 401 }));
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(composioToolkits({ apiKey: '  ak_live \n', fetcher: fetcher as unknown as typeof fetch }).list('org-1', { search: '', category: Category.All })).rejects.toThrow('Invalid API key: ak_**');
 
-    const headers = fetcher.mock.calls[0][1] as RequestInit;
+    const headers = fetcher.mock.calls[0][1];
     expect((headers.headers as Record<string, string>)['x-api-key']).toBe('ak_live');
     expect(logged.mock.calls.some(([line]) => String(line).includes('401') && String(line).includes('Invalid API key: ak_**'))).toBe(true);
     logged.mockRestore();
