@@ -594,7 +594,9 @@
   const report = $derived(reportClosed ? null : fullReport);
   $effect(() => {
     if (fullReport) {
-      toHost({ kind: ToHost.ReportSummary, summary: reportSummary(fullReport) });
+      const summary = reportSummary(fullReport);
+      toHost({ kind: ToHost.ReportSummary, summary });
+      desktopShell?.report?.(summary);
     }
   });
   const DRIFT_CHECKS = new Set([Check.StyleDrift, Check.TextDrift, Check.DetachedButtons]);

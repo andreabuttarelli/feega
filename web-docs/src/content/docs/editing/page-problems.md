@@ -31,6 +31,8 @@ When you open the pages canvas, Feega checks every page on its own. Once all are
 
 In VS Code, the status bar shows **Feega: 3** with the number of problems. Click it to open Feega. Once a day at most, and only when the report has something new, a message names the page and the top reason, with an **Open** button. Turn it off with the `feegaInspect.notifyReport` setting, or under Notifications in Feega settings. It also needs `feegaInspect.notifications` on.
 
+In the desktop app, the dock or taskbar badge counts the problems of your open projects plus agents waiting for permission. The same daily message appears as a system notification, and clicking it brings the project forward. The same two settings turn it off.
+
 ## Design checks
 
 Feega reviews each page like a designer and says why something hurts, not only that it does:

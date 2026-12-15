@@ -1,6 +1,10 @@
 import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
+import { dockBadge } from './dock-badge';
+import { desktopReport, fileNudgeRecords } from './desktop-report';
+import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
+import { SettingKey } from '../../../inspect/src/settings';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
@@ -22,7 +26,7 @@ import { pidFile } from './pid-file';
 import { frameworkOf } from './project-info';
 import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
-import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
+import type { SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
 import { reopenPlan } from './last-session';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
@@ -166,7 +170,7 @@ app.whenReady().then(() => {
   const tabs = tabHost(window, publish, pids, {
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
-    closed: (id) => alerts.closed(id)
+    closed: (id) => (alerts.closed(id), dock.closed(id))
   });
   const focusWindow = () => {
     if (window.isMinimized()) {
@@ -175,6 +179,7 @@ app.whenReady().then(() => {
     window.show();
     window.focus();
   };
+  const dock = dockBadge((count) => app.setBadgeCount(count));
   const alerts = desktopAlerts({
     focused: () => window.isFocused(),
     active: () => tabs.active(),
@@ -186,7 +191,25 @@ app.whenReady().then(() => {
       note.show();
       return note;
     },
-    badge: (count) => app.setBadgeCount(count)
+    badge: dock.permissions
+  });
+  const reports = desktopReport({
+    records: fileNudgeRecords(join(userData, 'report-nudge.json')),
+    enabled: () => editor.get()[SettingKey.Notifications] === true && editor.get()[SettingKey.NotifyReport] === true,
+    now: () => new Date(),
+    rootOf: (tab) => tabs.list().find((info) => info.id === tab)?.dir ?? null,
+    badge: dock.report,
+    notify: (text, tab) => {
+      const note = new Notification({ title: APP_NAME, body: text });
+      note.on('click', () => (focusWindow(), tabs.activate(tab)));
+      note.show();
+    }
+  });
+  ipcMain.handle(Channel.Report, (event, summary: ReportSummary) => {
+    const tab = tabs.tabOf(event.sender);
+    if (tab) {
+      reports(tab, summary);
+    }
   });
   ipcMain.handle(Channel.Alert, (event, alert: Alert) => {
     const tab = tabs.tabOf(event.sender);
