@@ -23,7 +23,7 @@
 
   let sizing = $state<{ x: number; width: number } | null>(null);
   let dragged = $state<number | null>(null);
-  const shownWidth = $derived(pinned ? (dragged ?? width) : PANEL_PX);
+  const shownWidth = $derived(dragged ?? width);
 
   const clamp = (px: number) => Math.min(WIDEST_PX, Math.max(NARROWEST_PX, px));
 
@@ -82,7 +82,7 @@
       <RailTip label="Close (Esc)" side="bottom"><button type="button" class="icon" aria-label="Close" data-testid="overlay-close" onclick={onclose}><X size={14} /></button></RailTip>
     {/snippet}
   </AiPanel>
-  {#if pinned}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize the chat" data-testid="overlay-resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (sizing = { x: e.clientX, width }))} onpointermove={drag} onpointerup={drop}></span>{/if}
+  <span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize the chat" data-testid="overlay-resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (sizing = { x: e.clientX, width }))} onpointermove={drag} onpointerup={drop}></span>
 </section>
 </Tooltip.Provider>
 

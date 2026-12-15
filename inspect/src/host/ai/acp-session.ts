@@ -144,6 +144,8 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       modeChanged(update.currentModeId);
     } else if (update.sessionUpdate === 'config_option_update') {
       configChanged(update.configOptions);
+    } else if (update.sessionUpdate === 'usage_update') {
+      deps.emit({ kind: AgentEventKind.Usage, used: update.used, size: update.size });
     } else if (update.sessionUpdate === 'plan') {
       deps.emit({ kind: AgentEventKind.Plan, entries: update.entries.map((e) => ({ content: e.content, status: e.status })) });
     }

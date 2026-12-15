@@ -48,6 +48,8 @@
   import WorkingDot from './WorkingDot.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
+  import ChatFooter from './ChatFooter.svelte';
+  import { branch } from './branch-state.svelte';
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
@@ -138,8 +140,18 @@
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
   const imageRow = $derived(imageRowView(store.images));
+  const WORKTREE_ID_CHARS = 4;
   const isolated = $derived(store === ai && ai.run && store.agent !== null);
   const runsHere = $derived(store.chat === null ? [] : ai.runs.filter((run) => run.chat === store.chat));
+  $effect(() => {
+    if (branch.view === null) {
+      tohost({ kind: ToHost.GitBranches });
+    }
+  });
+  const MAIN_PLACE = 'main checkout';
+  const run = $derived(runsHere.at(0) ?? null);
+  const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
+  const placeBranch = $derived(run ? run.branch : (branch.view?.branch ?? null));
   const RUN_NOTE = 'The agent edits a copy of your project. Nothing lands until you approve.';
 
   $effect(() => {
@@ -704,6 +716,7 @@
       </div>
     </div>
   </div>
+  <ChatFooter {place} branch={placeBranch} enterable={run !== null} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
 </div>
 
 {#if zoomed}

@@ -197,6 +197,15 @@ describe('the ACP session', () => {
     expect(configs(events).at(-1)?.find((o) => o.id === 'effort')?.current).toBe('high');
   });
 
+  it('reports the context usage the agent sends', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('usage');
+
+    expect(events.filter((e) => e.kind === AgentEventKind.Usage)).toEqual([{ kind: AgentEventKind.Usage, used: 53000, size: 200000 }]);
+  });
+
   it('applies the preferred values the agent offers', async () => {
     const { events, session } = await open(Policy.Ask, [], null, { model: 'haiku', effort: 'high' });
     sessions.push(session);

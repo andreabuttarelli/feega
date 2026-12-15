@@ -3,14 +3,15 @@ import type { AcpAgent } from '../host/ai/acp-agents';
 import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { answered, heard, said, type Item } from '../host/ai/transcript';
+import type { ContextUsage } from './context-usage';
 import type { RunView } from '../host/agent-runs/run-view';
 
 export const ai = $state<{ agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; run: boolean; runContext: string | null }>({ agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], run: false, runContext: null });
 
-export type ChatState = { chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null };
+export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null };
 
 export function chatState(): ChatState {
-  const store = $state<ChatState>({ chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], images: false, draft: null });
+  const store = $state<ChatState>({ usage: null, chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], images: false, draft: null });
 
   return store;
 }
@@ -41,12 +42,15 @@ function snapshotInto(store: ChatState, message: Snapshot) {
   store.mode = message.mode;
   store.configs = message.configs;
   store.images = message.images ?? false;
+  store.usage = null;
 }
 
 function eventInto(store: ChatState, message: Extract<ViewMessage, { kind: ToView.AiEvent }>) {
   if (message.event.kind === AgentEventKind.Modes) {
     store.modes = message.event.available;
     store.mode = message.event.current;
+  } else if (message.event.kind === AgentEventKind.Usage) {
+    store.usage = { used: message.event.used, size: message.event.size };
   } else if (message.event.kind === AgentEventKind.Config) {
     store.configs = message.event.options;
   } else {

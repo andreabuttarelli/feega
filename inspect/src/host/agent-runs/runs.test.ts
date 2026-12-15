@@ -59,7 +59,7 @@ describe('agent runs', () => {
     expect(t.runs.dirOf('nope')).toBeNull();
     expect(t.runs.enterable('run1')).toEqual({ dir: checkout!.dir, agent: 'Claude Code', working: true });
     expect(t.runs.enterable('nope')).toBeNull();
-    expect(t.view('run1')).toMatchObject({ status: RunStatus.Working, agent: 'Claude Code', prompt: 'make it rounder' });
+    expect(t.view('run1')).toMatchObject({ status: RunStatus.Working, agent: 'Claude Code', prompt: 'make it rounder', branch: 'feega/agent-run1' });
 
     const off = setup({ base: false });
     expect(await off.runs.begin('Claude Code', 'x')).toBeNull();

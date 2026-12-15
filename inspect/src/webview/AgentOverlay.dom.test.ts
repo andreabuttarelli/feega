@@ -220,10 +220,24 @@ describe('the header icons and the pinned column', () => {
     expect(q('overlay-scrim')).toBeNull();
   });
 
-  it('has no resize handle while floating, and keeps its own width', () => {
+  it('takes its saved width while floating, with a handle to resize it', () => {
     overlay(false, 520);
 
-    expect(q('overlay-resize')).toBeNull();
-    expect(q('agent-overlay')!.style.getPropertyValue('--overlay-w')).toBe('400px');
+    expect(q('overlay-resize')).not.toBeNull();
+    expect(q('agent-overlay')!.style.getPropertyValue('--overlay-w')).toBe('520px');
+  });
+
+  it('widens while dragging the handle, clamped, and reports the width on release', () => {
+    const { onwidth } = overlay(false, 400);
+    const edge = q('overlay-resize')!;
+    edge.setPointerCapture = () => undefined;
+
+    edge.dispatchEvent(new PointerEvent('pointerdown', { clientX: 400, bubbles: true }));
+    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 5000, bubbles: true }));
+    flushSync();
+    expect(q('agent-overlay')!.style.getPropertyValue('--overlay-w')).toBe('720px');
+    edge.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+
+    expect(onwidth).toHaveBeenCalledWith(720);
   });
 });

@@ -101,6 +101,10 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'config_option_update', configOptions: configOptions() } });
     return 'end_turn';
   },
+  usage: async (cx) => {
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 53000, size: 200000 } });
+    return 'end_turn';
+  },
   mcp: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk(JSON.stringify(mcpServers)));
     return 'end_turn';

@@ -20,6 +20,7 @@ export type RunView = {
   id: string;
   chat: string | null;
   agent: string;
+  branch: string;
   prompt: string;
   status: RunStatus;
   summary: string;

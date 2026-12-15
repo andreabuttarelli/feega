@@ -74,7 +74,7 @@ export function agentRuns(deps: RunsDeps) {
 
     const id = deps.newId();
     const checkout = await deps.worktrees.add(id, base);
-    table.set(id, { checkout, view: { id, chat: null, agent, prompt, status: RunStatus.Working, summary: '', plan: [], files: [], conflicts: [], note: null } });
+    table.set(id, { checkout, view: { id, chat: null, agent, branch: checkout.branch, prompt, status: RunStatus.Working, summary: '', plan: [], files: [], conflicts: [], note: null } });
     publish();
 
     return checkout;

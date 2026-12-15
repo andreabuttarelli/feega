@@ -23,6 +23,22 @@ describe('per-chat stores', () => {
     forget(right);
   });
 
+  it('keeps the context usage of each chat apart', () => {
+    const left = chatState();
+    const right = chatState();
+    claimNext(left);
+    aiHeard(snapshot('chat-1'));
+    claimNext(right);
+    aiHeard(snapshot('chat-2'));
+
+    aiHeard({ kind: ToView.AiEvent, chat: 'chat-1', event: { kind: AgentEventKind.Usage, used: 10, size: 100 } } as never);
+
+    expect(left.usage).toEqual({ used: 10, size: 100 });
+    expect(right.usage).toBeNull();
+    forget(left);
+    forget(right);
+  });
+
   it('streams events into the store of their chat only', () => {
     const left = chatState();
     const right = chatState();

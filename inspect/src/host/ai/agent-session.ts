@@ -15,6 +15,7 @@ export enum AgentEventKind {
   Permission = 'permission',
   Modes = 'modes',
   Config = 'config',
+  Usage = 'usage',
   Done = 'done',
   Failed = 'failed'
 }
@@ -48,6 +49,7 @@ export type AgentEvent =
   | { kind: AgentEventKind.Permission; id: string; tool: ToolView; options: OptionView[] }
   | { kind: AgentEventKind.Modes; available: ModeView[]; current: string }
   | { kind: AgentEventKind.Config; options: ConfigView[] }
+  | { kind: AgentEventKind.Usage; used: number; size: number }
   | { kind: AgentEventKind.Done; reason: string }
   | { kind: AgentEventKind.Failed; reason: string };
 
