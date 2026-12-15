@@ -25,6 +25,10 @@ Click a badge to select the element and open its **Issues** tab. The tab sits ne
 
 **Fix text** rewrites the text in the source through the normal edit path, so it shows in Changes and can be undone. **Link** replaces the raw value with its token.
 
+## Project report
+
+When you open the pages canvas, Feega checks every page on its own. Once all are checked, a card in the corner sums up what it found and shows the three most important problems, each with the reason. Click one to open it, **Fix** to ask your agent, or **See all** for the full list.
+
 ## Design checks
 
 Feega reviews each page like a designer and says why something hurts, not only that it does:
