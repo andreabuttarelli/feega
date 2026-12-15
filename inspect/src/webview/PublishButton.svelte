@@ -82,27 +82,26 @@
     z-index: 50;
     width: 300px;
     padding: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 16px;
-    background: var(--ui-surface, #1f1f1f);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px var(--ui-divider), 0 12px 32px rgb(0 0 0 / 0.28);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     font-size: 13px;
   }
 
   .tabs {
     display: flex;
     gap: 4px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--ui-divider);
   }
 
   .tab {
-    padding: 6px 12px;
+    padding: 4px 10px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: none;
     color: inherit;
     font: inherit;
@@ -112,7 +111,7 @@
   }
 
   .tab.on {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--ui-hover, rgb(255 255 255 / 0.06));
     opacity: 1;
   }
 
@@ -150,9 +149,9 @@
   }
 
   .primary {
-    height: 36px;
+    height: 32px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-sm);
     background: var(--ui-accent);
     color: #fff;
     font: inherit;
@@ -184,8 +183,8 @@
     max-height: 140px;
     overflow: auto;
     padding: 8px;
-    border-radius: 8px;
-    background: rgba(0, 0, 0, 0.3);
+    border-radius: var(--ui-radius-sm);
+    background: rgb(0 0 0 / 0.3);
     font-size: 11px;
     white-space: pre-wrap;
   }
