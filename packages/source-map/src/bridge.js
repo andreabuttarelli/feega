@@ -274,11 +274,20 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   new win.MutationObserver(() => (keepPreviews(doc), refreshTree(), refreshForced(), refreshTheme(), refreshLinks(), tab.changed())).observe(doc.documentElement, { childList: true, subtree: true });
   new win.MutationObserver(() => (refreshTree(), tab.changed())).observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: TREE_ATTRIBUTES, characterData: true });
 
+  doc.addEventListener('click', (e) => keepOnPage(e, mode), true);
+
   if (!nested) {
     reportRoutes(win);
     refreshLinks();
   }
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
+}
+
+function keepOnPage(e, mode) {
+  if (mode !== Mode.Design || !e.target?.closest?.('a[href]')) {
+    return;
+  }
+  e.preventDefault();
 }
 
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
