@@ -1944,3 +1944,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## dev non compila ma i test sono verdi
 
 **Segnale:** `node npx/build.mjs` fallisce con `Identifier 'x' has already been declared` in `App.svelte`, mentre vitest passa: nessun test monta `App.svelte`, e `svelte-check` filtrato per file non lo mostra. **Mossa:** dopo ogni modifica a `App.svelte` lanciare `node npx/build.mjs` prima del commit, e non fare merge su dev prima che CI `test` sia verde.
+
+## L'editor si blocca all'apertura e l'e2e va in timeout sul primo clic
+
+**Segnale:** `editor.e2e.mjs` va in timeout su `frame.locator('h1').click()` (o lo screenshot non finisce mai) mentre vitest è verde. **Mossa:** un `$effect` che legge e riscrive lo stesso `$state` gira in loop. Dentro un effetto, lo stato che si legge solo per calcolare il nuovo valore va in `untrack` (`track` in `agent-focus.svelte.ts`). Si trova in fretta bisecando i merge `--first-parent` con `node npx/build.mjs` e l'e2e a ogni passo.
