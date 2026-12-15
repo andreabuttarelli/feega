@@ -5,11 +5,15 @@ import { dialogKind, DialogKind, headingOf, needsAccess, problemText, reloadWant
 const view = (over: Partial<SignInView> = {}): SignInView => ({ installed: [Browser.Chrome, Browser.Safari], synced: null, chosen: null, asked: false, problem: null, tried: null, login: false, revision: 0, busy: null, defaultBrowser: null, icons: {}, ...over });
 
 describe('sign-in view', () => {
-  it('asks on first open when no choice was made and a browser is detected', () => {
-    expect(dialogKind(view())).toBe(DialogKind.First);
-    expect(dialogKind(view({ asked: true }))).toBeNull();
-    expect(dialogKind(view({ installed: [] }))).toBeNull();
+  it('asks only once the page asks to sign in, when no choice was made and a browser is detected', () => {
+    expect(dialogKind(view({ login: true }))).toBe(DialogKind.First);
+    expect(dialogKind(view({ login: true, asked: true }))).toBeNull();
+    expect(dialogKind(view({ login: true, installed: [] }))).toBeNull();
     expect(dialogKind(null)).toBeNull();
+  });
+
+  it('a site without a login never asks', () => {
+    expect(dialogKind(view())).toBeNull();
   });
 
   it('never asks while a browser is synced', () => {

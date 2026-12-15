@@ -279,6 +279,11 @@ enum Recovered {
   No = 'no'
 }
 
+enum SignedVia {
+  Page = 'sign_in_page',
+  Browser = 'browser_sync'
+}
+
 const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.NoPackage]: UsageKind.NoProject,
   [StartCause.NoScript]: UsageKind.FrameworkUnsupported,
@@ -1023,7 +1028,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     status: () => ({ project: basename(project), devServer: running ? 'up' : 'down', paused: agentSteps.paused(), changes: edits.history().length }),
     agent: agentSteps
   });
-  const forgetOauth = onOauthReady(() => void post({ kind: ToView.Reload }));
+  const forgetOauth = onOauthReady(() => (usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Page }), void post({ kind: ToView.Reload })));
   const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
 
   const postAccount = (state: AccountState, email?: string) => {
@@ -1680,6 +1685,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     icons: (browsers) => browserIcons(browsers, { appDirs: platform.browserSignIn?.appDirs ?? appDirsOf(platform.browserSignIn?.home ?? homedir()), cacheDir: platform.iconsDir ?? join(tmpdir(), 'feega-browser-icons'), run: runTool }),
     keys: platform.secrets ? secretKeys(platform.secrets) : undefined,
     choice: { get: () => platform.stored<Choice>(Stored.SignInChoice) ?? null, set: (value) => platform.store(Stored.SignInChoice, value) },
+    onsigned: (browser) => usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Browser, choice: browser }),
     post: (sign) => post({ kind: ToView.BrowserSignIn, sign })
   });
 

@@ -51,6 +51,7 @@ export enum UsageKind {
   NoProject = 'no_project',
   HomeScan = 'home_scan',
   FrameworkUnsupported = 'framework_unsupported',
+  PreviewSignedIn = 'preview_signed_in',
   DevServerFailed = 'dev_server_failed',
   EditorOpened = 'editor_opened',
   ElementSelected = 'element_selected',

@@ -177,6 +177,14 @@ describe('handleUsage', () => {
     expect(rows[0]).toMatchObject({ target: 'tailwind_class', prop_category: 'spacing', file_ext: 'tsx', breakpoint: 'md', state: 'hover', source: 'ai', agent: 'claude-code', impact: 'shared', lines_added: 2, lines_removed: 1, files_count: 1 });
   });
 
+  it('accepts a preview that signed in, with how and which browser', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'preview_signed_in', action: 'browser_sync', choice: 'chrome' }), event({ event: 'preview_signed_in', action: 'sign_in_page' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows.map((row) => [row.event, row.action, row.choice ?? null])).toEqual([['preview_signed_in', 'browser_sync', 'chrome'], ['preview_signed_in', 'sign_in_page', null]]);
+  });
+
   it('accepts the chat events the extension sends', async () => {
     const { rows, sink } = recorder();
     const res = await handleUsage(

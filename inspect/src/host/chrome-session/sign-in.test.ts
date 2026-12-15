@@ -35,7 +35,7 @@ async function world(start: { choice?: Choice | null; preferred?: Browser | null
   const app = sessionApp();
   open.push(app);
   const upstream = await listen(app);
-  const state = { choice: start.choice ?? (null as Choice | null), asked: [] as string[], views: [] as SignInView[], held: new Map<string, string>(), keyLog: [] as string[] };
+  const state = { choice: start.choice ?? (null as Choice | null), asked: [] as string[], views: [] as SignInView[], signed: [] as Browser[], held: new Map<string, string>(), keyLog: [] as string[] };
   const keys: KeyCache = {
     get: async (service) => state.held.get(service) ?? null,
     set: async (service, key) => void (state.held.set(service, key), state.keyLog.push(`set ${service}`)),
@@ -54,7 +54,8 @@ async function world(start: { choice?: Choice | null; preferred?: Browser | null
       icons: async (browsers) => Object.fromEntries(browsers.map((b) => [b, `icon:${b}`])),
       target: () => ({ jar: proxy.jar, upstream: `http://localhost:${new URL(proxy.url).port}/` }),
       choice: { get: () => state.choice, set: async (value) => void (state.choice = value) },
-      post: (view) => state.views.push(view)
+      post: (view) => state.views.push(view),
+      onsigned: (browser) => void state.signed.push(browser)
     });
     const status = async () => (await fetch(`${new URL(proxy.url).origin}/`)).status;
 
@@ -65,6 +66,16 @@ async function world(start: { choice?: Choice | null; preferred?: Browser | null
 }
 
 describe('signIn with the sign-in of a browser', () => {
+  it('reports a signed-in preview once per new session, not on every resync', async () => {
+    const { home, flow, state } = await world();
+    write(home, CHROME_COOKIES, await chromeDb());
+
+    await flow.sync(Browser.Chrome);
+    await flow.sync(Browser.Chrome);
+
+    expect(state.signed).toEqual([Browser.Chrome]);
+  });
+
   it('the preview gets 200 after Chrome is synced and 401 again after Forget', async () => {
     const { home, flow, status, state } = await world();
     write(home, CHROME_COOKIES, await chromeDb());

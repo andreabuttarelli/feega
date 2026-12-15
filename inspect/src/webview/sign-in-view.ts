@@ -41,7 +41,7 @@ export function dialogKind(sign: SignInView | null): DialogKind | null {
     return DialogKind.Problem;
   }
 
-  return !sign.asked && sign.installed.length > 0 ? DialogKind.First : null;
+  return sign.login && !sign.asked && sign.installed.length > 0 ? DialogKind.First : null;
 }
 
 export function headingOf(sign: SignInView, kind: DialogKind): string {

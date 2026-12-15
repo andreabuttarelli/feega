@@ -25,6 +25,7 @@ export type SignInDeps = {
   target: () => Target | null;
   choice: { get: () => Choice | null; set: (value: Choice | null) => Promise<unknown> };
   post: (view: SignInView) => unknown;
+  onsigned?: (browser: Browser) => void;
   readTimeoutMs?: number;
 };
 
@@ -131,6 +132,9 @@ export function signIn(deps: SignInDeps) {
     }
     const fingerprint = fingerprintOf(found.cookies);
     const changed = fingerprint !== synced?.fingerprint || synced?.browser !== browser;
+    if (changed) {
+      deps.onsigned?.(browser);
+    }
     target.jar.set(found.cookies);
     synced = { browser, hostname: url.hostname, fingerprint };
     problem = null;
