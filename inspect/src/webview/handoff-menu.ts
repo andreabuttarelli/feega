@@ -107,6 +107,7 @@ export type Menu = {
   keyNames: string[];
   steps: string[];
   prompt: string;
+  link: string | null;
   choices: SiteGuess[];
   siteHint: string;
 };
@@ -124,7 +125,7 @@ const manages = (context: Context): boolean => context.signedIn && context.input
 const gate = (open: boolean): Gate => (open ? Gate.Open : Gate.Hidden);
 
 const RULES: Record<Item, (context: Context) => Gate> = {
-  [Item.Agent]: (c) => gate(manages(c) && c.studio === StudioState.NotSetUp),
+  [Item.Agent]: (c) => gate(manages(c) && (c.studio === StudioState.NotSetUp || c.studio === StudioState.WaitingForSnippet)),
   [Item.SignIn]: (c) => gate(!c.signedIn),
   [Item.Setup]: (c) => gate(manages(c) && c.studio === StudioState.NotSetUp),
   [Item.Invite]: (c) => gate(manages(c) && c.studio === StudioState.Ready),
@@ -173,6 +174,7 @@ export function menuOf(input: MenuInput): Menu {
     keyNames: input.facts?.keyNames ?? [],
     steps,
     prompt: input.facts ? promptOf(input.facts) : '',
+    link: studio === StudioState.Ready ? (input.facts?.studio ?? null) : null,
     choices: sites.length > 1 ? sites : [],
     siteHint: siteHintOf(sites)
   };

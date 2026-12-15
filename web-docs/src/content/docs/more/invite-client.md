@@ -13,7 +13,9 @@ In the editor, open **Share** in the top bar and choose **Handoff**. Press **Ask
 
 ![The Handoff menu before setup](/handoff/ask-your-agent.png)
 
-Handoff explains itself in two steps: your site online gets a small script, and your client opens it, edits text and images, and you get a commit. **Ask your agent to set it up** sends a ready prompt to the coding agent in Agents mode. The prompt asks it to add the Feega script and the `frame-ancestors` header for your framework and host, and to tell you the live address it finds. The agent only edits files: it does not deploy or push. Without a connected agent, the button opens the **Agent** tab so you can connect one.
+Handoff explains itself in two steps: your site online gets a small script, and your client opens it, edits text and images, and you get a commit. **Ask your agent to set it up** sends a ready prompt to the coding agent in Agents mode. The prompt asks it to add the Feega script and the `frame-ancestors` header for your framework and host, and to tell you the live address it finds. The agent only edits files: it does not deploy or push. Without a connected agent, the button opens the **Agent** tab so you can connect one. **Copy prompt for your external agent**, under it, copies the same prompt for Claude Code, Codex or any agent you run yourself. Both stay in the menu while the site waits for its script.
+
+Once the script is live, Handoff shows the public Studio link with **Copy link**: send it to your client.
 
 **Set it up myself** shows the form instead.
 

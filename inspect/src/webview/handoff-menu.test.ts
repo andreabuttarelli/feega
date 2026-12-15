@@ -16,6 +16,20 @@ const gates = (over: Partial<MenuInput>) => menuOf(input(over)).items;
 
 const closed = { [Item.Agent]: Gate.Hidden, [Item.SignIn]: Gate.Hidden, [Item.Setup]: Gate.Hidden, [Item.Invite]: Gate.Hidden, [Item.OpenStudio]: Gate.Hidden, [Item.Recheck]: Gate.Hidden, [Item.Rerun]: Gate.Hidden };
 
+describe('menuOf, for a link the client can open', () => {
+  it('a site waiting for its snippet offers the agent to install it', () => {
+    expect(gates({ facts: facts({ code: Code.Missing }) })[Item.Agent]).toBe(Gate.Open);
+  });
+
+  it('a ready site gives the public Studio link to share', () => {
+    expect(menuOf(input()).link).toBe(STUDIO);
+  });
+
+  it('no link before the snippet is installed', () => {
+    expect(menuOf(input({ facts: facts({ code: Code.Missing }) })).link).toBeNull();
+  });
+});
+
 describe('menuOf', () => {
   it('signed out shows only sign in, with the reason', () => {
     const menu = menuOf(input({ account: AccountState.SignedOut, facts: null }));
@@ -45,11 +59,11 @@ describe('menuOf', () => {
     expect(menu.studio).toBe(StudioState.NotSetUp);
   });
 
-  it('registered without the script waits for the deploy: check again, open Studio', () => {
+  it('registered without the script waits for it: the agent installs it, check again, open Studio', () => {
     const menu = menuOf(input({ facts: facts({ code: Code.Missing }) }));
 
     expect(menu.studio).toBe(StudioState.WaitingForSnippet);
-    expect(menu.items).toEqual({ ...closed, [Item.Recheck]: Gate.Open, [Item.Rerun]: Gate.Open, [Item.OpenStudio]: Gate.Open });
+    expect(menu.items).toEqual({ ...closed, [Item.Agent]: Gate.Open, [Item.Recheck]: Gate.Open, [Item.Rerun]: Gate.Open, [Item.OpenStudio]: Gate.Open });
     expect(menu.note).toBe('Almost there: deploy your site so the change goes live.');
   });
 

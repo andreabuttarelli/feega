@@ -10,11 +10,12 @@
     oninvite: (handoff: Handoff) => void;
     onstudio: () => void;
     onagent: (prompt: string) => void;
+    oncopy: (text: string) => void;
     ondocs: (url: string) => void;
     anchor: HTMLElement | null;
   };
 
-  let { menu, onshow, onsignin, oninvite, onstudio, onagent, ondocs, anchor }: HandoffMenuProps = $props();
+  let { menu, onshow, onsignin, oninvite, onstudio, onagent, oncopy, ondocs, anchor }: HandoffMenuProps = $props();
 
   let open = $state(false);
   let typed = $state<string | null>(null);
@@ -89,7 +90,8 @@
 
       {#if menu.items[Item.Agent] === Gate.Open}
         <button type="button" class="primary" data-testid="handoff-agent" onclick={() => { onagent(menu.prompt); open = false; }}>Ask your agent to set it up</button>
-        <button type="button" class="secondary" aria-expanded={manual} data-testid="handoff-manual" onclick={() => (manual = !manual)}>Set it up myself</button>
+        <button type="button" class="link" data-testid="handoff-copy-prompt" onclick={() => { oncopy(menu.prompt); open = false; }}>Copy prompt for your external agent</button>
+        {#if menu.studio === StudioState.NotSetUp}<button type="button" class="secondary" aria-expanded={manual} data-testid="handoff-manual" onclick={() => (manual = !manual)}>Set it up myself</button>{/if}
       {/if}
 
       {#if menu.items[Item.Setup] === Gate.Open && manual}
@@ -118,6 +120,13 @@
           <button type="submit" class="primary" disabled={!canHandoff(target)} data-testid="handoff-setup">{submitLabel(emails)}</button>
           <p class="foot">Feega adds one line to your site and uses your team's GitHub. Your client gets an email to sign in.</p>
         </form>
+      {/if}
+
+      {#if menu.link}
+        <div class="share-link" data-testid="handoff-link">
+          <span>{menu.link}</span>
+          <button type="button" class="secondary" data-testid="handoff-copy-link" onclick={() => oncopy(menu.link!)}>Copy link</button>
+        </div>
       {/if}
 
       {#if menu.items[Item.Recheck] === Gate.Open}
@@ -149,6 +158,24 @@
 </Popover.Root>
 
 <style>
+  .share-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border-radius: var(--ui-radius-sm);
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+  }
+
+  .share-link span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .head {
     display: flex;
     align-items: center;
