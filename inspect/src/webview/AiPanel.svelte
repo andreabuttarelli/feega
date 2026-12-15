@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { followBottom } from './follow-bottom';
   import { untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -467,7 +468,7 @@
     <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
   {/if}
   {@render extra?.()}
-  <div class="thread" data-testid="ai-thread">
+  <div class="thread" data-testid="ai-thread" use:followBottom>
     {#if store.state === AiState.Starting && !store.items.length}
       <div class="empty" data-testid="ai-connecting">
         {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
@@ -730,6 +731,7 @@
 
   .ai {
     flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -1111,6 +1113,8 @@
 
   .thread {
     flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 12px;

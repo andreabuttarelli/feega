@@ -961,13 +961,13 @@
     toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
   }
   let publishing = $state.raw<Publish>(NO_PUBLISH);
-  let held = $state.raw<Set<string>>(new Set());
-  const access = $derived({ viewer: role === Role.Client ? Viewer.Client : Viewer.Developer, held });
+  let fieldHolds = $state.raw<Set<string>>(new Set());
+  const access = $derived({ viewer: role === Role.Client ? Viewer.Client : Viewer.Developer, held: fieldHolds });
 
   function holdField(item: FormItem, hold: Hold) {
-    const next = new Set(held);
+    const next = new Set(fieldHolds);
     hold === Hold.Held ? next.add(item.at) : next.delete(item.at);
-    held = next;
+    fieldHolds = next;
     toHost({ kind: ToHost.FieldHold, at: item.at, hold });
   }
 
@@ -2327,7 +2327,7 @@
     [ToView.InviteStep]: () => undefined,
     [ToView.InviteDone]: () => undefined,
     [ToView.HandoffFacts]: (m) => (handoffFacts = m.facts),
-    [ToView.FieldHolds]: (m) => (held = new Set(m.held)),
+    [ToView.FieldHolds]: (m) => (fieldHolds = new Set(m.held)),
     [ToView.Publish]: (m) => (publishing = { targets: m.targets, running: m.running, failed: m.failed }),
     [ToView.ContentSaved]: (m) => (m.ok ? m.note && showToast(m.note) : (showToast(m.reason ?? ''), restorePreview(m.id))),
     [ToView.Locales]: (m) => (localeInfo = m.info),

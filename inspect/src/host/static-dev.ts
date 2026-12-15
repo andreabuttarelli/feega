@@ -2,7 +2,25 @@ import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 
-export const STATIC_FOLDERS = ['', 'public', 'src', 'docs', 'www', 'site'];
+export const STATIC_FOLDERS = ['', 'public', 'src', 'docs', 'www', 'site', 'dist', 'build', 'out'];
+
+export const WRANGLER_FILES = ['wrangler.toml', 'wrangler.jsonc', 'wrangler.json'];
+
+const WRANGLER_FOLDER = [/\[assets\][^[]*?directory\s*=\s*["']([^"']+)["']/, /pages_build_output_dir\s*=\s*["']([^"']+)["']/, /"assets"\s*:\s*\{[^}]*"directory"\s*:\s*"([^"]+)"/, /"pages_build_output_dir"\s*:\s*"([^"]+)"/];
+
+const cleanFolder = (folder: string) => folder.replace(/^\.\//, '').replace(/\/$/, '');
+
+async function wranglerFolder(root: string): Promise<string | null> {
+  for (const name of WRANGLER_FILES) {
+    const text = await readFile(join(root, name), 'utf8').catch(() => null);
+    const found = text === null ? null : WRANGLER_FOLDER.map((pattern) => text.match(pattern)?.[1]).find(Boolean);
+    if (found) {
+      return cleanFolder(found);
+    }
+  }
+
+  return null;
+}
 
 const INDEX = 'index.html';
 const HOST = '127.0.0.1';
@@ -51,7 +69,8 @@ export async function entryOf(dir: string): Promise<string | null> {
 }
 
 export async function staticFolderOf(root: string): Promise<string | null> {
-  for (const folder of STATIC_FOLDERS) {
+  const named = await wranglerFolder(root);
+  for (const folder of named === null ? STATIC_FOLDERS : [named, ...STATIC_FOLDERS]) {
     if ((await entryOf(join(root, folder))) !== null) {
       return folder;
     }

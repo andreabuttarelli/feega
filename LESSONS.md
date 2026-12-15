@@ -1936,3 +1936,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## Un controllo della barra in basso sparisce senza errori
 
 **Segnale:** un'azione nuova nella `SessionBar` non compare negli screenshot a 1440 px: la barra `strip` taglia a destra, senza scroll. **Mossa:** la barra in basso è solo dell'editor e si taglia: sessione e destinazione vivono nel menu in alto a sinistra (`EditDestinationMenu`), visibile da ogni vista; verificare con una shot a 1440 px. Nei test dom i `select` di Svelte 5 reagiscono solo a `change` con `bubbles: true` (eventi delegati).
+
+## dev non compila ma i test sono verdi
+
+**Segnale:** `node npx/build.mjs` fallisce con `Identifier 'x' has already been declared` in `App.svelte`, mentre vitest passa: nessun test monta `App.svelte`, e `svelte-check` filtrato per file non lo mostra. **Mossa:** dopo ogni modifica a `App.svelte` lanciare `node npx/build.mjs` prima del commit, e non fare merge su dev prima che CI `test` sia verde.

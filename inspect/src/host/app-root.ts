@@ -1,6 +1,7 @@
 import { dirname, join, relative, sep } from 'node:path';
 import { knownFramework } from '@feega/dev-run/run-plan';
 import { SCAN_DEPTH, apiOf, manifestOf } from './diagnosis';
+import { STATIC_FOLDERS, WRANGLER_FILES } from './static-dev';
 
 export type Exists = (path: string) => Promise<boolean>;
 export type Dirs = (path: string) => Promise<string[]>;
@@ -73,6 +74,18 @@ export async function appsAt(start: string, workspace: string, tree: Tree): Prom
   return own ? [own] : appsUnder(workspace, tree.has, tree.dirs, tree.runs);
 }
 
+const STATIC_MARKERS = [...WRANGLER_FILES, ...STATIC_FOLDERS.map((folder) => join(folder, STATIC_PAGE))];
+
+async function staticSite(workspace: string, tree: Tree): Promise<boolean> {
+  for (const marker of STATIC_MARKERS) {
+    if (await tree.has(join(workspace, marker))) {
+      return true;
+    }
+  }
+
+  return (await tree.html?.(workspace)) === true;
+}
+
 export async function chosenApp(start: string, workspace: string, tree: Tree, choose: ChooseApp): Promise<string | null> {
   const own = await appRootOf(start, workspace, tree.has);
   if (own) {
@@ -80,7 +93,7 @@ export async function chosenApp(start: string, workspace: string, tree: Tree, ch
   }
   const apps = await appsUnder(workspace, tree.has, tree.dirs, tree.runs);
   if (apps.length <= 1) {
-    return apps[0] ?? ((await tree.has(join(workspace, STATIC_PAGE))) || (await tree.html?.(workspace)) ? workspace : null);
+    return apps[0] ?? ((await staticSite(workspace, tree)) ? workspace : null);
   }
   return choose(apps.map((app) => ({ label: relative(workspace, app).split(sep).join('/'), app })));
 }

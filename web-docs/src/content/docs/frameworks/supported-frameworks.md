@@ -17,6 +17,7 @@ Select an element, edit it, and the change is written to your source. Each frame
 | React Router 7, framework mode | [React Router](/frameworks/react-router/) | |
 | Astro 5, 7 | [Astro](/frameworks/astro/) | Feega must start the dev server |
 | Vite, no framework | [Vite](/frameworks/vite/) | Edits land in `index.html` |
+| Static HTML, no `package.json` | none | Feega serves the folder itself: the root, `public/`, `src/`, `docs/`, `www/`, `site/`, `dist/`, `build/`, `out/`, or the assets folder in `wrangler.toml` (Cloudflare). Edits in a build folder are lost at the next build |
 
 ## Dev server
 
@@ -25,7 +26,6 @@ Astro and Nuxt only map elements to source when Feega starts the dev server. Att
 ## Not supported
 
 - Angular
-- Plain static HTML without Vite
 - Create React App
 
 Gatsby is untested.

@@ -31,6 +31,18 @@ describe('the app a click designs', () => {
     expect(await appRootOf(n('/repo/landing/src/Hero.svelte'), n('/repo'), fs.has)).toBe(n('/repo/landing'));
   });
 
+  it('a Cloudflare project without package.json is the app', async () => {
+    const fs = tree([n('/code/landing/wrangler.toml'), n('/code/landing/web/index.html')]);
+
+    expect(await chosenApp(n('/code/landing'), n('/code/landing'), fs, async () => null)).toBe(n('/code/landing'));
+  });
+
+  it('a folder holding only a built site is the app', async () => {
+    const fs = tree([n('/code/site/dist/index.html')]);
+
+    expect(await chosenApp(n('/code/site'), n('/code/site'), fs, async () => null)).toBe(n('/code/site'));
+  });
+
   it('a folder with a dot in its name is a folder, not a file', async () => {
     const fs = tree([n('/code/traidue.com/package.json')]);
 

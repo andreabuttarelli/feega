@@ -15,6 +15,24 @@ function site(files: Record<string, string>): string {
 }
 
 describe('the folder a plain site lives in', () => {
+  it('is the assets folder a Cloudflare wrangler.toml names', async () => {
+    expect(await staticFolderOf(site({ 'wrangler.toml': 'name = "landing"\n[assets]\ndirectory = "./web"\n', 'web/index.html': 'x' }))).toBe('web');
+  });
+
+  it('is the Pages output folder a wrangler.toml names', async () => {
+    expect(await staticFolderOf(site({ 'wrangler.toml': 'pages_build_output_dir = "site-out"\n', 'site-out/index.html': 'x' }))).toBe('site-out');
+  });
+
+  it('reads wrangler.jsonc too', async () => {
+    expect(await staticFolderOf(site({ 'wrangler.jsonc': '{ // landing\n "assets": { "directory": "./static" } }', 'static/index.html': 'x' }))).toBe('static');
+  });
+
+  it('is a build folder when that is all there is', async () => {
+    expect(await staticFolderOf(site({ 'dist/index.html': 'x' }))).toBe('dist');
+    expect(await staticFolderOf(site({ 'build/index.html': 'x' }))).toBe('build');
+    expect(await staticFolderOf(site({ 'out/index.html': 'x' }))).toBe('out');
+  });
+
   it('is the root when it holds index.html', async () => {
     expect(await staticFolderOf(site({ 'index.html': '<h1>x</h1>' }))).toBe('');
   });
