@@ -37,15 +37,16 @@ There are two ways, depending on how your app starts the login.
 ### Started by your app's server
 
 NextAuth, Supabase with a server, Rails, Laravel and Django redirect from the server to the
-provider. Feega keeps the preview on a sign-in page and opens your app's own sign-in address in
-the browser, so the provider still returns to the callback your app already allows, such as
+provider. Feega keeps the preview on a sign-in page and opens a Feega page in the browser. Press
+**Continue to sign in** there: your app's own sign-in opens in a new tab, so the provider still
+returns to the callback your app already allows, such as
 `http://localhost:3000/api/auth/callback/github`. Nothing is added to the provider.
 
-When that sign-in finishes, Feega copies the new session cookies from the browser and the preview
-continues signed in. On a Mac the sign-in opens in Chrome, Edge, Brave or another Chromium browser
-even when Safari is the default: Safari drops the session cookies of local addresses. Chrome can
-take up to 30 seconds to save the new cookies, so the preview may wait that long. The first time,
-macOS may ask for the keychain: choose Always Allow.
+Keep the Feega tab open while you sign in. It passes the new session cookies to Feega within a
+second, the preview continues signed in, and the tab tells you when you can close it. If that tab
+is closed, Feega falls back to reading the cookies Chrome saves, which can take up to 30 seconds.
+On a Mac the sign-in opens in Chrome, Edge, Brave or another Chromium browser even when Safari is
+the default: Safari drops the session cookies of local addresses.
 
 ### Started by the page
 

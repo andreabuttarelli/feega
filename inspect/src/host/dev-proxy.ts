@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -47,6 +48,8 @@ export enum ProxyRole {
 export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies };
 
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
+const BROWSER_PAGE_PATH = '/__feega/browser-sign-in';
+const BROWSER_COOKIES_PATH = '/__feega/browser-cookies';
 const POLL_MS = 200;
 const WATCH_EVERY_MS = 1000;
 const WATCH_FOR_MS = 10 * 60 * 1000;
@@ -57,7 +60,7 @@ const LOOPBACK_PROBES = [
   { probe: 'localhost', browser: 'localhost' }
 ];
 
-type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null; closed: boolean };
+type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null; closed: boolean; browsers: Map<string, string> };
 
 export const VARIANT_HEADER = 'x-feega-variant';
 
@@ -354,6 +357,78 @@ function watchBrowser(carried: Carried[], gate: ReturnGate) {
   setTimeout(look, WATCH_EVERY_MS).unref();
 }
 
+function browserPageOf(start: string, origins: Origins): string {
+  const page = new URL(BROWSER_PAGE_PATH, start);
+  page.port = new URL(origins.preview).port;
+  page.searchParams.set('start', start);
+
+  return page.toString();
+}
+
+function cookiesOf(header: string): CarriedCookie[] {
+  return header.split(';').map((pair) => pair.trim()).filter((pair) => pair.includes('=')).map((pair) => ({ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), path: '/' }));
+}
+
+function tookBrowserSession(carried: Carried[], gate: ReturnGate, page: string, header: string): boolean {
+  const before = gate.browsers.get(page);
+  if (before === undefined) {
+    return false;
+  }
+
+  const known = new Set(cookiesOf(before).map((cookie) => `${cookie.name}=${cookie.value}`));
+  const fresh = cookiesOf(header).filter((cookie) => !known.has(`${cookie.name}=${cookie.value}`));
+  gate.browsers.set(page, header);
+  if (fresh.length === 0) {
+    return false;
+  }
+  adopt(carried, fresh);
+  gate.next = '/';
+  oauthReady();
+
+  return true;
+}
+
+function browserPage(start: string, poll: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Feega</title>
+<style>
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 -apple-system, system-ui, sans-serif; background: #0a0a0a; color: #fafafa; }
+main { max-width: 420px; padding: 24px; text-align: center; }
+h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.04em; margin: 0 0 12px; }
+p { color: #a3a3a3; margin: 0 0 28px; }
+button { font: inherit; font-weight: 600; padding: 14px 28px; border: 0; border-radius: 999px; background: #fafafa; color: #0a0a0a; cursor: pointer; }
+.done button { display: none; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Sign in to your app</h1>
+<p id="lead">The sign-in opens in a new tab. Keep this one open: it tells Feega when you are in.</p>
+<button id="go">Continue to sign in</button>
+</main>
+<script>
+const start = ${JSON.stringify(start)};
+document.getElementById('go').addEventListener('click', () => window.open(start, '_blank'));
+const poll = ${JSON.stringify(poll)};
+const check = async () => {
+  const res = await fetch(poll, { cache: 'no-store', credentials: 'include' }).catch(() => null);
+  if (res && res.status === 200) {
+    document.body.classList.add('done');
+    document.getElementById('title').textContent = 'All set';
+    document.getElementById('lead').textContent = 'Feega has your sign-in. Close this tab once you are back in your app.';
+  }
+  setTimeout(check, ${POLL_MS * 5});
+};
+check();
+</script>
+</body>
+</html>`;
+}
+
 async function pullSession(carried: Carried[], gate: ReturnGate): Promise<void> {
   if (!gate.hostname || gate.before === null || gate.next) {
     return;
@@ -513,10 +588,12 @@ async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHea
     gate.hostname = new URL(start.url).hostname;
     gate.before = await remembered(gate.hostname);
     adopt(carried, JSON.parse(gate.before) as CarriedCookie[]);
+    gate.browsers.clear();
     watchBrowser(carried, gate);
   }
+  const opened = oauth ? browserPageOf(start.url, origins) : start.url;
   if (!res.headersSent) {
-    res.writeHead(200, pageHeaders(replyHeaders)).end(signInPage(start.url, back, lead, when));
+    res.writeHead(200, pageHeaders(replyHeaders)).end(signInPage(opened, back, lead, when));
   }
 }
 
@@ -536,7 +613,7 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   const target = new URL(await reachableLoopback(targetUrl));
   const jar = new CookieJar();
   const carried: Carried[] = [];
-  const gate: ReturnGate = { path: '', next: null, hostname: null, before: null, closed: false };
+  const gate: ReturnGate = { path: '', next: null, hostname: null, before: null, closed: false, browsers: new Map() };
   const logins: LoginListener[] = [];
   const origins: Origins = { app: target, preview: '' };
   const server = createServer(async (req, res) => {
@@ -545,7 +622,19 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
       serveBridge(bridgeDir, bridgeFile, res);
       return;
     }
-    if (new URL(req.url ?? '/', 'http://base').pathname === OAUTH_WAIT_PATH) {
+    const feegaPath = new URL(req.url ?? '/', 'http://base');
+    if (feegaPath.pathname === BROWSER_PAGE_PATH) {
+      const id = randomUUID();
+      gate.browsers.set(id, req.headers.cookie ?? '');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(browserPage(feegaPath.searchParams.get('start') ?? '/', `${BROWSER_COOKIES_PATH}?page=${id}`));
+      return;
+    }
+    if (feegaPath.pathname === BROWSER_COOKIES_PATH) {
+      const signedIn = tookBrowserSession(carried, gate, feegaPath.searchParams.get('page') ?? '', req.headers.cookie ?? '');
+      res.writeHead(signedIn ? 200 : 204, { 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end();
+      return;
+    }
+    if (feegaPath.pathname === OAUTH_WAIT_PATH) {
       await pullSession(carried, gate);
       res.writeHead(gate.next ? 200 : 204, { 'content-type': 'text/plain', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(gate.next ?? '');
       return;

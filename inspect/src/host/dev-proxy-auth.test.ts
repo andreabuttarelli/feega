@@ -83,7 +83,7 @@ describe('devProxy with an app behind a login', () => {
 
     expect(leave.status).toBe(200);
     expect(leave.headers.get('location')).toBeNull();
-    expect(message).toEqual({ type: OPEN_EXTERNAL, url: `${app}/login` });
+    expect({ ...message, url: startOf(message.url) }).toEqual({ type: OPEN_EXTERNAL, url: `${app}/login` });
     expect(html).toContain('const openNow = true');
     expect(html).toContain('localhost also works for 127.0.0.1');
     expect(html).not.toContain('provider.test');
@@ -98,7 +98,7 @@ describe('devProxy with an app behind a login', () => {
     const message = JSON.parse(html.match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
 
     expect(leave.status).toBe(200);
-    expect(message).toEqual({ type: OPEN_EXTERNAL, url: `${app}/login` });
+    expect({ ...message, url: startOf(message.url) }).toEqual({ type: OPEN_EXTERNAL, url: `${app}/login` });
     expect(message.url).not.toContain('?/github');
   });
 
@@ -121,7 +121,7 @@ describe('devProxy with an app behind a login', () => {
     const message = JSON.parse(html.match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
 
     expect(leave.status).toBe(200);
-    expect(message).toEqual({ type: OPEN_EXTERNAL, url: `http://localhost:${port}/login` });
+    expect({ ...message, url: startOf(message.url) }).toEqual({ type: OPEN_EXTERNAL, url: `http://localhost:${port}/login` });
   });
 
   it('a posted sign-in without a document header still stays in the preview', async () => {
@@ -147,7 +147,7 @@ describe('devProxy with an app behind a login', () => {
 
     expect(leave.status).toBe(200);
     expect(leave.headers.get('location')).toBeNull();
-    expect(message).toEqual({ type: OPEN_EXTERNAL, url: `${app}/auth` });
+    expect({ ...message, url: startOf(message.url) }).toEqual({ type: OPEN_EXTERNAL, url: `${app}/auth` });
     expect(html).toContain('const openNow = false');
     expect(html).toContain('href="/login"');
     expect(html).not.toContain('52847');
@@ -170,10 +170,10 @@ describe('devProxy with an app behind a login', () => {
 
     const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
     const opened = JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
-    held.push(...(await browserSignsIn(opened.url)));
+    held.push(...(await browserSignsIn(startOf(opened.url))));
     const next = await signedIn(preview);
 
-    expect(opened.url).toBe(`${app}/auth`);
+    expect(startOf(opened.url)).toBe(`${app}/auth`);
     expect(next).toContain('sid=ok');
   });
 
@@ -186,7 +186,7 @@ describe('devProxy with an app behind a login', () => {
 
     const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
     const opened = JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
-    held.push(...(await browserSignsIn(opened.url)));
+    held.push(...(await browserSignsIn(startOf(opened.url))));
 
     await ready;
     expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
@@ -218,6 +218,97 @@ describe('devProxy with an app behind a login', () => {
     expect(page.status).toBe(200);
   });
 
+  it('signs the preview in from the Feega page in the browser, as soon as the new cookies show up', async () => {
+    const app = await serve(pkceApp());
+    const preview = await proxied(app);
+    let reloads = 0;
+    setOauthReady(() => void reloads++);
+
+    const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
+    const opened = JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
+    const page = new URL(opened.url);
+    const before = { cookie: 'theme=dark' };
+    const shown = await fetch(page, { headers: before }).then((response) => response.text());
+    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    const unchanged = await fetch(poll, { headers: before });
+    const changed = await fetch(poll, { headers: { cookie: 'theme=dark; sid=ok' } });
+
+    expect(page.port).toBe(new URL(preview).port);
+    expect(page.searchParams.get('start')).toBe(`${app}/auth`);
+    expect(shown).toContain(`${app}/auth`);
+    expect(unchanged.status).toBe(204);
+    expect(changed.status).toBe(200);
+    expect(reloads).toBe(1);
+    expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
+  });
+
+  it('carries the new session even when the browser holds more old cookies than a request can carry', async () => {
+    const app = await serve(pkceApp());
+    const preview = await proxied(app);
+    const pile = Array.from({ length: 12 }, (_, i) => `old-${i}=${'x'.repeat(800)}`).join('; ');
+    setOauthCookies(async () => [{ name: 'sid', value: 'stale', path: '/' }, ...cookiesIn(pile)]);
+
+    const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
+    const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
+    const shown = await fetch(page, { headers: { cookie: pile } }).then((response) => response.text());
+    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    await fetch(poll, { headers: { cookie: `${pile}; sid=ok` } });
+
+    expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
+  });
+
+  it('keeps following the browser after the first new cookie, until the session arrives', async () => {
+    const app = await serve(pkceApp());
+    const preview = await proxied(app);
+    let reloads = 0;
+    setOauthReady(() => void reloads++);
+
+    const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
+    const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
+    const shown = await fetch(page, { headers: { cookie: 'theme=dark' } }).then((response) => response.text());
+    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    await fetch(poll, { headers: { cookie: 'theme=dark; verifier=1' } });
+    await fetch(poll, { headers: { cookie: 'theme=dark; verifier=1; sid=ok' } });
+
+    expect(reloads).toBe(2);
+    expect(shown).not.toMatch(/if \(res && res\.status === 200\) \{[^}]*return;/);
+    expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
+  });
+
+  it('does not call the sign-in finished when a cookie only goes away', async () => {
+    const app = await serve(pkceApp());
+    const preview = await proxied(app);
+
+    const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
+    const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
+    const shown = await fetch(page, { headers: { cookie: 'theme=dark; signed_in=1' } }).then((response) => response.text());
+    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    const signedOut = await fetch(poll, { headers: { cookie: 'theme=dark' } });
+    const signedIn = await fetch(poll, { headers: { cookie: 'theme=dark; sid=ok' } });
+
+    expect(signedOut.status).toBe(204);
+    expect(signedIn.status).toBe(200);
+  });
+
+  it('does not call the sign-in finished because another browser profile has other cookies', async () => {
+    const app = await serve(pkceApp());
+    const preview = await proxied(app);
+    let reloads = 0;
+    setOauthReady(() => void reloads++);
+
+    const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
+    const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
+    const first = await fetch(page, { headers: { cookie: 'theme=dark' } }).then((response) => response.text());
+    const second = await fetch(page, { headers: { cookie: 'other=profile' } }).then((response) => response.text());
+    const pollOf = (html: string) => new URL(html.match(/const poll = (".*?");/)?.[1] ? JSON.parse(html.match(/const poll = (".*?");/)![1]) : '', page);
+    const firstPoll = await fetch(pollOf(first), { headers: { cookie: 'theme=dark' } });
+    const secondPoll = await fetch(pollOf(second), { headers: { cookie: 'other=profile' } });
+
+    expect(firstPoll.status).toBe(204);
+    expect(secondPoll.status).toBe(204);
+    expect(reloads).toBe(0);
+  });
+
   it('a generic provider redirect keeps the app callback and signs the preview in', async () => {
     const app = await serve(genericOAuth('https://provider.test'));
     const preview = await proxied(app);
@@ -226,16 +317,24 @@ describe('devProxy with an app behind a login', () => {
 
     const leave = await fetch(`${preview}/login`, { ...noFollow, headers: document });
     const opened = JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null');
-    const started = await browserLocation(opened.url);
-    const redirect = new URL(started.headers.get('location') ?? '', opened.url).searchParams.get('redirect_uri');
-    held.push(...(await browserSignsIn(opened.url)));
+    const started = await browserLocation(startOf(opened.url));
+    const redirect = new URL(started.headers.get('location') ?? '', startOf(opened.url)).searchParams.get('redirect_uri');
+    held.push(...(await browserSignsIn(startOf(opened.url))));
     const next = await signedIn(preview);
 
-    expect(opened.url).toBe(`${app}/login`);
+    expect(startOf(opened.url)).toBe(`${app}/login`);
     expect(redirect).toBe(`${app}/callback`);
     expect(next).toContain('sid=ok');
   });
 });
+
+function cookiesIn(header: string) {
+  return header.split('; ').map((pair) => ({ name: pair.split('=')[0], value: pair.slice(pair.indexOf('=') + 1), path: '/' }));
+}
+
+function startOf(url: string): string {
+  return new URL(url).searchParams.get('start') ?? url;
+}
 
 async function browserLocation(url: string) {
   return fetch(url, { ...noFollow });
