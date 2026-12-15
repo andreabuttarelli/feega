@@ -6,6 +6,7 @@ import { localTools } from '../../../npx/src/mcp/local-tools';
 import type { ViewMessage } from '../messages';
 import { editorRegistry } from './local-bridge/editors';
 import { publishLocalTo } from './local-bridge/publish';
+import { memoryAccountStore } from './account';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -15,7 +16,7 @@ async function setup() {
   writeFileSync(join(dir, 'package.json'), '{}');
   writeFileSync(join(dir, 'src/app.css'), ':root { --brand: #ff6a1a; }\n');
   const registry = editorRegistry({ dir: mkdtempSync(join(tmpdir(), 'feega-reg-')), alive: () => true });
-  const platform = {
+  const platform = { account: memoryAccountStore(),
     version: '1',
     launcher: '',
     send: (_: ViewMessage) => undefined,

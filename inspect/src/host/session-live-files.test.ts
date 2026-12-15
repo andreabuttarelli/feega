@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { AskKind, Asker, SayKind } from '../../../packages/share-protocol/src/ask';
 import { MessageKind, StepKind, StepStatus, type AgentStep } from '../agent-steps';
 import { AgentAsk, ToHost, ToView, type ChangeRow, type HostMessage, type ViewMessage } from '../messages';
+import { memoryAccountStore } from './account';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 import type { HostAnswers } from './share/host-answers';
@@ -18,7 +19,7 @@ async function setup(approved = false) {
   const sent: ViewMessage[] = [];
   let answers: HostAnswers | undefined;
   let handle: (message: HostMessage) => unknown = () => undefined;
-  const platform = {
+  const platform = { account: memoryAccountStore(),
     version: '1',
     launcher: '',
     send: (message: ViewMessage) => void sent.push(message),

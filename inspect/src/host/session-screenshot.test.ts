@@ -7,6 +7,7 @@ import { Picture } from '../../../npx/src/mcp/tools';
 import { AgentAsk, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { editorRegistry } from './local-bridge/editors';
 import { publishLocalTo } from './local-bridge/publish';
+import { memoryAccountStore } from './account';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -19,7 +20,7 @@ async function setup() {
   const registry = editorRegistry({ dir: mkdtempSync(join(tmpdir(), 'feega-reg-')), alive: () => true });
   const sent: ViewMessage[] = [];
   let handle: (message: HostMessage) => unknown = () => undefined;
-  const platform = {
+  const platform = { account: memoryAccountStore(),
     version: '1',
     launcher: '',
     send: (message: ViewMessage) => void sent.push(message),

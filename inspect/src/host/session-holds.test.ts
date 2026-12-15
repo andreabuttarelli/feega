@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Hold, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { heldOf } from './content/field-locks';
+import { memoryAccountStore } from './account';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -13,7 +14,7 @@ describe('a developer locking a field', () => {
     writeFileSync(join(dir, 'package.json'), '{}');
     const sent: ViewMessage[] = [];
     let hear: (message: HostMessage) => void = () => undefined;
-    const platform = { version: '1', launcher: '', send: (message: ViewMessage) => void sent.push(message), receive: (handler: (message: HostMessage) => void) => void (hear = handler), settings: () => ({}), stored: () => undefined, store: async () => undefined, log: () => undefined } as unknown as Platform;
+    const platform = { account: memoryAccountStore(), version: '1', launcher: '', send: (message: ViewMessage) => void sent.push(message), receive: (handler: (message: HostMessage) => void) => void (hear = handler), settings: () => ({}), stored: () => undefined, store: async () => undefined, log: () => undefined } as unknown as Platform;
     const session = inspectSession(platform, dir);
     await new Promise((resolve) => setTimeout(resolve, 50));
 

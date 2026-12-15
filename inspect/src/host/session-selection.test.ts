@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToHost, type HostMessage, type Source } from '../messages';
 import { SettingKey } from '../settings';
+import { memoryAccountStore } from './account';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -13,7 +14,7 @@ const at: Source = { file: 'src/home.ts', line: 3, col: 1 };
 function setup(sync: boolean) {
   const revealed: { root: string; at: Source }[] = [];
   let handle: (m: HostMessage) => unknown = () => undefined;
-  const platform = {
+  const platform = { account: memoryAccountStore(),
     send: () => undefined,
     stored: () => undefined,
     receive: (h: typeof handle) => void (handle = h),

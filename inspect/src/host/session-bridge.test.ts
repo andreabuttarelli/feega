@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { AgentAsk, ToHost, ToView, type HostMessage, type Source, type ViewMessage } from '../messages';
 import { SettingKey } from '../settings';
 import type { BridgeState } from './local-bridge/server';
+import { memoryAccountStore } from './account';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -15,7 +16,7 @@ async function setup() {
   const published: { projectRoot: string; state: BridgeState }[] = [];
   const log: string[] = [];
   const sent: ViewMessage[] = [];
-  const platform = {
+  const platform = { account: memoryAccountStore(),
     send: (message: ViewMessage) => void sent.push(message),
     stored: () => undefined,
     receive: (h: typeof handle) => void (handle = h),
