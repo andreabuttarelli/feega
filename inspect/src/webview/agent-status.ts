@@ -7,7 +7,7 @@ export enum AgentStatus {
   NeedsReply = 'needs-reply'
 }
 
-export type Unread = Record<string, boolean>;
+export type Unread = Record<string, number>;
 
 export function statusOf(slug: string, chats: ChatRow[], unread: Unread, needsReply: string | null): AgentStatus {
   if (needsReply === slug) {
@@ -17,7 +17,7 @@ export function statusOf(slug: string, chats: ChatRow[], unread: Unread, needsRe
     return AgentStatus.Working;
   }
 
-  return unread[slug] ? AgentStatus.Done : AgentStatus.Idle;
+  return unread[slug] > 0 ? AgentStatus.Done : AgentStatus.Idle;
 }
 
 export const finished = (before: Record<string, boolean>, chats: ChatRow[]): string[] =>
@@ -26,3 +26,8 @@ export const finished = (before: Record<string, boolean>, chats: ChatRow[]): str
 export const runningOf = (chats: ChatRow[]): Record<string, boolean> => Object.fromEntries(chats.map((chat) => [chat.id, chat.running]));
 
 export const lastTitle = (slug: string, chats: ChatRow[]): string => chats.filter((chat) => chat.slug === slug).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.title ?? '';
+
+export const tally = (unread: Unread, finishedSlugs: string[], reading: string | null): Unread =>
+  finishedSlugs.filter((slug) => slug !== reading).reduce((next, slug) => ({ ...next, [slug]: (next[slug] ?? 0) + 1 }), { ...unread });
+
+export const savedUnread = (saved: Unread | undefined): Unread => Object.fromEntries(Object.entries(saved ?? {}).filter(([, count]) => Number.isInteger(count) && count > 0));

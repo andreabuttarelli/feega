@@ -38,7 +38,7 @@ describe('the agents in the rail', () => {
   });
 
   it('marks working, done and needs-reply, and nothing for an idle agent', () => {
-    rail({ chats: [chat('1', 'seo-geo', true)], unread: { 'developer': true }, needsReply: 'growth' });
+    rail({ chats: [chat('1', 'seo-geo', true)], unread: { developer: 1 }, needsReply: 'growth' });
 
     expect(agent('seo-geo').dataset.status).toBe('working');
     expect(agent('seo-geo').querySelector('[data-testid="working-dot"]')).not.toBeNull();
@@ -63,4 +63,13 @@ describe('the agents in the rail', () => {
 
     expect(marked).toEqual([DEFAULT_AGENTS[0].slug]);
   });
+
+  it('counts unread on the avatar and caps it at 9+', () => {
+    rail({ unread: { developer: 3, growth: 12 } });
+
+    expect(agent('developer').querySelector('[data-testid="agent-unread"]')?.textContent).toBe('3');
+    expect(agent('growth').querySelector('[data-testid="agent-unread"]')?.textContent).toBe('9+');
+    expect(agent('designer').querySelector('[data-testid="agent-unread"]')).toBeNull();
+  });
 });
+

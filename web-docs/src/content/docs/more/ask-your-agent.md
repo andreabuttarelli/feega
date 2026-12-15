@@ -32,7 +32,7 @@ In the main checkout, the fixes Feega starts on its own begin one at a time: the
 
 ## Follow an agent
 
-A green dot blinks beside an agent in the rail, the chat header and its run card while it works.
+A green dot blinks beside an agent in the rail, the chat header and its run card while it works. A count on the avatar (up to 9+) shows finished runs you have not read; opening that agent's chat clears it, and it survives a reload.
 
 On the run card, **Follow** moves Feega to the agent's copy while it works: the preview restarts from it and updates as the agent writes files. A coloured border surrounds the editor and a label at the top reads `Following <agent>`. Following ends when the agent finishes. Once a run is ready for review the button reads **Open worktree**: it moves Feega to the copy and stays there, labelled `<agent> · worktree <id>`.
 
