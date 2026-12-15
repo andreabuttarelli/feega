@@ -20,6 +20,7 @@ import type { AgentEnv } from './agents';
 import type { OpenAgent } from './ai/agent-session';
 import type { Adapters } from './ai/adapters';
 import type { AlertPort } from './ai/agent-alert';
+import type { NudgePort } from './report-nudge';
 import type { SettingKey, SettingValue, Settings } from '../settings';
 
 type Thenable<T> = PromiseLike<T>;
@@ -38,7 +39,8 @@ export enum Stored {
   SignInChoice = 'feegaInspect.signInChoice',
   Session = 'feegaInspect.session',
   EditDestination = 'feegaInspect.editDestination',
-  EditSession = 'feegaInspect.editSession'
+  EditSession = 'feegaInspect.editSession',
+  ReportNudge = 'feegaInspect.reportNudge'
 }
 
 import type { EditTrees } from './edit-destination/trees';
@@ -106,5 +108,6 @@ export type Platform = Transport & {
   dictationDir?: string;
   flowsCacheDir?: string;
   alerts?: AlertPort;
+  report?: NudgePort;
   ai?: { env: () => AgentEnv; open: OpenAgent; adapters?: Adapters };
 };

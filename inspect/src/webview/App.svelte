@@ -281,7 +281,7 @@
   import { aiDraft } from './ai-state.svelte';
   import { siteChecks } from './site-checks.svelte';
   import ProjectReportCard from './ProjectReportCard.svelte';
-  import { projectReport } from './project-report';
+  import { projectReport, reportSummary } from './project-report';
   import { fixPrompt, openOfIssue } from './site-fix';
   import PageHub from './PageHub.svelte';
   import ElementIssues from './ElementIssues.svelte';
@@ -590,7 +590,13 @@
   let designRunning = $state(false);
   let checksOpen = $state(false);
   let reportClosed = $state(false);
-  const report = $derived(reportClosed ? null : projectReport(siteChecks.problems(pages)));
+  const fullReport = $derived(projectReport(siteChecks.problems(pages)));
+  const report = $derived(reportClosed ? null : fullReport);
+  $effect(() => {
+    if (fullReport) {
+      toHost({ kind: ToHost.ReportSummary, summary: reportSummary(fullReport) });
+    }
+  });
   const DRIFT_CHECKS = new Set([Check.StyleDrift, Check.TextDrift, Check.DetachedButtons]);
   const DESIGN_SCAN_DEBOUNCE_MS = 1500;
   const personaFolk = $derived(folkOf(personasShared.personas));

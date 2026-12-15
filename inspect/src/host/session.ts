@@ -134,6 +134,7 @@ import { rolePrompt } from '../agents/agent-def';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
 import { alerts } from './ai/agent-alert';
+import { reportNudge, type NudgeRecord } from './report-nudge';
 import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
 import { editorMcp } from './ai/editor-mcp';
@@ -362,6 +363,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     settings: () => platform.settings(),
     opened: (chat) => (ai.open(chat), post({ kind: ToView.ShowChat, chat }))
   });
+  const nudgeReport = platform.report
+    ? reportNudge({
+        store: { load: () => platform.stored<NudgeRecord>(Stored.ReportNudge), save: (record) => platform.store(Stored.ReportNudge, record) },
+        port: platform.report,
+        enabled: () => platform.settings()[SettingKey.Notifications] === true && platform.settings()[SettingKey.NotifyReport] === true,
+        now: () => new Date(),
+        root: project
+      })
+    : () => undefined;
   const firstProvider = (): string | null => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withFirstAgent(root, firstProvider()) });
   const roleOf = async (slug: string | undefined): Promise<RoleStart | null> => {
@@ -1717,6 +1727,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FigmaConnect]: figma.connect,
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
+    [ToHost.ReportSummary]: (m) => nudgeReport(m.summary),
     [ToHost.IgnoreProblems]: (m) => edits.problemsIgnored(m.op, m.entries).then((out) => edited(out, null)),
     [ToHost.DriftLink]: (m) => drift.link(m.scope, m.token, m.at),
     [ToHost.DriftExcept]: (m) => drift.except(m.scope, m.token, m.at),

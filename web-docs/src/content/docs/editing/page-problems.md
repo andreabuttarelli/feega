@@ -29,6 +29,8 @@ Click a badge to select the element and open its **Issues** tab. The tab sits ne
 
 When you open the pages canvas, Feega checks every page on its own. Once all are checked, a card in the corner sums up what it found and shows the three most important problems, each with the reason. Click one to open it, **Fix** to ask your agent, or **See all** for the full list.
 
+In VS Code, the status bar shows **Feega: 3** with the number of problems. Click it to open Feega. Once a day at most, and only when the report has something new, a message names the page and the top reason, with an **Open** button. Turn it off with the `feegaInspect.notifyReport` setting, or under Notifications in Feega settings. It also needs `feegaInspect.notifications` on.
+
 ## Design checks
 
 Feega reviews each page like a designer and says why something hurts, not only that it does:

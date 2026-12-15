@@ -1,4 +1,5 @@
-import { severityRank, type Issue, type PageProblems } from './site-issues';
+import type { ReportSummary } from '../host/report-nudge';
+import { RULES, severityRank, type Issue, type PageProblems } from './site-issues';
 
 export const REPORT_TOP = 3;
 
@@ -14,4 +15,10 @@ export function projectReport(pages: PageProblems[]): ProjectReport | null {
   const top = [...items].sort((a, b) => severityRank(b.issue.severity) - severityRank(a.issue.severity)).slice(0, REPORT_TOP);
 
   return { pages: pages.length, total: items.length, top };
+}
+
+export function reportSummary({ total, top }: ProjectReport): ReportSummary {
+  const [first] = top;
+
+  return { total, page: first?.page.route ?? '', reason: first ? RULES[first.issue.kind].label : '' };
 }

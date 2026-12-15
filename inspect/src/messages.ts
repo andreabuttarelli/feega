@@ -78,6 +78,7 @@ import type { Theme } from '@feega/live-edit/themes';
 import type { Scales } from '@feega/live-edit/theme-scales';
 import type { CloudComment, CloudRevisions, CommentDraft } from './host/cloud-api';
 import type { DiffFile } from './host/diff-preview';
+import type { ReportSummary } from './host/report-nudge';
 import type { Catalog } from '@feega/plugin-api/external';
 import type { Proposal } from '@feega/plugin-api/protocol';
 import type { AgentPresent, Point, Present, VisitorRole } from '../../packages/share-protocol/src/frame';
@@ -366,6 +367,7 @@ export enum ToHost {
   DriftExcept = 'drift-except',
   DriftRestore = 'drift-restore',
   IgnoreProblems = 'ignore-problems',
+  ReportSummary = 'report-summary',
   ButtonExcept = 'button-except',
   FigmaStatus = 'figma-status',
   FigmaConnect = 'figma-connect',
@@ -919,6 +921,7 @@ export type HostMessage =
   | { kind: ToHost.DriftExcept; scope: DriftScope; token: string; at: DriftPlace }
   | { kind: ToHost.DriftRestore; scope: DriftScope; token: string; at: DriftPlace }
   | { kind: ToHost.IgnoreProblems; op: IgnoreOp; entries: Ignored[] }
+  | { kind: ToHost.ReportSummary; summary: ReportSummary }
   | { kind: ToHost.ButtonExcept; at: DriftPlace }
   | { kind: ToHost.FigmaStatus }
   | { kind: ToHost.FigmaConnect }

@@ -15,6 +15,7 @@ export enum SettingKey {
   Notifications = 'feegaInspect.notifications',
   NotifyFinished = 'feegaInspect.notifyFinished',
   NotifyPermission = 'feegaInspect.notifyPermission',
+  NotifyReport = 'feegaInspect.notifyReport',
   RouteGenerators = 'feegaInspect.routeGenerators',
   Motion = 'feegaInspect.motion',
   ChatDetail = 'feegaInspect.chatDetail',
@@ -114,6 +115,7 @@ export const SETTINGS: SettingRow[] = [
   { key: SettingKey.Notifications, group: SettingGroup.Notifications, label: 'Notifications', hint: 'Tell me when an AI agent needs me while I am in another window or tab. Messages name the agent and the project, never code or prompts.', fallback: true },
   { key: SettingKey.NotifyFinished, group: SettingGroup.Notifications, label: 'Notify when an agent finishes', hint: 'Needs Notifications on.', fallback: true },
   { key: SettingKey.NotifyPermission, group: SettingGroup.Notifications, label: 'Notify when an agent needs permission', hint: 'Needs Notifications on.', fallback: true },
+  { key: SettingKey.NotifyReport, group: SettingGroup.Notifications, label: 'Daily project report', hint: 'Once a day at most, when Feega finds something new to improve in a project. Needs Notifications on.', fallback: true },
   {
     key: SettingKey.RouteGenerators, group: SettingGroup.DevServer,
     label: 'Run route generators to find examples',

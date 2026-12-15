@@ -20,6 +20,8 @@ import { deviceOnboardingStore, globalStateOnboardingStore } from './onboarding'
 import { globalStateSupportStore } from './support';
 import { WATCHED, relativeOf, type Watch } from './file-watch';
 import { AlertKind, type AlertPort } from './ai/agent-alert';
+import { Command } from './commands';
+import type { NudgePort } from './report-nudge';
 import type { Platform } from './platform';
 import { HintSurface, nodeHintFs } from './skill-hint';
 import { changelogFile, globalStateNoticeStore, subscribeAt } from './whats-new';
@@ -35,6 +37,23 @@ const COLUMNS: Record<Column, vscode.ViewColumn> = { [Column.First]: vscode.View
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
 const SECRET_KEY = 'feegaInspect.account';
 const OPEN_ACTION = 'Open';
+
+let reportItem: vscode.StatusBarItem | undefined;
+
+function reportBadge(context: vscode.ExtensionContext, count: number) {
+  if (!reportItem) {
+    reportItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
+    reportItem.command = Command.Open;
+    reportItem.tooltip = 'Things to improve in this project. Open Feega.';
+    context.subscriptions.push(reportItem);
+  }
+  reportItem.text = `Feega: ${count}`;
+  if (count > 0) {
+    reportItem.show();
+    return;
+  }
+  reportItem.hide();
+}
 const SKILL_HINT_NEVER = 'feegaInspect.skillHintNever';
 
 export const DEV_PLUGINS_SETTING = 'feegaInspect.plugins.dev';
@@ -150,6 +169,15 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     clear: () => undefined
   };
 
+  const report: NudgePort = {
+    badge: (count) => reportBadge(context, count),
+    nudge: async (text) => {
+      if ((await vscode.window.showInformationMessage(text, OPEN_ACTION)) === OPEN_ACTION) {
+        panel.reveal(undefined, false);
+      }
+    }
+  };
+
   return {
     version: String(context.extension.packageJSON.version),
     launcher: host.launcher,
@@ -184,6 +212,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     notify: (text) => vscode.window.showInformationMessage(`Feega: ${text}`),
     warn: async (text, action) => (await vscode.window.showWarningMessage(`Feega: ${text}`, ...(action ? [action] : []))) === action,
     alerts,
+    report,
     pickImage,
     library: catalogFile(join(dirname(host.launcher), 'library.json')),
     watchFiles: vsCodeWatch,

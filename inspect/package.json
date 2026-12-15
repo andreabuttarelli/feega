@@ -177,6 +177,11 @@
           "default": true,
           "description": "Notify when an AI agent needs permission. Needs Notifications on."
         },
+        "feegaInspect.notifyReport": {
+          "type": "boolean",
+          "default": true,
+          "description": "Once a day at most, notify when Feega finds something new to improve in a project. Needs Notifications on."
+        },
         "feegaInspect.routeGenerators": {
           "type": "boolean",
           "default": true,
