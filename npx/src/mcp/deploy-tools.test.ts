@@ -8,10 +8,12 @@ describe('the deploy tools', () => {
 
     await tools.feega_deploy_get.run({});
     await tools.feega_deploy_set.run({ script: 'echo hi', project: '/p' });
+    await tools.feega_deploy_set.run({ script: 'echo st', target: 'staging' });
 
     expect(calls).toEqual([
       { path: '/deploy/script', project: undefined, body: undefined },
-      { path: '/deploy/set', project: '/p', body: { script: 'echo hi' } }
+      { path: '/deploy/set', project: '/p', body: { script: 'echo hi' } },
+      { path: '/deploy/set', project: undefined, body: { script: 'echo st', target: 'staging' } }
     ]);
   });
 

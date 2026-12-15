@@ -1,4 +1,4 @@
-import { publish } from './deploy/publish';
+import { publish, publishInfo } from './deploy/publish';
 import { flowsHost } from './flows-host';
 import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
@@ -1827,7 +1827,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ShareKick]: (m) => sharing.kick(m.userId),
     [ToHost.ShareRole]: (m) => sharing.setRole(m.userId, m.role),
     [ToHost.InvitePrepare]: invite.prepare,
-    [ToHost.Publish]: () => publish(root, post),
+    [ToHost.Publish]: (m) => publish(root, m.target, post),
+    [ToHost.PublishInfo]: () => publishInfo(root, post),
     [ToHost.HandoffFacts]: async () => post({ kind: ToView.HandoffFacts, facts: await handoffNow() }),
     [ToHost.InviteAccount]: invite.account,
     [ToHost.InviteRun]: (m) => invite.run({ emails: m.emails, site: m.site, uploadKeys: m.uploadKeys }),

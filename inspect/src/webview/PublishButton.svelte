@@ -1,39 +1,57 @@
 <script lang="ts">
-  import { PublishState } from '../messages';
-  import { BUTTON_LABEL, fixPrompt, type Publish } from './publish-button';
+  import Globe from '@lucide/svelte/icons/globe';
+  import Clock from '@lucide/svelte/icons/clock';
+  import GitCommit from '@lucide/svelte/icons/git-commit-horizontal';
+  import { DeployTarget } from '../messages';
+  import { agoOf } from './page-trail';
+  import { TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
 
-  type Props = { publish: Publish; onpublish: () => void; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void };
+  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => void; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void };
 
-  let { publish, onpublish, onagent, oncopy, onopen }: Props = $props();
+  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen }: Props = $props();
 
-  let dismissed = $state.raw<Publish | null>(null);
+  let open = $state(false);
+  let tab = $state(DeployTarget.Production);
 
-  const panel = $derived(dismissed === publish ? PublishState.Idle : publish.state);
-  const close = () => (dismissed = publish);
+  const facts = $derived(publish.targets.find((one) => one.target === tab) ?? null);
+  const failure = $derived(publish.failed?.target === tab ? publish.failed : null);
+  const running = $derived(publish.running === tab);
+
+  function toggle() {
+    open = !open;
+    if (open) {
+      oninfo();
+    }
+  }
 </script>
 
 <div class="publish">
-  <button type="button" class="publish-trigger" data-testid="publish-button" disabled={publish.state === PublishState.Running} title="Deploy the site" onclick={onpublish}>{BUTTON_LABEL[publish.state]}</button>
+  <button type="button" class="publish-trigger" data-testid="publish-button" aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
 
-  {#if panel === PublishState.NeedsSetup}
+  {#if open}
     <div class="panel" data-testid="publish-panel">
-      <p class="title">Set up Publish once</p>
-      <p class="lead">An agent writes the deploy script for this site. After that, Publish deploys in one click.</p>
-      <button type="button" class="primary" data-testid="publish-agent" onclick={() => (onagent(publish.prompt), close())}>Ask your agent</button>
-      <button type="button" class="link" data-testid="publish-copy" onclick={() => (oncopy(publish.prompt), close())}>Copy for your external agent</button>
-    </div>
-  {:else if panel === PublishState.Done}
-    <div class="panel" data-testid="publish-panel">
-      <p class="title">Published</p>
-      {#if publish.url}<button type="button" class="link url" data-testid="publish-url" onclick={() => onopen(publish.url!)}>{publish.url}</button>{/if}
-      <button type="button" class="link" onclick={close}>Close</button>
-    </div>
-  {:else if panel === PublishState.Failed}
-    <div class="panel" data-testid="publish-panel">
-      <p class="title">Publish failed</p>
-      <pre class="log" data-testid="publish-log">{(publish.log ?? []).join('\n')}</pre>
-      <button type="button" class="primary" data-testid="publish-agent" onclick={() => (onagent(fixPrompt(publish)), close())}>Ask your agent to fix it</button>
-      <button type="button" class="link" data-testid="publish-copy" onclick={() => (oncopy(fixPrompt(publish)), close())}>Copy for your external agent</button>
+      <div class="tabs" role="tablist">
+        {#each Object.values(DeployTarget) as target (target)}
+          <button type="button" role="tab" class="tab" class:on={tab === target} aria-selected={tab === target} data-testid={`publish-tab-${target}`} onclick={() => (tab = target)}>{TAB_LABEL[target]}</button>
+        {/each}
+      </div>
+
+      {#if facts?.ready}
+        <div class="rows">
+          {#if facts.url}<button type="button" class="row link" data-testid="publish-url" onclick={() => onopen(facts.url!)}><Globe size={16} />{hostOf(facts.url)}</button>{/if}
+          <div class="row" data-testid="publish-last"><Clock size={16} />{facts.at ? `${agoOf(facts.at, now())}${facts.by ? ` · by ${facts.by}` : ''}` : 'Never deployed'}</div>
+          {#if facts.changes !== null}<div class="row" data-testid="publish-changes"><GitCommit size={16} />{changesLabel(facts.changes)}</div>{/if}
+        </div>
+        {#if failure}
+          <pre class="log" data-testid="publish-log">{failure.log.join('\n')}</pre>
+          <button type="button" class="fix" data-testid="publish-fix" onclick={() => onagent(fixPrompt(facts, failure))}>Ask your agent to fix it</button>
+        {/if}
+        <button type="button" class="primary" data-testid="publish-deploy" disabled={running} onclick={() => ondeploy(tab)}>{running ? 'Deploying…' : 'Deploy'}</button>
+      {:else if facts}
+        <p class="lead">An agent writes the {TAB_LABEL[tab].toLowerCase()} deploy script for this site once. Then Deploy is one click.</p>
+        <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>Ask your agent</button>
+        <button type="button" class="copy" data-testid="publish-copy" onclick={() => oncopy(facts.prompt)}>Copy for your external agent</button>
+      {/if}
     </div>
   {/if}
 </div>
@@ -57,66 +75,108 @@
     cursor: pointer;
   }
 
-  .publish-trigger:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
   .panel {
     position: absolute;
     top: calc(100% + 8px);
     right: 0;
     z-index: 50;
-    width: 280px;
-    padding: 14px;
-    border-radius: var(--ui-radius-md, 10px);
-    background: var(--ui-surface, #1c1c1c);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    width: 300px;
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    background: var(--ui-surface, #1f1f1f);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    font-size: 12px;
+    gap: 10px;
+    font-size: 13px;
   }
 
-  .title {
-    margin: 0;
-    font-weight: 600;
+  .tabs {
+    display: flex;
+    gap: 4px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .tab {
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    opacity: 0.6;
+    cursor: pointer;
+  }
+
+  .tab.on {
+    background: rgba(255, 255, 255, 0.08);
+    opacity: 1;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 2px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    opacity: 0.75;
+    text-align: left;
+  }
+
+  .row.link {
+    cursor: pointer;
+  }
+
+  .row.link:hover {
+    opacity: 1;
   }
 
   .lead {
     margin: 0;
     opacity: 0.7;
+    line-height: 1.45;
   }
 
   .primary {
-    height: 30px;
+    height: 36px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 10px;
     background: var(--ui-accent);
     color: #fff;
     font: inherit;
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
   }
 
-  .link {
+  .primary:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .copy,
+  .fix {
     padding: 0;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 11px;
-    opacity: 0.7;
+    font-size: 12px;
+    opacity: 0.65;
     text-decoration: underline;
     cursor: pointer;
     align-self: center;
-  }
-
-  .url {
-    align-self: flex-start;
-    opacity: 1;
-    font-size: 12px;
-    word-break: break-all;
   }
 
   .log {
@@ -124,7 +184,7 @@
     max-height: 140px;
     overflow: auto;
     padding: 8px;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 8px;
     background: rgba(0, 0, 0, 0.3);
     font-size: 11px;
     white-space: pre-wrap;

@@ -1,23 +1,26 @@
-import { PublishState, ToView, type ViewMessage } from '../../messages';
-import { DEPLOY_PROMPT } from './deploy-prompt';
-import { deployScriptOf, runDeploy } from './deploy-script';
+import { DeployTarget, ToView, type DeployFailure, type ViewMessage } from '../../messages';
+import { factsOf } from './deploy-facts';
+import { authorOf, headOf } from './deploy-git';
+import { recordDeploy } from './deploy-history';
+import { runDeploy } from './deploy-script';
 
 const TAIL_LINES = 12;
 
-export async function publish(root: string, post: (message: ViewMessage) => void): Promise<void> {
-  const say = (state: PublishState, extra: { url?: string; log?: string[] } = {}) => post({ kind: ToView.Publish, state, prompt: DEPLOY_PROMPT, ...extra });
+type Post = (message: ViewMessage) => void;
 
-  if (deployScriptOf(root) === null) {
-    say(PublishState.NeedsSetup);
-    return;
-  }
+export async function publishInfo(root: string, post: Post, running: DeployTarget | null = null, failed: DeployFailure | null = null): Promise<void> {
+  const targets = await Promise.all(Object.values(DeployTarget).map((target) => factsOf(root, target)));
+  post({ kind: ToView.Publish, targets, running, failed });
+}
 
-  say(PublishState.Running);
-  const lines: string[] = [];
-  const { ok, url } = await runDeploy(root, (line) => lines.push(line));
+export async function publish(root: string, target: DeployTarget, post: Post, now = Date.now): Promise<void> {
+  await publishInfo(root, post, target);
+  const commit = await headOf(root);
+  const { ok, url, log } = await runDeploy(root, target);
   if (!ok) {
-    say(PublishState.Failed, { log: lines.slice(-TAIL_LINES) });
+    await publishInfo(root, post, null, { target, log: log.slice(-TAIL_LINES) });
     return;
   }
-  say(PublishState.Done, url ? { url } : {});
+  recordDeploy(root, target, { url, at: now(), by: await authorOf(root), commit });
+  await publishInfo(root, post);
 }

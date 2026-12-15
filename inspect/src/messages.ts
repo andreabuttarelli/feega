@@ -327,16 +327,18 @@ export enum OpensIn {
 
 export type ViewContext = Record<string, string>;
 
-export enum PublishState {
-  Idle = 'idle',
-  NeedsSetup = 'needs-setup',
-  Running = 'running',
-  Done = 'done',
-  Failed = 'failed'
+export enum DeployTarget {
+  Staging = 'staging',
+  Production = 'production'
 }
+
+export type TargetFacts = { target: DeployTarget; ready: boolean; prompt: string; url: string | null; at: number | null; by: string | null; changes: number | null };
+
+export type DeployFailure = { target: DeployTarget; log: string[] };
 
 export enum ToHost {
   Publish = 'publish',
+  PublishInfo = 'publish-info',
   AgentPause = 'agent-pause',
   AgentUndo = 'agent-undo',
   AgentRunApprove = 'agent-run-approve',
@@ -1057,7 +1059,8 @@ export type HostMessage =
   | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice; dynamic?: DynamicChoice }
   | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
-  | { kind: ToHost.Publish }
+  | { kind: ToHost.Publish; target: DeployTarget }
+  | { kind: ToHost.PublishInfo }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }
   | { kind: ToHost.PluginRemove; id: string }
@@ -1174,7 +1177,7 @@ export type ViewMessage =
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
-  | { kind: ToView.Publish; state: PublishState; prompt: string; url?: string; log?: string[] }
+  | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.ContentState; state: ContentState }

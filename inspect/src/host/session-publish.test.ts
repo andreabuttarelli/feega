@@ -2,61 +2,64 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PublishState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { DeployTarget, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { saveDeploy } from './deploy/deploy-script';
-import { DEPLOY_PROMPT } from './deploy/deploy-prompt';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
+
+type Published = Extract<ViewMessage, { kind: ToView.Publish }>;
 
 async function opened(script: string | null) {
   const dir = mkdtempSync(join(tmpdir(), 'feega-publish-'));
   writeFileSync(join(dir, 'package.json'), '{}');
   if (script !== null) {
-    saveDeploy(dir, script);
+    saveDeploy(dir, DeployTarget.Production, script);
   }
   const sent: ViewMessage[] = [];
   let hear: (message: HostMessage) => void = () => undefined;
   const platform = { version: '1', launcher: '', send: (message: ViewMessage) => void sent.push(message), receive: (handler: (message: HostMessage) => void) => void (hear = handler), settings: () => ({}), stored: () => undefined, store: async () => undefined, log: () => undefined } as unknown as Platform;
   const session = inspectSession(platform, dir);
   await new Promise((resolve) => setTimeout(resolve, 50));
+  const published = () => sent.filter((m): m is Published => m.kind === ToView.Publish);
 
-  return { sent, hear: (message: HostMessage) => hear(message), session };
+  return { published, hear: (message: HostMessage) => hear(message), session };
 }
 
-const settled = (sent: ViewMessage[]) => new Promise<void>((resolve) => {
-  const check = () => (sent.some((m) => m.kind === ToView.Publish && (m.state === PublishState.Done || m.state === PublishState.Failed)) ? resolve() : setTimeout(check, 20));
-  check();
-});
+const until = async (check: () => boolean) => {
+  while (!check()) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+};
 
-describe('the Publish button', () => {
-  it('asks for a deploy setup, with the prompt for an agent, when the project has no deploy script', async () => {
-    const { sent, hear, session } = await opened(null);
+describe('the Publish panel', () => {
+  it('lists staging and production, neither ready, when the project has no deploy scripts', async () => {
+    const { published, hear, session } = await opened(null);
 
-    hear({ kind: ToHost.Publish });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    hear({ kind: ToHost.PublishInfo });
+    await until(() => published().length > 0);
 
-    expect(sent).toContainEqual({ kind: ToView.Publish, state: PublishState.NeedsSetup, prompt: DEPLOY_PROMPT });
+    expect(published()[0].targets.map((t) => [t.target, t.ready])).toEqual([[DeployTarget.Staging, false], [DeployTarget.Production, false]]);
     await session.stop();
   });
 
-  it('runs the deploy script and shows the live address', async () => {
-    const { sent, hear, session } = await opened('echo "Live at https://shop.example.com"\n');
+  it('deploys production, then shows its live address', async () => {
+    const { published, hear, session } = await opened('echo "Live at https://shop.example.com"\n');
 
-    hear({ kind: ToHost.Publish });
-    await settled(sent);
+    hear({ kind: ToHost.Publish, target: DeployTarget.Production });
+    await until(() => published().some((m) => m.running === null));
 
-    expect(sent).toContainEqual({ kind: ToView.Publish, state: PublishState.Running, prompt: DEPLOY_PROMPT });
-    expect(sent).toContainEqual({ kind: ToView.Publish, state: PublishState.Done, prompt: DEPLOY_PROMPT, url: 'https://shop.example.com' });
+    expect(published()[0].running).toBe(DeployTarget.Production);
+    expect(published().at(-1)!.targets.find((t) => t.target === DeployTarget.Production)!.url).toBe('https://shop.example.com');
     await session.stop();
   });
 
   it('says the deploy failed, with its last lines', async () => {
-    const { sent, hear, session } = await opened('echo "Error: not logged in to vercel"\nexit 1\n');
+    const { published, hear, session } = await opened('echo "Error: not logged in to vercel"\nexit 1\n');
 
-    hear({ kind: ToHost.Publish });
-    await settled(sent);
+    hear({ kind: ToHost.Publish, target: DeployTarget.Production });
+    await until(() => published().some((m) => m.failed !== null));
 
-    expect(sent).toContainEqual({ kind: ToView.Publish, state: PublishState.Failed, prompt: DEPLOY_PROMPT, log: ['Error: not logged in to vercel'] });
+    expect(published().at(-1)!.failed).toEqual({ target: DeployTarget.Production, log: ['Error: not logged in to vercel'] });
     await session.stop();
   });
 });
