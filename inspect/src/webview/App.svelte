@@ -155,6 +155,8 @@
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
+  import PublishButton from './PublishButton.svelte';
+  import { IDLE_PUBLISH, type Publish } from './publish-button';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
@@ -956,6 +958,16 @@
     }
     aiSaid(prompt, null);
     toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
+  }
+  let publishing = $state.raw<Publish>(IDLE_PUBLISH());
+
+  function copyPrompt(text: string) {
+    if (inVscode) {
+      toHost({ kind: ToHost.Copy, text });
+    } else {
+      void navigator.clipboard?.writeText(text);
+    }
+    showToast('Copied for your agent');
   }
   const handoffMenu = $derived(menuOf({ account: account.state, visitor: role, facts: handoffFacts }));
   let previewWidth = $state(0);
@@ -2305,6 +2317,7 @@
     [ToView.InviteStep]: () => undefined,
     [ToView.InviteDone]: () => undefined,
     [ToView.HandoffFacts]: (m) => (handoffFacts = m.facts),
+    [ToView.Publish]: (m) => (publishing = { state: m.state, prompt: m.prompt, url: m.url, log: m.log }),
     [ToView.ContentSaved]: (m) => (m.ok ? m.note && showToast(m.note) : (showToast(m.reason ?? ''), restorePreview(m.id))),
     [ToView.Locales]: (m) => (localeInfo = m.info),
     [ToView.Translations]: (m) => (translationsTable = m.table),
@@ -3697,6 +3710,7 @@
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} ondocs={(url) => external.link(url)} />{/if}
+    {#if !account.visitor}<PublishButton publish={publishing} onpublish={() => toHost({ kind: ToHost.Publish })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} />{/if}
     {#if row.right !== RightPanel.None}<SideToggle side={Side.Right} on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} testid="bar-toggle" onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} />{/if}
     </div>
   </header>

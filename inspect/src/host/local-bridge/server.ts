@@ -7,6 +7,7 @@ import type { ActReply, NextReply } from '../../swarm/mailbox';
 import type { AgentLoop } from '../agent-loop/loop-host';
 import { loopRoutes } from '../agent-loop/loop-routes';
 import { gitRoutes } from '../branches/git-routes';
+import { deployRoutes } from '../deploy/deploy-routes';
 import type { AgentEdit } from '../edit-destination/agent-edit';
 import { editRoutes } from '../edit-destination/edit-routes';
 import { driftRoutes, type DriftBridge } from '../drift-routes';
@@ -72,6 +73,7 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     ...(state.loop ? loopRoutes(state.loop) : {}),
     ...teamRoutes(state.team),
     ...(state.git ? gitRoutes(state.git) : {}),
+    ...(state.root ? deployRoutes(state.root) : {}),
     ...(state.edit ? editRoutes(state.edit) : {}),
     ...(state.drift ? driftRoutes(state.drift) : {})
   };

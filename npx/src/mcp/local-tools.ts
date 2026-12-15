@@ -8,6 +8,7 @@ import { personaTools } from './persona-tools';
 import { teamTools } from './team-tools';
 import { editTools } from './edit-tools';
 import { gitTools } from './git-tools';
+import { deployTools } from './deploy-tools';
 import { variantTools } from './variant-tools';
 import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
 
@@ -107,6 +108,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
+    ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...editTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...teamTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     feega_editors: {
