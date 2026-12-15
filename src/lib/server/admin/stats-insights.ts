@@ -2,6 +2,7 @@ import { InternalScope } from '$lib/admin/internal-scope';
 import { Granularity, weeksFor } from '$lib/admin/retention-activated';
 import { DEFAULT_FILTERS, type RetentionFilters } from '$lib/admin/retention-filters';
 import { shiftDay, type StatsRange } from './stats-range';
+import { stickinessRows, type StickinessRaw } from '$lib/admin/stickiness';
 
 export type ActivityRow = { install_id: string; created_at: string; country: string | null };
 
@@ -22,6 +23,7 @@ export type InsightsSource = {
   cohorts: (range: StatsRange, today: string, filters: RetentionFilters, scope: InternalScope) => Promise<CohortResult>;
   activated: (range: StatsRange, today: string, scope: InternalScope) => Promise<ActivatedResult | null>;
   internalReady: () => Promise<boolean>;
+  stickiness?: (now: Date, scope: InternalScope) => Promise<StickinessRaw[] | null>;
 };
 
 export enum InsightPart {
@@ -133,11 +135,12 @@ export async function loadInsights(source: InsightsSource, range: StatsRange, no
   try {
     const today = now.toISOString().slice(0, 10);
     const wants = (part: InsightPart) => parts.includes(part);
-    const [active, own, cohort, activated] = await Promise.all([
+    const [active, own, cohort, activated, sticky] = await Promise.all([
       wants(InsightPart.ActiveNow) ? source.activeNow(now) : null,
       wants(InsightPart.Countries) ? source.countries(range, scope) : null,
       wants(InsightPart.Retention) ? source.cohorts(range, today, filters, scope) : null,
-      wants(InsightPart.Retention) ? source.activated(range, today, scope) : null
+      wants(InsightPart.Retention) ? source.activated(range, today, scope) : null,
+      wants(InsightPart.Retention) && source.stickiness ? source.stickiness(now, scope) : null
     ]);
     const none: CohortRaw = { firsts: [], retained: [], weekActive: [] };
 
@@ -148,7 +151,8 @@ export async function loadInsights(source: InsightsSource, range: StatsRange, no
       dailyRetention: cohort ? dailyRetention(cohort.raw, today) : dailyRetention(none, today),
       weeklyCohorts: cohort ? weeklyCohorts(cohort.raw, range, today) : [],
       retention: cohort ? { requested: filters, applied: cohort.filters, extended: cohort.extended, internal: cohort.internal } : null,
-      activated: activatedView(activated, range, today)
+      activated: activatedView(activated, range, today),
+      stickiness: sticky ? stickinessRows(sticky) : null
     };
   } catch (error) {
     console.error('admin stats: insights failed', error);

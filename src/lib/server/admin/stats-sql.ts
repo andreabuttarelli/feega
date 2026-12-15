@@ -1,4 +1,5 @@
 import { excludesInternal } from '$lib/admin/internal-scope';
+import type { StickinessRaw } from '$lib/admin/stickiness';
 import { ACTIVATED_FILTERS, activatedArgs, rawArgs } from '$lib/admin/retention-activated';
 import { DEFAULT_FILTERS, rpcArgs } from '$lib/admin/retention-filters';
 import { isMissingFunction, noFunction } from './fallback';
@@ -43,6 +44,8 @@ export const sqlInsights = (rpc: Rpc): InsightsSource => {
 
   return {
     activeNow: (now) => rpc<ActiveNowRaw>('admin_active_now', { p_now: now.toISOString() }),
+
+    stickiness: (now, scope) => rpc<StickinessRaw[]>('admin_stickiness', { p_now: now.toISOString(), p_exclude_internal: excludesInternal(scope) }).then((rows) => rows.map((row) => ({ ...row, dau: Number(row.dau), wau: Number(row.wau), mau: Number(row.mau) }))).catch(() => null),
 
     countries: async (range, scope) => {
       const window = { p_from: range.from, p_to: range.to };

@@ -5,6 +5,7 @@
   import RetentionCurve from '$lib/components/admin/RetentionCurve.svelte';
   import RetentionFilters from '$lib/components/admin/RetentionFilters.svelte';
   import RetentionTiles from '$lib/components/admin/RetentionTiles.svelte';
+  import StickinessTable from '$lib/components/admin/StickinessTable.svelte';
   import ActivatedHeadline from '$lib/components/admin/ActivatedHeadline.svelte';
   import { summary } from '$lib/admin/retention-filters';
 
@@ -13,6 +14,13 @@
 
 {#if data.insights}
   <ActivatedHeadline activated={data.insights.activated} />
+{/if}
+
+<h2>Stickiness</h2>
+{#if data.insights?.stickiness}
+  <StickinessTable rows={data.insights.stickiness} />
+{:else}
+  <p class="note unavailable">Stickiness needs the admin_stickiness database function.</p>
 {/if}
 
 <h2>All installs, any activity</h2>
