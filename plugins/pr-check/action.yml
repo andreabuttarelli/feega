@@ -1,0 +1,57 @@
+name: Feega PR check
+description: Open your app in a headless browser, find design problems, and post them as one comment on the pull request.
+inputs:
+  start:
+    description: Command that starts your app, for example npm run dev
+    required: true
+  url:
+    description: Address the app answers on
+    default: http://localhost:5173
+  routes:
+    description: Comma-separated routes to check. Empty checks the home page and the links on it.
+    default: ''
+  timeout:
+    description: Seconds to wait for the app to answer
+    default: '60'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Install the browser
+      shell: bash
+      run: |
+        npm i --no-save --no-package-lock playwright
+        npx playwright install --with-deps chromium
+    - name: Start the app
+      shell: bash
+      run: nohup ${{ inputs.start }} > feega-app.log 2>&1 &
+    - name: Wait for the app
+      shell: bash
+      env:
+        FEEGA_URL: ${{ inputs.url }}
+        FEEGA_TIMEOUT: ${{ inputs.timeout }}
+      run: |
+        for _ in $(seq "$FEEGA_TIMEOUT"); do
+          curl -s -o /dev/null "$FEEGA_URL" && exit 0
+          sleep 1
+        done
+        cat feega-app.log
+        echo "The app did not answer on $FEEGA_URL" >&2
+        exit 1
+    - name: Check the pages
+      shell: bash
+      env:
+        FEEGA_URL: ${{ inputs.url }}
+        FEEGA_ROUTES: ${{ inputs.routes }}
+        FEEGA_TELEMETRY: '0'
+        DO_NOT_TRACK: '1'
+      run: npx --yes feega@latest check --url "$FEEGA_URL" ${FEEGA_ROUTES:+--routes "$FEEGA_ROUTES"} --out report.json
+    - name: Comment on the pull request
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        FEEGA_TELEMETRY: '0'
+        DO_NOT_TRACK: '1'
+      run: npx --yes feega@latest pr-comment report.json

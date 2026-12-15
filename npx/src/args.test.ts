@@ -114,3 +114,24 @@ describe('npx feega pr-comment', () => {
     expect(argsOf(['pr-comment', 'r.json', '--pr', 'x'], '/w')).toMatchObject({ run: Run.Error });
   });
 });
+
+describe('npx feega check', () => {
+  it('takes the address, the routes and the output file', () => {
+    expect(argsOf(['check', '--url', 'http://localhost:3000', '--routes', '/,/pricing', '--out', 'r.json'], resolve('/w'))).toEqual({
+      run: Run.Check,
+      url: 'http://localhost:3000',
+      routes: ['/', '/pricing'],
+      out: resolve('/w', 'r.json')
+    });
+  });
+
+  it('writes report.json and checks the home page links by default', () => {
+    expect(argsOf(['check', '--url', 'http://localhost:3000'], resolve('/w'))).toEqual({ run: Run.Check, url: 'http://localhost:3000', routes: [], out: resolve('/w', 'report.json') });
+  });
+
+  it('needs a web address and refuses unknown options', () => {
+    expect(argsOf(['check'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['check', '--url', 'ftp://nope'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['check', '--url', 'http://a.test', '--x', '1'], '/w')).toMatchObject({ run: Run.Error });
+  });
+});

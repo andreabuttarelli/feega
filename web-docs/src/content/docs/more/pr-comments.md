@@ -15,7 +15,7 @@ npx feega pr-comment report.json [--repo owner/name] [--pr N]
 
 ## Run it from a workflow
 
-Copy this into `.github/workflows/feega.yml`. Replace the `Check pages` step with whatever writes `report.json` for your project.
+The `pr-check` action does all of it: it starts your app, opens the pages in a headless browser at desktop and phone size, and posts the comment. Copy this into `.github/workflows/feega.yml`.
 
 ```yaml
 name: Feega
@@ -29,14 +29,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check pages
-        run: ./scripts/feega-check.sh > report.json
-      - name: Comment on the pull request
-        run: npx feega pr-comment report.json
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - run: npm ci
+      - uses: andreabuttarelli/feega/plugins/pr-check@main
+        with:
+          start: npm run dev
+          url: http://localhost:5173
+          routes: /,/pricing
 ```
 
-## What is not automatic yet
+| Input | Default | What |
+| --- | --- | --- |
+| `start` | required | The command that starts your app |
+| `url` | `http://localhost:5173` | Where the app answers |
+| `routes` | home page and its links | Comma-separated routes to check |
+| `timeout` | `60` | Seconds to wait for the app |
 
-Feega does not run a headless browser over your pages in CI yet: producing `report.json` is up to you. The command only formats the report and posts the comment.
+Without `routes`, Feega checks the home page and the same-site links found on it, up to 20.
+
+## Make the report yourself
+
+`npx feega check` is the step the action runs. Use it on its own if you start the app another way.
+
+```bash
+npm i -D playwright && npx playwright install chromium
+npx feega check --url http://localhost:5173 [--routes /,/pricing] [--out report.json]
+```
+
+It opens each route at 1280x800 and 390x844, checks the links, and writes `report.json` (default) for `pr-comment`. Playwright is not bundled with Feega: without it the command stops and tells you to install it.

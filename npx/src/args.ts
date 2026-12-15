@@ -16,6 +16,7 @@ export enum Run {
   ReviewLink = 'review-link',
   DeviceId = 'device-id',
   PrComment = 'pr-comment',
+  Check = 'check',
   Error = 'error'
 }
 
@@ -37,6 +38,7 @@ export type Args =
   | { run: Run.Version }
   | { run: Run.Mcp }
   | { run: Run.DeviceId }
+  | { run: Run.Check; url: string; routes: string[]; out: string }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
@@ -127,7 +129,16 @@ and updates that comment on the next run. Needs the GitHub CLI (gh) with
 GH_TOKEN. In a pull_request workflow the repository and number are read
 from the environment.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + PR_COMMENT_USAGE).replaceAll(NPX_COMMAND, command);
+const CHECK_USAGE = `
+
+Usage: npx feega check --url <address> [--routes /,/pricing] [--out report.json]
+
+Opens each route at desktop and phone size in a headless browser and writes
+the design problems as a report for pr-comment. Without --routes it checks
+the home page and the links found on it. Needs playwright in your project:
+npm i -D playwright && npx playwright install chromium`;
+
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + PR_COMMENT_USAGE + CHECK_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
@@ -135,6 +146,8 @@ const SIGN_IN_COMMAND = 'sign-in';
 const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
 const PR_COMMENT_COMMAND = 'pr-comment';
+const CHECK_COMMAND = 'check';
+const DEFAULT_REPORT = 'report.json';
 const NO_REPORT = 'pr-comment needs the report file';
 const LIVE_FLAG = '--live';
 const DEVICE_FLAG = '--device';
@@ -194,6 +207,27 @@ function prCommentRun(rest: string[], cwd: string): Args {
   return { run: Run.PrComment, file: resolve(cwd, file), ...found };
 }
 
+function checkRun(flags: string[], cwd: string): Args {
+  const found: { url?: string; routes: string[]; out: string } = { routes: [], out: resolve(cwd, DEFAULT_REPORT) };
+  for (let i = 0; i < flags.length; i += 2) {
+    const value = flags[i + 1];
+    if (flags[i] === '--url' && value) {
+      found.url = urlOf(value) ?? undefined;
+    } else if (flags[i] === '--routes' && value) {
+      found.routes = value.split(',').filter(Boolean);
+    } else if (flags[i] === '--out' && value) {
+      found.out = resolve(cwd, value);
+    } else {
+      return { run: Run.Error, reason: `unknown or invalid option ${flags[i]}` };
+    }
+  }
+  if (!found.url) {
+    return { run: Run.Error, reason: 'check needs --url, a web address like http://localhost:5173' };
+  }
+
+  return { run: Run.Check, url: found.url, routes: found.routes, out: found.out };
+}
+
 export function argsOf(argv: string[], cwd: string): Args {
   let dir = cwd;
   let explicitDir = false;
@@ -225,6 +259,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === PR_COMMENT_COMMAND) {
     return prCommentRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === CHECK_COMMAND) {
+    return checkRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === PLUGIN_COMMAND) {

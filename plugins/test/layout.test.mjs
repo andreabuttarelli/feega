@@ -67,3 +67,12 @@ test('feega plugin ships the test skill in every manifest that lists skills', ()
   assert.match(read('plugins/feega/skills/feega-test/SKILL.md'), /^---\nname: feega-test\n/);
   assert.match(read('plugins/feega/commands/feega-test.md'), /feega-test skill/);
 });
+
+test('pr-check action takes start, url and routes and runs check then pr-comment', () => {
+  const text = read('plugins/pr-check/action.yml');
+  assert.match(text, /using: composite/);
+  for (const input of ['start', 'url', 'routes']) {
+    assert.match(text, new RegExp(`^  ${input}:`, 'm'));
+  }
+  assert.ok(text.indexOf('feega@latest check') < text.indexOf('feega@latest pr-comment'));
+});
