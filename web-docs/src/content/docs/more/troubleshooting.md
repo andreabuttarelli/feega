@@ -47,6 +47,8 @@ In a monorepo started from its root, Feega works in the app that owns the dev se
 
 When the project uses a known framework, Feega runs its own dev command without a script: `vite`, `vite dev` (SvelteKit), `next dev`, `astro dev`, `nuxt dev`, `react-router dev`, `gatsby develop`, `ng serve` or `react-scripts start`.
 
+When no script is called `dev`, `start` or `serve`, Feega runs one whose command starts a known dev server, such as `"start:dev": "vite"` or `"develop": "gatsby develop"`. It never picks a build, test, lint or deploy script.
+
 Otherwise, in a terminal, Feega lists the scripts of `package.json` and asks which one starts your app, or asks for the command when there are none. Without a terminal it prints `No dev script in package.json (scripts: build, test). Add "dev": "<command>", or start it yourself and run: npx feega --url <address>`, and the editor shows the same. Your answer is saved as [`feegaInspect.devCommand`](/more/settings/), so it asks once.
 
 ## Dependencies are not installed

@@ -271,6 +271,26 @@ describe('a port the project sets in its dev script', () => {
   });
 });
 
+describe('a dev script with another name', () => {
+  it.each([
+    ['start:dev', 'vite --open'],
+    ['develop', 'gatsby develop'],
+    ['local', 'astro dev'],
+    ['watch', 'eleventy --serve'],
+    ['site', 'npx http-server ./public']
+  ])('runs %s because it starts %s', (name, command) => {
+    const facts = repo({ 'package.json': { scripts: { build: 'vite build', [name]: command } } }, ['package-lock.json']);
+
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: true, dev: expect.arrayContaining(['run', name]) });
+  });
+
+  it('never runs a build, test or deploy script that happens to name a dev tool', () => {
+    const facts = repo({ 'package.json': { scripts: { build: 'vite build', 'test:e2e': 'vite preview && playwright test', deploy: 'next build && vercel' } } }, ['package-lock.json']);
+
+    expect(runPlan(facts, null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript });
+  });
+});
+
 describe('a package.json with no dev script', () => {
   const facts = repo({ 'package.json': { name: 'site', scripts: { build: 'x', 'serve:local': 'y' } } }, ['pnpm-lock.yaml']);
 
