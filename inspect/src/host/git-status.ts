@@ -29,7 +29,7 @@ const CAMEL_BOUNDARY = /([a-z])([A-Z])/g;
 
 const FAILURES: [RegExp, GitFailure][] = [
   [/rejected|fetch first|non-fast-forward/i, GitFailure.NeedsPull],
-  [/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Permission denied|403|Invalid username or password/i, GitFailure.Auth],
+  [/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Permission denied|returned error: 403|Invalid username or password/i, GitFailure.Auth],
   [/Please tell me who you are|unable to auto-detect email|empty ident name/i, GitFailure.Identity],
   [/Not possible to fast-forward|diverging branches|divergent branches/i, GitFailure.Diverged]
 ];
