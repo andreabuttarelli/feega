@@ -102,3 +102,15 @@ describe('npx feega arguments', () => {
     expect(usageOf('feega')).not.toMatch(/npx feega/);
   });
 });
+
+describe('npx feega pr-comment', () => {
+  it('takes the report file, and the repository and pull request when given', () => {
+    expect(argsOf(['pr-comment', 'report.json'], resolve('/w'))).toEqual({ run: Run.PrComment, file: resolve('/w', 'report.json') });
+    expect(argsOf(['pr-comment', 'r.json', '--repo', 'a/b', '--pr', '7'], resolve('/w'))).toEqual({ run: Run.PrComment, file: resolve('/w', 'r.json'), repo: 'a/b', pr: 7 });
+  });
+
+  it('needs a report file and a numeric pull request', () => {
+    expect(argsOf(['pr-comment'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['pr-comment', 'r.json', '--pr', 'x'], '/w')).toMatchObject({ run: Run.Error });
+  });
+});

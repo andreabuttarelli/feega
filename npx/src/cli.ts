@@ -24,6 +24,8 @@ import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
+import { runPrComment } from './pr-comment';
+import { ghRun } from './gh';
 import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
@@ -235,6 +237,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.ReviewLink) {
     return printReviewLink({ mode: args.mode, cwd: args.dir, base: cloudUrlOf(process.env), git: execGit, session: () => sessionAt(args.dir), say });
+  }
+  if (args.run === Run.PrComment) {
+    return runPrComment({ file: args.file, flags: args, env: process.env, gh: ghRun, say });
   }
   if (args.run === Run.Plugin) {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);
