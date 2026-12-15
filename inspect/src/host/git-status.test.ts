@@ -76,6 +76,8 @@ describe('failureOf', () => {
     ['git@github.com: Permission denied (publickey).', GitFailure.Auth],
     ['fatal: unable to auto-detect email address\n*** Please tell me who you are.', GitFailure.Identity],
     ['fatal: Not possible to fast-forward, aborting.', GitFailure.Diverged],
+    ['fatal: unable to access: The requested URL returned error: 403', GitFailure.Auth],
+    ['From /tmp/feega-session-other-aB403x\nfatal: Need to specify how to reconcile divergent branches.', GitFailure.Diverged],
     ['fatal: no upstream configured', GitFailure.Other]
   ])('classifies %j', (err, expected) => {
     expect(failureOf(err)).toBe(expected);
