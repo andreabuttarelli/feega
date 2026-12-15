@@ -35,6 +35,11 @@
     return () => clearInterval(timer);
   });
 
+  function signin() {
+    waiting = true;
+    onsignin();
+  }
+
   function search(text: string) {
     connectors.search = text;
     clearTimeout(typed);
@@ -81,7 +86,7 @@
       <div class="body">
         <p class="lead">Sign in to Feega to connect apps.</p>
         <p class="muted">The rest of the app works without an account.</p>
-        <button type="button" class="primary" data-testid="connectors-signin" onclick={onsignin}>Sign in</button>
+        <button type="button" class="primary" data-testid="connectors-signin" onclick={signin}>Sign in</button>
       </div>
     {:else}
       <div class="tools">

@@ -68,6 +68,19 @@ describe('Connect apps dialog', () => {
     expect(all('connectors-row')).toEqual([]);
   });
 
+  it('lists again while the browser sign-in is pending', () => {
+    vi.useFakeTimers();
+    const on = show({ step: AppsStep.SignedOut, team: null, canManage: false, toolkits: [] });
+    on.onlist.mockClear();
+
+    pick('connectors-signin').click();
+    flushSync();
+    vi.advanceTimersByTime(3000);
+    vi.useRealTimers();
+
+    expect(on.onlist).toHaveBeenCalled();
+  });
+
   it('keeps a viewer from connecting', () => {
     show({ ...READY, canManage: false });
 
