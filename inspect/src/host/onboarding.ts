@@ -1,12 +1,12 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Onboarding } from '../messages';
-import { Editor, terminalEditor } from './usage';
 
 export type OnboardingStore = {
   read: () => Promise<Onboarding>;
   markSeen: () => Promise<unknown>;
+  reset: () => Promise<unknown>;
 };
 
 const GLOBAL_KEY = 'feegaInspect.onboarded';
@@ -16,12 +16,13 @@ export const onboardingPath = (home: string = homedir()) => join(home, ONBOARDIN
 
 export const memoryOnboardingStore = (): OnboardingStore => {
   let seen = Onboarding.Pending;
-  return { read: async () => seen, markSeen: async () => void (seen = Onboarding.Seen) };
+  return { read: async () => seen, markSeen: async () => void (seen = Onboarding.Seen), reset: async () => void (seen = Onboarding.Pending) };
 };
 
 export const globalStateOnboardingStore = (state: { get: (key: string) => unknown; update: (key: string, value: unknown) => PromiseLike<unknown> }): OnboardingStore => ({
   read: async () => (state.get(GLOBAL_KEY) === Onboarding.Seen ? Onboarding.Seen : Onboarding.Pending),
-  markSeen: () => Promise.resolve(state.update(GLOBAL_KEY, Onboarding.Seen))
+  markSeen: () => Promise.resolve(state.update(GLOBAL_KEY, Onboarding.Seen)),
+  reset: () => Promise.resolve(state.update(GLOBAL_KEY, undefined))
 });
 
 export const fileOnboardingStore = (path: string = onboardingPath()): OnboardingStore => ({
@@ -35,7 +36,8 @@ export const fileOnboardingStore = (path: string = onboardingPath()): Onboarding
   markSeen: async () => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify({ seen: Onboarding.Seen }));
-  }
+  },
+  reset: async () => rmSync(path, { force: true })
 });
 
 export const deviceOnboardingStore = (profile: OnboardingStore, path: string = onboardingPath()): OnboardingStore => {
@@ -43,10 +45,7 @@ export const deviceOnboardingStore = (profile: OnboardingStore, path: string = o
 
   return {
     read: async () => ((await device.read()) === Onboarding.Seen || (await profile.read()) === Onboarding.Seen ? Onboarding.Seen : Onboarding.Pending),
-    markSeen: () => Promise.all([device.markSeen(), profile.markSeen()])
+    markSeen: () => Promise.all([device.markSeen(), profile.markSeen()]),
+    reset: () => Promise.all([device.reset(), profile.reset()])
   };
 };
-
-export const seenOnboardingStore = (): OnboardingStore => ({ read: async () => Onboarding.Seen, markSeen: async () => undefined });
-
-export const terminalOnboardingStore = (env: NodeJS.ProcessEnv): OnboardingStore => (terminalEditor(env) === Editor.Desktop ? seenOnboardingStore() : fileOnboardingStore());

@@ -1,3 +1,3 @@
-export type OverlayState = { settings: boolean; onboarding: boolean };
+export type OverlayState = { settings: boolean };
 
-export const editorHidden = ({ settings, onboarding }: OverlayState) => settings || onboarding;
+export const editorHidden = ({ settings }: OverlayState) => settings;

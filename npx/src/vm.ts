@@ -57,7 +57,7 @@ export const projectedTransport = (transport: Transport, project: string | undef
 
 export type EditorWiring = { origin: SocketOrigin; transport: (transport: Transport) => Transport; platform: (platform: Platform) => Platform };
 
-const onboarded = { read: async () => Onboarding.Seen, markSeen: async () => undefined };
+const onboarded = { read: async () => Onboarding.Seen, markSeen: async () => undefined, reset: async () => undefined };
 
 const cloudHosted = ({ notices: _, ...platform }: Platform): Platform => ({ ...platform, onboarding: onboarded });
 

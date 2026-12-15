@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Notification, WebContentsView, app, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { dockBadge } from './dock-badge';
@@ -14,12 +14,10 @@ import { teamApi, type TeamRequest } from './team-api';
 import { teamsHost } from '../../../inspect/src/host/teams-host';
 import type { Team } from '../../../inspect/src/host/teams';
 import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } from './deep-link';
-import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
-import { machineEnv } from '../../../inspect/src/host/agents';
 import { LINKS } from './links';
 import { onboardingUrlAllowed } from './onboarding-links';
 import type { SignInProvider } from '../../../inspect/src/messages';
-import { finishOnboarding } from './onboarding-done';
+import { carryOnboarding, replayOnboarding } from './onboarding-replay';
 import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
 import { pidFile } from './pid-file';
@@ -91,6 +89,7 @@ app.whenReady().then(() => {
   }
   const userData = app.getPath('userData');
   const settings = settingsStore(userData);
+  void carryOnboarding(settings, fileOnboardingStore());
   const editor = editorSettings(editorSettingsPath(userData));
   if (settings.legacyTelemetryOff()) {
     editor.adoptTelemetryOff();
@@ -135,7 +134,6 @@ app.whenReady().then(() => {
     project,
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
-    onboarded: settings.get().onboarded,
     editor: editor.get()
   });
 
@@ -403,16 +401,7 @@ app.whenReady().then(() => {
     project = null;
     publish();
   });
-  ipcMain.handle(Channel.FinishOnboarding, async () => {
-    await finishOnboarding(settings, fileOnboardingStore());
-    publish();
-  });
-  ipcMain.handle(Channel.ReplayOnboarding, () => {
-    settings.replayOnboarding();
-    publish();
-  });
-  ipcMain.handle(Channel.DetectAgents, () => acpAgents(machineEnv()));
-  ipcMain.handle(Channel.Copy, (_event, text: string) => clipboard.writeText(text));
+  ipcMain.handle(Channel.ReplayOnboarding, () => replayOnboarding(fileOnboardingStore(), () => tabs.list().forEach((tab) => tabs.send(tab.id, Channel.ShowOnboarding))));
   ipcMain.handle(Channel.OpenUrl, (_event, url: string) => (onboardingUrlAllowed(url) ? shell.openExternal(url) : undefined));
   ipcMain.handle(Channel.DismissInvite, () => {
     settings.dismissInvite();

@@ -1145,6 +1145,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  async function replayOnboarding() {
+    await platform.onboarding.reset();
+    await showOnboarding();
+  }
+
   async function showOnboarding() {
     const state = await platform.onboarding.read();
     if (state === Onboarding.Pending) {
@@ -1859,6 +1864,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, audience: m.audience, other: m.other }),
     [ToHost.ProfileSkip]: profile.skip,
     [ToHost.TeamInvite]: (m) => profile.invite({ emails: m.emails, role: m.role }),
+    [ToHost.ReplayOnboarding]: () => replayOnboarding(),
     [ToHost.OnboardingStep]: (m) => ((onboardingStep = m.step), usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
     [ToHost.OnboardingDone]: (m) => (onboardingStep && usage?.track(UsageKind.OnboardingStep, { step: onboardingStep, outcome: ONBOARDING_OUTCOME[m.outcome] }), usage?.track(ONBOARDING_END[m.outcome]), platform.onboarding.markSeen()),
     [ToHost.Support]: (m) => supportAct(m.item, m.by),

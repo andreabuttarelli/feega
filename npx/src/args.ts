@@ -33,7 +33,7 @@ export enum Browser {
 }
 
 export type Args =
-  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; devPlugins?: string[] }
+  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; devPlugins?: string[]; replayOnboarding?: true }
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
@@ -46,7 +46,7 @@ export type Args =
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
   | { run: Run.Error; reason: string };
 
-const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open]
+const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open] [--onboarding]
 
 Opens the Feega editor on the web app in [dir] (default: this folder):
 starts its dev server, then a design panel in your browser. Edits are
@@ -62,6 +62,7 @@ question; so does a run without a terminal.
                or stops it), e.g. --url http://localhost:5173
   --port N     port of the editor (default: a free one)
   --no-open    do not open the browser
+  --onboarding show the first-run welcome chat again
   --help       this text
   --version    the version`;
 
@@ -150,6 +151,7 @@ const CHECK_COMMAND = 'check';
 const DEFAULT_REPORT = 'report.json';
 const NO_REPORT = 'pr-comment needs the report file';
 const LIVE_FLAG = '--live';
+const ONBOARDING_FLAG = '--onboarding';
 const DEVICE_FLAG = '--device';
 const ENTRY_FLAGS: Record<string, Entry> = { '--open': Entry.Project, '--yes': Entry.Project, '-y': Entry.Project, '--dashboard': Entry.Dashboard };
 const NO_CODE = 'connect needs the code shown by Feega Cloud';
@@ -235,6 +237,7 @@ export function argsOf(argv: string[], cwd: string): Args {
   let browser = Browser.Open;
   let url: string | undefined;
   let entry: Entry | undefined;
+  let replayOnboarding = false;
   const rest = [...argv];
 
   if (rest[0] === MCP_COMMAND) {
@@ -278,6 +281,10 @@ export function argsOf(argv: string[], cwd: string): Args {
       entry = ENTRY_FLAGS[arg];
       continue;
     }
+    if (arg === ONBOARDING_FLAG) {
+      replayOnboarding = true;
+      continue;
+    }
     if (arg === '--no-open') {
       browser = Browser.Stay;
       continue;
@@ -305,5 +312,5 @@ export function argsOf(argv: string[], cwd: string): Args {
   }
   const chosen = entry ?? (explicitDir ? Entry.Project : undefined);
 
-  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }) };
+  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }), ...(replayOnboarding && { replayOnboarding }) };
 }

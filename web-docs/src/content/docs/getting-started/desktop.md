@@ -57,7 +57,7 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 
 ## Using it
 
-- **Welcome chat.** The first launch shows the same flow as the editor: an optional full-screen **Sign in** (**Skip** or Esc moves on), then a chat with Designer about your project. See the [quick start](/getting-started/quick-start/). Replay it from Settings.
+- **Welcome chat.** The first launch shows the same flow as the editor: an optional full-screen **Sign in** (**Skip** or Esc moves on), then a chat with Designer about your project. See the [quick start](/getting-started/quick-start/). Replay it from **Show again** in Settings, from **Show onboarding** in the Feega menu, or from the **Welcome tour** item of the app menu.
 - **Start screen.** With no tab open you see **New project**, **Open folder** and your recent projects. No account is required. See [Start a new project](/getting-started/new-project/).
 - **Node.js.** The app needs Node.js 20 or newer and npm. At launch it reads your shell's `PATH` and adds the usual tool folders (Homebrew, nvm, Volta, `PNPM_HOME`, bun and others), so tools are found even when you open the app from the Dock. If Node.js is missing it shows an **Install Node.js** link and **Check again**.
 - **AI agents.** The AI chat starts the agents installed on your machine, and downloads their adapters into the app's data folder.
