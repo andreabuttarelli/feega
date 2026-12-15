@@ -11,6 +11,25 @@ export enum Framework {
   Generic = 'generic'
 }
 
+export const FRAMEWORK_LABELS: Record<Framework, string> = {
+  [Framework.SvelteKit]: 'SvelteKit',
+  [Framework.Nuxt]: 'Nuxt',
+  [Framework.Astro]: 'Astro',
+  [Framework.ReactRouter]: 'React Router',
+  [Framework.Next]: 'Next.js',
+  [Framework.Gatsby]: 'Gatsby',
+  [Framework.Angular]: 'Angular',
+  [Framework.Cra]: 'Create React App',
+  [Framework.Vite]: 'Vite',
+  [Framework.Generic]: 'Web app'
+};
+
+export function frameworkName(raw: string | null | undefined): string | null {
+  const known = Object.values(Framework).find((framework) => framework === raw);
+
+  return known && known !== Framework.Generic ? FRAMEWORK_LABELS[known] : null;
+}
+
 export enum Manager {
   Npm = 'npm',
   Pnpm = 'pnpm',

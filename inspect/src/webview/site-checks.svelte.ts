@@ -1,4 +1,4 @@
-import type { PageRow } from './pages';
+import { isNotFound, type PageRow } from './pages';
 import { LIMITS, PageOrder, issuesOfReport, mergeIssues, pageProblems, type CheckReport, type PageProblems } from './site-issues';
 
 type Heard = { route: string; report: CheckReport };
@@ -54,8 +54,8 @@ export function siteChecksState() {
   }
 
   function problems(rows: PageRow[]): PageProblems[] {
-    return rows.filter(canOpen).map((row) => {
-      const reports = Object.values(state.heard).filter((one) => one.route === row.route);
+    return rows.filter((row) => canOpen(row) && !isNotFound(row.route)).map((row) => {
+      const reports = Object.values(state.heard).filter((one) => one.route === row.route && !isNotFound(one.report.path));
       const issues = mergeIssues(reports.map(({ report }) => issuesOfReport(report, { statuses: state.statuses })));
 
       return pageProblems(row.route, reports.at(-1)?.report.path ?? row.route, issues, { checked: state.silent.includes(row.route) || reports.some(({ report }) => report.viewport.w <= LIMITS.phoneWidth), changed: state.changed.includes(row.route) });

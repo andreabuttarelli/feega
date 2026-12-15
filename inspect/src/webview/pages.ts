@@ -20,7 +20,7 @@ const QUERY_OR_HASH = /[?#].*$/;
 
 const pathOf = (route: string) => route.replace(QUERY_OR_HASH, '');
 
-const isNotFound = (path: string) => path.split('/').includes(NOT_FOUND_VALUE);
+export const isNotFound = (path: string) => path.split('/').includes(NOT_FOUND_VALUE);
 
 export function seenRoutes(seen: string[], route: string): string[] {
   const path = pathOf(route);

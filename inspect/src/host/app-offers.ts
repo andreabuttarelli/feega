@@ -1,21 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join, posix } from 'node:path';
-import { appChoicesIn, Framework, type RepoFacts } from '@feega/dev-run/run-plan';
+import { appChoicesIn, FRAMEWORK_LABELS, type RepoFacts } from '@feega/dev-run/run-plan';
 
 export type AppOffer = { name: string; path: string; framework: string; icon: string | null };
-
-const FRAMEWORK_LABELS: Record<Framework, string> = {
-  [Framework.SvelteKit]: 'SvelteKit',
-  [Framework.Nuxt]: 'Nuxt',
-  [Framework.Astro]: 'Astro',
-  [Framework.ReactRouter]: 'React Router',
-  [Framework.Next]: 'Next.js',
-  [Framework.Gatsby]: 'Gatsby',
-  [Framework.Angular]: 'Angular',
-  [Framework.Cra]: 'Create React App',
-  [Framework.Vite]: 'Vite',
-  [Framework.Generic]: 'Web app'
-};
 
 const ICON_FILES = ['public/favicon.svg', 'public/icon.svg', 'static/favicon.svg', 'app/icon.svg', 'src/app/icon.svg', 'favicon.svg', 'public/favicon.png', 'static/favicon.png', 'public/favicon.ico', 'static/favicon.ico', 'favicon.ico'];
 

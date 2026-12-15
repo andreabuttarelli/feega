@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appChoicesIn, appOf, Framework, Manager, NodeLine, planFile, PlanRefusal, PortPolicy, runPlan, textsWanted, type RepoFacts } from './run-plan';
+import { appChoicesIn, appOf, Framework, frameworkName, Manager, NodeLine, planFile, PlanRefusal, PortPolicy, runPlan, textsWanted, type RepoFacts } from './run-plan';
 
 const SANDBOX = { host: '0.0.0.0', port: 4174 };
 const LOOPBACK = { host: '127.0.0.1', port: 51234 };
@@ -439,3 +439,16 @@ describe('which package manager a project uses, and why', () => {
   });
 });
 
+
+describe('frameworkName', () => {
+  it('turns the id of a framework into the name people use', () => {
+    expect(frameworkName('next')).toBe('Next.js');
+    expect(frameworkName('sveltekit')).toBe('SvelteKit');
+  });
+
+  it('has no name for a generic or unknown app', () => {
+    expect(frameworkName('generic')).toBeNull();
+    expect(frameworkName('whatever')).toBeNull();
+    expect(frameworkName(undefined)).toBeNull();
+  });
+});

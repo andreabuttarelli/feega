@@ -94,6 +94,13 @@ describe('the chat', () => {
     expect(id('onboarding-chat')!.textContent).toContain('Nothing changes until you approve.');
   });
 
+  it('does not freeze when two top issues read the same', () => {
+    chat({ report: projectReport([page([IssueKind.LinkBroken]), page([IssueKind.LinkBroken])]) });
+
+    expect(id('onboarding-chat')!.textContent).toContain('Meanwhile I found 2 things to improve.');
+    expect(id('onboarding-suggest')).not.toBeNull();
+  });
+
   it('Suggest fixes starts the fixes, then finishes onboarding', async () => {
     const { onsuggest, ondone } = chat({ report: projectReport([page([IssueKind.LinkBroken])]) });
     id('onboarding-suggest')!.click();

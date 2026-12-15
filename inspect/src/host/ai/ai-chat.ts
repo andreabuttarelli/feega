@@ -224,7 +224,7 @@ export function aiChat(deps: AiChatDeps) {
       deliver(chat, event);
       return;
     }
-    chat.settling = recorded(chat).then(() => deliver(chat, event)).then(() => runEnded(chat));
+    chat.settling = recorded(chat).then(() => deliver(chat, event));
   };
 
   const explained = (agent: AcpId, event: AgentEvent): AgentEvent => {
@@ -492,6 +492,8 @@ export function aiChat(deps: AiChatDeps) {
     const turn = record.items.slice(from);
     const fallback = peer ? null : modelFallback(record.configs, answerOf(turn), tried);
     if (!fallback) {
+      await runEnded(chat);
+
       return outcomeOf(chat, turn);
     }
     const rejected = record.configs.find((config) => config.id === fallback.id)?.current ?? '';

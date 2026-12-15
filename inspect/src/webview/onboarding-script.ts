@@ -37,8 +37,8 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 const listOf = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 const COMPLIMENTS: ((facts: Facts) => string | null)[] = [
-  ({ framework, pages }) => (framework && pages > 0 ? `${framework} with ${plural(pages, 'page', 'pages')} is a solid base.` : null),
-  ({ framework, pages }) => (framework && pages === 0 ? `${framework} is a solid base.` : null),
+  ({ framework, pages }) => (framework && pages > 0 ? `A ${framework} project with ${plural(pages, 'page', 'pages')} is a solid base.` : null),
+  ({ framework, pages }) => (framework && pages === 0 ? `A ${framework} project is a solid base.` : null),
   ({ framework, pages }) => (!framework && pages > 0 ? `${plural(pages, 'page', 'pages')} is a good start.` : null),
   ({ fonts }) => (fonts.length > 0 && fonts.length <= 2 ? `${listOf(fonts)} keeps the type consistent.` : null),
   ({ colours }) => (colours > 0 ? `${plural(colours, 'colour', 'colours')} defined as tokens keeps the palette consistent.` : null)
@@ -54,7 +54,7 @@ function greetingOf(facts: Facts): Line {
 }
 
 function findingsOf(report: ProjectReport): Line[] {
-  const items = report.top.map(({ page, issue }) => `${RULES[issue.kind].label} on ${page.route}`);
+  const items = [...new Set(report.top.map(({ page, issue }) => `${RULES[issue.kind].label} on ${page.route}`))];
 
   return [{ text: `Meanwhile I found ${plural(report.total, 'thing', 'things')} to improve.`, items }, { text: TEAM }];
 }

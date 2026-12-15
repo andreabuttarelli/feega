@@ -17,9 +17,18 @@ describe('siteChecksState', () => {
 
   it('counts a page that never answered the phone look as checked, so the report does not wait forever', () => {
     const checks = siteChecksState();
-    checks.unanswered('/feega-not-found');
+    checks.unanswered('/about');
 
-    expect(checks.problems([row('/feega-not-found')])[0].checked).toBe(true);
+    expect(checks.problems([row('/about')])[0].checked).toBe(true);
+  });
+
+  it('never lists the probe page that looks for a missing address', () => {
+    const checks = siteChecksState();
+    checks.heard('/feega-not-found::phone', '/feega-not-found', phoneReport({ path: '/feega-not-found', errors: [crash] }));
+    checks.heard('/blog/[slug]::phone', '/blog/[slug]', phoneReport({ path: '/blog/feega-not-found', errors: [crash] }));
+
+    expect(checks.problems([row('/feega-not-found'), row('/blog/[slug]')]).map((p) => p.route)).toEqual(['/blog/[slug]']);
+    expect(checks.problems([row('/blog/[slug]')])[0].count).toBe(0);
   });
 
   it('forgets that a page never answered once it is edited', () => {

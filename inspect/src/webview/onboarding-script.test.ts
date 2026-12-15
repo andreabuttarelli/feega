@@ -19,6 +19,22 @@ describe('the Designer script', () => {
     expect(greeting.text).toContain('12 colours');
   });
 
+  it('reads naturally with the framework, and without it when the pages are all there is', () => {
+    const named = scriptOf({ facts: FACTS, report: null, provider: true }).lines[0].text;
+    const unnamed = scriptOf({ facts: { ...FACTS, framework: null, fonts: [], colours: 0 }, report: null, provider: true }).lines[0].text;
+
+    expect(named).toContain("Hi, I'm Designer. A Next.js project with 6 pages is a solid base.");
+    expect(unnamed).toBe("Hi, I'm Designer. 6 pages is a good start.");
+  });
+
+  it('lists a finding once when two top issues read the same', () => {
+    const twins = projectReport([page('/', [issue(IssueKind.LinkBroken, Severity.Error)]), page('/', [issue(IssueKind.LinkBroken, Severity.Error)])])!;
+    const [, found] = scriptOf({ facts: FACTS, report: twins, provider: true }).lines;
+
+    expect(found.items).toEqual(['Broken link on /']);
+    expect(found.text).toContain('2 things');
+  });
+
   it('names only the facts it has', () => {
     const [greeting] = scriptOf({ facts: { framework: null, pages: 0, fonts: [], colours: 0 }, report: null, provider: true }).lines;
 

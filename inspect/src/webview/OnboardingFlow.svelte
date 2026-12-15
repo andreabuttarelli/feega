@@ -151,7 +151,7 @@
             <div class="bubble" data-testid="onboarding-message">
               <p>{line.text}</p>
               {#if line.items}
-                <ul>{#each line.items as item (item)}<li>{item}</li>{/each}</ul>
+                <ul>{#each line.items as item, at (at)}<li>{item}</li>{/each}</ul>
               {/if}
             </div>
           </div>

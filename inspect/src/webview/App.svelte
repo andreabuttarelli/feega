@@ -288,6 +288,8 @@
   import { aiDraft } from './ai-state.svelte';
   import { siteChecks } from './site-checks.svelte';
   import ProjectReportCard from './ProjectReportCard.svelte';
+  import { REPORT_SETTLE_MS, settled } from './onboarding-settle.svelte';
+  import { frameworkName } from '@feega/dev-run/run-plan';
   import { projectReport, reportSummary } from './project-report';
   import { agentFor, fixBatch, ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
   import { checkoutOf } from '../host/agent-runs/checkout';
@@ -604,6 +606,7 @@
   let checksOpen = $state(false);
   let reportClosed = $state(false);
   const fullReport = $derived(projectReport(siteChecks.problems(pages)));
+  const settledReport = settled(() => fullReport, REPORT_SETTLE_MS);
   const report = $derived(reportClosed ? null : fullReport);
   let prefsHeard = $state(false);
   let ledger: Ledger = { day: '', started: 0, keys: [] };
@@ -1201,7 +1204,7 @@
     toHost({ kind: ToHost.OnboardingDone, outcome });
   }
 
-  const onboardingFacts = $derived({ framework: serverInfo?.framework ?? null, pages: pages.length, fonts: palette.fonts, colours: palette.tokens.length });
+  const onboardingFacts = $derived({ framework: frameworkName(serverInfo?.framework), pages: pages.length, fonts: palette.fonts, colours: palette.tokens.length });
   const designerAvatar = () => document.querySelector<HTMLElement>(`[data-testid="rail-agent"][data-slug="${QUICK_ASK_SLUG}"]`);
   const hasProvider = $derived(providerOf(ai.agent, ai.agents) !== null);
   const DESIGN_PASS_ASK = 'Review the design of this project: spacing, hierarchy, copy and accessibility. Keep the changes small and say what you changed.';
@@ -4215,7 +4218,7 @@
 {/if}
 
 {#if onboarding === Onboarding.Pending}
-  <OnboardingFlow {account} facts={onboardingFacts} report={fullReport} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
+  <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
 {#if reopened}
   <OnboardingDialog start={OnboardingStep.Agents} {account} profile={profileView} invited={teamInvited} onprofile={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskipprofile={() => toHost({ kind: ToHost.ProfileSkip })} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={() => (reopened = false)} />
