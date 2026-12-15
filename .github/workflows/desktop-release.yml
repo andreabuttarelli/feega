@@ -24,19 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            name: mac-arm64
-            targets: --mac zip dmg --arm64
-          - os: macos-latest
-            name: mac-x64
-            targets: --mac zip dmg --x64
-          - os: windows-latest
-            name: win-x64
-            targets: --win nsis --x64
-          - os: ubuntu-24.04
-            name: linux-x64
-            targets: --linux AppImage deb --x64
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]' || '[{"os":"macos-latest","name":"mac-arm64","targets":"--mac zip dmg --arm64"},{"os":"macos-latest","name":"mac-x64","targets":"--mac zip dmg --x64"},{"os":"windows-latest","name":"win-x64","targets":"--win nsis --x64"},{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
