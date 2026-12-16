@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Category } from '$lib/server/composio/categories';
-import type { ToolkitsPort } from '$lib/server/composio/toolkits-port';
+import { ToolkitsError, ToolkitsFailure, type ToolkitsPort } from '$lib/server/composio/toolkits-port';
 import type { AppsPort } from '$lib/server/mcp/ports';
 
 const memberships = vi.hoisted(() => ({
@@ -40,6 +40,21 @@ const call = (handler: unknown, method: string, token: string, path = '', body?:
 
   return (handler as Handler)({ request, url });
 };
+
+describe('/api/v1/apps failures', () => {
+  it.each([
+    [ToolkitsFailure.NotConfigured, 503, 'apps_not_configured'],
+    [ToolkitsFailure.Unavailable, 502, 'apps_unavailable']
+  ])('answers %s with %i %s', async (kind, status, error) => {
+    const list = vi.spyOn(toolkits, 'list').mockRejectedValueOnce(new ToolkitsError('x', 502, kind));
+
+    const res = await call(root.GET, 'GET', 'ada');
+
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ error });
+    list.mockRestore();
+  });
+});
 
 describe('/api/v1/apps', () => {
   it('lists the toolkits of the team with the search and category asked', async () => {

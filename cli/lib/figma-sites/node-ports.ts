@@ -9,7 +9,7 @@ const NPM_INSTALL = ['install', '--no-audit', '--no-fund', '--no-progress'];
 const NPM_BUILD = ['run', 'build'];
 const TAIL_LINES = 3;
 const LOCALHOST = '127.0.0.1';
-const NO_TRACKING = { FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', ASTRO_TELEMETRY_DISABLED: '1' };
+const NO_TRACKING = { FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', ASTRO_TELEMETRY_DISABLED: '1', ELECTRON_RUN_AS_NODE: '1' };
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html',

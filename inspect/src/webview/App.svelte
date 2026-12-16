@@ -83,7 +83,7 @@
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, PREVIEW_MIN_PX, canTogglePreview, previewFits, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { FormKind, Patch, Viewer, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
-  import { Hold } from '../messages';
+  import { Hold, MessageOrigin } from '../messages';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import PageStateSwitch from './PageStateSwitch.svelte';
@@ -292,7 +292,8 @@
   import { REPORT_SETTLE_MS, settled } from './onboarding-settle.svelte';
   import { frameworkName } from '@feega/dev-run/run-plan';
   import { partialReport, projectReport, reportSummary, type ProjectReport } from './project-report';
-  import { agentFor, fixBatch, ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
+  import { fixBatch, ledgerAfter, ledgerOf, nextRuns, providerOf, type Ledger } from './proactive';
+  import { runPrompt, taskOf } from './fix-run';
   import { checkoutOf } from '../host/agent-runs/checkout';
   import type { Entered } from '../host/agent-runs/entry';
   import { RunStatus } from '../host/agent-runs/run-view';
@@ -611,9 +612,8 @@
   const settledReport = settled(() => liveReport, REPORT_SETTLE_MS);
   const report = $derived(reportClosed ? null : fullReport);
   let prefsHeard = $state(false);
-  let ledger: Ledger = { day: '', started: 0, keys: [] };
+  let ledger: Ledger = { day: '', runs: {}, keys: [] };
   let fixesHeld = $state(false);
-  const FIX_ASK = 'Keep the change small. End with one sentence on why it helps a visitor.';
   const ACTIVE_RUNS = new Set<string>([RunStatus.Working, RunStatus.Review]);
   const fixing = $derived(ai.runs.filter((run) => ACTIVE_RUNS.has(run.status)).length);
   const working = $derived(ai.chats.filter((chat) => chat.running).length);
@@ -625,15 +625,14 @@
       return;
     }
     const today = localDay();
-    const fixes = fixBatch(nextFixes(source, ledger, today), checkout, working);
-    if (fixes.length === 0) {
+    const runs = fixBatch(nextRuns(source, ledger, today), checkout, working);
+    if (runs.length === 0) {
       return;
     }
-    ledger = ledgerAfter(ledger, fixes, today);
+    ledger = ledgerAfter(ledger, runs, today);
     savePrefs();
-    for (const item of fixes) {
-      const { page, issue } = item;
-      toHost({ kind: ToHost.AiSend, text: `${fixPrompt(page, fileOfRoute(page.route), issue)}\n${FIX_ASK}`, context: null, images: [], run: provider as AcpId, slug: agentFor(item) });
+    for (const run of runs) {
+      toHost({ kind: ToHost.AiSend, text: runPrompt(run, fileOfRoute), context: null, images: [], run: provider as AcpId, slug: run.agent, origin: MessageOrigin.Feega, task: taskOf(run) });
     }
   }
 
@@ -1207,6 +1206,11 @@
     toHost({ kind: ToHost.OnboardingDone, outcome });
   }
 
+  const onboardingPlan = $derived(
+    settledReport.value
+      ? nextRuns(settledReport.value, ledger, localDay()).map(({ agent, fixes }) => ({ name: roster.defs.find((def) => def.slug === agent)?.name ?? agent, count: fixes.length }))
+      : []
+  );
   const onboardingFacts = $derived({ framework: frameworkName(serverInfo?.framework), pages: pages.length, fonts: palette.fonts, colours: palette.tokens.length });
   const designerAvatar = () => document.querySelector<HTMLElement>(`[data-testid="rail-agent"][data-slug="${QUICK_ASK_SLUG}"]`);
   const hasProvider = $derived(providerOf(ai.agent, ai.agents) !== null);
@@ -2223,7 +2227,7 @@
     if (!prefs) {
       return;
     }
-    ledger = prefs.proactive ?? ledger;
+    ledger = ledgerOf(prefs.proactive, ledger);
     savedPrefs = true;
     size = savedSize(prefs.size);
     custom = prefs.custom;
@@ -4221,7 +4225,7 @@
 {/if}
 
 {#if onboarding === Onboarding.Pending && onboardingMode === OnboardingMode.Chat}
-  <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
+  <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
 {#if (onboarding === Onboarding.Pending && onboardingMode === OnboardingMode.Dialog) || reopened}
   <OnboardingDialog start={reopened ? OnboardingStep.Agents : OnboardingStep.Welcome} {account} profile={profileView} invited={teamInvited} onprofile={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskipprofile={() => toHost({ kind: ToHost.ProfileSkip })} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={reopened ? () => (reopened = false) : finishOnboarding} />

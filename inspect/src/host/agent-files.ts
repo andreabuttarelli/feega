@@ -53,10 +53,16 @@ const sameAs = (a: AgentDef, b: AgentDef): boolean => a.slug === b.slug && a.nam
 
 const BLANK = newAgent([]);
 
-const isUntouchedSeed = (agent: AgentDef): boolean => LEGACY_SEEDS.some((seed) => sameAs(agent, seed)) || sameAs({ ...agent, slug: BLANK.slug }, BLANK);
+const isLegacySeed = (agent: AgentDef): boolean => LEGACY_SEEDS.some((seed) => sameAs(agent, seed));
+
+const isUntouchedSeed = (agent: AgentDef): boolean => isLegacySeed(agent) || sameAs({ ...agent, slug: BLANK.slug }, BLANK);
 
 export async function withTeam(root: string, provider: string | null): Promise<AgentDef[]> {
-  const agents = await loadAgents(root);
+  const loaded = await loadAgents(root);
+  const stale = loaded.filter(isLegacySeed);
+  await Promise.all(stale.map((agent) => rm(fileOf(root, agent.slug), { force: true })));
+
+  const agents = loaded.filter((agent) => !isLegacySeed(agent));
   if (provider === null || (await teamAdded(root))) {
     return agents;
   }

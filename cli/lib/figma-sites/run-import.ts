@@ -15,8 +15,8 @@ export const homeMigration = (cwd: string) => (ask: { url: string; dir: string }
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, POLITE_MS));
 
-export async function runImport({ url, dir, cwd, check, say }: RunImport): Promise<Outcome> {
-  const site = await PlaywrightSite.open(await launchChromium(cwd, say));
+export async function runImport({ url, dir, check, say }: RunImport): Promise<Outcome> {
+  const site = await PlaywrightSite.open(await launchChromium(say));
   try {
     return await importSite({ url, dir, limit: PAGE_LIMIT, check }, { crawler: site, judge: site, builder: npmBuilder, sink: fileSink, serve: serveFolder, pause, say });
   } finally {
