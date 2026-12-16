@@ -19,6 +19,7 @@
   import Blocks from '@lucide/svelte/icons/blocks';
   import { connectors, openConnectors } from './connectors.svelte';
   import { latestOf } from './agent-open';
+  import type { ConnectAction } from '../host/ai/transcript';
   import ConnectCard from './ConnectCard.svelte';
   import { cardOf, Cta, LINKS } from './connect-card';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -88,6 +89,12 @@
     }
     host(PER_CHAT.has(message.kind) && store.chat ? ({ ...message, chat: store.chat } as HostMessage) : message);
   }
+
+  const opensAt = (task: number): number => {
+    const reply = store.items.findIndex((item, at) => at > task && item.kind === ItemKind.Agent);
+
+    return reply === -1 ? task : reply;
+  };
 
   const COPIED_MS = 1200;
 
@@ -381,6 +388,13 @@
   }
 </script>
 
+{#snippet cards(apps: ConnectAction[])}
+  <div class="connects">{#each apps as app (app.toolkit)}
+    {@const card = cardOf(app, connectors.view)}
+    <ConnectCard {card} onact={() => (LINKS[card.link].act === Cta.Manage ? openConnectors() : tohost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }))} ondetails={openConnectors} />
+  {/each}</div>
+{/snippet}
+
 {#snippet glyph(id: string, label: string, size: number)}
   {@const m = markOf(id, label)}
   {#if m.logo}
@@ -513,12 +527,7 @@
     {/if}
     {#each store.items as item, i (i)}
       {#if item.kind === ItemKind.User && item.origin}
-        {#if item.connect}
-          <div class="connects">{#each item.connect as app (app.toolkit)}
-            {@const card = cardOf(app, connectors.view)}
-            <ConnectCard {card} onact={() => (LINKS[card.link].act === Cta.Manage ? openConnectors() : tohost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }))} ondetails={openConnectors} />
-          {/each}</div>
-        {/if}
+        {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
         <div class="user">
@@ -543,6 +552,7 @@
         <div class="reply">
           <div class="agent" role="presentation" onclick={copyCode}>{@html markdown(item.text)}</div>
         </div>
+        {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
       {:else if item.kind === ItemKind.Thought}
         {#if rules.thoughts}<details class="thought"><summary>Thinking</summary><div>{item.text}</div></details>{/if}
       {:else if item.kind === ItemKind.Tool}

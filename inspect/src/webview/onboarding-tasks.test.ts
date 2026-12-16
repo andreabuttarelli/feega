@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { MESSAGE_TOOL } from '../agents/team-roster';
-import { TITLES } from './onboarding-colleagues';
+import { TITLES, WHY } from './onboarding-colleagues';
 import { TASKS, taskTextOf } from './onboarding-tasks';
 
 describe('the first tasks of the team', () => {
@@ -47,5 +47,13 @@ describe('the first tasks of the team', () => {
     expect(taskTextOf('seo-geo')).toMatch(/Search Console/);
     expect(taskTextOf('seo-geo')).toMatch(/other tools/i);
     expect(TASKS.find((task) => task.slug === 'seo-geo')!.connect).toEqual([]);
+  });
+
+  it('has Growth and SEO & GEO say why they need the app, in one or two lines, before asking', () => {
+    for (const slug of ['growth', 'seo-geo']) {
+      expect(taskTextOf(slug)).toContain(WHY[slug]);
+      expect(taskTextOf(slug)).toMatch(/one or two lines.*why/i);
+    }
+    expect(WHY['seo-geo']).toMatch(/searches show your site/);
   });
 });

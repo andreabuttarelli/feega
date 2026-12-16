@@ -23,12 +23,12 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function card() {
+function card(reply?: string) {
   const tohost = vi.fn();
   ai.agents = [{ id: 'claude', label: 'Claude Code', installed: true } as never];
   ai.agent = 'claude';
   ai.state = AiState.Ready;
-  ai.items = [{ kind: ItemKind.User, text: 'Look at the analytics', context: null, origin: TaskOrigin.Feega, connect: [{ label: 'Google Analytics', toolkit: 'googleanalytics' }, { label: 'PostHog', toolkit: 'posthog' }] }];
+  ai.items = [{ kind: ItemKind.User, text: 'Look at the analytics', context: null, origin: TaskOrigin.Feega, connect: [{ label: 'Google Analytics', toolkit: 'googleanalytics' }, { label: 'PostHog', toolkit: 'posthog' }] }, ...(reply ? [{ kind: ItemKind.Agent, text: reply }] : [])] as never;
   mounted = mount(AiPanel, { target: document.body, props: { context: null, tohost, capture: async () => null } });
   flushSync();
 
@@ -38,6 +38,14 @@ function card() {
 const text = (selector: string) => document.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
 
 describe('connect cards after a task from Feega', () => {
+  it('shows the agent explanation above the cards', () => {
+    card('To tell you which pages bring visitors, I need your analytics.');
+    const reason = document.querySelector('.reply')!;
+    const cards = document.querySelector('.connects')!;
+
+    expect(reason.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('does not render the Feega task itself', () => {
     card();
 

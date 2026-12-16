@@ -42,4 +42,9 @@ export const COLLEAGUES: Colleague[] = [
   { id: 'growth', parts: [`${TITLES.growth} here. I find where visitors drop off. Connect me to `, { app: App.GoogleAnalytics }, ' or ', { app: App.PostHog }, ' and I read your real numbers.'] }
 ];
 
+export const WHY: Record<string, string> = {
+  growth: 'To tell you which pages bring visitors and where they drop off, I need your analytics. Connect one of these:',
+  'seo-geo': 'To see which searches show your site and which pages Google indexes, I need your Search Console.'
+};
+
 export const textOf = (parts: Part[]): string => parts.map((part) => (typeof part === 'string' ? part : APPS[part.app].label)).join('');
