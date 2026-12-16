@@ -1948,3 +1948,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## L'editor si blocca all'apertura e l'e2e va in timeout sul primo clic
 
 **Segnale:** `editor.e2e.mjs` va in timeout su `frame.locator('h1').click()` (o lo screenshot non finisce mai) mentre vitest è verde. **Mossa:** un `$effect` che legge e riscrive lo stesso `$state` gira in loop. Dentro un effetto, lo stato che si legge solo per calcolare il nuovo valore va in `untrack` (`track` in `agent-focus.svelte.ts`). Si trova in fretta bisecando i merge `--first-parent` con `node npx/build.mjs` e l'e2e a ogni passo.
+
+## L'e2e passa su macOS e cade su Linux: un drag si ferma dopo il primo movimento
+
+**Segnale:** i test di trascinamento in `editing.e2e.mjs` falliscono solo su ubuntu e windows, la pagina non cambia e non arriva nessun `pointerup`. **Mossa:** riprodurlo in un container Linux (`node:22-bookworm`, `npm ci`, `npx playwright install --with-deps chromium`) e stampare gli eventi su `window` in cattura: un `dragstart` seguito da `pointercancel` è un drag nativo del browser che prende il posto dei pointer event. L'overlay della pagina lo annulla con `ondragstart`.
