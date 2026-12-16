@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mark } from '../../../packages/home-ui/src/mark';
   import { onMount, untrack } from 'svelte';
   import { AccountState, OnboardingOutcome, OnboardingStep } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
@@ -131,17 +132,17 @@
 <svelte:window onkeydown={key} />
 
 <div class="screen" role="alertdialog" aria-modal="true" aria-labelledby="onb-title" tabindex="-1" data-testid="onboarding" bind:this={root}>
-  <button type="button" class="skip" data-testid="onboarding-close" onclick={skip}>Skip</button>
-
   {#if phase === Phase.SignIn}
     <div class="center sign-in">
-      <h1 id="onb-title">design in your codebase</h1>
-      <p class="sub">Sign in to sync projects, invite your team and use Feega Cloud. You can use Feega without an account.</p>
-      <button type="button" class="primary" data-primary data-testid="onboarding-sign-in" disabled={waiting} onclick={onsignin}>{waiting ? 'Waiting for the browser…' : 'Sign in'}</button>
+      <h1 id="onb-title" class="brand">{@html mark(30)}<span>feega</span></h1>
+      <p class="sub">Your design team that works<br />right in your codebase</p>
+      <button type="button" class="primary pill" data-primary data-testid="onboarding-sign-in" disabled={waiting} onclick={onsignin}>{waiting ? 'Waiting for the browser…' : 'Sign in →'}</button>
       {#if waiting}<button type="button" class="ghost" data-testid="onboarding-cancel" onclick={oncancel}>cancel</button>{/if}
       {#if account.state === AccountState.Cancelled}<p class="hint">Sign-in cancelled or timed out.</p>{/if}
     </div>
+    <button type="button" class="skip-now" data-testid="onboarding-close" onclick={skip}>Skip for now</button>
   {:else}
+    <button type="button" class="skip" data-testid="onboarding-close" onclick={skip}>Skip</button>
     <div class="center chat" data-testid="onboarding-chat">
       <h1 id="onb-title" class="sr">Chat with Designer</h1>
       <div class="messages" aria-live="polite">
@@ -193,9 +194,75 @@
     align-items: center;
     justify-content: center;
     padding: var(--ui-space-2);
-    background: var(--ui-panel);
+    background: #000;
     color: var(--ui-text);
     outline: none;
+  }
+
+  .sign-in {
+    gap: 0;
+  }
+
+  .sign-in h1 {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 32px;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+  }
+
+  .sign-in .sub {
+    margin-top: 20px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--ui-text-2);
+  }
+
+  .sign-in .pill {
+    margin-top: 40px;
+    min-width: 0;
+    height: 40px;
+    padding: 0 22px;
+    border-radius: 999px;
+    background: #fff;
+    color: #000;
+  }
+
+  .sign-in .pill:focus {
+    outline: none;
+  }
+
+  .sign-in .pill:focus-visible {
+    outline: 1px solid rgb(255 255 255 / 40%);
+    outline-offset: 4px;
+  }
+
+  .sign-in h1 {
+    color: #fff;
+  }
+
+  .sign-in .ghost,
+  .sign-in .hint {
+    margin-top: 16px;
+  }
+
+  .skip-now {
+    position: absolute;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 8px;
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .skip-now:hover {
+    color: var(--ui-text);
   }
 
   .skip {
