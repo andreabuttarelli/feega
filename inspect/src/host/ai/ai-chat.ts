@@ -21,7 +21,6 @@ const OUTSIDE = 'is outside the workspace';
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
-const FORGOT = "New session — the agent doesn't remember earlier messages";
 const TITLE_MAX = 40;
 const KEPT_CHATS = 50;
 const NOT_IN_CHAT = 'This tool works only inside a Feega agent chat.';
@@ -316,7 +315,7 @@ export function aiChat(deps: AiChatDeps) {
       const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: deps.mcp(record.id), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
       chat.live = session;
       if (record.items.length && !session.resumed && !record.handoff) {
-        record.items = [...record.items, { kind: ItemKind.Note, text: FORGOT }];
+        record.handoff = agent.label;
       }
       record.sessionId = session.id;
       return true;
