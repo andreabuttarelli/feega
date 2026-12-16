@@ -88,13 +88,8 @@ const newProjectCard = (nav: HomeNav, alone: boolean) =>
     el('div', {}, el('div', { class: 'name', text: 'new project' }), el('div', { class: 'hint', text: 'pick a framework and a template. feega sets it up and opens the editor.' }))
   );
 
-const migrateCard = (nav: HomeNav, alone: boolean) =>
-  el(
-    'button',
-    { class: `card open migrate${alone ? ' wide' : ''}`, on: nav.migrate },
-    art('start', alone ? 10 : 6),
-    el('div', {}, el('div', { class: 'name', text: 'migrate from figma sites' }), el('div', { class: 'hint', text: 'copy a Figma Sites site into your own project. feega downloads it and opens the editor.' }))
-  );
+const migrateChip = (nav: HomeNav) =>
+  el('button', { class: 'chip migrate', on: nav.migrate, html: `${logoSvg('Figma')}<span>Figma Sites user? Export your site to your computer →</span>` });
 
 const typedField = (placeholder: string, field: string) => {
   const input = el('input', { class: 'text-input' }) as HTMLInputElement;
@@ -159,7 +154,8 @@ export const dashboardView = (model: HomeModel, host: HomeHost, nav: HomeNav, op
       'div',
       { class: 'dash' },
       el('div', { class: 'dash-head' }, el('div', {}, ...heading(options, 'projects'), ...lead), ...(actions.length ? [el('div', { class: 'actions' }, ...actions)] : [])),
-      el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(nav, alone), migrateCard(nav, alone), entry.openCard(host, alone)), ...model.rows.map(homeCard(host)))
+      migrateChip(nav),
+      el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(nav, alone), entry.openCard(host, alone)), ...model.rows.map(homeCard(host)))
     );
   }
 });

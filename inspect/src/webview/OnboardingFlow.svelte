@@ -4,13 +4,14 @@
   import { AccountState, OnboardingOutcome, OnboardingStep } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
-  import { Ending, Pace, Phase, flipOf, scriptOf, type Facts } from './onboarding-script';
+  import { Ending, Pace, Phase, flipOf, scriptOf, type Facts, type Plan } from './onboarding-script';
   import type { ProjectReport } from './project-report';
 
   type Props = {
     account: { state: AccountState };
     facts: Facts;
     report: ProjectReport | null;
+    plan?: Plan;
     provider: boolean;
     pace?: Pace;
     suspended?: boolean;
@@ -35,7 +36,7 @@
   const FLY_MS = 520;
   const FLY_EASING = 'cubic-bezier(0.87, 0, 0.13, 1)';
 
-  let { account, facts, report, provider, pace = Pace.Typed, suspended = false, target, onsignin, oncancel, onsuggest, ondesign, oninstall, onstep, ondone }: Props = $props();
+  let { account, facts, report, plan = [], provider, pace = Pace.Typed, suspended = false, target, onsignin, oncancel, onsuggest, ondesign, oninstall, onstep, ondone }: Props = $props();
 
   const reduced = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -45,7 +46,7 @@
   let typed = $state('');
   let hurried = $state(false);
 
-  const script = $derived(scriptOf({ facts, report, provider, hurried }));
+  const script = $derived(scriptOf({ facts, report, provider, hurried, plan }));
   const currentId = $derived(script.lines[shown]?.id ?? null);
   const finished = $derived(shown >= script.lines.length);
   const waiting = $derived(account.state === AccountState.Waiting);

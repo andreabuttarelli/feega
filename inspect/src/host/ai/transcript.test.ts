@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AgentEventKind, ToolStatus, type ToolView } from './agent-session';
+import { MessageOrigin } from '../../messages';
 import { ItemKind, answered, heard, said, type Item } from './transcript';
 
 const tool = (status: ToolStatus, title = 'Edit a.ts'): ToolView => ({ id: 't1', title, kind: 'edit', status, diffs: [] });
@@ -64,5 +65,17 @@ describe('the chat transcript', () => {
     const images = [{ hash: 'a'.repeat(64), mimeType: 'image/png' }];
 
     expect(said([], 'see', null, images)).toEqual([{ kind: ItemKind.User, text: 'see', context: null, images }]);
+  });
+});
+
+describe('who wrote a message', () => {
+  it('marks a message Feega wrote, with its task card', () => {
+    const task = { title: 'Fixing 1 problem on /', rows: [], queued: 0 };
+
+    expect(said([], 'Fix it', null, [], { origin: MessageOrigin.Feega, task })).toEqual([{ kind: ItemKind.User, text: 'Fix it', context: null, images: [], origin: MessageOrigin.Feega, task }]);
+  });
+
+  it('leaves the origin off an ordinary message, so old transcripts read as the user\'s', () => {
+    expect(said([], 'hi', null)[0]).not.toHaveProperty('origin');
   });
 });
