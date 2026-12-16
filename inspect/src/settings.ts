@@ -21,7 +21,8 @@ export enum SettingKey {
   Motion = 'feegaInspect.motion',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
-  AgentCheckout = 'feegaInspect.agentCheckout'
+  AgentCheckout = 'feegaInspect.agentCheckout',
+  ChatOnboarding = 'feegaInspect.chatOnboarding'
 }
 
 export enum StylingChoice {
@@ -149,6 +150,12 @@ export const SETTINGS: SettingRow[] = [
     key: SettingKey.Motion, group: SettingGroup.General,
     label: 'Motion timeline (experimental)',
     hint: 'A timeline for the animations and transitions of the page: scrub them, change keyframes, duration, delay and easing, and write them back to CSS or Tailwind classes.',
+    fallback: false
+  },
+  {
+    key: SettingKey.ChatOnboarding, group: SettingGroup.General,
+    label: 'Chat onboarding (experimental)',
+    hint: 'First run opens a chat with Designer instead of the step dialog. The FEEGA_CHAT_ONBOARDING=1 environment variable turns it on too.',
     fallback: false
   }
 ];

@@ -12,7 +12,7 @@ const CLI = here('../dist/cli.cjs');
 const SHOTS = join(homedir(), 'Documents/feega-videos/screens');
 const PORT = 4723;
 const READY_MS = 120_000;
-const SCREENS = ['signin', 'chat'];
+const SLIDE_COUNT = 4;
 
 const home = mkdtempSync(join(tmpdir(), 'feega-onb-home-'));
 const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0' };
@@ -34,12 +34,15 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, dev
 await page.goto(url);
 await page.locator('[data-testid=onboarding]').waitFor({ timeout: 60_000 });
 
-for (const screen of SCREENS) {
+for (let slide = 1; slide <= SLIDE_COUNT; slide++) {
   await page.waitForTimeout(200);
-  await page.locator('[role=alertdialog]').screenshot({ path: join(SHOTS, `onboarding-${screen}.png`) });
-  await page.locator('[data-testid=onboarding-close]').click();
+  await page.locator('[role=alertdialog]').screenshot({ path: join(SHOTS, `onboarding-${slide}.png`) });
+  if (slide < SLIDE_COUNT) {
+    await page.locator('[data-testid=onboarding-next]').click();
+  }
 }
 
+await page.keyboard.press('Escape');
 assert.equal(await page.locator('[role=alertdialog]').count(), 0);
 await page.waitForTimeout(500);
 assert.ok(existsSync(join(home, '.config', 'feega', 'onboarding.json')), 'seen flag lands in the config dir');

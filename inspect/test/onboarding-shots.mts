@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { openPanel } from './harness.mts';
 
 const SHOTS = process.env.SHOTS_DIR!;
-const STEPS = ['signin', 'chat'];
+const STEPS = ['welcome', 'local', 'connect', 'signin', 'live-share', 'relay', 'support'];
 mkdirSync(SHOTS, { recursive: true });
 
 const panel = await openPanel(process.env.INSPECT_APP_ROOT!);
@@ -21,8 +21,11 @@ for (const theme of ['dark', 'light']) {
   for (const [at, name] of STEPS.entries()) {
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOTS, `${at + 1}-${name}-${theme}.png`) });
-    await page.locator('[data-testid=onboarding-close]').click();
+    if (at < STEPS.length - 1) {
+      await page.locator('[data-testid=onboarding-next]').click();
+    }
   }
-  assert.equal(await page.locator('[role=alertdialog]').count(), 0);
+  assert.equal(await page.locator('[data-testid=onboarding-finish]').count(), 1);
+  await page.locator('[data-testid=onboarding-finish]').click();
 }
 await panel.close();

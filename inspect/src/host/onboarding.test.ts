@@ -3,9 +3,11 @@ import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Onboarding, OnboardingOutcome, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { Onboarding, OnboardingMode, OnboardingOutcome, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { deviceOnboardingStore, fileOnboardingStore, globalStateOnboardingStore, memoryOnboardingStore, terminalOnboardingStore, type OnboardingStore } from './onboarding';
 import { Editor, SURFACE_ENV } from './usage';
+import { CHAT_ONBOARDING_ENV, onboardingModeOf } from './onboarding-mode';
+import { SettingKey } from '../settings';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -49,7 +51,7 @@ describe('the file onboarding store', () => {
   });
 });
 
-function setup(onboarding: OnboardingStore = memoryOnboardingStore()) {
+function setup(onboarding: OnboardingStore = memoryOnboardingStore(), settings: Record<string, unknown> = {}) {
   const sent: ViewMessage[] = [];
   let handle: (m: HostMessage) => unknown = () => undefined;
   const platform = {
@@ -57,7 +59,7 @@ function setup(onboarding: OnboardingStore = memoryOnboardingStore()) {
     launcher: '',
     send: (m: ViewMessage) => sent.push(m),
     receive: (h: typeof handle) => void (handle = h),
-    settings: () => ({}),
+    settings: () => settings,
     stored: () => undefined,
     store: async () => undefined,
     log: () => undefined,
@@ -126,5 +128,37 @@ describe('the device onboarding store', () => {
     await state.markSeen();
 
     expect(await deviceOnboardingStore(state, freshPath()).read()).toBe(Onboarding.Seen);
+  });
+});
+
+const modes = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Onboarding).map((m) => (m as Extract<ViewMessage, { kind: ToView.Onboarding }>).mode);
+
+describe('which onboarding the view shows', () => {
+  it('is the dialog by default', () => {
+    expect(onboardingModeOf({}, {})).toBe(OnboardingMode.Dialog);
+  });
+
+  it('is the chat when the setting is on', () => {
+    expect(onboardingModeOf({}, { [SettingKey.ChatOnboarding]: true })).toBe(OnboardingMode.Chat);
+  });
+
+  it('is the chat when the environment variable is 1', () => {
+    expect(onboardingModeOf({ [CHAT_ONBOARDING_ENV]: '1' }, {})).toBe(OnboardingMode.Chat);
+  });
+
+  it('ready on a new device sends the dialog with the flag off', async () => {
+    const t = setup();
+    t.send({ kind: ToHost.Ready });
+    await t.until(() => modes(t.sent).length > 0);
+
+    expect(modes(t.sent)).toEqual([OnboardingMode.Dialog]);
+  });
+
+  it('ready on a new device sends the chat with the setting on', async () => {
+    const t = setup(memoryOnboardingStore(), { [SettingKey.ChatOnboarding]: true });
+    t.send({ kind: ToHost.Ready });
+    await t.until(() => modes(t.sent).length > 0);
+
+    expect(modes(t.sent)).toEqual([OnboardingMode.Chat]);
   });
 });
