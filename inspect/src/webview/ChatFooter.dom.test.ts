@@ -110,8 +110,26 @@ describe('the chat footer', () => {
     expect(q('chat-footer-follow')?.getAttribute('title')).toBe('Follow');
     expect(q('chat-footer-stop')?.getAttribute('title')).toBe('Stop and discard');
     q('chat-footer-follow')!.click();
-    q('chat-footer-stop')!.click();
     expect(onenter).toHaveBeenCalledOnce();
+    expect(onstop).not.toHaveBeenCalled();
+  });
+
+  it('asks before discarding and only then stops', () => {
+    const { onstop } = footer({ enterable: true, worktree: Worktree.Working });
+
+    q('chat-footer-stop')!.click();
+    flushSync();
+    expect(onstop).not.toHaveBeenCalled();
+    expect(q('chat-footer-confirm')?.textContent).toContain('Discard?');
+
+    q('chat-footer-no')!.click();
+    flushSync();
+    expect(q('chat-footer-confirm')).toBeNull();
+    expect(onstop).not.toHaveBeenCalled();
+
+    q('chat-footer-stop')!.click();
+    flushSync();
+    q('chat-footer-yes')!.click();
     expect(onstop).toHaveBeenCalledOnce();
   });
 

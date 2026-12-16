@@ -9,6 +9,7 @@
 
   let { place, branch, enterable, model, usage, worktree, onenter, onstop }: Props = $props();
 
+  let confirming = $state(false);
   const percent = $derived(usage ? usedPercent(usage) : 0);
   const tone = $derived(toneOf(percent));
   const rows = $derived(usage ? contextRows(usage) : []);
@@ -24,7 +25,14 @@
   {/if}
   {#if worktree === Worktree.Working}
     <button type="button" class="act" data-testid="chat-footer-follow" title="Follow" aria-label="Follow" onclick={onenter}><Eye size={12} /></button>
-    <button type="button" class="act stop" data-testid="chat-footer-stop" title="Stop and discard" aria-label="Stop and discard" onclick={onstop}><Trash2 size={12} /></button>
+    {#if confirming}
+      <span class="confirm" data-testid="chat-footer-confirm">Discard?
+        <button type="button" class="ask yes" data-testid="chat-footer-yes" onclick={() => ((confirming = false), onstop())}>Yes</button>
+        <button type="button" class="ask" data-testid="chat-footer-no" onclick={() => (confirming = false)}>Cancel</button>
+      </span>
+    {:else}
+      <button type="button" class="act stop" data-testid="chat-footer-stop" title="Stop and discard" aria-label="Stop and discard" onclick={() => (confirming = true)}><Trash2 size={12} /></button>
+    {/if}
   {/if}
   <span class="grow"></span>
   {#if model}<span class="model" data-testid="chat-footer-model">{model}</span>{/if}
@@ -115,6 +123,27 @@
   }
 
   .act.stop:hover {
+    color: #ff453a;
+  }
+
+  .confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .ask {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .ask.yes {
     color: #ff453a;
   }
 
