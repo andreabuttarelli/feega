@@ -5,6 +5,8 @@
   import EditorGuide from '$lib/site/home/EditorGuide.svelte';
   import Pricing from '$lib/site/pricing/Pricing.svelte';
   import { PLAN } from '$lib/site/pricing/plan';
+  import CompareGrid from '$lib/site/home/CompareGrid.svelte';
+  import DownloadGrid from '$lib/site/home/DownloadGrid.svelte';
   import FreeSection from '$lib/site/home/FreeSection.svelte';
   import Closing from '$lib/site/home/Closing.svelte';
   import { homeJsonLd } from '$lib/site/structured-data';
@@ -43,6 +45,8 @@
 <div class="cool">
   <FreeSection {currency} />
   <Pricing plan={PLAN} {currency} onchoose={(next) => (chosen = next)} />
+  <CompareGrid />
+  <DownloadGrid />
 </div>
 
 

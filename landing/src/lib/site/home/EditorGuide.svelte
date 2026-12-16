@@ -45,7 +45,7 @@
   .band {
     width: 100vw;
     margin: 0 calc(50% - 50vw) 32px;
-    padding: 200px var(--site-gutter) 72px;
+    padding: 340px var(--site-gutter) 72px;
     box-sizing: border-box;
     text-align: center;
     background:
