@@ -4,10 +4,16 @@ export type Toolkit = { slug: string; name: string; description: string; logo: s
 
 export type ToolkitFilter = { search: string; category: Category };
 
+export enum ToolkitsFailure {
+  NotConfigured = 'not_configured',
+  Unavailable = 'unavailable'
+}
+
 export class ToolkitsError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    readonly kind: ToolkitsFailure = ToolkitsFailure.Unavailable
   ) {
     super(message);
   }

@@ -60,4 +60,12 @@ describe('appsHost', () => {
     expect(shown[0]).toMatchObject({ step: AppsStep.Ready, toolkits: [], error: 'Apps could not be reached. Try again in a minute.' });
     expect(logged).toEqual(['connect apps failed (404): request failed (404)']);
   });
+
+  it('says the server has no apps set up when it answers not configured', async () => {
+    const { host, shown } = setup({ list: async () => Promise.reject(Object.assign(new Error('apps_not_configured'), { status: 503 })) });
+
+    await host.list({ search: '', category: AppCategory.All });
+
+    expect(shown[0]).toMatchObject({ error: "Apps aren't set up on this server yet." });
+  });
 });
