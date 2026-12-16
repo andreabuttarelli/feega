@@ -1,14 +1,17 @@
 <script lang="ts">
   import { LOGO_PATHS } from '$lib/site/codebase/logos';
+  import { ASSISTANTS } from '$lib/site/ask-ai/assistants';
   import { EDITOR_ICONS } from '$lib/site/editor-icons';
   import { DEPLOY_LOGOS } from './deploy-logos';
   import { FIGMA_SITES_REASONS, FIGMA_SITES_ROUTES } from './index';
+
+  const OPENAI_LOGO = ASSISTANTS.find((a) => a.name === 'ChatGPT')?.logo ?? '';
 
   const ORBIT = [
     { name: 'Claude Code', svg: `<svg viewBox="0 0 24 24" width="22" height="22" fill="#d97757"><path d="${LOGO_PATHS.Claude}"/></svg>` },
     { name: 'Cursor', svg: EDITOR_ICONS['Cursor'] },
     { name: 'VS Code', svg: EDITOR_ICONS['VS Code'] },
-    { name: 'Windsurf', svg: EDITOR_ICONS['Windsurf'] }
+    { name: 'Codex', svg: `<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="${OPENAI_LOGO}"/></svg>` }
   ];
 
   const TREE = ['src', 'pages', 'index.astro', 'work', 'about.astro', 'public'];
@@ -32,10 +35,10 @@
           </div>
         {:else if reason.id === 'edit'}
           <div class="sel">
-            <span class="crumb">… › Hero › headline</span>
+            <span class="crumb">… › +page › Hero › headline</span>
             <div class="field">
               <span class="text">designing products<em></em></span>
-              <i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i>
+              <i class="dot"></i>
             </div>
           </div>
         {:else if reason.id === 'motion'}
@@ -219,7 +222,7 @@
   .crumb {
     padding: 2px 8px;
     border-radius: 4px 4px 0 0;
-    background: #2f6bff;
+    background: #0a84ff;
     color: #fff;
     font-size: 11px;
   }
@@ -227,7 +230,7 @@
   .field {
     position: relative;
     padding: 14px 18px;
-    border: 2px solid #2f6bff;
+    border: 2px solid #0a84ff;
     background: #0d0d0d;
   }
 
@@ -248,33 +251,14 @@
     background: #ff5100;
   }
 
-  .h {
-    display: block;
+  .dot {
     position: absolute;
+    bottom: -5px;
+    left: -3px;
     width: 8px;
     height: 8px;
-    border: 1.5px solid #2f6bff;
-    background: #fff;
-  }
-
-  .tl {
-    top: -5px;
-    left: -5px;
-  }
-
-  .tr {
-    top: -5px;
-    right: -5px;
-  }
-
-  .bl {
-    bottom: -5px;
-    left: -5px;
-  }
-
-  .br {
-    right: -5px;
-    bottom: -5px;
+    border-radius: 50%;
+    background: #0a84ff;
   }
 
   .motion {

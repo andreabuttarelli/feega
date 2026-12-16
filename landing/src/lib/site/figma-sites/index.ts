@@ -43,7 +43,7 @@ export const FIGMA_SITES_REASONS = [
   { id: 'responsive', title: 'responsive, as designed', body: 'Desktop, tablet and phone layouts come over with their breakpoints.' },
   { id: 'edit', title: 'click to edit', body: 'Select any text or image in Feega and the change is written to the file.' },
   { id: 'motion', title: 'animations kept', body: 'Entrances, easing and timing move with the page they belong to.' },
-  { id: 'agents', title: 'your agent alongside', body: 'Claude Code, Cursor, VS Code or Windsurf work on the same files.' },
+  { id: 'agents', title: 'your agent alongside', body: 'Claude Code, Codex, Cursor or VS Code work on the same files.' },
   { id: 'deploy', title: 'deploy anywhere', body: 'A normal Astro project. Host it on Vercel, Netlify or Cloudflare.' }
 ] as const;
 
