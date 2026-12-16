@@ -922,11 +922,6 @@ export enum Onboarding {
   Seen = 'seen'
 }
 
-export enum OnboardingMode {
-  Dialog = 'dialog',
-  Chat = 'chat'
-}
-
 export enum VisitorKind {
   Member = 'member',
   Guest = 'guest'
@@ -1210,7 +1205,7 @@ export type ViewMessage =
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
-  | { kind: ToView.Onboarding; state: Onboarding; mode: OnboardingMode }
+  | { kind: ToView.Onboarding; state: Onboarding }
   | { kind: ToView.StarPrompt; allowed: boolean }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }

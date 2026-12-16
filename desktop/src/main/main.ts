@@ -30,10 +30,9 @@ import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
 import { reopenPlan } from './last-session';
-import { firstLaunchWanted, shellOnboarded } from './chat-onboarding';
+import { firstLaunchWanted } from './chat-onboarding';
 import { Launch, launchCandidates, launchPlan } from './first-launch';
 import { diskTree } from './app-tree';
-import { onboardingModeOf } from '../../../inspect/src/host/onboarding-mode';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
@@ -124,7 +123,6 @@ app.whenReady().then(() => {
   let teams: Team[] = [];
   let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
-  const onboardingMode = () => onboardingModeOf(process.env, editor.get());
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -146,7 +144,7 @@ app.whenReady().then(() => {
     project,
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
-    onboarded: shellOnboarded(settings.get().onboarded, onboardingMode()),
+    onboarded: true,
     editor: editor.get()
   });
 
@@ -508,7 +506,7 @@ app.whenReady().then(() => {
   };
 
   const openFirstProject = async (reopened: number) => {
-    const wanted = firstLaunchWanted({ mode: onboardingMode(), seen: await fileOnboardingStore().read(), reopened });
+    const wanted = firstLaunchWanted({ seen: await fileOnboardingStore().read(), reopened });
     if (!wanted) {
       return;
     }

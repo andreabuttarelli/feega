@@ -1,8 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Onboarding, OnboardingMode } from '../messages';
-import { Editor, terminalEditor } from './usage';
+import { Onboarding } from '../messages';
 
 export type OnboardingStore = {
   read: () => Promise<Onboarding>;
@@ -48,10 +47,3 @@ export const deviceOnboardingStore = (profile: OnboardingStore, path: string = o
 };
 
 export const seenOnboardingStore = (): OnboardingStore => ({ read: async () => Onboarding.Seen, markSeen: async () => undefined });
-
-const desktopQuiet = (env: NodeJS.ProcessEnv, mode: OnboardingMode): boolean => terminalEditor(env) === Editor.Desktop && mode === OnboardingMode.Dialog;
-
-export const terminalOnboardingStore = (env: NodeJS.ProcessEnv, mode: () => OnboardingMode = () => OnboardingMode.Dialog, device: OnboardingStore = fileOnboardingStore()): OnboardingStore => ({
-  read: () => (desktopQuiet(env, mode()) ? seenOnboardingStore() : device).read(),
-  markSeen: () => (desktopQuiet(env, mode()) ? seenOnboardingStore() : device).markSeen()
-});
