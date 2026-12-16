@@ -46,3 +46,37 @@ describe('the server answers the native bundles across origins', () => {
     }
   });
 });
+
+describe('the landing posts to the public subscribe endpoint across origins', () => {
+  const SUBSCRIBE = new URL('https://oh.feega.app/api/v1/updates/subscribe');
+
+  function subscribeFrom(origin: string, method: string) {
+    return new Request(SUBSCRIBE, { method, headers: { origin } });
+  }
+
+  it('a preflight from the landing answers 204 with POST and content-type only', () => {
+    for (const origin of ['https://www.feega.app', 'https://feega.app']) {
+      const answer = corsPreflight(subscribeFrom(origin, 'OPTIONS'), []);
+      expect(answer?.status).toBe(204);
+      expect(answer?.headers.get('access-control-allow-origin')).toBe(origin);
+      expect(answer?.headers.get('access-control-allow-methods')).toContain('POST');
+      expect(answer?.headers.get('access-control-allow-headers')).toBe('content-type');
+      expect(answer?.headers.get('access-control-allow-credentials')).toBeNull();
+    }
+  });
+
+  it('the POST answer carries the landing origin', () => {
+    const answer = withCors(subscribeFrom('https://www.feega.app', 'POST'), new Response(null, { status: 204 }), []);
+    expect(answer.headers.get('access-control-allow-origin')).toBe('https://www.feega.app');
+  });
+
+  it('another origin gets nothing on the subscribe endpoint', () => {
+    expect(corsPreflight(subscribeFrom('https://evil.example', 'OPTIONS'), [])).toBeNull();
+  });
+
+  it('the landing gets nothing on any other API route', () => {
+    const other = new Request(API, { method: 'OPTIONS', headers: { origin: 'https://www.feega.app' } });
+    expect(corsPreflight(other, [])).toBeNull();
+    expect(withCors(new Request(API, { headers: { origin: 'https://www.feega.app' } }), new Response('{}'), []).headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
