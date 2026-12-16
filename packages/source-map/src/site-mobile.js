@@ -5,6 +5,8 @@ const TEXT_CAP = 40;
 const CLIPPING = new Set(['hidden', 'clip', 'auto', 'scroll']);
 const SIDEWAYS_CLIP = new Set(['hidden', 'clip']);
 const PINNED = new Set(['fixed']);
+const VISUALLY_HIDDEN_PX = 1;
+const NO_CLIP = new Set(['', 'none', 'auto']);
 
 const sourceOf = (element) => element.closest(`[${SOURCE_ATTR}]`)?.getAttribute(SOURCE_ATTR) ?? null;
 
@@ -57,6 +59,26 @@ export function overflowOf(win, { tolerance, maxElements }) {
   return { page, elements };
 }
 
+const pixels = (value) => Number.parseFloat(value);
+
+function isVisuallyHidden(win, element) {
+  const style = win.getComputedStyle(element);
+  const tiny = pixels(style.width) <= VISUALLY_HIDDEN_PX && pixels(style.height) <= VISUALLY_HIDDEN_PX;
+  const cut = SIDEWAYS_CLIP.has(style.overflowX) || SIDEWAYS_CLIP.has(style.overflow) || !NO_CLIP.has(style.clipPath) || !NO_CLIP.has(style.clip);
+
+  return tiny && cut;
+}
+
+function offScreen(win, element) {
+  for (let node = element; node; node = node.parentElement) {
+    if (node.getAttribute('aria-hidden') === 'true' || isVisuallyHidden(win, node)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 const ownText = (element) =>
   [...element.childNodes]
     .filter((node) => node.nodeType === 3)
@@ -70,7 +92,7 @@ export function clippedOf(win, { tolerance, maxElements }) {
       const text = ownText(element);
       const style = win.getComputedStyle(element);
       const overflow = element.scrollWidth - element.clientWidth;
-      const cut = text !== '' && SIDEWAYS_CLIP.has(style.overflowX) && style.textOverflow !== 'ellipsis' && style.display !== 'none' && overflow > tolerance;
+      const cut = text !== '' && SIDEWAYS_CLIP.has(style.overflowX) && style.textOverflow !== 'ellipsis' && style.display !== 'none' && overflow > tolerance && !offScreen(win, element);
 
       return cut ? [{ src: sourceOf(element), tag: element.tagName.toLowerCase(), text: text.slice(0, TEXT_CAP), overflow }] : [];
     })

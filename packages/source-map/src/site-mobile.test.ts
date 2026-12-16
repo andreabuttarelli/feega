@@ -111,4 +111,43 @@ describe('clippedOf', () => {
   it('leaves out a box that scrolls', () => {
     expect(clipped('overflow-x:auto', { scroll: 300, client: 200 })).toEqual([]);
   });
+
+  const hiddenCaption = (style: string, inner = 'Caption text') => {
+    const win = pageOf(`<figure><figcaption id="a" style="${style}">${inner}</figcaption></figure>`);
+    const el = win.document.getElementById('a')!;
+    Object.defineProperty(el, 'scrollWidth', { value: 300 });
+    Object.defineProperty(el, 'clientWidth', { value: 1 });
+
+    return clippedOf(win, RULES);
+  };
+
+  it('leaves out screen-reader-only text hidden by clip-path', () => {
+    expect(hiddenCaption('position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:-1px')).toEqual([]);
+  });
+
+  it('leaves out screen-reader-only text hidden by clip', () => {
+    expect(hiddenCaption('position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)')).toEqual([]);
+  });
+
+  it('leaves out text inside a screen-reader-only box', () => {
+    const win = pageOf('<div style="position:absolute;width:1px;height:1px;overflow:hidden"><p id="a" style="overflow-x:hidden">Caption text</p></div>');
+    const el = win.document.getElementById('a')!;
+    Object.defineProperty(el, 'scrollWidth', { value: 300 });
+    Object.defineProperty(el, 'clientWidth', { value: 200 });
+
+    expect(clippedOf(win, RULES)).toEqual([]);
+  });
+
+  it('leaves out aria-hidden text', () => {
+    const win = pageOf('<span id="a" aria-hidden="true" style="overflow-x:hidden">Decor</span>');
+    const el = win.document.getElementById('a')!;
+    Object.defineProperty(el, 'scrollWidth', { value: 300 });
+    Object.defineProperty(el, 'clientWidth', { value: 200 });
+
+    expect(clippedOf(win, RULES)).toEqual([]);
+  });
+
+  it('still finds a narrow box that is not hidden', () => {
+    expect(clipped('width:100px;overflow-x:hidden', { scroll: 300, client: 100 })).toHaveLength(1);
+  });
 });
