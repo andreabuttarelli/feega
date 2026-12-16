@@ -140,6 +140,9 @@ describe('SiteChecks: an edit', () => {
 
 describe('SiteChecks: the phone probe', () => {
   const probe = () => document.querySelector<HTMLIFrameElement>('[data-testid="site-probe"]');
+  const probes = () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid="site-probe"]')];
+  const ROUTES = ['/a', '/b', '/c', '/d', '/e'].map((route) => ({ route, target: route }));
+  const phone = (extra: Partial<CheckReport> = {}) => report({ viewport: { w: 390, h: 844 }, ...extra });
 
   it('loads a page without a phone report in a hidden phone-sized frame', () => {
     showLive({ moving: false });
@@ -207,5 +210,42 @@ describe('SiteChecks: the phone probe', () => {
     flushSync();
 
     expect(probe()).toBeNull();
+  });
+
+  it('loads a few pages at once, never more than the limit', () => {
+    showLive({ moving: false, pages: ROUTES });
+    vi.advanceTimersByTime(PROBE.gapMs);
+    flushSync();
+
+    expect(probes().map((frame) => frame.getAttribute('src'))).toEqual([`${ORIGIN}/a`, `${ORIGIN}/b`, `${ORIGIN}/c`].slice(0, PROBE.concurrency));
+  });
+
+  it('counts a page the moment it answers, while the others are still loading', () => {
+    const { checks } = showLive({ moving: false, pages: ROUTES });
+    vi.advanceTimersByTime(PROBE.gapMs);
+    flushSync();
+    say(probes()[1].contentWindow!, { type: CHECKED, report: phone({ errors: [crash] }) });
+
+    expect(checks.problems(ROUTES.map((page) => row(page.route))).filter((page) => page.checked).map((page) => page.route)).toEqual(['/b']);
+    expect(probes().length).toBeGreaterThan(0);
+  });
+
+  it('starts the next page as soon as one is done', () => {
+    showLive({ moving: false, pages: ROUTES });
+    vi.advanceTimersByTime(PROBE.gapMs);
+    flushSync();
+    say(probes()[0].contentWindow!, { type: CHECKED, report: phone() });
+    vi.advanceTimersByTime(PROBE.gapMs);
+    flushSync();
+
+    expect(probes().map((frame) => frame.getAttribute('src'))).toContain(`${ORIGIN}/d`);
+  });
+
+  it('opens the page shown in the preview first', () => {
+    showLive({ moving: false, pages: ROUTES, current: '/c' });
+    vi.advanceTimersByTime(PROBE.gapMs);
+    flushSync();
+
+    expect(probes()[0].getAttribute('src')).toBe(`${ORIGIN}/c`);
   });
 });

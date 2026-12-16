@@ -1,4 +1,4 @@
-export const REPORT_SETTLE_MS = 1500;
+export const REPORT_SETTLE_MS = 300;
 
 export function settled<T>(read: () => T | null, waitMs: number): { readonly value: T | null } {
   let value = $state<T | null>(null);
@@ -9,6 +9,10 @@ export function settled<T>(read: () => T | null, waitMs: number): { readonly val
     latest = read();
     if (latest === null) {
       value = null;
+      return;
+    }
+    if (value === null) {
+      value = latest;
       return;
     }
     timer ??= setTimeout(() => {

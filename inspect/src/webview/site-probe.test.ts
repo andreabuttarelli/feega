@@ -16,6 +16,11 @@ describe('probeOrder', () => {
     expect(probeOrder(pages, [], ['/about'])).toEqual(['/about', '/', '/pricing']);
   });
 
+  it('puts the page already open in the preview before the others, after an edited one', () => {
+    expect(probeOrder(pages, [], [], '/about')).toEqual(['/about', '/', '/pricing']);
+    expect(probeOrder(pages, [], ['/pricing'], '/about')).toEqual(['/pricing', '/about', '/']);
+  });
+
   it('has nothing to do when every page was checked', () => {
     expect(probeOrder(pages, ['/', '/pricing', '/about'], [])).toEqual([]);
   });

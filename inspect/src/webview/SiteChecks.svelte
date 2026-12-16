@@ -9,21 +9,42 @@
   import { PROBE, probeOrder, type ProbePage } from './site-probe';
   import { Size } from './sizes';
 
-  type Props = { pages: ProbePage[]; base: string; changed: FilesChange | null; moving: boolean; checks?: SiteChecks };
+  type Props = { pages: ProbePage[]; base: string; changed: FilesChange | null; moving: boolean; current?: string; checks?: SiteChecks };
 
-  let { pages, base, changed, moving, checks = siteChecks }: Props = $props();
+  let { pages, base, changed, moving, current = '', checks = siteChecks }: Props = $props();
 
   const CARDS = '[data-testid=pages-canvas] iframe';
   const SIZES = new Set<string>(Object.values(Size));
 
-  let probing = $state<{ route: string; url: string } | null>(null);
-  let probeFrame = $state<HTMLIFrameElement | null>(null);
+  const PROBES = '[data-testid=site-probe]';
+
+  let probing = $state<{ route: string; url: string }[]>([]);
   const tried = new Set<string>();
+  const giveUps = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function launch(route: string, url: string) {
+    tried.add(route);
+    probing = [...probing, { route, url }];
+    giveUps.set(route, setTimeout(() => (checks.unanswered(route), drop(route), checks.forgetAsking()), PROBE.timeoutMs));
+  }
+
+  function drop(route: string) {
+    clearTimeout(giveUps.get(route));
+    giveUps.delete(route);
+    probing = probing.filter((one) => one.route !== route);
+  }
+
+  const probeOf = (win: Window) => [...document.querySelectorAll<HTMLIFrameElement>(PROBES)].find((one) => one.contentWindow === win);
 
   const driver = siteDriver({
     checks: untrack(() => checks),
     post: (win, message) => win.postMessage(message, '*'),
-    settled: (win) => win === probeFrame?.contentWindow && (probing = null)
+    settled: (win) => {
+      const route = probeOf(win)?.dataset.route;
+      if (route) {
+        drop(route);
+      }
+    }
   });
 
   function cardOf(source: Window): Owner | null {
@@ -34,7 +55,11 @@
     return key && rest.length === 0 && SIZES.has(size) ? { key, route } : null;
   }
 
-  const ownerOf = (source: Window): Owner | null => (probing && source === probeFrame?.contentWindow ? { key: `${probing.route}::probe`, route: probing.route } : cardOf(source));
+  function ownerOf(source: Window): Owner | null {
+    const route = probeOf(source)?.dataset.route;
+
+    return route ? { key: `${route}::probe`, route } : cardOf(source);
+  }
 
   function onmessage(event: MessageEvent) {
     const source = event.source as Window | null;
@@ -65,42 +90,40 @@
     }
   });
 
-  const nextRoute = $derived(moving || probing !== null ? null : (probeOrder(pages, checks.phoned(), checks.changedRoutes()).find((route) => !tried.has(route)) ?? null));
-  const nextUrl = $derived.by(() => {
-    const target = pages.find((page) => page.route === nextRoute)?.target;
+  const nextProbes = $derived.by(() => {
+    if (moving) {
+      return '[]';
+    }
+    const open = new Set(probing.map((one) => one.route));
+    const routes = probeOrder(pages, checks.phoned(), checks.changedRoutes(), current).filter((route) => !tried.has(route) && !open.has(route));
 
-    return target == null ? null : pageUrlOf(target, base);
+    const next = routes.slice(0, PROBE.concurrency - probing.length).flatMap((route) => {
+      const target = pages.find((page) => page.route === route)?.target;
+
+      return target == null ? [] : [{ route, url: pageUrlOf(target, base) }];
+    });
+
+    return JSON.stringify(next);
   });
 
   $effect(() => {
-    const route = nextRoute;
-    const url = nextUrl;
-    if (route === null || url === null) {
+    const next: { route: string; url: string }[] = JSON.parse(nextProbes);
+    if (next.length === 0) {
       return;
     }
-    const timer = setTimeout(() => ((probing = { route, url }), tried.add(route)), PROBE.gapMs);
+    const timer = setTimeout(() => next.forEach(({ route, url }) => launch(route, url)), PROBE.gapMs);
 
     return () => clearTimeout(timer);
   });
 
-  $effect(() => {
-    if (probing === null) {
-      return;
-    }
-    const route = probing.route;
-    const timer = setTimeout(() => (checks.unanswered(route), (probing = null), checks.forgetAsking()), PROBE.timeoutMs);
-
-    return () => clearTimeout(timer);
-  });
+  $effect(() => () => giveUps.forEach((timer) => clearTimeout(timer)));
 </script>
 
 <svelte:window {onmessage} />
 
-{#if probing}
-  {#key probing.url}
-    <iframe bind:this={probeFrame} class="probe" src={probing.url} title="" tabindex="-1" aria-hidden="true" data-testid="site-probe" style={`width:${PROBE.width}px;height:${PROBE.height}px`}></iframe>
-  {/key}
-{/if}
+{#each probing as one (one.url)}
+  <iframe class="probe" src={one.url} title="" tabindex="-1" aria-hidden="true" data-testid="site-probe" data-route={one.route} style={`width:${PROBE.width}px;height:${PROBE.height}px`}></iframe>
+{/each}
 
 <style>
   .probe {
