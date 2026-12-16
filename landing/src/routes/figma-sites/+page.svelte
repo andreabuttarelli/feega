@@ -7,6 +7,7 @@
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import CommandField from '$lib/site/CommandField.svelte';
   import Faq from '$lib/site/alternatives/Faq.svelte';
+  import PixelField from '$lib/site/home/PixelField.svelte';
   import Pixel from '$lib/site/alternatives/Pixel.svelte';
   import Reasons from '$lib/site/figma-sites/Reasons.svelte';
   import FigmaMock from '$lib/site/figma-sites/FigmaMock.svelte';
@@ -31,7 +32,8 @@
 </svelte:head>
 
 <ToolShell>
-  <section class="hero">
+  <section class="hero top">
+    <div class="bg" aria-hidden="true"><PixelField /></div>
     <h1 class="site-display">{FIGMA_SITES_HERO.heading}</h1>
     <p class="lead">{FIGMA_SITES_HERO.lead}</p>
     <div class="cta"><InstallMenu {download} place="figma_sites_hero" /></div>
@@ -91,6 +93,29 @@
     letter-spacing: -0.04em;
     line-height: 1;
     text-align: left;
+  }
+
+  .top {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .bg {
+    position: absolute;
+    top: -96px;
+    left: 50%;
+    z-index: -1;
+    width: 100vw;
+    height: 560px;
+    overflow: hidden;
+    transform: translateX(-50%);
+  }
+
+  .bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, transparent, #000);
   }
 
   .hero h2 {

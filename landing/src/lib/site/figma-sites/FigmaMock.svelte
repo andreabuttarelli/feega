@@ -30,9 +30,9 @@
         <div class="page">
           <header><span>Home</span><span class="add">+ breakpoint</span></header>
           <div class="points">
-            <div class="bp desk"><b>Desktop · 1440</b><i style="background-image:url(/img/figma-sites/site.webp)"></i></div>
-            <div class="bp tab"><b>Tablet · 800</b><i style="background-image:url(/img/figma-sites/site.webp)"></i></div>
-            <div class="bp mob"><b>Mobile · 390</b><i style="background-image:url(/img/figma-sites/site-phone.webp)"></i></div>
+            <div class="bp desk"><b>Desktop · 1440</b><i style="background-image:url(/img/figma-sites/responsive-1440.webp)"></i></div>
+            <div class="bp tab"><b>Tablet · 800</b><i style="background-image:url(/img/figma-sites/responsive-800.webp)"></i></div>
+            <div class="bp mob"><b>Mobile · 390</b><i style="background-image:url(/img/figma-sites/responsive-390.webp)"></i></div>
           </div>
         </div>
         <div class="tools"><span>Frame</span><span>Text</span><span>Image</span><span>Shape</span><span class="ai">Actions</span></div>

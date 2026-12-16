@@ -2,6 +2,7 @@
   import { LOGO_PATHS } from '$lib/site/codebase/logos';
   import { ASSISTANTS } from '$lib/site/ask-ai/assistants';
   import { EDITOR_ICONS } from '$lib/site/editor-icons';
+  import Mark from '../Mark.svelte';
   import { DEPLOY_LOGOS } from './deploy-logos';
   import { FIGMA_SITES_REASONS, FIGMA_SITES_ROUTES } from './index';
 
@@ -29,9 +30,9 @@
           </div>
         {:else if reason.id === 'responsive'}
           <div class="frames">
-            <div class="fr desk"><i style="background-image:url(/img/figma-sites/site.webp)"></i><b>1440</b></div>
-            <div class="fr tab"><i style="background-image:url(/img/figma-sites/site.webp)"></i><b>800</b></div>
-            <div class="fr phone"><i style="background-image:url(/img/figma-sites/site-phone.webp)"></i><b>390</b></div>
+            <div class="fr desk"><i style="background-image:url(/img/figma-sites/responsive-1440.webp)"></i><b>1440</b></div>
+            <div class="fr tab"><i style="background-image:url(/img/figma-sites/responsive-800.webp)"></i><b>800</b></div>
+            <div class="fr phone"><i style="background-image:url(/img/figma-sites/responsive-390.webp)"></i><b>390</b></div>
           </div>
         {:else if reason.id === 'edit'}
           <div class="sel">
@@ -52,7 +53,7 @@
         {:else if reason.id === 'agents'}
           <div class="orbit">
             <span class="ring"></span>
-            <img class="core" src="/site/logo.png" alt="" width="56" height="56" />
+            <span class="core"><Mark size={32} /></span>
             {#each ORBIT as item, i (item.name)}
               <span class="chip c{i}" title={item.name}>{@html item.svg}</span>
             {/each}
@@ -190,19 +191,19 @@
   .desk {
     left: 0;
     width: 56%;
-    height: 78%;
+    aspect-ratio: 1.6;
   }
 
   .tab {
     left: 60%;
     width: 22%;
-    height: 78%;
+    aspect-ratio: 0.9;
   }
 
   .phone {
     left: 85%;
     width: 15%;
-    height: 78%;
+    aspect-ratio: 0.5;
   }
 
   .fr {
@@ -280,9 +281,15 @@
 
   .core {
     position: absolute;
-    top: 72px;
-    left: 72px;
-    border-radius: 14px;
+    top: 78px;
+    left: 78px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #0d0d0d;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
   }
 
   .chip {
