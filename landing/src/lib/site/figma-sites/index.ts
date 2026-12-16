@@ -34,17 +34,18 @@ export const FIGMA_SITES_STEPS = [
   { icon: PixelIcon.Editing, title: 'keep designing in code' }
 ] as const;
 
-export const FIGMA_SITES_KEPT = {
-  heading: 'what comes with you',
-  items: [
-    { icon: PixelIcon.Screens, label: 'every page and its address' },
-    { icon: PixelIcon.Templates, label: 'layout, type and colors' },
-    { icon: PixelIcon.Gauge, label: 'animations and interactions' },
-    { icon: PixelIcon.BrandLogos, label: 'images and fonts' },
-    { icon: PixelIcon.Components, label: 'your content as text' },
-    { icon: PixelIcon.Plugin, label: 'an astro project, deploy anywhere' }
-  ]
-} as const;
+export const FIGMA_SITES_ROUTES = ['/', '/work', '/work/thrive-global-for-applications', '/work/15five-1-on-1s', '/about'] as const;
+
+export const FIGMA_SITES_KEPT = { heading: 'what comes with you' } as const;
+
+export const FIGMA_SITES_REASONS = [
+  { id: 'pages', title: 'every page and its address', body: 'Each page lands as a file at the same route, so every link keeps working.' },
+  { id: 'responsive', title: 'responsive, as designed', body: 'Desktop, tablet and phone layouts come over with their breakpoints.' },
+  { id: 'edit', title: 'click to edit', body: 'Select any text or image in Feega and the change is written to the file.' },
+  { id: 'motion', title: 'animations kept', body: 'Entrances, easing and timing move with the page they belong to.' },
+  { id: 'agents', title: 'your agent alongside', body: 'Claude Code, Cursor, VS Code or Windsurf work on the same files.' },
+  { id: 'deploy', title: 'deploy anywhere', body: 'A normal Astro project. Host it on Vercel, Netlify or Cloudflare.' }
+] as const;
 
 export const FIGMA_SITES_FAQ = [
   {

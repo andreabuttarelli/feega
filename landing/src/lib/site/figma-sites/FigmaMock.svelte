@@ -7,12 +7,12 @@
   <div class="bar">
     <span class="dots"><i></i><i></i><i></i></span>
     <b>carlymoss</b>
-    <span class="tabs"><u class="on">design</u><u>prototype</u></span>
+    <span class="tabs"><u class="on">design</u><u>interactions</u><u>settings</u></span>
     <span class="publish">publish</span>
   </div>
   <div class="body">
     <aside class="layers">
-      <p>layers</p>
+      <p class="tabs2"><u class="on">layers</u><u>pages</u></p>
       <ul>
         <li>home</li>
         <li class="sub">nav</li>
@@ -24,9 +24,9 @@
         <li>about</li>
       </ul>
     </aside>
-    <div class="canvas"><img src="/img/figma-sites/original.webp" alt="" width="1100" height="688" /></div>
+    <div class="canvas"><img src="/img/figma-sites/site.webp" alt="" width="1100" height="688" /></div>
     <aside class="props">
-      <p>hero</p>
+      <p class="tabs2"><u class="on">design</u><u>interactions</u></p>
       <dl>
         <dt>x</dt><dd>0</dd>
         <dt>y</dt><dd>0</dd>
@@ -109,6 +109,19 @@
   aside {
     padding: 1.2em;
     background: #2c2c2c;
+  }
+
+  .tabs2 {
+    display: flex;
+    gap: 1em;
+  }
+
+  .tabs2 u {
+    text-decoration: none;
+  }
+
+  .tabs2 .on {
+    color: #fff;
   }
 
   aside p {

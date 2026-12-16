@@ -1,16 +1,23 @@
 <script lang="ts">
   import { FIGMA_SITES_COMPARE, FIGMA_SITES_CTA, FIGMA_SITES_DEV, FIGMA_SITES_FAQ, FIGMA_SITES_FINE, FIGMA_SITES_HERO, FIGMA_SITES_HOME_HINT, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND } from '$lib/site/figma-sites';
-  import { primaryCta } from '$lib/site/install';
+  import { onMount } from 'svelte';
+  import { detectOs, downloadFor, Os } from '$lib/site/desktop-download';
+  import InstallMenu from '$lib/site/InstallMenu.svelte';
   import { faqJsonLd } from '$lib/site/structured-data';
-  import { eventAttrs } from '$lib/site/analytics/attrs';
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import CommandField from '$lib/site/CommandField.svelte';
   import Faq from '$lib/site/alternatives/Faq.svelte';
   import Pixel from '$lib/site/alternatives/Pixel.svelte';
+  import Reasons from '$lib/site/figma-sites/Reasons.svelte';
   import FigmaMock from '$lib/site/figma-sites/FigmaMock.svelte';
   import FeegaMock from '$lib/site/figma-sites/FeegaMock.svelte';
 
-  const download = primaryCta();
+  let os = $state(Os.Unknown);
+  const download = $derived(downloadFor(os));
+
+  onMount(() => {
+    os = detectOs(navigator.userAgent);
+  });
 </script>
 
 <svelte:head>
@@ -27,7 +34,7 @@
   <section class="hero">
     <h1 class="site-display">{FIGMA_SITES_HERO.heading}</h1>
     <p class="lead">{FIGMA_SITES_HERO.lead}</p>
-    <p class="cta"><a class="primary" href={download.href} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites_hero' })}>{download.label}</a></p>
+    <div class="cta"><InstallMenu {download} place="figma_sites_hero" /></div>
     <p class="fine">{FIGMA_SITES_FINE}</p>
     <p class="dev">{FIGMA_SITES_DEV}</p>
     <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
@@ -59,14 +66,7 @@
 
   <section class="block">
     <h2>{FIGMA_SITES_KEPT.heading}</h2>
-    <ul class="tiles three">
-      {#each FIGMA_SITES_KEPT.items as item (item.label)}
-        <li>
-          <span class="art"><Pixel icon={item.icon} size={9} /></span>
-          <span class="label">{item.label}</span>
-        </li>
-      {/each}
-    </ul>
+    <Reasons />
   </section>
 
   <section class="block">
@@ -77,7 +77,7 @@
   <section class="block hero">
     <h2>{FIGMA_SITES_CTA.heading}</h2>
     <p class="lead">{FIGMA_SITES_CTA.text}</p>
-    <p class="cta"><a class="primary" href={download.href} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites' })}>{download.label}</a></p>
+    <div class="cta"><InstallMenu {download} place="figma_sites" /></div>
     <p class="dev">{FIGMA_SITES_DEV}</p>
     <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
   </section>
@@ -98,6 +98,8 @@
   }
 
   .cta {
+    display: flex;
+    justify-content: center;
     margin: 28px 0 0;
   }
 
@@ -195,7 +197,7 @@
   @media (min-width: 810px) {
     .compare {
       grid-template-columns: 1fr 1fr;
-      align-items: end;
+      align-items: start;
     }
 
     .tiles.three {
