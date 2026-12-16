@@ -55,6 +55,16 @@ function networkLines(verification: Verification): string[] {
   return [head, ...external.map((request) => `  external: ${request}`), ...missing.map((request) => `  missing: ${request}`)];
 }
 
+function warningLines(verification: Verification): string[] {
+  const perHost = new Map<string, number>();
+  for (const request of new Set(externalOf(verification))) {
+    const host = new URL(request.split(' ')[1]).host;
+    perHost.set(host, (perHost.get(host) ?? 0) + 1);
+  }
+
+  return [...perHost].map(([host, count]) => `warning: still loads ${count} ${count === 1 ? 'file' : 'files'} from ${host} at runtime`);
+}
+
 const fidelityLines = (report: ImportReport, verification: Verification): string[] => [
   `similarity to the original (SSIM, at least ${SSIM_THRESHOLD}):`,
   ...verification.fidelity.map((row) => `  ${row.route} at ${VIEWPORT[row.screen].width}: ${row.ssim} ${join(report.dir, row.compare)}`)
@@ -65,7 +75,7 @@ function verificationLines(report: ImportReport): string[] {
     return ['verification: skipped'];
   }
 
-  return [...networkLines(report.verification), ...fidelityLines(report, report.verification)];
+  return [...networkLines(report.verification), ...warningLines(report.verification), ...fidelityLines(report, report.verification)];
 }
 
 const verdictLine = (report: ImportReport): string => {

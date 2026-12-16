@@ -86,6 +86,16 @@ describe('summaryLines', () => {
     expect(summaryLines(report(leaky)).join('\n')).toContain('GET https://cdn.figma.com/x.js');
   });
 
+  it('warns once per host with the count of files still loaded at runtime', () => {
+    const external = ['GET https://framerusercontent.com/a.js', 'GET https://framerusercontent.com/b.js', 'GET https://framer.com/m/i.js'];
+    const lazy = { ...clean, network: [{ ...clean.network[0], audit: { requests: 3, external, missing: [] } }] };
+
+    const lines = summaryLines(report(lazy));
+
+    expect(lines).toContain('warning: still loads 2 files from framerusercontent.com at runtime');
+    expect(lines).toContain('warning: still loads 1 file from framer.com at runtime');
+  });
+
   it('says the check was skipped', () => {
     expect(summaryLines(report(null)).join('\n')).toContain('verification: skipped');
   });
