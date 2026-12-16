@@ -156,7 +156,7 @@
     }
 
     .band {
-      padding: 280px 24px 96px;
+      padding: 440px 24px 96px;
       margin-bottom: 56px;
     }
 
