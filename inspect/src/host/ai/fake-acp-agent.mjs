@@ -110,9 +110,6 @@ const handlers = {
     return 'end_turn';
   },
   seen: async (cx) => {
-    if (PROMPT_LOG) {
-      appendFileSync(PROMPT_LOG, `${JSON.stringify(cx.params.prompt)}\n`);
-    }
     await cx.client.notify(methods.client.session.update, chunk(receivedImages(cx.params.prompt)));
     return 'end_turn';
   },
@@ -230,6 +227,9 @@ const app = agent({ name: 'fake' })
     if (flagValue('reject') === chosen.model) {
       await cx.client.notify(methods.client.session.update, chunk(`The '${chosen.model}' model is not supported when using Codex with a ChatGPT account.`));
       return { stopReason: 'end_turn' };
+    }
+    if (PROMPT_LOG) {
+      appendFileSync(PROMPT_LOG, `${JSON.stringify(cx.params.prompt)}\n`);
     }
     const text = textOf(cx.params.prompt);
     const [name, arg] = text.split('\n').pop().replace(PEER_PREFIX, '').split(' ');

@@ -4,6 +4,7 @@
   import { AccountState, OnboardingOutcome, OnboardingStep } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
+  import { APPS } from './onboarding-colleagues';
   import { Ending, Pace, Phase, flipOf, scriptOf, type Facts, type Plan } from './onboarding-script';
   import type { ProjectReport } from './project-report';
 
@@ -18,8 +19,7 @@
     target: () => HTMLElement | null;
     onsignin: () => void;
     oncancel: () => void;
-    onsuggest: () => void;
-    ondesign: () => void;
+    oncontinue: () => void;
     oninstall: () => void;
     onstep: (step: OnboardingStep) => void;
     ondone: (outcome: OnboardingOutcome) => void;
@@ -36,7 +36,7 @@
   const FLY_MS = 520;
   const FLY_EASING = 'cubic-bezier(0.87, 0, 0.13, 1)';
 
-  let { account, facts, report, plan = [], provider, pace = Pace.Typed, suspended = false, target, onsignin, oncancel, onsuggest, ondesign, oninstall, onstep, ondone }: Props = $props();
+  let { account, facts, report, plan = [], provider, pace = Pace.Typed, suspended = false, target, onsignin, oncancel, oncontinue, onsuggest, ondesign, oninstall, onstep, ondone }: Props = $props();
 
   const reduced = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -124,22 +124,19 @@
     next();
   }
 
-  function suggest() {
+  function proceed() {
     void flyThen(() => {
-      onsuggest();
-      ondone(OnboardingOutcome.Finished);
-    });
-  }
-
-  function designPass() {
-    void flyThen(() => {
-      ondesign();
+      oncontinue();
       ondone(OnboardingOutcome.Finished);
     });
   }
 
   onMount(() => root?.querySelector<HTMLElement>('[data-primary]')?.focus());
 </script>
+
+{#snippet logo(app: keyof typeof APPS)}
+  <span class="app" data-testid={`onboarding-app-${app}`}>{#if APPS[app].path}<svg viewBox="0 0 24 24" width="14" height="14" fill={APPS[app].fill} aria-hidden="true"><path d={APPS[app].path} /></svg>{/if}{APPS[app].label}</span>
+{/snippet}
 
 <svelte:window onkeydown={key} />
 
@@ -162,7 +159,7 @@
           <div class="message">
             <AgentAvatar seed={line.avatar ?? DESIGNER} provider={DESIGNER_PROVIDER} label={DESIGNER_PROVIDER} size={AVATAR_PX} badge={Badge.Hidden} />
             <div class="bubble" data-testid="onboarding-message">
-              <p>{line.text}{#if line.progress} <span class="progress" data-testid="onboarding-progress">{line.progress}</span>{/if}</p>
+              <p>{#if line.parts}{#each line.parts as part, at (at)}{#if typeof part === 'string'}{part}{:else}{@render logo(part.app)}{/if}{/each}{:else}{line.text}{/if}{#if line.progress} <span class="progress" data-testid="onboarding-progress">{line.progress}</span>{/if}</p>
               {#if line.items}
                 <ul>{#each line.items as item, at (at)}<li>{item}</li>{/each}</ul>
               {/if}
@@ -177,17 +174,12 @@
         {/if}
       </div>
 
-      {#if finished}
+      {#if finished && script.ending !== Ending.Scanning}
         <div class="actions">
-          {#if script.ending === Ending.Issues}
-            <button type="button" class="primary" data-primary data-testid="onboarding-suggest" onclick={suggest}>Suggest fixes</button>
-            <p class="promise">Nothing changes until you approve.</p>
-          {:else if script.ending === Ending.Clean}
-            <button type="button" class="primary" data-primary data-testid="onboarding-design" onclick={designPass}>Start a design pass</button>
-            <p class="promise">Nothing changes until you approve.</p>
-          {:else if script.ending === Ending.NoProvider}
-            <button type="button" class="primary" data-primary data-testid="onboarding-install" onclick={oninstall}>Install a coding agent</button>
+          {#if script.ending === Ending.NoProvider}
+            <button type="button" class="primary" data-testid="onboarding-install" onclick={oninstall}>Install a coding agent</button>
           {/if}
+          <button type="button" class="primary" data-primary data-testid="onboarding-continue" onclick={proceed}>Continue</button>
         </div>
       {/if}
     </div>
@@ -386,6 +378,18 @@
     color: var(--ui-text-2);
   }
 
+  .app {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .app svg {
+    align-self: center;
+    flex: none;
+  }
+
   .progress {
     margin-left: 4px;
     color: var(--ui-text-3);
@@ -401,9 +405,4 @@
     margin-top: 8px;
   }
 
-  .promise {
-    margin: 0;
-    color: var(--ui-text-3);
-    font-size: 11px;
-  }
 </style>
