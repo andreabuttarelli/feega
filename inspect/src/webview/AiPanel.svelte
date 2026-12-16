@@ -38,7 +38,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, ToHost, type HostMessage } from '../messages';
+  import { AiState, MessageOrigin, ToHost, type HostMessage } from '../messages';
   import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
   import { ChipIcon, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
@@ -526,7 +526,7 @@
       </div>
     {/if}
     {#each store.items as item, i (i)}
-      {#if item.kind === ItemKind.User && item.origin}
+      {#if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
         {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
@@ -552,7 +552,7 @@
         <div class="reply">
           <div class="agent" role="presentation" onclick={copyCode}>{@html markdown(item.text)}</div>
         </div>
-        {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
+        {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
       {:else if item.kind === ItemKind.Thought}
         {#if rules.thoughts}<details class="thought"><summary>Thinking</summary><div>{item.text}</div></details>{/if}
       {:else if item.kind === ItemKind.Tool}

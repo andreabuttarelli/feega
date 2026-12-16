@@ -103,6 +103,17 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 export type Source = { file: string; line: number; col: number };
 
+export enum MessageOrigin {
+  User = 'user',
+  Feega = 'feega'
+}
+
+export type TaskRow = { label: string; where: string; at: Source | null };
+
+export type TaskCard = { title: string; rows: TaskRow[]; queued: number };
+
+export type Sender = { origin: MessageOrigin; task?: TaskCard; connect?: ConnectAction[] };
+
 export type Author = { userId: string; name: string; role?: string };
 
 export enum ImpactKind {
@@ -687,7 +698,7 @@ export type TextChange = { was: string; now: string };
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
-export type Prefs = { proactive?: { day: string; started: number; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; slug: string | null; title: string; updatedAt: number; running: boolean };
 
@@ -1114,7 +1125,7 @@ export type HostMessage =
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; connect?: ConnectAction[] }[] }
   | { kind: ToHost.ConnectApp; toolkit: string }
-  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; chat?: string; run?: AcpId; slug?: string }
+  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; chat?: string; run?: AcpId; slug?: string; origin?: MessageOrigin; task?: TaskCard }
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }

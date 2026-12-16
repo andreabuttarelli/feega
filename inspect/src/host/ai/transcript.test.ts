@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentEventKind, ToolStatus, type ToolView } from './agent-session';
-import { ItemKind, TaskOrigin, answered, heard, said, type Item } from './transcript';
+import { MessageOrigin } from '../../messages';
+import { ItemKind, answered, heard, said, type Item } from './transcript';
 
 const tool = (status: ToolStatus, title = 'Edit a.ts'): ToolView => ({ id: 't1', title, kind: 'edit', status, diffs: [] });
 
@@ -67,20 +68,14 @@ describe('the chat transcript', () => {
   });
 });
 
-describe('a task from Feega', () => {
-  it('is a user turn marked with its origin', () => {
-    const [item] = said([], 'Start with the pages', null, [], TaskOrigin.Feega);
+describe('who wrote a message', () => {
+  it('marks a message Feega wrote, with its task card', () => {
+    const task = { title: 'Fixing 1 problem on /', rows: [], queued: 0 };
 
-    expect(item).toMatchObject({ kind: ItemKind.User, text: 'Start with the pages', origin: TaskOrigin.Feega });
+    expect(said([], 'Fix it', null, [], { origin: MessageOrigin.Feega, task })).toEqual([{ kind: ItemKind.User, text: 'Fix it', context: null, images: [], origin: MessageOrigin.Feega, task }]);
   });
 
-  it('a message the user wrote has no origin', () => {
+  it('leaves the origin off an ordinary message, so old transcripts read as the user\'s', () => {
     expect(said([], 'hi', null)[0]).not.toHaveProperty('origin');
-  });
-
-  it('carries the apps to connect', () => {
-    const [item] = said([], 'Connect', null, [], TaskOrigin.Feega, [{ label: 'PostHog', toolkit: 'posthog' }]);
-
-    expect(item).toMatchObject({ connect: [{ label: 'PostHog', toolkit: 'posthog' }] });
   });
 });

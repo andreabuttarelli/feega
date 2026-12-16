@@ -38,7 +38,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { onboardingModeOf } from './onboarding-mode';
 import { starPromptAllowed } from './star-prompt';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingMode, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type Blast, type ChangeRow, type TextChange, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingMode, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import type { AppFilter } from './apps-view';
@@ -627,11 +627,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const checkoutNow = () => checkoutOf(platform.settings()[SettingKey.AgentCheckout]);
 
+  const authored = ({ origin, task }: { origin?: MessageOrigin; task?: TaskCard }): Sender | undefined => (origin === MessageOrigin.Feega ? { origin, task } : undefined);
+
   async function sentFromPanel(m: Extract<HostMessage, { kind: ToHost.AiSend }>) {
     const asked = m.run && !m.chat ? m.run : null;
     const isolate = asked !== null && checkoutNow() === AgentCheckout.Worktree;
     const role = asked ? await roleOf(m.slug) : null;
-    const started = asked && isolate ? await ai.sendRun(asked, m.text, m.context, m.images, role) : false;
+    const started = asked && isolate ? await ai.sendRun(asked, m.text, m.context, m.images, role, authored(m)) : false;
     if (isolate && !started) {
       void platform.notify(NOT_ISOLATED);
     }
@@ -639,7 +641,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await ai.start(asked, role);
     }
     if (!started) {
-      await ai.send(m.text, m.context, m.images, m.chat);
+      await ai.send(m.text, m.context, m.images, m.chat, authored(m));
     }
   }
 

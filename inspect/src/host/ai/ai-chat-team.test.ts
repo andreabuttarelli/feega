@@ -6,13 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENTS, rolePrompt, type AgentDef } from '../../agents/agent-def';
 import { teamRoster } from '../../agents/team-roster';
 import { TEAM_LIMITS } from '../../agents/team';
-import { AiState, ToView, type ChatRow, type ViewMessage } from '../../messages';
+import { AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { aiChat, ReplyTo, type Answer, type ChatRecord, type Sent } from './ai-chat';
 import { imageStore } from './image-store';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
-import { ItemKind, TaskOrigin } from './transcript';
+import { ItemKind } from './transcript';
 import { Policy } from './permission-policy';
 import type { Alert } from './agent-alert';
 
@@ -349,8 +349,8 @@ describe('starting the team on its own', () => {
     await Promise.all([t.chat.task('ui-polisher', 'Start the design pass'), t.chat.task('copy-editor', 'Start the copy pass')]);
     await eventually(() => t.records('ui-polisher')[0]?.items.length > 0 && t.records('copy-editor')[0]?.items.length > 0);
 
-    expect(t.records('ui-polisher')[0].items[0]).toMatchObject({ kind: ItemKind.User, text: 'Start the design pass', origin: TaskOrigin.Feega });
-    expect(t.records('copy-editor')[0].items[0]).toMatchObject({ origin: TaskOrigin.Feega });
+    expect(t.records('ui-polisher')[0].items[0]).toMatchObject({ kind: ItemKind.User, text: 'Start the design pass', origin: MessageOrigin.Feega });
+    expect(t.records('copy-editor')[0].items[0]).toMatchObject({ origin: MessageOrigin.Feega });
     expect(t.rowOf('ui-polisher').id).not.toBe(t.rowOf('copy-editor').id);
     t.chat.close();
   });
@@ -364,7 +364,7 @@ describe('starting the team on its own', () => {
 
     for (const slug of slugs) {
       expect(t.records(slug)).toHaveLength(1);
-      expect(t.records(slug)[0].items[0]).toMatchObject({ text: `Task for ${slug}`, origin: TaskOrigin.Feega });
+      expect(t.records(slug)[0].items[0]).toMatchObject({ text: `Task for ${slug}`, origin: MessageOrigin.Feega });
     }
     t.chat.close();
   });
@@ -377,7 +377,7 @@ describe('starting the team on its own', () => {
     await eventually(() => t.records('copy-editor')[0]?.items.length > 0);
 
     const snapshots = t.sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : []));
-    expect(snapshots.at(-1)).toMatchObject({ items: [expect.objectContaining({ origin: TaskOrigin.Feega })] });
+    expect(snapshots.at(-1)).toMatchObject({ items: [expect.objectContaining({ origin: MessageOrigin.Feega })] });
     t.chat.close();
   });
 

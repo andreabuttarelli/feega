@@ -23,6 +23,8 @@ export type Facts = { framework: string | null; pages: number; fonts: string[]; 
 
 export type Line = { id: string; text: string; items?: string[]; avatar?: string; progress?: string; parts?: Part[] };
 
+export type Plan = { name: string; count: number }[];
+
 export type Script = { lines: Line[]; ending: Ending };
 
 export type Rect = { left: number; top: number; width: number; height: number };
@@ -57,6 +59,8 @@ function greetingOf(facts: Facts): Line {
   return { id, avatar: DESIGNER, text: `${INTRO} ${praise.join(' ')}` };
 }
 
+const teamOf = ([first, ...rest]: Plan): string => `${first.name} is taking ${first.count}${rest.map(({ name, count }) => `, ${name} ${count}`).join('')}.`;
+
 const introOf = (facts: Facts): Line[] => [greetingOf(facts), { id: 'what', avatar: DESIGNER, text: WHAT_FEEGA }, ...COLLEAGUE_LINES];
 
 const NOTHING_YET = (pages: number) => `Still checking your ${plural(pages, 'page', 'pages')}. Nothing found yet.`;
@@ -79,7 +83,9 @@ function numbersLine(report: ProjectReport): Line {
   return { id: 'numbers', avatar: DESIGNER, text: numbersOf(report), ...(items.length > 0 && { items }), ...(progress && { progress }) };
 }
 
-export function scriptOf({ facts, report, provider, hurried }: { facts: Facts; report: ProjectReport | null; provider: boolean; hurried: boolean }): Script {
+const planLine = (plan: Plan): Line[] => (plan.length === 0 ? [] : [{ id: 'plan', avatar: DESIGNER, text: teamOf(plan) }]);
+
+export function scriptOf({ facts, report, provider, hurried, plan = [] }: { facts: Facts; report: ProjectReport | null; provider: boolean; hurried: boolean; plan?: Plan }): Script {
   const intro = introOf(facts);
   if (report === null && !hurried) {
     return { lines: intro, ending: Ending.Scanning };
@@ -95,7 +101,7 @@ export function scriptOf({ facts, report, provider, hurried }: { facts: Facts; r
     return { lines: [...intro, numbers, { id: 'next', avatar: DESIGNER, text: INSTALL_AGENT }], ending: Ending.NoProvider };
   }
 
-  return { lines: [...intro, numbers], ending: Ending.Issues };
+  return { lines: [...intro, numbers, ...(report.complete ? planLine(plan) : [])], ending: Ending.Issues };
 }
 
 export function flipOf(from: Rect, to: Rect) {

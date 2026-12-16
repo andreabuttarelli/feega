@@ -42,18 +42,18 @@ The copy has no `node_modules`: Feega installs dependencies for the preview the 
 
 ## Review before it lands
 
-When the agent finishes, a review card appears in the chat with:
+When the agent finishes, one slim row appears under its last message. It reads `3 files changed`: click it to see every file it added, changed or deleted, with the same diff as in the **Changes** tab. When nothing changed it reads `No changes`.
 
-- the agent's reply and its plan;
-- every file it added, changed or deleted, with the same diff as in the **Changes** tab.
-
-Your dev server runs from your own folder, so the preview shows the change only after you approve. The card says so.
+Your dev server runs from your own folder, so the preview shows the change only after you approve.
 
 | Button | What it does |
 | --- | --- |
 | **Approve** | Applies the diff to your files as one Feega edit. It is a step in **Changes**, marked **by agent**, and you can undo it. |
 | **Reject** | Deletes the copy and its branch. Nothing changes in your files. |
-| **Ask again** | Sends a follow-up message to the same agent, in the same copy. The card then shows the combined result. |
+| **More › Ask again** | Sends a follow-up message to the same agent, in the same copy. The row then shows the combined result. |
+| **More › Open worktree** | Moves Feega to the copy and stays there. |
+
+With no changes there is no **Approve** or **Reject**, only **Ask again** under **More**.
 
 **Stop and discard** replaces the buttons while the agent is still working.
 

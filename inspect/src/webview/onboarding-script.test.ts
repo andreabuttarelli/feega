@@ -89,6 +89,13 @@ describe('the Designer script', () => {
     expect(script.lines.at(-2)!.text).toBe('So far I checked 1 of 2 pages. They look clean.');
   });
 
+  it('says which agent takes how many, as the fixes will really start', () => {
+    const plan = [{ name: 'Designer', count: 8 }, { name: 'SEO & GEO', count: 3 }];
+    const script = scriptOf({ facts: FACTS, report: projectReport(BROKEN), provider: true, hurried: false, plan });
+
+    expect(script.lines.find((line) => line.id === 'plan')?.text).toBe('Designer is taking 8, SEO & GEO 3.');
+  });
+
   it('says one thing in the singular', () => {
     const report = projectReport([page('/', [issue(IssueKind.LinkBroken, Severity.Error)])]);
 

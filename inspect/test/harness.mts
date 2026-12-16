@@ -11,7 +11,7 @@ import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
-import { Browser, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type EditAsk, type Pick, type PluginAsk } from '../src/messages.ts';
+import { Browser, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -453,8 +453,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await ai?.switchAgent(switching.agent, switching.chat);
     }
     if (m.kind === ToHost.AiSend) {
-      const sending = m as unknown as { context: string | null; images: Picture[]; run?: AcpId; chat?: string };
-      void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images) : ai?.send(m.text!, sending.context, sending.images, sending.chat));
+      const sending = m as unknown as { context: string | null; images: Picture[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
+      const by = sending.origin === MessageOrigin.Feega ? { origin: sending.origin, task: sending.task } : undefined;
+      void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images, null, by) : ai?.send(m.text!, sending.context, sending.images, sending.chat, by));
     }
     if (m.kind === ToHost.AgentTasks) {
       const { tasks } = m as unknown as { tasks: { slug: string; text: string; connect?: never[] }[] };
