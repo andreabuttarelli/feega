@@ -23,6 +23,13 @@ export type AppsHostDeps = {
 
 const UNAVAILABLE_TEXT = 'Apps could not be reached. Try again in a minute.';
 
+const TEXT_BY_CODE: Record<string, string> = {
+  apps_not_configured: "Apps aren't set up on this server yet.",
+  apps_unavailable: UNAVAILABLE_TEXT
+};
+
+const textOf = (error: unknown): string => TEXT_BY_CODE[error instanceof Error ? error.message : ''] ?? UNAVAILABLE_TEXT;
+
 const SIGNED_OUT: AppsView = { step: AppsStep.SignedOut, team: null, canManage: false, toolkits: [] };
 
 function statusOf(error: unknown): number | undefined {
@@ -53,7 +60,7 @@ export function appsHost({ api, signedIn, shown, openExternal, log }: AppsHostDe
       last = { step: AppsStep.Ready, team, canManage, toolkits };
     } catch (error) {
       noteFailure(error, log);
-      last = { ...last, step: AppsStep.Ready, toolkits: [], error: UNAVAILABLE_TEXT };
+      last = { ...last, step: AppsStep.Ready, toolkits: [], error: textOf(error) };
     }
     await shown(last);
   }
@@ -66,7 +73,7 @@ export function appsHost({ api, signedIn, shown, openExternal, log }: AppsHostDe
       openExternal((await api.connect(toolkit)).redirectUrl);
     } catch (error) {
       noteFailure(error, log);
-      await shown({ ...last, error: UNAVAILABLE_TEXT });
+      await shown({ ...last, error: textOf(error) });
     }
   }
 
@@ -78,7 +85,7 @@ export function appsHost({ api, signedIn, shown, openExternal, log }: AppsHostDe
       await api.disconnect(toolkit);
     } catch (error) {
       noteFailure(error, log);
-      await shown({ ...last, error: UNAVAILABLE_TEXT });
+      await shown({ ...last, error: textOf(error) });
       return;
     }
     await list(filter);

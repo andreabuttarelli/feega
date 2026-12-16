@@ -164,6 +164,8 @@ const AI_SERVICE_TAX_CODE = 'txcd_10105002';
 
 const MANAGED_PAYMENTS = { enabled: true };
 
+const TAX_EXCLUSIVE = 'exclusive';
+
 export async function createOneTimeCreditCheckout(opts: {
   customerId: string;
   orgId: string;
@@ -180,7 +182,8 @@ export async function createOneTimeCreditCheckout(opts: {
         price_data: {
           currency: PLAN_CURRENCY,
           unit_amount: Math.round(opts.price * CENTS_PER_UNIT),
-          product_data: { name: `${formatCredits(opts.credits)} Feega credits`, tax_code: AI_SERVICE_TAX_CODE }
+          product_data: { name: `${formatCredits(opts.credits)} Feega credits`, tax_code: AI_SERVICE_TAX_CODE },
+          tax_behavior: TAX_EXCLUSIVE
         },
         quantity: 1
       }

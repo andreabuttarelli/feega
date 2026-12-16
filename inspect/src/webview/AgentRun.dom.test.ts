@@ -57,15 +57,28 @@ function review(run: RunView) {
   return handlers;
 }
 
-describe('the review card', () => {
-  it('shows the summary, the plan, the files and the per-file diff, and says the preview waits', () => {
+describe('the review row', () => {
+  it('says how many files changed and opens their diff on a click', () => {
     review(RUN);
 
-    expect(q('agent-review-summary')?.textContent).toBe('Rounded the card corners.');
-    expect(q('agent-review-plan')?.textContent).toContain('Edit card.css');
+    expect(q('agent-review-diff')).toBeNull();
+    expect(q('agent-review-stat')?.textContent).toBe('1 file changed');
+    q('agent-review-stat')!.click();
+    flushSync();
+
     expect(q('agent-review-files')?.textContent).toContain('src/card.css');
     expect(q('agent-review-diff')?.textContent).toContain('border-radius: 16px;');
-    expect(q('agent-review-preview')?.textContent).toContain('only after you approve');
+  });
+
+  it('does not repeat the prompt, the answer or the explanations', () => {
+    review(RUN);
+
+    const text = q('agent-review')!.textContent ?? '';
+    expect(text).not.toContain('make it rounder');
+    expect(text).not.toContain('Rounded the card corners.');
+    expect(text).not.toContain('only after you approve');
+    expect(text).not.toContain('Review the changes');
+    expect(q('agent-review-plan')).toBeNull();
   });
 
   it('approves and rejects', () => {
@@ -76,6 +89,17 @@ describe('the review card', () => {
 
     expect(onapprove).toHaveBeenCalledOnce();
     expect(onreject).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Ask again and Open worktree in the overflow', () => {
+    const { onenter } = review(RUN);
+    const more = q('agent-review-more') as HTMLDetailsElement;
+
+    expect(more.querySelector('[data-testid="agent-review-again"]')).not.toBeNull();
+    expect(more.querySelector('[data-testid="agent-review-enter"]')?.textContent).toBe('Open worktree');
+    expect(q('agent-review')!.querySelector('[data-testid="working-dot"]')).toBeNull();
+    q('agent-review-enter')!.click();
+    expect(onenter).toHaveBeenCalledOnce();
   });
 
   it('asks again with a follow-up message', () => {
@@ -90,6 +114,15 @@ describe('the review card', () => {
     q('agent-review-again-send')!.click();
 
     expect(onagain).toHaveBeenCalledWith('a bit less round');
+  });
+
+  it('says No changes and offers only Ask again when the agent changed nothing', () => {
+    review({ ...RUN, files: [] });
+
+    expect(q('agent-review-empty')?.textContent).toBe('No changes');
+    expect(q('agent-review-approve')).toBeNull();
+    expect(q('agent-review-reject')).toBeNull();
+    expect(q('agent-review-again')).not.toBeNull();
   });
 
   it('lists the conflicting files, applies nothing and keeps Approve off', () => {
@@ -113,20 +146,6 @@ describe('the review card', () => {
     expect(q('agent-review-enter')?.textContent).toBe('Follow');
     q('agent-review-enter')!.click();
     expect(onenter).toHaveBeenCalledOnce();
-  });
-
-  it('opens the worktree of a finished run, with no working dot', () => {
-    review(RUN);
-
-    expect(q('agent-review')!.querySelector('[data-testid="working-dot"]')).toBeNull();
-    expect(q('agent-review-enter')?.textContent).toBe('Open worktree');
-  });
-
-  it('cannot approve an empty result', () => {
-    review({ ...RUN, files: [] });
-
-    expect(q('agent-review-empty')).not.toBeNull();
-    expect((q('agent-review-approve') as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

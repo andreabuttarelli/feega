@@ -1,4 +1,4 @@
-import { ToolkitsError, type Toolkit, type ToolkitFilter, type ToolkitsPort } from './toolkits-port';
+import { ToolkitsError, ToolkitsFailure, type Toolkit, type ToolkitFilter, type ToolkitsPort } from './toolkits-port';
 import { Category } from './categories';
 
 export { Category };
@@ -71,7 +71,7 @@ export function composioToolkits({ apiKey, fetcher = fetch }: Config): ToolkitsP
 
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     if (!key) {
-      throw new ToolkitsError(EMPTY_KEY, HTTP_BAD_GATEWAY);
+      throw new ToolkitsError(EMPTY_KEY, HTTP_BAD_GATEWAY, ToolkitsFailure.NotConfigured);
     }
     const headers: Record<string, string> = { 'x-api-key': key };
     if (body !== undefined) {

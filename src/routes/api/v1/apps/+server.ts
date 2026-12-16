@@ -4,14 +4,27 @@ import { OrgAction, can } from '$lib/org-roles';
 import { teamAccessOf } from '$lib/server/figma/access';
 import { Category } from '$lib/server/composio/categories';
 import { toolkitsPort } from '$lib/server/composio/instance';
-import { ToolkitsError } from '$lib/server/composio/toolkits-port';
+import { ToolkitsError, ToolkitsFailure } from '$lib/server/composio/toolkits-port';
 
 const BAD_REQUEST = 400;
 const BAD_GATEWAY = 502;
+const SERVICE_UNAVAILABLE = 503;
 
 const CATEGORIES = new Set<string>(Object.values(Category));
 
-const failed = (error: unknown) => (error instanceof ToolkitsError ? json({ error: 'apps_unavailable' }, { status: BAD_GATEWAY }) : Promise.reject(error));
+const ANSWERS: Record<ToolkitsFailure, { status: number; error: string }> = {
+  [ToolkitsFailure.NotConfigured]: { status: SERVICE_UNAVAILABLE, error: 'apps_not_configured' },
+  [ToolkitsFailure.Unavailable]: { status: BAD_GATEWAY, error: 'apps_unavailable' }
+};
+
+const failed = (error: unknown) => {
+  if (!(error instanceof ToolkitsError)) {
+    return Promise.reject(error);
+  }
+  const { status, error: code } = ANSWERS[error.kind];
+
+  return json({ error: code }, { status });
+};
 
 export const GET: RequestHandler = async ({ request, url }) => {
   const access = await teamAccessOf(request, url, null);

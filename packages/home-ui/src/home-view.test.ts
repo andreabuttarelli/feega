@@ -48,7 +48,7 @@ describe('the home dashboard talks to its host', () => {
     const host = hostOf();
     const root = dashboardView(model([]), host, nav(), OPTIONS).build();
 
-    click(root, '.card.open:not(.new):not(.migrate)');
+    click(root, '.card.open:not(.new)');
 
     expect(host.pickFolder).toHaveBeenCalled();
   });
@@ -59,7 +59,7 @@ describe('the home dashboard talks to its host', () => {
     const input = root.querySelector('input') as HTMLInputElement;
 
     input.value = '~/code/app-a';
-    click(root, '.card.open:not(.migrate) .pill');
+    click(root, '.card.open .pill');
 
     expect(host.open).toHaveBeenCalledWith('~/code/app-a');
     expect(host.pickFolder).not.toHaveBeenCalled();
@@ -110,12 +110,19 @@ describe('the new project form talks to its host', () => {
 });
 
 describe('migrating from Figma Sites', () => {
-  it('offers it on the dashboard, with and without projects', () => {
+  it('offers a chip above the two start boxes, with and without projects', () => {
     for (const rows of [[], [local]]) {
       const navigation = nav();
       const root = dashboardView(model(rows), hostOf(), navigation, OPTIONS).build();
+      const chip = root.querySelector('.chip.migrate') as HTMLElement;
+      const starts = root.querySelector('.starts') as HTMLElement;
 
-      click(root, '.card.migrate');
+      expect(chip.textContent).toContain('Figma Sites user?');
+      expect(chip.querySelector('svg')).not.toBeNull();
+      expect(chip.compareDocumentPosition(starts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(starts.querySelector('.migrate')).toBeNull();
+
+      chip.click();
 
       expect(navigation.migrate).toHaveBeenCalled();
     }

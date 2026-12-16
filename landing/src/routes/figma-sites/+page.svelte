@@ -1,13 +1,24 @@
 <script lang="ts">
-  import { FIGMA_SITES_CTA, FIGMA_SITES_FAQ, FIGMA_SITES_HERO, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND, IMPORT_SHIPPED } from '$lib/site/figma-sites';
-  import { AGENCIES_PATH } from '$lib/site/agencies';
-  import { DOWNLOAD_PATH } from '$lib/site/links';
+  import { FIGMA_SITES_COMPARE, FIGMA_SITES_CTA, FIGMA_SITES_DEV, FIGMA_SITES_FAQ, FIGMA_SITES_FINE, FIGMA_SITES_HERO, FIGMA_SITES_HOME_HINT, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND } from '$lib/site/figma-sites';
+  import { onMount } from 'svelte';
+  import { detectOs, downloadFor, Os } from '$lib/site/desktop-download';
+  import InstallMenu from '$lib/site/InstallMenu.svelte';
   import { faqJsonLd } from '$lib/site/structured-data';
-  import { eventAttrs } from '$lib/site/analytics/attrs';
+  import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import CommandField from '$lib/site/CommandField.svelte';
-  import PricingFaq from '$lib/site/pricing/PricingFaq.svelte';
-  import MoveIllustration from '$lib/site/figma-sites/MoveIllustration.svelte';
-  import NotifyForm from '$lib/site/figma-sites/NotifyForm.svelte';
+  import Faq from '$lib/site/alternatives/Faq.svelte';
+  import PixelField from '$lib/site/home/PixelField.svelte';
+  import Pixel from '$lib/site/alternatives/Pixel.svelte';
+  import Reasons from '$lib/site/figma-sites/Reasons.svelte';
+  import FigmaMock from '$lib/site/figma-sites/FigmaMock.svelte';
+  import FeegaMock from '$lib/site/figma-sites/FeegaMock.svelte';
+
+  let os = $state(Os.Unknown);
+  const download = $derived(downloadFor(os));
+
+  onMount(() => {
+    os = detectOs(navigator.userAgent);
+  });
 </script>
 
 <svelte:head>
@@ -20,141 +31,143 @@
   {@html faqJsonLd(FIGMA_SITES_FAQ)}
 </svelte:head>
 
-<div class="raised">
-  <main class="page site-wide">
-    <section class="hero">
-      <p class="eyebrow">import from figma sites</p>
-      <h1>{FIGMA_SITES_HERO.heading}</h1>
-      <p class="lead">{FIGMA_SITES_HERO.lead}</p>
-      <div class="cta-slot">
-        {#if IMPORT_SHIPPED}
-          <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
-        {:else}
-          <NotifyForm />
-        {/if}
-      </div>
-      <div class="art"><MoveIllustration /></div>
-    </section>
+<ToolShell>
+  <section class="hero top">
+    <div class="bg" aria-hidden="true"><PixelField /></div>
+    <h1 class="site-display">{FIGMA_SITES_HERO.heading}</h1>
+    <p class="lead">{FIGMA_SITES_HERO.lead}</p>
+    <div class="cta"><InstallMenu {download} place="figma_sites_hero" /></div>
+    <p class="fine">{FIGMA_SITES_FINE}</p>
+    <p class="dev">{FIGMA_SITES_DEV}</p>
+    <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
+    <p class="fine">{FIGMA_SITES_HOME_HINT}</p>
+  </section>
 
-    <section class="block">
-      <h2>how it works</h2>
-      <ol class="steps">
-        {#each FIGMA_SITES_STEPS as step, i (step.title)}
-          <li>
-            <span class="num">{i + 1}</span>
-            <h3>{step.title}</h3>
-            <p>{step.body}</p>
-          </li>
-        {/each}
-      </ol>
-    </section>
+  <div class="compare">
+    <figure>
+      <FigmaMock />
+      <figcaption>{FIGMA_SITES_COMPARE.original}</figcaption>
+    </figure>
+    <figure>
+      <FeegaMock />
+      <figcaption class="after">{FIGMA_SITES_COMPARE.imported}</figcaption>
+    </figure>
+  </div>
 
-    <section class="block">
-      <h2>{FIGMA_SITES_KEPT.heading}</h2>
-      <ul class="notes">
-        {#each FIGMA_SITES_KEPT.items as item (item)}<li>{item}</li>{/each}
-      </ul>
-      <p class="note">Building for clients? <a href={AGENCIES_PATH}>Feega for agencies →</a></p>
-    </section>
+  <section class="block">
+    <h2>how it works</h2>
+    <ol class="tiles three">
+      {#each FIGMA_SITES_STEPS as step, i (step.title)}
+        <li>
+          <span class="art"><Pixel icon={step.icon} size={9} /></span>
+          <span class="label"><em>{i + 1}</em>{step.title}</span>
+        </li>
+      {/each}
+    </ol>
+  </section>
 
-    <PricingFaq items={FIGMA_SITES_FAQ} heading="questions about the import" />
+  <section class="block">
+    <h2>{FIGMA_SITES_KEPT.heading}</h2>
+    <Reasons />
+  </section>
 
-    <section class="cta">
-      <h2>{FIGMA_SITES_CTA.heading}</h2>
-      <p class="sub">{IMPORT_SHIPPED ? FIGMA_SITES_CTA.ready : FIGMA_SITES_CTA.waiting}</p>
-      {#if IMPORT_SHIPPED}
-        <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
-      {:else}
-        <NotifyForm />
-      {/if}
-      <p class="note"><a href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites_cta' })}>download the editor meanwhile</a></p>
-    </section>
-  </main>
-</div>
+  <section class="block">
+    <h2>questions</h2>
+    <Faq items={FIGMA_SITES_FAQ} />
+  </section>
+
+  <section class="block hero">
+    <h2>{FIGMA_SITES_CTA.heading}</h2>
+    <p class="lead">{FIGMA_SITES_CTA.text}</p>
+    <div class="cta"><InstallMenu {download} place="figma_sites" /></div>
+    <p class="dev">{FIGMA_SITES_DEV}</p>
+    <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
+  </section>
+</ToolShell>
 
 <style>
-  .raised {
-    background: var(--site-raised);
-  }
-
-  .page {
-    padding: 140px 12px var(--site-section);
-    color: var(--site-ink);
-    font-size: 16px;
-    line-height: 1.45;
-  }
-
-  a {
-    color: inherit;
-  }
-
-  .eyebrow {
-    margin: 0 0 16px;
-    font-family: 'DM Mono', monospace;
-    font-size: 13px;
-    color: #ff5100;
-  }
-
-  h1 {
-    margin: 0;
-    max-width: 16ch;
-    font-size: 56px;
-    font-weight: 600;
-    line-height: 0.98;
-    letter-spacing: -0.05em;
-  }
-
   h2 {
-    margin: 0 0 20px;
-    font-size: 36px;
+    margin: 0 0 24px;
+    font-size: clamp(32px, 8vw, 48px);
     font-weight: 600;
+    letter-spacing: -0.04em;
     line-height: 1;
-    letter-spacing: -0.045em;
+    text-align: left;
   }
 
-  h3 {
-    margin: 0 0 8px;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
+  .top {
+    position: relative;
+    isolation: isolate;
   }
 
-  .lead {
-    max-width: 640px;
-    margin: 24px 0 28px;
-    font-size: 20px;
-    line-height: 1.35;
-    opacity: 0.75;
+  .bg {
+    position: absolute;
+    top: -96px;
+    left: 50%;
+    z-index: -1;
+    width: 100vw;
+    height: 560px;
+    overflow: hidden;
+    transform: translateX(-50%);
   }
 
-  .sub {
-    max-width: 640px;
-    margin: 0 auto 28px;
-    font-size: 18px;
-    opacity: 0.7;
+  .bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, transparent, #000);
   }
 
-  .cta-slot {
-    max-width: 520px;
-    margin-bottom: 56px;
+  .hero h2 {
+    text-align: center;
   }
 
-  .cta-slot :global(form) {
-    justify-content: flex-start;
+  .cta {
+    display: flex;
+    justify-content: center;
+    margin: 28px 0 0;
   }
 
-  .art {
-    padding: 24px;
-    border: 1px solid var(--site-line);
-    border-radius: var(--ui-radius-md, 6px);
-    background: #000;
+  .command {
+    width: 100%;
+    max-width: 300px;
+    margin-top: 10px;
+    font-size: 14px;
   }
 
-  .block {
-    margin-top: 112px;
+  .dev {
+    margin: 36px 0 0;
+    font-size: 14px;
+    color: rgb(255 255 255 / 0.55);
   }
 
-  .steps {
+  .compare {
+    display: grid;
+    gap: 40px;
+    width: 100%;
+    margin-top: 64px;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  figcaption {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #17181c;
+    color: #c24a14;
+    font-family: 'Fragment Mono', monospace;
+    font-size: 14px;
+  }
+
+  figcaption.after {
+    color: #2f6bff;
+  }
+
+  .tiles {
     display: grid;
     gap: 12px;
     margin: 0;
@@ -162,83 +175,57 @@
     list-style: none;
   }
 
-  .steps li {
-    padding: 24px;
-    border: 1px solid var(--site-line);
-    border-radius: var(--ui-radius-md, 6px);
-    background: #000;
+  .tiles li {
+    display: grid;
+    gap: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #0d0d0d;
   }
 
-  .steps p {
-    margin: 0;
-    opacity: 0.75;
-  }
-
-  .num {
-    display: inline-grid;
+  .art {
+    display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    margin-bottom: 14px;
-    border-radius: 999px;
-    background: #2f6bff;
-    color: #fff;
+    height: 150px;
+  }
+
+  .label {
+    padding: 16px 20px 20px;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+
+  .label em {
+    margin-right: 10px;
+    color: #c24a14;
+    font-family: 'Fragment Mono', monospace;
+    font-style: normal;
     font-size: 14px;
   }
 
-  .notes {
-    display: grid;
-    gap: 8px;
-    max-width: 640px;
-    margin: 0;
-    padding: 0 0 0 20px;
-    opacity: 0.8;
+  .block :global(.faq details) {
+    padding: 16px 0;
+    border-bottom: 1px solid rgb(255 255 255 / 0.12);
   }
 
-  .note {
-    max-width: 640px;
-    margin: 24px 0 0;
-    opacity: 0.7;
+  .block :global(.faq summary) {
+    cursor: pointer;
+    font-size: 18px;
   }
 
-  .note a {
-    color: #8fb0ff;
-  }
-
-  .cta {
-    margin-top: 112px;
-    text-align: center;
-  }
-
-  .cta .note {
-    margin-inline: auto;
-  }
-
-  .command {
-    max-width: 320px;
-    margin: 0 auto;
+  .block :global(.faq p) {
+    margin: 10px 0 0;
+    max-width: 70ch;
+    color: rgb(255 255 255 / 0.65);
   }
 
   @media (min-width: 810px) {
-    .page {
-      padding: 160px 0 var(--site-section);
-      font-size: 18px;
+    .compare {
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
     }
 
-    h1 {
-      max-width: 14ch;
-      font-size: 96px;
-    }
-
-    h2 {
-      font-size: 56px;
-    }
-
-    .lead {
-      font-size: 26px;
-    }
-
-    .steps {
+    .tiles.three {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
