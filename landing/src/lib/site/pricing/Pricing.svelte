@@ -13,9 +13,10 @@
 </script>
 
 <section class="pricing site-wide" id="pricing" aria-labelledby="pricing-title">
-  <h2 id="pricing-title" data-agent-id="pricing-title">Feega is free. Live share is Pro.</h2>
-
-  <div class="currency"><CurrencySwitch {currency} {onchoose} /></div>
+  <header>
+    <h2 id="pricing-title" data-agent-id="pricing-title">Solo is free. Teams go Pro.</h2>
+    <div class="currency"><CurrencySwitch {currency} {onchoose} /></div>
+  </header>
 
   <PriceGrid {plan} {currency} />
 
@@ -32,20 +33,23 @@
     line-height: 1.45;
   }
 
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 24px;
+    margin: 0 0 32px;
+  }
+
   h2 {
-    margin: 0 0 48px;
+    margin: 0;
     max-width: 900px;
     text-wrap: balance;
     font-size: 34px;
     line-height: 36px;
     letter-spacing: -0.04em;
     font-weight: 400;
-  }
-
-  .currency {
-    display: flex;
-    justify-content: flex-end;
-    margin: -24px 0 16px;
   }
 
   .full {

@@ -45,12 +45,10 @@
   .band {
     width: 100vw;
     margin: 0 calc(50% - 50vw) 32px;
-    padding: 200px var(--site-gutter) 72px;
+    padding: 360px var(--site-gutter) 72px;
     box-sizing: border-box;
     text-align: center;
-    background:
-      linear-gradient(180deg, rgb(0 0 0 / 0.1) 0%, rgb(0 0 0 / 0.45) 45%, var(--site-bg) 100%),
-      url('/img/pixel-band.png') center top / cover no-repeat;
+    background: url('/img/pixel-band.png') center top / max(100%, 1100px) auto no-repeat var(--site-bg);
     image-rendering: pixelated;
   }
 
@@ -156,7 +154,7 @@
     }
 
     .band {
-      padding: 280px 24px 96px;
+      padding: 520px 24px 96px;
       margin-bottom: 56px;
     }
 
