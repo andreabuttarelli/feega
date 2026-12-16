@@ -5,16 +5,23 @@ export const REPORT_TOP = 3;
 
 export type ReportItem = { page: PageProblems; issue: Issue };
 
-export type ProjectReport = { pages: number; total: number; top: ReportItem[] };
+export type ProjectReport = { pages: number; checked: number; complete: boolean; total: number; top: ReportItem[] };
 
-export function projectReport(pages: PageProblems[]): ProjectReport | null {
-  if (pages.length === 0 || pages.some((page) => !page.checked)) {
+export function partialReport(pages: PageProblems[]): ProjectReport | null {
+  const done = pages.filter((page) => page.checked);
+  if (done.length === 0) {
     return null;
   }
-  const items = pages.flatMap((page) => page.issues.map((issue) => ({ page, issue })));
+  const items = done.flatMap((page) => page.issues.map((issue) => ({ page, issue })));
   const top = [...items].sort((a, b) => severityRank(b.issue.severity) - severityRank(a.issue.severity)).slice(0, REPORT_TOP);
 
-  return { pages: pages.length, total: items.length, top };
+  return { pages: pages.length, checked: done.length, complete: done.length === pages.length, total: items.length, top };
+}
+
+export function projectReport(pages: PageProblems[]): ProjectReport | null {
+  const report = partialReport(pages);
+
+  return report?.complete ? report : null;
 }
 
 export function reportSummary({ total, top }: ProjectReport): ReportSummary {

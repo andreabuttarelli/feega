@@ -76,20 +76,21 @@ describe('the first screen', () => {
 describe('the chat', () => {
   const chat = (props: Partial<Props> = {}) => flow({ account: { state: AccountState.SignedIn }, ...props });
 
-  it('shows the greeting and "looking at your pages" while the scan runs', () => {
+  it('talks about Feega and the colleagues while the scan runs, with no dead wait', () => {
     chat();
 
     expect(id('onboarding-chat')!.textContent).toContain('Astro');
-    expect(id('onboarding-scanning')).not.toBeNull();
+    expect(id('onboarding-chat')!.textContent).toContain('AI design team');
+    expect(id('onboarding-chat')!.textContent).not.toContain('looking at your pages');
+    expect(document.querySelectorAll('[data-testid="onboarding-message"]')).toHaveLength(6);
     expect(id('onboarding-suggest')).toBeNull();
   });
 
   it('lists the real issues and offers Suggest fixes with its promise', () => {
     chat({ report: projectReport([page([IssueKind.LinkBroken])]) });
 
-    expect(id('onboarding-chat')!.textContent).toContain('Meanwhile I found 1 thing to improve.');
+    expect(id('onboarding-chat')!.textContent).toContain('Done: 1 page checked, 1 thing to improve.');
     expect(id('onboarding-chat')!.textContent).toContain('Broken link on /');
-    expect(id('onboarding-scanning')).toBeNull();
     expect(id('onboarding-suggest')!.textContent).toContain('Suggest fixes');
     expect(id('onboarding-chat')!.textContent).toContain('Nothing changes until you approve.');
   });
@@ -97,7 +98,7 @@ describe('the chat', () => {
   it('does not freeze when two top issues read the same', () => {
     chat({ report: projectReport([page([IssueKind.LinkBroken]), page([IssueKind.LinkBroken])]) });
 
-    expect(id('onboarding-chat')!.textContent).toContain('Meanwhile I found 2 things to improve.');
+    expect(id('onboarding-chat')!.textContent).toContain('Done: 2 pages checked, 2 things to improve.');
     expect(id('onboarding-suggest')).not.toBeNull();
   });
 

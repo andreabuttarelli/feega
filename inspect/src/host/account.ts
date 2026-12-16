@@ -1,6 +1,6 @@
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, watch, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { CLOUD_BASE } from './cloud-api';
 
 export type Account = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email: string } };
@@ -17,6 +17,7 @@ const SECONDS_PER_HOUR = 3600;
 const MS_PER_SECOND = 1000;
 const RENEW_MARGIN_S = 60;
 const REFRESH_PATH = '/api/v1/cli/refresh';
+const WATCH_INTERVAL_MS = 200;
 const HTTP_SERVER_ERROR = 500;
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
 const LOCK_WAIT_MS = 25;
@@ -305,6 +306,14 @@ export const memoryAccountStore = (): AccountStore => {
   return { read: async () => held, write: async (account) => void (held = account), clear: async () => void (held = null) };
 };
 
+const fingerprint = (path: string): string | null => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
 export const fileAccountStore = (path: string = cliSessionPath()): AccountStore => {
   const listeners = new Set<() => void>();
   let watching: { close: () => void } | null = null;
@@ -318,15 +327,18 @@ export const fileAccountStore = (path: string = cliSessionPath()): AccountStore 
   const subscribe = (onChange: () => void) => {
     listeners.add(onChange);
     if (!watching) {
-      mkdirSync(dirname(path), { recursive: true });
-      const handle = watch(dirname(path), { persistent: false }, (_event, name) => {
-        if (name && name !== basename(path)) {
+      let seen = fingerprint(path);
+      const timer = setInterval(() => {
+        const now = fingerprint(path);
+        if (now === seen) {
           return;
         }
+
+        seen = now;
         notify();
-      });
-      handle.on('error', () => undefined);
-      watching = handle;
+      }, WATCH_INTERVAL_MS);
+      timer.unref();
+      watching = { close: () => clearInterval(timer) };
     }
 
     return () => {

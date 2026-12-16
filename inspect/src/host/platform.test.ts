@@ -10,7 +10,7 @@ import { AlertKind } from './ai/agent-alert';
 
 type Wire = { sent: ViewMessage[]; fromView: (message: HostMessage) => void };
 
-const memory = vi.hoisted(() => ({ config: new Map<string, unknown>(), state: new Map<string, unknown>(), handlers: [] as ((m: unknown) => void)[], sent: [] as unknown[], shown: [] as [string, string, string][], answer: 'Open' as string | undefined, focused: true, visible: true, revealed: 0 }));
+const memory = vi.hoisted(() => ({ config: new Map<string, unknown>(), state: new Map<string, unknown>(), global: new Map<string, unknown>(), handlers: [] as ((m: unknown) => void)[], sent: [] as unknown[], shown: [] as [string, string, string][], answer: 'Open' as string | undefined, focused: true, visible: true, revealed: 0 }));
 
 vi.mock('vscode', () => ({
   ViewColumn: { One: 1, Beside: -2 },
@@ -34,7 +34,7 @@ vi.mock('vscode', () => ({
 const { vsCodePlatform } = await import('./vscode-platform');
 
 function vsCode(): [Platform, Wire] {
-  const context = { secrets: { get: async () => undefined, store: async () => undefined, delete: async () => undefined }, globalStorageUri: { fsPath: '/storage' }, extension: { packageJSON: { version: '1.2.3' } }, workspaceState: { get: (k: string) => memory.state.get(k), update: async (k: string, v: unknown) => void memory.state.set(k, v) } };
+  const context = { secrets: { get: async () => undefined, store: async () => undefined, delete: async () => undefined }, globalStorageUri: { fsPath: '/storage' }, extension: { packageJSON: { version: '1.2.3' } }, workspaceState: { get: (k: string) => memory.state.get(k), update: async (k: string, v: unknown) => void memory.state.set(k, v) }, globalState: { get: (k: string) => memory.global.get(k), update: async (k: string, v: unknown) => void memory.global.set(k, v) } };
   const panel = {
     viewColumn: 1,
     get visible() { return memory.visible; },

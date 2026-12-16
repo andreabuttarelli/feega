@@ -291,7 +291,7 @@
   import ProjectReportCard from './ProjectReportCard.svelte';
   import { REPORT_SETTLE_MS, settled } from './onboarding-settle.svelte';
   import { frameworkName } from '@feega/dev-run/run-plan';
-  import { projectReport, reportSummary } from './project-report';
+  import { partialReport, projectReport, reportSummary, type ProjectReport } from './project-report';
   import { agentFor, fixBatch, ledgerAfter, nextFixes, providerOf, type Ledger } from './proactive';
   import { checkoutOf } from '../host/agent-runs/checkout';
   import type { Entered } from '../host/agent-runs/entry';
@@ -607,7 +607,8 @@
   let checksOpen = $state(false);
   let reportClosed = $state(false);
   const fullReport = $derived(projectReport(siteChecks.problems(pages)));
-  const settledReport = settled(() => fullReport, REPORT_SETTLE_MS);
+  const liveReport = $derived(partialReport(siteChecks.problems(pages)));
+  const settledReport = settled(() => liveReport, REPORT_SETTLE_MS);
   const report = $derived(reportClosed ? null : fullReport);
   let prefsHeard = $state(false);
   let ledger: Ledger = { day: '', started: 0, keys: [] };
@@ -618,13 +619,13 @@
   const working = $derived(ai.chats.filter((chat) => chat.running).length);
   const localDay = () => new Date().toLocaleDateString('sv');
 
-  function startFixes() {
+  function startFixes(source: ProjectReport | null) {
     const provider = providerOf(ai.agent, ai.agents);
-    if (!fullReport || !prefsHeard || settings === null || role === Role.Client || provider === null || fixesHeld) {
+    if (!source || !prefsHeard || settings === null || role === Role.Client || provider === null || fixesHeld) {
       return;
     }
     const today = localDay();
-    const fixes = fixBatch(nextFixes(fullReport, ledger, today), checkout, working);
+    const fixes = fixBatch(nextFixes(source, ledger, today), checkout, working);
     if (fixes.length === 0) {
       return;
     }
@@ -637,7 +638,7 @@
   }
 
   $effect(() => {
-    startFixes();
+    startFixes(fullReport);
   });
 
   $effect(() => {
@@ -1220,7 +1221,7 @@
 
   function approveFixes() {
     fixesHeld = false;
-    startFixes();
+    startFixes(liveReport);
     openDesigner();
   }
 
