@@ -31,7 +31,7 @@ describe('the migrate page uses the Home components in one centered column', () 
     const column = root.querySelector('.migrate-page') as HTMLElement;
     const input = column.querySelector('input[data-field="url"]') as HTMLInputElement;
 
-    expect(column.querySelector('svg')).not.toBeNull();
+    expect(column.querySelector('.migrate-logo svg')?.getAttribute('fill')).toBe('#ff5100');
     expect(column.querySelector('h1')?.textContent).toBe('Move your Figma Sites project');
     expect(column.querySelectorAll('p.lead')).toHaveLength(1);
     expect(column.querySelectorAll('input')).toHaveLength(1);
@@ -60,6 +60,7 @@ describe('the migrate progress page, one view per state', () => {
   it('running: a row per page, a bar, no buttons', () => {
     const { root } = view(MigrateState.Running, CRAWL);
 
+    expect(root.querySelector('.migrate-logo svg')?.getAttribute('fill')).toBe('#ff5100');
     expect(root.querySelectorAll('.page-row')).toHaveLength(2);
     expect(root.querySelector('.page-row.done')?.textContent).toContain('/');
     expect(root.querySelector('.page-row.working')).not.toBeNull();

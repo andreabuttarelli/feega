@@ -1049,7 +1049,7 @@ pre {
 }
 
 .migrate-title {
-  font-size: clamp(32px, 3.6vw, 48px);
+  font-size: clamp(28px, 3vw, 40px);
 }
 
 .migrate-page .lead {

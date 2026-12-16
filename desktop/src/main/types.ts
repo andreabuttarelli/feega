@@ -42,6 +42,7 @@ export enum NodeStatus {
 export type NodeState = { status: NodeStatus; message: string };
 
 export const MIGRATE_STEP = 'importing from Figma Sites';
+export const MIGRATE_FAILED_STEP = 'import from Figma Sites failed';
 export const MIGRATE_DONE_STEP = 'imported from Figma Sites';
 
 export type ProjectState = { name: string; step: string; line: string; error: string; lines?: string[] };

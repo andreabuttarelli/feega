@@ -20,7 +20,7 @@ import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
-import { Link, MIGRATE_DONE_STEP, MIGRATE_STEP, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
+import { Link, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
 import { teamPage, type TeamHomeBridge } from './team-home';
@@ -595,7 +595,7 @@ const migrateSiteView = (state: ShellState): View => inShell(state, homeMigrate(
 
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
 
-const MIGRATE_STATE: Record<string, MigrateState> = { [MIGRATE_STEP]: MigrateState.Running, [MIGRATE_DONE_STEP]: MigrateState.Done };
+const MIGRATE_STATE: Record<string, MigrateState> = { [MIGRATE_STEP]: MigrateState.Running, [MIGRATE_DONE_STEP]: MigrateState.Done, [MIGRATE_FAILED_STEP]: MigrateState.Failed };
 
 const migratingView = (state: ShellState, migrateState: MigrateState): View => {
   const project = state.project!;
@@ -604,7 +604,12 @@ const migratingView = (state: ShellState, migrateState: MigrateState): View => {
     await homeHost.open(project.line);
   };
 
-  return migrateProgressView({ name: project.name, state: migrateState, lines: project.lines ?? [], reason: '' }, { open: run(open), retry: () => undefined });
+  const retry = async () => {
+    await bridge.clearProject();
+    showRoute(Route.Migrate);
+  };
+
+  return migrateProgressView({ name: project.name, state: migrateState, lines: project.lines ?? [], reason: project.error }, { open: run(open), retry: run(retry) });
 };
 
 const creatingView = (state: ShellState): View => ({

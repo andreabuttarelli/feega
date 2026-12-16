@@ -6,6 +6,7 @@ import { LOGO_PATHS, type Logo } from '../../desktop-ui/src/logos';
 import { el, pill, run, type View } from './dom';
 import { IMPORT_URL_HINT, importUrlOf } from '../../../cli/lib/figma-sites/import-url';
 import { FolderEntry, HomeAction, type HomeHost, type HomeModel, type HomeRow, type NewProjectAsk } from './host';
+import { mark } from './mark';
 import { PIXELS, pixelSvg } from './pixel';
 
 export type HomeNav = { newProject: () => void; migrate: () => void; home: () => void };
@@ -216,6 +217,7 @@ export const newProjectView = (model: HomeModel, host: HomeHost, nav: HomeNav, o
   patch: () => undefined
 });
 
+const MARK_SIZE = 40;
 const MIGRATE_LEAD = 'Paste the address of your published site. Feega copies it into a project on your computer.';
 const MIGRATE_PLACEHOLDER = 'https://yoursite.figma.site';
 
@@ -245,7 +247,7 @@ export const migrateView = (model: HomeModel, host: HomeHost, nav: HomeNav, opti
       el(
         'div',
         { class: 'migrate-page' },
-        el('span', { class: 'migrate-logo', html: logoSvg('Figma') }),
+        el('span', { class: 'migrate-logo', html: mark(MARK_SIZE) }),
         el('h1', { class: 'display migrate-title', text: 'Move your Figma Sites project' }),
         el('p', { class: 'lead', text: MIGRATE_LEAD }),
         url,

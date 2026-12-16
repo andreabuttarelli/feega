@@ -1,5 +1,5 @@
 import { el, pill, type View } from './dom';
-import { logoSvg } from './home-view';
+import { mark } from './mark';
 import { MigrateState, type MigrateProgress } from './host';
 import { Fidelity, PageStatus, migrateModel, type MigrateModel, type Page } from './migrate-progress';
 
@@ -10,6 +10,7 @@ export type MigrateActions = { open: () => void; retry: () => void };
 type StateLook = { title: (name: string) => string; action: (actions: MigrateActions) => HTMLElement[] };
 
 const FULL = 100;
+const MARK_SIZE = 40;
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 const STATES: Record<MigrateState, StateLook> = {
@@ -61,7 +62,7 @@ export const migrateProgressView = (shown: MigrateShown, actions: MigrateActions
       el(
         'div',
         { class: 'migrate-page' },
-        el('span', { class: 'migrate-logo', html: logoSvg('Figma') }),
+        el('span', { class: 'migrate-logo', html: mark(MARK_SIZE) }),
         el('h1', { class: 'display migrate-title', text: look.title(shown.name) }),
         meter(percentOf(shown.state, model)),
         el('ul', { class: 'page-list' }, ...model.pages.map((page) => pageRow(settled(page, shown.state)))),

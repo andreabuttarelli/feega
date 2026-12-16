@@ -39,7 +39,7 @@ import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
 import type { TeamDetail } from './team-api';
-import { Channel, MIGRATE_DONE_STEP, MIGRATE_STEP, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
+import { Channel, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
@@ -424,14 +424,14 @@ app.whenReady().then(() => {
       const dir = join(ask.parent, name);
       const outcome = await homeMigration(app.getPath('documents'))({ url: ask.url, dir }, tell);
       if (outcome.verdict === Verdict.Failed) {
-        project = { name, step: 'failed', line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n') };
+        project = { name, step: MIGRATE_FAILED_STEP, line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n'), lines: [...said] };
         publish();
         return;
       }
       project = { name, step: MIGRATE_DONE_STEP, line: dir, error: '', lines: [...said, ...outcome.lines] };
       publish();
     } catch (error) {
-      project = { name, step: 'failed', line: '', error: (error as Error).message };
+      project = { name, step: MIGRATE_FAILED_STEP, line: '', error: (error as Error).message, lines: [...said] };
       publish();
     }
   });
