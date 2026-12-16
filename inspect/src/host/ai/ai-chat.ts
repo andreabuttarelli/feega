@@ -522,7 +522,7 @@ export function aiChat(deps: AiChatDeps) {
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, origin, apps);
-    record.title ||= titleOf(text);
+    record.title ||= origin ? '' : titleOf(text);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
     chat.quiet = peer !== undefined && record.id !== active;

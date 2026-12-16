@@ -17,7 +17,10 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Blocks from '@lucide/svelte/icons/blocks';
-  import { openConnectors } from './connectors.svelte';
+  import { connectors, openConnectors } from './connectors.svelte';
+  import { latestOf } from './agent-open';
+  import ConnectCard from './ConnectCard.svelte';
+  import { cardOf, Cta, LINKS } from './connect-card';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Heading1 from '@lucide/svelte/icons/heading-1';
   import ImageIcon from '@lucide/svelte/icons/image';
@@ -179,6 +182,11 @@
 
     autoPicked = true;
     store.agent = id;
+    const opening = slug ? latestOf(ai.chats, slug) : undefined;
+    if (opening) {
+      tohost({ kind: ToHost.AiOpen, chat: opening.id });
+      return;
+    }
     tohost({ kind: ToHost.AiStart, agent: id as never, ...(slug ? { slug } : {}) });
   });
 
@@ -505,13 +513,12 @@
     {/if}
     {#each store.items as item, i (i)}
       {#if item.kind === ItemKind.User && item.origin}
-        <details class="task" data-testid="ai-task" open={i === 0}>
-          <summary>Task from Feega</summary>
-          <p>{item.text}</p>
-          {#if item.connect}
-            <div class="connects">{#each item.connect as app (app.toolkit)}<button type="button" class="connect-app" data-testid={`ai-connect-${app.toolkit}`} onclick={() => tohost({ kind: ToHost.ConnectApp, toolkit: app.toolkit })}>{app.label}</button>{/each}</div>
-          {/if}
-        </details>
+        {#if item.connect}
+          <div class="connects">{#each item.connect as app (app.toolkit)}
+            {@const card = cardOf(app, connectors.view)}
+            <ConnectCard {card} onact={() => (LINKS[card.link].act === Cta.Manage ? openConnectors() : tohost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }))} ondetails={openConnectors} />
+          {/each}</div>
+        {/if}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
         <div class="user">
@@ -1151,42 +1158,10 @@
     line-height: 1.6;
   }
 
-  .task {
-    min-width: 0;
-    padding: 8px 12px;
-    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
-    border-radius: var(--ui-radius-md);
-    color: var(--ui-text-2);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .task summary {
-    cursor: pointer;
-    color: var(--ui-text);
-    font-weight: 500;
-  }
-
   .connects {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-  }
-
-  .connect-app {
-    padding: 4px 10px;
-    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
-    border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: var(--ui-text);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .task p {
-    margin: 6px 0 0;
-    white-space: pre-wrap;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .user p,
