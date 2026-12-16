@@ -17,6 +17,7 @@ const MENUS_TRIED = 3;
 const HTTP_OK = 200;
 const HTTP_FAILED = 400;
 const MENU_SELECTOR = 'button[aria-label*="menu" i], button[aria-label*="nav" i], [class*="burger" i], [class*="hamburger" i], [data-testid*="menu" i]';
+const BROKEN_IMAGE = 'broken';
 const LOCAL_SCHEMES = ['data:', 'blob:'];
 
 type Surface = { width: number; height: number };
@@ -171,6 +172,8 @@ export class PlaywrightSite implements Crawler, Judge {
       await page.waitForTimeout(AUDIT_LOAD_MS);
       await scrollThrough(page);
       await page.waitForTimeout(AUDIT_END_MS);
+      const undecoded = await page.evaluate(() => [...document.images].filter((image) => image.complete && image.currentSrc && !image.naturalWidth).map((image) => image.currentSrc));
+      undecoded.forEach((src) => missing.add(`${BROKEN_IMAGE} ${src}`));
     } finally {
       await context.close();
     }

@@ -69,6 +69,11 @@ export async function completeAssets(assets: Map<string, Asset>, docs: Crawled['
   }
 }
 
+const hasQuery = (url: string): boolean => new URL(url).search !== '';
+
+const worstFirst = ([urlA, a]: [string, Asset], [urlB, b]: [string, Asset]): number =>
+  Number(hasQuery(urlB)) - Number(hasQuery(urlA)) || a.body.length - b.body.length;
+
 export function mirror(crawled: Crawled, assets: Map<string, Asset>): Files {
   const { origin } = crawled;
   const urls = [...assets.keys()];
@@ -76,7 +81,7 @@ export function mirror(crawled: Crawled, assets: Map<string, Asset>): Files {
   const rewrite = (text: string) => rewriteText(text, urls, origin, localOf);
   const files: Files = {};
 
-  for (const [url, asset] of assets) {
+  for (const [url, asset] of [...assets].sort(worstFirst)) {
     files[`public${localOf(url)}`] = isTextType(asset.contentType) ? rewrite(asset.body.toString('utf8')) : asset.body;
   }
   for (const doc of crawled.docs) {
