@@ -1005,11 +1005,16 @@ pre {
   letter-spacing: -0.01em;
 }
 
+.chip-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
 .chip.migrate {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 14px;
   padding: 8px 16px 8px 12px;
   border: 1px solid rgb(255 255 255 / 0.18);
   border-radius: 999px;
@@ -1025,6 +1030,144 @@ pre {
 .chip.migrate svg {
   width: 16px;
   height: 16px;
+}
+
+.migrate-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(520px, 100%);
+  margin: 0 auto;
+  padding-top: 40px;
+  text-align: center;
+}
+
+.migrate-logo svg {
+  width: 40px;
+  height: 40px;
+}
+
+.migrate-title {
+  font-size: clamp(32px, 3.6vw, 48px);
+}
+
+.migrate-page .lead {
+  margin: 0;
+  font-size: 17px;
+}
+
+.migrate-page .text-input {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.migrate-page .desc {
+  min-height: 0;
+  font-size: 14px;
+  color: var(--sx-ink-3);
+}
+
+.migrate-page .actions {
+  margin-top: 12px;
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  background: var(--card);
+}
+
+.folder-row .text-input {
+  width: auto;
+  flex: 1;
+  margin-top: 0;
+}
+
+.folder-label {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+
+.meter {
+  width: 100%;
+  margin-top: 8px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--sx-pill);
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sx-accent);
+  transition: width 400ms var(--ease);
+}
+
+.page-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  background: var(--card);
+}
+
+.page-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  font-family: var(--sx-mono);
+  font-size: var(--sx-fs-mono);
+  color: var(--sx-ink-2);
+}
+
+.page-row + .page-row {
+  border-top: 1px solid var(--sx-line);
+}
+
+.page-row .mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.page-row.done .mark {
+  color: var(--sx-accent);
+}
+
+.page-row.working .mark {
+  border: 2px solid var(--sx-pill);
+  border-top-color: var(--sx-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.fidelity {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--sx-ink-2);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .starts {

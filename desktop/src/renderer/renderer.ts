@@ -1,4 +1,5 @@
-import { FolderEntry } from '../../../packages/home-ui/src/host';
+import { FolderEntry, MigrateState } from '../../../packages/home-ui/src/host';
+import { migrateProgressView } from '../../../packages/home-ui/src/migrate-view';
 import { art, badge, dashboardView as homeDashboard, emptyDraft, HeadActions, migrateView as homeMigrate, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { desktopHost } from './home-host';
@@ -19,7 +20,7 @@ import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
-import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
+import { Link, MIGRATE_DONE_STEP, MIGRATE_STEP, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
 import { teamPage, type TeamHomeBridge } from './team-home';
@@ -594,6 +595,18 @@ const migrateSiteView = (state: ShellState): View => inShell(state, homeMigrate(
 
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
 
+const MIGRATE_STATE: Record<string, MigrateState> = { [MIGRATE_STEP]: MigrateState.Running, [MIGRATE_DONE_STEP]: MigrateState.Done };
+
+const migratingView = (state: ShellState, migrateState: MigrateState): View => {
+  const project = state.project!;
+  const open = async () => {
+    await bridge.clearProject();
+    await homeHost.open(project.line);
+  };
+
+  return migrateProgressView({ name: project.name, state: migrateState, lines: project.lines ?? [], reason: '' }, { open: run(open), retry: () => undefined });
+};
+
 const creatingView = (state: ShellState): View => ({
   key: 'creating',
   build: () => {
@@ -690,6 +703,11 @@ const viewOf = (state: ShellState): View => {
     return nodeView(state);
   }
   if (state.project) {
+    const migrateState = MIGRATE_STATE[state.project.step];
+    if (migrateState) {
+      return migratingView(state, migrateState);
+    }
+
     return state.project.error ? projectFailedView(state) : creatingView(state);
   }
   if (route === Route.Settings) {
