@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import type { Plugin } from 'vite';
+import { MAX_ENTRIES } from './changelog-prune.mjs';
 
 export const CHANGELOG_ENTRIES_MODULE = 'virtual:changelog-entries';
 export const CHANGELOG_DIR = 'src/lib/content/changelog';
@@ -15,6 +16,7 @@ export function entryFiles(dir: string): string[] {
   return readdirSync(dir)
     .filter((name) => ENTRY_FILE.test(name) && !TEST_FILE.test(name))
     .sort((a, b) => b.localeCompare(a))
+    .slice(0, MAX_ENTRIES)
     .map((name) => resolve(dir, name));
 }
 

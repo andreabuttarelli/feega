@@ -155,8 +155,8 @@ no stories.
 A user-visible change adds one English entry in `src/lib/content/changelog/YYYY-MM-DD-<slug>.ts`
 (`ChangelogEntry` as default export), read by the landing at build. One line, max 90 characters,
 no file or function names. Same-day entries about one feature merge into one. Never about removed
-products. Skip refactors, tests and indexes. In the same commit run `node scripts/changelog-prune.mjs`
-(keeps the 42 newest).
+products. Skip refactors, tests and indexes. The landing reads only the 42 newest; `node scripts/changelog-prune.mjs`
+deletes older files when you want to tidy, never required.
 
 ## Docs
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGELOG_DIR, bundleEntries } from './changelog-entries';
-import { MAX_ENTRIES, MAX_LINE_LENGTH, entryNames } from './changelog-prune.mjs';
+import { MAX_LINE_LENGTH } from './changelog-prune.mjs';
 
 const ONE_LINE = 1;
 
@@ -11,10 +11,6 @@ async function entries(): Promise<{ items: string[] }[]> {
 }
 
 describe('changelog size', () => {
-  it('al più MAX_ENTRIES file di entry', () => {
-    expect(entryNames(CHANGELOG_DIR).length).toBeLessThanOrEqual(MAX_ENTRIES);
-  });
-
   it('ogni entry è una riga sola di al più MAX_LINE_LENGTH caratteri', async () => {
     for (const entry of await entries()) {
       expect(entry.items).toHaveLength(ONE_LINE);
