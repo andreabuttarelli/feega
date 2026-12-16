@@ -1216,6 +1216,7 @@
   const onboardingFacts = $derived({ framework: frameworkName(serverInfo?.framework), pages: pages.length, fonts: palette.fonts, colours: palette.tokens.length });
   const designerAvatar = () => document.querySelector<HTMLElement>(`[data-testid="rail-agent"][data-slug="${QUICK_ASK_SLUG}"]`);
   const hasProvider = $derived(providerOf(ai.agent, ai.agents) !== null);
+  const DESIGN_PASS_ASK = 'Review the design of this project: spacing, hierarchy, copy and accessibility. Keep the changes small and say what you changed.';
 
   let touring = $state(false);
 
@@ -1227,6 +1228,28 @@
       toHost({ kind: ToHost.AgentTasks, tasks: TASKS.map(({ slug, connect }) => ({ slug, text: taskTextOf(slug), connect })) });
     }
     touring = true;
+  }
+
+  function openDesigner() {
+    const designer = roster.defs.find((def) => def.slug === QUICK_ASK_SLUG);
+    if (designer) {
+      pickRailAgent(designer);
+    }
+  }
+
+  function approveFixes() {
+    fixesHeld = false;
+    startFixes(liveReport);
+    openDesigner();
+  }
+
+  function startDesignPass() {
+    const provider = providerOf(ai.agent, ai.agents);
+    if (provider !== null) {
+      toHost({ kind: ToHost.AiSend, text: DESIGN_PASS_ASK, context: null, images: [], run: provider as AcpId, slug: QUICK_ASK_SLUG });
+    }
+    fixesHeld = false;
+    openDesigner();
   }
 
   function heardOnboarding(state: Onboarding, mode: OnboardingMode) {

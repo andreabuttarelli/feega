@@ -39,7 +39,7 @@ describe('the first tasks of the team', () => {
     const growth = TASKS.find((task) => task.slug === 'growth')!;
 
     expect(growth.connect).toEqual([{ label: 'Google Analytics', toolkit: 'googleanalytics' }, { label: 'PostHog', toolkit: 'posthog' }]);
-    expect(taskTextOf('growth')).toMatch(/first move: ask the user.*connect/i);
+    expect(taskTextOf('growth')).toMatch(/first move: in one or two lines.*ask the user.*connect/i);
     expect(taskTextOf('growth')).toMatch(/other tools/i);
   });
 
