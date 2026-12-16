@@ -67,4 +67,18 @@ describe('a message from another agent', () => {
 
     expect(bubble.textContent).toContain('Open from the start');
   });
+
+  it('shows the sender avatar without the provider badge', () => {
+    const bubble = panelWith(PeerKind.Message, 'Please tighten the hero copy');
+
+    expect(bubble.querySelector('[data-testid="agent-avatar"]')).not.toBeNull();
+    expect(bubble.querySelector('[data-testid="provider-badge"]')).toBeNull();
+  });
+
+  it('shows the expanded text centred and in quotes', () => {
+    const bubble = panelWith(PeerKind.Message, 'Please tighten the hero copy');
+    const text = bubble.querySelector('p') as HTMLElement;
+
+    expect(text.textContent).toBe('\u201cPlease tighten the hero copy\u201d');
+  });
 });

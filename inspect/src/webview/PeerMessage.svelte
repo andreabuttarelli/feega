@@ -1,5 +1,6 @@
 <script lang="ts">
   import AgentAvatar from './AgentAvatar.svelte';
+  import { Badge } from './agent-badge';
   import { PeerKind, type PeerFrom } from '../host/ai/transcript';
 
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -20,23 +21,21 @@
 
 <div class="peer" data-testid="ai-peer" data-peer={peer}>
   <button type="button" class="who" data-testid="ai-peer-toggle" aria-expanded={open} onclick={() => (open = !open)}>
-    <AgentAvatar seed={from.slug} provider={from.provider} label={from.provider} size={AVATAR_PX} />
+    <AgentAvatar seed={from.slug} provider={from.provider} label={from.provider} size={AVATAR_PX} badge={Badge.Hidden} />
     <span class="label">{from.name} {VERBS[peer]}</span>
     <span class="caret" class:open><ChevronRight size={12} /></span>
   </button>
-  {#if open}<p>{text}</p>{/if}
+  {#if open}<p>“{text}”</p>{/if}
 </div>
 
 <style>
   .peer {
-    align-self: flex-start;
+    align-self: center;
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 4px;
     max-width: 90%;
-    border: 1px solid var(--ui-border, rgba(127, 127, 127, 0.3));
-    border-radius: var(--ui-radius-md);
-    padding: 6px 8px;
   }
 
   .who {
@@ -64,6 +63,9 @@
 
   p {
     margin: 0;
+    font-size: 11px;
+    text-align: center;
     white-space: pre-wrap;
+    opacity: 0.75;
   }
 </style>
