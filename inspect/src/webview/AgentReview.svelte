@@ -2,14 +2,13 @@
   import { diffStat } from '../host/change-diff';
   import { FileKind, RunStatus, type RunView } from '../host/agent-runs/run-view';
   import type { FileDiff } from '../messages';
-  import WorkingDot from './WorkingDot.svelte';
   import DiffView from './DiffView.svelte';
 
   let { run, onapprove, onreject, onagain, onenter }: { run: RunView; onapprove: () => void; onreject: () => void; onagain: (text: string) => void; onenter: () => void } = $props();
 
   const KIND_LABEL: Record<FileKind, string> = { [FileKind.Added]: 'new', [FileKind.Modified]: 'changed', [FileKind.Deleted]: 'deleted' };
   const HEAD: Record<RunStatus, string> = {
-    [RunStatus.Working]: 'is working in a copy of your project',
+    [RunStatus.Working]: '',
     [RunStatus.Review]: '',
     [RunStatus.Applying]: 'is being applied',
     [RunStatus.Conflict]: 'could not be applied',
@@ -39,8 +38,9 @@
   }
 </script>
 
+{#if !working}
 <section class="card" data-testid="agent-review" data-status={run.status} aria-label="Agent changes to review">
-  {#if HEAD[run.status]}<h4 class="head">{#if working}<WorkingDot />{/if} <span class="who">{run.agent}</span> {HEAD[run.status]}</h4>{/if}
+  {#if HEAD[run.status]}<h4 class="head"><span class="who">{run.agent}</span> {HEAD[run.status]}</h4>{/if}
 
   {#if run.conflicts.length}
     <div class="conflict" data-testid="agent-review-conflict" role="alert">
@@ -71,28 +71,24 @@
   <div class="actions">
     {#if empty}
       <span class="muted" data-testid="agent-review-empty">No changes</span>
-    {:else if run.files.length && !working}
+    {:else if run.files.length}
       <button type="button" class="link" data-testid="agent-review-stat" aria-expanded={detail} onclick={() => (detail = !detail)}>{stat}</button>
     {/if}
 
-    {#if working}
-      <button type="button" data-testid="agent-review-enter" onclick={onenter}>Follow</button>
-      <button type="button" class="reject" data-testid="agent-review-reject" onclick={onreject}>Stop and discard</button>
-    {:else}
-      {#if reviewable && !empty}
-        <button type="button" class="primary" data-testid="agent-review-approve" disabled={run.status === RunStatus.Conflict} onclick={onapprove}>Approve</button>
-        <button type="button" class="reject" data-testid="agent-review-reject" disabled={run.status === RunStatus.Applying} onclick={onreject}>Reject</button>
-      {/if}
-      <details class="more" data-testid="agent-review-more">
-        <summary aria-label="More actions">More</summary>
-        <div class="menu">
-          {#if reviewable}<button type="button" data-testid="agent-review-again" onclick={() => (asking = !asking)}>Ask again</button>{/if}
-          <button type="button" data-testid="agent-review-enter" disabled={run.status === RunStatus.Applying} onclick={onenter}>Open worktree</button>
-        </div>
-      </details>
+    {#if reviewable && !empty}
+      <button type="button" class="primary" data-testid="agent-review-approve" disabled={run.status === RunStatus.Conflict} onclick={onapprove}>Approve</button>
+      <button type="button" class="reject" data-testid="agent-review-reject" disabled={run.status === RunStatus.Applying} onclick={onreject}>Reject</button>
     {/if}
+    <details class="more" data-testid="agent-review-more">
+      <summary aria-label="More actions">More</summary>
+      <div class="menu">
+        {#if reviewable}<button type="button" data-testid="agent-review-again" onclick={() => (asking = !asking)}>Ask again</button>{/if}
+        <button type="button" data-testid="agent-review-enter" disabled={run.status === RunStatus.Applying} onclick={onenter}>Open worktree</button>
+      </div>
+    </details>
   </div>
 </section>
+{/if}
 
 <style>
   .card {

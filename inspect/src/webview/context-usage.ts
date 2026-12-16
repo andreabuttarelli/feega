@@ -4,6 +4,20 @@ export type ContextUsage = { used: number; size: number; categories?: ContextCat
 
 export type ContextRow = { name: string; tokens: number; percent: number; color: string };
 
+export enum Tone {
+  Ok = 'ok',
+  Warn = 'warn',
+  Danger = 'danger'
+}
+
+const TONES = [
+  { min: 90, tone: Tone.Danger, color: '#ff453a' },
+  { min: 70, tone: Tone.Warn, color: '#f5c542' },
+  { min: 0, tone: Tone.Ok, color: 'var(--ui-accent)' }
+];
+
+export const toneOf = (percent: number) => TONES.find((one) => percent >= one.min)!;
+
 const FREE_COLOR = 'var(--ui-divider)';
 const PALETTE = ['var(--ui-accent)', '#8b8bf5', '#4cc38a', '#e5a03c', '#d96b6b', '#5fb5d9'];
 const THOUSAND = 1000;

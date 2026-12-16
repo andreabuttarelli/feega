@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChatFooter from './ChatFooter.svelte';
+import { Worktree } from './chat-worktree';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -14,10 +15,11 @@ const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTM
 
 const footer = (props: Partial<Parameters<typeof ChatFooter>[1]> = {}) => {
   const onenter = vi.fn();
-  mounted = mount(ChatFooter, { target: document.body, props: { place: 'main checkout', branch: 'master', enterable: false, model: 'Sonnet', usage: null, onenter, ...props } });
+  const onstop = vi.fn();
+  mounted = mount(ChatFooter, { target: document.body, props: { place: 'main checkout', branch: 'master', enterable: false, model: 'Sonnet', usage: null, worktree: Worktree.None, onenter, onstop, ...props } });
   flushSync();
 
-  return { onenter };
+  return { onenter, onstop };
 };
 
 describe('the chat footer', () => {
@@ -35,10 +37,21 @@ describe('the chat footer', () => {
     expect(q('chat-footer-place')?.textContent?.trim()).toBe('main checkout');
   });
 
-  it('hides the ring while the agent reports no usage', () => {
+  it('shows an empty meter while the agent reports no usage', () => {
     footer();
 
-    expect(q('chat-footer-usage')).toBeNull();
+    expect(q('chat-footer-usage')?.getAttribute('data-percent')).toBe('0');
+    expect(q('chat-footer-usage')?.getAttribute('data-tone')).toBe('ok');
+  });
+
+  it.each([
+    [50000, 'ok'],
+    [140000, 'warn'],
+    [180000, 'danger']
+  ])('colours %i of 200000 tokens as %s', (used, tone) => {
+    footer({ usage: { used, size: 200000 } });
+
+    expect(q('chat-footer-usage')?.getAttribute('data-tone')).toBe(tone);
   });
 
   it('shows the ring with the percent used and the tokens in the tooltip', () => {
@@ -81,5 +94,32 @@ describe('the chat footer', () => {
     mounted = null;
     footer();
     expect(q('chat-footer-place')?.tagName).not.toBe('BUTTON');
+  });
+
+  it('shows no dot nor actions outside a worktree', () => {
+    footer();
+
+    expect(q('chat-footer-dot')).toBeNull();
+    expect(q('chat-footer-follow')).toBeNull();
+  });
+
+  it('pulses a green dot and offers Follow and Stop while the agent works', () => {
+    const { onenter, onstop } = footer({ enterable: true, worktree: Worktree.Working });
+
+    expect(q('chat-footer-dot')?.getAttribute('data-state')).toBe('working');
+    expect(q('chat-footer-follow')?.getAttribute('title')).toBe('Follow');
+    expect(q('chat-footer-stop')?.getAttribute('title')).toBe('Stop and discard');
+    q('chat-footer-follow')!.click();
+    q('chat-footer-stop')!.click();
+    expect(onenter).toHaveBeenCalledOnce();
+    expect(onstop).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a still green dot and no actions when idle in the worktree', () => {
+    footer({ enterable: true, worktree: Worktree.Idle });
+
+    expect(q('chat-footer-dot')?.getAttribute('data-state')).toBe('idle');
+    expect(q('chat-footer-follow')).toBeNull();
+    expect(q('chat-footer-stop')).toBeNull();
   });
 });

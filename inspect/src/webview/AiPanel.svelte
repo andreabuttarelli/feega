@@ -52,6 +52,7 @@
   import type { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
   import ChatFooter from './ChatFooter.svelte';
+  import { worktreeOf } from './chat-worktree';
   import { branch } from './branch-state.svelte';
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
@@ -717,7 +718,7 @@
       </div>
     </div>
   </div>
-  <ChatFooter {place} branch={placeBranch} enterable={run !== null} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
+  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
 </div>
 
 {#if zoomed}

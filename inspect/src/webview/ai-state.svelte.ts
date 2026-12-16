@@ -6,7 +6,7 @@ import { answered, heard, said, type Item } from '../host/ai/transcript';
 import type { ContextUsage } from './context-usage';
 import type { RunView } from '../host/agent-runs/run-view';
 
-export const ai = $state<{ agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; run: boolean; runContext: string | null }>({ agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], run: false, runContext: null });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; run: boolean; runContext: string | null }>({ usage: null, agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], run: false, runContext: null });
 
 export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null };
 
@@ -42,7 +42,7 @@ function snapshotInto(store: ChatState, message: Snapshot) {
   store.mode = message.mode;
   store.configs = message.configs;
   store.images = message.images ?? false;
-  store.usage = null;
+  store.usage = message.usage ?? null;
 }
 
 function eventInto(store: ChatState, message: Extract<ViewMessage, { kind: ToView.AiEvent }>) {

@@ -132,20 +132,10 @@ describe('the review row', () => {
     expect((q('agent-review-approve') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('shows no buttons but Stop while the agent works', () => {
+  it('draws no banner while the agent works, the footer carries it', () => {
     review({ ...RUN, status: RunStatus.Working, files: [], summary: '' });
 
-    expect(q('agent-review-approve')).toBeNull();
-    expect(q('agent-review-reject')?.textContent).toBe('Stop and discard');
-  });
-
-  it('blinks a working dot and offers Follow while the agent works', () => {
-    const { onenter } = review({ ...RUN, status: RunStatus.Working, files: [], summary: '' });
-
-    expect(q('agent-review')!.querySelector('[data-testid="working-dot"]')).not.toBeNull();
-    expect(q('agent-review-enter')?.textContent).toBe('Follow');
-    q('agent-review-enter')!.click();
-    expect(onenter).toHaveBeenCalledOnce();
+    expect(q('agent-review')).toBeNull();
   });
 });
 

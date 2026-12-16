@@ -1,18 +1,20 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
-  import { compactTokens, contextRows, usedPercent, type ContextUsage } from './context-usage';
+  import Eye from '@lucide/svelte/icons/eye';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { Worktree } from './chat-worktree';
+  import { compactTokens, contextRows, toneOf, usedPercent, type ContextUsage } from './context-usage';
 
-  type Props = { place: string; branch: string | null; enterable: boolean; model: string | null; usage: ContextUsage | null; onenter: () => void };
+  type Props = { place: string; branch: string | null; enterable: boolean; model: string | null; usage: ContextUsage | null; worktree: Worktree; onenter: () => void; onstop: () => void };
 
-  let { place, branch, enterable, model, usage, onenter }: Props = $props();
+  let { place, branch, enterable, model, usage, worktree, onenter, onstop }: Props = $props();
 
-  const RING_RADIUS = 6;
-  const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
   const percent = $derived(usage ? usedPercent(usage) : 0);
+  const tone = $derived(toneOf(percent));
   const rows = $derived(usage ? contextRows(usage) : []);
 </script>
 
-{#snippet where()}{place}{#if branch}<span class="branch"> · {branch}</span>{/if}{/snippet}
+{#snippet where()}{#if worktree !== Worktree.None}<span class="dot" data-testid="chat-footer-dot" data-state={worktree}></span>{/if}{place}{#if branch}<span class="branch"> · {branch}</span>{/if}{/snippet}
 
 <div class="footer" data-testid="chat-footer">
   {#if enterable}
@@ -20,28 +22,31 @@
   {:else}
     <span class="place" data-testid="chat-footer-place">{@render where()}</span>
   {/if}
+  {#if worktree === Worktree.Working}
+    <button type="button" class="act" data-testid="chat-footer-follow" title="Follow" aria-label="Follow" onclick={onenter}><Eye size={12} /></button>
+    <button type="button" class="act stop" data-testid="chat-footer-stop" title="Stop and discard" aria-label="Stop and discard" onclick={onstop}><Trash2 size={12} /></button>
+  {/if}
   <span class="grow"></span>
   {#if model}<span class="model" data-testid="chat-footer-model">{model}</span>{/if}
-  {#if usage}
-    <Popover.Root>
-      <Popover.Trigger class="ring" data-testid="chat-footer-usage" data-percent={percent} title="{usage.used.toLocaleString('en-US')} of {usage.size.toLocaleString('en-US')} tokens used ({percent}%)" aria-label="Context usage">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="8" cy="8" r={RING_RADIUS} fill="none" stroke="var(--ui-divider)" stroke-width="2" />
-          <circle cx="8" cy="8" r={RING_RADIUS} fill="none" stroke="var(--ui-accent)" stroke-width="2" stroke-dasharray="{(RING_LENGTH * percent) / 100} {RING_LENGTH}" transform="rotate(-90 8 8)" />
-        </svg>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content class="agent-menu sheet context" align="end" side="top" sideOffset={6} collisionPadding={8} data-testid="context-panel">
-          <p class="title" data-testid="context-title">Context</p>
+  <Popover.Root>
+    <Popover.Trigger class="meter" data-testid="chat-footer-usage" data-percent={percent} data-tone={tone.tone} title={usage ? `${usage.used.toLocaleString('en-US')} of ${usage.size.toLocaleString('en-US')} tokens used (${percent}%)` : 'Context usage appears after the first reply'} aria-label="Context usage">
+      <span class="track"><span class="fill" style:width="{percent}%" style:background={tone.color}></span></span>
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content class="agent-menu sheet context" align="end" side="top" sideOffset={6} collisionPadding={8} data-testid="context-panel">
+        <p class="title" data-testid="context-title">Context</p>
+        {#if usage}
           <p class="total" data-testid="context-total"><span>{percent}% used</span><span class="num">{compactTokens(usage.used)} / {compactTokens(usage.size)}</span></p>
           <div class="bar">{#each rows as row (row.name)}<span style:flex-grow={row.tokens} style:background={row.color}></span>{/each}</div>
           {#each rows as row (row.name)}
             <p class="row" data-testid="context-row"><span class="swatch" style:background={row.color}></span><span class="name">{row.name}</span><span class="num">{compactTokens(row.tokens)}</span><span class="num pct">{row.percent}%</span></p>
           {/each}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  {/if}
+        {:else}
+          <p class="total" data-testid="context-total">No usage reported yet</p>
+        {/if}
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>
 </div>
 
 <style>
@@ -75,6 +80,44 @@
     color: var(--ui-text);
   }
 
+  .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: var(--ui-radius-full);
+    background: #30d158;
+  }
+
+  .dot[data-state='working'] {
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  .act {
+    display: grid;
+    place-items: center;
+    padding: 2px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .act:hover {
+    color: var(--ui-text);
+  }
+
+  .act.stop:hover {
+    color: #ff453a;
+  }
+
   .grow {
     flex: 1;
   }
@@ -83,13 +126,29 @@
     white-space: nowrap;
   }
 
-  :global(.ring) {
+  :global(.meter) {
     display: grid;
     place-items: center;
-    padding: 0;
+    padding: 6px 0;
     border: 0;
     background: none;
     cursor: pointer;
+  }
+
+  .track {
+    display: block;
+    width: 40px;
+    height: 4px;
+    overflow: hidden;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-divider);
+  }
+
+  .fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    transition: width var(--ui-dur-fast), background var(--ui-dur-fast);
   }
 
   :global(.context) {

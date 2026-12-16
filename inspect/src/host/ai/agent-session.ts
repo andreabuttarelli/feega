@@ -41,6 +41,8 @@ export type ConfigView = { id: string; name: string; category: ConfigCategory; c
 
 export type OptionView = { id: string; name: string; allows: boolean };
 
+export type ChatUsage = { used: number; size: number };
+
 export type AgentEvent =
   | { kind: AgentEventKind.Text; text: string }
   | { kind: AgentEventKind.Thought; text: string }

@@ -459,6 +459,19 @@ describe('the AI chats', () => {
     expect(second.rows()).toHaveLength(1);
   });
 
+  it('restores the context usage after Feega is reopened', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('usage', null);
+    await done(first, 1);
+    first.chat.close();
+
+    const second = setup({ saved: first.saved() });
+    second.chat.list();
+
+    expect(second.snapshot()?.usage).toEqual({ used: 53000, size: 200000 });
+  });
+
   it('resumes the agent session when it can load one', async () => {
     const first = setup({ flags: ['load'] });
     await first.chat.start(AcpId.OpenCode);
