@@ -4,6 +4,7 @@ export enum Command {
   DesignPage = 'feegaInspect.designPage',
   OpenFromUrl = 'feegaInspect.openFromUrl',
   InstallPlugin = 'feegaInspect.installPlugin',
+  ImportFigmaSites = 'feegaInspect.importFigmaSites',
   OpenDashboard = 'feegaInspect.openDashboard',
   OpenDashboardHere = 'feegaInspect.openDashboardHere'
 }

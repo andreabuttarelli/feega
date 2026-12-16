@@ -28,6 +28,8 @@ import { runPrComment } from './pr-comment';
 import { ghRun } from './gh';
 import { fetchStatuses, loadPlaywright, openProbe } from './check/browser';
 import { runCheck } from './check/command';
+import { runImportCommand } from './import-command';
+import { runImport } from '../../cli/lib/figma-sites/run-import';
 import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
@@ -245,6 +247,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.Check) {
     return runCheck({ url: args.url, routes: args.routes, out: args.out, say, open: async () => openProbe(await loadPlaywright(process.cwd()), __dirname), statuses: fetchStatuses(args.url) });
+  }
+  if (args.run === Run.Import) {
+    return runImportCommand({ url: args.url, dir: args.dir, cwd: process.cwd(), check: args.check, say, run: runImport });
   }
   if (args.run === Run.Plugin) {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);

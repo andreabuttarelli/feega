@@ -4,6 +4,9 @@ import { LinkMode } from '../../inspect/src/host/review-link';
 import { NPX_COMMAND } from './global-command';
 import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
 import { Entry } from './project-choice';
+import { Check } from '../../cli/lib/figma-sites/import-site';
+import { IMPORT_URL_HINT, importUrlOf } from '../../cli/lib/figma-sites/import-url';
+import { folderNameOf } from '../../cli/lib/figma-sites/project';
 
 export enum Run {
   Editor = 'editor',
@@ -17,6 +20,7 @@ export enum Run {
   DeviceId = 'device-id',
   PrComment = 'pr-comment',
   Check = 'check',
+  Import = 'import',
   Error = 'error'
 }
 
@@ -39,6 +43,7 @@ export type Args =
   | { run: Run.Mcp }
   | { run: Run.DeviceId }
   | { run: Run.Check; url: string; routes: string[]; out: string }
+  | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
@@ -138,7 +143,20 @@ the design problems as a report for pr-comment. Without --routes it checks
 the home page and the links found on it. Needs playwright in your project:
 npm i -D playwright && npx playwright install chromium`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + PR_COMMENT_USAGE + CHECK_USAGE).replaceAll(NPX_COMMAND, command);
+const IMPORT_USAGE = `
+
+Usage: npx feega import <address> [dir] [--skip-check]
+
+Copies a Figma Sites site into an Astro project in [dir] (default: the
+site name, in this folder): every page, font, image and script is
+downloaded, so the result runs without figma.site. Then it builds the
+project and compares each page with the original at desktop and phone
+size, and fails if one differs or still asks another host for a file.
+Needs Node and a browser: it installs Playwright for itself on first use.
+
+  --skip-check  copy only: no build, no comparison`;
+
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
@@ -147,6 +165,8 @@ const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
 const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
+const IMPORT_COMMAND = 'import';
+const SKIP_CHECK_FLAG = '--skip-check';
 const DEFAULT_REPORT = 'report.json';
 const NO_REPORT = 'pr-comment needs the report file';
 const LIVE_FLAG = '--live';
@@ -228,6 +248,22 @@ function checkRun(flags: string[], cwd: string): Args {
   return { run: Run.Check, url: found.url, routes: found.routes, out: found.out };
 }
 
+function importRun(rest: string[], cwd: string): Args {
+  const check = rest.includes(SKIP_CHECK_FLAG) ? Check.Skip : Check.Run;
+  const unknown = rest.find((arg) => arg.startsWith('-') && arg !== SKIP_CHECK_FLAG);
+  if (unknown) {
+    return { run: Run.Error, reason: `unknown option ${unknown}` };
+  }
+
+  const [address, folder] = rest.filter((arg) => !arg.startsWith('-'));
+  const url = importUrlOf(address ?? '');
+  if (!url) {
+    return { run: Run.Error, reason: IMPORT_URL_HINT };
+  }
+
+  return { run: Run.Import, url, dir: resolve(cwd, folder ?? folderNameOf(url)), check };
+}
+
 export function argsOf(argv: string[], cwd: string): Args {
   let dir = cwd;
   let explicitDir = false;
@@ -263,6 +299,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === CHECK_COMMAND) {
     return checkRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === IMPORT_COMMAND) {
+    return importRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === PLUGIN_COMMAND) {
