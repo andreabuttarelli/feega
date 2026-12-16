@@ -6,6 +6,7 @@ import { LOGO_PATHS, type Logo } from '../../desktop-ui/src/logos';
 import { el, pill, run, type View } from './dom';
 import { IMPORT_URL_HINT, importUrlOf } from '../../../cli/lib/figma-sites/import-url';
 import { FolderEntry, HomeAction, type HomeHost, type HomeModel, type HomeRow, type NewProjectAsk } from './host';
+import { mark } from './mark';
 import { PIXELS, pixelSvg } from './pixel';
 
 export type HomeNav = { newProject: () => void; migrate: () => void; home: () => void };
@@ -76,7 +77,7 @@ const homeCard = (host: HomeHost) => (row: HomeRow, index: number) => {
   return card;
 };
 
-const logoSvg = (logo: Logo) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${LOGO_PATHS[logo]}"/></svg>`;
+export const logoSvg = (logo: Logo) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${LOGO_PATHS[logo]}"/></svg>`;
 
 const logoRow = () => el('span', { class: 'logos', html: NEW_PROJECT_LOGOS.map(logoSvg).join('') });
 
@@ -154,7 +155,7 @@ export const dashboardView = (model: HomeModel, host: HomeHost, nav: HomeNav, op
       'div',
       { class: 'dash' },
       el('div', { class: 'dash-head' }, el('div', {}, ...heading(options, 'projects'), ...lead), ...(actions.length ? [el('div', { class: 'actions' }, ...actions)] : [])),
-      migrateChip(nav),
+      el('div', { class: 'chip-row' }, migrateChip(nav)),
       el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(nav, alone), entry.openCard(host, alone)), ...model.rows.map(homeCard(host)))
     );
   }
@@ -216,14 +217,18 @@ export const newProjectView = (model: HomeModel, host: HomeHost, nav: HomeNav, o
   patch: () => undefined
 });
 
+const MARK_SIZE = 40;
+const MIGRATE_LEAD = 'Paste the address of your published site. Feega copies it into a project on your computer.';
+const MIGRATE_PLACEHOLDER = 'https://yoursite.figma.site';
+
 export const migrateView = (model: HomeModel, host: HomeHost, nav: HomeNav, options: HomeOptions, draft: Draft, rerender: () => void): View => ({
   key: 'migrate',
   build: () => {
     draft.parent = draft.parent || model.documents;
-    const url = typedField('https://name.figma.site', 'url');
+    const url = typedField(MIGRATE_PLACEHOLDER, 'url');
     url.value = draft.url;
     url.addEventListener('input', () => (draft.url = url.value));
-    const hint = el('div', { class: 'desc', text: 'the address of the site to copy' });
+    const hint = el('div', { class: 'desc', text: '' });
     const start = () => {
       const address = importUrlOf(url.value);
       if (!address) {
@@ -239,8 +244,17 @@ export const migrateView = (model: HomeModel, host: HomeHost, nav: HomeNav, opti
     return el(
       'div',
       { class: 'dash' },
-      el('div', { class: 'dash-head' }, el('div', {}, ...heading(options, 'migrate from figma sites')), pill('cancel', 'outline', nav.home)),
-      el('div', { class: 'panel form' }, field('site address', url, hint), field('folder', folder), el('div', { class: 'actions' }, pill('import', 'primary', start)))
+      el(
+        'div',
+        { class: 'migrate-page' },
+        el('span', { class: 'migrate-logo', html: mark(MARK_SIZE) }),
+        el('h1', { class: 'display migrate-title', text: 'Move your Figma Sites project' }),
+        el('p', { class: 'lead', text: MIGRATE_LEAD }),
+        url,
+        hint,
+        el('div', { class: 'folder-row' }, el('span', { class: 'folder-label', text: 'Save to' }), folder),
+        el('div', { class: 'actions' }, pill('Import', 'primary', start), pill('Cancel', 'ghost', nav.home))
+      )
     );
   },
   patch: () => undefined

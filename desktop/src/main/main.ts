@@ -38,7 +38,7 @@ import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
 import type { TeamDetail } from './team-api';
-import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
+import { Channel, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
@@ -56,7 +56,6 @@ import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 const DEFAULT_SIZE = { width: 1440, height: 900 };
 const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
-const MIGRATE_STEP = 'importing from Figma Sites';
 const FAILURE_LINES = 3;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
@@ -410,8 +409,12 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(Channel.MigrateSite, async (_event, ask: { url: string; parent: string }) => {
     const name = folderNameOf(ask.url);
+    const said: string[] = [];
     const tell = (line: string) => {
-      project = { name, step: MIGRATE_STEP, line, error: '' };
+      if (line) {
+        said.push(line);
+      }
+      project = { name, step: MIGRATE_STEP, line, error: '', lines: [...said] };
       publish();
     };
     tell('');
@@ -419,14 +422,14 @@ app.whenReady().then(() => {
       const dir = join(ask.parent, name);
       const outcome = await homeMigration(app.getPath('documents'))({ url: ask.url, dir }, tell);
       if (outcome.verdict === Verdict.Failed) {
-        project = { name, step: 'failed', line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n') };
+        project = { name, step: MIGRATE_FAILED_STEP, line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n'), lines: [...said] };
         publish();
         return;
       }
-      project = null;
-      openDir(dir);
+      project = { name, step: MIGRATE_DONE_STEP, line: dir, error: '', lines: [...said, ...outcome.lines] };
+      publish();
     } catch (error) {
-      project = { name, step: 'failed', line: '', error: (error as Error).message };
+      project = { name, step: MIGRATE_FAILED_STEP, line: '', error: (error as Error).message, lines: [...said] };
       publish();
     }
   });
