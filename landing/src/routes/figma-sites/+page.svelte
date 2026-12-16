@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { FIGMA_SITES_COMPARE, FIGMA_SITES_CTA, FIGMA_SITES_FAQ, FIGMA_SITES_FINE, FIGMA_SITES_HERO, FIGMA_SITES_HOME_HINT, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND } from '$lib/site/figma-sites';
-  import { DOWNLOAD_PATH } from '$lib/site/links';
+  import { FIGMA_SITES_COMPARE, FIGMA_SITES_CTA, FIGMA_SITES_DEV, FIGMA_SITES_FAQ, FIGMA_SITES_FINE, FIGMA_SITES_HERO, FIGMA_SITES_HOME_HINT, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND } from '$lib/site/figma-sites';
+  import { primaryCta } from '$lib/site/install';
   import { faqJsonLd } from '$lib/site/structured-data';
   import { eventAttrs } from '$lib/site/analytics/attrs';
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import CommandField from '$lib/site/CommandField.svelte';
-  import PixelField from '$lib/site/home/PixelField.svelte';
   import Faq from '$lib/site/alternatives/Faq.svelte';
+  import Pixel from '$lib/site/alternatives/Pixel.svelte';
+  import FigmaMock from '$lib/site/figma-sites/FigmaMock.svelte';
+  import FeegaMock from '$lib/site/figma-sites/FeegaMock.svelte';
+
+  const download = primaryCta();
 </script>
 
 <svelte:head>
@@ -23,128 +27,153 @@
   <section class="hero">
     <h1 class="site-display">{FIGMA_SITES_HERO.heading}</h1>
     <p class="lead">{FIGMA_SITES_HERO.lead}</p>
+    <p class="cta"><a class="primary" href={download.href} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites_hero' })}>{download.label}</a></p>
+    <p class="fine">{FIGMA_SITES_FINE}</p>
+    <p class="dev">{FIGMA_SITES_DEV}</p>
     <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
     <p class="fine">{FIGMA_SITES_HOME_HINT}</p>
-    <p class="fine">{FIGMA_SITES_FINE}</p>
   </section>
 
-  <div class="box">
-    <PixelField />
-    <div class="inset">
-      <figure>
-        <img src="/img/figma-sites/original.webp" alt={FIGMA_SITES_COMPARE.alt} width="1100" height="688" />
-        <figcaption>{FIGMA_SITES_COMPARE.original}</figcaption>
-      </figure>
-      <figure>
-        <img src="/img/figma-sites/imported.webp" alt={FIGMA_SITES_COMPARE.alt} width="1100" height="688" />
-        <figcaption>{FIGMA_SITES_COMPARE.imported}</figcaption>
-      </figure>
-    </div>
+  <div class="compare">
+    <figure>
+      <FigmaMock />
+      <figcaption>{FIGMA_SITES_COMPARE.original}</figcaption>
+    </figure>
+    <figure>
+      <FeegaMock />
+      <figcaption class="after">{FIGMA_SITES_COMPARE.imported}</figcaption>
+    </figure>
   </div>
 
   <section class="block">
-    <h2 class="site-display">how it works</h2>
-    <ol class="steps">
+    <h2>how it works</h2>
+    <ol class="tiles three">
       {#each FIGMA_SITES_STEPS as step, i (step.title)}
         <li>
-          <span class="num">{i + 1}</span>
-          <b>{step.title}</b>
-          <span>{step.body}</span>
+          <span class="art"><Pixel icon={step.icon} size={9} /></span>
+          <span class="label"><em>{i + 1}</em>{step.title}</span>
         </li>
       {/each}
     </ol>
   </section>
 
   <section class="block">
-    <h2 class="site-display">{FIGMA_SITES_KEPT.heading}</h2>
-    <ul class="kept">
-      {#each FIGMA_SITES_KEPT.items as item (item)}<li>{item}</li>{/each}
+    <h2>{FIGMA_SITES_KEPT.heading}</h2>
+    <ul class="tiles three">
+      {#each FIGMA_SITES_KEPT.items as item (item.label)}
+        <li>
+          <span class="art"><Pixel icon={item.icon} size={9} /></span>
+          <span class="label">{item.label}</span>
+        </li>
+      {/each}
     </ul>
   </section>
 
   <section class="block">
-    <h2 class="site-display">questions</h2>
+    <h2>questions</h2>
     <Faq items={FIGMA_SITES_FAQ} />
   </section>
 
   <section class="block hero">
-    <h2 class="site-display">{FIGMA_SITES_CTA.heading}</h2>
+    <h2>{FIGMA_SITES_CTA.heading}</h2>
     <p class="lead">{FIGMA_SITES_CTA.text}</p>
-    <p class="cta"><a class="primary" href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites' })}>{FIGMA_SITES_CTA.label}</a></p>
+    <p class="cta"><a class="primary" href={download.href} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites' })}>{download.label}</a></p>
+    <p class="dev">{FIGMA_SITES_DEV}</p>
+    <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
   </section>
 </ToolShell>
 
 <style>
-  .command {
-    width: 100%;
-    max-width: 360px;
-    margin-top: 28px;
+  h2 {
+    margin: 0 0 24px;
+    font-size: clamp(32px, 8vw, 48px);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    text-align: left;
   }
 
-  .inset {
-    position: relative;
+  .hero h2 {
+    text-align: center;
+  }
+
+  .cta {
+    margin: 28px 0 0;
+  }
+
+  .command {
+    width: 100%;
+    max-width: 300px;
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .dev {
+    margin: 36px 0 0;
+    font-size: 14px;
+    color: rgb(255 255 255 / 0.55);
+  }
+
+  .compare {
     display: grid;
-    gap: 16px;
-    padding: 24px;
+    gap: 40px;
+    width: 100%;
+    margin-top: 64px;
   }
 
   figure {
     margin: 0;
   }
 
-  img {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: 10px;
-    background: #000;
-  }
-
   figcaption {
     display: inline-block;
-    margin-top: 8px;
+    margin-top: 12px;
     padding: 2px 10px;
     border-radius: 999px;
-    background: #000;
+    background: #17181c;
+    color: #c24a14;
     font-family: 'Fragment Mono', monospace;
     font-size: 14px;
-    color: #c24a14;
   }
 
-  figure:last-child figcaption {
+  figcaption.after {
     color: #2f6bff;
   }
 
-  .steps,
-  .kept {
+  .tiles {
     display: grid;
-    gap: 10px;
-    margin: 28px 0 0;
+    gap: 12px;
+    margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .steps li,
-  .kept li {
+  .tiles li {
     display: grid;
-    gap: 6px;
-    padding: 20px;
+    gap: 0;
+    overflow: hidden;
     border-radius: 14px;
     background: #0d0d0d;
-    text-align: left;
   }
 
-  .steps span:last-child {
-    color: rgb(255 255 255 / 0.65);
+  .art {
+    display: grid;
+    place-items: center;
+    height: 150px;
   }
 
-  .num {
-    font-family: 'Fragment Mono', monospace;
+  .label {
+    padding: 16px 20px 20px;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+
+  .label em {
+    margin-right: 10px;
     color: #c24a14;
-  }
-
-  .cta {
-    margin: 28px 0 0;
+    font-family: 'Fragment Mono', monospace;
+    font-style: normal;
+    font-size: 14px;
   }
 
   .block :global(.faq details) {
@@ -164,12 +193,12 @@
   }
 
   @media (min-width: 810px) {
-    .inset {
+    .compare {
       grid-template-columns: 1fr 1fr;
+      align-items: end;
     }
 
-    .steps,
-    .kept {
+    .tiles.three {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }

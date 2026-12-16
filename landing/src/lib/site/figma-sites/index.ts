@@ -1,3 +1,5 @@
+import { PixelIcon } from '../alternatives/pixel';
+
 export const FIGMA_SITES_PATH = '/figma-sites';
 
 export const IMPORT_SHIPPED = true;
@@ -10,38 +12,38 @@ export const FIGMA_SITES_META = {
 } as const;
 
 export const FIGMA_SITES_HERO = {
-  heading: 'your figma site, as real code',
+  heading: 'your Figma site, as real code',
   lead: 'Figma Sites projects are shutting down and Figma offers no code export. Feega imports the whole site to real code on your machine. Every page, animations included, near identical.'
 } as const;
 
-export const FIGMA_SITES_HOME_HINT = 'or use migrate from figma sites in the Feega home';
+export const FIGMA_SITES_HOME_HINT = 'or use migrate from Figma Sites in the Feega home';
+
+export const FIGMA_SITES_DEV = 'developer? run it from the terminal';
 
 export const FIGMA_SITES_FINE = 'Free and open source. Runs on your machine. No sign-up.';
 
 export const FIGMA_SITES_COMPARE = {
-  original: 'on figma sites',
+  original: 'on Figma Sites',
   imported: 'imported as code',
   alt: 'A portfolio home page, before and after the import'
 } as const;
 
 export const FIGMA_SITES_STEPS = [
-  {
-    title: 'point it at your site',
-    body: 'Give Feega the address of your published figma.site. It reads every page, not just the home.'
-  },
-  {
-    title: 'get an astro project',
-    body: 'Pages, styles, images and animations land as files on your machine. It looks the same as the live site.'
-  },
-  {
-    title: 'keep designing in code',
-    body: 'Open it in Feega and change anything by clicking it. The edit is written to the file. No Figma needed.'
-  }
+  { icon: PixelIcon.Cursor, title: 'point it at your site' },
+  { icon: PixelIcon.Stack, title: 'get an astro project' },
+  { icon: PixelIcon.Editing, title: 'keep designing in code' }
 ] as const;
 
 export const FIGMA_SITES_KEPT = {
   heading: 'what comes with you',
-  items: ['Every page and its address', 'Layout, type and colors, near identical', 'Animations and interactions', 'Images and fonts', 'A normal Astro project you can deploy anywhere']
+  items: [
+    { icon: PixelIcon.Screens, label: 'every page and its address' },
+    { icon: PixelIcon.Templates, label: 'layout, type and colors' },
+    { icon: PixelIcon.Gauge, label: 'animations and interactions' },
+    { icon: PixelIcon.BrandLogos, label: 'images and fonts' },
+    { icon: PixelIcon.Components, label: 'your content as text' },
+    { icon: PixelIcon.Plugin, label: 'an astro project, deploy anywhere' }
+  ]
 } as const;
 
 export const FIGMA_SITES_FAQ = [
@@ -75,12 +77,11 @@ export const FIGMA_SITES_FAQ = [
   },
   {
     q: 'How do I run it?',
-    a: 'Run npx feega import in your terminal, or choose migrate from figma sites in the Feega home.'
+    a: 'Run npx feega import in your terminal, or choose migrate from Figma Sites in the Feega home.'
   }
 ] as const;
 
 export const FIGMA_SITES_CTA = {
   heading: 'move it before it goes',
-  text: 'Run the command, or open the Feega home and choose migrate from figma sites.',
-  label: 'download feega'
+  text: 'Download Feega and choose migrate from Figma Sites in the home.'
 } as const;
