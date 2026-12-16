@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AdapterState, AiState, ToView, type ChatRow, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
 import { imageStore } from './image-store';
@@ -902,5 +902,22 @@ describe('connecting in the background', () => {
     await t.chat.cancel();
     await sending;
     t.chat.close();
+
+describe('messages Feega wrote', () => {
+  it('keeps the origin and the task card in the stored transcript, and the title of the chat from the task', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    const task = { title: 'Fixing 2 problems on /', rows: [], queued: 1 };
+
+    await t.chat.send('Fix a problem on the page /', null, [], undefined, { origin: MessageOrigin.Feega, task });
+    await done(t, 1);
+
+    expect(t.snapshot()!.items.find((i) => i.kind === ItemKind.User)).toMatchObject({ origin: MessageOrigin.Feega });
+    t.chat.close();
+    const reopened = setup({ saved: t.saved() });
+    reopened.chat.list();
+    const user = reopened.snapshot()!.items.find((i) => i.kind === ItemKind.User);
+    expect(user).toMatchObject({ text: 'Fix a problem on the page /', origin: MessageOrigin.Feega, task });
+    expect(reopened.rows()[0]!.title).toBe('Fixing 2 problems on /');
   });
 });
