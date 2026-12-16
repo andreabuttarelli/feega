@@ -2,12 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const CHANGELOG_DIR = 'src/lib/content/changelog/';
-const QUOTED = /["'`](.*?)["'`]/g;
+const QUOTED = /(["'`])((?:\\.|(?!\1).)*)\1/g;
 
 export function noteLine(source) {
-  const title = source.match(/title:\s*["'`](.*?)["'`]/)[1];
+  const title = source.match(/title:\s*(["'`])((?:\\.|(?!\1).)*)\1/)[2];
   const list = source.match(/items:\s*\[([\s\S]*?)\]/)?.[1] ?? '';
-  const items = [...list.matchAll(QUOTED)].map((m) => m[1]);
+  const items = [...list.matchAll(QUOTED)].map((m) => m[2]);
 
   if (!items.length) {
     return `- **${title}**`;

@@ -11,4 +11,10 @@ describe('release notes', () => {
   it('una entry senza voci è solo il titolo', () => {
     expect(noteLine(`{ title: "Phone layout" }`)).toBe('- **Phone layout**');
   });
+
+  it("un apostrofo dentro una voce tra doppi apici non la tronca", () => {
+    const source = `{ title: 'Connected apps in MCP', items: ["Agents using Feega's MCP can use your apps"] }`;
+
+    expect(noteLine(source)).toBe("- **Connected apps in MCP**: Agents using Feega's MCP can use your apps");
+  });
 });
