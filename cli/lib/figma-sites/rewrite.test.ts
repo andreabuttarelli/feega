@@ -33,6 +33,13 @@ describe('rewriteText', () => {
     expect(out).toBe('<img src="/_assets/a.png"> {"u":"/_ext/cdn.example.com/lib/x.js"} <script src="/_ext/cdn.example.com/lib/x.js">');
   });
 
+  it('keeps a url passed to new URL valid without a base', () => {
+    const abs = 'https://framerusercontent.com/images/x.jpg';
+    const out = rewriteText(`new URL("${abs}")`, [abs], ORIGIN, () => '/_ext/framerusercontent.com/images/x.jpg');
+
+    expect(out).toBe('new URL("/_ext/framerusercontent.com/images/x.jpg",location.origin)');
+  });
+
   it('rewrites a url whose ampersands are escaped in markup', () => {
     const abs = 'https://cdn.example.com/f.css?a=1&b=2';
 

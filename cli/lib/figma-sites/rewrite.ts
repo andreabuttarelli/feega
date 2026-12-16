@@ -39,6 +39,10 @@ export function localPathOf(origin: string, abs: string, contentType: string): s
 
 const spellings = (abs: string): string[] => [...new Set([abs, abs.replace(/&/g, '&amp;'), abs.replace(/\//g, '\\/'), `//${abs.replace(/^https?:\/\//, '')}`])];
 
+const BASELESS_URL_CALL = /new URL\((["'`])(\/[^"'`)]*)\1\)/g;
+
+const withBase = (text: string): string => text.replace(BASELESS_URL_CALL, 'new URL($1$2$1,location.origin)');
+
 const replaceAll = (text: string, from: string, to: string): string => text.split(from).join(to);
 
 export function rewriteText(text: string, urls: string[], origin: string, localOf: (abs: string) => string): string {
@@ -53,5 +57,5 @@ export function rewriteText(text: string, urls: string[], origin: string, localO
   out = replaceAll(out, origin, '');
   out = replaceAll(out, origin.replace(/\//g, '\\/'), '');
 
-  return out.replace(INTEGRITY, '');
+  return withBase(out).replace(INTEGRITY, '');
 }
