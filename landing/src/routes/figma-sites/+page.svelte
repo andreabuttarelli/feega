@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { FIGMA_SITES_CTA, FIGMA_SITES_FAQ, FIGMA_SITES_HERO, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND, IMPORT_SHIPPED } from '$lib/site/figma-sites';
-  import { AGENCIES_PATH } from '$lib/site/agencies';
+  import { FIGMA_SITES_COMPARE, FIGMA_SITES_CTA, FIGMA_SITES_FAQ, FIGMA_SITES_FINE, FIGMA_SITES_HERO, FIGMA_SITES_HOME_HINT, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND } from '$lib/site/figma-sites';
   import { DOWNLOAD_PATH } from '$lib/site/links';
   import { faqJsonLd } from '$lib/site/structured-data';
   import { eventAttrs } from '$lib/site/analytics/attrs';
+  import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import CommandField from '$lib/site/CommandField.svelte';
-  import PricingFaq from '$lib/site/pricing/PricingFaq.svelte';
-  import MoveIllustration from '$lib/site/figma-sites/MoveIllustration.svelte';
-  import NotifyForm from '$lib/site/figma-sites/NotifyForm.svelte';
+  import PixelField from '$lib/site/home/PixelField.svelte';
+  import Faq from '$lib/site/alternatives/Faq.svelte';
 </script>
 
 <svelte:head>
@@ -20,225 +19,157 @@
   {@html faqJsonLd(FIGMA_SITES_FAQ)}
 </svelte:head>
 
-<div class="raised">
-  <main class="page site-wide">
-    <section class="hero">
-      <p class="eyebrow">import from figma sites</p>
-      <h1>{FIGMA_SITES_HERO.heading}</h1>
-      <p class="lead">{FIGMA_SITES_HERO.lead}</p>
-      <div class="cta-slot">
-        {#if IMPORT_SHIPPED}
-          <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
-        {:else}
-          <NotifyForm />
-        {/if}
-      </div>
-      <div class="art"><MoveIllustration /></div>
-    </section>
+<ToolShell>
+  <section class="hero">
+    <h1 class="site-display">{FIGMA_SITES_HERO.heading}</h1>
+    <p class="lead">{FIGMA_SITES_HERO.lead}</p>
+    <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
+    <p class="fine">{FIGMA_SITES_HOME_HINT}</p>
+    <p class="fine">{FIGMA_SITES_FINE}</p>
+  </section>
 
-    <section class="block">
-      <h2>how it works</h2>
-      <ol class="steps">
-        {#each FIGMA_SITES_STEPS as step, i (step.title)}
-          <li>
-            <span class="num">{i + 1}</span>
-            <h3>{step.title}</h3>
-            <p>{step.body}</p>
-          </li>
-        {/each}
-      </ol>
-    </section>
+  <div class="box">
+    <PixelField />
+    <div class="inset">
+      <figure>
+        <img src="/img/figma-sites/original.webp" alt={FIGMA_SITES_COMPARE.alt} width="1100" height="688" />
+        <figcaption>{FIGMA_SITES_COMPARE.original}</figcaption>
+      </figure>
+      <figure>
+        <img src="/img/figma-sites/imported.webp" alt={FIGMA_SITES_COMPARE.alt} width="1100" height="688" />
+        <figcaption>{FIGMA_SITES_COMPARE.imported}</figcaption>
+      </figure>
+    </div>
+  </div>
 
-    <section class="block">
-      <h2>{FIGMA_SITES_KEPT.heading}</h2>
-      <ul class="notes">
-        {#each FIGMA_SITES_KEPT.items as item (item)}<li>{item}</li>{/each}
-      </ul>
-      <p class="note">Building for clients? <a href={AGENCIES_PATH}>Feega for agencies →</a></p>
-    </section>
+  <section class="block">
+    <h2 class="site-display">how it works</h2>
+    <ol class="steps">
+      {#each FIGMA_SITES_STEPS as step, i (step.title)}
+        <li>
+          <span class="num">{i + 1}</span>
+          <b>{step.title}</b>
+          <span>{step.body}</span>
+        </li>
+      {/each}
+    </ol>
+  </section>
 
-    <PricingFaq items={FIGMA_SITES_FAQ} heading="questions about the import" />
+  <section class="block">
+    <h2 class="site-display">{FIGMA_SITES_KEPT.heading}</h2>
+    <ul class="kept">
+      {#each FIGMA_SITES_KEPT.items as item (item)}<li>{item}</li>{/each}
+    </ul>
+  </section>
 
-    <section class="cta">
-      <h2>{FIGMA_SITES_CTA.heading}</h2>
-      <p class="sub">{IMPORT_SHIPPED ? FIGMA_SITES_CTA.ready : FIGMA_SITES_CTA.waiting}</p>
-      {#if IMPORT_SHIPPED}
-        <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
-      {:else}
-        <NotifyForm />
-      {/if}
-      <p class="note"><a href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites_cta' })}>download the editor meanwhile</a></p>
-    </section>
-  </main>
-</div>
+  <section class="block">
+    <h2 class="site-display">questions</h2>
+    <Faq items={FIGMA_SITES_FAQ} />
+  </section>
+
+  <section class="block hero">
+    <h2 class="site-display">{FIGMA_SITES_CTA.heading}</h2>
+    <p class="lead">{FIGMA_SITES_CTA.text}</p>
+    <p class="cta"><a class="primary" href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'figma_sites' })}>{FIGMA_SITES_CTA.label}</a></p>
+  </section>
+</ToolShell>
 
 <style>
-  .raised {
-    background: var(--site-raised);
+  .command {
+    width: 100%;
+    max-width: 360px;
+    margin-top: 28px;
   }
 
-  .page {
-    padding: 140px 12px var(--site-section);
-    color: var(--site-ink);
-    font-size: 16px;
-    line-height: 1.45;
-  }
-
-  a {
-    color: inherit;
-  }
-
-  .eyebrow {
-    margin: 0 0 16px;
-    font-family: 'DM Mono', monospace;
-    font-size: 13px;
-    color: #ff5100;
-  }
-
-  h1 {
-    margin: 0;
-    max-width: 16ch;
-    font-size: 56px;
-    font-weight: 600;
-    line-height: 0.98;
-    letter-spacing: -0.05em;
-  }
-
-  h2 {
-    margin: 0 0 20px;
-    font-size: 36px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.045em;
-  }
-
-  h3 {
-    margin: 0 0 8px;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-  }
-
-  .lead {
-    max-width: 640px;
-    margin: 24px 0 28px;
-    font-size: 20px;
-    line-height: 1.35;
-    opacity: 0.75;
-  }
-
-  .sub {
-    max-width: 640px;
-    margin: 0 auto 28px;
-    font-size: 18px;
-    opacity: 0.7;
-  }
-
-  .cta-slot {
-    max-width: 520px;
-    margin-bottom: 56px;
-  }
-
-  .cta-slot :global(form) {
-    justify-content: flex-start;
-  }
-
-  .art {
+  .inset {
+    position: relative;
+    display: grid;
+    gap: 16px;
     padding: 24px;
-    border: 1px solid var(--site-line);
-    border-radius: var(--ui-radius-md, 6px);
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
     background: #000;
   }
 
-  .block {
-    margin-top: 112px;
+  figcaption {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #000;
+    font-family: 'Fragment Mono', monospace;
+    font-size: 14px;
+    color: #c24a14;
   }
 
-  .steps {
+  figure:last-child figcaption {
+    color: #2f6bff;
+  }
+
+  .steps,
+  .kept {
     display: grid;
-    gap: 12px;
-    margin: 0;
+    gap: 10px;
+    margin: 28px 0 0;
     padding: 0;
     list-style: none;
   }
 
-  .steps li {
-    padding: 24px;
-    border: 1px solid var(--site-line);
-    border-radius: var(--ui-radius-md, 6px);
-    background: #000;
+  .steps li,
+  .kept li {
+    display: grid;
+    gap: 6px;
+    padding: 20px;
+    border-radius: 14px;
+    background: #0d0d0d;
+    text-align: left;
   }
 
-  .steps p {
-    margin: 0;
-    opacity: 0.75;
+  .steps span:last-child {
+    color: rgb(255 255 255 / 0.65);
   }
 
   .num {
-    display: inline-grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    margin-bottom: 14px;
-    border-radius: 999px;
-    background: #2f6bff;
-    color: #fff;
-    font-size: 14px;
-  }
-
-  .notes {
-    display: grid;
-    gap: 8px;
-    max-width: 640px;
-    margin: 0;
-    padding: 0 0 0 20px;
-    opacity: 0.8;
-  }
-
-  .note {
-    max-width: 640px;
-    margin: 24px 0 0;
-    opacity: 0.7;
-  }
-
-  .note a {
-    color: #8fb0ff;
+    font-family: 'Fragment Mono', monospace;
+    color: #c24a14;
   }
 
   .cta {
-    margin-top: 112px;
-    text-align: center;
+    margin: 28px 0 0;
   }
 
-  .cta .note {
-    margin-inline: auto;
+  .block :global(.faq details) {
+    padding: 16px 0;
+    border-bottom: 1px solid rgb(255 255 255 / 0.12);
   }
 
-  .command {
-    max-width: 320px;
-    margin: 0 auto;
+  .block :global(.faq summary) {
+    cursor: pointer;
+    font-size: 18px;
+  }
+
+  .block :global(.faq p) {
+    margin: 10px 0 0;
+    max-width: 70ch;
+    color: rgb(255 255 255 / 0.65);
   }
 
   @media (min-width: 810px) {
-    .page {
-      padding: 160px 0 var(--site-section);
-      font-size: 18px;
+    .inset {
+      grid-template-columns: 1fr 1fr;
     }
 
-    h1 {
-      max-width: 14ch;
-      font-size: 96px;
-    }
-
-    h2 {
-      font-size: 56px;
-    }
-
-    .lead {
-      font-size: 26px;
-    }
-
-    .steps {
+    .steps,
+    .kept {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }

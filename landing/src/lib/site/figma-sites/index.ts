@@ -1,14 +1,8 @@
-import { APP_URL } from '../links';
-
 export const FIGMA_SITES_PATH = '/figma-sites';
 
-export const IMPORT_SHIPPED = false;
+export const IMPORT_SHIPPED = true;
 
 export const IMPORT_COMMAND = 'npx feega import';
-
-export const NOTIFY_ENDPOINT = `${APP_URL}/api/v1/updates/subscribe`;
-
-export const CONTACT_EMAIL = 'hi@feega.app';
 
 export const FIGMA_SITES_META = {
   title: 'Import your Figma Sites site as real code',
@@ -17,7 +11,17 @@ export const FIGMA_SITES_META = {
 
 export const FIGMA_SITES_HERO = {
   heading: 'your figma site, as real code',
-  lead: 'Figma Sites beta ends on Feb 1, 2027, and Figma offers no code export. Feega imports the whole site as an Astro project on your machine. Every page, animations included, pixel identical.'
+  lead: 'Figma Sites projects are shutting down and Figma offers no code export. Feega imports the whole site to real code on your machine. Every page, animations included, near identical.'
+} as const;
+
+export const FIGMA_SITES_HOME_HINT = 'or use migrate from figma sites in the Feega home';
+
+export const FIGMA_SITES_FINE = 'Free and open source. Runs on your machine. No sign-up.';
+
+export const FIGMA_SITES_COMPARE = {
+  original: 'on figma sites',
+  imported: 'imported as code',
+  alt: 'A portfolio home page, before and after the import'
 } as const;
 
 export const FIGMA_SITES_STEPS = [
@@ -37,7 +41,7 @@ export const FIGMA_SITES_STEPS = [
 
 export const FIGMA_SITES_KEPT = {
   heading: 'what comes with you',
-  items: ['Every page and its address', 'Layout, type and colors, pixel identical', 'Animations and interactions', 'Images and fonts', 'A normal Astro project you can deploy anywhere']
+  items: ['Every page and its address', 'Layout, type and colors, near identical', 'Animations and interactions', 'Images and fonts', 'A normal Astro project you can deploy anywhere']
 } as const;
 
 export const FIGMA_SITES_FAQ = [
@@ -51,7 +55,7 @@ export const FIGMA_SITES_FAQ = [
   },
   {
     q: 'What is kept?',
-    a: 'Every page, the layout, type, colors, images and the animations. The result matches the live site pixel for pixel.'
+    a: 'Every page, the layout, type, colors, images and the animations. The result is near identical to the live site.'
   },
   {
     q: 'Are animations imported?',
@@ -67,16 +71,16 @@ export const FIGMA_SITES_FAQ = [
   },
   {
     q: 'How much does the import cost?',
-    a: 'Nothing. The import is free.'
+    a: 'Nothing. It is free and open source.'
   },
   {
-    q: 'When can I run it?',
-    a: 'Leave your email and we write once, when the command is out.'
+    q: 'How do I run it?',
+    a: 'Run npx feega import in your terminal, or choose migrate from figma sites in the Feega home.'
   }
 ] as const;
 
 export const FIGMA_SITES_CTA = {
-  heading: 'get it the day it ships',
-  waiting: 'Leave your email. One message, when the import is ready.',
-  ready: 'Run it in your terminal. Free.'
+  heading: 'move it before it goes',
+  text: 'Run the command, or open the Feega home and choose migrate from figma sites.',
+  label: 'download feega'
 } as const;
