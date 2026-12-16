@@ -468,7 +468,8 @@ describe('createOneTimeCreditCheckout', () => {
 					price_data: {
 						currency: 'eur',
 						unit_amount: 1000,
-						product_data: { name: '1,000 Feega credits', tax_code: 'txcd_10105002' }
+						product_data: { name: '1,000 Feega credits', tax_code: 'txcd_10105002' },
+						tax_behavior: 'exclusive'
 					},
 					quantity: 1
 				}
