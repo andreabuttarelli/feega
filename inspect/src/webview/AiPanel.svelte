@@ -751,7 +751,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 0 12px 8px;
+    padding: 0 max(clamp(16px, 6%, 56px), calc((100% - 820px) / 2)) 8px;
     font-size: var(--ui-text-sm);
     color: var(--ui-text);
   }
@@ -1142,7 +1142,7 @@
     background: var(--ui-input);
     border-radius: var(--ui-radius-md);
     padding: 8px 12px;
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.6;
   }
 
@@ -1163,7 +1163,7 @@
 
   .agent {
     min-width: 0;
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
@@ -1193,7 +1193,7 @@
   .agent :global(h4),
   .agent :global(h5),
   .agent :global(h6) {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
     line-height: 1.35;
   }
@@ -1225,7 +1225,7 @@
 
   .agent :global(table) {
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .agent :global(th),
@@ -1277,7 +1277,7 @@
 
   .agent :global(code) {
     font-family: var(--ui-mono, ui-monospace, monospace);
-    font-size: 15px;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
 
