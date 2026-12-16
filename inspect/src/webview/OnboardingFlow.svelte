@@ -134,7 +134,7 @@
 </script>
 
 {#snippet logo(app: keyof typeof APPS)}
-  <span class="app" data-testid={`onboarding-app-${app}`}><svg viewBox="0 0 24 24" width="14" height="14" fill={APPS[app].fill} aria-hidden="true"><path d={APPS[app].path} /></svg>{APPS[app].label}</span>
+  <span class="app" data-testid={`onboarding-app-${app}`}>{#if APPS[app].path}<svg viewBox="0 0 24 24" width="14" height="14" fill={APPS[app].fill} aria-hidden="true"><path d={APPS[app].path} /></svg>{/if}{APPS[app].label}</span>
 {/snippet}
 
 <svelte:window onkeydown={key} />

@@ -22,12 +22,14 @@ const api: AppsApi = {
   disconnect: async () => undefined
 };
 
-async function setup(api: AppsApi) {
+async function setup(api: AppsApi, signedIn = true) {
   const root = mkdtempSync(join(tmpdir(), 'feega-apps-'));
   const sent: ViewMessage[] = [];
   let deliver: (m: HostMessage) => unknown = () => undefined;
   const account = memoryAccountStore();
-  await account.write({ access_token: 't', refresh_token: 'r', expires_at: 9999999999, user: { id: 'u', email: 'a@x.test' } });
+  if (signedIn) {
+    await account.write({ access_token: 't', refresh_token: 'r', expires_at: 9999999999, user: { id: 'u', email: 'a@x.test' } });
+  }
   const platform = {
     version: '1',
     launcher: '',
@@ -74,5 +76,25 @@ describe('Connect apps through the session', () => {
 
     expect(last(sent)).toMatchObject({ error: 'Apps could not be reached. Try again in a minute.', toolkits: [] });
     expect(logged).toEqual(['connect apps failed (404): request failed (404)']);
+  });
+
+  it('connects an app asked from a chat, once signed in', async () => {
+    opened.length = 0;
+    const { send } = await setup(api);
+
+    await send({ kind: ToHost.ConnectApp, toolkit: 'posthog' });
+
+    expect(opened).toEqual(['https://connect.test/posthog']);
+  });
+
+  it('signs in first when nobody is signed in, and does not connect before that', async () => {
+    opened.length = 0;
+    const { send } = await setup(api, false);
+
+    void send({ kind: ToHost.ConnectApp, toolkit: 'posthog' });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).not.toContain('connect.test');
   });
 });

@@ -77,4 +77,10 @@ describe('a task from Feega', () => {
   it('a message the user wrote has no origin', () => {
     expect(said([], 'hi', null)[0]).not.toHaveProperty('origin');
   });
+
+  it('carries the apps to connect', () => {
+    const [item] = said([], 'Connect', null, [], TaskOrigin.Feega, [{ label: 'PostHog', toolkit: 'posthog' }]);
+
+    expect(item).toMatchObject({ connect: [{ label: 'PostHog', toolkit: 'posthog' }] });
+  });
 });

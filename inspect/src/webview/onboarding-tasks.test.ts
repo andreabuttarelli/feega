@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { MESSAGE_TOOL } from '../agents/team-roster';
+import { TITLES } from './onboarding-colleagues';
 import { TASKS, taskTextOf } from './onboarding-tasks';
 
 describe('the first tasks of the team', () => {
@@ -26,5 +27,25 @@ describe('the first tasks of the team', () => {
 
   it('say where the tour points', () => {
     expect(TASKS.every((task) => task.tip.length > 0)).toBe(true);
+  });
+
+  it('tell each agent its title', () => {
+    for (const { slug } of TASKS) {
+      expect(taskTextOf(slug)).toContain(`You are the ${TITLES[slug]}.`);
+    }
+  });
+
+  it('has Growth connect the analytics apps Composio lists, and say so first', () => {
+    const growth = TASKS.find((task) => task.slug === 'growth')!;
+
+    expect(growth.connect).toEqual([{ label: 'Google Analytics', toolkit: 'googleanalytics' }, { label: 'PostHog', toolkit: 'posthog' }]);
+    expect(taskTextOf('growth')).toMatch(/first move: ask the user.*connect/i);
+    expect(taskTextOf('growth')).toMatch(/other tools/i);
+  });
+
+  it('has SEO & GEO ask for Search Console and other tools, without an action it cannot back', () => {
+    expect(taskTextOf('seo-geo')).toMatch(/Search Console/);
+    expect(taskTextOf('seo-geo')).toMatch(/other tools/i);
+    expect(TASKS.find((task) => task.slug === 'seo-geo')!.connect).toEqual([]);
   });
 });

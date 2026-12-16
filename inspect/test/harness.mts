@@ -457,8 +457,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images) : ai?.send(m.text!, sending.context, sending.images, sending.chat));
     }
     if (m.kind === ToHost.AgentTasks) {
-      const { tasks } = m as unknown as { tasks: { slug: string; text: string }[] };
-      await Promise.all(tasks.map((each) => ai?.task(each.slug, each.text)));
+      const { tasks } = m as unknown as { tasks: { slug: string; text: string; connect?: never[] }[] };
+      await Promise.all(tasks.map((each) => ai?.task(each.slug, each.text, each.connect)));
     }
     if (m.kind === ToHost.AgentRunApprove) {
       await runs?.approve(m.id as string);

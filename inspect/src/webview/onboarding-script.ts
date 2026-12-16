@@ -1,5 +1,5 @@
 import type { ProjectReport } from './project-report';
-import { COLLEAGUES, textOf, type Part } from './onboarding-colleagues';
+import { COLLEAGUES, TITLES, textOf, type Part } from './onboarding-colleagues';
 import { RULES } from './site-issues';
 
 export enum Ending {
@@ -27,12 +27,11 @@ export type Script = { lines: Line[]; ending: Ending };
 
 export type Rect = { left: number; top: number; width: number; height: number };
 
-const INTRO = "Hi, I'm Designer.";
+const INTRO = `Hi, I'm the ${TITLES.designer.toLowerCase()}. I run the design team.`;
 const LOOKING = "I'm looking at your project.";
 const DESIGNER = 'designer';
 const WHAT_FEEGA = 'Feega is an AI design team that works in your codebase. Every change is real code you approve.';
-const WHO_I_AM = 'I look after layout, type, colour and mobile.';
-const COLLEAGUE_LINES: Line[] = COLLEAGUES.map(({ id, parts }) => ({ id, avatar: id, text: textOf(parts), parts }));
+const COLLEAGUE_LINES: Line[] = COLLEAGUES.map(({ id, avatar, parts }) => ({ id, avatar: avatar ?? id, text: textOf(parts), parts }));
 const DESIGN_PASS = 'Your team starts on a design pass as soon as you continue.';
 const INSTALL_AGENT = 'To fix them I need a coding agent on this machine. Install one and I will start.';
 
@@ -58,7 +57,7 @@ function greetingOf(facts: Facts): Line {
   return { id, avatar: DESIGNER, text: `${INTRO} ${praise.join(' ')}` };
 }
 
-const introOf = (facts: Facts): Line[] => [greetingOf(facts), { id: 'what', avatar: DESIGNER, text: WHAT_FEEGA }, { id: 'who', avatar: DESIGNER, text: WHO_I_AM }, ...COLLEAGUE_LINES];
+const introOf = (facts: Facts): Line[] => [greetingOf(facts), { id: 'what', avatar: DESIGNER, text: WHAT_FEEGA }, ...COLLEAGUE_LINES];
 
 const NOTHING_YET = (pages: number) => `Still checking your ${plural(pages, 'page', 'pages')}. Nothing found yet.`;
 

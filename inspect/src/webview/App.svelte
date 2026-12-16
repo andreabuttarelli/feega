@@ -1217,9 +1217,10 @@
 
   function startTeam() {
     showView(ViewKind.Editor);
+    setMode(Mode.Navigate);
     fixesHeld = false;
     if (providerOf(ai.agent, ai.agents) !== null && role !== Role.Client) {
-      toHost({ kind: ToHost.AgentTasks, tasks: TASKS.map(({ slug }) => ({ slug, text: taskTextOf(slug) })) });
+      toHost({ kind: ToHost.AgentTasks, tasks: TASKS.map(({ slug, connect }) => ({ slug, text: taskTextOf(slug), connect })) });
     }
     touring = true;
   }

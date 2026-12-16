@@ -31,7 +31,7 @@ describe('the tour of the agents rail', () => {
     tour();
 
     expect(tips().map((tip) => tip.dataset.slug)).toEqual(TASKS.map((task) => task.slug));
-    expect(tips()[1].textContent).toContain('Developer fixes errors');
+    expect(tips()[1].textContent).toContain('Developer');
   });
 
   it('skips an agent the rail does not show', () => {

@@ -21,10 +21,12 @@ export enum TaskOrigin {
   Feega = 'feega'
 }
 
+export type ConnectAction = { label: string; toolkit: string };
+
 export type PeerFrom = { slug: string; name: string; provider: string };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: TaskOrigin }
+  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: TaskOrigin; connect?: ConnectAction[] }
   | { kind: ItemKind.Agent; text: string }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Tool; tool: ToolView }
@@ -44,7 +46,7 @@ const grown = (items: Item[], kind: ItemKind.Agent | ItemKind.Thought, text: str
 
 const replaced = (items: Item[], same: (item: Item) => boolean, next: Item): Item[] => (items.some(same) ? items.map((item) => (same(item) ? next : item)) : [...items, next]);
 
-export const said = (items: Item[], text: string, context: string | null, images: ImageRef[] = [], origin?: TaskOrigin): Item[] => [...items, { kind: ItemKind.User, text, context, images, ...(origin && { origin }) }];
+export const said = (items: Item[], text: string, context: string | null, images: ImageRef[] = [], origin?: TaskOrigin, connect: ConnectAction[] = []): Item[] => [...items, { kind: ItemKind.User, text, context, images, ...(origin && { origin }), ...(connect.length > 0 && { connect }) }];
 
 export const peerSaid = (items: Item[], from: PeerFrom, peer: PeerKind, text: string): Item[] => [...items, { kind: ItemKind.Peer, from, peer, text }];
 

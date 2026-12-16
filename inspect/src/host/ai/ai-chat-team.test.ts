@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { rolePrompt, type AgentDef } from '../../agents/agent-def';
+import { DEFAULT_AGENTS, rolePrompt, type AgentDef } from '../../agents/agent-def';
 import { teamRoster } from '../../agents/team-roster';
 import { TEAM_LIMITS } from '../../agents/team';
 import { AiState, ToView, type ChatRow, type ViewMessage } from '../../messages';
@@ -352,6 +352,32 @@ describe('starting the team on its own', () => {
     expect(t.records('ui-polisher')[0].items[0]).toMatchObject({ kind: ItemKind.User, text: 'Start the design pass', origin: TaskOrigin.Feega });
     expect(t.records('copy-editor')[0].items[0]).toMatchObject({ origin: TaskOrigin.Feega });
     expect(t.rowOf('ui-polisher').id).not.toBe(t.rowOf('copy-editor').id);
+    t.chat.close();
+  });
+
+  it('gives all four agents their Feega task card, even when they start together', async () => {
+    const t = setup(DEFAULT_AGENTS.map((agent) => ({ ...agent, provider: AcpId.OpenCode })));
+    const slugs = DEFAULT_AGENTS.map((agent) => agent.slug);
+
+    await Promise.all(slugs.map((slug) => t.chat.task(slug, `Task for ${slug}`)));
+    await eventually(() => slugs.every((slug) => t.records(slug)[0]?.items.length > 0));
+
+    for (const slug of slugs) {
+      expect(t.records(slug)).toHaveLength(1);
+      expect(t.records(slug)[0].items[0]).toMatchObject({ text: `Task for ${slug}`, origin: TaskOrigin.Feega });
+    }
+    t.chat.close();
+  });
+
+  it('shows the task card to a chat opened before the task landed in it', async () => {
+    const t = setup();
+
+    await t.chat.task('copy-editor', 'Start the copy pass');
+    t.chat.open(t.rowOf('copy-editor').id);
+    await eventually(() => t.records('copy-editor')[0]?.items.length > 0);
+
+    const snapshots = t.sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : []));
+    expect(snapshots.at(-1)).toMatchObject({ items: [expect.objectContaining({ origin: TaskOrigin.Feega })] });
     t.chat.close();
   });
 

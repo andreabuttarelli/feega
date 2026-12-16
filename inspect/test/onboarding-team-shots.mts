@@ -53,13 +53,15 @@ await page.waitForTimeout(500);
 await page.screenshot({ path: join(SHOTS, '3-tour-in-editor.png') });
 
 await page.locator('[data-testid=tour]').click();
-await page.waitForTimeout(3500);
-await page.locator('[data-testid=rail-agent][data-slug=growth]').click();
-await page.waitForTimeout(1500);
-console.log('TASKS', await page.locator('[data-testid=ai-task]').count(), await page.locator('[data-testid=ai-empty]').count());
-await page.screenshot({ path: join(SHOTS, '4-growth-task-card.png') });
-await page.locator('[data-testid=rail-agent][data-slug=developer]').click();
-await page.waitForTimeout(1500);
-await page.screenshot({ path: join(SHOTS, '5-developer-task-card.png') });
+await page.waitForTimeout(6000);
+for (const [at, slug] of ['designer', 'developer', 'seo-geo', 'growth'].entries()) {
+  await page.locator(`[data-testid=rail-agent][data-slug=${slug}]`).click();
+  await page.waitForTimeout(2000);
+  console.log('TASKS', slug, await page.locator('[data-testid=ai-task]').count(), await page.locator('[data-testid=ai-empty]').count());
+  if (slug === 'growth' || slug === 'seo-geo') {
+    await page.screenshot({ path: join(SHOTS, `${slug === 'growth' ? 4 : 5}-${slug}-chat.png`) });
+  }
+  void at;
+}
 await panel.close();
 process.exit(0);

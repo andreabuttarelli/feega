@@ -508,6 +508,9 @@
         <details class="task" data-testid="ai-task" open={i === 0}>
           <summary>Task from Feega</summary>
           <p>{item.text}</p>
+          {#if item.connect}
+            <div class="connects">{#each item.connect as app (app.toolkit)}<button type="button" class="connect-app" data-testid={`ai-connect-${app.toolkit}`} onclick={() => tohost({ kind: ToHost.ConnectApp, toolkit: app.toolkit })}>{app.label}</button>{/each}</div>
+          {/if}
         </details>
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
@@ -1162,6 +1165,23 @@
     cursor: pointer;
     color: var(--ui-text);
     font-weight: 500;
+  }
+
+  .connects {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .connect-app {
+    padding: 4px 10px;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
   }
 
   .task p {

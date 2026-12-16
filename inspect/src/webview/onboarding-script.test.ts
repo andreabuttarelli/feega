@@ -23,8 +23,8 @@ describe('the Designer script', () => {
     const named = scriptOf({ facts: FACTS, report: null, provider: true, hurried: false }).lines[0].text;
     const unnamed = scriptOf({ facts: { ...FACTS, framework: null, fonts: [], colours: 0 }, report: null, provider: true, hurried: false }).lines[0].text;
 
-    expect(named).toContain("Hi, I'm Designer. A Next.js project with 6 pages is a solid base.");
-    expect(unnamed).toBe("Hi, I'm Designer. 6 pages is a good start.");
+    expect(named).toContain("Hi, I'm the design lead. I run the design team. A Next.js project with 6 pages is a solid base.");
+    expect(unnamed).toBe("Hi, I'm the design lead. I run the design team. 6 pages is a good start.");
   });
 
   it('lists a finding once when two top issues read the same', () => {
@@ -39,7 +39,7 @@ describe('the Designer script', () => {
     const [greeting] = scriptOf({ facts: { framework: null, pages: 0, fonts: [], colours: 0 }, report: null, provider: true, hurried: false }).lines;
 
     expect(greeting.text).not.toMatch(/\d/);
-    expect(greeting.text).toContain('Designer');
+    expect(greeting.text).toContain('design lead');
   });
 
   it('talks about Feega, the Designer and the colleagues while it waits, without inventing issues', () => {
