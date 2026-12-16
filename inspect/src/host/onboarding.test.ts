@@ -108,6 +108,29 @@ describe('onboarding inside the desktop app', () => {
   });
 });
 
+describe('onboarding inside the desktop app with the chat flow', () => {
+  const desktop = { [SURFACE_ENV]: Editor.Desktop };
+
+  it('is pending in the project view on a new device', async () => {
+    const store = terminalOnboardingStore(desktop, () => OnboardingMode.Chat, fileOnboardingStore(freshPath()));
+
+    expect(await store.read()).toBe(Onboarding.Pending);
+  });
+
+  it('is remembered once finished', async () => {
+    const store = terminalOnboardingStore(desktop, () => OnboardingMode.Chat, fileOnboardingStore(freshPath()));
+    await store.markSeen();
+
+    expect(await store.read()).toBe(Onboarding.Seen);
+  });
+
+  it('stays quiet with the dialog flow', async () => {
+    const store = terminalOnboardingStore(desktop, () => OnboardingMode.Dialog, fileOnboardingStore(freshPath()));
+
+    expect(await store.read()).toBe(Onboarding.Seen);
+  });
+});
+
 describe('the device onboarding store', () => {
   it('is seen in VS Code once npx or the desktop app showed it on this device', async () => {
     const path = freshPath();
@@ -152,13 +175,5 @@ describe('which onboarding the view shows', () => {
     await t.until(() => modes(t.sent).length > 0);
 
     expect(modes(t.sent)).toEqual([OnboardingMode.Dialog]);
-  });
-
-  it('ready on a new device sends the chat with the setting on', async () => {
-    const t = setup(memoryOnboardingStore(), { [SettingKey.ChatOnboarding]: true });
-    t.send({ kind: ToHost.Ready });
-    await t.until(() => modes(t.sent).length > 0);
-
-    expect(modes(t.sent)).toEqual([OnboardingMode.Chat]);
   });
 });

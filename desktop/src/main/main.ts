@@ -6,7 +6,8 @@ import { desktopReport, fileNudgeRecords } from './desktop-report';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { SettingKey } from '../../../inspect/src/settings';
 import { existsSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, join, parse, resolve } from 'node:path';
 import { accountStore } from './account';
 import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
 import { githubHost, type GithubMenu } from '../../../inspect/src/host/github-account';
@@ -29,6 +30,10 @@ import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
 import { reopenPlan } from './last-session';
+import { firstLaunchWanted, shellOnboarded } from './chat-onboarding';
+import { Launch, launchCandidates, launchPlan } from './first-launch';
+import { diskTree } from './app-tree';
+import { onboardingModeOf } from '../../../inspect/src/host/onboarding-mode';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
@@ -114,6 +119,7 @@ app.whenReady().then(() => {
   let teams: Team[] = [];
   let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
+  const onboardingMode = () => onboardingModeOf(process.env, editor.get());
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -135,7 +141,7 @@ app.whenReady().then(() => {
     project,
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
-    onboarded: settings.get().onboarded,
+    onboarded: shellOnboarded(settings.get().onboarded, onboardingMode()),
     editor: editor.get()
   });
 
@@ -462,7 +468,7 @@ app.whenReady().then(() => {
   const reopenLast = () => {
     const wanted = settings.get().preferences.reopenOnLaunch && (account.email() !== null || settings.get().skipped);
     if (!wanted) {
-      return;
+      return 0;
     }
 
     const plan = reopenPlan(settings.get(), existsSync);
@@ -470,13 +476,28 @@ app.whenReady().then(() => {
       void tabs.open(dir);
     }
     tabs.activate(plan.active && tabs.idOf(plan.active));
+
+    return plan.dirs.length;
+  };
+
+  const openFirstProject = async (reopened: number) => {
+    const wanted = firstLaunchWanted({ mode: onboardingMode(), seen: await fileOnboardingStore().read(), reopened });
+    if (!wanted) {
+      return;
+    }
+
+    const candidates = launchCandidates({ argv: process.argv, cwd: process.cwd(), packaged: app.isPackaged, nowhere: [parse(process.cwd()).root, homedir()] });
+    const plan = await launchPlan(candidates, diskTree);
+    if (plan.step === Launch.Project) {
+      openDir(plan.dir);
+    }
   };
   window.webContents.once('did-finish-load', () => {
     void refreshProjects();
     void showTeams();
     void githubLine.show();
     void checkRuntime()
-      .then((ready) => ready && reopenLast());
+      .then((ready) => (ready ? openFirstProject(reopenLast()) : undefined));
   });
 
   let closing = false;

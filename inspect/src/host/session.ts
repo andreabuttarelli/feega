@@ -38,7 +38,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { onboardingModeOf } from './onboarding-mode';
 import { starPromptAllowed } from './star-prompt';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type Blast, type ChangeRow, type TextChange, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingMode, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type Blast, type ChangeRow, type TextChange, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import type { AppFilter } from './apps-view';
@@ -504,6 +504,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const github = githubHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (menu) => post({ kind: ToView.Github, menu }), openExternal: platform.openExternal });
   let lastImpact: string | undefined;
   let onboardingStep: string | undefined;
+  let onboardingPosted = false;
   usage?.begin();
 
   async function postSettings() {
@@ -1147,11 +1148,21 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function showOnboarding() {
+    const mode = onboardingModeOf(process.env, platform.settings());
+    if (mode === OnboardingMode.Chat && (running === null || onboardingPosted)) {
+      return;
+    }
+    onboardingPosted = true;
     const state = await platform.onboarding.read();
     if (state === Onboarding.Pending) {
       usage?.track(UsageKind.OnboardingStarted);
     }
-    await post({ kind: ToView.Onboarding, state, mode: onboardingModeOf(process.env, platform.settings()) });
+    await post({ kind: ToView.Onboarding, state, mode });
+  }
+
+  function showOnboardingAgain() {
+    onboardingPosted = false;
+    return showOnboarding();
   }
 
   async function showStarPrompt() {
@@ -1459,6 +1470,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await browserSession.attach();
     await postSettings();
     void routesNow().then(runtime.run).catch(() => undefined);
+    void showOnboarding();
   }
 
   function rebind(history: History) {
@@ -1784,7 +1796,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboarding(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboardingAgain(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
