@@ -902,6 +902,8 @@ describe('connecting in the background', () => {
     await t.chat.cancel();
     await sending;
     t.chat.close();
+  });
+});
 
 describe('messages Feega wrote', () => {
   it('keeps the origin and the task card in the stored transcript, and the title of the chat from the task', async () => {
