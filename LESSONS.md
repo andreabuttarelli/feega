@@ -1956,3 +1956,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## Un test di sincronizzazione sul file di sessione fallisce a caso
 
 **Segnale:** i test di `account.test.ts` che scrivono il file di sessione subito dopo `subscribe` falliscono a ogni giro con un test diverso (`expected null to be ...`). **Mossa:** `fs.watch` e `fs.watchFile` prendono la loro istantanea in modo asincrono, quindi una scrittura appena dopo la sottoscrizione si perde. `fileAccountStore.subscribe` ora scatta l'istantanea in modo sincrono e confronta a intervalli. Il test `notifies a change made right after subscribing` lo tiene.
+
+## L'import Figma Sites cade con "Package subpath './cli' is not defined by exports"
+
+**Segnale:** l'import fallisce solo in cartelle sotto un albero con un altro `node_modules/playwright` (es. `~/Documents`) di versione diversa. **Mossa:** l'importer usa solo il proprio runtime in `~/.feega/import-runtime` con versione fissata (`PLAYWRIGHT_VERSION`), mai la cartella di destinazione; Chromium si installa con il `bin` del runtime lanciato da `process.execPath` con `ELECTRON_RUN_AS_NODE=1` (nel desktop `execPath` è Electron). Il test `ignores a playwright installed in the destination folder` lo tiene.
