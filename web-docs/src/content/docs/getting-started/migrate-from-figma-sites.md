@@ -26,11 +26,11 @@ The first run installs Playwright and Chromium for itself in `~/.feega/import-ru
 ## What it does
 
 1. **Finds the pages.** Links, `sitemap.xml`, menus opened at phone width and route names in the site's scripts. The report lists what was found, what was migrated and what could not be reached, with the reason.
-2. **Downloads everything.** Assets go under `public/` and every address is rewritten to a local one. Nothing is requested from Figma or a CDN. It waits between page loads to go easy on the server.
+2. **Downloads everything.** Assets go under `public/` and every address is rewritten to a local one. It waits between page loads to go easy on the server.
 3. **Writes the project.** One Astro page per route, with `package.json` scripts `dev` and `build`.
 4. **Checks the copy.** It builds the project, then for each page at 1440 and 390 pixels wide it:
-   - loads the built site and scrolls it, and fails on any request to another host or any missing local file;
-   - compares a screenshot with the original (SSIM, at least 0.95) and saves both side by side in `.feega-import/compare/`.
+   - loads the built site and scrolls it, and fails on any missing local file. A file the page still loads from another host after it renders is listed as a warning, one line per host, since the copy breaks if that host stops serving it;
+   - compares a screenshot with the original (SSIM, at least 0.95; below it the check fails) and saves both side by side in `.feega-import/compare/`.
 
 The summary is printed in the terminal, or shown in the **Feega import** output in VS Code. If a check fails, the command exits with an error and the project stays on disk, so you can look at the side-by-side images.
 
