@@ -10,19 +10,21 @@
   const KIND_LABEL: Record<FileKind, string> = { [FileKind.Added]: 'new', [FileKind.Modified]: 'changed', [FileKind.Deleted]: 'deleted' };
   const HEAD: Record<RunStatus, string> = {
     [RunStatus.Working]: 'is working in a copy of your project',
-    [RunStatus.Review]: 'finished. Review the changes',
+    [RunStatus.Review]: '',
     [RunStatus.Applying]: 'is being applied',
     [RunStatus.Conflict]: 'could not be applied',
     [RunStatus.Failed]: 'could not be applied'
   };
-  const PREVIEW_NOTE = 'Your files and the live preview change only after you approve.';
 
   let asking = $state(false);
+  let detail = $state(false);
   let followUp = $state('');
 
   const diffs = $derived(run.files.flatMap((file) => (file.diff ? [file.diff] : [])));
   const reviewable = $derived(run.status === RunStatus.Review || run.status === RunStatus.Conflict || run.status === RunStatus.Failed);
   const empty = $derived(run.status === RunStatus.Review && run.files.length === 0);
+  const working = $derived(run.status === RunStatus.Working);
+  const stat = $derived(`${run.files.length} ${run.files.length === 1 ? 'file' : 'files'} changed`);
   const statOf = (diff: FileDiff | null) => (diff ? diffStat(diff).split(' ').slice(1).join(' ') : 'binary');
 
   function again() {
@@ -38,24 +40,7 @@
 </script>
 
 <section class="card" data-testid="agent-review" data-status={run.status} aria-label="Agent changes to review">
-  <h4 class="head">{#if run.status === RunStatus.Working}<WorkingDot />{/if} <span class="who">{run.agent}</span> {HEAD[run.status]}</h4>
-  <p class="asked" data-testid="agent-review-prompt">{run.prompt}</p>
-
-  {#if run.summary && run.status !== RunStatus.Working}<p class="summary" data-testid="agent-review-summary">{run.summary}</p>{/if}
-  {#if run.plan.length}
-    <ol class="plan" data-testid="agent-review-plan">{#each run.plan as step, i (i)}<li>{step}</li>{/each}</ol>
-  {/if}
-
-  {#if run.files.length}
-    <ul class="files" data-testid="agent-review-files">
-      {#each run.files as file (file.path)}
-        <li><span class="kind {file.kind}">{KIND_LABEL[file.kind]}</span> <span class="name">{file.path}</span> <span class="stat">{statOf(file.diff)}</span></li>
-      {/each}
-    </ul>
-    {#if diffs.length}<DiffView {diffs} testid="agent-review-diff" />{/if}
-  {:else if empty}
-    <p class="muted" data-testid="agent-review-empty">The agent made no file changes.</p>
-  {/if}
+  {#if HEAD[run.status]}<h4 class="head">{#if working}<WorkingDot />{/if} <span class="who">{run.agent}</span> {HEAD[run.status]}</h4>{/if}
 
   {#if run.conflicts.length}
     <div class="conflict" data-testid="agent-review-conflict" role="alert">
@@ -67,7 +52,14 @@
   {/if}
   {#if run.note}<p class="failure" data-testid="agent-review-note" role="alert">{run.note}</p>{/if}
 
-  <p class="preview" data-testid="agent-review-preview">{PREVIEW_NOTE}</p>
+  {#if detail && run.files.length}
+    <ul class="files" data-testid="agent-review-files">
+      {#each run.files as file (file.path)}
+        <li><span class="kind {file.kind}">{KIND_LABEL[file.kind]}</span> <span class="name">{file.path}</span> <span class="stat">{statOf(file.diff)}</span></li>
+      {/each}
+    </ul>
+    {#if diffs.length}<DiffView {diffs} testid="agent-review-diff" />{/if}
+  {/if}
 
   {#if asking}
     <div class="again">
@@ -77,12 +69,28 @@
   {/if}
 
   <div class="actions">
-    {#if reviewable}
-      <button type="button" class="primary" data-testid="agent-review-approve" disabled={empty || run.status === RunStatus.Conflict} onclick={onapprove}>Approve</button>
-      <button type="button" data-testid="agent-review-again" onclick={() => (asking = !asking)}>Ask again</button>
+    {#if empty}
+      <span class="muted" data-testid="agent-review-empty">No changes</span>
+    {:else if run.files.length && !working}
+      <button type="button" class="link" data-testid="agent-review-stat" aria-expanded={detail} onclick={() => (detail = !detail)}>{stat}</button>
     {/if}
-    <button type="button" data-testid="agent-review-enter" disabled={run.status === RunStatus.Applying} onclick={onenter}>{run.status === RunStatus.Working ? 'Follow' : 'Open worktree'}</button>
-    <button type="button" class="reject" data-testid="agent-review-reject" disabled={run.status === RunStatus.Applying} onclick={onreject}>{run.status === RunStatus.Working ? 'Stop and discard' : 'Reject'}</button>
+
+    {#if working}
+      <button type="button" data-testid="agent-review-enter" onclick={onenter}>Follow</button>
+      <button type="button" class="reject" data-testid="agent-review-reject" onclick={onreject}>Stop and discard</button>
+    {:else}
+      {#if reviewable && !empty}
+        <button type="button" class="primary" data-testid="agent-review-approve" disabled={run.status === RunStatus.Conflict} onclick={onapprove}>Approve</button>
+        <button type="button" class="reject" data-testid="agent-review-reject" disabled={run.status === RunStatus.Applying} onclick={onreject}>Reject</button>
+      {/if}
+      <details class="more" data-testid="agent-review-more">
+        <summary aria-label="More actions">More</summary>
+        <div class="menu">
+          {#if reviewable}<button type="button" data-testid="agent-review-again" onclick={() => (asking = !asking)}>Ask again</button>{/if}
+          <button type="button" data-testid="agent-review-enter" disabled={run.status === RunStatus.Applying} onclick={onenter}>Open worktree</button>
+        </div>
+      </details>
+    {/if}
   </div>
 </section>
 
@@ -202,7 +210,41 @@
 
   .actions {
     display: flex;
-    gap: 8px;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .actions .link {
+    border: none;
+    padding: 0;
+    color: var(--ui-text-2);
+    text-decoration: underline;
+  }
+
+  .more {
+    margin-left: auto;
+    position: relative;
+  }
+
+  .more summary {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .menu {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--ui-border, rgb(128 128 128 / 0.3));
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    white-space: nowrap;
   }
 
   button {
@@ -227,7 +269,6 @@
   }
 
   button.reject {
-    margin-left: auto;
     color: var(--ui-danger, #d33);
   }
 </style>
