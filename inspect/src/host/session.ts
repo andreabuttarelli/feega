@@ -261,6 +261,8 @@ const ONBOARDING_END: Record<OnboardingOutcome, UsageKind> = {
   [OnboardingOutcome.Skipped]: UsageKind.OnboardingSkipped
 };
 
+const IDLE_AGENT_MS = 10 * 60 * 1000;
+
 export type Session = ReturnType<typeof inspectSession>;
 
 const guessedRefusal = (server: Running | null): string | null => {
@@ -434,6 +436,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     : undefined;
 
   const ai = aiChat({
+    idleMs: IDLE_AGENT_MS,
     alerts: agentAlerts,
     root: () => root,
     env: platform.ai?.env ?? (() => machineEnv()),

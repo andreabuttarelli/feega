@@ -484,12 +484,7 @@
   {/if}
   {@render extra?.()}
   <div class="thread" data-testid="ai-thread" use:followBottom>
-    {#if store.state === AiState.Starting && !store.items.length}
-      <div class="empty" data-testid="ai-connecting">
-        {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
-        <p>Connecting…</p>
-      </div>
-    {:else if !current}
+    {#if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
         <p>{available.length ? 'Choose the coding agent that will make your changes.' : 'Feega uses the agent installed on your machine, with your own login. None was found yet.'}</p>

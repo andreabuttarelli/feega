@@ -168,8 +168,12 @@ describe('sending with no way to send', () => {
     expect(sendBlock({ agent: null, detected: 2, state: AiState.Idle })).toBe(SendBlock.Choose);
   });
 
-  it('waits while the agent connects', () => {
-    expect(sendBlock({ agent: 'claude', detected: 2, state: AiState.Starting })).toBe(SendBlock.Connecting);
+  it('lets a message go while the agent connects', () => {
+    expect(sendBlock({ agent: 'claude', detected: 2, state: AiState.Starting })).toBeNull();
+  });
+
+  it('holds a message when the chosen agent is not connected at all', () => {
+    expect(sendBlock({ agent: 'claude', detected: 2, state: AiState.Idle })).toBe(SendBlock.Connecting);
   });
 
   it('lets a ready agent send', () => {

@@ -73,9 +73,9 @@ export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; r
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown> };
+type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null };
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve() });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null });
 
 export type AiChatDeps = {
   root: () => string;
@@ -99,6 +99,7 @@ export type AiChatDeps = {
   agents: () => Promise<AgentDef[]>;
   alerts: AlertSink;
   runs?: ChatRuns;
+  idleMs: number;
 };
 
 const FALLBACK_LOGIN = 'sign in to it in a terminal';
@@ -148,7 +149,31 @@ export function aiChat(deps: AiChatDeps) {
 
   const persist = () => deps.store.save([...chats.values()].map((c) => c.record).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, KEPT_CHATS));
 
+  const unrest = (chat: Chat) => {
+    if (chat.idle) {
+      clearTimeout(chat.idle);
+      chat.idle = null;
+    }
+  };
+
+  const rest = (chat: Chat) => {
+    unrest(chat);
+    if (!chat.live || chat.busy || chat.opening) {
+      return;
+    }
+    chat.idle = setTimeout(() => {
+      chat.idle = null;
+      if (chat.busy || chat.opening) {
+        return;
+      }
+      chat.live?.close();
+      chat.live = null;
+    }, deps.idleMs);
+    chat.idle.unref();
+  };
+
   const state = (chat: Chat, next: AiState = stateOf(chat)) => {
+    rest(chat);
     post({ kind: ToView.AiState, state: next, agent: chat.record.agent, chat: chat.record.id, images: chat.live?.images ?? false });
     postChats();
     if (!chat.busy && !chat.opening) {
@@ -325,7 +350,31 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     } finally {
       chat.opening = false;
+      chat.waiters.splice(0).forEach((wake) => wake());
     }
+  }
+
+  const untilOpened = async (chat: Chat): Promise<void> => {
+    while (chat.opening) {
+      await new Promise<void>((wake) => chat.waiters.push(wake));
+    }
+  };
+
+  async function warm(chat: Chat) {
+    if (chat.live || chat.opening || chat.busy) {
+      return;
+    }
+    const agent = acpAgents(deps.env()).find((a) => a.id === chat.record.agent);
+    if (!agent?.installed || (agent.adapter && !deps.adapters.ready(agent.id))) {
+      return;
+    }
+    if (await connect(chat)) {
+      persist();
+      if (chat.record.id === active) {
+        snapshot(chat);
+      }
+    }
+    state(chat);
   }
 
   function load() {
@@ -460,6 +509,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function sendIn(chat: Chat, { text, context, images, peer }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
+    await untilOpened(chat);
     const refs = await deps.images.save(images);
     const resumedFresh = !chat.live;
     if (!chat.live && !(await connect(chat))) {
@@ -738,6 +788,10 @@ export function aiChat(deps: AiChatDeps) {
       post({ kind: ToView.AiAgents, agents: acpAgents(deps.env()) });
       snapshot(current());
       postChats();
+      const open = current();
+      if (open) {
+        void warm(open);
+      }
     },
     setPolicy: (policy: Policy) => {
       if (isPolicy(policy)) {
@@ -769,6 +823,6 @@ export function aiChat(deps: AiChatDeps) {
     reply,
     team,
     answer,
-    close: () => live().forEach((c) => (c.live?.close(), (c.live = null)))
+    close: () => [...chats.values()].forEach((c) => (unrest(c), c.live?.close(), (c.live = null)))
   };
 }

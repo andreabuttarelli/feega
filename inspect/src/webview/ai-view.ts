@@ -59,7 +59,7 @@ export const sendBlock = ({ agent, detected, state }: SendContext): SendBlock | 
   if (agent === null) {
     return detected > 0 ? SendBlock.Choose : SendBlock.NoAgent;
   }
-  return state === AiState.Ready || state === AiState.Busy ? null : SendBlock.Connecting;
+  return state === AiState.Ready || state === AiState.Busy || state === AiState.Starting ? null : SendBlock.Connecting;
 };
 
 const LOGO_IDS: Record<string, AgentId> = { claude: AgentId.ClaudeCode, codex: AgentId.Codex, cursor: AgentId.Cursor, copilot: AgentId.Copilot, gemini: AgentId.Gemini };
