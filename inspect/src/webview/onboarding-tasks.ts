@@ -1,0 +1,14 @@
+import { MESSAGE_TOOL } from '../agents/team-roster';
+
+export type FirstTask = { slug: string; task: string; tip: string };
+
+const COLLABORATION = `Collaboration is essential. Designer, Developer, SEO & GEO and Growth work on this project at the same time. Split the work by role: do only what your role covers and send the rest to the teammate whose role fits it, with ${MESSAGE_TOOL}. Message teammates when you find something that is theirs, and answer theirs. Never edit a file a teammate is editing: ask them first, or hand them the change. When you finish, send each affected teammate a short hand-off with what you changed and what is left.`;
+
+export const TASKS: FirstTask[] = [
+  { slug: 'designer', task: 'Start with a design pass of the project: spacing, hierarchy, copy, accessibility and translations. Keep every change small.', tip: 'Designer leads the team: layout, type, colour and mobile.' },
+  { slug: 'developer', task: 'Start by checking the project for runtime errors, slow pages, layouts that break on a phone and components that leave the design system. Fix what is yours and keep every change small.', tip: 'Developer fixes errors, speed and the design system.' },
+  { slug: 'seo-geo', task: 'Start by checking titles, meta tags, structured data, links and sitemaps, and how easy the content is for search engines and AI agents to read. Fix what is yours and keep every change small.', tip: 'SEO & GEO works on meta, schema and what AI reads.' },
+  { slug: 'growth', task: 'Start by looking for a connected analytics app. If one is connected, read the real numbers and say which page loses visitors and why. If none is, tell the user which apps you can use and what to connect. Never guess numbers.', tip: 'Growth reads your analytics and finds where visitors drop off.' }
+];
+
+export const taskTextOf = (slug: string): string => `${TASKS.find((each) => each.slug === slug)!.task}\n\n${COLLABORATION}`;

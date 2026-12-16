@@ -2016,6 +2016,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await saveAgent(root, m.agent), sendAgentDefs()),
     [ToHost.AgentDefRemove]: async (m) => (await removeAgent(root, m.slug), sendAgentDefs()),
+    [ToHost.AgentTasks]: (m) => void Promise.all(m.tasks.map((each) => ai.task(each.slug, each.text))),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void sentFromPanel(m)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
     [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),

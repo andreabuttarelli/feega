@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AgentEventKind, ToolStatus, type ToolView } from './agent-session';
-import { ItemKind, answered, heard, said, type Item } from './transcript';
+import { ItemKind, TaskOrigin, answered, heard, said, type Item } from './transcript';
 
 const tool = (status: ToolStatus, title = 'Edit a.ts'): ToolView => ({ id: 't1', title, kind: 'edit', status, diffs: [] });
 
@@ -64,5 +64,17 @@ describe('the chat transcript', () => {
     const images = [{ hash: 'a'.repeat(64), mimeType: 'image/png' }];
 
     expect(said([], 'see', null, images)).toEqual([{ kind: ItemKind.User, text: 'see', context: null, images }]);
+  });
+});
+
+describe('a task from Feega', () => {
+  it('is a user turn marked with its origin', () => {
+    const [item] = said([], 'Start with the pages', null, [], TaskOrigin.Feega);
+
+    expect(item).toMatchObject({ kind: ItemKind.User, text: 'Start with the pages', origin: TaskOrigin.Feega });
+  });
+
+  it('a message the user wrote has no origin', () => {
+    expect(said([], 'hi', null)[0]).not.toHaveProperty('origin');
   });
 });

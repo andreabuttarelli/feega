@@ -504,7 +504,12 @@
       </div>
     {/if}
     {#each store.items as item, i (i)}
-      {#if item.kind === ItemKind.User}
+      {#if item.kind === ItemKind.User && item.origin}
+        <details class="task" data-testid="ai-task" open={i === 0}>
+          <summary>Task from Feega</summary>
+          <p>{item.text}</p>
+        </details>
+      {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
         <div class="user">
           {#if view}<span class="chip static" title={view.title}>{@render chipBody(view)}</span>{/if}
@@ -1141,6 +1146,27 @@
     padding: 8px 12px;
     font-size: 16px;
     line-height: 1.6;
+  }
+
+  .task {
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
+    border-radius: var(--ui-radius-md);
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .task summary {
+    cursor: pointer;
+    color: var(--ui-text);
+    font-weight: 500;
+  }
+
+  .task p {
+    margin: 6px 0 0;
+    white-space: pre-wrap;
   }
 
   .user p,

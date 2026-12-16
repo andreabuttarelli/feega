@@ -12,7 +12,7 @@ import { aiChat, ReplyTo, type Answer, type ChatRecord, type Sent } from './ai-c
 import { imageStore } from './image-store';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
-import { ItemKind } from './transcript';
+import { ItemKind, TaskOrigin } from './transcript';
 import { Policy } from './permission-policy';
 import type { Alert } from './agent-alert';
 
@@ -338,6 +338,27 @@ describe('knowing the team', () => {
     await eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= 2);
 
     expect(t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('').split('Your team changed')).toHaveLength(1);
+    t.chat.close();
+  });
+});
+
+describe('starting the team on its own', () => {
+  it('opens one thread per agent, each opened by a task from Feega rather than a user message', async () => {
+    const t = setup();
+
+    await Promise.all([t.chat.task('ui-polisher', 'Start the design pass'), t.chat.task('copy-editor', 'Start the copy pass')]);
+    await eventually(() => t.records('ui-polisher')[0]?.items.length > 0 && t.records('copy-editor')[0]?.items.length > 0);
+
+    expect(t.records('ui-polisher')[0].items[0]).toMatchObject({ kind: ItemKind.User, text: 'Start the design pass', origin: TaskOrigin.Feega });
+    expect(t.records('copy-editor')[0].items[0]).toMatchObject({ origin: TaskOrigin.Feega });
+    expect(t.rowOf('ui-polisher').id).not.toBe(t.rowOf('copy-editor').id);
+    t.chat.close();
+  });
+
+  it('refuses a slug that is not on the team', async () => {
+    const t = setup();
+
+    expect(await t.chat.task('nobody', 'hi')).toMatchObject({ ok: false });
     t.chat.close();
   });
 });

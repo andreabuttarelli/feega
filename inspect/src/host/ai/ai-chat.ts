@@ -15,7 +15,7 @@ import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, ty
 import { handoffPrompt } from './handoff';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
-import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type Item, type PeerFrom } from './transcript';
+import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, TaskOrigin, type Item, type PeerFrom } from './transcript';
 
 const OUTSIDE = 'is outside the workspace';
 const NOT_STARTED = 'start an agent first';
@@ -49,6 +49,8 @@ export enum ReplyTo {
 
 export type Sent = { ok: true; handle: string } | { ok: false; error: string };
 
+export type Started = { ok: true } | { ok: false; error: string };
+
 export type Answer = { pending: true } | { reply: string } | { error: string };
 
 type Outcome = { reply: string } | { error: string };
@@ -57,7 +59,7 @@ type Turn = { run: Run; chain: string[] };
 
 type Peer = { from: PeerFrom; kind: PeerKind; turn: Turn };
 
-type Input = { text: string; context: string | null; images: Picture[]; peer?: Peer };
+type Input = { text: string; context: string | null; images: Picture[]; peer?: Peer; origin?: TaskOrigin };
 
 const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPrefix.Message, [PeerKind.Reply]: PeerPrefix.Reply };
 
@@ -507,7 +509,7 @@ export function aiChat(deps: AiChatDeps) {
 
   const answerOf = (turn: Item[]) => turn.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : [])).join('\n\n');
 
-  async function sendIn(chat: Chat, { text, context, images, peer }: Input, tried: string[] = []): Promise<Outcome> {
+  async function sendIn(chat: Chat, { text, context, images, peer, origin }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
     await untilOpened(chat);
     const refs = await deps.images.save(images);
@@ -519,7 +521,7 @@ export function aiChat(deps: AiChatDeps) {
     const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where()}` : null, deps.view(), text].filter((part) => part !== null).join('\n\n');
     const prompted = await framed(chat, body);
     const from = record.items.length;
-    record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs);
+    record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, origin);
     record.title ||= titleOf(text);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
@@ -643,6 +645,22 @@ export function aiChat(deps: AiChatDeps) {
     }
 
     return { ok: true, handle };
+  }
+
+  async function task(slug: string, text: string): Promise<Started> {
+    load();
+    const agents = await deps.agents();
+    const def = agents.find((each) => each.slug === slug);
+    if (!def) {
+      return refused(`No agent ${slug}. Your team: ${agents.map((each) => each.slug).join(', ')}.`);
+    }
+    const chat = latestOf(slug) ?? (await hired(def, agents));
+    if (typeof chat === 'string') {
+      return refused(chat);
+    }
+    void sendIn(chat, { text, context: null, images: [], origin: TaskOrigin.Feega });
+
+    return { ok: true };
   }
 
   async function reply(handle: string, waitMs: number): Promise<Answer> {
@@ -820,6 +838,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     message,
+    task,
     reply,
     team,
     answer,
