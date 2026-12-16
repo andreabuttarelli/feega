@@ -38,6 +38,22 @@ describe('fileAccountStore', () => {
     expect(await store.read()).toBeNull();
   });
 
+  it('notifies a change made right after subscribing', async () => {
+    const attempts = 60;
+    const missed: number[] = [];
+
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const store = fileAccountStore(file());
+      const heard = vi.fn();
+      const stop = store.subscribe!(heard);
+      await store.write(account);
+      await vi.waitFor(() => expect(heard).toHaveBeenCalled(), { timeout: 2000 }).catch(() => missed.push(attempt));
+      stop();
+    }
+
+    expect(missed).toEqual([]);
+  });
+
   it('un file illeggibile vale come nessuna sessione', async () => {
     const path = file();
     const store = fileAccountStore(path);

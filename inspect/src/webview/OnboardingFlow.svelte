@@ -4,13 +4,14 @@
   import { AccountState, OnboardingOutcome, OnboardingStep } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
-  import { Ending, Pace, Phase, flipOf, scriptOf, type Facts } from './onboarding-script';
+  import { Ending, Pace, Phase, flipOf, scriptOf, type Facts, type Plan } from './onboarding-script';
   import type { ProjectReport } from './project-report';
 
   type Props = {
     account: { state: AccountState };
     facts: Facts;
     report: ProjectReport | null;
+    plan?: Plan;
     provider: boolean;
     pace?: Pace;
     suspended?: boolean;
@@ -28,13 +29,14 @@
   const DESIGNER = 'designer';
   const DESIGNER_PROVIDER = 'claude';
   const AVATAR_PX = 28;
+  const HURRY_MS = 8000;
   const CHARS_PER_TICK = 2;
   const TICK_MS = 18;
   const LINE_PAUSE_MS = 420;
   const FLY_MS = 520;
   const FLY_EASING = 'cubic-bezier(0.87, 0, 0.13, 1)';
 
-  let { account, facts, report, provider, pace = Pace.Typed, suspended = false, target, onsignin, oncancel, onsuggest, ondesign, oninstall, onstep, ondone }: Props = $props();
+  let { account, facts, report, plan = [], provider, pace = Pace.Typed, suspended = false, target, onsignin, oncancel, onsuggest, ondesign, oninstall, onstep, ondone }: Props = $props();
 
   const reduced = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -42,9 +44,10 @@
   let root = $state<HTMLDivElement | null>(null);
   let shown = $state(0);
   let typed = $state('');
+  let hurried = $state(false);
 
-  const script = $derived(scriptOf({ facts, report, provider }));
-  const current = $derived(script.lines[shown]?.text ?? null);
+  const script = $derived(scriptOf({ facts, report, provider, hurried, plan }));
+  const currentId = $derived(script.lines[shown]?.id ?? null);
   const finished = $derived(shown >= script.lines.length);
   const waiting = $derived(account.state === AccountState.Waiting);
 
@@ -57,14 +60,23 @@
   $effect(() => onstep(STEP_OF[phase]));
 
   $effect(() => {
-    if (phase !== Phase.Chat || current === null) {
+    if (phase !== Phase.Chat) {
+      return;
+    }
+    const timer = setTimeout(() => (hurried = true), HURRY_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    if (phase !== Phase.Chat || currentId === null) {
       return;
     }
     if (pace === Pace.Instant || reduced()) {
       shown += 1;
       return;
     }
-    const text = current;
+    const text = untrack(() => script.lines[shown].text);
     let at = 0;
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
@@ -146,25 +158,22 @@
     <div class="center chat" data-testid="onboarding-chat">
       <h1 id="onb-title" class="sr">Chat with Designer</h1>
       <div class="messages" aria-live="polite">
-        {#each script.lines.slice(0, shown) as line (line.text)}
+        {#each script.lines.slice(0, shown) as line (line.id)}
           <div class="message">
-            <AgentAvatar seed={DESIGNER} provider={DESIGNER_PROVIDER} label={DESIGNER_PROVIDER} size={AVATAR_PX} badge={Badge.Hidden} />
+            <AgentAvatar seed={line.avatar ?? DESIGNER} provider={DESIGNER_PROVIDER} label={DESIGNER_PROVIDER} size={AVATAR_PX} badge={Badge.Hidden} />
             <div class="bubble" data-testid="onboarding-message">
-              <p>{line.text}</p>
+              <p>{line.text}{#if line.progress} <span class="progress" data-testid="onboarding-progress">{line.progress}</span>{/if}</p>
               {#if line.items}
                 <ul>{#each line.items as item, at (at)}<li>{item}</li>{/each}</ul>
               {/if}
             </div>
           </div>
         {/each}
-        {#if current !== null && typed}
+        {#if currentId !== null && typed}
           <div class="message">
-            <AgentAvatar seed={DESIGNER} provider={DESIGNER_PROVIDER} label={DESIGNER_PROVIDER} size={AVATAR_PX} badge={Badge.Hidden} />
+            <AgentAvatar seed={script.lines[shown].avatar ?? DESIGNER} provider={DESIGNER_PROVIDER} label={DESIGNER_PROVIDER} size={AVATAR_PX} badge={Badge.Hidden} />
             <div class="bubble typing" data-testid="onboarding-typing"><p>{typed}</p></div>
           </div>
-        {/if}
-        {#if finished && script.ending === Ending.Scanning}
-          <p class="scanning" data-testid="onboarding-scanning">looking at your pages…</p>
         {/if}
       </div>
 
@@ -377,10 +386,11 @@
     color: var(--ui-text-2);
   }
 
-  .scanning {
-    margin: 0 0 0 38px;
+  .progress {
+    margin-left: 4px;
     color: var(--ui-text-3);
-    animation: pulse 1.4s ease-in-out infinite alternate;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
 
   .actions {
@@ -395,16 +405,5 @@
     margin: 0;
     color: var(--ui-text-3);
     font-size: 11px;
-  }
-
-  @keyframes pulse {
-    from { opacity: 0.4; }
-    to { opacity: 1; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .scanning {
-      animation: none;
-    }
   }
 </style>

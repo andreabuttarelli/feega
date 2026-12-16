@@ -1,3 +1,4 @@
+import { ToolkitsFailure } from './toolkits-port';
 import { describe, expect, it, vi } from 'vitest';
 import { Category, composioToolkits } from './composio-toolkits';
 
@@ -74,7 +75,7 @@ describe('composioToolkits', () => {
     const { fetcher } = fake({});
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await expect(composioToolkits({ apiKey: ' \n', fetcher }).list('org-1', { search: '', category: Category.All })).rejects.toThrow('COMPOSIO_API_KEY is empty');
+    await expect(composioToolkits({ apiKey: ' \n', fetcher }).list('org-1', { search: '', category: Category.All })).rejects.toMatchObject({ kind: ToolkitsFailure.NotConfigured });
 
     expect(fetcher).not.toHaveBeenCalled();
     expect(logged).toHaveBeenCalledWith(expect.stringContaining('COMPOSIO_API_KEY is empty'));

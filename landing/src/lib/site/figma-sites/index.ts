@@ -1,14 +1,10 @@
-import { APP_URL } from '../links';
+import { PixelIcon } from '../alternatives/pixel';
 
 export const FIGMA_SITES_PATH = '/figma-sites';
 
-export const IMPORT_SHIPPED = false;
+export const IMPORT_SHIPPED = true;
 
 export const IMPORT_COMMAND = 'npx feega import';
-
-export const NOTIFY_ENDPOINT = `${APP_URL}/api/v1/updates/subscribe`;
-
-export const CONTACT_EMAIL = 'hi@feega.app';
 
 export const FIGMA_SITES_META = {
   title: 'Import your Figma Sites site as real code',
@@ -16,29 +12,40 @@ export const FIGMA_SITES_META = {
 } as const;
 
 export const FIGMA_SITES_HERO = {
-  heading: 'your figma site, as real code',
-  lead: 'Figma Sites beta ends on Feb 1, 2027, and Figma offers no code export. Feega imports the whole site as an Astro project on your machine. Every page, animations included, pixel identical.'
+  heading: 'your Figma site, as real code',
+  lead: 'Figma Sites projects are shutting down and Figma offers no code export. Feega imports the whole site to real code on your machine. Every page, animations included, near identical.'
+} as const;
+
+export const FIGMA_SITES_HOME_HINT = 'or use migrate from Figma Sites in the Feega home';
+
+export const FIGMA_SITES_DEV = 'developer? run it from the terminal';
+
+export const FIGMA_SITES_FINE = 'Free and open source. Runs on your machine. No sign-up.';
+
+export const FIGMA_SITES_COMPARE = {
+  original: 'on Figma Sites',
+  imported: 'imported as code',
+  alt: 'A portfolio home page, before and after the import'
 } as const;
 
 export const FIGMA_SITES_STEPS = [
-  {
-    title: 'point it at your site',
-    body: 'Give Feega the address of your published figma.site. It reads every page, not just the home.'
-  },
-  {
-    title: 'get an astro project',
-    body: 'Pages, styles, images and animations land as files on your machine. It looks the same as the live site.'
-  },
-  {
-    title: 'keep designing in code',
-    body: 'Open it in Feega and change anything by clicking it. The edit is written to the file. No Figma needed.'
-  }
+  { icon: PixelIcon.Cursor, title: 'point it at your site' },
+  { icon: PixelIcon.Stack, title: 'get an astro project' },
+  { icon: PixelIcon.Editing, title: 'keep designing in code' }
 ] as const;
 
-export const FIGMA_SITES_KEPT = {
-  heading: 'what comes with you',
-  items: ['Every page and its address', 'Layout, type and colors, pixel identical', 'Animations and interactions', 'Images and fonts', 'A normal Astro project you can deploy anywhere']
-} as const;
+export const FIGMA_SITES_ROUTES = ['/', '/work', '/work/thrive-global-for-applications', '/work/15five-1-on-1s', '/about'] as const;
+
+export const FIGMA_SITES_KEPT = { heading: 'what comes with you' } as const;
+
+export const FIGMA_SITES_REASONS = [
+  { id: 'pages', title: 'every page and its address', body: 'Each page lands as a file at the same route, so every link keeps working.' },
+  { id: 'responsive', title: 'responsive, as designed', body: 'Desktop, tablet and phone layouts come over with their breakpoints.' },
+  { id: 'edit', title: 'click to edit', body: 'Select any text or image in Feega and the change is written to the file.' },
+  { id: 'motion', title: 'animations kept', body: 'Entrances, easing and timing move with the page they belong to.' },
+  { id: 'agents', title: 'your agent alongside', body: 'Claude Code, Codex, Cursor or VS Code work on the same files.' },
+  { id: 'deploy', title: 'deploy anywhere', body: 'A normal Astro project. Host it on Vercel, Netlify or Cloudflare.' }
+] as const;
 
 export const FIGMA_SITES_FAQ = [
   {
@@ -51,7 +58,7 @@ export const FIGMA_SITES_FAQ = [
   },
   {
     q: 'What is kept?',
-    a: 'Every page, the layout, type, colors, images and the animations. The result matches the live site pixel for pixel.'
+    a: 'Every page, the layout, type, colors, images and the animations. The result is near identical to the live site.'
   },
   {
     q: 'Are animations imported?',
@@ -67,16 +74,15 @@ export const FIGMA_SITES_FAQ = [
   },
   {
     q: 'How much does the import cost?',
-    a: 'Nothing. The import is free.'
+    a: 'Nothing. It is free and open source.'
   },
   {
-    q: 'When can I run it?',
-    a: 'Leave your email and we write once, when the command is out.'
+    q: 'How do I run it?',
+    a: 'Run npx feega import in your terminal, or choose migrate from Figma Sites in the Feega home.'
   }
 ] as const;
 
 export const FIGMA_SITES_CTA = {
-  heading: 'get it the day it ships',
-  waiting: 'Leave your email. One message, when the import is ready.',
-  ready: 'Run it in your terminal. Free.'
+  heading: 'move it before it goes',
+  text: 'Download Feega and choose migrate from Figma Sites in the home.'
 } as const;

@@ -28,6 +28,8 @@ import { runPrComment } from './pr-comment';
 import { ghRun } from './gh';
 import { fetchStatuses, loadPlaywright, openProbe } from './check/browser';
 import { runCheck } from './check/command';
+import { runImportCommand } from './import-command';
+import { homeMigration, runImport } from '../../cli/lib/figma-sites/run-import';
 import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
@@ -246,6 +248,9 @@ async function main(): Promise<number> {
   if (args.run === Run.Check) {
     return runCheck({ url: args.url, routes: args.routes, out: args.out, say, open: async () => openProbe(await loadPlaywright(process.cwd()), __dirname), statuses: fetchStatuses(args.url) });
   }
+  if (args.run === Run.Import) {
+    return runImportCommand({ url: args.url, dir: args.dir, cwd: process.cwd(), check: args.check, say, run: runImport });
+  }
   if (args.run === Run.Plugin) {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);
   }
@@ -269,7 +274,7 @@ async function main(): Promise<number> {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
-  const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
+  const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere, migrate: homeMigration(args.dir) }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);

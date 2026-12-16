@@ -1952,3 +1952,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## L'e2e passa su macOS e cade su Linux: un drag si ferma dopo il primo movimento
 
 **Segnale:** i test di trascinamento in `editing.e2e.mjs` falliscono solo su ubuntu e windows, la pagina non cambia e non arriva nessun `pointerup`. **Mossa:** riprodurlo in un container Linux (`node:22-bookworm`, `npm ci`, `npx playwright install --with-deps chromium`) e stampare gli eventi su `window` in cattura: un `dragstart` seguito da `pointercancel` è un drag nativo del browser che prende il posto dei pointer event. L'overlay della pagina lo annulla con `ondragstart`.
+
+## Un test di sincronizzazione sul file di sessione fallisce a caso
+
+**Segnale:** i test di `account.test.ts` che scrivono il file di sessione subito dopo `subscribe` falliscono a ogni giro con un test diverso (`expected null to be ...`). **Mossa:** `fs.watch` e `fs.watchFile` prendono la loro istantanea in modo asincrono, quindi una scrittura appena dopo la sottoscrizione si perde. `fileAccountStore.subscribe` ora scatta l'istantanea in modo sincrono e confronta a intervalli. Il test `notifies a change made right after subscribing` lo tiene.

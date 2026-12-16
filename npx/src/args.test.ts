@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
 import { Browser, Run, SignInMode, argsOf, opensBrowser, usageOf } from './args';
 import { Entry } from './project-choice';
+import { Check } from '../../cli/lib/figma-sites/import-site';
 
 describe('whether the browser opens by itself', () => {
   it('opens in a terminal a person is using', () => {
@@ -133,5 +134,25 @@ describe('npx feega check', () => {
     expect(argsOf(['check'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['check', '--url', 'ftp://nope'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['check', '--url', 'http://a.test', '--x', '1'], '/w')).toMatchObject({ run: Run.Error });
+  });
+});
+
+describe('npx feega import', () => {
+  it('takes the address and names the folder after the site', () => {
+    expect(argsOf(['import', 'https://simon.figma.site'], resolve('/w'))).toEqual({ run: Run.Import, url: 'https://simon.figma.site/', dir: resolve('/w', 'simon'), check: Check.Run });
+  });
+
+  it('takes a folder and --skip-check', () => {
+    expect(argsOf(['import', 'carlymoss.figma.site', 'site', '--skip-check'], resolve('/w'))).toEqual({ run: Run.Import, url: 'https://carlymoss.figma.site/', dir: resolve('/w', 'site'), check: Check.Skip });
+  });
+
+  it('needs an address and refuses unknown options', () => {
+    expect(argsOf(['import'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['import', 'not a url'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['import', 'https://a.figma.site', '--x'], '/w')).toMatchObject({ run: Run.Error });
+  });
+
+  it('is named in the help', () => {
+    expect(usageOf()).toContain('npx feega import <address> [dir]');
   });
 });

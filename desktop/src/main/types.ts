@@ -82,6 +82,7 @@ export enum Channel {
   CheckNode = 'check-node',
   PickParent = 'pick-parent',
   CreateProject = 'create-project',
+  MigrateSite = 'migrate-site',
   DismissInvite = 'dismiss-invite',
   ClearProject = 'clear-project',
   Alert = 'alert',

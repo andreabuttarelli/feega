@@ -20,7 +20,9 @@ export enum Pace {
 
 export type Facts = { framework: string | null; pages: number; fonts: string[]; colours: number };
 
-export type Line = { text: string; items?: string[] };
+export type Line = { id: string; text: string; items?: string[]; avatar?: string; progress?: string };
+
+export type Plan = { name: string; count: number }[];
 
 export type Script = { lines: Line[]; ending: Ending };
 
@@ -28,7 +30,14 @@ export type Rect = { left: number; top: number; width: number; height: number };
 
 const INTRO = "Hi, I'm Designer.";
 const LOOKING = "I'm looking at your project.";
-const TEAM = "We'll fix them with Developer, SEO & GEO and Growth. We look after your app and help it grow.";
+const DESIGNER = 'designer';
+const WHAT_FEEGA = 'Feega is an AI design team that works in your codebase. Every change is real code you approve.';
+const WHO_I_AM = 'I look after layout, type, colour and mobile.';
+const COLLEAGUES: Line[] = [
+  { id: 'developer', avatar: 'developer', text: 'Developer fixes errors, speed and the design system.' },
+  { id: 'seo-geo', avatar: 'seo-geo', text: 'SEO & GEO handles meta, schema and what AI reads.' },
+  { id: 'growth', avatar: 'growth', text: 'Growth finds where visitors drop off.' }
+];
 const DESIGN_PASS = 'Want me to start with a design pass?';
 const INSTALL_AGENT = 'To fix them I need a coding agent on this machine. Install one and I will start.';
 
@@ -45,33 +54,58 @@ const COMPLIMENTS: ((facts: Facts) => string | null)[] = [
 ];
 
 function greetingOf(facts: Facts): Line {
+  const id = 'greeting';
   const praise = COMPLIMENTS.flatMap((compliment) => compliment(facts) ?? []);
   if (praise.length === 0) {
-    return { text: `${INTRO} ${LOOKING}` };
+    return { id, avatar: DESIGNER, text: `${INTRO} ${LOOKING}` };
   }
 
-  return { text: `${INTRO} ${praise.join(' ')}` };
+  return { id, avatar: DESIGNER, text: `${INTRO} ${praise.join(' ')}` };
 }
 
-function findingsOf(report: ProjectReport): Line[] {
-  const items = [...new Set(report.top.map(({ page, issue }) => `${RULES[issue.kind].label} on ${page.route}`))];
+const teamOf = ([first, ...rest]: Plan): string => `${first.name} is taking ${first.count}${rest.map(({ name, count }) => `, ${name} ${count}`).join('')}.`;
 
-  return [{ text: `Meanwhile I found ${plural(report.total, 'thing', 'things')} to improve.`, items }, { text: TEAM }];
-}
+const introOf = (facts: Facts): Line[] => [greetingOf(facts), { id: 'what', avatar: DESIGNER, text: WHAT_FEEGA }, { id: 'who', avatar: DESIGNER, text: WHO_I_AM }, ...COLLEAGUES];
 
-export function scriptOf({ facts, report, provider }: { facts: Facts; report: ProjectReport | null; provider: boolean }): Script {
-  const greeting = greetingOf(facts);
-  if (report === null) {
-    return { lines: [greeting], ending: Ending.Scanning };
+const NOTHING_YET = (pages: number) => `Still checking your ${plural(pages, 'page', 'pages')}. Nothing found yet.`;
+
+function numbersOf(report: ProjectReport): string {
+  if (report.complete) {
+    return report.total === 0 ? `Done: ${plural(report.pages, 'page', 'pages')} checked, nothing to fix.` : `Done: ${plural(report.pages, 'page', 'pages')} checked, ${plural(report.total, 'thing', 'things')} to improve.`;
   }
   if (report.total === 0) {
-    return { lines: [greeting, { text: `I checked ${plural(report.pages, 'page', 'pages')} and found nothing to fix.` }, { text: DESIGN_PASS }], ending: Ending.Clean };
-  }
-  if (!provider) {
-    return { lines: [greeting, ...findingsOf(report), { text: INSTALL_AGENT }], ending: Ending.NoProvider };
+    return `So far I checked ${report.checked} of ${plural(report.pages, 'page', 'pages')}. They look clean.`;
   }
 
-  return { lines: [greeting, ...findingsOf(report)], ending: Ending.Issues };
+  return `So far I checked ${report.checked} of ${plural(report.pages, 'page', 'pages')} and found ${plural(report.total, 'thing', 'things')} to improve.`;
+}
+
+function numbersLine(report: ProjectReport): Line {
+  const items = [...new Set(report.top.map(({ page, issue }) => `${RULES[issue.kind].label} on ${page.route}`))];
+  const progress = report.complete ? undefined : `checking ${report.checked} / ${report.pages}`;
+
+  return { id: 'numbers', avatar: DESIGNER, text: numbersOf(report), ...(items.length > 0 && { items }), ...(progress && { progress }) };
+}
+
+const planLine = (plan: Plan): Line[] => (plan.length === 0 ? [] : [{ id: 'plan', avatar: DESIGNER, text: teamOf(plan) }]);
+
+export function scriptOf({ facts, report, provider, hurried, plan = [] }: { facts: Facts; report: ProjectReport | null; provider: boolean; hurried: boolean; plan?: Plan }): Script {
+  const intro = introOf(facts);
+  if (report === null && !hurried) {
+    return { lines: intro, ending: Ending.Scanning };
+  }
+  if (report === null) {
+    return { lines: [...intro, { id: 'numbers', avatar: DESIGNER, text: NOTHING_YET(facts.pages) }, { id: 'next', avatar: DESIGNER, text: DESIGN_PASS }], ending: Ending.Clean };
+  }
+  const numbers = numbersLine(report);
+  if (report.total === 0) {
+    return { lines: [...intro, numbers, { id: 'next', avatar: DESIGNER, text: DESIGN_PASS }], ending: Ending.Clean };
+  }
+  if (!provider) {
+    return { lines: [...intro, numbers, { id: 'next', avatar: DESIGNER, text: INSTALL_AGENT }], ending: Ending.NoProvider };
+  }
+
+  return { lines: [...intro, numbers, ...(report.complete ? planLine(plan) : [])], ending: Ending.Issues };
 }
 
 export function flipOf(from: Rect, to: Rect) {

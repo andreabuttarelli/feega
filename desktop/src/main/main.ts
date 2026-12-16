@@ -49,11 +49,16 @@ import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
+import { folderNameOf } from '../../../cli/lib/figma-sites/project';
+import { Verdict } from '../../../cli/lib/figma-sites/report';
+import { homeMigration } from '../../../cli/lib/figma-sites/run-import';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 
 const DEFAULT_SIZE = { width: 1440, height: 900 };
 const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
+const MIGRATE_STEP = 'importing from Figma Sites';
+const FAILURE_LINES = 3;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
 const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
@@ -404,6 +409,28 @@ app.whenReady().then(() => {
     project = null;
     settings.created();
     openDir(out.dir);
+  });
+  ipcMain.handle(Channel.MigrateSite, async (_event, ask: { url: string; parent: string }) => {
+    const name = folderNameOf(ask.url);
+    const tell = (line: string) => {
+      project = { name, step: MIGRATE_STEP, line, error: '' };
+      publish();
+    };
+    tell('');
+    try {
+      const dir = join(ask.parent, name);
+      const outcome = await homeMigration(app.getPath('documents'))({ url: ask.url, dir }, tell);
+      if (outcome.verdict === Verdict.Failed) {
+        project = { name, step: 'failed', line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n') };
+        publish();
+        return;
+      }
+      project = null;
+      openDir(dir);
+    } catch (error) {
+      project = { name, step: 'failed', line: '', error: (error as Error).message };
+      publish();
+    }
   });
   ipcMain.handle(Channel.ClearProject, () => {
     project = null;

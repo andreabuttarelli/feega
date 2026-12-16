@@ -2,7 +2,7 @@ import { BRIDGE_READY, CHECK, CHECKED, CHECK_LINKS, LINKS, LINKS_CHECKED } from 
 import { LIMITS, bridgeRules, type CheckReport } from './site-issues';
 import type { SiteChecks } from './site-checks.svelte';
 
-export const ASK_DELAY_MS = 1200;
+export const ASK_DELAY_MS = 500;
 export const HEARD = new Set([BRIDGE_READY, LINKS, CHECKED, LINKS_CHECKED]);
 
 export enum Look {

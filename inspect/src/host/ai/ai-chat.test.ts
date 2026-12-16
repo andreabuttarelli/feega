@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AdapterState, AiState, ToView, type ChatRow, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
 import { imageStore } from './image-store';
@@ -35,9 +35,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -69,7 +69,14 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     },
     launch: () => ADAPTER_LAUNCH
   };
-  const open: OpenAgent = (launch, deps) => (opened.push(deps.resume), launched.push(launch), openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps));
+  const closedSessions: string[] = [];
+  const open: OpenAgent = async (launch, deps) => {
+    opened.push(deps.resume);
+    launched.push(launch);
+    const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
+    const close = session.close;
+    return { ...session, close: () => (closedSessions.push(session.id), close()) };
+  };
   const chat = aiChat({
     root: () => root,
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude', appName: '', extensions: [] }),
@@ -91,12 +98,13 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     alerts: { raise: async (alert) => void raised.push(alert), clear: (id) => void cleared.push(id) },
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
     mcp: () => [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }],
-    agents: async () => []
+    agents: async () => [],
+    idleMs
   });
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { chat, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -822,5 +830,96 @@ describe('a run chat in its own worktree', () => {
     await eventually(() => t.log.includes('reject run-1'));
 
     expect(t.rows()).toEqual([]);
+  });
+});
+
+describe('connecting in the background', () => {
+  it('queues a message sent while the agent connects and delivers it once ready', async () => {
+    const t = setup();
+    const starting = t.chat.start(AcpId.Claude);
+    await eventually(() => t.installs.length === 1);
+
+    const sending = t.chat.send('echo queued hello', null);
+    t.finish();
+    await starting;
+    await sending;
+    await done(t, 1);
+
+    expect(t.opened).toHaveLength(1);
+    expect(t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('queued hello');
+    t.chat.close();
+  });
+
+  it('connects the open chat when the panel lists chats, so the first send finds it ready', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    first.chat.close();
+
+    const t = setup({ saved: first.saved() });
+    t.chat.list();
+    await eventually(() => t.opened.length === 1);
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiState && m.state === AiState.Ready));
+
+    await t.chat.send('echo warm', null);
+    await done(t, 1);
+
+    expect(t.opened).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('does not connect on list when the agent is not installed', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    first.chat.close();
+    const records = first.saved().map((r) => ({ ...r, agent: AcpId.Goose }));
+
+    const t = setup({ saved: records });
+    t.chat.list();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(t.opened).toHaveLength(0);
+  });
+
+  it('closes a connected chat nobody uses after the idle time', async () => {
+    const t = setup({ idleMs: 100 });
+    await t.chat.start(AcpId.OpenCode);
+
+    await eventually(() => t.closedSessions.length === 1);
+
+    await t.chat.send('echo again', null);
+    await done(t, 1);
+    expect(t.opened).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('keeps a working chat alive past the idle time', async () => {
+    const t = setup({ idleMs: 100 });
+    await t.chat.start(AcpId.OpenCode);
+    const sending = t.chat.send('wait', null);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(t.closedSessions).toHaveLength(0);
+    await t.chat.cancel();
+    await sending;
+    t.chat.close();
+  });
+});
+
+describe('messages Feega wrote', () => {
+  it('keeps the origin and the task card in the stored transcript, and the title of the chat from the task', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    const task = { title: 'Fixing 2 problems on /', rows: [], queued: 1 };
+
+    await t.chat.send('Fix a problem on the page /', null, [], undefined, { origin: MessageOrigin.Feega, task });
+    await done(t, 1);
+
+    expect(t.snapshot()!.items.find((i) => i.kind === ItemKind.User)).toMatchObject({ origin: MessageOrigin.Feega });
+    t.chat.close();
+    const reopened = setup({ saved: t.saved() });
+    reopened.chat.list();
+    const user = reopened.snapshot()!.items.find((i) => i.kind === ItemKind.User);
+    expect(user).toMatchObject({ text: 'Fix a problem on the page /', origin: MessageOrigin.Feega, task });
+    expect(reopened.rows()[0]!.title).toBe('Fixing 2 problems on /');
   });
 });

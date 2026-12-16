@@ -8,6 +8,7 @@
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
   import PeerMessage from './PeerMessage.svelte';
+  import TaskCard from './TaskCard.svelte';
   import RailTip from './RailTip.svelte';
   import SideCard from './SideCard.svelte';
   import MicButton from './MicButton.svelte';
@@ -34,7 +35,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, ToHost, type HostMessage } from '../messages';
+  import { AiState, MessageOrigin, ToHost, type HostMessage } from '../messages';
   import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
   import { ChipIcon, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
@@ -484,12 +485,7 @@
   {/if}
   {@render extra?.()}
   <div class="thread" data-testid="ai-thread" use:followBottom>
-    {#if store.state === AiState.Starting && !store.items.length}
-      <div class="empty" data-testid="ai-connecting">
-        {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
-        <p>Connecting…</p>
-      </div>
-    {:else if !current}
+    {#if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
         <p>{available.length ? 'Choose the coding agent that will make your changes.' : 'Feega uses the agent installed on your machine, with your own login. None was found yet.'}</p>
@@ -509,7 +505,9 @@
       </div>
     {/if}
     {#each store.items as item, i (i)}
-      {#if item.kind === ItemKind.User}
+      {#if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega && item.task}
+        <TaskCard task={item.task} text={item.text} onopen={(at) => host({ kind: ToHost.Open, at })} />
+      {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
         <div class="user">
           {#if view}<span class="chip static" title={view.title}>{@render chipBody(view)}</span>{/if}

@@ -43,6 +43,10 @@ import { installPlugin } from '@feega/plugin-store/install';
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { questionOf } from '@feega/plugin-store/review';
 import { sourceOf } from '@feega/plugin-store/source';
+import { IMPORT_URL_HINT, importUrlOf } from '../../../cli/lib/figma-sites/import-url';
+import { Verdict } from '../../../cli/lib/figma-sites/report';
+import { homeMigration, runImport } from '../../../cli/lib/figma-sites/run-import';
+import { importFromFigmaSites, verdictMessage, type ImportUi } from './figma-sites-import';
 
 const VIEW_TYPE = 'feegaInspect.panel';
 const TITLE = 'Feega';
@@ -180,6 +184,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
     documents: join(homedir(), 'Documents'),
     rows: homeRowSource({ home: homedir(), settingsText, fs: nodeScanFs, now: Date.now, rules: SCAN, scanned: () => undefined }),
     edit,
+    migrate: homeMigration(workspaceOf() ?? homedir()),
     scaffold: async (ask) => scaffoldProject({ ...ask, catalog: await catalogAt(__dirname) }, nodePorts(), () => undefined)
   });
   const answer = homeRequests({ landing, pickFolder });
@@ -235,12 +240,45 @@ async function installPluginFromSource() {
   vscode.window.showErrorMessage(`Feega: ${out.reason}`);
 }
 
+let importOutput: vscode.OutputChannel | null = null;
+
+const figmaImportUi = (): ImportUi => {
+  const output = (importOutput ??= vscode.window.createOutputChannel('Feega import'));
+
+  return {
+    askUrl: async () => vscode.window.showInputBox({ prompt: 'Address of the Figma Sites site', placeHolder: 'https://name.figma.site', validateInput: (text) => (importUrlOf(text) ? null : IMPORT_URL_HINT) }),
+    askParent: async () => (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Create the project here', defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri }))?.[0]?.fsPath,
+    working: async (task) =>
+      vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Feega: importing from Figma Sites' }, (progress) =>
+        task((line) => {
+          output.appendLine(line);
+          progress.report({ message: line });
+        })
+      ),
+    summary: (lines) => {
+      output.appendLine('');
+      lines.forEach((line) => output.appendLine(line));
+    },
+    done: (verdict, dir) => {
+      const show = verdict === Verdict.Failed ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
+      void show(`Feega: ${verdictMessage(verdict, dir)}`, 'Show summary').then((answer) => answer && output.show());
+    },
+    failed: (message) => {
+      output.show();
+      void vscode.window.showErrorMessage(`Feega: ${message}`);
+    }
+  };
+};
+
+const importFigmaSites = (context: vscode.ExtensionContext) => importFromFigmaSites({ ui: figmaImportUi(), run: runImport, open: (dir) => openDir(context, dir) });
+
 const COMMANDS: Record<Command, (context: vscode.ExtensionContext, target?: vscode.Uri) => unknown> = {
   [Command.Open]: open,
   [Command.DesignFolder]: open,
   [Command.DesignPage]: open,
   [Command.OpenFromUrl]: openFromUrl,
   [Command.InstallPlugin]: installPluginFromSource,
+  [Command.ImportFigmaSites]: importFigmaSites,
   [Command.OpenDashboard]: openDashboard,
   [Command.OpenDashboardHere]: openDashboard
 };

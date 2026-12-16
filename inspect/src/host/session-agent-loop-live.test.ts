@@ -11,6 +11,7 @@ import { chromeBinary } from './agent-loop/chrome';
 import { editorRegistry } from './local-bridge/editors';
 import { publishLocalTo } from './local-bridge/publish';
 import { memoryAccountStore } from './account';
+import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
 
 const BRIDGE_DIR = join(__dirname, '../../../packages/source-map/src');
@@ -62,7 +63,7 @@ describe.skipIf(!binary)('the design loop on a running app, through the real ses
     bridgeFiles.filter((file) => existsSync(join(BRIDGE_DIR, file))).forEach((file) => copyFileSync(join(BRIDGE_DIR, file), join(launcher, file)));
     writeFileSync(join(workspace, 'src/routes/+page.svelte'), '<h1>Plan your launch</h1>\n');
     const registry = editorRegistry({ dir: mkdtempSync(join(tmpdir(), 'feega-reg-')), alive: () => true });
-    const platform = { account: memoryAccountStore(), version: '1', launcher: '', send: (_: ViewMessage) => undefined, receive: () => undefined, settings: () => ({}), stored: () => undefined, store: async () => undefined, log: () => undefined, notify: () => undefined, warn: async () => false, localBridge: publishLocalTo(registry) } as unknown as Platform;
+    const platform = { account: memoryAccountStore(), version: '1', launcher: '', send: (_: ViewMessage) => undefined, receive: () => undefined, settings: () => ({}), stored: () => undefined, store: async () => undefined, log: () => undefined, notify: () => undefined, warn: async () => false, localBridge: publishLocalTo(registry), onboarding: memoryOnboardingStore() } as unknown as Platform;
     session = inspectSession(platform, workspace);
     await session.start();
     tools = localTools({ registry, send: fetch, cwd: workspace, git: async () => '', cloud: 'http://localhost:4700' });

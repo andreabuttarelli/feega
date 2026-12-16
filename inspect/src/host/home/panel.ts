@@ -1,6 +1,6 @@
 import type { Landing } from '../landing-server';
 
-export type PanelRoute = 'model' | 'open' | 'create' | 'pick';
+export type PanelRoute = 'model' | 'open' | 'create' | 'migrate' | 'migrate-progress' | 'pick';
 
 export type PanelRequest = { id: number; route: PanelRoute; body: unknown };
 
@@ -15,7 +15,9 @@ const API = '/home/api/';
 const LANDING_CALLS: Record<Exclude<PanelRoute, 'pick'>, { method: string; path: string }> = {
   model: { method: 'GET', path: `${API}model` },
   open: { method: 'POST', path: `${API}open` },
-  create: { method: 'POST', path: `${API}create` }
+  create: { method: 'POST', path: `${API}create` },
+  migrate: { method: 'POST', path: `${API}migrate` },
+  'migrate-progress': { method: 'POST', path: `${API}migrate-progress` }
 };
 
 export const homeRequests = ({ landing, pickFolder }: PanelDeps) => async ({ id, route, body }: PanelRequest): Promise<PanelReply> => {

@@ -69,6 +69,11 @@
         "category": "Feega"
       },
       {
+        "command": "feegaInspect.importFigmaSites",
+        "title": "Import from Figma Sites",
+        "category": "Feega"
+      },
+      {
         "command": "feegaInspect.openDashboard",
         "title": "Open dashboard",
         "category": "Feega"
