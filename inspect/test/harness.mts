@@ -53,7 +53,7 @@ import { listComponents } from '../src/host/component-list.ts';
 import { usageIndex } from '../src/host/usages.ts';
 import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
-import type { AcpId } from '../src/host/ai/acp-agents.ts';
+import { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { agentRuns } from '../src/host/agent-runs/runs.ts';
 import { gitWorktrees } from '../src/host/agent-runs/git-worktrees.ts';
@@ -79,7 +79,7 @@ import { viewForVisitor } from '../src/host/share/view-filter.ts';
 import { nodeGit } from '../src/host/node-git.ts';
 import { gitRepo } from '../src/host/git-session/git-cli.ts';
 import { sessions } from '../src/host/git-session/sessions.ts';
-import { aiChat, type ChatRecord } from '../src/host/ai/ai-chat.ts';
+import { aiChat, ReplyTo, type ChatRecord } from '../src/host/ai/ai-chat.ts';
 import { imageStore } from '../src/host/ai/image-store.ts';
 import { PageBridge } from '../src/host/dev-proxy.ts';
 import { pageVariants } from '../src/host/page-variants.ts';
@@ -103,7 +103,8 @@ const pageHtml = (theme: string) => `<!doctype html><html><head><meta charset="u
 export const DARK = ':root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foreground:#1f1f1f;--vscode-sideBar-background:#f8f8f8;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 
-export type AiOverride = { env: () => AgentEnv; open: OpenAgent };
+export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentRoster> };
+type AgentRoster = Parameters<typeof aiChat>[0]['agents'];
 
 export type PanelOptions = { session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string };
 
@@ -233,6 +234,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         ...aiOverride,
         runs,
         root: () => appRoot,
+        agents: aiOverride.agents ?? (async () => []),
         mcp: () => [],
         images: imageStore({ dir: process.env.CHAT_IMAGES_DIR ?? join(tmpdir(), 'feega-harness-images'), maxBytes: IMAGE_CAP_BYTES }),
         alerts: { raise: async () => undefined, clear: () => undefined },
@@ -704,7 +706,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     audience = Audience.Client;
   };
 
-  return { notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge };
+  const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
+  const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
+  return { notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, peer, startAs };
 }
 
 export type Panel = Awaited<ReturnType<typeof openPanel>>;
