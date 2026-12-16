@@ -47,7 +47,7 @@ async function located(runtimeDir: string, say: (line: string) => void): Promise
   return fresh;
 }
 
-async function playwrightCli(runtimeDir: string): Promise<string> {
+export async function playwrightCli(runtimeDir: string): Promise<string> {
   const packageDir = join(runtimeDir, 'node_modules', 'playwright');
   const manifest = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'));
 
