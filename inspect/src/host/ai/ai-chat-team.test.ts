@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { rolePrompt, type AgentDef } from '../../agents/agent-def';
+import { DEFAULT_AGENTS, rolePrompt, type AgentDef } from '../../agents/agent-def';
 import { teamRoster } from '../../agents/team-roster';
 import { TEAM_LIMITS } from '../../agents/team';
-import { AiState, ToView, type ChatRow, type ViewMessage } from '../../messages';
+import { AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { aiChat, ReplyTo, type Answer, type ChatRecord, type Sent } from './ai-chat';
 import { imageStore } from './image-store';
@@ -338,6 +338,68 @@ describe('knowing the team', () => {
     await eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= 2);
 
     expect(t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('').split('Your team changed')).toHaveLength(1);
+    t.chat.close();
+  });
+});
+
+describe('starting the team on its own', () => {
+  it('opens one thread per agent, each opened by a task from Feega rather than a user message', async () => {
+    const t = setup();
+
+    await Promise.all([t.chat.task('ui-polisher', 'Start the design pass'), t.chat.task('copy-editor', 'Start the copy pass')]);
+    await eventually(() => t.records('ui-polisher')[0]?.items.length > 0 && t.records('copy-editor')[0]?.items.length > 0);
+
+    expect(t.records('ui-polisher')[0].items[0]).toMatchObject({ kind: ItemKind.User, text: 'Start the design pass', origin: MessageOrigin.Feega });
+    expect(t.records('copy-editor')[0].items[0]).toMatchObject({ origin: MessageOrigin.Feega });
+    expect(t.rowOf('ui-polisher').id).not.toBe(t.rowOf('copy-editor').id);
+    t.chat.close();
+  });
+
+  it('gives all four agents their Feega task card, even when they start together', async () => {
+    const t = setup(DEFAULT_AGENTS.map((agent) => ({ ...agent, provider: AcpId.OpenCode })));
+    const slugs = DEFAULT_AGENTS.map((agent) => agent.slug);
+
+    await Promise.all(slugs.map((slug) => t.chat.task(slug, `Task for ${slug}`)));
+    await eventually(() => slugs.every((slug) => t.records(slug)[0]?.items.length > 0));
+
+    for (const slug of slugs) {
+      expect(t.records(slug)).toHaveLength(1);
+      expect(t.records(slug)[0].items[0]).toMatchObject({ text: `Task for ${slug}`, origin: MessageOrigin.Feega });
+    }
+    t.chat.close();
+  });
+
+  it('closing right after the task card lands leaves no unhandled rejection', async () => {
+    const t = setup();
+    const unhandled: unknown[] = [];
+    const listen = (reason: unknown) => void unhandled.push(reason);
+    process.on('unhandledRejection', listen);
+
+    void t.chat.task('copy-editor', 'Start the copy pass');
+    await eventually(() => t.records('copy-editor')[0]?.items.length > 0);
+    t.chat.close();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    process.off('unhandledRejection', listen);
+
+    expect(unhandled).toEqual([]);
+  });
+
+  it('shows the task card to a chat opened before the task landed in it', async () => {
+    const t = setup();
+
+    await t.chat.task('copy-editor', 'Start the copy pass');
+    t.chat.open(t.rowOf('copy-editor').id);
+    await eventually(() => t.records('copy-editor')[0]?.items.length > 0);
+
+    const snapshots = t.sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : []));
+    expect(snapshots.at(-1)).toMatchObject({ items: [expect.objectContaining({ origin: MessageOrigin.Feega })] });
+    t.chat.close();
+  });
+
+  it('refuses a slug that is not on the team', async () => {
+    const t = setup();
+
+    expect(await t.chat.task('nobody', 'hi')).toMatchObject({ ok: false });
     t.chat.close();
   });
 });

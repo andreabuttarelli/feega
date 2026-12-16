@@ -150,6 +150,8 @@
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import OnboardingFlow from './OnboardingFlow.svelte';
+  import AgentTour from './AgentTour.svelte';
+  import { TASKS, taskTextOf } from './onboarding-tasks';
   import { holdsFixes } from './onboarding-mode';
   import StarPrompt from './StarPrompt.svelte';
   import { STAR_URL, starVisible } from '../star-prompt';
@@ -1215,6 +1217,18 @@
   const designerAvatar = () => document.querySelector<HTMLElement>(`[data-testid="rail-agent"][data-slug="${QUICK_ASK_SLUG}"]`);
   const hasProvider = $derived(providerOf(ai.agent, ai.agents) !== null);
   const DESIGN_PASS_ASK = 'Review the design of this project: spacing, hierarchy, copy and accessibility. Keep the changes small and say what you changed.';
+
+  let touring = $state(false);
+
+  function startTeam() {
+    showView(ViewKind.Editor);
+    setMode(Mode.Navigate);
+    fixesHeld = false;
+    if (providerOf(ai.agent, ai.agents) !== null && role !== Role.Client) {
+      toHost({ kind: ToHost.AgentTasks, tasks: TASKS.map(({ slug, connect }) => ({ slug, text: taskTextOf(slug), connect })) });
+    }
+    touring = true;
+  }
 
   function openDesigner() {
     const designer = roster.defs.find((def) => def.slug === QUICK_ASK_SLUG);
@@ -4225,7 +4239,10 @@
 {/if}
 
 {#if onboarding === Onboarding.Pending && onboardingMode === OnboardingMode.Chat}
-  <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
+  <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} oncontinue={startTeam} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
+{/if}
+{#if touring}
+  <AgentTour ondismiss={() => (touring = false)} />
 {/if}
 {#if (onboarding === Onboarding.Pending && onboardingMode === OnboardingMode.Dialog) || reopened}
   <OnboardingDialog start={reopened ? OnboardingStep.Agents : OnboardingStep.Welcome} {account} profile={profileView} invited={teamInvited} onprofile={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskipprofile={() => toHost({ kind: ToHost.ProfileSkip })} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={reopened ? () => (reopened = false) : finishOnboarding} />

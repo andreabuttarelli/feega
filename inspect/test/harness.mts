@@ -88,6 +88,7 @@ import { tmpdir } from 'node:os';
 import { Policy } from '../src/host/ai/permission-policy.ts';
 import type { AgentEnv } from '../src/host/agents.ts';
 import type { ImageRef, OpenAgent, Picture } from '../src/host/ai/agent-session.ts';
+import type { AgentDef } from '../src/agents/agent-def.ts';
 
 const catalog = buildCatalog(fileURLToPath(new URL('../../packages/library/items', import.meta.url)), fileURLToPath(new URL('../../packages/library/tokens.css', import.meta.url)));
 const IMAGE_CAP_BYTES = 200 * 1024 * 1024;
@@ -103,7 +104,7 @@ const pageHtml = (theme: string) => `<!doctype html><html><head><meta charset="u
 export const DARK = ':root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foreground:#1f1f1f;--vscode-sideBar-background:#f8f8f8;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 
-export type AiOverride = { env: () => AgentEnv; open: OpenAgent };
+export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
 export type PanelOptions = { session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string };
 
@@ -232,6 +233,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     ? aiChat({
         ...aiOverride,
         runs,
+        agents: aiOverride.agents ?? (async () => []),
         root: () => appRoot,
         mcp: () => [],
         images: imageStore({ dir: process.env.CHAT_IMAGES_DIR ?? join(tmpdir(), 'feega-harness-images'), maxBytes: IMAGE_CAP_BYTES }),
@@ -454,6 +456,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const sending = m as unknown as { context: string | null; images: Picture[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
       const by = sending.origin === MessageOrigin.Feega ? { origin: sending.origin, task: sending.task } : undefined;
       void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images, null, by) : ai?.send(m.text!, sending.context, sending.images, sending.chat, by));
+    }
+    if (m.kind === ToHost.AgentTasks) {
+      const { tasks } = m as unknown as { tasks: { slug: string; text: string; connect?: never[] }[] };
+      await Promise.all(tasks.map((each) => ai?.task(each.slug, each.text, each.connect)));
     }
     if (m.kind === ToHost.AgentRunApprove) {
       await runs?.approve(m.id as string);

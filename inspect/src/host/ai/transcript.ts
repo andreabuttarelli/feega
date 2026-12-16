@@ -18,10 +18,12 @@ export enum PeerKind {
   Reply = 'reply'
 }
 
+export type ConnectAction = { label: string; toolkit: string };
+
 export type PeerFrom = { slug: string; name: string; provider: string };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard }
+  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[] }
   | { kind: ItemKind.Agent; text: string }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Tool; tool: ToolView }
