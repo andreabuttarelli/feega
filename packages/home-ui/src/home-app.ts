@@ -1,24 +1,28 @@
 import { applyChrome } from './chrome';
 import { el, pill } from './dom';
 import { FolderEntry, type HomeModel } from './host';
-import { art, dashboardView, emptyDraft, newProjectView } from './home-view';
+import { art, dashboardView, emptyDraft, migrateView, newProjectView } from './home-view';
 import { mark } from './mark';
-import { webHost } from './web-host';
+import { webHost, type Route } from './web-host';
 
 const LEAD = 'Feega edits your web app visually and writes the changes to your code.';
 
 enum Screen {
   Home = 'home',
   NewProject = 'new-project',
+  Migrate = 'migrate',
   Busy = 'busy',
   Failed = 'failed'
 }
 
-type Shown = { screen: Screen; name: string; reason: string };
+type Shown = { screen: Screen; name: string; reason: string; lines: string[] };
+
+const VISIBLE_LINES = 6;
+const WAIT_LABEL = 'setting it up and opening the editor';
 
 export type Transport = {
   load: () => Promise<HomeModel>;
-  post: (route: 'open' | 'create', body: unknown) => Promise<unknown>;
+  post: (route: Route, body: unknown) => Promise<unknown>;
   reload: () => void;
   pick?: () => Promise<string | null>;
 };
@@ -28,7 +32,7 @@ export function mountHome({ load, post, reload, pick }: Transport) {
   const main = document.getElementById('main') as HTMLElement;
   const draft = emptyDraft();
   let model: HomeModel = { rows: [], documents: '' };
-  let shown: Shown = { screen: Screen.Home, name: '', reason: '' };
+  let shown: Shown = { screen: Screen.Home, name: '', reason: '', lines: [] };
 
   const show = (next: Partial<Shown>) => {
     shown = { ...shown, ...next };
@@ -38,18 +42,20 @@ export function mountHome({ load, post, reload, pick }: Transport) {
   const host = webHost({
     post,
     pick,
-    busy: (name) => show({ screen: Screen.Busy, name }),
+    busy: (name) => show({ screen: Screen.Busy, name, lines: [] }),
+    progress: (lines) => show({ lines }),
+    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     failed: (name, reason) => show({ screen: Screen.Failed, name, reason }),
     reload
   });
   applyChrome(document.documentElement.style, host);
 
-  const nav = { newProject: () => show({ screen: Screen.NewProject }), home: () => show({ screen: Screen.Home }) };
+  const nav = { newProject: () => show({ screen: Screen.NewProject }), migrate: () => show({ screen: Screen.Migrate }), home: () => show({ screen: Screen.Home }) };
   const options = { kicker: 'feega', lead: LEAD, folder: pick ? FolderEntry.Native : FolderEntry.Typed };
 
   const rerender = () => render();
 
-  const busyView = () => el('div', { class: 'screen' }, art('start', 8, 'float'), el('h1', { class: 'display load-name', text: shown.name }), el('div', { class: 'track' }), el('div', { class: 'line', text: 'setting it up and opening the editor' }));
+  const busyView = () => el('div', { class: 'screen' }, art('start', 8, 'float'), el('h1', { class: 'display load-name', text: shown.name }), el('div', { class: 'track' }), ...shown.lines.slice(-VISIBLE_LINES, -1).map((line) => el('div', { class: 'line sub', text: line })), el('div', { class: 'line', text: shown.lines.at(-1) ?? WAIT_LABEL }));
 
   const failedView = () =>
     el(
@@ -64,6 +70,7 @@ export function mountHome({ load, post, reload, pick }: Transport) {
   const SCREENS: Record<Screen, () => HTMLElement> = {
     [Screen.Home]: () => dashboardView(model, host, nav, options).build(),
     [Screen.NewProject]: () => newProjectView(model, host, nav, options, draft, rerender).build(),
+    [Screen.Migrate]: () => migrateView(model, host, nav, options, draft, rerender).build(),
     [Screen.Busy]: busyView,
     [Screen.Failed]: failedView
   };

@@ -13,7 +13,7 @@ export type Network = { route: string; screen: Screen; audit: Audit };
 
 export type Verification = { fidelity: Fidelity[]; network: Network[]; images: Record<string, Buffer> };
 
-export type VerifyRequest = { origin: string; base: string; routes: string[]; compareDir: string; absent: Set<string>; pause: () => Promise<void>; say: (line: string) => void };
+export type VerifyRequest = { origin: string; base: string; routes: string[]; compareDir: string; answersOriginal: (path: string) => Promise<boolean>; pause: () => Promise<void>; say: (line: string) => void };
 
 const slugOf = (route: string): string => (route === '/' ? HOME_SLUG : route.slice(1).replace(/\//g, '_'));
 
@@ -25,6 +25,17 @@ async function compare(judge: Judge, { origin, base, compareDir, pause }: Verify
   const compare = `${compareDir}/${slugOf(route)}-${VIEWPORT[screen].width}.png`;
 
   return { row: { route, screen, ssim: Number(ssim.toFixed(SSIM_DIGITS)), compare }, image: await judge.sideBySide(original, mirrored) };
+}
+
+async function missingInBoth(missing: string[], answersOriginal: (path: string) => Promise<boolean>): Promise<string[]> {
+  const lost: string[] = [];
+  for (const entry of missing) {
+    if (await answersOriginal(new URL(entry.split(' ')[1]).pathname)) {
+      lost.push(entry);
+    }
+  }
+
+  return lost;
 }
 
 export async function verify(judge: Judge, request: VerifyRequest): Promise<Verification> {
@@ -39,7 +50,7 @@ export async function verify(judge: Judge, request: VerifyRequest): Promise<Veri
       fidelity.push(row);
       images[row.compare] = image;
       const audit = await judge.audit(`${request.base}${route}`, screen);
-      network.push({ route, screen, audit: { ...audit, missing: audit.missing.filter((entry) => !request.absent.has(new URL(entry.split(' ')[1]).pathname)) } });
+      network.push({ route, screen, audit: { ...audit, missing: await missingInBoth(audit.missing, request.answersOriginal) } });
     }
   }
 

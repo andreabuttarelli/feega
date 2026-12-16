@@ -9,7 +9,8 @@ const bridgeOf = (): HomeBridge => ({
   pickParent: vi.fn(async () => '/picked'),
   createProject: vi.fn(async () => undefined),
   openInBrowser: vi.fn(async () => undefined),
-  cloneProject: vi.fn(async () => undefined)
+  cloneProject: vi.fn(async () => undefined),
+  migrateSite: vi.fn(async () => undefined)
 });
 
 describe('the desktop home host is the electron bridge', () => {
@@ -43,6 +44,15 @@ describe('the desktop home host is the electron bridge', () => {
     expect(bridge.createProject).toHaveBeenCalledWith(ask);
     expect(bridge.openInBrowser).toHaveBeenCalledWith('p1');
     expect(bridge.cloneProject).toHaveBeenCalledWith('p1');
+  });
+
+  it('migrates a Figma Sites site through the bridge', async () => {
+    const bridge = bridgeOf();
+    const ask = { url: 'https://a.figma.site/', parent: '/docs' };
+
+    await desktopHost(bridge, 'darwin').migrate(ask);
+
+    expect(bridge.migrateSite).toHaveBeenCalledWith(ask);
   });
 
   it.each([

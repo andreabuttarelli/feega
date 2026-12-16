@@ -23,7 +23,6 @@ export interface Crawler {
   menuLinks(url: string): Promise<string[]>;
   get(url: string): Promise<Asset | null>;
   captured(): Map<string, Asset>;
-  absent(): Set<string>;
 }
 
 export interface Judge {

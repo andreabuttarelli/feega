@@ -45,7 +45,7 @@ import { questionOf } from '@feega/plugin-store/review';
 import { sourceOf } from '@feega/plugin-store/source';
 import { IMPORT_URL_HINT, importUrlOf } from '../../../cli/lib/figma-sites/import-url';
 import { Verdict } from '../../../cli/lib/figma-sites/report';
-import { runImport } from '../../../cli/lib/figma-sites/run-import';
+import { homeMigration, runImport } from '../../../cli/lib/figma-sites/run-import';
 import { importFromFigmaSites, verdictMessage, type ImportUi } from './figma-sites-import';
 
 const VIEW_TYPE = 'feegaInspect.panel';
@@ -184,6 +184,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
     documents: join(homedir(), 'Documents'),
     rows: homeRowSource({ home: homedir(), settingsText, fs: nodeScanFs, now: Date.now, rules: SCAN, scanned: () => undefined }),
     edit,
+    migrate: homeMigration(workspaceOf() ?? homedir()),
     scaffold: async (ask) => scaffoldProject({ ...ask, catalog: await catalogAt(__dirname) }, nodePorts(), () => undefined)
   });
   const answer = homeRequests({ landing, pickFolder });

@@ -6,6 +6,8 @@ import { editorServer, type EditorServer } from '../editor-server';
 import { Stack } from '../../../../cli/lib/scaffold/stacks';
 import { Template } from '../../../../cli/lib/scaffold/templates';
 import { HomeAction, type HomeRow } from '../../../../packages/home-ui/src/host';
+import { Verdict } from '../../../../cli/lib/figma-sites/report';
+import { MigrateState } from '../../../../packages/home-ui/src/host';
 import { homeLanding, type LandingDeps } from './landing';
 
 const ROW: HomeRow = { name: 'app-a', framework: 'vite', dir: '/Users/me/code/app-a', at: 1, projectId: null, action: HomeAction.OpenLocal, browserUrl: null, cloneUrl: null, lines: [], active: false };
@@ -21,6 +23,7 @@ const depsOf = (over: Partial<LandingDeps> = {}): LandingDeps => ({
   documents: '/Users/me/Documents',
   edit: vi.fn(async () => ({ ok: true as const })),
   scaffold: vi.fn(async (ask) => ({ ok: true as const, dir: join(ask.parent, ask.name) })),
+  migrate: vi.fn(async (_ask, say) => (say('reading'), { verdict: Verdict.Passed, lines: ['OK: done'] })),
   ...over
 });
 
@@ -146,5 +149,61 @@ describe('creating a project from the browser home', () => {
 
     expect(await reply.json()).toEqual({ ok: false, reason: 'already has files' });
     expect(deps.edit).not.toHaveBeenCalled();
+  });
+});
+
+describe('migrating from Figma Sites in the browser home', () => {
+  const ask = { url: 'https://simon.figma.site/', parent: '/Users/me/Documents' };
+
+  const finished = async (base: string) => {
+    for (;;) {
+      const progress = (await (await post(base, '/home/api/migrate-progress', null)).json()) as { state: MigrateState; lines: string[]; reason: string };
+      if (progress.state !== MigrateState.Running) {
+        return progress;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  };
+
+  it('imports into a folder named after the site, reports the steps, then edits it', async () => {
+    const deps = depsOf();
+    const base = await start(deps);
+
+    const started = await post(base, '/home/api/migrate', ask);
+    const progress = await finished(base);
+
+    expect(await started.json()).toEqual({ ok: true });
+    expect(deps.migrate).toHaveBeenCalledWith({ url: ask.url, dir: '/Users/me/Documents/simon' }, expect.any(Function));
+    expect(progress).toEqual({ state: MigrateState.Done, lines: ['reading', 'OK: done'], reason: '' });
+    expect(deps.edit).toHaveBeenCalledWith('/Users/me/Documents/simon');
+  });
+
+  it('keeps a copy that does not match the original and says so, without opening it', async () => {
+    const deps = depsOf({ migrate: async () => ({ verdict: Verdict.Failed, lines: ['x', 'FAILED: it differs'] }) });
+    const base = await start(deps);
+
+    await post(base, '/home/api/migrate', ask);
+    const progress = await finished(base);
+
+    expect(progress).toMatchObject({ state: MigrateState.Failed, reason: 'FAILED: it differs' });
+    expect(deps.edit).not.toHaveBeenCalled();
+  });
+
+  it('says why when the import throws', async () => {
+    const deps = depsOf({ migrate: async () => Promise.reject(new Error('/x already has files.')) });
+    const base = await start(deps);
+
+    await post(base, '/home/api/migrate', ask);
+
+    expect(await finished(base)).toMatchObject({ state: MigrateState.Failed, reason: '/x already has files.' });
+  });
+
+  it('refuses an address that is not a site and a second import while one runs', async () => {
+    const deps = depsOf({ migrate: () => new Promise(() => undefined) });
+    const base = await start(deps);
+
+    expect(await (await post(base, '/home/api/migrate', { ...ask, url: 'nope' })).json()).toMatchObject({ ok: false });
+    await post(base, '/home/api/migrate', ask);
+    expect(await (await post(base, '/home/api/migrate', ask)).json()).toMatchObject({ ok: false });
   });
 });

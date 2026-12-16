@@ -28,8 +28,9 @@ export type Outcome = { verdict: Verdict; lines: string[]; report: ImportReport 
 const DIST_DIR = 'dist';
 const REPORT_FILE = `${WORK_DIR}/report.json`;
 
-async function verified(request: ImportRequest, deps: ImportDeps, routes: string[], absent: Set<string>): Promise<Verification> {
+async function verified(request: ImportRequest, deps: ImportDeps, routes: string[]): Promise<Verification> {
   const { builder, serve, say } = deps;
+  const origin = new URL(request.url).origin;
   say('installing dependencies');
   await builder.install(request.dir, say);
   say('building the site');
@@ -37,7 +38,7 @@ async function verified(request: ImportRequest, deps: ImportDeps, routes: string
 
   const served = await serve(join(request.dir, DIST_DIR));
   try {
-    return await verify(deps.judge, { origin: new URL(request.url).origin, base: served.baseUrl, routes, compareDir: `${WORK_DIR}/compare`, absent, pause: deps.pause, say });
+    return await verify(deps.judge, { origin, base: served.baseUrl, routes, compareDir: `${WORK_DIR}/compare`, answersOriginal: async (path) => Boolean(await deps.crawler.get(`${origin}${path}`)), pause: deps.pause, say });
   } finally {
     await served.close();
   }
@@ -61,7 +62,7 @@ export async function importSite(request: ImportRequest, deps: ImportDeps): Prom
   await sink.write(request.dir, { ...mirror(crawled, assets), ...projectFiles(folderNameOf(request.url), request.url) });
 
   const routes = crawled.docs.map((doc) => doc.route);
-  const verification = request.check === Check.Run ? await verified(request, deps, routes, crawler.absent()) : null;
+  const verification = request.check === Check.Run ? await verified(request, deps, routes) : null;
   const report: ImportReport = {
     source: request.url,
     dir: request.dir,

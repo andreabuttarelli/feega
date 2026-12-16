@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('feega', {
   checkNode: () => call(Channel.CheckNode),
   pickParent: (): Promise<string | null> => call(Channel.PickParent),
   createProject: (ask: Omit<NewProjectAsk, 'parent'> & { parent: string }) => call(Channel.CreateProject, ask),
+  migrateSite: (ask: { url: string; parent: string }) => call(Channel.MigrateSite, ask),
   dismissInvite: () => call(Channel.DismissInvite),
   clearProject: () => call(Channel.ClearProject),
   finishOnboarding: () => call(Channel.FinishOnboarding),

@@ -35,6 +35,17 @@ describe('what the dashboard panel asks of VS Code', () => {
     expect(deps.landing.call).toHaveBeenCalledWith({ method: 'POST', path: '/home/api/create', body: ask });
   });
 
+  it('starts a Figma Sites import and asks for its progress through the landing', async () => {
+    const deps = depsOf();
+    const ask = { url: 'https://a.figma.site/', parent: '/docs' };
+
+    await homeRequests(deps)({ id: 5, route: 'migrate', body: ask });
+    await homeRequests(deps)({ id: 6, route: 'migrate-progress', body: null });
+
+    expect(deps.landing.call).toHaveBeenNthCalledWith(1, { method: 'POST', path: '/home/api/migrate', body: ask });
+    expect(deps.landing.call).toHaveBeenNthCalledWith(2, { method: 'POST', path: '/home/api/migrate-progress', body: null });
+  });
+
   it('shows the folder dialog and answers with the chosen folder', async () => {
     const deps = depsOf();
 

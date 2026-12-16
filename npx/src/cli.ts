@@ -29,7 +29,7 @@ import { ghRun } from './gh';
 import { fetchStatuses, loadPlaywright, openProbe } from './check/browser';
 import { runCheck } from './check/command';
 import { runImportCommand } from './import-command';
-import { runImport } from '../../cli/lib/figma-sites/run-import';
+import { homeMigration, runImport } from '../../cli/lib/figma-sites/run-import';
 import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
@@ -274,7 +274,7 @@ async function main(): Promise<number> {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
-  const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
+  const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere, migrate: homeMigration(args.dir) }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);

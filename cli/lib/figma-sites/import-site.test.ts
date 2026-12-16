@@ -13,8 +13,7 @@ const blank: Luma = { width: 16, height: 16, pixels: new Uint8Array(256).fill(12
 const crawler: Crawler = {
   visit: async (url) => ({ ok: true, page: { status: 200, finalUrl: url, served: '<html><body><p>hi</p></body></html>', rendered: '', text: 'hi', links: [] } }),
   menuLinks: async () => [],
-  get: async () => null,
-  absent: () => new Set<string>(),
+  get: async (url) => (url.endsWith('/_cms/a.json') ? null : { body: Buffer.from('x'), contentType: 'text/plain' }),
   captured: () => new Map<string, Asset>([[`${ORIGIN}/a.png`, { body: Buffer.from([1]), contentType: 'image/png' }]])
 };
 
@@ -70,9 +69,16 @@ describe('importSite', () => {
 
   it('ignores a missing file the original answers 404 too', async () => {
     const gap: Audit = { requests: 5, external: [], missing: [`404 ${LOCAL}/_cms/a.json`] };
-    const { deps } = setup({ judge: judgeOf(stripes, gap), crawler: { ...crawler, absent: () => new Set(['/_cms/a.json']) } });
+    const { deps } = setup({ judge: judgeOf(stripes, gap), crawler });
 
     expect((await importSite(request, deps)).verdict).toBe(Verdict.Passed);
+  });
+
+  it('fails when the built site lacks a file the original serves', async () => {
+    const gap: Audit = { requests: 5, external: [], missing: [`404 ${LOCAL}/b.png`] };
+    const { deps } = setup({ judge: judgeOf(stripes, gap) });
+
+    expect((await importSite(request, deps)).verdict).toBe(Verdict.Failed);
   });
 
   it('fails when the built site asks another host for a file', async () => {

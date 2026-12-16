@@ -11,6 +11,8 @@ const PAGE_LIMIT = 60;
 
 export type RunImport = { url: string; dir: string; cwd: string; check: Check; say: (line: string) => void };
 
+export const homeMigration = (cwd: string) => (ask: { url: string; dir: string }, say: (line: string) => void): Promise<Outcome> => runImport({ ...ask, cwd, check: Check.Run, say });
+
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, POLITE_MS));
 
 export async function runImport({ url, dir, cwd, check, say }: RunImport): Promise<Outcome> {

@@ -26,8 +26,7 @@ function fakeCrawler(site: Site): Crawler {
     },
     menuLinks: async (url) => site.menu?.[url.replace(ORIGIN, '') || '/'] ?? [],
     get: async (url) => (site.files?.[url] ? { body: Buffer.from(site.files[url]), contentType: 'application/xml' } : null),
-    captured: () => captured,
-    absent: () => new Set()
+    captured: () => captured
   };
 }
 

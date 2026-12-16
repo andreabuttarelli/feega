@@ -1,5 +1,5 @@
 import { FolderEntry } from '../../../packages/home-ui/src/host';
-import { art, badge, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
+import { art, badge, dashboardView as homeDashboard, emptyDraft, HeadActions, migrateView as homeMigrate, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { desktopHost } from './home-host';
 import library from 'feega:library-items';
@@ -64,6 +64,7 @@ type Bridge = {
   checkNode: () => Promise<boolean>;
   pickParent: () => Promise<string | null>;
   createProject: (ask: { parent: string; name: string; stack: Stack; template: Template }) => Promise<void>;
+  migrateSite: (ask: { url: string; parent: string }) => Promise<void>;
   dismissInvite: () => Promise<void>;
   clearProject: () => Promise<void>;
   finishOnboarding: () => Promise<void>;
@@ -103,6 +104,7 @@ enum Route {
   Settings = 'settings',
   Team = 'team',
   NewProject = 'new-project',
+  Migrate = 'migrate',
   Marketplace = 'marketplace'
 }
 
@@ -562,7 +564,7 @@ const rerender = () => {
 
 const homeHost = desktopHost(bridge, bridge.platform);
 applyChrome(document.documentElement.style, homeHost);
-const homeNav = { newProject: () => showRoute(Route.NewProject), home: () => showRoute(Route.Home) };
+const homeNav = { newProject: () => showRoute(Route.NewProject), migrate: () => showRoute(Route.Migrate), home: () => showRoute(Route.Home) };
 const homeOptions = { kicker: 'feega desktop', lead: null, folder: FolderEntry.Native, actions: HeadActions.Hidden };
 const homeModel = (state: ShellState) => ({ rows: state.home, documents: state.documents });
 
@@ -587,6 +589,8 @@ const inShell = (state: ShellState, view: View, active: NavItem): View => shellV
 const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(homeModel(state), homeHost, homeNav, homeOptions), NavItem.Projects);
 
 const newProjectView = (state: ShellState): View => inShell(state, homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
+
+const migrateSiteView = (state: ShellState): View => inShell(state, homeMigrate(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
 
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
 
@@ -703,6 +707,9 @@ const viewOf = (state: ShellState): View => {
   }
   if (route === Route.Team) {
     return teamView(state);
+  }
+  if (route === Route.Migrate) {
+    return migrateSiteView(state);
   }
   return route === Route.NewProject ? newProjectView(state) : dashboardView(state);
 };

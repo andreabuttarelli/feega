@@ -16,7 +16,6 @@ const MENU_OPEN_MS = 500;
 const MENUS_TRIED = 3;
 const HTTP_OK = 200;
 const HTTP_FAILED = 400;
-const HTTP_NOT_FOUND = 404;
 const MENU_SELECTOR = 'button[aria-label*="menu" i], button[aria-label*="nav" i], [class*="burger" i], [class*="hamburger" i], [data-testid*="menu" i]';
 const LOCAL_SCHEMES = ['data:', 'blob:'];
 
@@ -56,7 +55,6 @@ async function scrollThrough(page: Page): Promise<void> {
 
 export class PlaywrightSite implements Crawler, Judge {
   private readonly assets = new Map<string, Asset>();
-  private readonly missing = new Set<string>();
 
   private constructor(
     private readonly browser: Browser,
@@ -71,7 +69,6 @@ export class PlaywrightSite implements Crawler, Judge {
     const site = new PlaywrightSite(browser, { [Screen.Desktop]: desktop, [Screen.Phone]: phone }, imaging);
     record(desktop, site.assets);
     record(phone, site.assets);
-    [desktop, phone].forEach((context) => context.on('response', (response) => response.status() === HTTP_NOT_FOUND && site.missing.add(new URL(response.url()).pathname)));
 
     return site;
   }
@@ -82,10 +79,6 @@ export class PlaywrightSite implements Crawler, Judge {
 
   captured(): Map<string, Asset> {
     return this.assets;
-  }
-
-  absent(): Set<string> {
-    return this.missing;
   }
 
   async get(url: string): Promise<Asset | null> {
