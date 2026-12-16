@@ -52,6 +52,27 @@ describe('agent files', () => {
     expect(agents.map((agent) => agent.slug).sort()).toEqual([...DEFAULT_AGENTS.map((agent) => agent.slug), LEGACY_SEEDS[0].slug].sort());
   });
 
+  it('drops an untouched old seed that came back after the team was added', async () => {
+    await fresh();
+    await withTeam(root, 'claude');
+    await saveAgent(root, LEGACY_SEED);
+
+    const agents = await withTeam(root, 'claude');
+
+    expect(agents.map((agent) => agent.slug)).not.toContain(LEGACY_SEED.slug);
+    expect(agents).toHaveLength(DEFAULT_AGENTS.length);
+  });
+
+  it('keeps an edited old seed after the team was added', async () => {
+    await fresh();
+    await withTeam(root, 'claude');
+    await saveAgent(root, { ...LEGACY_SEED, instructions: 'Mine.' });
+
+    const agents = await withTeam(root, 'claude');
+
+    expect(agents.map((agent) => agent.slug)).toContain(LEGACY_SEED.slug);
+  });
+
   it('adds the team only once, so a team agent the user deletes stays deleted', async () => {
     await fresh();
     await withTeam(root, 'claude');

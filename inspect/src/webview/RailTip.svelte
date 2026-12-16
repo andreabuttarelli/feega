@@ -2,7 +2,7 @@
   import { Tooltip } from 'bits-ui';
   import X from '@lucide/svelte/icons/x';
   import type { Snippet } from 'svelte';
-  import { TIP_AUTO_HIDE_MS, TIP_FADE_PX, TIP_MAX_LINES, TIP_MAX_WIDTH_PX } from './rail-tip';
+  import { TIP_AUTO_HIDE_MS, TIP_FADE_PX, TIP_MAX_WIDTH_PX } from './rail-tip';
 
   type Props = { label: string; shortcut?: string; detail?: string; side?: 'right' | 'bottom'; children: Snippet };
 
@@ -35,8 +35,8 @@
     {/snippet}
   </Tooltip.Trigger>
   <Tooltip.Portal>
-    <Tooltip.Content class={detail ? "rail-tip preview" : "rail-tip"} {side} sideOffset={8} data-testid="rail-tip" style={`--tip-max-width: ${TIP_MAX_WIDTH_PX}px; --tip-lines: ${TIP_MAX_LINES}; --tip-fade: ${TIP_FADE_PX}px`} onpointerenter={() => (hovered = true)} onpointerleave={() => (hovered = false)}>
-      {label}{#if shortcut}<kbd>{shortcut}</kbd>{/if}{#if detail}<span class="detail clamped" data-testid="rail-tip-detail">{detail}</span>{#if hovered}<button type="button" class="close" aria-label="Dismiss" data-testid="rail-tip-close" onclick={() => (open = false)}><X size={12} /></button>{/if}{/if}
+    <Tooltip.Content class={detail ? "rail-tip preview" : "rail-tip"} {side} sideOffset={8} data-testid="rail-tip" style={`--tip-max-width: ${TIP_MAX_WIDTH_PX}px; --tip-fade: ${TIP_FADE_PX}px`} onpointerenter={() => (hovered = true)} onpointerleave={() => (hovered = false)}>
+      {#if !detail}{label}{/if}{#if shortcut}<kbd>{shortcut}</kbd>{/if}{#if detail}<span class="detail one-line" data-testid="rail-tip-detail">{detail}</span>{#if hovered}<button type="button" class="close" aria-label="Dismiss" data-testid="rail-tip-close" onclick={() => (open = false)}><X size={12} /></button>{/if}{/if}
     </Tooltip.Content>
   </Tooltip.Portal>
 </Tooltip.Root>
@@ -72,21 +72,20 @@
     opacity: 0.6;
   }
 
-  :global(.rail-tip .detail.clamped) {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: var(--tip-lines);
-    line-clamp: var(--tip-lines);
+  :global(.rail-tip .detail.one-line) {
+    min-width: 0;
+    padding-right: 14px;
     overflow: hidden;
-    overflow-wrap: anywhere;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--tip-fade)), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--tip-fade)), transparent);
+    white-space: nowrap;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--tip-fade)), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--tip-fade)), transparent);
   }
 
   :global(.rail-tip .close) {
     position: absolute;
-    top: 2px;
-    right: 2px;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
     display: grid;
     place-items: center;
     width: 16px;

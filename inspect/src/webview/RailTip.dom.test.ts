@@ -38,13 +38,20 @@ afterEach(() => {
 });
 
 describe('the agent message preview tip', () => {
-  it('clamps long text to a few lines', async () => {
+  it('shows the message on a single faded line', async () => {
     rail();
     await show();
 
     const detail = q('rail-tip-detail')!;
     expect(detail.textContent).toBe(LONG);
-    expect(detail.classList.contains('clamped')).toBe(true);
+    expect(detail.classList.contains('one-line')).toBe(true);
+  });
+
+  it('leaves the agent name out of the preview', async () => {
+    rail();
+    await show();
+
+    expect(q('rail-tip')!.textContent).not.toContain('Claude');
   });
 
   it('shows no close button until hovered', async () => {
