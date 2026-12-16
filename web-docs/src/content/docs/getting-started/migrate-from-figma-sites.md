@@ -19,7 +19,7 @@ The folder defaults to the site name. It must be empty or not exist yet.
 
 In VS Code run **Feega: Import from Figma Sites**. It asks for the address and for the folder to create the project in, then opens the result in Feega.
 
-On the Home of the desktop app, the browser Home and the VS Code dashboard, click the **Figma Sites user?** chip above Open folder and New project. Enter the address and the folder: the steps show as they run, then the project opens in the editor. If the copy does not match the original, the Home shows why and keeps the files.
+On the Home of the desktop app, the browser Home and the VS Code dashboard, click the **Figma Sites user?** chip above Open folder and New project. Enter the address, check the folder it saves to, and click **Import**. Each page shows as it is copied, with a bar for the whole import. When it ends, the page shows how close the copy is to the original and an **Open project** button. If the copy does not match, it shows why and keeps the files, and **Try again** takes you back to the form.
 
 The first run installs Playwright and Chromium for itself in `~/.feega/import-runtime`, or uses the Playwright already in your project. Add `--skip-check` to copy without building and comparing.
 

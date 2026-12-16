@@ -1960,3 +1960,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## L'import Figma Sites cade con "Package subpath './cli' is not defined by exports"
 
 **Segnale:** l'import fallisce solo in cartelle sotto un albero con un altro `node_modules/playwright` (es. `~/Documents`) di versione diversa. **Mossa:** l'importer usa solo il proprio runtime in `~/.feega/import-runtime` con versione fissata (`PLAYWRIGHT_VERSION`), mai la cartella di destinazione; Chromium si installa con il `bin` del runtime lanciato da `process.execPath` con `ELECTRON_RUN_AS_NODE=1` (nel desktop `execPath` è Electron). Il test `ignores a playwright installed in the destination folder` lo tiene.
+
+## L'import di Figma Sites salva una sola variante per percorso, e vince l'ultima catturata
+
+**Segnale:** nel sito importato un'immagine è sfocata o non si carica, ma `verify` passa: il CDN serve `/_assets/v11/x.png`, `x.png?w=512` e `x.png?h=821` come file diversi, e il mirror li scrive tutti su `public/_assets/v11/x.png`; l'ultimo catturato (il thumbnail del contesto phone) sovrascriveva l'originale. **Mossa:** `mirror` scrive prima le varianti peggiori (con query, più piccole) e per ultima la migliore. `audit` conta come `broken` anche le immagini con risposta 200 ma non decodificabili, che prima non erano un errore.

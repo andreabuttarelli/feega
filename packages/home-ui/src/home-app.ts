@@ -1,6 +1,7 @@
 import { applyChrome } from './chrome';
 import { el, pill } from './dom';
-import { FolderEntry, type HomeModel } from './host';
+import { FolderEntry, MigrateState, type HomeHost, type HomeModel } from './host';
+import { migrateProgressView } from './migrate-view';
 import { art, dashboardView, emptyDraft, migrateView, newProjectView } from './home-view';
 import { mark } from './mark';
 import { webHost, type Route } from './web-host';
@@ -12,6 +13,7 @@ enum Screen {
   NewProject = 'new-project',
   Migrate = 'migrate',
   Busy = 'busy',
+  Migrated = 'migrated',
   Failed = 'failed'
 }
 
@@ -39,25 +41,44 @@ export function mountHome({ load, post, reload, pick }: Transport) {
     render();
   };
 
-  const host = webHost({
+  let migrating = false;
+  const plain = webHost({
     post,
     pick,
     busy: (name) => show({ screen: Screen.Busy, name, lines: [] }),
     progress: (lines) => show({ lines }),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    done: (lines) => show({ screen: Screen.Migrated, lines }),
     failed: (name, reason) => show({ screen: Screen.Failed, name, reason }),
     reload
   });
+  const host: HomeHost = {
+    ...plain,
+    migrate: async (ask) => {
+      migrating = true;
+      await plain.migrate(ask);
+    }
+  };
   applyChrome(document.documentElement.style, host);
 
-  const nav = { newProject: () => show({ screen: Screen.NewProject }), migrate: () => show({ screen: Screen.Migrate }), home: () => show({ screen: Screen.Home }) };
+  const leave = (screen: Screen) => () => {
+    migrating = false;
+    show({ screen });
+  };
+  const nav = { newProject: leave(Screen.NewProject), migrate: () => show({ screen: Screen.Migrate }), home: leave(Screen.Home) };
   const options = { kicker: 'feega', lead: LEAD, folder: pick ? FolderEntry.Native : FolderEntry.Typed };
 
   const rerender = () => render();
 
-  const busyView = () => el('div', { class: 'screen' }, art('start', 8, 'float'), el('h1', { class: 'display load-name', text: shown.name }), el('div', { class: 'track' }), ...shown.lines.slice(-VISIBLE_LINES, -1).map((line) => el('div', { class: 'line sub', text: line })), el('div', { class: 'line', text: shown.lines.at(-1) ?? WAIT_LABEL }));
+  const migrateScreen = (state: MigrateState) => () => migrateProgressView({ name: shown.name, state, lines: shown.lines, reason: shown.reason }, { open: reload, retry: () => show({ screen: Screen.Migrate }) }).build();
 
-  const failedView = () =>
+  const busyView = () => (migrating ? migrateScreen(MigrateState.Running)() : plainBusyView());
+
+  const plainBusyView = () => el('div', { class: 'screen' }, art('start', 8, 'float'), el('h1', { class: 'display load-name', text: shown.name }), el('div', { class: 'track' }), ...shown.lines.slice(-VISIBLE_LINES, -1).map((line) => el('div', { class: 'line sub', text: line })), el('div', { class: 'line', text: shown.lines.at(-1) ?? WAIT_LABEL }));
+
+  const failedView = () => (migrating ? migrateScreen(MigrateState.Failed)() : plainFailedView());
+
+  const plainFailedView = () =>
     el(
       'div',
       { class: 'screen' },
@@ -72,6 +93,7 @@ export function mountHome({ load, post, reload, pick }: Transport) {
     [Screen.NewProject]: () => newProjectView(model, host, nav, options, draft, rerender).build(),
     [Screen.Migrate]: () => migrateView(model, host, nav, options, draft, rerender).build(),
     [Screen.Busy]: busyView,
+    [Screen.Migrated]: migrateScreen(MigrateState.Done),
     [Screen.Failed]: failedView
   };
 

@@ -1,4 +1,5 @@
 import type { ProjectReport } from './project-report';
+import { COLLEAGUES, TITLES, textOf, type Part } from './onboarding-colleagues';
 import { RULES } from './site-issues';
 
 export enum Ending {
@@ -20,7 +21,7 @@ export enum Pace {
 
 export type Facts = { framework: string | null; pages: number; fonts: string[]; colours: number };
 
-export type Line = { id: string; text: string; items?: string[]; avatar?: string; progress?: string };
+export type Line = { id: string; text: string; items?: string[]; avatar?: string; progress?: string; parts?: Part[] };
 
 export type Plan = { name: string; count: number }[];
 
@@ -28,17 +29,12 @@ export type Script = { lines: Line[]; ending: Ending };
 
 export type Rect = { left: number; top: number; width: number; height: number };
 
-const INTRO = "Hi, I'm Designer.";
+const INTRO = `Hi, I'm the ${TITLES.designer.toLowerCase()}. I run the design team.`;
 const LOOKING = "I'm looking at your project.";
 const DESIGNER = 'designer';
 const WHAT_FEEGA = 'Feega is an AI design team that works in your codebase. Every change is real code you approve.';
-const WHO_I_AM = 'I look after layout, type, colour and mobile.';
-const COLLEAGUES: Line[] = [
-  { id: 'developer', avatar: 'developer', text: 'Developer fixes errors, speed and the design system.' },
-  { id: 'seo-geo', avatar: 'seo-geo', text: 'SEO & GEO handles meta, schema and what AI reads.' },
-  { id: 'growth', avatar: 'growth', text: 'Growth finds where visitors drop off.' }
-];
-const DESIGN_PASS = 'Want me to start with a design pass?';
+const COLLEAGUE_LINES: Line[] = COLLEAGUES.map(({ id, avatar, parts }) => ({ id, avatar: avatar ?? id, text: textOf(parts), parts }));
+const DESIGN_PASS = 'Your team starts on a design pass as soon as you continue.';
 const INSTALL_AGENT = 'To fix them I need a coding agent on this machine. Install one and I will start.';
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -65,7 +61,7 @@ function greetingOf(facts: Facts): Line {
 
 const teamOf = ([first, ...rest]: Plan): string => `${first.name} is taking ${first.count}${rest.map(({ name, count }) => `, ${name} ${count}`).join('')}.`;
 
-const introOf = (facts: Facts): Line[] => [greetingOf(facts), { id: 'what', avatar: DESIGNER, text: WHAT_FEEGA }, { id: 'who', avatar: DESIGNER, text: WHO_I_AM }, ...COLLEAGUES];
+const introOf = (facts: Facts): Line[] => [greetingOf(facts), { id: 'what', avatar: DESIGNER, text: WHAT_FEEGA }, ...COLLEAGUE_LINES];
 
 const NOTHING_YET = (pages: number) => `Still checking your ${plural(pages, 'page', 'pages')}. Nothing found yet.`;
 

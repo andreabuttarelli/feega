@@ -19,7 +19,7 @@ afterEach(() => {
 const page = (issues: IssueKind[]) => pageProblems('/', '/', issues.map((kind) => ({ kind, severity: Severity.Error, message: kind, src: null, count: 1 })), { checked: true, changed: false });
 
 const flow = (props: Partial<Props> = {}) => {
-  const calls = { onsignin: vi.fn(), oncancel: vi.fn(), onsuggest: vi.fn(), ondesign: vi.fn(), oninstall: vi.fn(), ondone: vi.fn(), onstep: vi.fn() };
+  const calls = { onsignin: vi.fn(), oncancel: vi.fn(), oncontinue: vi.fn(), oninstall: vi.fn(), ondone: vi.fn(), onstep: vi.fn() };
   mounted = mount(OnboardingFlow, {
     target: document.body,
     props: { account: { state: AccountState.SignedOut }, facts: { framework: 'Astro', pages: 3, fonts: ['Inter'], colours: 4 }, report: null, provider: true, pace: Pace.Instant, target: () => null, ...calls, ...props }
@@ -83,40 +83,36 @@ describe('the chat', () => {
     expect(id('onboarding-chat')!.textContent).toContain('AI design team');
     expect(id('onboarding-chat')!.textContent).not.toContain('looking at your pages');
     expect(document.querySelectorAll('[data-testid="onboarding-message"]')).toHaveLength(6);
-    expect(id('onboarding-suggest')).toBeNull();
+    expect(id('onboarding-continue')).toBeNull();
   });
 
-  it('lists the real issues and offers Suggest fixes with its promise', () => {
+  it('lists the real issues and offers Continue', () => {
     chat({ report: projectReport([page([IssueKind.LinkBroken])]) });
 
     expect(id('onboarding-chat')!.textContent).toContain('Done: 1 page checked, 1 thing to improve.');
     expect(id('onboarding-chat')!.textContent).toContain('Broken link on /');
-    expect(id('onboarding-suggest')!.textContent).toContain('Suggest fixes');
-    expect(id('onboarding-chat')!.textContent).toContain('Nothing changes until you approve.');
+    expect(id('onboarding-continue')!.textContent).toBe('Continue');
   });
 
   it('does not freeze when two top issues read the same', () => {
     chat({ report: projectReport([page([IssueKind.LinkBroken]), page([IssueKind.LinkBroken])]) });
 
     expect(id('onboarding-chat')!.textContent).toContain('Done: 2 pages checked, 2 things to improve.');
-    expect(id('onboarding-suggest')).not.toBeNull();
+    expect(id('onboarding-continue')).not.toBeNull();
   });
 
-  it('Suggest fixes starts the fixes, then finishes onboarding', async () => {
-    const { onsuggest, ondone } = chat({ report: projectReport([page([IssueKind.LinkBroken])]) });
-    id('onboarding-suggest')!.click();
-    await vi.waitFor(() => expect(onsuggest).toHaveBeenCalledOnce());
+  it('Continue starts the team, then finishes onboarding', async () => {
+    const { oncontinue, ondone } = chat({ report: projectReport([page([IssueKind.LinkBroken])]) });
+    id('onboarding-continue')!.click();
+    await vi.waitFor(() => expect(oncontinue).toHaveBeenCalledOnce());
 
     expect(ondone).toHaveBeenCalledWith('finished');
   });
 
-  it('a clean site gets a design pass instead', async () => {
-    const { ondesign, onsuggest } = chat({ report: projectReport([page([])]) });
-    id('onboarding-design')!.click();
-    await vi.waitFor(() => expect(ondesign).toHaveBeenCalledOnce());
-
-    expect(onsuggest).not.toHaveBeenCalled();
-    expect(id('onboarding-suggest')).toBeNull();
+  it('a clean site gets the same Continue', async () => {
+    const { oncontinue } = chat({ report: projectReport([page([])]) });
+    id('onboarding-continue')!.click();
+    await vi.waitFor(() => expect(oncontinue).toHaveBeenCalledOnce());
   });
 
   it('without a coding agent it offers the install action', () => {
@@ -124,7 +120,6 @@ describe('the chat', () => {
     id('onboarding-install')!.click();
 
     expect(oninstall).toHaveBeenCalledOnce();
-    expect(id('onboarding-suggest')).toBeNull();
   });
 
   it('Escape skips the whole onboarding', () => {
@@ -139,5 +134,24 @@ describe('the chat', () => {
     key('Escape');
 
     expect(ondone).not.toHaveBeenCalled();
+  });
+});
+
+describe('the colleagues intros', () => {
+  const logo = (app: string) => id('onboarding-chat')!.querySelector(`[data-testid="onboarding-app-${app}"]`);
+
+  it('name the apps with a small logo inside the sentence', () => {
+    flow({ account: { state: AccountState.SignedIn } });
+
+    expect(logo('googleanalytics')).not.toBeNull();
+    expect(logo('posthog')).not.toBeNull();
+    expect(logo('googlesearchconsole')).not.toBeNull();
+    expect(logo('posthog')!.closest('p')!.textContent).toContain('PostHog');
+  });
+
+  it('carry no button', () => {
+    flow({ account: { state: AccountState.SignedIn } });
+
+    expect(id('onboarding-chat')!.querySelectorAll('.bubble button, .bubble a')).toHaveLength(0);
   });
 });

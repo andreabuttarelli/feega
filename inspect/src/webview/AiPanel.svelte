@@ -8,7 +8,6 @@
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
   import PeerMessage from './PeerMessage.svelte';
-  import TaskCard from './TaskCard.svelte';
   import RailTip from './RailTip.svelte';
   import SideCard from './SideCard.svelte';
   import MicButton from './MicButton.svelte';
@@ -18,7 +17,11 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Blocks from '@lucide/svelte/icons/blocks';
-  import { openConnectors } from './connectors.svelte';
+  import { connectors, openConnectors } from './connectors.svelte';
+  import { latestOf } from './agent-open';
+  import type { ConnectAction } from '../host/ai/transcript';
+  import ConnectCard from './ConnectCard.svelte';
+  import { cardOf, Cta, LINKS } from './connect-card';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Heading1 from '@lucide/svelte/icons/heading-1';
   import ImageIcon from '@lucide/svelte/icons/image';
@@ -86,6 +89,12 @@
     }
     host(PER_CHAT.has(message.kind) && store.chat ? ({ ...message, chat: store.chat } as HostMessage) : message);
   }
+
+  const opensAt = (task: number): number => {
+    const reply = store.items.findIndex((item, at) => at > task && item.kind === ItemKind.Agent);
+
+    return reply === -1 ? task : reply;
+  };
 
   const COPIED_MS = 1200;
 
@@ -180,6 +189,11 @@
 
     autoPicked = true;
     store.agent = id;
+    const opening = slug ? latestOf(ai.chats, slug) : undefined;
+    if (opening) {
+      tohost({ kind: ToHost.AiOpen, chat: opening.id });
+      return;
+    }
     tohost({ kind: ToHost.AiStart, agent: id as never, ...(slug ? { slug } : {}) });
   });
 
@@ -374,6 +388,13 @@
   }
 </script>
 
+{#snippet cards(apps: ConnectAction[])}
+  <div class="connects">{#each apps as app (app.toolkit)}
+    {@const card = cardOf(app, connectors.view)}
+    <ConnectCard {card} onact={() => (LINKS[card.link].act === Cta.Manage ? openConnectors() : tohost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }))} ondetails={openConnectors} />
+  {/each}</div>
+{/snippet}
+
 {#snippet glyph(id: string, label: string, size: number)}
   {@const m = markOf(id, label)}
   {#if m.logo}
@@ -505,8 +526,8 @@
       </div>
     {/if}
     {#each store.items as item, i (i)}
-      {#if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega && item.task}
-        <TaskCard task={item.task} text={item.text} onopen={(at) => host({ kind: ToHost.Open, at })} />
+      {#if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
+        {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
         <div class="user">
@@ -531,6 +552,7 @@
         <div class="reply">
           <div class="agent" role="presentation" onclick={copyCode}>{@html markdown(item.text)}</div>
         </div>
+        {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
       {:else if item.kind === ItemKind.Thought}
         {#if rules.thoughts}<details class="thought"><summary>Thinking</summary><div>{item.text}</div></details>{/if}
       {:else if item.kind === ItemKind.Tool}
@@ -751,7 +773,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 0 12px 8px;
+    padding: 0 max(clamp(16px, 6%, 56px), calc((100% - 820px) / 2)) 8px;
     font-size: var(--ui-text-sm);
     color: var(--ui-text);
   }
@@ -1142,8 +1164,14 @@
     background: var(--ui-input);
     border-radius: var(--ui-radius-md);
     padding: 8px 12px;
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.6;
+  }
+
+  .connects {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .user p,
@@ -1163,7 +1191,7 @@
 
   .agent {
     min-width: 0;
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
@@ -1193,7 +1221,7 @@
   .agent :global(h4),
   .agent :global(h5),
   .agent :global(h6) {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
     line-height: 1.35;
   }
@@ -1225,7 +1253,7 @@
 
   .agent :global(table) {
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .agent :global(th),
@@ -1277,7 +1305,7 @@
 
   .agent :global(code) {
     font-family: var(--ui-mono, ui-monospace, monospace);
-    font-size: 15px;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
 

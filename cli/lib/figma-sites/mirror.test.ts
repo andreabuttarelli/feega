@@ -68,3 +68,27 @@ describe('mirror', () => {
     expect(page).toContain(`<script is:inline src="${KEEP_TEXT_URL}"></script></body>`);
   });
 });
+
+describe('mirror of one image served in several sizes', () => {
+  const FULL = Buffer.alloc(900, 1);
+  const THUMB = Buffer.alloc(30, 2);
+  const crawled = { origin: ORIGIN, docs: [], found: [], unreachable: [] };
+
+  it('keeps the full image when a smaller ?w= variant was captured after it', () => {
+    const assets = new Map<string, Asset>([
+      [`${ORIGIN}/_assets/v11/p.png`, { body: FULL, contentType: 'image/png' }],
+      [`${ORIGIN}/_assets/v11/p.png?w=512`, { body: THUMB, contentType: 'image/png' }]
+    ]);
+
+    expect(mirror(crawled, assets)['public/_assets/v11/p.png']).toEqual(FULL);
+  });
+
+  it('keeps the largest variant when the bare url was never captured', () => {
+    const assets = new Map<string, Asset>([
+      [`${ORIGIN}/_assets/v11/p.png?h=821`, { body: FULL, contentType: 'image/png' }],
+      [`${ORIGIN}/_assets/v11/p.png?w=512`, { body: THUMB, contentType: 'image/png' }]
+    ]);
+
+    expect(mirror(crawled, assets)['public/_assets/v11/p.png']).toEqual(FULL);
+  });
+});
