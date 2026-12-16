@@ -225,11 +225,6 @@
           "default": false,
           "description": "Experimental. Show a motion timeline for the animations and transitions of the page, and write changes back to CSS or Tailwind classes."
         },
-        "feegaInspect.chatOnboarding": {
-          "type": "boolean",
-          "default": false,
-          "description": "Experimental. First run opens a chat with Designer instead of the step dialog."
-        },
         "feegaInspect.syncSelection": {
           "type": "boolean",
           "default": true,

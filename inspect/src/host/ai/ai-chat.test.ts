@@ -489,7 +489,26 @@ describe('the AI chats', () => {
     second.chat.close();
   });
 
-  it('says the agent forgot when it cannot load the old session', async () => {
+  it('replays the transcript when the agent cannot load the old session', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const first = setup({ flags: [`log=${log}`] });
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('hello', null);
+    await done(first, 1);
+    first.chat.close();
+
+    const second = setup({ flags: [`log=${log}`], saved: first.saved() });
+    second.chat.list();
+    await second.chat.send('again', null);
+    await done(second, 1);
+
+    const prompts = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.stringify(JSON.parse(line)));
+    expect(prompts.at(-1)).toContain('User: hello');
+    expect(prompts.at(-1)).toContain('again');
+    second.chat.close();
+  });
+
+  it('shows no notice when the transcript is replayed', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);
     await first.chat.send('hello', null);
@@ -501,8 +520,7 @@ describe('the AI chats', () => {
     await second.chat.send('again', null);
     await done(second, 1);
 
-    const notes = second.snapshot()?.items.flatMap((i) => (i.kind === ItemKind.Note ? [i.text] : []));
-    expect(notes).toEqual(["New session — the agent doesn't remember earlier messages"]);
+    expect(second.snapshot()?.items.some((i) => i.kind === ItemKind.Note)).toBeFalsy();
     second.chat.close();
   });
 

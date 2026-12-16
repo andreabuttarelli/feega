@@ -4,7 +4,7 @@ import { Template } from '../../../cli/lib/scaffold/templates';
 import { MigrateState } from './host';
 import { webHost, type WebHostDeps } from './web-host';
 
-const depsOf = (reply: unknown): WebHostDeps => ({ post: vi.fn(async () => reply), busy: vi.fn(), failed: vi.fn(), reload: vi.fn(), progress: vi.fn(), wait: vi.fn(async () => undefined) });
+const depsOf = (reply: unknown): WebHostDeps => ({ post: vi.fn(async () => reply), busy: vi.fn(), done: vi.fn(), failed: vi.fn(), reload: vi.fn(), progress: vi.fn(), wait: vi.fn(async () => undefined) });
 
 describe('the browser home host', () => {
   it('posts the folder to open, shows it busy, then reloads into the editor', async () => {
@@ -69,7 +69,7 @@ describe('migrating from Figma Sites in the browser home', () => {
   const ask = { url: 'https://simon.figma.site/', parent: '/docs' };
   const running = (lines: string[]) => ({ state: MigrateState.Running, lines, reason: '' });
 
-  it('starts the import, shows each step as it comes, then reloads into the editor', async () => {
+  it('starts the import, shows each step as it comes, then hands the finished lines over', async () => {
     const replies: unknown[] = [{ ok: true }, running(['reading']), running(['reading', 'downloading']), { state: MigrateState.Done, lines: ['done'], reason: '' }];
     const deps = { ...depsOf(null), post: vi.fn(async () => replies.shift()) };
 
@@ -78,7 +78,8 @@ describe('migrating from Figma Sites in the browser home', () => {
     expect(deps.post).toHaveBeenNthCalledWith(1, 'migrate', ask);
     expect(deps.busy).toHaveBeenCalledWith('simon');
     expect(deps.progress).toHaveBeenCalledWith(['reading', 'downloading']);
-    expect(deps.reload).toHaveBeenCalled();
+    expect(deps.done).toHaveBeenCalledWith(['done']);
+    expect(deps.reload).not.toHaveBeenCalled();
   });
 
   it('shows why an import failed instead of reloading', async () => {

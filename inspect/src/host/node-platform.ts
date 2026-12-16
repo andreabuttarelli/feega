@@ -11,8 +11,7 @@ import { SETTINGS_FILE_ENV, settingsWith, type SettingValue } from '../settings'
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { fileAccountStore, type AccountStore } from './account';
 import { machineAgents } from './agents';
-import { terminalOnboardingStore, type OnboardingStore } from './onboarding';
-import { onboardingModeOf } from './onboarding-mode';
+import { fileOnboardingStore, type OnboardingStore } from './onboarding';
 import { fileSupportStore, type SupportStore } from './support';
 import { nodeGit } from './node-git';
 import { gitRepo } from './git-session/git-cli';
@@ -120,7 +119,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
   };
   const state = readJson(statePath);
   const session = new Map<string, unknown>();
-  const onboardingStore = onboarding ?? terminalOnboardingStore(env, () => onboardingModeOf(env, currentSettings()));
+  const onboardingStore = onboarding ?? fileOnboardingStore();
 
   let saving: Promise<unknown> = Promise.resolve();
 

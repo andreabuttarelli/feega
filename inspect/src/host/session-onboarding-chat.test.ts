@@ -3,8 +3,7 @@ import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Onboarding, OnboardingMode, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
-import { SettingKey } from '../settings';
+import { Onboarding, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { memorySupportStore } from './support';
@@ -67,11 +66,9 @@ async function opened(settings: Record<string, unknown>) {
 
 const shown = (sent: ViewMessage[]) => sent.filter((m): m is Extract<ViewMessage, { kind: ToView.Onboarding }> => m.kind === ToView.Onboarding);
 
-const CHAT = { [SettingKey.ChatOnboarding]: true };
-
 describe('the chat onboarding starts when a project opens', () => {
   it('stays quiet while no project is open', async () => {
-    const t = await opened(CHAT);
+    const t = await opened({});
     t.send({ kind: ToHost.Ready });
     await t.until(() => false);
 
@@ -80,32 +77,23 @@ describe('the chat onboarding starts when a project opens', () => {
   });
 
   it('appears the first time a project opens', async () => {
-    const t = await opened(CHAT);
+    const t = await opened({});
     t.send({ kind: ToHost.Ready });
     await t.session.start();
     await t.until(() => shown(t.sent).length > 0);
 
-    expect(shown(t.sent)).toEqual([{ kind: ToView.Onboarding, state: Onboarding.Pending, mode: OnboardingMode.Chat }]);
+    expect(shown(t.sent)).toEqual([{ kind: ToView.Onboarding, state: Onboarding.Pending }]);
     t.session.stop();
   });
 
   it('reaches a view that loads after the project opened', async () => {
-    const t = await opened(CHAT);
+    const t = await opened({});
     await t.session.start();
     const before = shown(t.sent).length;
     t.send({ kind: ToHost.Ready });
     await t.until(() => shown(t.sent).length > before);
 
-    expect(shown(t.sent).at(-1)).toEqual({ kind: ToView.Onboarding, state: Onboarding.Pending, mode: OnboardingMode.Chat });
-    t.session.stop();
-  });
-
-  it('the dialog still shows on ready with no project', async () => {
-    const t = await opened({});
-    t.send({ kind: ToHost.Ready });
-    await t.until(() => shown(t.sent).length > 0);
-
-    expect(shown(t.sent)).toEqual([{ kind: ToView.Onboarding, state: Onboarding.Pending, mode: OnboardingMode.Dialog }]);
+    expect(shown(t.sent).at(-1)).toEqual({ kind: ToView.Onboarding, state: Onboarding.Pending });
     t.session.stop();
   });
 });

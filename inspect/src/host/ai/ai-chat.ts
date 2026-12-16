@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { inside } from '@feega/live-edit/live-ask';
-import { AdapterState, AiState, ToView, type Sender, type AdapterRow, type ChatRow, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type ChatRow, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf } from './acp-agents';
 import type { Adapters } from './adapters';
@@ -15,13 +15,12 @@ import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, ty
 import { handoffPrompt } from './handoff';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
-import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type Item, type PeerFrom } from './transcript';
+import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 
 const OUTSIDE = 'is outside the workspace';
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
-const FORGOT = "New session — the agent doesn't remember earlier messages";
 const TITLE_MAX = 40;
 const KEPT_CHATS = 50;
 const NOT_IN_CHAT = 'This tool works only inside a Feega agent chat.';
@@ -48,6 +47,8 @@ export enum ReplyTo {
 }
 
 export type Sent = { ok: true; handle: string } | { ok: false; error: string };
+
+export type Started = { ok: true } | { ok: false; error: string };
 
 export type Answer = { pending: true } | { reply: string } | { error: string };
 
@@ -123,6 +124,14 @@ const slice = (text: string, from?: number, count?: number): string => {
 };
 
 const titleOf = (text: string): string => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).trimEnd()}…` : text);
+
+const titleFor = (text: string, by?: Sender): string => {
+  if (by?.task) {
+    return titleOf(by.task.title);
+  }
+
+  return by?.origin === MessageOrigin.Feega ? '' : titleOf(text);
+};
 
 export function aiChat(deps: AiChatDeps) {
   const { post } = deps;
@@ -344,7 +353,7 @@ export function aiChat(deps: AiChatDeps) {
       const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: deps.mcp(record.id), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
       chat.live = session;
       if (record.items.length && !session.resumed && !record.handoff) {
-        record.items = [...record.items, { kind: ItemKind.Note, text: FORGOT }];
+        record.handoff = agent.label;
       }
       record.sessionId = session.id;
       return true;
@@ -523,7 +532,7 @@ export function aiChat(deps: AiChatDeps) {
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
-    record.title ||= titleOf(by?.task?.title ?? text);
+    record.title ||= titleFor(text, by);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
     chat.quiet = peer !== undefined && record.id !== active;
@@ -536,7 +545,12 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
     persist();
     await deps.images.trim(referenced());
-    const session = chat.live!;
+    const session = chat.live;
+    if (!session) {
+      chat.busy = false;
+      state(chat);
+      return { error: `${labelOf(record.agent)} was closed.` };
+    }
     chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
     await chat.watch?.begin();
     await session.send(prompted, images);
@@ -646,6 +660,22 @@ export function aiChat(deps: AiChatDeps) {
     }
 
     return { ok: true, handle };
+  }
+
+  async function task(slug: string, text: string, connect: ConnectAction[] = []): Promise<Started> {
+    load();
+    const agents = await deps.agents();
+    const def = agents.find((each) => each.slug === slug);
+    if (!def) {
+      return refused(`No agent ${slug}. Your team: ${agents.map((each) => each.slug).join(', ')}.`);
+    }
+    const chat = latestOf(slug) ?? (await hired(def, agents));
+    if (typeof chat === 'string') {
+      return refused(chat);
+    }
+    void sendIn(chat, { text, context: null, images: [], by: { origin: MessageOrigin.Feega, ...(connect.length > 0 && { connect }) } });
+
+    return { ok: true };
   }
 
   async function reply(handle: string, waitMs: number): Promise<Answer> {
@@ -823,6 +853,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     message,
+    task,
     reply,
     team,
     answer,

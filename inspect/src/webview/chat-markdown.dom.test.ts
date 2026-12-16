@@ -113,12 +113,12 @@ describe('an agent message', () => {
     const heading = message.querySelector('h4') as HTMLElement;
     const code = message.querySelector('code') as HTMLElement;
 
-    expect(body.fontSize).toBe('16px');
+    expect(body.fontSize).toBe('15px');
     expect(body.lineHeight).toBe('1.6');
     expect(getComputedStyle(paragraph).marginBottom).toBe('12px');
     expect(getComputedStyle(item).marginBottom).toBe('8px');
-    expect(getComputedStyle(heading).fontSize).toBe('18px');
-    expect(getComputedStyle(code).fontSize).toBe('15px');
+    expect(getComputedStyle(heading).fontSize).toBe('17px');
+    expect(getComputedStyle(code).fontSize).toBe('14px');
   });
 
   it('keeps the user message at the same body size', () => {
@@ -130,7 +130,7 @@ describe('an agent message', () => {
     flushSync();
     const user = document.querySelector('.user') as HTMLElement;
 
-    expect(getComputedStyle(user).fontSize).toBe('16px');
+    expect(getComputedStyle(user).fontSize).toBe('15px');
     expect(getComputedStyle(user).lineHeight).toBe('1.6');
     expect(getComputedStyle(document.querySelector('textarea')!).fontSize).toBe('15px');
   });

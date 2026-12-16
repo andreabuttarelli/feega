@@ -30,16 +30,15 @@ import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
 import { reopenPlan } from './last-session';
-import { firstLaunchWanted, shellOnboarded } from './chat-onboarding';
+import { firstLaunchWanted } from './chat-onboarding';
 import { Launch, launchCandidates, launchPlan } from './first-launch';
 import { diskTree } from './app-tree';
-import { onboardingModeOf } from '../../../inspect/src/host/onboarding-mode';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
 import type { TeamDetail } from './team-api';
-import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
+import { Channel, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
@@ -57,7 +56,6 @@ import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 const DEFAULT_SIZE = { width: 1440, height: 900 };
 const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
-const MIGRATE_STEP = 'importing from Figma Sites';
 const FAILURE_LINES = 3;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
@@ -124,7 +122,6 @@ app.whenReady().then(() => {
   let teams: Team[] = [];
   let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
-  const onboardingMode = () => onboardingModeOf(process.env, editor.get());
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -146,7 +143,7 @@ app.whenReady().then(() => {
     project,
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
-    onboarded: shellOnboarded(settings.get().onboarded, onboardingMode()),
+    onboarded: true,
     editor: editor.get()
   });
 
@@ -412,8 +409,12 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(Channel.MigrateSite, async (_event, ask: { url: string; parent: string }) => {
     const name = folderNameOf(ask.url);
+    const said: string[] = [];
     const tell = (line: string) => {
-      project = { name, step: MIGRATE_STEP, line, error: '' };
+      if (line) {
+        said.push(line);
+      }
+      project = { name, step: MIGRATE_STEP, line, error: '', lines: [...said] };
       publish();
     };
     tell('');
@@ -421,14 +422,14 @@ app.whenReady().then(() => {
       const dir = join(ask.parent, name);
       const outcome = await homeMigration(app.getPath('documents'))({ url: ask.url, dir }, tell);
       if (outcome.verdict === Verdict.Failed) {
-        project = { name, step: 'failed', line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n') };
+        project = { name, step: MIGRATE_FAILED_STEP, line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n'), lines: [...said] };
         publish();
         return;
       }
-      project = null;
-      openDir(dir);
+      project = { name, step: MIGRATE_DONE_STEP, line: dir, error: '', lines: [...said, ...outcome.lines] };
+      publish();
     } catch (error) {
-      project = { name, step: 'failed', line: '', error: (error as Error).message };
+      project = { name, step: MIGRATE_FAILED_STEP, line: '', error: (error as Error).message, lines: [...said] };
       publish();
     }
   });
@@ -508,7 +509,7 @@ app.whenReady().then(() => {
   };
 
   const openFirstProject = async (reopened: number) => {
-    const wanted = firstLaunchWanted({ mode: onboardingMode(), seen: await fileOnboardingStore().read(), reopened });
+    const wanted = firstLaunchWanted({ seen: await fileOnboardingStore().read(), reopened });
     if (!wanted) {
       return;
     }

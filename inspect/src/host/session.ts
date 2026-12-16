@@ -36,9 +36,8 @@ import { readVariants } from '@feega/live-edit/read-variants';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
-import { onboardingModeOf } from './onboarding-mode';
 import { starPromptAllowed } from './star-prompt';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingMode, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import type { AppFilter } from './apps-view';
@@ -1153,8 +1152,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function showOnboarding() {
-    const mode = onboardingModeOf(process.env, platform.settings());
-    if (mode === OnboardingMode.Chat && (running === null || onboardingPosted)) {
+    if (running === null || onboardingPosted) {
       return;
     }
     onboardingPosted = true;
@@ -1162,7 +1160,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (state === Onboarding.Pending) {
       usage?.track(UsageKind.OnboardingStarted);
     }
-    await post({ kind: ToView.Onboarding, state, mode });
+    await post({ kind: ToView.Onboarding, state });
   }
 
   function showOnboardingAgain() {
@@ -1373,6 +1371,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     await apps.list(listedApps);
   };
+
+  async function connectApp(m: { toolkit: string }) {
+    if (!(await platform.account.read()) && !(await startSignIn())) {
+      return;
+    }
+    await apps.connect(m.toolkit);
+  }
 
   const figma = figmaHost({
     api: platform.teams?.figma,
@@ -2018,6 +2023,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await saveAgent(root, m.agent), sendAgentDefs()),
     [ToHost.AgentDefRemove]: async (m) => (await removeAgent(root, m.slug), sendAgentDefs()),
+    [ToHost.AgentTasks]: (m) => void Promise.all(m.tasks.map((each) => ai.task(each.slug, each.text, each.connect))),
+    [ToHost.ConnectApp]: connectApp,
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void sentFromPanel(m)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
     [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),

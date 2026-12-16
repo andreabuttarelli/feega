@@ -95,11 +95,10 @@ function setup(files: Record<string, string> = SVELTEKIT, extra: Record<string, 
 describe('onboarding in the usage stream', () => {
   it('reports started, each step and how it ended', async () => {
     const t = setup();
-    await t.send({ kind: ToHost.Ready });
     await t.send({ kind: ToHost.OnboardingStep, step: OnboardingStep.Agent });
     await t.send({ kind: ToHost.OnboardingDone, outcome: OnboardingOutcome.Finished });
 
-    expect(await t.events()).toEqual(['onboarding_started', 'onboarding_step', 'onboarding_step', 'onboarding_finished']);
+    expect(await t.events()).toEqual(['onboarding_step', 'onboarding_step', 'onboarding_finished']);
     expect(t.sent.filter((e) => e.event === 'onboarding_step').map((e) => [e.step, e.outcome])).toEqual([['agent', 'viewed'], ['agent', 'completed']]);
   });
 

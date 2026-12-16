@@ -9,6 +9,7 @@ export type Outcome = { ok: true } | { ok: false; reason: string };
 export type WebHostDeps = {
   post: (route: Route, body: unknown) => Promise<unknown>;
   busy: (name: string) => void;
+  done: (lines: string[]) => void;
   failed: (name: string, reason: string) => void;
   reload: () => void;
   progress: (lines: string[]) => void;
@@ -22,7 +23,7 @@ const POLL_MS = 700;
 
 const nothing = async () => undefined;
 
-export function webHost({ post, busy, failed, reload, progress, wait, pick }: WebHostDeps): HomeHost {
+export function webHost({ post, busy, done, failed, reload, progress, wait, pick }: WebHostDeps): HomeHost {
   const settle = async (name: string, route: 'open' | 'create', body: unknown) => {
     busy(name);
     const outcome = (await post(route, body)) as Outcome;
@@ -49,7 +50,7 @@ export function webHost({ post, busy, failed, reload, progress, wait, pick }: We
       const state = (await post('migrate-progress', null)) as MigrateProgress;
       progress(state.lines);
       if (state.state === MigrateState.Done) {
-        reload();
+        done(state.lines);
         return;
       }
       if (state.state === MigrateState.Failed) {

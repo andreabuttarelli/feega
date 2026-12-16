@@ -1,7 +1,5 @@
-import { Onboarding, OnboardingMode } from '../../../inspect/src/messages';
+import { Onboarding } from '../../../inspect/src/messages';
 
-type FirstLaunch = { mode: OnboardingMode; seen: Onboarding; reopened: number };
+type FirstLaunch = { seen: Onboarding; reopened: number };
 
-export const shellOnboarded = (stored: boolean, mode: OnboardingMode): boolean => mode === OnboardingMode.Chat || stored;
-
-export const firstLaunchWanted = ({ mode, seen, reopened }: FirstLaunch): boolean => mode === OnboardingMode.Chat && seen === Onboarding.Pending && reopened === 0;
+export const firstLaunchWanted = ({ seen, reopened }: FirstLaunch): boolean => seen === Onboarding.Pending && reopened === 0;

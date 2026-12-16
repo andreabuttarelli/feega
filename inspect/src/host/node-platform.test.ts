@@ -99,11 +99,11 @@ describe('nodePlatform teams', () => {
 describe('nodePlatform onboarding', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("l'editor dentro la desktop app non mostra il proprio onboarding", async () => {
+  it("l'editor dentro la desktop app mostra l'onboarding a chi non lo ha visto", async () => {
     vi.stubEnv('HOME', mkdtempSync(join(tmpdir(), 'feega-home-')));
     const { platform } = platformWith({ [SURFACE_ENV]: Editor.Desktop });
 
-    expect(await platform.onboarding.read()).toBe(Onboarding.Seen);
+    expect(await platform.onboarding.read()).toBe(Onboarding.Pending);
   });
 
   it('npx mostra ancora il proprio onboarding a chi non lo ha visto', async () => {
