@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPORT_TOP, projectReport, reportSummary } from './project-report';
+import { REPORT_TOP, partialReport, projectReport, reportSummary } from './project-report';
 import { IssueKind, RULES, Severity, pageProblems, type Issue } from './site-issues';
 
 const issue = (kind: IssueKind, severity: Severity, message = kind): Issue => ({ kind, severity, message, src: null, count: 1 });
@@ -11,7 +11,7 @@ describe('projectReport', () => {
   });
 
   it('says the site is clean when nothing was found', () => {
-    expect(projectReport([page('/', []), page('/about', [])])).toEqual({ pages: 2, total: 0, top: [] });
+    expect(projectReport([page('/', []), page('/about', [])])).toEqual({ pages: 2, checked: 2, complete: true, total: 0, top: [] });
   });
 
   it('puts the worst problems first, across pages, and caps the list', () => {
@@ -24,6 +24,24 @@ describe('projectReport', () => {
     expect(report.top).toHaveLength(REPORT_TOP);
     expect(report.top[0]).toMatchObject({ page: { route: '/pricing' }, issue: { kind: IssueKind.LinkBroken } });
     expect(report.top.map((one) => one.issue.severity)).not.toContain(Severity.Info);
+  });
+});
+
+describe('partialReport', () => {
+  it('waits for the first checked page', () => {
+    expect(partialReport([page('/', [], false)])).toBeNull();
+    expect(partialReport([])).toBeNull();
+  });
+
+  it('counts what is checked so far and what it found', () => {
+    const report = partialReport([page('/', [issue(IssueKind.LinkBroken, Severity.Error)]), page('/about', [], false), page('/faq', [], false)])!;
+
+    expect(report).toMatchObject({ pages: 3, checked: 1, complete: false, total: 1 });
+    expect(report.top[0].issue.kind).toBe(IssueKind.LinkBroken);
+  });
+
+  it('is complete once every page is checked', () => {
+    expect(partialReport([page('/', []), page('/about', [])])).toMatchObject({ checked: 2, complete: true });
   });
 });
 
