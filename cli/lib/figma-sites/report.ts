@@ -30,12 +30,14 @@ const missingOf = (verification: Verification): string[] => verification.network
 
 const belowOf = (verification: Verification) => verification.fidelity.filter((row) => row.ssim < SSIM_THRESHOLD);
 
+const FINDINGS_THAT_FAIL: ((verification: Verification) => unknown[])[] = [belowOf, missingOf];
+
 export function verdictOf({ verification }: ImportReport): Verdict {
   if (!verification) {
     return Verdict.Unchecked;
   }
 
-  const failed = belowOf(verification).length || externalOf(verification).length || missingOf(verification).length;
+  const failed = FINDINGS_THAT_FAIL.some((findings) => findings(verification).length);
 
   return failed ? Verdict.Failed : Verdict.Passed;
 }

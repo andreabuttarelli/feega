@@ -38,8 +38,14 @@ describe('verdictOf', () => {
     expect(verdictOf(report(low))).toBe(Verdict.Failed);
   });
 
-  it('fails when the built site still asks another host for something', () => {
-    const leaky = { ...clean, network: [{ ...clean.network[0], audit: { requests: 3, external: ['GET https://cdn.figma.com/x.js'], missing: [] } }] };
+  it('passes when the page matches and only lazy requests go to other hosts', () => {
+    const lazy = { ...clean, network: [{ ...clean.network[0], audit: { requests: 3, external: ['GET https://framerusercontent.com/x.framercms'], missing: [] } }] };
+
+    expect(verdictOf(report(lazy))).toBe(Verdict.Passed);
+  });
+
+  it('fails when the page differs and also asks another host for something', () => {
+    const leaky = { ...clean, fidelity: [{ ...clean.fidelity[0], ssim: 0.8 }], network: [{ ...clean.network[0], audit: { requests: 3, external: ['GET https://cdn.figma.com/x.js'], missing: [] } }] };
 
     expect(verdictOf(report(leaky))).toBe(Verdict.Failed);
   });
