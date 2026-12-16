@@ -38,7 +38,7 @@
   }
 </script>
 
-{#if !working}
+{#if !working && !empty}
 <section class="card" data-testid="agent-review" data-status={run.status} aria-label="Agent changes to review">
   {#if HEAD[run.status]}<h4 class="head"><span class="who">{run.agent}</span> {HEAD[run.status]}</h4>{/if}
 
@@ -69,13 +69,11 @@
   {/if}
 
   <div class="actions">
-    {#if empty}
-      <span class="muted" data-testid="agent-review-empty">No changes</span>
-    {:else if run.files.length}
+    {#if run.files.length}
       <button type="button" class="link" data-testid="agent-review-stat" aria-expanded={detail} onclick={() => (detail = !detail)}>{stat}</button>
     {/if}
 
-    {#if reviewable && !empty}
+    {#if reviewable}
       <button type="button" class="primary" data-testid="agent-review-approve" disabled={run.status === RunStatus.Conflict} onclick={onapprove}>Approve</button>
       <button type="button" class="reject" data-testid="agent-review-reject" disabled={run.status === RunStatus.Applying} onclick={onreject}>Reject</button>
     {/if}

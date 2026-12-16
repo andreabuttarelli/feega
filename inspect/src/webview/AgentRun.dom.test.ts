@@ -116,13 +116,10 @@ describe('the review row', () => {
     expect(onagain).toHaveBeenCalledWith('a bit less round');
   });
 
-  it('says No changes and offers only Ask again when the agent changed nothing', () => {
+  it('renders nothing when the agent changed nothing', () => {
     review({ ...RUN, files: [] });
 
-    expect(q('agent-review-empty')?.textContent).toBe('No changes');
-    expect(q('agent-review-approve')).toBeNull();
-    expect(q('agent-review-reject')).toBeNull();
-    expect(q('agent-review-again')).not.toBeNull();
+    expect(q('agent-review')).toBeNull();
   });
 
   it('lists the conflicting files, applies nothing and keeps Approve off', () => {
