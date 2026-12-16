@@ -54,26 +54,44 @@ describe('account invite', () => {
   });
 });
 
-describe('the retired shell onboarding', () => {
-  it('keeps no onboarded flag in the settings', () => {
-    expect(settingsStore(fresh()).get()).not.toHaveProperty('onboarded');
+describe('onboarding', () => {
+  it('is pending on a fresh install', () => {
+    expect(settingsStore(fresh()).get().onboarded).toBe(false);
   });
 
-  it('reports a finished one from the old settings until retired', () => {
+  it('is remembered once finished', () => {
     const dir = fresh();
-    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ onboarded: true }));
-    const store = settingsStore(dir);
+    settingsStore(dir).finishOnboarding();
 
-    expect(store.legacyOnboarded()).toBe(true);
-    store.retireOnboarded();
-
-    expect(settingsStore(dir).legacyOnboarded()).toBe(false);
+    expect(settingsStore(dir).get().onboarded).toBe(true);
   });
 
-  it('counts an install that already opened projects as finished', () => {
+  it('comes back when replayed', () => {
+    const dir = fresh();
+    const store = settingsStore(dir);
+    store.finishOnboarding();
+    store.replayOnboarding();
+
+    expect(settingsStore(dir).get().onboarded).toBe(false);
+  });
+
+  it('does not greet an install that already opened projects', () => {
     const dir = fresh();
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ recents: [{ dir: '/a', at: 1 }] }));
 
-    expect(settingsStore(dir).legacyOnboarded()).toBe(true);
+    expect(settingsStore(dir).get().onboarded).toBe(true);
+  });
+});
+
+describe('the last session', () => {
+  it('reopens projects on launch by default', () => {
+    expect(settingsStore(fresh()).get().preferences.reopenOnLaunch).toBe(true);
+  });
+
+  it('remembers the open folders and the active one', () => {
+    const dir = fresh();
+    settingsStore(dir).remember(['/a', '/b'], '/b');
+
+    expect(settingsStore(dir).get()).toMatchObject({ openDirs: ['/a', '/b'], activeDir: '/b' });
   });
 });

@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Onboarding, OnboardingOutcome, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
-import { deviceOnboardingStore, fileOnboardingStore, globalStateOnboardingStore, memoryOnboardingStore, type OnboardingStore } from './onboarding';
+import { deviceOnboardingStore, fileOnboardingStore, globalStateOnboardingStore, memoryOnboardingStore, terminalOnboardingStore, type OnboardingStore } from './onboarding';
+import { Editor, SURFACE_ENV } from './usage';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
@@ -29,14 +30,6 @@ describe.each(STORES)('the %s onboarding store', (_name, make) => {
     await store.markSeen();
 
     expect(await store.read()).toBe(Onboarding.Seen);
-  });
-
-  it('is pending again once reset', async () => {
-    const store = make();
-    await store.markSeen();
-    await store.reset();
-
-    expect(await store.read()).toBe(Onboarding.Pending);
   });
 });
 
@@ -103,40 +96,17 @@ describe('onboarding in the session', () => {
   });
 });
 
-describe('replaying the onboarding', () => {
-  it('replay resets the store and shows the flow at once', async () => {
-    const t = setup();
-    await t.onboarding.markSeen();
-    t.send({ kind: ToHost.ReplayOnboarding });
-    await t.until(() => states(t.sent).length > 0);
-
-    expect(await t.onboarding.read()).toBe(Onboarding.Pending);
-    expect(states(t.sent)).toEqual([Onboarding.Pending]);
-  });
-});
-
 describe('onboarding inside the desktop app', () => {
-  it('ready on a new device shows the same chat onboarding', async () => {
-    const t = setup(fileOnboardingStore(freshPath()));
+  it('ready asks the editor view to stay quiet even on a new device', async () => {
+    const t = setup(terminalOnboardingStore({ [SURFACE_ENV]: Editor.Desktop }));
     t.send({ kind: ToHost.Ready });
     await t.until(() => states(t.sent).length > 0);
 
-    expect(states(t.sent)).toEqual([Onboarding.Pending]);
+    expect(states(t.sent)).toEqual([Onboarding.Seen]);
   });
 });
 
 describe('the device onboarding store', () => {
-  it('resets the device file and the profile together', async () => {
-    const path = freshPath();
-    const profile = globalState();
-    const store = deviceOnboardingStore(profile, path);
-    await store.markSeen();
-    await store.reset();
-
-    expect(await fileOnboardingStore(path).read()).toBe(Onboarding.Pending);
-    expect(await profile.read()).toBe(Onboarding.Pending);
-  });
-
   it('is seen in VS Code once npx or the desktop app showed it on this device', async () => {
     const path = freshPath();
     await fileOnboardingStore(path).markSeen();

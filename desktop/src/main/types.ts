@@ -43,7 +43,7 @@ export type NodeState = { status: NodeStatus; message: string };
 
 export type ProjectState = { name: string; step: string; line: string; error: string };
 
-export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; editor: Settings };
+export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; onboarded: boolean; editor: Settings };
 
 export enum Link {
   Account = 'account',
@@ -88,9 +88,11 @@ export enum Channel {
   AlertClear = 'alert-clear',
   Report = 'report',
   OpenChat = 'open-chat',
+  FinishOnboarding = 'finish-onboarding',
   ReplayOnboarding = 'replay-onboarding',
-  ShowOnboarding = 'show-onboarding',
   OpenUrl = 'open-url',
+  Copy = 'copy',
+  DetectAgents = 'detect-agents',
   Views = 'views',
   ShowView = 'show-view',
   CloseView = 'close-view',

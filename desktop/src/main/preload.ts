@@ -5,6 +5,7 @@ import type { MenuState } from './menu-layer';
 import type { NewProjectAsk } from './project-creator';
 import type { TeamRequest } from './team-api';
 import type { SignInProvider } from '../../../inspect/src/messages';
+import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 
 window.addEventListener('DOMContentLoaded', () => {
   document.documentElement.dataset.platform = process.platform;
@@ -41,7 +42,9 @@ contextBridge.exposeInMainWorld('feega', {
   createProject: (ask: Omit<NewProjectAsk, 'parent'> & { parent: string }) => call(Channel.CreateProject, ask),
   dismissInvite: () => call(Channel.DismissInvite),
   clearProject: () => call(Channel.ClearProject),
+  finishOnboarding: () => call(Channel.FinishOnboarding),
   replayOnboarding: () => call(Channel.ReplayOnboarding),
+  detectAgents: (): Promise<AcpAgent[]> => call(Channel.DetectAgents),
   refreshProjects: () => call(Channel.RefreshProjects),
   openInBrowser: (projectId: string) => call(Channel.OpenInBrowser, projectId),
   chooseTeam: (id: string) => call(Channel.ChooseTeam, id),
@@ -50,6 +53,7 @@ contextBridge.exposeInMainWorld('feega', {
   createTeam: (name: string) => call(Channel.CreateTeam, name),
   acceptInvite: (token: string) => call(Channel.AcceptInvite, token),
   cloneProject: (projectId: string) => call(Channel.CloneProject, projectId),
+  copy: (text: string) => call(Channel.Copy, text),
   openUrl: (url: string) => call(Channel.OpenUrl, url),
   onSettings: (listener: () => void) => ipcRenderer.on(Channel.ShowSettings, () => listener()),
   onState: (listener: (state: ShellState) => void) => ipcRenderer.on(Channel.State, (_event, state) => listener(state))

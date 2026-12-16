@@ -431,7 +431,6 @@ export enum ToHost {
   TeamInvite = 'team-invite',
   OnboardingDone = 'onboarding-done',
   OnboardingStep = 'onboarding-step',
-  ReplayOnboarding = 'replay-onboarding',
   Support = 'support',
   SkillHintDismiss = 'skill-hint-dismiss',
   SkillHintNever = 'skill-hint-never',
@@ -1002,7 +1001,6 @@ export type HostMessage =
   | { kind: ToHost.TeamInvite; emails: string; role: string }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
-  | { kind: ToHost.ReplayOnboarding }
   | { kind: ToHost.Support; item: SupportItem; by?: OpensIn }
   | { kind: ToHost.SkillHintDismiss }
   | { kind: ToHost.SkillHintNever }

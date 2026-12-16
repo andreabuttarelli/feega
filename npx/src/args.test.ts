@@ -33,11 +33,6 @@ describe('npx feega arguments', () => {
     expect(argsOf(['--url=http://127.0.0.1:3000/x'], resolve('/work'))).toMatchObject({ url: 'http://127.0.0.1:3000' });
   });
 
-  it('--onboarding replays the first-run chat before opening the editor', () => {
-    expect(argsOf(['--onboarding'], resolve('/work'))).toEqual({ run: Run.Editor, dir: resolve('/work'), explicitDir: false, port: 0, browser: Browser.Open, replayOnboarding: true });
-    expect(argsOf([], resolve('/work'))).not.toHaveProperty('replayOnboarding');
-  });
-
   it('asks when no path and no flag says what to open', () => {
     expect(argsOf([], '/w')).not.toHaveProperty('entry');
   });

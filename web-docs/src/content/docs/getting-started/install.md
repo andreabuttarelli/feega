@@ -47,7 +47,7 @@ Run it in a terminal where there is no web project (your home folder, Desktop, a
 Options:
 
 ```
-npx feega [dir] [--open | --dashboard] [--port N] [--no-open] [--onboarding]
+npx feega [dir] [--open | --dashboard] [--port N] [--no-open]
 ```
 
 | Option | Meaning |
@@ -57,7 +57,6 @@ npx feega [dir] [--open | --dashboard] [--port N] [--no-open] [--onboarding]
 | `--dashboard` | Open the Feega dashboard without asking. |
 | `--port N` | Port of the editor. Default: a free one. |
 | `--no-open` | Print the editor URL instead of opening the browser. Without a terminal the browser never opens. |
-| `--onboarding` | Show the welcome chat again in this editor session. |
 | `--help`, `--version` | Help and version. |
 
 Ctrl+C stops the editor and the dev server.

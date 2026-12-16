@@ -32,7 +32,6 @@ import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
 import { fileAccountStore } from '../../inspect/src/host/account';
-import { fileOnboardingStore } from '../../inspect/src/host/onboarding';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { accountStoreOf, cloudApiOf, relayUrlOf } from './cloud';
@@ -261,9 +260,6 @@ async function main(): Promise<number> {
     return runSignIn({ say, openBrowser: openUrl, store: fileAccountStore(), signal: abort.signal, mode: args.mode, appUrl: process.env.FEEGA_APP_URL });
   }
   await offerCommand();
-  if (args.replayOnboarding) {
-    await fileOnboardingStore().reset();
-  }
 
   const found = args.url ? args.dir : await appRoot(args);
   if (!found) {
