@@ -543,7 +543,12 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
     persist();
     await deps.images.trim(referenced());
-    const session = chat.live!;
+    const session = chat.live;
+    if (!session) {
+      chat.busy = false;
+      state(chat);
+      return { error: `${labelOf(record.agent)} was closed.` };
+    }
     chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
     await chat.watch?.begin();
     await session.send(prompted, images);

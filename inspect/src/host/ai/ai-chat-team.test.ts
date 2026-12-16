@@ -369,6 +369,21 @@ describe('starting the team on its own', () => {
     t.chat.close();
   });
 
+  it('closing right after the task card lands leaves no unhandled rejection', async () => {
+    const t = setup();
+    const unhandled: unknown[] = [];
+    const listen = (reason: unknown) => void unhandled.push(reason);
+    process.on('unhandledRejection', listen);
+
+    void t.chat.task('copy-editor', 'Start the copy pass');
+    await eventually(() => t.records('copy-editor')[0]?.items.length > 0);
+    t.chat.close();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    process.off('unhandledRejection', listen);
+
+    expect(unhandled).toEqual([]);
+  });
+
   it('shows the task card to a chat opened before the task landed in it', async () => {
     const t = setup();
 
