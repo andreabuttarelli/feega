@@ -39,7 +39,7 @@
   import { retakeNeeded, type Geometry } from './canvas-geometry';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
-  import { groupBounds, isTyping, percentOf, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
   import Breadcrumb from './Breadcrumb.svelte';
   import { KEY, type Pick } from '../messages';
   import ExampleField from './ExampleField.svelte';
@@ -55,17 +55,12 @@
   import { layoutRecorded, recordedArrows } from './recorded-layout';
   import type { FlowMark, Results } from './flow-status';
   import { newNote, type LoadedFlow, type Note } from '../host/flow-record';
-  import StickyNote from '@lucide/svelte/icons/sticky-note';
-  import MessageSquare from '@lucide/svelte/icons/message-square';
   import FlowArrows from './FlowArrows.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Play from '@lucide/svelte/icons/play';
-  import Undo2 from '@lucide/svelte/icons/undo-2';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import PlayView from './PlayView.svelte';
   import { dropOf, type Drop } from './reorder';
   import { PLAY_KEY, focusedKey, liveKeys, pageDevices, pageKeys, snugPage } from './page-view';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -75,8 +70,7 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
-  import FlowsTopBar from './FlowsTopBar.svelte';
-  import { DeviceMode, deviceOfFlow } from './flow-devices';
+  import { deviceChoice, deviceModeOf, deviceOfFlow, pageCommand } from './flow-devices.svelte';
   import type { TestAccount } from '../host/test-account';
   import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
   import { arrowsOf, edgesOf, isErrorPage, type Arrow } from './flows';
@@ -90,7 +84,6 @@
   import IssueBadge from './IssueBadge.svelte';
   import SiteChecks from './SiteChecks.svelte';
   import CheckMarkers from './CheckMarkers.svelte';
-  import ScanSearch from '@lucide/svelte/icons/scan-search';
   import { siteChecks } from './site-checks.svelte';
   import type { CommentDraft } from '../host/cloud-api';
   import PinLayer, { type PinBox } from './PinLayer.svelte';
@@ -103,9 +96,9 @@
   import type { VariantsView } from '../host/page-variants';
   import type { Proposal } from '../host/proposals/proposal';
 
-  type Props = { focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null; canUndo?: boolean; onundo?: () => void; onedit?: (at: Point) => void; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { focus = null, synced = false, account = null, details = true, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, canUndo = false, onundo = () => undefined, onedit = () => undefined, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { focus = null, synced = false, account = null, details = true, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null,   onedit = () => undefined, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, oncomment, onclose, changed }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const rows = $derived(focus === null ? (swarm ? withReached(rowsIn, reached) : []) : rowsIn.filter((row) => row.route === focus));
@@ -190,8 +183,7 @@
   const boxedBounds = $derived([...Object.values(focus === null ? boxes : {}).map((box) => ({ x: box.x, y: box.y, width: box.w, height: box.h })), ...(fullNow.length > 0 ? placed : [])].reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.width, height: box.height }), auto.bounds));
   const layout = $derived({ ...auto, frames: gesture ? placed.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : placed, bounds: boxedBounds });
   const RECORDED_OFFSET = 700;
-  let chosen = $state<DeviceMode | null>(null);
-  const mode = $derived(chosen ?? (flows.some((f) => deviceOfFlow(f) === DeviceMode.Desktop) || flows.length === 0 ? DeviceMode.Desktop : DeviceMode.Phone));
+  const mode = $derived(deviceModeOf(deviceChoice.chosen, flows));
   const shownFlows = $derived(flows.filter((f) => deviceOfFlow(f) === mode));
   const recorded = $derived(layoutRecorded(focus === null ? shownFlows : [], { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
   const VARIANTS_OFFSET = 700;
@@ -1172,10 +1164,28 @@
   onDestroy(() => (window.removeEventListener('pointermove', dragElement), window.removeEventListener('pointerup', dropElement)));
 
   const COMMENT_KEY = 'KeyC';
+  const TIDY_KEY = 'KeyT';
   const DELETE_CODES = ['Delete', 'Backspace'];
 
   const DEVICE_ICON: Partial<Record<Size, typeof Monitor>> = { [Size.Tablet]: Tablet, [Size.Phone]: Smartphone };
   const togglePlay = () => (playing = playing === null ? focusedKey(focus!, selected) : null);
+  let seenPlay = pageCommand.play;
+  $effect(() => {
+    const now = pageCommand.play;
+    if (now !== seenPlay) {
+      seenPlay = now;
+      focus !== null && togglePlay();
+    }
+  });
+  let seenDevice = pageCommand.device?.n ?? 0;
+  $effect(() => {
+    const asked = pageCommand.device;
+    if (asked && asked.n !== seenDevice) {
+      seenDevice = asked.n;
+      const frame = layout.frames.find((f) => f.size === asked.size);
+      frame && shell?.focusOn({ x: frame.x, y: frame.y, width: frame.width, height: frame.height });
+    }
+  });
 
   function onkeydown(e: KeyboardEvent) {
     if (focus !== null && e.code === PLAY_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
@@ -1193,6 +1203,10 @@
     }
     if (e.code === NOTE_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
       addNote();
+      return;
+    }
+    if (e.code === TIDY_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null) && focus === null) {
+      resetLayout();
       return;
     }
     if (e.code === EXPAND_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
@@ -1355,24 +1369,9 @@
   {/snippet}
   {#snippet hud()}
     {#if focus === null && flows.length === 0 && swarm === null}<div class="no-flows" data-testid="flows-none"><p>No flows yet. Record one and Feega draws every step as a screen.</p><button type="button" data-testid="flows-none-record" onclick={onrecord}>Record a flow</button></div>{/if}
-    {#if focus === null}<FlowsTopBar {mode} percent={percentOf(view.scale)} onmode={(next) => (chosen = next)} onzoom={(direction) => shell?.zoomStep(direction)} />{/if}
     {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} width={SIZES[playFrame.size].width ?? playFrame.width} onexit={() => (playing = null)} />{/if}
     {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
     {#if focus === null && details && hintShown({ flows: flows.length, pages: rowsIn.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
-  {/snippet}
-  {#snippet bar()}
-    {#if focus !== null}
-      <button type="button" aria-label="Back to Flows" title="Back to Flows (Esc)" data-testid="page-back" onclick={onclose}><ArrowLeft size={16} strokeWidth={1.5} /></button>
-      <button type="button" aria-label="Undo" title="Undo (Cmd+Z)" data-testid="page-undo" disabled={!canUndo} onclick={onundo}><Undo2 size={16} strokeWidth={1.5} /></button>
-      <button type="button" class:on={playing !== null} aria-label="Play" title="Play the page (P)" data-testid="page-play" onclick={togglePlay}><Play size={16} strokeWidth={1.5} /></button>
-    {/if}
-    {#if focus === null}
-    <button type="button" class="record" class:labelled={flows.length === 0} aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><span class="rec" aria-hidden="true"></span>{#if flows.length === 0}<span class="record-label" data-testid="canvas-record-first">Record a flow</span>{/if}</button>
-    <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>
-    <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
-    <button type="button" aria-label="Tidy up" title="Tidy up: put every frame back in its automatic place" data-testid="canvas-reset-layout" onclick={resetLayout}><LayoutGrid size={16} strokeWidth={1.5} /></button>
-    {/if}
-    <button type="button" class:on={siteChecks.markers} aria-label="Checks" title="Show the problems on the page" data-testid="canvas-checks" onclick={() => (siteChecks.markers = !siteChecks.markers)}><ScanSearch size={16} strokeWidth={1.5} /></button>
   {/snippet}
   {#snippet deviceRow(frame: CanvasFrame)}
     {@const Icon = DEVICE_ICON[frame.size] ?? Monitor}
@@ -1428,17 +1427,7 @@
     cursor: pointer;
   }
 
-  :global(.zoombar .record.record) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-  }
 
-  :global(.zoombar .record.record.labelled) {
-    width: auto;
-    padding: 0 10px 0 8px;
-  }
 
   .frame-tools {
     position: absolute;
@@ -1657,19 +1646,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .rec {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ui-danger, #e5484d);
-  }
 
-  .record-label {
-    white-space: nowrap;
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-sm);
-    font-weight: 500;
-  }
 
   .row-label {
     position: absolute;

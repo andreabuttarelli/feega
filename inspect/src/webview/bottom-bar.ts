@@ -24,4 +24,6 @@ const TABLE: Record<EditorMode, BottomItem[]> = {
   [EditorMode.Changes]: EVERY_TOOL
 };
 
+export const PAGE_VIEW_ITEMS = [BottomItem.DesignSwitch, BottomItem.Motion, BottomItem.Logs];
+
 export const bottomItemsOf = (mode: EditorMode): BottomItem[] => TABLE[mode];

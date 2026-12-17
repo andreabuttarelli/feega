@@ -111,7 +111,7 @@
   import { viewFacts } from './view-facts.svelte';
   import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
-  import { BottomItem, bottomItemsOf } from './bottom-bar';
+  import { BottomItem, PAGE_VIEW_ITEMS, bottomItemsOf } from './bottom-bar';
   import EditDestinationMenu from './EditDestinationMenu.svelte';
   import type { SessionView } from '../host/git-session/view';
   import type { EditConfirm, EditView } from '../host/edit-destination/destination';
@@ -227,6 +227,9 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import PagesAndLayers from './PagesAndLayers.svelte';
   import { DEFAULT_PAGES_SHARE } from './split';
   import PagesCanvas from './PagesCanvas.svelte';
+  import ScanSearch from '@lucide/svelte/icons/scan-search';
+  import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
+  import { deviceChoice, deviceModeOf, pageCommand } from './flow-devices.svelte';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -906,7 +909,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const active = $derived(switchOf(editorMode));
   const row = $derived(MODES[active]);
   const cms = $derived(active === SwitchMode.Cms);
-  const bottom = $derived(bottomItemsOf(editorMode));
+  const bottom = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null ? PAGE_VIEW_ITEMS : bottomItemsOf(editorMode));
   const inBottom = (item: BottomItem) => bottom.includes(item);
   let changesPanel = $state(false);
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
@@ -3027,6 +3030,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     }
   }
 
+  const focusDevice = (next: Size) => (pageCommand.device = { size: next, n: (pageCommand.device?.n ?? 0) + 1 });
+
   function pickSize(next: Size) {
     toHost({ kind: ToHost.Usage, event: WebviewUsage.BreakpointSwitch, dims: { breakpoint: breakpointOfSize(next) } });
     size = next;
@@ -4006,7 +4011,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 {#if dockShown}
   <ChatDock columns={dockColumns} focus={dock.focus} width={dockSpace.width} onwidth={(px) => ((agentWidth = px), savePrefs())} onunpin={pinOverlay} onclose={closeColumn} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onconnect={() => (reopened = true)} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} />
 {/if}
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
@@ -4017,6 +4022,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     </BranchMenu>
     {/if}
     </div>
+    {#if shown === ViewKind.PagesCanvas && pageFocus === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{:else if shown === ViewKind.PagesCanvas}<div class="tb-flows"><button type="button" class="icon" title="Play the page (P)" aria-label="Play" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={15} /></button><button type="button" class="icon" class:on={siteChecks.markers} aria-label="Checks" title="Show the problems on the page" data-testid="canvas-checks" onclick={() => (siteChecks.markers = !siteChecks.markers)}><ScanSearch size={15} /></button></div>{/if}
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
     {#if !hides(Part.Navigation)}
@@ -4042,7 +4048,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {/if}
     {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
     <div class="tb-optional">
-    {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
+    {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={shown === ViewKind.PagesCanvas ? focusDevice : pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
     </div>
@@ -4105,7 +4111,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas focus={pageFocus} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} current={picked} layerHover={hover} {canUndo} onundo={() => toHost({ kind: ToHost.Undo })} onedit={editInCanvas} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas focus={pageFocus} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} current={picked} layerHover={hover} onedit={editInCanvas} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} />{/if}
     {#if shown === ViewKind.PagesCanvas}{@render structureMenu()}{/if}
     {#if shown !== ViewKind.PagesCanvas && url}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
@@ -4687,8 +4693,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     display: none;
   }
 
-  main.flows .tb-center,
-  main.flows .tb-right > :global(:not([data-testid='share-button'])) {
+  main.flows:not(.paged) .tb-center,
+  main.flows:not(.paged) .tb-right > :global(:not([data-testid='share-button'])) {
     display: none;
   }
 
@@ -4735,6 +4741,46 @@ import { FocusMode, type MountStatus } from './page-bridge';
   .tb-center {
     flex: 0 1 var(--toolbar-center-max);
     min-width: auto;
+  }
+
+  .tb-flows {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .tb-record {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--topbar-control-h);
+    margin-left: 12px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .tb-record:hover {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .tb-record:focus-visible {
+    outline: 1px solid var(--ui-accent);
+    outline-offset: -1px;
+  }
+
+  .tb-record .rec {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ui-danger, #e5484d);
   }
 
   .tb-optional {
@@ -5171,6 +5217,12 @@ import { FocusMode, type MountStatus } from './page-bridge';
     .strip :global(.track button span) {
       display: none;
     }
+  }
+
+  main.paged .strip {
+    position: relative;
+    z-index: 7;
+    background: var(--ui-panel);
   }
 
   .strip .spacer {

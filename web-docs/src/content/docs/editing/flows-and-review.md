@@ -11,11 +11,11 @@ Flows is the first view when the editor opens. The editor reopens on the mode yo
 
 Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows.
 
-The Flows page shows recorded flows only, not every page. Each flow is a panel with an id and its name, such as `F1 Sign up`, and its screens run left to right with the step under each card. Arrows are thin and grey and carry the step that leads to the next screen. The top bar has a Phone and Desktop switch that picks which flows to show by the size they were recorded at, a legend of step results (Passed, Broken, Not run) and the zoom buttons with the zoom percentage. A project with no recorded flow shows a short note and Record a flow.
+The Flows page shows recorded flows only, not every page. Each flow is a panel with an id and its name, such as `F1 Sign up`, and its screens run left to right with the step under each card. Arrows are thin and grey and carry the step that leads to the next screen. The editor top bar, while Flows is open, has a Phone and Desktop switch that picks which flows to show by the size they were recorded at, a legend of step results (Passed, Broken, Not run) and a Record flow button. A project with no recorded flow shows a short note and Record a flow.
 
 Page problems moved to the Pages list in the left bar: a page with problems carries a count badge, a click on it opens the first problem, and With problems shows only those pages.
 
-Click a screen in a flow to open its page in Design. Drag or scroll to move, and `Ctrl` + scroll to zoom. Right-click an element and choose Show in flows to see its page on its own, with the arrows that leave it. Arrows there come from a static scan of the page files: `href`, `to`, `action` and `url` values, `goto(...)`, `push(...)`, `redirect(...)` and Markdown links that point to a path.
+Click a screen in a flow to open its page in Design. Right-click an element and choose Show in flows to see its page on its own, with the arrows that leave it. Arrows there come from a static scan of the page files: `href`, `to`, `action` and `url` values, `goto(...)`, `push(...)`, `redirect(...)` and Markdown links that point to a path.
 
 ## Where you left it
 
@@ -76,7 +76,7 @@ When you resolve a comment, tick Save as design rule. Feega appends one line to 
 
 ## Recorded flows
 
-A recorded flow is a storyboard of a real journey, such as onboarding. Click the record button in the bottom bar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
+A recorded flow is a storyboard of a real journey, such as onboarding. Click Record flow in the top bar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
 
 Each flow is a row on the canvas, left to right. Every snapshot has its step number and a label such as `Click 'Get started'` above it, and an arrow runs from the element that was used to the next snapshot. Click a snapshot to open its page in the preview.
 
@@ -112,7 +112,7 @@ When you save a change to a page a flow passes through, or to a file holding an 
 
 Click a step to open its page in Design.
 
-Sticky notes are free text on the canvas. Press `N`, double-click empty space, or use the note button in the bottom bar. Drag a note by its top edge, resize it from the bottom right corner, and click the round button to cycle its colour between neutral, orange and blue. Notes are saved in `.feega/flows/notes.json`.
+Sticky notes are free text on the canvas. Press `N` or double-click empty space. Drag a note by its top edge, resize it from the bottom right corner, and click the round button to cycle its colour between neutral, orange and blue. Notes are saved in `.feega/flows/notes.json`.
 
 ## Menus on hover and click
 
@@ -122,4 +122,4 @@ Click a card, and the preview opens the page in that same state, replaying the h
 
 ## Comments on snapshots
 
-In a shared session, press `C` (or the comment button in the canvas bar), then drag an area or click a point on a recorded step or a branch card. Write the comment; a numbered pin stays on the snapshot. Click the pin to open its thread. Sending it to your agent includes the step, the page URL, the area and the source file under it.
+In a shared session, press `C`, then drag an area or click a point on a recorded step or a branch card. Write the comment; a numbered pin stays on the snapshot. Click the pin to open its thread. Sending it to your agent includes the step, the page URL, the area and the source file under it.
