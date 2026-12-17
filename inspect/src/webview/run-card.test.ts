@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FileKind, RunStatus, type RunView } from '../host/agent-runs/run-view';
 import { ToHost } from '../messages';
 import { deckOf, Verdict } from './review-deck';
+import { runLine } from './run-card';
 import { runMessage } from './run-verdict';
 
 const run = (patch: Partial<RunView> = {}): RunView => ({ id: 'r1', chat: 'c1', agent: 'OpenCode', branch: 'feega/agent-r1', prompt: 'Bigger hero', status: RunStatus.Review, summary: 'Made the hero bigger', plan: [], files: [{ path: 'src/Hero.svelte', kind: FileKind.Modified, diff: null }], conflicts: [], note: null, pr: null, ...patch });
@@ -36,5 +37,15 @@ describe('agent runs in the review deck', () => {
     const [{ takes: [take] }] = deckOf([], {}, [run()]);
 
     expect(runMessage(Verdict.Redo, take, 'c1')).toMatchObject({ kind: ToHost.AiSend, chat: 'c1' });
+  });
+
+  it('keeps conflicted runs in the deck', () => {
+    expect(deckOf([], {}, [run({ status: RunStatus.Conflict, conflicts: ['src/Hero.svelte'] })])).toHaveLength(1);
+  });
+
+  it('says in one line where a run stands, for the AI panel link', () => {
+    expect(runLine(run())).toBe('Made the hero bigger');
+    expect(runLine(run({ status: RunStatus.Working }))).toBe('OpenCode is working in its own worktree.');
+    expect(runLine(run({ status: RunStatus.Conflict, conflicts: ['a.css'] }))).toBe('Conflicts in a.css.');
   });
 });

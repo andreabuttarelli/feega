@@ -92,6 +92,7 @@
   import ProposalsMenu from './ProposalsMenu.svelte';
   import ReviewDeck from './ReviewDeck.svelte';
   import SwipeOverlay from './SwipeOverlay.svelte';
+  import { swipe } from './swipe-state.svelte';
   import AgentSummary from './AgentSummary.svelte';
   import { Period, summaryOf, type SummaryItem } from './agent-summary';
   import { Verdict, deckOf, type DeckCard, type DeckTake } from './review-deck';
@@ -2847,7 +2848,6 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let proposalOverview = $state<ProposalOverview | null>(null);
   let summaryPeriod = $state(Period.Today);
   let deckFocus = $state<string | null>(null);
-  let swipeOpen = $state(false);
   const SWIPE_CODE = 'KeyS';
   const deckCards = $derived(deckOf(proposals, proposalOverview?.shape ?? {}, ai.runs));
   const agentRows = $derived(summaryOf(proposals, proposalOverview?.decided ?? [], proposalOverview?.suggestions ?? [], summaryPeriod, Date.now()));
@@ -3975,7 +3975,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     }
     if (e.altKey && e.code === SWIPE_CODE && !typing(e)) {
       e.preventDefault();
-      swipeOpen = !swipeOpen;
+      swipe.open = !swipe.open;
       return;
     }
     const cmd = e.metaKey || e.ctrlKey;
@@ -4051,7 +4051,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
 <ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} swipe={deckCards.length} {swipeOpen} onswipe={() => (swipeOpen = !swipeOpen)} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
@@ -4408,7 +4408,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
           {/if}
         {:else}
           {#if previewState === Preview.Ready}
-            <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipeOpen = true)}>{deckCards.length > 0 ? `${deckCards.length} to review in Swipe` : 'Open Swipe'}</button>
+            <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipe.open = true)}>{deckCards.length > 0 ? `${deckCards.length} to review in Swipe` : 'Open Swipe'}</button>
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
           {:else}
             <p class="empty">{emptyText(previewState)}</p>
@@ -4468,8 +4468,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
 </div>
 
 {#snippet chat()}
-  {#if swipeOpen && previewState === Preview.Ready}
-    <SwipeOverlay onclose={() => (swipeOpen = false)}>
+  {#if swipe.open}
+    <SwipeOverlay onclose={() => (swipe.open = false)}>
       {#snippet children()}
         <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
       {/snippet}

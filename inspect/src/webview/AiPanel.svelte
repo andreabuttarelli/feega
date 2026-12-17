@@ -50,7 +50,8 @@
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
   import { activityOf, changesAt } from './chat-activity';
-  import AgentReview from './AgentReview.svelte';
+  import { swipe } from './swipe-state.svelte';
+  import { runLine } from './run-card';
   import WorkingDot from './WorkingDot.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
@@ -601,7 +602,10 @@
       {/if}
     {/each}
     {#each runsHere as run (run.id)}
-      <AgentReview {run} onapprove={() => host({ kind: ToHost.AgentRunApprove, id: run.id })} onreject={() => host({ kind: ToHost.AgentRunReject, id: run.id })} onenter={() => host({ kind: ToHost.AgentRunEnter, id: run.id })} onagain={(again) => tohost({ kind: ToHost.AiSend, text: again, context: null, images: [] })} />
+      <p class="run-link" data-testid="agent-review" data-status={run.status}>
+        <span>{runLine(run)}</span>
+        <button type="button" class="link" data-testid="agent-review-swipe" onclick={() => (swipe.open = true)}>Review in Swipe</button>
+      </p>
     {/each}
     {#if activity}<p class="activity" data-testid="ai-activity" aria-live="polite">{activity}</p>{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
@@ -1354,15 +1358,20 @@
     font-size: var(--ui-text-xs);
   }
 
-  .run-note {
+  .run-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     margin: 0;
-    padding: 4px 8px;
+    padding: 6px 8px;
     border-radius: var(--ui-radius-md);
-    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    background: var(--ui-input);
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
   }
 
+  .run-link .link,
   .run-note .link {
     padding: 0;
     border: 0;
@@ -1370,6 +1379,16 @@
     color: var(--ui-accent);
     font: inherit;
     cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .run-note {
+    margin: 0;
+    padding: 4px 8px;
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
   .sent-images {
