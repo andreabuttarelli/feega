@@ -60,9 +60,11 @@
   import FlowArrows from './FlowArrows.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Play from '@lucide/svelte/icons/play';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import PlayView from './PlayView.svelte';
-  import { PLAY_KEY, focusedKey, liveKeys, pageDevices, pageKeys } from './page-view';
+  import { dropOf, type Drop } from './reorder';
+  import { PLAY_KEY, focusedKey, liveKeys, pageDevices, pageKeys, snugPage } from './page-view';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
@@ -101,9 +103,9 @@
   import type { VariantsView } from '../host/page-variants';
   import type { Proposal } from '../host/proposals/proposal';
 
-  type Props = { focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; canUndo?: boolean; onundo?: () => void; onedit?: (at: Point) => void; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { focus = null, synced = false, account = null, details = true, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { focus = null, synced = false, account = null, details = true, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, canUndo = false, onundo = () => undefined, onedit = () => undefined, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, oncomment, onclose, changed }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const rows = $derived(focus === null ? (swarm ? withReached(rowsIn, reached) : []) : rowsIn.filter((row) => row.route === focus));
@@ -168,14 +170,21 @@
     }
   });
 
-  const heights = $derived(Object.fromEntries(Object.entries(snaps).filter(([, snap]) => snap.height > 0).map(([key, snap]) => [key, snap.height])));
+  let liveHeights = $state<Record<string, number>>({});
+  const heights = $derived.by(() => {
+    const known = Object.fromEntries(Object.entries(snaps).filter(([, snap]) => snap.height > 0).map(([key, snap]) => [key, snap.height]));
+
+    return focus === null ? known : { ...known, ...Object.fromEntries(Object.entries(liveHeights).map(([key, tall]) => [key, Math.max(tall, known[key] ?? 0)])) };
+  });
+  const grew = (key: string, tall: number) => tall > (liveHeights[key] ?? 0) && (liveHeights[key] = tall);
   const treeOfRow = (route: string, states: PageRow['states']) => treeOf(route, states, snaps[`${route}::${Size.Desktop}`]?.branches);
   const cards = flowStates({ frames: () => layout.frames, routes: () => rows.map((r) => r.route), base: () => base, synced: () => synced, account: () => account, removed: () => removed, moving: () => moving, rerun });
   onDestroy(cards.close);
   const trees = $derived(Object.fromEntries(rows.map((r) => [r.route, treeOfRow(r.route, r.states).filter((node) => !removed.includes(node.key))])));
   const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));
   const shownTrees = $derived(focus === null ? Object.fromEntries(open.filter((route) => trees[route]).map((route) => [route, trees[route]])) : {});
-  const auto = $derived(sectionedLayout(rows, focus === null ? cards.gates : {}, focus === null ? devices : pageDevices(focus), heights, shownTrees));
+  const roomy = $derived(sectionedLayout(rows, focus === null ? cards.gates : {}, focus === null ? devices : pageDevices(focus), heights, shownTrees));
+  const auto = $derived(focus === null ? roomy : { ...roomy, ...snugPage(roomy) });
   const fullNow = $derived(focus === null ? full : pageKeys(focus));
   const placed = $derived(placedFrames(auto.frames, focus === null ? boxes : {}, focus === null ? hidden : [], focus === null ? copies : [], fullNow, heights));
   const boxedBounds = $derived([...Object.values(focus === null ? boxes : {}).map((box) => ({ x: box.x, y: box.y, width: box.w, height: box.h })), ...(fullNow.length > 0 ? placed : [])].reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.width, height: box.height }), auto.bounds));
@@ -205,11 +214,12 @@
 
   const WAYS: Record<string, StateWay> = { force: StateWay.Force, visit: StateWay.Visit, data: StateWay.Data };
 
-  const extrasOf = (f: CanvasFrame): Partial<SnapJob> => (f.variant ? { state: { way: WAYS[f.variant.way!], kind: f.variant.key.split(':state:')[1] } } : { branches: f.size === Size.Desktop });
+  const extrasOf = (f: CanvasFrame): Partial<SnapJob> => (f.variant ? { state: { way: WAYS[f.variant.way!], kind: f.variant.key.split(':state:')[1] } } : { branches: f.size === Size.Desktop && focus === null });
 
   const retaking = new Set<string>();
 
   function retake(key: string, frame: HTMLIFrameElement, geometry: Geometry) {
+    focus !== null && onframe(key);
     const f = layout.frames.find((one) => one.key === key);
     if (!f || f.target === null || retaking.has(key) || !retakeNeeded(snaps[key]?.geometry, geometry)) {
       return;
@@ -228,8 +238,12 @@
     if (moving) {
       return;
     }
+<<<<<<< HEAD
     queue.want(layout.frames.filter(wanted).map(jobOf), view, viewport);
     refreshing = queue.stale();
+=======
+    queue.want(layout.frames.filter(wanted).map(jobOf), view, viewport, focus === null ? [] : pageKeys(focus));
+>>>>>>> b9068a2a9 (Speed up page view and add element overlays)
   });
 
   let seen = untrack(() => changed);
@@ -296,7 +310,11 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => ((devices = toggleDevice(devices, route, size)), planLayout());
+<<<<<<< HEAD
   let shell = $state<{ claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean }>();
+=======
+  let shell = $state<{ claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean; fitStart: () => void }>();
+>>>>>>> b9068a2a9 (Speed up page view and add element overlays)
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -1004,6 +1022,45 @@
 
   $effect(() => onselect(askContext));
 
+  let seenCurrent: Pick | null = null;
+
+  $effect(() => {
+    const now = current;
+    untrack(() => {
+      const before = seenCurrent;
+      seenCurrent = now;
+      if (focus === null) {
+        return;
+      }
+      if (now === null) {
+        before !== null && picks.clear();
+        return;
+      }
+      const first = picks.list[0];
+      if (!first || slotOf(first.pick) !== slotOf(now)) {
+        picks.adopt([{ card: first?.card ?? focusedKey(focus, selected), pick: now }]);
+      }
+    });
+  });
+
+  let framedFor = untrack(() => focus);
+
+  $effect(() => {
+    const now = focus;
+    if (now === framedFor) {
+      return;
+    }
+    framedFor = now;
+    untrack(async () => {
+      selected = null;
+      picks.clear();
+      if (now !== null) {
+        await tick();
+        shell?.fitStart();
+      }
+    });
+  });
+
   $effect(() => {
     const first = picks.list[0];
     untrack(() => focus !== null && onpick(first?.pick ?? null, first?.card ?? null));
@@ -1013,6 +1070,9 @@
     picks.choose(frame.key, pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width), mode);
 
   async function clicked(frame: CanvasFrame, e: MouseEvent) {
+    if (heldClick) {
+      return;
+    }
     if (!cards.isCard(frame)) {
       openFrame(frame);
       return;
@@ -1041,10 +1101,80 @@
   }
 
   async function doubled(frame: CanvasFrame, e: MouseEvent) {
-    if (!cards.isCard(frame) || cards.holdBack(frame) || !(await pickIn(frame, e, e.shiftKey ? PickMode.Add : PickMode.Replace))) {
+    if (!cards.isCard(frame) || cards.holdBack(frame)) {
       openFrame(frame);
+      return;
+    }
+    const at = pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width);
+    if (!(await picks.choose(frame.key, at, e.shiftKey ? PickMode.Add : PickMode.Replace))) {
+      openFrame(frame);
+      return;
+    }
+    if (focus !== null) {
+      selected = frame.key;
+      await tick();
+      onedit(at);
     }
   }
+
+  type Reorder = { frame: CanvasFrame; box: DOMRect; pick: Pick; active: boolean };
+
+  const DRAG_SLOP_PX = 6;
+  let reorder: Reorder | null = null;
+  let dragStart: Point = { x: 0, y: 0 };
+  let heldClick = false;
+  let drop = $state<{ card: string; drop: Drop } | null>(null);
+
+  const insidePick = (at: Point, rect: Pick['rect']) => at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
+
+  function pressElement(frame: CanvasFrame, e: PointerEvent) {
+    const first = picks.list[0];
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (focus === null || e.button !== 0 || picks.list.length !== 1 || first.card !== frame.key) {
+      return;
+    }
+    dragStart = pointInCard({ x: e.clientX, y: e.clientY }, box, frame.width);
+    if (!insidePick(dragStart, first.pick.rect)) {
+      return;
+    }
+    reorder = { frame, box, pick: first.pick, active: false };
+    window.addEventListener('pointermove', dragElement);
+    window.addEventListener('pointerup', dropElement, { once: true });
+  }
+
+  async function dragElement(e: PointerEvent) {
+    if (!reorder) {
+      return;
+    }
+    const at = pointInCard({ x: e.clientX, y: e.clientY }, reorder.box, reorder.frame.width);
+    if (!reorder.active && Math.hypot(at.x - dragStart.x, at.y - dragStart.y) < DRAG_SLOP_PX) {
+      return;
+    }
+    reorder.active = true;
+    const target = await bridge.at(reorder.frame.key, at);
+    const found = reorder && isElement(target) ? dropOf(reorder.pick, target, at) : null;
+    drop = found && reorder ? { card: reorder.frame.key, drop: found } : null;
+  }
+
+  function dropElement() {
+    window.removeEventListener('pointermove', dragElement);
+    const done = reorder?.active ? drop : null;
+    const dragged = reorder?.active ?? false;
+    const pick = reorder?.pick;
+    reorder = null;
+    drop = null;
+    if (!dragged) {
+      return;
+    }
+    heldClick = true;
+    setTimeout(() => (heldClick = false));
+    done && pick && ondrop(pick, done.drop);
+  }
+
+  const dropCard = $derived(drop ? (cardFrames.find((f) => f.key === drop!.card) ?? null) : null);
+  const dropBox = $derived(drop && dropCard ? worldRect(dropCard, { x: drop.drop.line.x, y: drop.drop.line.y, width: drop.drop.line.w, height: drop.drop.line.h }) : null);
+
+  onDestroy(() => (window.removeEventListener('pointermove', dragElement), window.removeEventListener('pointerup', dropElement)));
 
   const COMMENT_KEY = 'KeyC';
   const DELETE_CODES = ['Delete', 'Backspace'];
@@ -1163,6 +1293,8 @@
   ondblopen={doubled}
   onlabeldown={pressFrame}
   onclose={closeOrDeselect}
+  onpress={pressElement}
+  onheight={grew}
   onhover={hoverFrame}
   onaim={aim}
   onuser={() => turnCamera(CameraEvent.Gesture)}
@@ -1174,7 +1306,7 @@
     <RecordedFlows cards={recorded.cards} rows={recorded.rows} {replaying} onopen={openRecorded} {onreplay} {onsignin} {signinIcon} />
     <StickyNotes notes={focus === null ? notes : []} scale={view.scale} onchange={onnotes} />
     <VariantBand cards={band.cards} active={pageVariants?.active ?? null} onpick={pickedVariant} />
-    {#each layout.rows as row (row.route)}
+    {#each focus === null ? layout.rows : [] as row (row.route)}
       <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${deskOf(row.route)?.x ?? row.x}px;top:${deskOf(row.route)?.y ?? row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onpointerdown={(e) => (e.target === e.currentTarget || (e.target as Element).closest('.name')) && deskOf(row.route) && pressFrame(deskOf(row.route)!, e)} onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route}>{externalLabel(row.route)}</button>{/if}{#if isExternal(row.route)}<span class="tag" data-testid="canvas-external" title="A web page from outside this project">external</span>{/if}{#if details && problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if details && chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}</h2>
     {/each}
   {/snippet}
@@ -1193,6 +1325,7 @@
     {#each pickBoxes as one (one.id)}
       <div class="pick" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}><div class="tags"><span class="label"><Breadcrumb pick={one.pick} onselect={() => undefined} compact /></span></div></div>
     {/each}
+    {#if dropBox}<div class="pick drop" data-testid="drop-line" style={`left:${dropBox.x}px;top:${dropBox.y}px;width:${dropBox.width}px;height:${dropBox.height}px`}></div>{/if}
     {#if aimedBox}<div class="pick aimed" data-testid="hover-outline" style={`left:${aimedBox.x}px;top:${aimedBox.y}px;width:${aimedBox.width}px;height:${aimedBox.height}px`}></div>{/if}
     <div class="frame-tools" data-testid="frame-tools">
       {#each pageFrames.filter((f) => f.target !== null && (f.key === selected || isCopy(f.key))) as f (f.key)}
@@ -1234,6 +1367,7 @@
   {#snippet bar()}
     {#if focus !== null}
       <button type="button" aria-label="Back to Flows" title="Back to Flows (Esc)" data-testid="page-back" onclick={onclose}><ArrowLeft size={16} strokeWidth={1.5} /></button>
+      <button type="button" aria-label="Undo" title="Undo (Cmd+Z)" data-testid="page-undo" disabled={!canUndo} onclick={onundo}><Undo2 size={16} strokeWidth={1.5} /></button>
       <button type="button" class:on={playing !== null} aria-label="Play" title="Play the page (P)" data-testid="page-play" onclick={togglePlay}><Play size={16} strokeWidth={1.5} /></button>
     {/if}
     {#if focus === null}
@@ -1439,6 +1573,10 @@
     position: absolute;
     outline: calc(2px / var(--zoom)) solid var(--ui-accent);
     pointer-events: none;
+  }
+
+  .pick.drop {
+    outline-style: dashed;
   }
 
   .pick.aimed {

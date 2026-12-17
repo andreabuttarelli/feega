@@ -66,10 +66,16 @@
     ondblopen?: (frame: F, event: MouseEvent) => void;
     onuser?: () => void;
     onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
+    onheight?: (key: string, height: number) => void;
+    onpress?: (frame: F, event: PointerEvent) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
+<<<<<<< HEAD
   let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, card }: Props = $props();
+=======
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+>>>>>>> b9068a2a9 (Speed up page view and add element overlays)
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -175,6 +181,12 @@
     before = null;
     touched = back.touched;
     glideTo(back.view);
+  }
+
+  export function fitStart() {
+    before = null;
+    touched = false;
+    view = fitView(startBounds ?? bounds, viewport);
   }
 
   export function fitAll() {
@@ -349,6 +361,7 @@
       key !== null && reveal(key);
       return;
     }
+    event.data.documentHeight > 0 && onheight(key, event.data.documentHeight);
     painted[key] = event.data.geometry;
     paintedAt[key] = performance.now();
     tryReveal(key);
@@ -538,7 +551,7 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame)} class:blend={imageOf(frame.key) !== undefined} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
+        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}

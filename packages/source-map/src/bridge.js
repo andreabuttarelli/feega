@@ -307,7 +307,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
   if (!nested) {
-    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win) }));
+    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: doc.documentElement.scrollHeight }));
   }
 }
 

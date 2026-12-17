@@ -40,6 +40,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const running = new Map<string, number>();
   const generation = new Map<string, number>();
   let held = false;
+  let urgent = new Set<string>();
   let jobs: SnapJob[] = [];
   let view: CanvasView = { scale: 1, x: 0, y: 0 };
   let viewport: Viewport = { w: 0, h: 0 };
@@ -51,8 +52,9 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const rank = (job: SnapJob) => gapToCentre(job, view, viewport) + (touches(job, view, viewport, NO_MARGIN) ? 0 : OFF_SCREEN_PENALTY);
 
   function pump() {
-    while (!held && running.size < max) {
-      const next = jobs.filter(waiting).sort((a, b) => rank(a) - rank(b))[0];
+    while (!held) {
+      const queued = jobs.filter(waiting);
+      const next = queued.find((job) => urgent.has(job.key)) ?? (running.size < max ? queued.sort((a, b) => rank(a) - rank(b))[0] : undefined);
       if (!next) {
         return;
       }
@@ -76,7 +78,11 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     }
     outdated.delete(job.key);
     if (snap) {
+<<<<<<< HEAD
       snaps.set(job.key, { ...snap, target: job.target, device: job.device });
+=======
+      snaps.set(job.key, { ...snap, branches: snap.branches ?? snaps.get(job.key)?.branches, target: job.target });
+>>>>>>> b9068a2a9 (Speed up page view and add element overlays)
     } else {
       failed.add(job.key);
     }
@@ -84,8 +90,9 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     pump();
   }
 
-  function want(next: SnapJob[], nextView: CanvasView, nextViewport: Viewport) {
+  function want(next: SnapJob[], nextView: CanvasView, nextViewport: Viewport, first: string[] = []) {
     jobs = next;
+    urgent = new Set(first);
     view = nextView;
     viewport = nextViewport;
     pump();

@@ -24,6 +24,10 @@ export function flowPicks({ at, follow }: PickPorts) {
       return list;
     },
 
+    adopt(next: CardPick[]) {
+      set(next);
+    },
+
     async choose(card: string, point: Point, mode: PickMode): Promise<boolean> {
       const found = await at(card, point);
       if (!isElement(found)) {
