@@ -1,7 +1,8 @@
 import type { ComponentRow } from '../host/component-list';
 import type { Focus } from './focus';
+import type { PropValue } from './prop-controls';
 
-export const componentFocus = (row: Pick<ComponentRow, 'name' | 'file'>): Focus => ({ name: row.name, source: { file: row.file, line: 1, col: 1 }, index: 0, usage: null, alone: true });
+export const componentFocus = (row: Pick<ComponentRow, 'name' | 'file'>, props?: Record<string, PropValue>): Focus => ({ name: row.name, source: { file: row.file, line: 1, col: 1 }, index: 0, usage: null, alone: true, ...(props ? { props } : {}) });
 
 export const keyOfComponent = (row: ComponentRow) => `${row.file}::${row.name}`;
 

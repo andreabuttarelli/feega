@@ -41,10 +41,11 @@ function show(items: DesignItem[], extra: { drift?: DriftView; typography?: Type
   const asked: string[] = [];
   const buttonExceptions: DriftPlace[] = [];
   const focused: ComponentRow[] = [];
-  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: Source) => opened.push(at), onrestore: (scope: DriftScope, token: string, at: DriftPlace) => restored.push([scope, token, at]), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), onfocus: (row: ComponentRow) => focused.push(row), ...extra } });
+  const props: (Record<string, unknown> | undefined)[] = [];
+  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: Source) => opened.push(at), onrestore: (scope: DriftScope, token: string, at: DriftPlace) => restored.push([scope, token, at]), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), onfocus: (row: ComponentRow, withProps?: Record<string, unknown>) => (focused.push(row), props.push(withProps)), ...extra } });
   flushSync();
 
-  return { edits, opened, linked, excepted, restored, asked, buttonExceptions, focused };
+  return { edits, opened, linked, excepted, restored, asked, buttonExceptions, focused, props };
 }
 
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
@@ -606,6 +607,24 @@ describe('design system component carousel', () => {
     previous();
 
     expect(focused).toEqual([]);
+  });
+
+  it('opens Focus with the props of the variant on show', () => {
+    const { focused, props } = show([brand], { components: [button], previews: carousel(3).set });
+
+    next();
+    click(document.querySelector('[data-testid=component-card]')!);
+
+    expect(focused).toEqual([button]);
+    expect(props).toEqual([{ kind: 'kind=0' }]);
+  });
+
+  it('opens Focus on the default props while the default slide is shown', () => {
+    const { props } = show([brand], { components: [button], previews: carousel(3).set });
+
+    click(document.querySelector('[data-testid=component-card]')!);
+
+    expect(props).toEqual([undefined]);
   });
 
   it('steps with the arrow keys while the card has focus', () => {

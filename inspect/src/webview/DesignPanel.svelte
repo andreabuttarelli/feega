@@ -16,13 +16,14 @@
   import DriftList from './DriftList.svelte';
   import Paged from './Paged.svelte';
   import TypographyPreview from './TypographyPreview.svelte';
+  import type { PropValue } from './prop-controls';
   import { NO_PREVIEWS, type ComponentPreviews } from './component-previews.svelte';
   import ComponentsGallery from './ComponentsGallery.svelte';
   import ComponentsSection from './ComponentsSection.svelte';
   import { driftFor, styleBadge, totalLabel, unlinkedTotal } from './design-drift';
   import { tokenPreview } from './token-preview';
 
-  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void; components?: ComponentRow[]; onfocus?: (row: ComponentRow) => void; previews?: ComponentPreviews };
+  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void; components?: ComponentRow[]; onfocus?: (row: ComponentRow, props?: Record<string, PropValue>) => void; previews?: ComponentPreviews };
 
   let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined, components = [], onfocus = () => undefined, previews: componentShots = NO_PREVIEWS }: Props = $props();
 

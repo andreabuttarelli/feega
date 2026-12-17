@@ -19,3 +19,7 @@ export const slidesOf = (variants: Variant[]): Slide[] => (variants.length ? [{ 
 export const stepOf = (index: number, delta: number, count: number): number => (count ? (index + delta + count) % count : 0);
 
 export const indicatorOf = (index: number, count: number): Position => (count <= MAX_DOTS ? { kind: Indicator.Dots, index, count } : { kind: Indicator.Count, text: `${index + 1}/${count}` });
+
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export const differentFrom = (variants: Variant[], defaults: Record<string, unknown>): Variant[] => variants.filter((variant) => Object.entries(variant.props).some(([name, value]) => !sameValue(value, defaults[name])));

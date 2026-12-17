@@ -4,10 +4,11 @@
   import type { ComponentRow } from '../host/component-list';
   import { Indicator, indicatorOf, slidesOf, stepOf } from './component-carousel';
   import type { ComponentPreviews } from './component-previews.svelte';
+  import type { PropValue } from './prop-controls';
   import { folderGroups, keyOfComponent } from './components';
   import { placesLabel } from './design-groups';
 
-  type Props = { rows: ComponentRow[]; onfocus: (row: ComponentRow) => void; previews: ComponentPreviews };
+  type Props = { rows: ComponentRow[]; onfocus: (row: ComponentRow, props?: Record<string, PropValue>) => void; previews: ComponentPreviews };
 
   let { rows, onfocus, previews }: Props = $props();
 
@@ -63,7 +64,7 @@
             {@const broken = variant ? previews.variantFailed(row, variant) : previews.failed(row)}
             {@const position = indicatorOf(at, slides.length)}
             <div class="cell">
-              <button type="button" class="card" data-testid="component-card" data-name={row.name} title={row.file} onclick={() => onfocus(row)} onkeydown={(event) => arrow(event, row)} use:whenSeen={() => previews.want(row)}>
+              <button type="button" class="card" data-testid="component-card" data-name={row.name} title={row.file} onclick={() => onfocus(row, variant?.props)} onkeydown={(event) => arrow(event, row)} use:whenSeen={() => previews.want(row)}>
                 <span class="preview" data-testid="component-preview">
                   {#if png}
                     <img src={png} alt="" />

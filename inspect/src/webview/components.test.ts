@@ -7,6 +7,10 @@ const row = (name: string, folder: string, uses = 0): ComponentRow => ({ name, f
 const rows = [row('Button', 'lib/ui', 4)];
 
 describe('componentFocus', () => {
+  it('carries the props the component should open with', () => {
+    expect(componentFocus(rows[0], { kind: 'ghost' }).props).toEqual({ kind: 'ghost' });
+  });
+
   it('opens the component alone, from the top of its file', () => {
     expect(componentFocus(rows[0])).toEqual({ name: 'Button', source: { file: 'src/lib/ui/Button.svelte', line: 1, col: 1 }, index: 0, usage: null, alone: true });
   });

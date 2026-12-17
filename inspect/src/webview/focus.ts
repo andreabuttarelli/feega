@@ -1,5 +1,6 @@
 import { DEFAULT_THEME, ThemeKind, type Apply, type Theme } from '@feega/live-edit/themes';
 import type { LayerNode, Pick, Source } from '../messages';
+import type { PropValue } from './prop-controls';
 
 export enum View {
   Page = 'page',
@@ -8,7 +9,7 @@ export enum View {
 
 export type FocusUsage = { at: Source; which: { index: number; count: number } };
 
-export type Focus = { name: string; source: Source; index: number; usage: FocusUsage | null; alone?: true };
+export type Focus = { name: string; source: Source; index: number; usage: FocusUsage | null; alone?: true; props?: Record<string, PropValue> };
 
 type Row = Omit<LayerNode, 'tag' | 'display' | 'direction' | 'position' | 'children'>;
 

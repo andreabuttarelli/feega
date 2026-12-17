@@ -255,6 +255,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
   import { componentPreviews, type Saved, type Shot } from './component-previews.svelte';
+  import { differentFrom } from './component-carousel';
   import type { ComponentRow } from '../host/component-list';
   import { addExample, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage } from './pages';
   import type { PageRoute } from '../host/page-route';
@@ -1399,6 +1400,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
       untrack(showChosenProps);
       sendProps();
       askUsageProps();
+      applyInitialProps();
     },
     zoomed: (zoom) => ((zoomNow = zoom), moved()),
     focused: (count, mode, reason, detail) => {
@@ -1749,6 +1751,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const THUMB_POLL_MS = 100;
   const PNG_DATA_URL = 'data:image/png;base64,';
 
+  let initialProps: Record<string, PropValue> | null = null;
   let thumbing = $state(false);
   let thumbFocused: ((mounted: boolean) => void) | null = null;
   let thumbStatus: MountStatus | null = null;
@@ -1776,7 +1779,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     bridge.useFocus(true);
     const mountedOk = await mountedAlone(row);
     const status = mountedOk ? await statusOfThumb() : null;
-    const found = status ? (variantsOf(controlsOf(status.controls, status.props)).variants ?? []) : [];
+    const found = status ? differentFrom(variantsOf(controlsOf(status.controls, status.props)).variants ?? [], status.props) : [];
     variant && status && bridge.mountProps({ ...status.props, ...variant.props }, null);
     await pause(THUMB_SETTLE_MS);
     const png = mountedOk ? await bridge.capture(null, 0, { selector: COMPONENT_ROOT, scale: THUMB_SCALE }) : null;
@@ -1799,8 +1802,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     shots.resume();
   });
 
-  function openComponent(row: ComponentRow) {
-    enterFocus(componentFocus(row));
+  function openComponent(row: ComponentRow, props?: Record<string, PropValue>) {
+    enterFocus(componentFocus(row, props));
   }
 
   function chooseExample(pattern: string, path: string) {
@@ -3301,6 +3304,12 @@ import { FocusMode, type MountStatus } from './page-bridge';
     sendProps();
   }
 
+  function applyInitialProps() {
+    const wanted = initialProps;
+    initialProps = null;
+    wanted && Object.entries(wanted).forEach(([name, value]) => setProp(name, value));
+  }
+
   function setGrid(on: boolean) {
     showGrid = on;
     if (on) {
@@ -3383,6 +3392,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     focusReported = false;
     canvasShown = null;
     focus = next;
+    initialProps = next.props ?? null;
     viewing = View.Focus;
     reopening = false;
     mount = null;

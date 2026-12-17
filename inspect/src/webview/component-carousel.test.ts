@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEY, Indicator, MAX_DOTS, indicatorOf, slidesOf, stepOf } from './component-carousel';
+import { DEFAULT_KEY, Indicator, MAX_DOTS, differentFrom, indicatorOf, slidesOf, stepOf } from './component-carousel';
 import type { Variant } from './prop-controls';
 
 const variant = (label: string): Variant => ({ label, props: { kind: label } });
@@ -41,5 +41,19 @@ describe('indicatorOf', () => {
 
   it('collapses to a position count when there are too many dots', () => {
     expect(indicatorOf(2, MAX_DOTS + 6)).toEqual({ kind: Indicator.Count, text: `3/${MAX_DOTS + 6}` });
+  });
+});
+
+describe('differentFrom', () => {
+  const both = (kind: string, size: string): Variant => ({ label: `kind=${kind} · size=${size}`, props: { kind, size } });
+
+  it('drops the variant that is the default props', () => {
+    const variants = [both('primary', 'sm'), both('primary', 'lg'), both('ghost', 'sm')];
+
+    expect(differentFrom(variants, { kind: 'primary', size: 'sm', label: 'Go' }).map((v) => v.label)).toEqual(['kind=primary · size=lg', 'kind=ghost · size=sm']);
+  });
+
+  it('keeps every variant when none is the default', () => {
+    expect(differentFrom([both('ghost', 'lg')], { kind: 'primary', size: 'sm' })).toHaveLength(1);
   });
 });

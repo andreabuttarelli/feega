@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { openPanel } from './harness.mts';
 
 const SHOTS = process.env.SHOTS!;
-const COMPONENT = process.env.DS_COMPONENT ?? 'Modal';
+const COMPONENT = process.env.DS_COMPONENT ?? 'Button';
 const SETTLE_MS = 6000;
 mkdirSync(SHOTS, { recursive: true });
 
@@ -30,12 +30,6 @@ await page.waitForFunction(() => document.querySelectorAll('[data-testid=compone
 await page.waitForTimeout(500);
 assert.equal(await page.locator('[data-testid=component-props]').count(), 0, 'chevrons do not open Focus');
 await shot('1b-carousel-mid');
-await buttonCell.locator('[data-testid=component-next]').click();
-await buttonCell.locator('[data-testid=component-next]').click();
-await page.waitForFunction(() => document.querySelectorAll('[data-testid=component-skeleton]').length === 0, undefined, { timeout: 30000 });
-await page.waitForTimeout(500);
-await shot('1c-carousel-ghost');
-
 await page.locator(`[data-testid=component-card][data-name=${COMPONENT}]`).click();
 await page.locator('[data-testid=component-props]').waitFor({ timeout: 8000 }).catch(async (e) => {
   await shot('2-failed');
@@ -43,7 +37,9 @@ await page.locator('[data-testid=component-props]').waitFor({ timeout: 8000 }).c
 });
 await page.waitForTimeout(2500);
 await shot('2-focus-from-design-system');
-assert.ok((await page.locator('[data-testid=layers]').innerText()).includes(COMPONENT));
+if (COMPONENT === 'Button') {
+  assert.equal(await page.locator('[data-field=kind]').inputValue(), 'ghost', 'Focus opens on the shown variant');
+}
 console.log('props', (await page.locator('[data-testid=component-props]').count()) > 0 ? 'mount' : 'snapshot');
 
 await panel.close();
