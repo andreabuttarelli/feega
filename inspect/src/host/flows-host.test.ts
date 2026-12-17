@@ -25,7 +25,16 @@ describe('flowsHost', () => {
 
     await h.show();
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], layout: emptyFlowLayout(), swarm: null }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], layout: emptyFlowLayout(), swarm: null, account: null }]);
+  });
+
+  it('sends the test account the project documents in its env example', async () => {
+    const { host: h, posted } = await host();
+    await writeFile(join(root, '.env.example'), 'TEST_USER_EMAIL=demo@example.com\nTEST_USER_PASSWORD=demo-password\n');
+
+    await h.show();
+
+    expect(posted[0]).toMatchObject({ kind: ToView.Flows, account: { email: 'demo@example.com', password: 'demo-password' } });
   });
 
   it('sends the swarm scenario the project keeps, as written', async () => {
@@ -35,7 +44,7 @@ describe('flowsHost', () => {
 
     await h.show();
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], layout: emptyFlowLayout(), swarm: '{"personas":[]}' }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], layout: emptyFlowLayout(), swarm: '{"personas":[]}', account: null }]);
   });
 
   it('saves a flow and tells the view what is on disk now', async () => {
@@ -43,7 +52,7 @@ describe('flowsHost', () => {
 
     await h.save(flow, [{ path: 'f/01.webp', data: 'data:image/webp;base64,AAAA' }]);
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow, images: { 'f/01.webp': 'data:image/webp;base64,AAAA' } }], notes: [], layout: emptyFlowLayout(), swarm: null }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow, images: { 'f/01.webp': 'data:image/webp;base64,AAAA' } }], notes: [], layout: emptyFlowLayout(), swarm: null, account: null }]);
   });
 
   it('keeps notes for the next time', async () => {

@@ -18,6 +18,7 @@ import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
 import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
 import { HOLD_RELEASE, holdOpen, releaseHold } from './hold.js';
+import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, freezePage } from './freeze.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
@@ -227,6 +228,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       });
     },
     [HOLD_RELEASE]: () => releaseHold(win),
+    [LOGIN]: (request) => {
+      const answer = reply;
+      fillLogin(win, request.account, (result) => answer({ type: LOGGED_IN, id: request.id, ...result }));
+    },
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
     [TREE]: () => {

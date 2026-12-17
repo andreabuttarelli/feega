@@ -3,6 +3,7 @@ import { branchesOfFrame, fullShotOf } from './canvas-shot';
 import { NOT_FOUND_ROUTE } from './page-states';
 import { pageUrlOf } from './app-address';
 import { StateWay, type Snap, type SnapJob } from './canvas-snaps';
+import { Context, urlIn } from './flow-context';
 
 export const THUMB_WIDTH = 720;
 export const MAX_SNAP_HEIGHT = 15000;
@@ -26,7 +27,7 @@ const loaded = (frame: HTMLIFrameElement) =>
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const DEFAULT_STATE = 'default';
-const DATA_PREFIX = 'feega-data:';
+export const DATA_PREFIX = 'feega-data:';
 
 let forcing: Promise<unknown> = Promise.resolve();
 
@@ -68,7 +69,7 @@ function capture(base: string, job: SnapJob): Promise<Snap | null> {
     frame.name = `${DATA_PREFIX}${job.state.kind}`;
   }
   const ready = loaded(frame);
-  frame.src = pageUrlOf(targetOf(job), base);
+  frame.src = urlIn(pageUrlOf(targetOf(job), base), job.context ?? Context.Open);
   document.body.appendChild(frame);
 
   return draw(frame, job, ready).finally(() => frame.remove());

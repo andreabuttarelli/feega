@@ -33,6 +33,18 @@ A page that fetches its data needs no library. For loading, error and empty, Fee
 
 Branches come from the page itself. Feega finds the buttons that open something, such as menus (`aria-expanded`, `aria-haspopup`), `<details>`, tabs and buttons that open a dialog, clicks each one in a hidden copy of the page, draws the result and puts the page back. Each result is a card under the page, with an arrow from the element that opened it. A submenu is one level further down, and no branch goes deeper. Links and form buttons are never clicked, and at most eight branches are drawn per page.
 
+### Live states and branches
+
+A state or branch card that is on screen is the real page, not a picture. Feega opens the page, repeats the path that led to the state, such as `Click 'Add'` then `Click 'New event'`, and holds the result open: clicking outside, losing focus or pressing `Escape` does not close it until you click inside the card. Loading, error and empty cards use the same data answers as their pictures. One click on an element inside selects it and sends it to the chat, like on a page card. Cards off screen stay pictures, and a file change repeats the path, so the state survives your edits.
+
+Each step is found by its source line first, then by role and accessible name, then by its text. After a file change Feega looks for branches again: new menus appear and removed ones disappear.
+
+When a card cannot reach its state, it shows an alert naming the step, such as `button 'Add' not found` or `menu 'New event' no longer opens`, and never a half-opened state. The alert has `Update flow`, which finds the path again, and `Remove`. The toolbar shows how many flows are broken, such as `2 broken flows`, and a click on it goes to the first.
+
+### Before and after login
+
+When a page redirects to the login page without a session, Flows splits into `Before login` and `After login`, with the login step as a labelled arrow between them. Signed out cards run in a separate browser storage with no cookies, and signed in cards use the session from browser sign-in. Without a session, a card shows `Sign in to see this`, which opens that sign in. Or add a test account to `.env.example`, such as `TEST_USER_EMAIL` and `TEST_USER_PASSWORD`: Feega fills your login form with it in a hidden frame and keeps the session only in the open editor. Feega never types a password you did not put there.
+
 ## Problems
 
 Flows checks every page for what is broken, without recording anything. The checks run in the live cards already on the canvas. A page with no live card is loaded once in a hidden phone-sized frame, one page at a time and only while the canvas is not moving.

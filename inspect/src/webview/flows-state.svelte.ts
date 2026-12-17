@@ -5,6 +5,7 @@ import type { StepEvent } from './page-bridge';
 import { replayFlow, type ReplayDriver } from './flow-replay';
 import { resultsOf, type Results } from './flow-status';
 import { touchedFlows } from './flow-stale';
+import type { TestAccount } from '../host/test-account';
 
 export enum RecordPhase {
   Idle = 'idle',
@@ -23,7 +24,7 @@ export type FlowsDeps = {
 };
 
 export function flowsState(deps: FlowsDeps) {
-  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], layout: emptyFlowLayout(), results: {} as Results, stale: [] as string[], replaying: null as string | null });
+  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], layout: emptyFlowLayout(), results: {} as Results, stale: [] as string[], replaying: null as string | null, account: null as TestAccount | null });
 
   async function capture(index: number) {
     const png = await deps.shot();
@@ -94,10 +95,11 @@ export function flowsState(deps: FlowsDeps) {
 
       return true;
     },
-    show(flows: LoadedFlow[], notes: Note[], layout: FlowLayout = emptyFlowLayout()) {
+    show(flows: LoadedFlow[], notes: Note[], layout: FlowLayout = emptyFlowLayout(), account: TestAccount | null = null) {
       state.flows = flows;
       state.notes = notes;
       state.layout = layout;
+      state.account = account;
     },
     setLayout(layout: FlowLayout) {
       state.layout = layout;

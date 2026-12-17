@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOAD_TIMEOUT_MS, MAX_SNAP_HEIGHT, THUMB_WIDTH, capturer, liveSnap, scaleOf } from './canvas-capture';
 import { fullShotOf } from './canvas-shot';
 import type { SnapJob } from './canvas-snaps';
+import { Context } from './flow-context';
 
 vi.mock('./canvas-shot', async (original) => ({ ...(await original<typeof import('./canvas-shot')>()), fullShotOf: vi.fn() }));
 
@@ -33,6 +34,23 @@ describe('capturer', () => {
     await done;
 
     expect(frame.src).toBe('http://localhost:4700/preview/5173/about');
+  });
+});
+
+describe('capturer in a context', () => {
+  afterEach(() => (vi.unstubAllGlobals(), vi.useRealTimers()));
+
+  it('loads a signed out card on the signed out address, apart from the signed in session', async () => {
+    vi.useFakeTimers();
+    const frame = { style: {}, src: '', setAttribute: () => undefined, addEventListener: () => undefined, remove: () => undefined };
+    vi.stubGlobal('document', { createElement: () => frame, body: { appendChild: () => undefined } });
+    vi.stubGlobal('console', { ...console, warn: () => undefined });
+
+    const done = capturer('http://127.0.0.1:5173/')({ target: '/pricing', device: { w: 390, h: 800 }, context: Context.SignedOut } as SnapJob);
+    await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
+    await done;
+
+    expect(frame.src).toBe('http://localhost:5173/pricing');
   });
 });
 

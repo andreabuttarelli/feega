@@ -99,7 +99,7 @@ export function locateStep(win, step) {
   return rectOf(win, element);
 }
 
-function type(win, element, value) {
+export function typeInto(win, element, value) {
   const proto = Object.getPrototypeOf(element);
   Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(element, value);
   element.dispatchEvent(new win.Event('input', { bubbles: true }));
@@ -123,7 +123,7 @@ export function performStep(win, step) {
     if (!FIELDS.has(element.tagName)) {
       return false;
     }
-    type(win, element, step.value ?? '');
+    typeInto(win, element, step.value ?? '');
     return true;
   }
   if (step.kind === Kind.Hover) {
