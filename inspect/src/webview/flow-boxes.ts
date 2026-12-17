@@ -23,14 +23,6 @@ export enum GestureKind {
   Resize = 'resize'
 }
 
-export enum PickKind {
-  Select = 'select',
-  Create = 'create',
-  Snap = 'snap'
-}
-
-export type Pick = { kind: PickKind; key: string; size: Size };
-
 export const presetOf = (size: Size): { w: number; h: number } => ({ w: SIZES[size].width!, h: SIZES[size].height! });
 
 export const sizeOfBox = (box: { w: number; h: number }): Size | null => DEVICE_SIZES.find((size) => presetOf(size).w === box.w && presetOf(size).h === box.h) ?? null;
@@ -42,12 +34,17 @@ export const boxOfFrame = (frame: CanvasFrame): FrameBox => ({ x: frame.x, y: fr
 export const isPage = (frame: CanvasFrame) => frame.variant === undefined;
 
 const COPY_MARK = '::copy-';
+const DEVICE_MARK = '::device-';
 
-export const isCopy = (key: string) => key.includes(COPY_MARK);
+const markOf = (key: string) => [COPY_MARK, DEVICE_MARK].find((mark) => key.includes(mark));
 
-export const copyKey = (route: string, copies: string[]) => `${route}${COPY_MARK}${Math.max(0, ...copies.filter((key) => key.startsWith(`${route}${COPY_MARK}`)).map((key) => Number(key.split(COPY_MARK)[1]))) + 1}`;
+export const isCopy = (key: string) => markOf(key) !== undefined;
 
-export const copyNumber = (key: string) => Number(key.split(COPY_MARK)[1]);
+export const variantKey = (route: string, id: string) => `${route}${COPY_MARK}${id}`;
+
+export const variantIdOf = (key: string) => (key.includes(COPY_MARK) ? key.split(COPY_MARK)[1] : null);
+
+export const deviceKey = (route: string, copies: string[]) => `${route}${DEVICE_MARK}${Math.max(0, ...copies.filter((key) => key.startsWith(`${route}${DEVICE_MARK}`)).map((key) => Number(key.split(DEVICE_MARK)[1]))) + 1}`;
 
 const withBox = (frame: CanvasFrame, box: FrameBox): CanvasFrame => ({ ...frame, x: box.x, y: box.y, width: box.w, height: box.h, pageHeight: box.h });
 
@@ -61,7 +58,7 @@ export function placedFrames(frames: CanvasFrame[], boxes: Record<string, FrameB
       return box ? withBox(frame, box) : frame;
     });
   const made = copies.flatMap((key) => {
-    const route = key.split(COPY_MARK)[0];
+    const route = key.split(markOf(key)!)[0];
     const base = frames.find((frame) => isPage(frame) && frame.key === frameKey(route, Size.Desktop));
     const box = boxes[key];
 
@@ -116,24 +113,6 @@ export function freeBox(source: FrameBox, dims: { w: number; h: number }, others
   }
 
   return box;
-}
-
-export const snappedBox = (box: FrameBox, size: Size): FrameBox => ({ x: box.x, y: box.y, ...presetOf(size) });
-
-type Sibling = { key: string; box: FrameBox };
-
-export function pickDevice(source: Sibling, siblings: Sibling[], size: Size, taken: string[], route: string): Pick {
-  const atSize = [source, ...siblings].find((one) => sizeOfBox(one.box) === size);
-  if (atSize) {
-    return { kind: PickKind.Select, key: atSize.key, size };
-  }
-  const key = frameKey(route, size);
-  const primary = source.key === frameKey(route, Size.Desktop);
-  if (primary && size !== Size.Desktop) {
-    return taken.includes(key) ? { kind: PickKind.Select, key, size } : { kind: PickKind.Create, key, size };
-  }
-
-  return { kind: PickKind.Snap, key: source.key, size };
 }
 
 export const layoutOf = (boxes: Record<string, FrameBox>, devices: Record<string, string[]>, hidden: string[], copies: string[]): FlowLayout => ({ v: 1, boxes, devices, hidden, copies });

@@ -3,9 +3,9 @@ import { animalBook } from './animal-book.svelte';
 import type { ReviewNote } from '../personas/reviews';
 import type { ReviewPatch } from '../host/reviews-store';
 
-export type PersonasActions = { save: (persona: BuyerPersona) => void; remove: (slug: string) => void; update: (id: string, patch: ReviewPatch) => void; removeNote: (id: string) => void; reveal: () => void };
+export type PersonasActions = { save: (persona: BuyerPersona) => void; remove: (slug: string) => void; update: (id: string, patch: ReviewPatch) => void; removeNote: (id: string) => void };
 
-const NO_ACTIONS: PersonasActions = { save: () => undefined, remove: () => undefined, update: () => undefined, removeNote: () => undefined, reveal: () => undefined };
+const NO_ACTIONS: PersonasActions = { save: () => undefined, remove: () => undefined, update: () => undefined, removeNote: () => undefined };
 
 export function personasView() {
   let personas = $state.raw<BuyerPersona[]>([]);
@@ -23,7 +23,6 @@ export function personasView() {
     get notes() {
       return notes;
     },
-    show: () => actions.reveal(),
     connect: (next: PersonasActions) => (actions = next),
     listed: (list: BuyerPersona[], skipped: UnreadablePersona[] = []) => (animalBook.assign(list.map(avatarSeedOf)), (unreadable = skipped), (personas = list)),
     noted: (list: ReviewNote[]) => (notes = list),

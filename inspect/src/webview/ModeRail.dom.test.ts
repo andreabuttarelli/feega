@@ -26,12 +26,6 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual(SWITCH_SHOWN);
   });
 
-  it('has a Personas icon', () => {
-    rail(SwitchMode.Design);
-
-    expect(document.querySelector('[data-testid="personas-mode"]')).not.toBeNull();
-  });
-
   it('gives every icon an accessible name', () => {
     rail(SwitchMode.Design);
 

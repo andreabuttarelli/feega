@@ -5,7 +5,7 @@ sidebar:
   order: 40
 ---
 
-With nothing selected, the right bar shows a summary of the page: Flow, Personas, Checks, Content and Changes. Click a row to open it.
+With nothing selected, the right bar shows a summary of the page: Flow, Checks, Content and Changes. Click a row to open it.
 
 ## Badges on the page
 
@@ -18,7 +18,7 @@ Click a badge to select the element and open its **Issues** tab. The tab sits ne
 | Source | What it finds | Action |
 |---|---|---|
 | Checks | Broken links, missing images, console errors, overflow | Ask agent to fix |
-| Personas | Notes from persona reviews | Ask agent to fix |
+| Agent reviews | Notes from persona tests and reviews | Ask agent to fix |
 | Impeccable | Design findings such as gradient text or low contrast | Ask agent to fix |
 | Copy | Em dashes, mixed quotes, ellipses, stock AI words, odd spaces | Fix text |
 | Design system | Colours and text styles not linked to a token, buttons that do not use the shared Button | Link, or Ask agent to fix |

@@ -22,12 +22,12 @@ describe('editor mode', () => {
 });
 
 describe('the mode table', () => {
-  it('has one row per mode, Personas included', () => {
+  it('has one row per mode', () => {
     expect(Object.keys(MODES).sort()).toEqual(Object.values(SwitchMode).sort());
   });
 
   it('shows the modes in the order of the rail', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Design system', 'Flows', 'CMS', 'Personas', 'Changes']);
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Design system', 'Flows', 'CMS', 'Changes']);
   });
 
   it('gives every mode its own icon', () => {
@@ -42,7 +42,6 @@ describe('the mode table', () => {
     expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
     expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Flows, RightPanel.None]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
-    expect(panels(SwitchMode.Personas)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);
   });
@@ -69,7 +68,6 @@ describe('the view on screen decides the mode', () => {
 
   it('keeps the mode the user picked while the editor page is shown', () => {
     expect(modeAfterView(ViewKind.Editor, EditorMode.Cms)).toBe(EditorMode.Cms);
-    expect(modeAfterView(ViewKind.Editor, EditorMode.Personas)).toBe(EditorMode.Personas);
   });
 
   it('leaves Flows for Design when the editor page comes back', () => {
@@ -84,7 +82,6 @@ describe('what each mode renders', () => {
     expect(row(SwitchMode.Design)).toEqual([Centre.Page, ViewRole.Main, true]);
     expect(row(SwitchMode.Flows)).toEqual([Centre.Page, ViewRole.Main, true]);
     expect(row(SwitchMode.Cms)).toEqual([Centre.Cms, ViewRole.Preview, false]);
-    expect(row(SwitchMode.Personas)).toEqual([Centre.Personas, ViewRole.Hidden, false]);
     expect(row(SwitchMode.DesignSystem)).toEqual([Centre.DesignSystem, ViewRole.Hidden, false]);
   });
 });
@@ -95,7 +92,7 @@ describe('tabsOfSwitch', () => {
     expect(tabsOfSwitch(EditorMode.Changes)).toEqual([Tab.Properties]);
   });
 
-  it.each([EditorMode.Cms, EditorMode.Personas, EditorMode.Flows])('shows no tab in %s', (mode) => {
+  it.each([EditorMode.Cms, EditorMode.Flows])('shows no tab in %s', (mode) => {
     expect(tabsOfSwitch(mode)).toEqual([]);
   });
 });
