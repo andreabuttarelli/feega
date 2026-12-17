@@ -36,6 +36,25 @@ describe('accountLogin', () => {
     expect(await done).toBe(false);
   });
 
+  it('counts a page that reloads away from the login page as signed in', async () => {
+    const done = accountLogin('http://127.0.0.1:5000/', '/login', ACCOUNT, { timeoutMs: 500 });
+
+    hear({ type: BRIDGE_READY, path: '/login' });
+    hear({ type: BRIDGE_READY, path: '/dashboard' });
+
+    expect(await done).toBe(true);
+  });
+
+  it('keeps waiting when the login page only reloads', async () => {
+    const done = accountLogin('http://127.0.0.1:5000/', '/login', ACCOUNT, { timeoutMs: 500 });
+
+    hear({ type: BRIDGE_READY, path: '/login' });
+    hear({ type: BRIDGE_READY, path: '/login' });
+    hear({ type: BRIDGE_READY, path: '/dashboard' });
+
+    expect(await done).toBe(true);
+  });
+
   it('gives up when the page never answers', async () => {
     expect(await accountLogin('http://127.0.0.1:5000/', '/login', ACCOUNT, { timeoutMs: 30 })).toBe(false);
   });

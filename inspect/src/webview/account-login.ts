@@ -16,6 +16,8 @@ export function accountLogin(base: string, loginRoute: string, account: TestAcco
   document.body.appendChild(frame);
   const id = ++counter;
 
+  let sent = false;
+
   return new Promise((resolve) => {
     const finish = (worked: boolean) => (clearTimeout(giveUp), window.removeEventListener('message', heard), frame.remove(), resolve(worked));
     const giveUp = setTimeout(() => finish(false), timeoutMs);
@@ -23,8 +25,13 @@ export function accountLogin(base: string, loginRoute: string, account: TestAcco
       if (event.source !== frame.contentWindow) {
         return;
       }
+      if (event.data?.type === BRIDGE_READY && !event.data.focus && sent) {
+        String(event.data.path).startsWith(loginRoute) || finish(true);
+        return;
+      }
       if (event.data?.type === BRIDGE_READY && !event.data.focus) {
-        frame.contentWindow!.postMessage({ type: LOGIN, id, account }, new URL(frame.src).origin);
+        sent = true;
+        frame.contentWindow!.postMessage({ type: LOGIN, id, account: { email: account.email, password: account.password } }, new URL(frame.src).origin);
       }
       if (event.data?.type === LOGGED_IN && event.data.id === id) {
         finish(event.data.ok === true);

@@ -44,6 +44,27 @@ describe('the bridge opens a path and holds it', () => {
     expect(heardBlur).toHaveBeenCalledTimes(1);
   });
 
+  it('holds while the steps run, so a blur between two steps closes nothing', async () => {
+    const { win, send, heardBlur } = bridged();
+    send({ type: OPEN_PATH, id: 1, steps: [STEP], hold: true });
+    win.dispatchEvent(new win.Event('blur'));
+    await vi.runAllTimersAsync();
+
+    expect(heardBlur).not.toHaveBeenCalled();
+  });
+
+  it('opens a held path once when it is asked twice, and answers both', async () => {
+    const { win, send, sent } = bridged();
+    send({ type: OPEN_PATH, id: 1, steps: [STEP], hold: true });
+    send({ type: OPEN_PATH, id: 2, steps: [STEP], hold: true });
+    await vi.runAllTimersAsync();
+    send({ type: OPEN_PATH, id: 3, steps: [STEP], hold: true });
+    await vi.runAllTimersAsync();
+
+    expect(win.document.querySelectorAll('#menu')).toHaveLength(1);
+    expect([...new Set(sent.filter((m) => m.type === PATH_OPENED).map((m) => m.id))]).toEqual([1, 2, 3]);
+  });
+
   it('does not hold a path it was not asked to hold', async () => {
     const { win, send, heardBlur } = bridged();
     send({ type: OPEN_PATH, id: 1, steps: [STEP] });

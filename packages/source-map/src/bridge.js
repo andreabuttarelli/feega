@@ -1,3 +1,4 @@
+import { waitQuiet } from './quiet.js';
 import { stampSources } from './framework-meta.js';
 import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview } from './runtime.js';
 import { FOCUSED, focusTab } from './focus.js';
@@ -28,6 +29,8 @@ import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, sta
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
 const COOKIE_SECONDS = 31536000;
+const held = new WeakMap();
+
 export const READY = 'feega:source-map:ready';
 export const PREVIEW = 'feega:preview';
 export const PREVIEW_CLEAR = 'feega:preview:clear';
@@ -221,11 +224,19 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       replayStep(win, request.step, (result) => answer({ type: REPLAYED, id: request.id, ...result }));
     },
     [OPEN_PATH]: (request) => {
-      const answer = reply;
-      openPath(win, request.steps, (result) => {
-        result.ok && request.hold && holdOpen(win);
-        answer({ type: PATH_OPENED, id: request.id, ...result });
-      });
+      const answer = (result) => reply({ type: PATH_OPENED, id: request.id, ...result });
+      const run = request.hold ? held.get(win) : null;
+      if (run) {
+        run.result ? answer(run.result) : run.waiting.push(answer);
+        return;
+      }
+      const mine = { result: null, waiting: [answer] };
+      request.hold && (holdOpen(win), held.set(win, mine));
+      waitQuiet(win, () => openPath(win, request.steps, (result) => {
+        result.ok || (releaseHold(win), held.delete(win));
+        mine.result = result;
+        mine.waiting.forEach((send) => send(result));
+      }));
     },
     [HOLD_RELEASE]: () => releaseHold(win),
     [LOGIN]: (request) => {
