@@ -73,7 +73,7 @@ const shot = async (name: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 
-await page.locator('[data-testid=pages-tab]').click();
+await page.locator('[data-testid=layers-tab]').click();
 await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);

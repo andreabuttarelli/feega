@@ -10,7 +10,7 @@ const panel = await openPanel(APP);
 const { page } = panel;
 log('panel open');
 page.on('console', (m) => m.type() === 'error' && log(`console error ${m.text().slice(0, 200)}`));
-await page.locator('[data-testid="pages-tab"]').click();
+await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid="page-row"]').first().waitFor({ timeout: 60_000 });
 log(`rows ${await page.locator('[data-testid="page-row"]').count()}`);
 await page.locator('[data-testid=flows-mode]').click();

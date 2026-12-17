@@ -12,7 +12,7 @@ mkdirSync(dirname(SHOT), { recursive: true });
 const panel = await openPanel(process.env.INSPECT_APP_ROOT!);
 const { page } = panel;
 
-await page.locator('[data-testid="pages-tab"]').click();
+await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid=flows-mode]').waitFor();
 await page.screenshot({ path: SHOT_PAGES });
 

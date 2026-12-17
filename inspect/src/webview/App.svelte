@@ -224,6 +224,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import type { ButtonReport } from '@feega/live-edit/detached-buttons';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
+  import PagesAndLayers from './PagesAndLayers.svelte';
+  import { DEFAULT_PAGES_SHARE } from './split';
   import PagesCanvas from './PagesCanvas.svelte';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
@@ -565,6 +567,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   let leftTab = $state<string>(LeftTab.Layers);
+  let pagesShare = $state(DEFAULT_PAGES_SHARE);
   let project = $state('');
   let componentsOpen = $state(false);
   let canvasShown = $state<CanvasKind | null>(null);
@@ -3376,8 +3379,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   const TAB_LIST: Record<LeftTab, (() => void) | null> = {
-    [LeftTab.Layers]: null,
-    [LeftTab.Pages]: () => toHost({ kind: ToHost.Routes }),
+    [LeftTab.Layers]: () => toHost({ kind: ToHost.Routes }),
+    [LeftTab.Pages]: null,
     [LeftTab.Components]: () => toHost({ kind: ToHost.Components }),
     [LeftTab.Comments]: null
   };
@@ -3385,7 +3388,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const listTab = (tab: string) => TAB_LIST[tab as LeftTab]?.();
 
   function reopen(session: LastSession) {
-    leftTab = session.leftTab;
+    leftTab = session.leftTab === LeftTab.Pages ? LeftTab.Layers : session.leftTab;
     listTab(leftTab);
     userScheme = session.scheme;
     themeName = session.theme ?? themeName;
@@ -4019,23 +4022,26 @@ import { FocusMode, type MountStatus } from './page-bridge';
       <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} problems={flowsDetails ? siteChecks.problems(pages) : []} order={siteChecks.order} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={openIssue} onfix={askAiAbout} onorder={(order) => (siteChecks.order = order)} onreset={resetFlowsLayout} />
       <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={landOnExternal} />
     {:else if row.left === LeftPanel.Editor}
-    <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
+    <Tabs.Root class="left-root" bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <div class="left-head">
     <ScrollTabs class="tab-list left-tabs">
-      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Layers</Tabs.Trigger>
-      <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab">Pages</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Pages & layers</Tabs.Trigger>
       <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab">Components</Tabs.Trigger>
     </ScrollTabs>
     <button type="button" class="icon insert" title="Insert" aria-label="Insert" data-testid="insert-button" onclick={(e) => openAddMenu(e.currentTarget.getBoundingClientRect().left, e.currentTarget.getBoundingClientRect().bottom + 4)}><Plus size={15} /></button>
     </div>
-    <Tabs.Content value={LeftTab.Layers}>
-    <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
-      <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
-    </div>
-    </Tabs.Content>
-    <Tabs.Content value={LeftTab.Pages}>
+    <Tabs.Content value={LeftTab.Layers} class="pages-layers-tab">
+    <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
+      {#snippet pages()}
       <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
       <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
+      {/snippet}
+      {#snippet layersTree()}
+      <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
+        <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
+      </div>
+      {/snippet}
+    </PagesAndLayers>
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
       <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
@@ -5413,6 +5419,17 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   .layers {
     padding: 4px 0;
+  }
+
+  .left :global(.left-root) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .left :global(.pages-layers-tab) {
+    flex: 1 1 0;
+    min-height: 0;
   }
 
   main.sizing {

@@ -31,7 +31,7 @@ const elementCentre = async (selector: string, nth: number) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
-await page.locator('[data-testid="pages-tab"]').click();
+await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid="page-row"]').first().waitFor();
 await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();

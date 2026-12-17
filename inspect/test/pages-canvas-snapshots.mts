@@ -11,7 +11,7 @@ const panel = await openPanel(process.env.INSPECT_APP_ROOT!);
 const { page } = panel;
 page.on('console', (m) => (m.text().includes('[feega]') ? console.log('console', m.text().slice(0, 300)) : undefined));
 
-await page.locator('[data-testid="pages-tab"]').click();
+await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();
 

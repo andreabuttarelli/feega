@@ -55,7 +55,7 @@ const shotOf = async (name: string, selector: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}.png`), clip: { x: Math.max(box.x - 80, 0), y: Math.max(box.y - 60, 0), width: Math.min(box.width + 160, 2000), height: Math.min(box.height + 120, 1000) } });
 };
 await page.setViewportSize({ width: 1600, height: 1000 });
-await page.locator('[data-testid=pages-tab]').click();
+await page.locator('[data-testid=layers-tab]').click();
 await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);

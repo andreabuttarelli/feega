@@ -214,7 +214,7 @@ await page.locator('[data-testid=comment-resolve]').click();
 await page.locator('[data-testid=comment-rule]').check();
 await page.locator('[data-testid=comment-resolve-confirm]').click();
 await page.waitForFunction(() => document.querySelectorAll('[data-testid=snap-pin]').length === 0, undefined, { timeout: 10_000 });
-await page.locator('[data-testid=pages-tab]').click();
+await page.locator('[data-testid=layers-tab]').click();
 await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(2000);

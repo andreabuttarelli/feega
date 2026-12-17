@@ -12,7 +12,7 @@ The **Components** tab in the left sidebar, next to Layers and Pages, lists ever
 - Svelte, Vue and Astro files, one component per file.
 - React `.jsx` and `.tsx` files that export a capitalized component, one entry per export.
 
-Page and layout files (the ones that make routes, such as `+page.svelte` or `app/page.tsx`), tests and stories are not listed; pages are in the Pages tab. Folders such as `node_modules` and `dist` are skipped.
+Page and layout files (the ones that make routes, such as `+page.svelte` or `app/page.tsx`), tests and stories are not listed; pages are in the Pages section of the left bar. Folders such as `node_modules` and `dist` are skipped.
 
 ## The list
 

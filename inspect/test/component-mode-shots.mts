@@ -37,7 +37,7 @@ await page.waitForTimeout(500);
 await shot('variant-picked');
 assert.equal(await page.locator('[data-testid="variant-item"]').count(), 0, 'the variant menu closes after a pick');
 
-await page.locator('[data-testid="pages-tab"]').click();
+await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid="page-row"]').first().click();
 await page.waitForTimeout(4000);
 await shot('page-after-component');

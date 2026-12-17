@@ -126,7 +126,7 @@ await page.setViewportSize({ width: 2400, height: 2100 });
 const percent = async () => parseInt(await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent'));
 const frameOf = (key: string) => page.locator(`[data-testid=canvas-frame][data-key="${key}"]`);
 
-await page.locator('[data-testid=pages-tab]').click();
+await page.locator('[data-testid=layers-tab]').click();
 await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);

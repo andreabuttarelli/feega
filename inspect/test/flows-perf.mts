@@ -214,7 +214,7 @@ const cardPixels = async (shots: string[], rect: { x: number; y: number; width: 
   return stats;
 };
 
-await page.locator('[data-testid="pages-tab"]').click();
+await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid="page-row"]').first().waitFor();
 await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1 });
 const opened = Date.now();

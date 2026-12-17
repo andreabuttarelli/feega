@@ -30,7 +30,7 @@ assert.equal(await page.locator('[data-testid="seo-card"] img').evaluate((img) =
 await shot('20-seo-card.png');
 await page.locator('[data-testid="seo-network"][data-network="google"]').click();
 
-await page.locator('[data-testid="pages-tab"]').click();
+await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid="page-row"]').filter({ hasText: PAGE_ROW }).first().click();
 await page.waitForTimeout(SETTLE_MS);
 await panel.pickAt('h1');

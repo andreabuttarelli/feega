@@ -66,7 +66,7 @@ await page.locator('[data-testid=canvas-row-name]', { hasText: `localhost:${bPor
 await page.locator('[data-testid=pages-canvas]').waitFor({ state: 'detached' });
 await app.getByText('Choose the plan').waitFor({ timeout: 30_000 });
 await page.screenshot({ path: join(SHOTS, '02-external-page-open-in-editor.png') });
-await page.locator('[data-testid=pages-tab]').click();
+await page.locator('[data-testid=layers-tab]').click();
 await page.locator('[data-testid=page-row][data-route="/"]').click();
 await app.getByText('See pricing').waitFor({ timeout: 30_000 });
 await page.waitForTimeout(SETTLE_MS);
