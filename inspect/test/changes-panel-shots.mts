@@ -43,7 +43,7 @@ const rows = [
 ];
 const view = { state: 'ready', branch: 'main', upstream: 'origin/main', remote: 'origin', ahead: 1, behind: 0, feega: ['src/routes/+page.svelte', 'src/lib/Nav.svelte', 'src/app.css'], others: [], message: 'Update padding, color and gap', open: false, host: 'github' };
 
-await page.locator('[data-testid=changes-mode]').click();
+await page.locator('[data-testid=changes-trigger]').click();
 await page.evaluate((r) => window.postMessage({ kind: 'history', changes: r, canUndo: true, canRedo: false }, '*'), rows);
 await page.evaluate((v) => window.postMessage({ kind: 'git', view: v }, '*'), view);
 await shot('1-default');

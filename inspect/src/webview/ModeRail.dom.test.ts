@@ -65,14 +65,6 @@ describe('the mode rail', () => {
     expect(document.querySelector('[data-testid="rail-tip"]')?.textContent).toContain('G');
   });
 
-  it('shows a badge on an entry that has one', () => {
-    mounted = mount(ModeRail, { target: document.body, props: { mode: SwitchMode.Design, onmode: () => undefined, badges: { [SwitchMode.Changes]: '3' } } });
-    flushSync();
-
-    expect(document.querySelector('[data-testid="changes-badge"]')?.textContent).toBe('3');
-    expect(document.querySelector('[data-testid="seo-badge"]')).toBeNull();
-  });
-
   it('puts the top slot above the mode icons', () => {
     mounted = mount(ModeRail, { target: document.body, props: { mode: SwitchMode.Design, onmode: () => undefined, top: createRawSnippet(() => ({ render: () => '<button data-testid="logo">logo</button>' })) } });
     flushSync();
