@@ -13,3 +13,17 @@ export function labelMetrics(scale: number, rowHead: number): LabelMetrics {
 
   return { font, pad, routeBottom: font * ROUTE_LABEL_RATIO * LABEL_LINE, sizeTop: rowHead - pad - font * LABEL_LINE };
 }
+
+const TAG_TEXT_PX = 11;
+const TAG_MIN_PX = 10;
+const TAG_HIGH_ZOOM_RATIO = 0.85;
+const TAG_EASE_FROM = 0.5;
+const TAG_EASE_TO = 1.5;
+
+export function tagScale(zoom: number): number {
+  const floor = Math.max(TAG_HIGH_ZOOM_RATIO, TAG_MIN_PX / TAG_TEXT_PX);
+  const t = Math.min(Math.max((zoom - TAG_EASE_FROM) / (TAG_EASE_TO - TAG_EASE_FROM), 0), 1);
+  const eased = t * t * (3 - 2 * t);
+
+  return (1 - (1 - floor) * eased) / zoom;
+}

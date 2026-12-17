@@ -6,7 +6,7 @@
   import type { Bounds } from './canvas-layout';
   import { LIVE_CAP, liveSet, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
-  import { labelMetrics } from './canvas-labels';
+  import { labelMetrics, tagScale } from './canvas-labels';
   import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
@@ -515,7 +515,7 @@
   onpointerdowncapture={press}
   style={`background-position:${view.x}px ${view.y}px`}
 >
-  <div class="world" style={`transform:translate(${view.x}px,${view.y}px) scale(${view.scale});--zoom:${view.scale};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
+  <div class="world" style={`transform:translate(${view.x}px,${view.y}px) scale(${view.scale});--zoom:${view.scale};--tag-scale:${tagScale(view.scale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
     {@render world?.()}
 
     {#each frames as frame (frame.key)}
