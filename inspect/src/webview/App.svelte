@@ -240,7 +240,13 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import RecordingBar from './RecordingBar.svelte';
   import { hiddenDriver } from './flow-driver';
   import { webpOf } from './flow-image';
-  import { shotOf } from './canvas-shot';
+  import { replayOnFrame, shotOf } from './canvas-shot';
+  import AgentCursors from './AgentCursors.svelte';
+  import { spots, type Spot } from './agent-spots.svelte';
+  import { placeSpots, whoIs, type AgentCursorView } from './agent-place';
+  import { targetSelector } from '../agents/agent-point';
+  import { lookBook } from './look-book.svelte';
+  import { LOCATE_IN_VIEW } from './swarm-replay';
   import { sessionSnaps } from './canvas-session';
   import { forgetPages } from './canvas-stale';
   import ComponentsCanvas from './ComponentsCanvas.svelte';
@@ -1306,6 +1312,28 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const fit = $derived(fitOf(size, custom, stage));
   const deviceFrame = $derived(frameOf(size));
   const pageBox = $derived(pageBoxOf(deviceFrame, fit));
+
+  const AGENT_CORNER_PX = 36;
+  const agentCursorsScaled = $derived(agentCursors.map((c) => ({ ...c, point: { x: c.point.x * fit.scale, y: c.point.y * fit.scale } })));
+  let agentCursors = $state.raw<AgentCursorView[]>([]);
+
+  async function agentWhere(spot: Spot) {
+    if (spot.route && spot.route !== route) {
+      return null;
+    }
+    const selector = targetSelector(spot);
+    const rect = frame && selector ? (await replayOnFrame(frame, LOCATE_IN_VIEW(selector))).rect : undefined;
+
+    return rect ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } : { x: pageBox.width - AGENT_CORNER_PX, y: AGENT_CORNER_PX };
+  }
+
+  $effect(() => {
+    const heard = spots.list;
+    let current = true;
+    void untrack(() => placeSpots(heard, agentWhere, (agent) => whoIs(agent, roster.defs), (seed) => lookBook.lookOf(seed).color)).then((placed) => current && (agentCursors = placed));
+
+    return () => (current = false);
+  });
   const target = $derived(writeTarget(reach, size !== Size.Full, breakpoints, fit.width));
   const reachBadge = $derived(badgeText(breakpoints, target, fit.width));
   $effect(() => {
@@ -2504,6 +2532,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [ToView.AiAgents]: aiHeard,
     [ToView.Dictation]: dictationHeard,
     [ToView.AgentDefs]: rosterHeard,
+    [ToView.AgentPoint]: (m) => spots.heard(m.point),
     [ToView.AgentStep]: cloudAgentHeard,
     [ToView.AgentPause]: cloudAgentHeard,
     [ToView.AgentPresence]: cloudAgentHeard,
@@ -4042,6 +4071,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
         <div class="screen">
         <div class="page" style={`left:${pageBox.left * fit.scale}px;top:${pageBox.top * fit.scale}px;width:${pageBox.width * fit.scale}px;height:${pageBox.height * fit.scale}px`}>
         {#if url}<iframe bind:this={frame} src={start} title="App" data-testid="app-frame" onload={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
+        {#if mode === Mode.Design && bridged && shown !== ViewKind.PagesCanvas}<AgentCursors cursors={agentCursorsScaled} clock={spots.clock} />{/if}
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
         {#if cms && bridged}

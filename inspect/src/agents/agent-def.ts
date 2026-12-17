@@ -3,6 +3,8 @@ import { teamRoster, type Teammate } from './team-roster';
 
 export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string; face?: AvatarFace; color?: string };
 
+export const POINT_RULE = 'Before and while you work on a page or an element, call feega_point with its route and selector (or file and line) and a few words on what you do. The user sees your cursor there.';
+
 export const AGENTS_DIR = '.feega/agents';
 export const QUICK_ASK_SLUG = 'designer';
 
@@ -69,7 +71,7 @@ export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
 }
 
 export function rolePrompt(agent: AgentDef, team: Teammate[] = []): string {
-  const base = `You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}`;
+  const base = `You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}\n\n${POINT_RULE}`;
   const roster = teamRoster(team, agent.slug);
 
   return roster ? `${base}\n\n${roster}` : base;

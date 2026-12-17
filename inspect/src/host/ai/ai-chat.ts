@@ -13,6 +13,7 @@ import { agentErrorClass, agentErrorText } from './agent-error';
 import { isPolicy, type Policy } from './permission-policy';
 import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import { handoffPrompt } from './handoff';
+import { toolPoint } from './tool-point';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
@@ -288,6 +289,10 @@ export function aiChat(deps: AiChatDeps) {
       record.usage = { used: event.used, size: event.size };
     }
     post({ kind: ToView.AiEvent, event, chat: record.id });
+    const spot = toolPoint(record.slug ?? labelOf(record.agent), event, deps.root());
+    if (spot) {
+      post({ kind: ToView.AgentPoint, point: spot });
+    }
     const alert = alertOf(event, { agent: labelOf(record.agent), project: basename(deps.root()), chat: record.id });
     if (alert && !silenced(chat, alert)) {
       void deps.alerts.raise(alert);

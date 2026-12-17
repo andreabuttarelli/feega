@@ -13,6 +13,7 @@ import { deployTools } from './deploy-tools';
 import { variantTools } from './variant-tools';
 import { proposalTools } from './proposal-tools';
 import { signalTools } from './signal-tools';
+import { autoPoint, pointTools } from './point-tools';
 import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
 
 export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string; chat?: string };
@@ -54,7 +55,10 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     return reviewLinkOf({ git, cwd: want.project ?? cwd, base: cloud, mode, live });
   }
 
-  return {
+  const show = (query: string, project?: string) => answer(`/point?${query}`, wantOf({ project }));
+
+  return autoPoint({
+    ...pointTools(show, chat),
     feega_selection: {
       description: 'The element the user selected in the running Feega editor: source file, line, selector, component and view, to edit exactly that element instead of guessing from a description. Same text as Copy for agent. Needs Feega open in this project (npx feega or the VS Code panel); no sign-in.',
       input: { project: PROJECT },
@@ -132,5 +136,5 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
       input: {},
       run: async () => ({ editors: registry.list().map(({ projectRoot, lastActiveAt }: EditorEntry) => ({ project: projectRoot, lastActiveAt })) })
     }
-  };
+  }, show, chat);
 }

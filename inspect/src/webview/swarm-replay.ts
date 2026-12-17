@@ -5,6 +5,10 @@ const KIND: Record<Act, string> = { [Act.Click]: 'click', [Act.Hover]: 'hover', 
 
 export const LOCATE = (text: string) => ({ kind: 'locate', src: null, text });
 
+export const LOCATE_SELECTOR = (selector: string) => ({ kind: 'locate', src: null, selector });
+
+export const LOCATE_IN_VIEW = (selector: string) => ({ ...LOCATE_SELECTOR(selector), viewport: true });
+
 export const replayOf = (step: Step) => ({ kind: KIND[step.act], src: null, text: step.target.text, ...(step.value === undefined ? {} : { value: step.value }), ...(step.by === undefined ? {} : { by: step.by }) });
 
 export const OBSERVE = { kind: 'observe', src: null };

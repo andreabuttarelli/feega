@@ -76,7 +76,18 @@ export function observeStep(win) {
     }));
 }
 
+function bySelector(doc, selector) {
+  try {
+    return doc.querySelector(selector);
+  } catch {
+    return null;
+  }
+}
+
 function elementFor(doc, step) {
+  if (step.selector) {
+    return bySelector(doc, step.selector);
+  }
   if (step.ref) {
     const at = /^e(\d+)$/.exec(step.ref);
 
@@ -96,7 +107,9 @@ export function locateStep(win, step) {
     return null;
   }
 
-  return rectOf(win, element);
+  const box = rectOf(win, element);
+
+  return step.viewport ? { ...box, x: box.x - (win.scrollX ?? 0), y: box.y - (win.scrollY ?? 0) } : box;
 }
 
 export function typeInto(win, element, value) {

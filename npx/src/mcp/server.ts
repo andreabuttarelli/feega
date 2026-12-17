@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SWARM_INSTRUCTIONS } from './swarm-tools';
+import { POINT_INSTRUCTIONS } from './point-tools';
 import { DESIGN_LOOP, DESIGN_LOOP_PROMPT } from './design-loop';
 import { Shots } from './shots';
 import { cloudTools, failureText, Picture, type CloudDeps, type Tool } from './tools';
@@ -24,7 +25,7 @@ function asContent(value: unknown) {
 const asFailure = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: failureText(error) }] });
 
 export function toolServer(version: string, tools: Record<string, Tool>, onCall: (name: string) => void = () => undefined, onSession: (client: string | undefined) => void = () => undefined): McpServer {
-  const server = new McpServer({ name: 'feega', version }, { instructions: SWARM_INSTRUCTIONS });
+  const server = new McpServer({ name: 'feega', version }, { instructions: `${SWARM_INSTRUCTIONS}\n${POINT_INSTRUCTIONS}` });
   server.registerPrompt(DESIGN_LOOP_PROMPT, { description: 'Improve a page by looking at it: variant, edit, look, check, critique, compare. The human applies the result.' }, () => ({ messages: [{ role: 'user' as const, content: { type: 'text' as const, text: DESIGN_LOOP } }] }));
   server.server.oninitialized = () => onSession(server.server.getClientVersion()?.name);
 

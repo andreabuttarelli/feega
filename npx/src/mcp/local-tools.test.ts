@@ -28,7 +28,9 @@ function rig(entries: EditorEntry[], answers: Answers = {}, cwd = '/work/shop') 
   };
   const send = (async (url: string, init: RequestInit) => {
     const port = Number(new URL(url).port);
-    asked.push({ url, auth: new Headers(init.headers).get('authorization') });
+    if (!url.includes('/point?')) {
+      asked.push({ url, auth: new Headers(init.headers).get('authorization') });
+    }
     if (!(port in answers)) {
       throw new TypeError('fetch failed');
     }

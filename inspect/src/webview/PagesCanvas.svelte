@@ -4,6 +4,12 @@
   import CanvasShell from './CanvasShell.svelte';
   import { replayOnFrame, shotOf } from './canvas-shot';
   import SwarmLayer from './SwarmLayer.svelte';
+  import AgentCursors from './AgentCursors.svelte';
+  import { spots, type Spot } from './agent-spots.svelte';
+  import { placeSpots, whoIs, type AgentCursorView } from './agent-place';
+  import { targetSelector } from '../agents/agent-point';
+  import { roster } from './roster.svelte';
+  import { lookBook } from './look-book.svelte';
   import { dock } from './swarm-dock.svelte';
   import { runOf } from './swarm-runs';
   import { RunPhase, swarmRun, type SwarmPort } from './swarm-run.svelte';
@@ -17,7 +23,7 @@
   import { allowedOrigin } from '../swarm/origin';
   import { stubPilot } from '../swarm/stub-pilot';
   import type { LivePersona, Observation } from '../swarm/types';
-  import { LOCATE, OBSERVE, moveStep, replayOf } from './swarm-replay';
+  import { LOCATE, LOCATE_SELECTOR, OBSERVE, moveStep, replayOf } from './swarm-replay';
   import { Act, Screen, type Scenario } from './swarm-scenario';
   import { onDestroy, tick, untrack } from 'svelte';
   import { capturer, liveSnap } from './canvas-capture';
@@ -498,6 +504,39 @@
     track: (point) => shell?.track(point, SWARM_ZOOM),
     done: (result) => swarmLink?.finish(result)
   };
+
+  const AGENT_SIDE_PX = 28;
+  const AGENT_TOP_PX = 48;
+  let agentCursors = $state.raw<AgentCursorView[]>([]);
+
+  const agentFrames = (route: string | undefined) => {
+    const desk = layout.frames.filter((f) => f.size === Size.Desktop && !f.variant);
+
+    return route ? desk.filter((f) => f.route === route) : [...desk.filter((f) => f.route === currentRoute), ...desk.filter((f) => f.route !== currentRoute)];
+  };
+
+  async function agentWhere(spot: Spot) {
+    const frames = agentFrames(spot.route);
+    const selector = targetSelector(spot);
+    for (const box of frames) {
+      const iframe = selector ? swarmIframe(box.route, box.size) : null;
+      const rect = iframe ? (await replayOnFrame(iframe, LOCATE_SELECTOR(selector!))).rect : undefined;
+      if (rect) {
+        return { x: box.x + rect.x + rect.w / 2, y: box.y + rect.y + rect.h / 2 };
+      }
+    }
+    const side = frames[0];
+
+    return side ? { x: side.x + side.width + AGENT_SIDE_PX, y: side.y + AGENT_TOP_PX } : null;
+  }
+
+  $effect(() => {
+    const heard = spots.list;
+    let current = true;
+    void untrack(() => placeSpots(heard, agentWhere, (agent) => whoIs(agent, roster.defs), (seed) => lookBook.lookOf(seed).color)).then((placed) => current && (agentCursors = placed));
+
+    return () => (current = false);
+  });
 
   const scripted = swarmRun(swarmPort);
   const live = swarmLive(livePort);
@@ -1078,6 +1117,7 @@
     {#each layout.frames.filter(cards.needsSignIn) as f (f.key)}
       <CardNotice kind={NoticeKind.SignIn} box={f} text={f.variant ? f.variant.label : 'After login'} {onsignin} />
     {/each}
+    <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
       <div class="pick" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}><div class="tags"><span class="label"><Breadcrumb pick={one.pick} onselect={() => undefined} compact /></span></div></div>

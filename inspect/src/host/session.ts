@@ -1314,7 +1314,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       loop: designLoop.loop,
       score: designScore.ask,
       git: branchesNow,
-      drift: { apply: (ask) => drift.apply(ask) }
+      drift: { apply: (ask) => drift.apply(ask) },
+      point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) }
     })
     ?.catch(() => null);
 

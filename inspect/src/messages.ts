@@ -1,4 +1,5 @@
 import type { AgentDef } from './agents/agent-def';
+import type { AgentPoint } from './agents/agent-point';
 import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
 import type { Entered } from './host/agent-runs/entry';
@@ -827,6 +828,7 @@ export enum ToView {
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
   AgentDefs = 'agent-defs',
+  AgentPoint = 'agent-point',
   AgentStep = 'agent-step',
   AgentPause = 'agent-pause',
   AiState = 'ai-state',
@@ -1283,6 +1285,7 @@ export type ViewMessage =
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
+  | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number }
