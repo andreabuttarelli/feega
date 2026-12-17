@@ -92,9 +92,9 @@
   import type { VariantsView } from '../host/page-variants';
   import type { Proposal } from '../host/proposals/proposal';
 
-  type Props = { synced?: boolean; account?: TestAccount | null; details?: boolean; ondetails?: (on: boolean) => void; onselect?: (context: string | null) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { synced?: boolean; account?: TestAccount | null; details?: boolean; ondetails?: (on: boolean) => void; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { synced = false, account = null, details = true, ondetails = () => undefined, onselect = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onreplayall = () => undefined, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { synced = false, account = null, details = true, ondetails = () => undefined, onselect = () => undefined, onmenu = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onreplayall = () => undefined, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const rows = $derived(withReached(rowsIn, reached));
@@ -941,6 +941,19 @@
     }
   }
 
+  async function menued(frame: CanvasFrame, e: MouseEvent) {
+    if (!cards.isCard(frame) || cards.holdBack(frame)) {
+      return;
+    }
+    const at = { x: e.clientX, y: e.clientY };
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    e.preventDefault();
+    selected = frame.key;
+    if (await picks.choose(frame.key, pointInCard(at, box, frame.width), PickMode.Replace)) {
+      onmenu(picks.list[0].pick, at);
+    }
+  }
+
   async function doubled(frame: CanvasFrame, e: MouseEvent) {
     if (!cards.isCard(frame) || cards.holdBack(frame) || !(await pickIn(frame, e, e.shiftKey ? PickMode.Add : PickMode.Replace))) {
       openFrame(frame);
@@ -1029,6 +1042,7 @@
   onview={watch}
   {hitOf}
   onopen={clicked}
+  onmenu={menued}
   ondblopen={doubled}
   onlabeldown={pressFrame}
   onclose={closeOrDeselect}
