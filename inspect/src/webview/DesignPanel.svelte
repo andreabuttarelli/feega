@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import type { ComponentRow } from '../host/component-list';
   import type { DesignEdit } from '@feega/live-edit/design-system';
   import { Kind } from '@feega/live-edit/design-kind';
   import type { TypeRow } from '@feega/live-edit/type-styles';
@@ -15,13 +16,14 @@
   import DriftList from './DriftList.svelte';
   import Paged from './Paged.svelte';
   import TypographyPreview from './TypographyPreview.svelte';
+  import ComponentsGallery from './ComponentsGallery.svelte';
   import ComponentsSection from './ComponentsSection.svelte';
   import { driftFor, styleBadge, totalLabel, unlinkedTotal } from './design-drift';
   import { tokenPreview } from './token-preview';
 
-  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void };
+  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void; components?: ComponentRow[]; onfocus?: (row: ComponentRow) => void };
 
-  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined }: Props = $props();
+  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined, components = [], onfocus = () => undefined }: Props = $props();
 
   const KEEPS_OPEN = '[data-testid=design-card], [data-testid=design-editor], [role=dialog], .fill-popover';
 
@@ -130,6 +132,7 @@
       </section>
     {/each}
     <TypographyPreview rows={typography} {palette} {onopen} drift={textDrift} onlink={(token, at) => onlink(DriftScope.Text, token, at)} onexcept={(token, at) => onexcept(DriftScope.Text, token, at)} onrestore={(token, at) => onrestore(DriftScope.Text, token, at)} {onagent} />
+    <ComponentsGallery rows={components} {onfocus} />
     <ComponentsSection report={buttons} {onopen} {onagent} onexcept={onbutton} />
   </div>
   {#if selected}

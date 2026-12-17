@@ -9,6 +9,7 @@ import type { TypeRow } from '@feega/live-edit/type-styles';
 import type { ButtonReport } from '@feega/live-edit/detached-buttons';
 import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
 import { FALLBACK_COLUMNS, Section, pageSizeOf } from './design-groups';
+import type { ComponentRow } from '../host/component-list';
 import DesignPanel from './DesignPanel.svelte';
 
 const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
@@ -28,7 +29,7 @@ const note: DesignItem = { id: '--note', kind: Kind.Other, token: '--note', valu
 const heading: DesignItem = { id: 'h1', kind: Kind.TextStyle, value: '48px / 600', parts: { size: '48px', weight: '600' }, count: 1, uses: [{ ...use, part: 'size' }] };
 const palette: Palette = { document: [], tokens: [], fonts: [], missing: [] };
 
-function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport } = {}) {
+function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport; components?: ComponentRow[] } = {}) {
   document.head.insertAdjacentHTML('beforeend', `<style>${SOURCE_CSS}</style>`);
   const edits: DesignEdit[] = [];
   const opened: Source[] = [];
@@ -37,10 +38,11 @@ function show(items: DesignItem[], extra: { drift?: DriftView; typography?: Type
   const excepted: [DriftScope, string, DriftPlace][] = [];
   const asked: string[] = [];
   const buttonExceptions: DriftPlace[] = [];
-  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: Source) => opened.push(at), onrestore: (scope: DriftScope, token: string, at: DriftPlace) => restored.push([scope, token, at]), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), ...extra } });
+  const focused: ComponentRow[] = [];
+  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: Source) => opened.push(at), onrestore: (scope: DriftScope, token: string, at: DriftPlace) => restored.push([scope, token, at]), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), onfocus: (row: ComponentRow) => focused.push(row), ...extra } });
   flushSync();
 
-  return { edits, opened, linked, excepted, restored, asked, buttonExceptions };
+  return { edits, opened, linked, excepted, restored, asked, buttonExceptions, focused };
 }
 
 const one = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) as HTMLElement;
@@ -463,5 +465,34 @@ describe('design system paging', () => {
     expect(document.querySelectorAll('[data-testid=type-row]')).toHaveLength(pageSizeOf(Section.Typography, FALLBACK_COLUMNS));
     expect(document.querySelectorAll('[data-testid=type-family]')).toHaveLength(pageSizeOf(Section.LoadedFonts, FALLBACK_COLUMNS));
     expect(document.querySelectorAll('[data-testid=see-more]')).toHaveLength(2);
+  });
+});
+
+describe('design system components', () => {
+  const button: ComponentRow = { name: 'Button', file: 'src/lib/ui/Button.tsx', folder: 'lib/ui', uses: 4, examples: [] };
+  const hero: ComponentRow = { name: 'Hero', file: 'src/Hero.tsx', folder: '', uses: 0, examples: [] };
+
+  it('lists every project component with its usage count, grouped by folder', () => {
+    show([brand], { components: [button, hero] });
+
+    expect(one('component-library-count').textContent).toBe('2');
+    expect(document.querySelectorAll('[data-testid=component-card]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-testid=component-folder]')).toHaveLength(2);
+    expect(one('component-library').textContent).toContain('4 places');
+    expect(one('component-library').textContent).toContain('unused');
+  });
+
+  it('opens the component in Focus when its card is clicked', () => {
+    const { focused } = show([brand], { components: [button, hero] });
+
+    click(document.querySelector('[data-testid=component-card][data-name=Button]')!);
+
+    expect(focused).toEqual([button]);
+  });
+
+  it('is absent when the project has no components', () => {
+    show([brand], { components: [] });
+
+    expect(one('component-library')).toBeNull();
   });
 });

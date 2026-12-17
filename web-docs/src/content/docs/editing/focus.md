@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-Select an element inside a component and press `F`, or use the focus action on its row in Layers. The component opens in the same tab, in place of the page.
+Select an element inside a component and press `F`, or use the focus action on its row in Layers. A component in the Components tab or in a card of the design system opens the same way, without an instance selected. The component opens in the same tab, in place of the page.
 
 While a component is focused, its zoom and transparent canvas controls sit in the strip at the bottom of the preview, next to Design, Navigate, undo and redo.
 

@@ -16,7 +16,7 @@
 
 {#if report && reference}
   <section data-testid="components">
-    <h4>Components <span class="count" data-testid="components-count">{report.detached.length}</span></h4>
+    <h4>Detached buttons <span class="count" data-testid="components-count">{report.detached.length}</span></h4>
     <p class="reference" data-testid="components-reference"><span class="name">{reference.kind === 'component' ? `<${reference.name}>` : `.${reference.name}`}</span> used {reference.uses} times{reference.variants.length ? `, variants ${reference.variants.join(', ')}` : ''}</p>
     <Paged items={report.detached} section={Section.Components}>
       {#snippet children(visible)}

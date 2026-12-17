@@ -55,7 +55,11 @@ The Typography section previews every text style: rules for headings, body and c
 
 ## Components
 
-When the project has a shared button, the Components section counts the buttons that skip it: raw `button` elements, links styled as buttons and `role="button"` elements. The shared button is the component (such as `Button`) or class (such as `btn`) used most. Each row shows `file:line` and how it differs from the nearest variant in padding, radius, colour and font. **Use <Button variant="…">** sends your agent the exact place, variant and import, because turning an element into a component is not a mechanical edit.
+The Components section lists every component of the project as a card with its name and how many places use it, grouped by folder. Click a card to open it in [Focus](/editing/focus/), the same as from the Components tab.
+
+## Detached buttons
+
+When the project has a shared button, the Detached buttons section counts the buttons that skip it: raw `button` elements, links styled as buttons and `role="button"` elements. The shared button is the component (such as `Button`) or class (such as `btn`) used most. Each row shows `file:line` and how it differs from the nearest variant in padding, radius, colour and font. **Use <Button variant="…">** sends your agent the exact place, variant and import, because turning an element into a component is not a mechanical edit.
 
 Every write from this page goes through the editor's own edit path: Link, Link all, Exception and Restore each appear in [Changes](/editing/undo-and-changes/) and in undo. **Create text style** and **Use <Button>** are requests to your agent, so its edits are tracked as agent changes.
 
