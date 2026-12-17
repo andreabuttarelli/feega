@@ -119,7 +119,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, KEEP_ALIVE_MS));
   }
 
-  await client.callTool({ name: 'feega_stop', arguments: { sessionId: id } }).catch(() => undefined);
+  await client.callTool({ name: 'feega_session', arguments: { action: 'stop', sessionId: id } }).catch(() => undefined);
 } finally {
   await client?.close().catch(() => undefined);
   rmSync(home, { recursive: true, force: true });

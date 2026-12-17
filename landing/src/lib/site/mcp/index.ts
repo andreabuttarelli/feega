@@ -173,13 +173,12 @@ export const LOCAL_TOOLS: readonly Tool[] = [
   { name: 'feega_changes', what: 'The visual edits of this session, with the files each one touched.', source: `${LOCAL}/local-tools.ts` },
   { name: 'feega_where', what: 'The mode you are in and what it has open.', source: `${LOCAL}/local-tools.ts` },
   { name: 'feega_look', what: 'The page on desktop, tablet or phone.', source: `${LOCAL}/loop-tools.ts` },
-  { name: 'feega_check', what: 'Finds the problems of a page.', source: `${LOCAL}/loop-tools.ts` },
-  { name: 'feega_compare', what: 'Compares a variant with the base.', source: `${LOCAL}/loop-tools.ts` },
-  { name: 'feega_design_brief', what: 'Reads the design tokens of the project.', source: `${LOCAL}/loop-tools.ts` },
-  { name: 'feega_session_apply', what: 'Applies the session as one commit on your branch.', source: `${LOCAL}/edit-tools.ts` },
-  { name: 'feega_edit_open_pr', what: 'Pushes the worktree and opens a pull request.', source: `${LOCAL}/edit-tools.ts` },
-  { name: 'feega_review_link', what: 'A link that opens the change in Feega Cloud on any device.', source: `${LOCAL}/local-tools.ts` },
-  { name: 'feega_team', what: 'Lists the agents of the project.', source: `${LOCAL}/team-tools.ts` },
+  { name: 'feega_check', what: 'Finds the problems of a page, scores its design and compares a variant with the base.', source: `${LOCAL}/families.ts` },
+  { name: 'feega_design', what: 'Reads the design tokens of the project.', source: `${LOCAL}/families.ts` },
+  { name: 'feega_session', what: 'Where you edit, and applies the session as one commit on your branch.', source: `${LOCAL}/families.ts` },
+  { name: 'feega_edit', what: 'Sends edits to a worktree, then pushes it and opens a pull request.', source: `${LOCAL}/families.ts` },
+  { name: 'feega_review', what: 'A link that opens the change in Feega Cloud on any device.', source: `${LOCAL}/families.ts` },
+  { name: 'feega_team', what: 'Lists the agents of the project.', source: `${LOCAL}/families.ts` },
   { name: 'feega_message_agent', what: 'Messages one of them.', source: `${LOCAL}/team-tools.ts` }
 ];
 

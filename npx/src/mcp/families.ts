@@ -1,0 +1,141 @@
+export type Action = { tool: string; hint: string; renames?: Record<string, string> };
+
+export type Family = { name: string; summary: string; actions: Record<string, Action> };
+
+const CONFIRMS = 'The user confirms in the Feega branch menu; the call waits up to five minutes and returns outcome cancelled when declined.';
+
+export const FAMILIES: Family[] = [
+  {
+    name: 'feega_git',
+    summary: 'Git of the project in the running Feega editor. Needs Feega open in this project. Switching branch or commit needs a clean tree and never stashes, resets or discards: a dirty tree returns outcome dirty.',
+    actions: {
+      status: { tool: 'feega_git_status', hint: 'branch (short hash when detached), count of uncommitted files, clean or not' },
+      branches: { tool: 'feega_git_branches', hint: 'local branches, most recent first' },
+      branch_create: { tool: 'feega_git_branch_create', hint: 'new branch from HEAD, switched to; needs name' },
+      switch: { tool: 'feega_git_switch', hint: 'switch to an existing branch; needs name' },
+      commits: { tool: 'feega_git_commits', hint: 'last 20 commits of the branch' },
+      checkout_commit: { tool: 'feega_git_checkout_commit', hint: 'detached checkout; needs sha from commits' },
+      worktrees: { tool: 'feega_git_worktrees', hint: 'worktrees: path, branch, which one the editor is in' },
+      worktree_open: { tool: 'feega_git_worktree_open', hint: 'open a worktree in Feega; needs path from worktrees' }
+    }
+  },
+  {
+    name: 'feega_variant',
+    summary: 'Design variants: named file overrides under .feega/variants, to explore an alternative without touching the real files. The user sees one next to the base in Feega. Local until shared.',
+    actions: {
+      create: { tool: 'feega_variant_create', hint: 'start one; needs name, optional route and shared' },
+      write: { tool: 'feega_variant_write', hint: 'full new contents of a project file into a variant; needs id, file, content' },
+      list: { tool: 'feega_variant_list', hint: 'variants with the files each overrides' },
+      apply: { tool: 'feega_variant_apply', hint: 'write its files into the project as one change, then delete it; refuses when a file changed since' },
+      discard: { tool: 'feega_variant_discard', hint: 'delete a variant; real files untouched' },
+      share: { tool: 'feega_variant_share', hint: 'share through git with the team (shared true, default) or keep local' },
+      to_page: { tool: 'feega_variant_to_page', hint: 'save as a new page route and delete the variant; refuses when the route exists or a file changed since' }
+    }
+  },
+  {
+    name: 'feega_swarm',
+    summary: 'Test with agents: personas run on the real pages and you decide each turn. Rules are in the server instructions.',
+    actions: {
+      start: { tool: 'feega_swarm_start', hint: 'launch a run with personas (goal, name, device, start route) or saved slugs; pilot agent (default) or demo; needs Flows open' },
+      next: { tool: 'feega_swarm_next', hint: 'the next persona turn: persona, step, screenshot, elements with ref, url' },
+      act: { tool: 'feega_swarm_act', hint: 'answer a turn: kind click, type, scroll, go, note or done with the fields it needs; mood and verdict optional' },
+      report: { tool: 'feega_swarm_report', hint: 'markdown report of the finished run' },
+      stop: { tool: 'feega_swarm_stop', hint: 'stop the run' }
+    }
+  },
+  {
+    name: 'feega_review',
+    summary: 'Review of a change: the Cloud review of a shared session, a link to open it, and persona notes.',
+    actions: {
+      review: { tool: 'feega_review', hint: 'latest round of a shared session: status, verdicts, unresolved comments' },
+      link: { tool: 'feega_review_link', hint: 'link opening this change in Feega Cloud: live (connect room) or branch (pushed; warning says what to push)' },
+      note: { tool: 'feega_review_note', hint: 'store a persona note (route, persona, text) or update one (id with status or text)' },
+      screen: { tool: 'feega_review_screen', hint: 'review a screen as a saved persona: look at its device, profile, open notes; needs route, persona' },
+      comments: { tool: 'feega_comments', hint: 'comments on a shared session with file:line, selector, author' },
+      resolve: { tool: 'feega_resolve', hint: 'mark a comment resolved; needs commentId, optional note' }
+    }
+  },
+  {
+    name: 'feega_session',
+    summary: 'The editing session and live sharing.',
+    actions: {
+      session: { tool: 'feega_session', hint: 'where the user edits: local or a Cloud room, with repo, branch, folder, people. Edit the files in the project folder in both' },
+      apply: { tool: 'feega_session_apply', hint: 'commit the session changes onto the user branch as one commit' },
+      discard: { tool: 'feega_session_discard', hint: `discard every change of the session. ${CONFIRMS}` },
+      snapshot: { tool: 'feega_snapshot', hint: 'permanent named snapshot of a shared session; needs sessionId, name' },
+      stop: { tool: 'feega_stop', hint: 'stop sharing; visitors get a read-only snapshot; needs sessionId' }
+    }
+  },
+  {
+    name: 'feega_edit',
+    summary: `Where the user hand edits go, like the branch menu. Needs Feega open in this project. merge, open_pr and discard_worktree: ${CONFIRMS}`,
+    actions: {
+      state: { tool: 'feega_edit_state', hint: 'branch, destination, worktree branch and base, pull request url, pending changes, session state, last error' },
+      set_destination: { tool: 'feega_edit_set_destination', hint: 'current-branch or worktree (new feega/edit-<id> branch); moves nothing already edited' },
+      merge: { tool: 'feega_edit_merge', hint: 'merge the worktree into its base and remove it; a conflict changes nothing' },
+      open_pr: { tool: 'feega_edit_open_pr', hint: 'push the worktree branch and open a pull request; needs the GitHub CLI' },
+      discard_worktree: { tool: 'feega_edit_discard_worktree', hint: 'delete the worktree and its branch with every edit in it' }
+    }
+  },
+  {
+    name: 'feega_tokens',
+    summary: 'Style drift: raw values equal to a token the project has. Reads the project folder. Linking goes through the editor (undo, Changes) when it is open, otherwise writes the files directly.',
+    actions: {
+      unlinked_colors: { tool: 'feega_unlinked_colors', hint: 'raw colours equal or nearly equal to a colour style, each with file:line and the replacement' },
+      unlinked_text: { tool: 'feega_unlinked_text', hint: 'hand-written font sizes matching a text style, and one-offs repeated 3 or more times' },
+      link_colors: { tool: 'feega_link_colors', hint: 'replace raw colours with their style; narrow with token, file, line; treatment except keeps one raw on purpose. Run unlinked_colors first', renames: { action: 'treatment' } },
+      link_text: { tool: 'feega_link_text', hint: 'replace hand-written font sizes with their text style; same narrowing and treatment', renames: { action: 'treatment' } },
+      detached_buttons: { tool: 'feega_detached_buttons', hint: 'raw buttons skipping the shared Button, with file:line and differences; replace them yourself' }
+    }
+  },
+  {
+    name: 'feega_deploy',
+    summary: 'The deploy script of a target (production .feega/deploy.sh, staging .feega/deploy-staging.sh), run by the Publish panel in Feega. Do not run the deploy yourself.',
+    actions: {
+      get: { tool: 'feega_deploy_get', hint: 'the script, or null, with the guide to write one' },
+      set: { tool: 'feega_deploy_set', hint: 'save a sh script that builds, deploys and prints the live https address last; needs script' }
+    }
+  },
+  {
+    name: 'feega_proposal',
+    summary: 'Offer finished variants in the Feega Proposals inbox. Nothing applies until the user accepts.',
+    actions: {
+      create: { tool: 'feega_proposal_create', hint: 'needs variant, agent, line (what changed and why)' },
+      list: { tool: 'feega_proposal_list', hint: 'proposals and their state' },
+      signals_pending: { tool: 'feega_signals_pending', hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
+    }
+  },
+  {
+    name: 'feega_app_tools',
+    summary: 'Tools of the apps the team connected in Feega (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in.',
+    actions: {
+      find: { tool: 'feega_find_app_tools', hint: 'search by query: slug, description and input schema of each' },
+      run: { tool: 'feega_run_app_tool', hint: 'run a found tool as the team; needs tool, arguments' }
+    }
+  },
+  {
+    name: 'feega_check',
+    summary: 'Check a running page. Needs Feega open in this project.',
+    actions: {
+      check: { tool: 'feega_check', hint: 'broken links, errors, failed requests, sideways scroll on a phone, clipped text, with file:line; without route every static route on phone; fix errors first' },
+      score: { tool: 'feega_score', hint: 'design score on desktop and phone, shown in the editor as Audit design: findings with selector, file:line, fix; run again after fixing; needs Chrome' },
+      compare: { tool: 'feega_compare', hint: 'base and a variant side by side as one image; needs variant; never apply it yourself' }
+    }
+  },
+  {
+    name: 'feega_design',
+    summary: 'Design context and the improvement loop.',
+    actions: {
+      brief: { tool: 'feega_design_brief', hint: 'tokens, type scale, breakpoints, themes and DESIGN.md: read before the first edit and reuse them; no editor needed' },
+      loop: { tool: 'feega_design_loop', hint: 'the steps to improve a page by looking at it' }
+    }
+  },
+  {
+    name: 'feega_team',
+    summary: 'The agents of this project and the editors on this machine.',
+    actions: {
+      agents: { tool: 'feega_team', hint: 'slug, name, role and provider of each agent; message one with feega_message_agent' },
+      editors: { tool: 'feega_editors', hint: 'Feega editors running on this machine, with project and last use' }
+    }
+  }
+];

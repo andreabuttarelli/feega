@@ -80,35 +80,34 @@ set up feega — https://www.feega.app/llms.txt
 
 They need no sign-in. Open Feega in the project first, with `npx feega` or the VS Code panel.
 
+Related tools are one tool with an `action`, like `feega_git` with `action: "status"`. Each takes its own fields, and the tool schema lists which ones an action needs.
+
 | Tool | Returns |
 |---|---|
 | `feega_selection` | The selected element: source file and line, selector, component and view. The same text as **Copy for agent**. |
 | `feega_screenshot` | A screenshot of the tab you are looking at, as an image. Pass `selection` to crop it to the selected element. |
 | `feega_context` | The block the Agents chat attaches: selection, page, preview width, breakpoint, theme, state and focused component. Answers even with nothing selected. |
 | `feega_changes` | The visual edits made in this session: property, value, scope and the files each one touched. Pass `format: "prompt"` for one block of those edits: file and line, kind, and the value before and after. **Copy for agent** in Changes is that block plus the open comments. |
-| `feega_edit_state` | Where your edits go: branch, destination, worktree and its base, pull request link, pending changes and files, action in progress, last error |
-| `feega_edit_set_destination` | Send edits to `current-branch` or a separate `worktree` |
-| `feega_session_apply` | Apply the session as one commit on your branch |
-| `feega_session_discard` | Discard every change of the session. You confirm in the branch menu |
-| `feega_edit_open_pr` | Push the worktree and open a pull request. You confirm in the branch menu |
-| `feega_edit_merge` | Merge the worktree into its base branch. You confirm in the branch menu |
-| `feega_edit_discard_worktree` | Delete the worktree and its edits. You confirm in the branch menu |
-| `feega_review_link` | A link that opens the change in Feega Cloud on any device: the pushed branch, or the [live room](/more/cloud-with-local-agent/#send-a-review-link). Says the `git push` to run when the branch is not on GitHub. |
-| `feega_session` | Where you edit: `local`, or `cloud` with the repo, branch, folder and people of a [Feega Cloud session](/more/cloud-with-local-agent/). |
 | `feega_where` | Where you are right now: the mode (design, design-system, flows, cms or changes) and what it has open: the page, the CMS collection and entry, the Flows frame and device. Every Agents chat message already carries the same "Feega view" block. |
-| `feega_editors` | The Feega editors running on this machine, with their project. |
-| `feega_find_app_tools`, `feega_run_app_tool` | Search and run the tools of the apps your team connected in Connectors (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in to Feega. |
-| `feega_team`, `feega_message_agent` | List the agents of the project and message one. Only inside an agent chat opened from Feega. See [Agent team](/more/agent-team/). |
-| `feega_look`, `feega_check`, `feega_score`, `feega_compare`, `feega_design_brief` | See a page on desktop, tablet or phone, find its problems, score its design, compare a variant with the base and read the design tokens. See [Let your agent see the page](/more/agent-design-loop/). |
-| `feega_unlinked_colors`, `feega_link_colors`, `feega_unlinked_text`, `feega_link_text`, `feega_detached_buttons` | List raw colours and hand-set text that skip an existing style, link them, and list buttons that skip the shared Button. The link tools go through the running editor, so they appear in its undo and Changes; with no editor running they write the files directly and say so. See [Design system](/editing/design-system/). |
+| `feega_edit` | Where your edits go. `state`: branch, destination, worktree and its base, pull request link, pending changes and files, action in progress, last error. `set_destination`: send edits to `current-branch` or a separate `worktree`. `open_pr`, `merge` and `discard_worktree` act on the worktree and you confirm in the branch menu. |
+| `feega_session` | `session`: where you edit, `local` or `cloud` with the repo, branch, folder and people of a [Feega Cloud session](/more/cloud-with-local-agent/). `apply`: apply the session as one commit on your branch. `discard`: discard every change of the session, you confirm in the branch menu. |
+| `feega_review` | `link`: a link that opens the change in Feega Cloud on any device, the pushed branch or the [live room](/more/cloud-with-local-agent/#send-a-review-link), with the `git push` to run when the branch is not on GitHub. The other actions are under Cloud tools. |
+| `feega_git` | `status`, `branches`, `commits`, `worktrees`, `branch_create`, `switch`, `checkout_commit` and `worktree_open`. See [Branches and worktrees](/editing/branches-and-worktrees/). |
+| `feega_team` | `editors`: the Feega editors running on this machine, with their project. `agents`: the agents of the project. |
+| `feega_message_agent` | Message an agent of the project. Only inside an agent chat opened from Feega. See [Agent team](/more/agent-team/). |
+| `feega_app_tools` | `find` and `run` the tools of the apps your team connected in Connectors (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in to Feega. |
+| `feega_look`, `feega_check`, `feega_design` | See a page on desktop, tablet or phone. `feega_check` finds its problems (`check`), scores its design (`score`) and compares a variant with the base (`compare`). `feega_design` reads the design tokens (`brief`). See [Let your agent see the page](/more/agent-design-loop/). |
+| `feega_tokens` | `unlinked_colors`, `unlinked_text` and `detached_buttons` list raw colours, hand-set text and buttons that skip an existing style. `link_colors` and `link_text` link them through the running editor, so they appear in its undo and Changes; with no editor running they write the files directly and say so. See [Design system](/editing/design-system/). |
 
-`feega_selection`, `feega_screenshot`, `feega_context`, `feega_changes`, `feega_where` and `feega_session` take an optional `project` folder to ask another editor. With several editors on one project, the one used last answers. When none is running, the tool says to open Feega in the project first, and names the projects that have it open.
+Tools and actions named in the old one-tool-per-action form, like `feega_git_status`, keep working for one more release.
+
+Every local tool takes an optional `project` folder to ask another editor. With several editors on one project, the one used last answers. When none is running, the tool says to open Feega in the project first, and names the projects that have it open.
 
 Feega listens on `127.0.0.1` only. Each editor writes its port and a random token to `~/.feega/editors`, readable by your user only, and requests without the token are refused.
 
 ## Cloud tools
 
-`feega_share`, `feega_snapshot`, `feega_comments`, `feega_review`, `feega_resolve` and `feega_stop` share the running editor as a live link, read the comments left on it and read the review. Live share is part of Feega Cloud: every editor who shares needs a seat, and viewers are free. `feega_share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription too. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a seat, they say Live share is part of Feega Cloud and point to the billing page.
+`feega_share`, `feega_session` (`snapshot`, `stop`) and `feega_review` (`review`, `comments`, `resolve`) share the running editor as a live link, read the comments left on it and read the review. Live share is part of Feega Cloud: every editor who shares needs a seat, and viewers are free. `feega_share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription too. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a seat, they say Live share is part of Feega Cloud and point to the billing page.
 
 ## Review rounds
 
@@ -116,4 +115,4 @@ A shared session is reviewed in rounds. In the Comments tab of the left bar, wri
 
 Reviewers open the session link after it ends. For each round they choose Approve or Request changes, with an optional note. The status of the session follows its latest round: changes requested if any reviewer asked for changes, approved if at least one approved and none asked, awaiting review otherwise. The host cannot decide on their own round.
 
-The Comments tab is the last one in the left bar, after Layers, Pages, Components and Tokens. A badge on it counts the comments and replies you have not seen yet; it clears when you open the tab. The tab shows the status of the latest round and who decided. `feega_review` gives your agent the same: the status, the round, each verdict with its note and the comments still unresolved, so it can act on the feedback and then call `feega_resolve`. Review rounds follow the same plan rules as sharing.
+The Comments tab is the last one in the left bar, after Layers, Pages, Components and Tokens. A badge on it counts the comments and replies you have not seen yet; it clears when you open the tab. The tab shows the status of the latest round and who decided. `feega_review` gives your agent the same: the status, the round, each verdict with its note and the comments still unresolved, so it can act on the feedback and then call `feega_review` with `resolve`. Review rounds follow the same plan rules as sharing.

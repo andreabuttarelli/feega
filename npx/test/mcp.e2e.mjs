@@ -58,13 +58,13 @@ let second;
 let browser;
 try {
   const tools = (await client.listTools()).tools.map((tool) => tool.name);
-  for (const name of ['feega_editors', 'feega_selection', 'feega_changes']) {
+  for (const name of ['feega_team', 'feega_selection', 'feega_changes']) {
     assert.ok(tools.includes(name), `${name} is listed`);
   }
 
   const none = await call(client, 'feega_selection');
   assert.ok(none.error && /No Feega editor is running/.test(none.text), `no editor message: ${none.text}`);
-  assert.deepEqual(JSON.parse((await call(client, 'feega_editors')).text).editors, []);
+  assert.deepEqual(JSON.parse((await call(client, 'feega_team', { action: 'editors' })).text).editors, []);
 
   first = await started(FIRST_PORT);
   browser = await chromium.launch();
@@ -88,12 +88,12 @@ try {
   const changes = JSON.parse((await call(client, 'feega_changes')).text);
   assert.deepEqual(changes.changes, [], 'no edits yet');
 
-  const editors = JSON.parse((await call(client, 'feega_editors')).text).editors;
+  const editors = JSON.parse((await call(client, 'feega_team', { action: 'editors' })).text).editors;
   assert.equal(editors.length, 1);
   assert.equal(editors[0].project, APP);
 
   second = await started(SECOND_PORT);
-  const both = JSON.parse((await call(client, 'feega_editors')).text).editors;
+  const both = JSON.parse((await call(client, 'feega_team', { action: 'editors' })).text).editors;
   assert.equal(both.length, 2, 'two editors on the same root');
   const stillFirst = JSON.parse((await call(client, 'feega_selection')).text);
   assert.equal(stillFirst.context, null, 'the most recently started editor answers');

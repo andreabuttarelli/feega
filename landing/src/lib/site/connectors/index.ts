@@ -40,7 +40,7 @@ export const WHERE = [
   }
 ] as const;
 
-export const CONNECTOR_TOOLS: readonly string[] = ['feega_find_app_tools', 'feega_run_app_tool'];
+export const CONNECTOR_TOOLS: readonly string[] = ['feega_app_tools'];
 
 export const APPS_HEADING = 'apps you can connect';
 

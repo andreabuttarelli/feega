@@ -14,7 +14,7 @@ export type ActReply = { ok: true } | { ok: false; error: string };
 
 export type MailboxDeps = { send: (persona: string, action: Action) => void; waitMs: number };
 
-const NOT_HANDED = 'No turn is waiting for that persona. Call feega_swarm_next and act on the turn it returns.';
+const NOT_HANDED = 'No turn is waiting for that persona. Call feega_swarm next and act on the turn it returns.';
 
 type Run = { personas: LivePersona[]; pending: Map<string, Turn>; handed: Set<string>; results: Result[]; cursor: number };
 

@@ -75,7 +75,7 @@ In `.feega/variants/<name>/` in your project. Each variant holds the full conten
 
 ## Supported apps
 
-Vite based apps: SvelteKit, Astro, React Router and plain Vite (React, Vue, Svelte), and Next.js with the app router or the pages router. Nuxt, Gatsby, Angular and other frameworks do not show the button yet. The agent tool `feega_variant_to_page` already saves a variant as a page in Next.js, Nuxt, Gatsby and Remix projects.
+Vite based apps: SvelteKit, Astro, React Router and plain Vite (React, Vue, Svelte), and Next.js with the app router or the pages router. Nuxt, Gatsby, Angular and other frameworks do not show the button yet. The agent tool `feega_variant to_page` already saves a variant as a page in Next.js, Nuxt, Gatsby and Remix projects.
 
 Saving as a page is not available for Angular routes, for Nuxt 2 style `_slug` pages, for Remix routes kept in folders (`app/routes/blog/route.tsx`), or for routes that only a custom `flatRoutes` option or a router plugin produces.
 
@@ -85,6 +85,6 @@ A new variant reloads open previews the first time it changes a file. Images you
 
 ## With an agent
 
-The Feega MCP server can create, list, share, write into, apply and discard variants: `feega_variant_create`, `feega_variant_list`, `feega_variant_share`, `feega_variant_write`, `feega_variant_apply`, `feega_variant_discard`. `feega_variant_create` takes `shared`, and `feega_variant_list` returns it for each variant.
+The Feega MCP server can create, list, share, write into, apply and discard variants: `feega_variant create`, `feega_variant list`, `feega_variant share`, `feega_variant write`, `feega_variant apply`, `feega_variant discard`. `feega_variant create` takes `shared`, and `feega_variant list` returns it for each variant.
 
-`feega_variant_to_page` saves a variant as a new page; it takes the variant `id`, an optional `route` and, when components changed, `components` as `copy` (default) or `everywhere`. For a dynamic page, `dynamic` is `route` (default) for a new dynamic route with the same params, or `value` for a static page for the variant's current value.
+`feega_variant to_page` saves a variant as a new page; it takes the variant `id`, an optional `route` and, when components changed, `components` as `copy` (default) or `everywhere`. For a dynamic page, `dynamic` is `route` (default) for a new dynamic route with the same params, or `value` for a static page for the variant's current value.

@@ -37,7 +37,7 @@ const BASE_LABEL = 'Base';
 const SINGLE_ROUTE_DEVICES = [Device.Phone, Device.Desktop];
 const ALL_ROUTES_DEVICES = [Device.Phone];
 
-const noVariant = (id: string) => `No variant ${id}. List them with feega_variant_list; the dev server must be running.`;
+const noVariant = (id: string) => `No variant ${id}. List them with feega_variant list; the dev server must be running.`;
 
 type Resolved = { url: string } | { error: string };
 

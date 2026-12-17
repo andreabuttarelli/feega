@@ -8,7 +8,7 @@ import { toolServer } from './server';
 
 const SKILL = readFileSync(join(__dirname, '../../../skills/feega/design-loop.md'), 'utf8');
 
-const STEPS = ['feega_design_brief', 'feega_variant_create', 'feega_variant_write', 'feega_look', 'feega_check', 'feega_score', 'feega_compare'];
+const STEPS = ['feega_design brief', 'feega_variant create', 'feega_variant write', 'feega_look', 'feega_check check', 'feega_check score', 'feega_check compare'];
 
 describe('the design loop the MCP teaches', () => {
   it('names each tool in the order of the loop', () => {
@@ -20,7 +20,7 @@ describe('the design loop the MCP teaches', () => {
 
   it('stops after a fixed number of rounds and leaves the variant to the human', () => {
     expect(DESIGN_LOOP).toContain(`at most ${MAX_ROUNDS} rounds`);
-    expect(DESIGN_LOOP).toContain('Never call feega_variant_apply');
+    expect(DESIGN_LOOP).toContain('Never call feega_variant apply');
   });
 
   it('is offered as a prompt of the server', async () => {
@@ -44,6 +44,6 @@ describe('the design loop the MCP teaches', () => {
   it('is the same loop as the skill file', () => {
     expect(STEPS.every((tool) => SKILL.includes(tool))).toBe(true);
     expect(SKILL).toContain(`at most ${MAX_ROUNDS} rounds`);
-    expect(SKILL).toContain('Never call feega_variant_apply');
+    expect(SKILL).toContain('Never call feega_variant apply');
   });
 });

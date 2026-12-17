@@ -90,7 +90,7 @@ describe('the tests tab with personas', () => {
     all('finding-fix')[0].click();
 
     expect(asked[0]).toContain('Hero too busy');
-    expect(asked[0]).toContain('feega_review_screen');
+    expect(asked[0]).toContain('feega_review screen');
   });
 
   it('asks the agent to fix a test note', () => {
@@ -108,7 +108,7 @@ describe('the tests tab with personas', () => {
 
     all('finding-rereview')[0].click();
 
-    expect(asked[0]).toMatch(/feega_review_screen/);
+    expect(asked[0]).toMatch(/feega_review screen/);
     expect(asked[0]).toContain('Hero too busy');
   });
 

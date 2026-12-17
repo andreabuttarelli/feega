@@ -16,7 +16,7 @@ The cursor glides to its place and fades after about eight seconds without a mov
 
 ## How an agent shows where it works
 
-- **Automatic.** When a Feega agent edits a file, its cursor goes to the element of that file. `feega_screenshot`, `feega_selection`, `feega_variant_create` and `feega_variant_write` move it too.
+- **Automatic.** When a Feega agent edits a file, its cursor goes to the element of that file. `feega_screenshot`, `feega_selection`, `feega_variant create` and `feega_variant write` move it too.
 - **`feega_point`.** The agent calls it with a route, and a selector or a source file and line to land on an element, plus a few words in `label`. Feega agents are told to call it before and while they work on a page or element.
 
 `agent` is optional: inside a Feega agent chat the cursor is that agent's. From any other client, pass your name.

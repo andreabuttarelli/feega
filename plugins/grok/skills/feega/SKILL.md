@@ -101,12 +101,12 @@ When the user says "this element", "the card I picked" or "what I just changed",
 Local tools, no sign-in, need Feega open in the project (`npx feega` or the VS Code panel):
 - `feega_selection`: the selected element's file, line, selector and view, the same text as "Copy for agent". Edit that location.
 - `feega_changes`: the visual edits made this session, with the files each touched.
-- `feega_review_link`: a link that opens this change in Feega Cloud on any device: `live` (the connect room) or `branch` (the pushed branch, with `warning` and the `push` command when it is not on GitHub).
+- `feega_review link`: a link that opens this change in Feega Cloud on any device: `live` (the connect room) or `branch` (the pushed branch, with `warning` and the `push` command when it is not on GitHub).
 - `feega_session`: where the user edits: `local`, or `cloud` with repo, branch, folder and the people in the room.
 - `feega_team`, `feega_message_agent`: the agents of this project, and a message to one of them (`wait` returns its reply). Only inside an agent chat opened from Feega; the reply otherwise comes back to your thread.
-- `feega_editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
+- `feega_team editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
 
-If a tool answers that no editor is running, tell the user to open Feega in the project first; do not start one for them. The Cloud tools (`feega_share`, `feega_snapshot`, `feega_comments`, `feega_resolve`, `feega_stop`) need `npx feega` sign-in or `FEEGA_API_KEY`, and a Feega Cloud plan.
+If a tool answers that no editor is running, tell the user to open Feega in the project first; do not start one for them. The Cloud tools (`feega_share`, `feega_session snapshot`, `feega_review comments`, `feega_review resolve`, `feega_session stop`) need `npx feega` sign-in or `FEEGA_API_KEY`, and a Feega Cloud plan.
 
 ### Feega Cloud
 
@@ -116,6 +116,6 @@ Locally, Feega runs next to the files you edit. In Feega Cloud the app runs in t
 - `feega_selection` answers with the element selected in the Cloud page, by file and line. `feega_session` says `cloud` and who is in the room. `feega_screenshot` and `feega_changes` have nothing in Cloud mode.
 - Do not run `npx feega` in that folder: the dev server runs in the browser.
 
-After a visual change, send the user a review link from `feega_review_link`: push the branch first (it gives the exact `git push` when the branch is not on GitHub; never push without the user's say), or use the live session. The link opens the change in Feega Cloud on any device, after GitHub sign-in.
+After a visual change, send the user a review link from `feega_review link`: push the branch first (it gives the exact `git push` when the branch is not on GitHub; never push without the user's say), or use the live session. The link opens the change in Feega Cloud on any device, after GitHub sign-in.
 
 After editing, tell the user what changed and that Feega shows the same edits under Changes, where each is undoable.

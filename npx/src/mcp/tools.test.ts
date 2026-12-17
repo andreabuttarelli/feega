@@ -54,9 +54,11 @@ describe('feega mcp tools', () => {
 
     const { tools } = await client.listTools();
 
-    expect(tools.map((t) => t.name).sort()).toEqual(['feega_changes', 'feega_check', 'feega_comments', 'feega_compare', 'feega_context', 'feega_deploy_get', 'feega_deploy_set', 'feega_design_brief', 'feega_detached_buttons', 'feega_edit_discard_worktree', 'feega_edit_merge', 'feega_edit_open_pr', 'feega_edit_set_destination', 'feega_edit_state', 'feega_editors', 'feega_find_app_tools', 'feega_git_branch_create', 'feega_git_branches', 'feega_git_checkout_commit', 'feega_git_commits', 'feega_git_status', 'feega_git_switch', 'feega_git_worktree_open', 'feega_git_worktrees', 'feega_link_colors', 'feega_link_text', 'feega_look', 'feega_message_agent', 'feega_personas_suggest', 'feega_personas_write', 'feega_point', 'feega_proposal_create', 'feega_proposal_list', 'feega_resolve', 'feega_review', 'feega_review_link', 'feega_review_note', 'feega_review_screen', 'feega_run_app_tool', 'feega_score', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_session_apply', 'feega_session_discard', 'feega_share', 'feega_signals_pending', 'feega_snapshot', 'feega_stop', 'feega_swarm_act', 'feega_swarm_next', 'feega_swarm_report', 'feega_swarm_start', 'feega_swarm_stop', 'feega_team', 'feega_unlinked_colors', 'feega_unlinked_text', 'feega_variant_apply', 'feega_variant_create', 'feega_variant_discard', 'feega_variant_list', 'feega_variant_share', 'feega_variant_to_page', 'feega_variant_write', 'feega_where']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['feega_app_tools', 'feega_changes', 'feega_check', 'feega_context', 'feega_deploy', 'feega_design', 'feega_edit', 'feega_git', 'feega_look', 'feega_message_agent', 'feega_point', 'feega_proposal', 'feega_review', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_share', 'feega_swarm', 'feega_team', 'feega_tokens', 'feega_variant', 'feega_where']);
     expect(tools.find((t) => t.name === 'feega_share')!.inputSchema.properties).not.toHaveProperty('visitorsCanEdit');
-    expect(tools.find((t) => t.name === 'feega_snapshot')!.inputSchema.required).toEqual(['sessionId', 'name']);
+    const session = tools.find((t) => t.name === 'feega_session')!.inputSchema as { required: string[]; oneOf: { properties: { action: { const: string } }; required?: string[] }[] };
+    expect(session.required).toEqual(['action']);
+    expect(session.oneOf.find((one) => one.properties.action.const === 'snapshot')!.required).toEqual(['sessionId', 'name']);
   });
 
   it('shares the working folder by starting an editor first', async () => {
@@ -147,7 +149,7 @@ describe('feega mcp tools', () => {
     const client = await rig({ comments: [comment(), comment({ id: 'c2', resolvedAt: 'x' })] }).connect;
     await call(client, 'feega_share');
 
-    const listed = jsonOf(await call(client, 'feega_comments', {}));
+    const listed = jsonOf(await call(client, 'feega_review', { action: 'comments' }));
 
     expect(listed.comments).toEqual([{ id: 'c1', sessionId: 's1', author: 'Ada', text: 'Tighter padding', place: 'src/Card.svelte:4:2', file: 'src/Card.svelte', line: 4, column: 2, selector: 'div.card', replyTo: null, resolved: false, createdAt: '2026-11-21T10:00:00Z' }]);
   });
@@ -156,7 +158,7 @@ describe('feega mcp tools', () => {
     const client = await rig({ comments: [comment(), comment({ id: 'c2', resolvedAt: 'x' })] }).connect;
     await call(client, 'feega_share');
 
-    const listed = jsonOf(await call(client, 'feega_comments', { sessionId: 's1', openOnly: false }));
+    const listed = jsonOf(await call(client, 'feega_review', { action: 'comments', sessionId: 's1', openOnly: false }));
 
     expect(listed.comments.map((c: { id: string }) => c.id)).toEqual(['c1', 'c2']);
   });
@@ -164,7 +166,7 @@ describe('feega mcp tools', () => {
   it('falls back to the live sessions when nothing was shared here', async () => {
     const client = await rig({ comments: [comment()] }).connect;
 
-    const listed = jsonOf(await call(client, 'feega_comments'));
+    const listed = jsonOf(await call(client, 'feega_review', { action: 'comments' }));
 
     expect(listed.comments).toHaveLength(1);
   });
@@ -172,9 +174,9 @@ describe('feega mcp tools', () => {
   it('resolves a comment in the session it belongs to', async () => {
     const { connect: ready, log } = rig({ comments: [comment()] });
     const client = await ready;
-    await call(client, 'feega_comments', { sessionId: 's1' });
+    await call(client, 'feega_review', { action: 'comments', sessionId: 's1' });
 
-    const result = jsonOf(await call(client, 'feega_resolve', { commentId: 'c1', note: 'Padding is 12px now' }));
+    const result = jsonOf(await call(client, 'feega_review', { action: 'resolve', commentId: 'c1', note: 'Padding is 12px now' }));
 
     expect(result).toEqual({ id: 'c1', resolved: true });
     expect(log).toContain('resolve s1 c1 Padding is 12px now');
@@ -184,7 +186,7 @@ describe('feega mcp tools', () => {
     const { connect: ready, log } = rig({ comments: [comment()] });
     const client = await ready;
 
-    await call(client, 'feega_resolve', { commentId: 'c1' });
+    await call(client, 'feega_review', { action: 'resolve', commentId: 'c1' });
 
     expect(log).toContain('resolve s1 c1');
   });
@@ -192,7 +194,7 @@ describe('feega mcp tools', () => {
   it('refuses to resolve an unknown comment', async () => {
     const client = await rig().connect;
 
-    const result = await call(client, 'feega_resolve', { commentId: 'nope' });
+    const result = await call(client, 'feega_review', { action: 'resolve', commentId: 'nope' });
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('nope');
@@ -202,7 +204,7 @@ describe('feega mcp tools', () => {
     const review = { status: 'changes_requested', revision: { number: 2, summary: 'Round two', verdicts: [{ reviewerName: 'Vera', verdict: 'changes_requested', note: 'Tighter' }] }, openComments: [comment({ id: 'c9', revisionId: 'r2' })] };
     const client = await rig({ api: { review: async () => review } as unknown as Partial<CloudApi> }).connect;
 
-    const result = jsonOf(await call(client, 'feega_review', { sessionId: 's1' }));
+    const result = jsonOf(await call(client, 'feega_review', { action: 'review', sessionId: 's1' }));
 
     expect(result).toMatchObject({ status: 'changes_requested', round: 2, summary: 'Round two', verdicts: [{ reviewer: 'Vera', verdict: 'changes_requested', note: 'Tighter' }], unresolved: [{ id: 'c9', place: 'src/Card.svelte:4:2' }] });
   });
@@ -210,13 +212,28 @@ describe('feega mcp tools', () => {
   it('says nothing is under review before the first round', async () => {
     const client = await rig({ api: { review: async () => ({ status: 'open', revision: null, openComments: [] }) } as unknown as Partial<CloudApi> }).connect;
 
-    expect(jsonOf(await call(client, 'feega_review', { sessionId: 's1' }))).toMatchObject({ status: 'open', round: null, unresolved: [] });
+    expect(jsonOf(await call(client, 'feega_review', { action: 'review', sessionId: 's1' }))).toMatchObject({ status: 'open', round: null, unresolved: [] });
   });
 
   it('saves a named snapshot', async () => {
     const client = await rig().connect;
 
+    expect(jsonOf(await call(client, 'feega_session', { action: 'snapshot', sessionId: 's1', name: 'v2' }))).toEqual({ url: 'https://oh.feega.app/s/s1/v2' });
+  });
+
+  it('refuses an action that lacks its required fields', async () => {
+    const client = await rig().connect;
+
+    const result = await call(client, 'feega_session', { action: 'snapshot', sessionId: 's1' });
+
+    expect(result.isError).toBe(true);
+  });
+
+  it('keeps the old tool names working without listing them', async () => {
+    const client = await rig().connect;
+
     expect(jsonOf(await call(client, 'feega_snapshot', { sessionId: 's1', name: 'v2' }))).toEqual({ url: 'https://oh.feega.app/s/s1/v2' });
+    expect(jsonOf(await call(client, 'feega_comments'))).toEqual({ comments: [] });
   });
 
   it('stops the share and releases the editor it started', async () => {
@@ -224,7 +241,7 @@ describe('feega mcp tools', () => {
     const client = await ready;
     await call(client, 'feega_share');
 
-    const result = jsonOf(await call(client, 'feega_stop', { sessionId: 's1' }));
+    const result = jsonOf(await call(client, 'feega_session', { action: 'stop', sessionId: 's1' }));
 
     expect(result).toEqual({ stopped: true });
     expect(log).toEqual(['ensure /work/shop', 'stop s1', 'release /work/shop']);
@@ -235,7 +252,7 @@ describe('feega mcp tools', () => {
     const client = await ready;
     await call(client, 'feega_share', { url: 'http://127.0.0.1:4200/' });
 
-    await call(client, 'feega_stop', { sessionId: 's1' });
+    await call(client, 'feega_session', { action: 'stop', sessionId: 's1' });
 
     expect(log).toEqual(['stop s1']);
   });

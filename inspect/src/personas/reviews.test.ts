@@ -51,7 +51,7 @@ describe('review notes', () => {
     const notes = addNote([], draft, 'a', 1);
     const prompt = reviewPrompt('/pricing', 'mia', 'phone', markMaybeFixed(notes, 'src/routes/pricing/+page.svelte', 5));
 
-    expect(prompt).toContain('feega_review_screen');
+    expect(prompt).toContain('feega_review screen');
     expect(prompt).toContain('/pricing');
     expect(prompt).toContain('mia');
     expect(prompt).toContain('Price is hidden');

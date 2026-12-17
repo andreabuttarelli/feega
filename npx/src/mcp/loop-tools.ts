@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { designBrief } from '../../../inspect/src/host/agent-loop/design-brief';
+import { DESIGN_LOOP } from './design-loop';
 import { Device } from '../../../inspect/src/host/agent-loop/frames';
 import { DriftKind, LinkAction, detachedButtons, linkColours, unlinkedColours } from '../../../inspect/src/host/agent-loop/unlinked';
 import { Shots } from './shots';
@@ -20,7 +21,7 @@ const ROUTE = z.string().optional().describe('Route of the page, like /pricing. 
 const ROUTE_SHOWN = z.string().optional().describe('Route of the page, like /pricing. Default: the page shown in the editor');
 const AGENT = z.string().optional().describe('Your name, shown in the editor as the one who ran the score. Default: your Feega agent name');
 const DEVICE = z.nativeEnum(Device).optional().describe('desktop (1440), tablet (768) or phone (390)');
-const VARIANT = z.string().optional().describe('Variant id from feega_variant_list or feega_variant_create; default: the base page');
+const VARIANT = z.string().optional().describe('Variant id from feega_variant list or create; default: the base page');
 const DEFAULT_ROUTE = '/';
 const VIA_EDITOR = 'editor';
 const WROTE_DIRECTLY = 'No Feega editor is running, so the files were written directly. This change is not in the editor undo or Changes: review it with git diff.';
@@ -92,7 +93,7 @@ export function loopTools(answer: Answer, cwd: string, editing: Editing, chat?: 
     feega_compare: {
       description:
         'Put the base page and a design variant side by side as one image, with the source lines the variant changes. Use it once at the end of the loop, to show the human what changed. The variant is left for the human to apply: never apply it yourself.',
-      input: { variant: z.string().describe('Variant id from feega_variant_list or feega_variant_create'), route: ROUTE, device: DEVICE, project: PROJECT },
+      input: { variant: z.string().describe('Variant id from feega_variant list or create'), route: ROUTE, device: DEVICE, project: PROJECT },
       run: ({ project, route = DEFAULT_ROUTE, device = Device.Desktop, variant }: LoopInput) => shots(pathOf('/compare', { route, variant, device }), { project }, 'compare')
     },
     feega_design_brief: {
@@ -101,15 +102,20 @@ export function loopTools(answer: Answer, cwd: string, editing: Editing, chat?: 
       input: { project: PROJECT },
       run: ({ project }: Ask) => designBrief(project ?? cwd)
     },
+    feega_design_loop: {
+      description: 'The steps to improve a page by looking at it.',
+      input: {},
+      run: async () => ({ steps: DESIGN_LOOP })
+    },
     feega_unlinked_colors: {
       description:
-        'Style drift: raw colours (hex, rgb, hsl, oklch, named, Tailwind arbitrary values, inline styles, gradient stops) in the source that equal, or are within a barely visible difference of, a colour style or token the project already has. Per style: the count and each occurrence with file:line, the literal and the reference that would replace it. Translucent variants are a different value. Exceptions the human marked are left out. Reads the project folder; no editor needed. Link what it lists with feega_link_colors.',
+        'Style drift: raw colours (hex, rgb, hsl, oklch, named, Tailwind arbitrary values, inline styles, gradient stops) in the source that equal, or are within a barely visible difference of, a colour style or token the project already has. Per style: the count and each occurrence with file:line, the literal and the reference that would replace it. Translucent variants are a different value. Exceptions the human marked are left out. Reads the project folder; no editor needed. Link what it lists with feega_tokens link_colors.',
       input: { project: PROJECT },
       run: ({ project }: Ask) => unlinkedColours(project ?? cwd)
     },
     feega_unlinked_text: {
       description:
-        'Style drift in type: text declared with a hand-written font-size (with weight, line height or letter spacing) that equals or nearly equals a text style the project has (theme token or Tailwind preset), and one-off combinations repeated 3 or more times. Per style: each occurrence with file:line and the reference that would replace it. Link with feega_link_text. Reads the project folder; no editor needed.',
+        'Style drift in type: text declared with a hand-written font-size (with weight, line height or letter spacing) that equals or nearly equals a text style the project has (theme token or Tailwind preset), and one-off combinations repeated 3 or more times. Per style: each occurrence with file:line and the reference that would replace it. Link with feega_tokens link_text. Reads the project folder; no editor needed.',
       input: { project: PROJECT },
       run: ({ project }: Ask) => unlinkedColours(project ?? cwd, DriftKind.Text)
     },
@@ -126,7 +132,7 @@ export function loopTools(answer: Answer, cwd: string, editing: Editing, chat?: 
     },
     feega_link_colors: {
       description:
-        'Replace raw colours with the reference to the colour style they equal: var(--x), or the Tailwind class of a theme colour. Narrow it with token (one style), file and line; with none of them it links every unlinked colour. With Feega open it goes through the editor, so it lands in its undo and Changes; otherwise it writes the files in the project folder directly and says so. Pass action except to keep an occurrence raw on purpose: it is saved in .feega/design.json and no longer listed. Run feega_unlinked_colors first.',
+        'Replace raw colours with the reference to the colour style they equal: var(--x), or the Tailwind class of a theme colour. Narrow it with token (one style), file and line; with none of them it links every unlinked colour. With Feega open it goes through the editor, so it lands in its undo and Changes; otherwise it writes the files in the project folder directly and says so. Pass action except to keep an occurrence raw on purpose: it is saved in .feega/design.json and no longer listed. Run feega_tokens unlinked_colors first.',
       input: { token: z.string().optional().describe('Colour style, like --white'), file: z.string().optional().describe('Project-relative file path'), line: z.number().int().optional(), action: z.nativeEnum(LinkAction).optional().describe('link (default) or except'), project: PROJECT },
       run: (input: LinkInput) => linked(DriftKind.Colour, input)
     }

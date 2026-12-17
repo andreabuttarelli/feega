@@ -7,12 +7,12 @@ import { pageShape, variantToPage } from '../../../inspect/src/host/variant-page
 import { dynamicPageRouteOf, pageRouteOf } from '../../../inspect/src/webview/page-variant-menu';
 import type { Tool } from './tools';
 
-const ID = z.string().describe('Variant id, from feega_variant_list or feega_variant_create');
+const ID = z.string().describe('Variant id, from feega_variant list or create');
 
 export function variantTools(root: string): Record<string, Tool> {
   return {
     feega_variant_create: {
-      description: 'Start a design variant of a page: a named set of file overrides kept under .feega/variants, so an alternative can be explored without touching the real files. Write into it with feega_variant_write. The user sees it next to the base in Feega. It is local until shared.',
+      description: 'Start a design variant of a page: a named set of file overrides kept under .feega/variants, so an alternative can be explored without touching the real files. Write into it with feega_variant write. The user sees it next to the base in Feega. It is local until shared.',
       input: { name: z.string().describe('Short name, e.g. "Bold hero"'), route: z.string().optional().describe('Route of the page, default /'), shared: z.boolean().optional().describe('Share with the team through git, default false: only on this machine') },
       run: async ({ name, route, shared }: { name: string; route?: string; shared?: boolean }) => {
         const made = await createVariant(root, { name, routes: [route ?? '/'], shared });

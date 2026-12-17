@@ -26,7 +26,7 @@ Owners, admins and developers can connect and disconnect apps. Other roles see t
 
 Your agents reach the connected apps of your team through two tools in the Feega MCP server:
 
-- `feega_find_app_tools` searches the tools of the connected apps, for example "pageviews last 7 days".
-- `feega_run_app_tool` runs one of them and returns its data.
+- `feega_app_tools find` searches the tools of the connected apps, for example "pageviews last 7 days".
+- `feega_app_tools run` runs one of them and returns its data.
 
 The Growth agent reads analytics this way. Connect Google Analytics or PostHog, then ask Growth which page loses visitors. When no app is connected, it asks you to connect one from Connectors.

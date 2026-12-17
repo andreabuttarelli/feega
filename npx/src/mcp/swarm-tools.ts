@@ -8,18 +8,18 @@ import { Picture, type Tool } from './tools';
 
 export const SWARM_INSTRUCTIONS = [
   'Test with agents: Feega runs a swarm of personas on the real pages of this project, and you are the brain of each one.',
-  'Loop until feega_swarm_next says finished: call feega_swarm_next, read the persona, the goal, the screenshot and the elements, decide ONE action as that persona, send it with feega_swarm_act, then call feega_swarm_next again.',
+  'Loop until feega_swarm next says finished: call feega_swarm with action next, read the persona, the goal, the screenshot and the elements, decide ONE action as that persona, send it with feega_swarm action act, then call action next again.',
   'Behave like the persona, not like a tester who knows the site. Use only what is on the screen. Click by ref, never by guessing a selector.',
   'Where the persona struggles (unclear label, small target, error, dead end), leave a note with kind note and a severity, then still send your real action for that turn.',
   'Stop a persona with kind done (success true or false, and a summary) when the goal is reached, or when it is clearly stuck, or when stepsLeft reaches 0.',
   'Use test data only. Never type a real email, password, name or card number. Use test@example.com and obvious fake values.',
   'go only works inside this project. Do not try other sites.',
-  'After each step, update the persona mood honestly with the mood field of feega_swarm_act: small changes, at most 20 per meter, for patience, satisfaction, frustration and confusion, with a short reason. The turn shows the current mood. A persona whose patience reaches 0 or frustration reaches 100 gives up, and the next turn says abandoned: then send done with the verdict.',
+  'After each step, update the persona mood honestly with the mood field of feega_swarm act: small changes, at most 20 per meter, for patience, satisfaction, frustration and confusion, with a short reason. The turn shows the current mood. A persona whose patience reaches 0 or frustration reaches 100 gives up, and the next turn says abandoned: then send done with the verdict.',
   'When a persona is done or has given up, send done with a verdict answered as that persona, honestly, grounded in what it actually saw on the screen. Do not invent features or prices.'
 ].join('\n');
 
 const NO_RUN = 'No swarm test is running. Ask the user to click Test with agents in the Pages view of Feega.';
-const WAITING = 'No persona needs a decision right now. Call feega_swarm_next again.';
+const WAITING = 'No persona needs a decision right now. Call feega_swarm next again.';
 const PNG_PREFIX = /^data:image\/png;base64,/;
 const METER = z.number().optional();
 const DEVICES = ['desktop', 'phone'] as const;
@@ -48,7 +48,7 @@ async function savedSpecs(root: string, slugs: string[]): Promise<Record<string,
 export function swarmTools(ask: Ask, cwd: string = process.cwd()): Record<string, Tool> {
   return {
     feega_swarm_start: {
-      description: 'Start a Test with agents run in the running Feega editor, like clicking Start test in the Agents tab. Pass slugs of saved personas (see feega_personas_write) to play them with their own profile. Each persona has a goal and optionally a name, a device (desktop or phone) and a start route inside the project. Up to six run at the same time. With pilot agent (default) you play them: loop feega_swarm_next and feega_swarm_act. With pilot demo a built-in pilot plays them. Needs Flows open in the editor.',
+      description: 'Start a Test with agents run in the running Feega editor, like clicking Start test in the Agents tab. Pass slugs of saved personas to play them with their own profile. Each persona has a goal and optionally a name, a device (desktop or phone) and a start route inside the project. Up to six run at the same time. With pilot agent (default) you play them: loop feega_swarm_next and feega_swarm_act. With pilot demo a built-in pilot plays them. Needs Flows open in the editor.',
       input: {
         project: PROJECT,
         personas: z.array(z.object({ goal: z.string().describe('What this person wants to do'), name: z.string().optional(), device: z.enum(DEVICES).optional(), start: z.string().optional().describe('Route to start on, such as /pricing') })).max(MAX_RUN).optional(),
@@ -65,7 +65,7 @@ export function swarmTools(ask: Ask, cwd: string = process.cwd()): Record<string
           throw new Error(String(reply.error));
         }
 
-        return { ok: true, note: 'Started. Call feega_swarm_next for the first turn.' };
+        return { ok: true, note: 'Started. Call feega_swarm next for the first turn.' };
       }
     },
     feega_swarm_stop: {
@@ -147,7 +147,7 @@ export function swarmTools(ask: Ask, cwd: string = process.cwd()): Record<string
           throw new Error(String(reply.error));
         }
 
-        return { ok: true, note: 'Sent. Call feega_swarm_next for the next turn.' };
+        return { ok: true, note: 'Sent. Call feega_swarm next for the next turn.' };
       }
     }
   };

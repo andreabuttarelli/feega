@@ -105,7 +105,7 @@ const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 const client = new Client({ name: 'scripted-agent', version: '0' });
 await Promise.all([mcpServer({ cwd: root } as CloudDeps, '0', localTools({ registry, send: fetch, cwd: root, git: async () => '', cloud: 'http://localhost:4700' })).connect(serverSide), client.connect(clientSide)]);
 
-const result = (await client.callTool({ name: 'feega_score', arguments: { agent: AGENT } })) as { isError?: boolean; content: { type: string; text?: string }[] };
+const result = (await client.callTool({ name: 'feega_check', arguments: { action: 'score', agent: AGENT } })) as { isError?: boolean; content: { type: string; text?: string }[] };
 const text = result.content[0].text ?? '';
 writeFileSync(join(SHOTS, 'feega_score-result.json'), text);
 console.log(result.isError ? 'ERROR' : 'OK', text.slice(0, 1800));

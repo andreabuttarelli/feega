@@ -92,7 +92,7 @@ const issuesOf = (check: { issues: { severity: string; kind: string; message: st
 const prompts = await client.listPrompts();
 console.log('prompts', prompts.prompts.map((p) => p.name));
 
-const brief = (await call('feega_design_brief')).data;
+const brief = (await call('feega_design', { action: 'brief' })).data;
 console.log('brief colours', brief.colours.length, 'rules', brief.rules?.split('\n')[0]);
 
 const base = await call('feega_look', { route: '/', device: 'phone' });
@@ -102,7 +102,7 @@ save('01-base-desktop', baseDesktop.png);
 const baseCheck = (await call('feega_check', { route: '/' })).data.check;
 console.log(issuesOf(baseCheck).join('\n'));
 
-const variant = (await call('feega_variant_create', { name: 'Calmer hero', route: '/' })).data as { id: string };
+const variant = (await call('feega_variant', { action: 'create', name: 'Calmer hero', route: '/' })).data as { id: string };
 const rounds = [ROUND_ONE_RULES, ROUND_TWO_RULES];
 const DOCS_FIXED = '/pricing';
 let remaining = baseCheck.issues.length;
@@ -111,7 +111,7 @@ for (const [index, rules] of rounds.entries()) {
   if (index >= MAX_ROUNDS) {
     break;
   }
-  await call('feega_variant_write', { id: variant.id, file: PAGE, content: `${BODY(`Briefs, timelines and assets for your whole team.`, index === 0 ? undefined : DOCS_FIXED)}\n${css(rules)}\n` });
+  await call('feega_variant', { action: 'write', id: variant.id, file: PAGE, content: `${BODY(`Briefs, timelines and assets for your whole team.`, index === 0 ? undefined : DOCS_FIXED)}\n${css(rules)}\n` });
   const phone = await call('feega_look', { route: '/', device: 'phone', variant: variant.id });
   if (process.env.PROBE) {
     const html = await (await fetch(seenUrl, { headers: { 'x-feega-variant': variant.id } })).text();
@@ -131,12 +131,12 @@ for (const [index, rules] of rounds.entries()) {
   }
 }
 
-const compared = await call('feega_compare', { variant: variant.id, route: '/', device: 'phone' });
+const compared = await call('feega_check', { action: 'compare', variant: variant.id, route: '/', device: 'phone' });
 save('05-compare-phone', compared.png);
-const comparedDesktop = await call('feega_compare', { variant: variant.id, route: '/' });
+const comparedDesktop = await call('feega_check', { action: 'compare', variant: variant.id, route: '/' });
 save('05-compare-desktop', comparedDesktop.png);
 
-const listed = (await call('feega_variant_list')).data;
+const listed = (await call('feega_variant', { action: 'list' })).data;
 const untouched = readFileSync(join(root, PAGE), 'utf8').includes('width: 1100px');
 console.log('variants left for the human:', listed.variants.map((v: { name: string; files: string[] }) => `${v.name} ${v.files}`));
 console.log('base file untouched:', untouched, '| issues left:', remaining);

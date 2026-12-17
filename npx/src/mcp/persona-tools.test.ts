@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -24,65 +24,24 @@ function rig(look: Record<string, unknown> = { png: 'UE5H', look: { elements: ['
   return { asked, tools };
 }
 
-describe('feega_personas_suggest', () => {
-  it('returns the readme, the landing copy and the routes, so the agent can draft personas', async () => {
-    writeFileSync(join(root, 'README.md'), '# Acme\nInvoices for freelancers');
-    mkdirSync(join(root, 'src/routes/pricing'), { recursive: true });
-    writeFileSync(join(root, 'src/routes/+page.svelte'), '<h1>Invoices that chase themselves</h1>');
-    writeFileSync(join(root, 'src/routes/pricing/+page.svelte'), '<h1>Pricing</h1>');
-
-    const out = (await rig().tools.feega_personas_suggest.run({})) as Record<string, any>;
-
-    expect(out.readme).toContain('Invoices for freelancers');
-    expect(out.landing).toContain('Invoices that chase themselves');
-    expect(out.routes).toEqual(['/', '/pricing']);
-    expect(out.instructions).toMatch(/feega_personas_write/);
-    expect(out.instructions).toMatch(/3 or 4/);
-  });
-
-  it('lists the personas that exist, so the agent does not repeat them', async () => {
-    await personasStore(root).save(mia);
-
-    expect(((await rig().tools.feega_personas_suggest.run({})) as any).existing).toEqual(['mia']);
-  });
-
-  it('works in a folder without a readme or routes', async () => {
-    expect(await rig().tools.feega_personas_suggest.run({})).toMatchObject({ readme: '', landing: '', routes: [] });
-  });
-});
-
-describe('feega_personas_write', () => {
-  it('saves each persona as a file in the project and answers with the slugs', async () => {
-    const { slug: _slug, ...fields } = mia;
-
-    const out = await rig().tools.feega_personas_write.run({ personas: [fields, { ...fields, name: 'Leo K' }] });
-
-    expect(out).toMatchObject({ saved: ['mia', 'leo-k'] });
-    expect((await personasStore(root).list()).map((p) => p.slug)).toEqual(['leo-k', 'mia']);
-  });
-});
-
 describe('the root of the personas', () => {
-  it('writes where the editor reads, even when the agent runs in a subfolder', async () => {
+  it('reads where the editor reads, even when the agent runs in a subfolder', async () => {
     const editorRoot = join(root, 'landing');
     mkdirSync(editorRoot);
-    const tools = personaTools(async (path) => (path === '/root' ? { root: editorRoot } : {}), join(root, 'elsewhere'));
-    const { slug: _slug, ...fields } = mia;
+    await personasStore(editorRoot).save(mia);
+    const tools = personaTools(async (path) => (path === '/root' ? { root: editorRoot } : { png: 'UE5H', look: {} }), join(root, 'elsewhere'));
 
-    const out = (await tools.feega_personas_write.run({ personas: [fields] })) as Record<string, unknown>;
+    const out = (await tools.feega_review_screen.run({ route: '/', persona: 'mia' })) as Shots;
 
-    expect((await personasStore(editorRoot).list()).map((p) => p.slug)).toEqual(['mia']);
-    expect(out.folder).toBe(join(editorRoot, '.feega/personas'));
+    expect(JSON.stringify(out.data.persona)).toContain('Hidden fees');
   });
 
   it('falls back to the folder of the agent when no editor answers', async () => {
     const tools = personaTools(async () => { throw new Error('No Feega editor is running.'); }, root);
-    const { slug: _slug, ...fields } = mia;
 
-    const out = (await tools.feega_personas_write.run({ personas: [fields] })) as Record<string, unknown>;
+    await tools.feega_review_note.run({ route: '/', persona: 'mia', text: 'Price hidden' });
 
-    expect(out.folder).toBe(join(root, '.feega/personas'));
-    expect((await personasStore(root).list()).map((p) => p.slug)).toEqual(['mia']);
+    expect((await reviewsStore(root).list()).map((n) => n.text)).toEqual(['Price hidden']);
   });
 });
 
@@ -98,7 +57,7 @@ describe('feega_review_screen', () => {
     expect(out.png).toBe('UE5H');
     expect(out.data.look).toEqual({ elements: ['h1 "Pricing"'] });
     expect(JSON.stringify(out.data.persona)).toContain('Hidden fees');
-    expect(String(out.data.instructions)).toMatch(/feega_review_note/);
+    expect(String(out.data.instructions)).toMatch(/feega_review with action note/);
   });
 
   it('takes the device given over the one of the persona', async () => {

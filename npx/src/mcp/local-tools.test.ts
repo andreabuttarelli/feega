@@ -72,6 +72,26 @@ describe('local tools', () => {
     expect(asked[0].url).toBe('http://127.0.0.1:4001/session');
   });
 
+  it('feega_session answers with the action session, and without any action', async () => {
+    const room = { mode: 'cloud', repo: 'ada/site', ref: 'main', project: '/work/shop', people: ['ada'] };
+    const { connect: ready } = rig([shop], { 4001: room });
+    const client = await ready;
+
+    const named = await client.callTool({ name: 'feega_session', arguments: { action: 'session' } });
+    const bare = await client.callTool({ name: 'feega_session', arguments: {} });
+
+    expect(JSON.parse(textOf(named))).toEqual(room);
+    expect(JSON.parse(textOf(bare))).toEqual(room);
+  });
+
+  it('feega_review with the action link answers like feega_review_link', async () => {
+    const { connect: ready } = rig([]);
+
+    const result = await (await ready).callTool({ name: 'feega_review', arguments: { action: 'link' } });
+
+    expect(JSON.parse(textOf(result))).toEqual({ url: `${BASE}/app/cloud/open?repo=ada%2Fshop&ref=main`, mode: 'branch' });
+  });
+
   it('feega_where returns where the user is, live', async () => {
     const where = { mode: 'flows', frame: '/pricing', device: 'phone' };
     const { tools, asked } = rig([shop], { 4001: where });

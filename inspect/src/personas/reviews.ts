@@ -60,9 +60,9 @@ export function reviewPrompt(route: string, persona: string, device: string, not
   const mine = notes.filter((note) => note.route === route && note.persona === persona && note.status !== ReviewStatus.Resolved);
 
   return [
-    `Review ${route} again as the persona ${persona} on ${device}: call feega_review_screen with route ${route}, persona ${persona} and device ${device}.`,
+    `Review ${route} again as the persona ${persona} on ${device}: call feega_review screen with route ${route}, persona ${persona} and device ${device}.`,
     'Earlier notes, now maybe fixed. Look at the new screen and check each one:',
     ...mine.map((note) => `- ${note.id}: ${note.text}${note.source ? ` (${note.source})` : ''}`),
-    'For each note that is fixed, call feega_review_note with its id and status resolved. For each that is not, call it with its id and the updated text. Add new notes for new problems.'
+    'For each note that is fixed, call feega_review note with its id and status resolved. For each that is not, call it with its id and the updated text. Add new notes for new problems.'
   ].join('\n');
 }

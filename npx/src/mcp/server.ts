@@ -1,4 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { argsOf, renamed, schemaOf, surface } from './grouped';
 import { SWARM_INSTRUCTIONS } from './swarm-tools';
 import { POINT_INSTRUCTIONS } from './point-tools';
 import { DESIGN_LOOP, DESIGN_LOOP_PROMPT } from './design-loop';
@@ -29,16 +31,22 @@ export function toolServer(version: string, tools: Record<string, Tool>, onCall:
   server.registerPrompt(DESIGN_LOOP_PROMPT, { description: 'Improve a page by looking at it: variant, edit, look, check, critique, compare. The human applies the result.' }, () => ({ messages: [{ role: 'user' as const, content: { type: 'text' as const, text: DESIGN_LOOP } }] }));
   server.server.oninitialized = () => onSession(server.server.getClientVersion()?.name);
 
-  for (const [name, tool] of Object.entries(tools)) {
-    server.registerTool(name, { description: tool.description, inputSchema: tool.input }, async (input: unknown) => {
-      onCall(name);
-      try {
-        return asContent(await tool.run(input));
-      } catch (error) {
-        return asFailure(error);
-      }
-    });
-  }
+  const { tools: listed, aliases } = surface(tools);
+  server.server.registerCapabilities({ tools: {} });
+  server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: Object.entries(listed).map(([name, tool]) => ({ name, description: tool.description, inputSchema: schemaOf(tool) as { type: 'object' } })) }));
+  server.server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, arguments: given } }) => {
+    const alias = aliases[name];
+    const tool = listed[alias?.family ?? name];
+    if (!tool) {
+      throw new McpError(ErrorCode.InvalidParams, `Tool ${name} not found`);
+    }
+    onCall(name);
+    try {
+      return asContent(await tool.run(argsOf(tool, alias ? { ...renamed(given ?? {}, alias.renames), action: alias.action } : given)));
+    } catch (error) {
+      return asFailure(error);
+    }
+  });
 
   return server;
 }

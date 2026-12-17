@@ -36,13 +36,13 @@ The same actions are tools of the Feega MCP server, and of the agents inside Fee
 
 | Tool | What it does |
 |---|---|
-| `feega_git_status` | Branch or detached hash, number of changed files, clean or not |
-| `feega_git_branches` | Local branches, recent first |
-| `feega_git_switch` | Switch to a local branch |
-| `feega_git_branch_create` | Create a branch from HEAD and switch to it |
-| `feega_git_worktrees` | Worktrees with their branch |
-| `feega_git_worktree_open` | Open another worktree in Feega |
-| `feega_git_commits` | The last 20 commits |
-| `feega_git_checkout_commit` | Check out a commit (detached HEAD) |
+| `feega_git status` | Branch or detached hash, number of changed files, clean or not |
+| `feega_git branches` | Local branches, recent first |
+| `feega_git switch` | Switch to a local branch |
+| `feega_git branch_create` | Create a branch from HEAD and switch to it |
+| `feega_git worktrees` | Worktrees with their branch |
+| `feega_git worktree_open` | Open another worktree in Feega |
+| `feega_git commits` | The last 20 commits |
+| `feega_git checkout_commit` | Check out a commit (detached HEAD) |
 
 They need Feega open in the project.

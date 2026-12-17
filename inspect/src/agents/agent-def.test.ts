@@ -15,7 +15,7 @@ describe('agent definitions', () => {
 
     expect(growth.instructions).toContain('Google Analytics');
     expect(growth.instructions).toContain('PostHog');
-    expect(growth.instructions).toContain('feega_find_app_tools');
+    expect(growth.instructions).toContain('feega_app_tools find');
   });
 
   it('sends quick asks to the Designer', () => {

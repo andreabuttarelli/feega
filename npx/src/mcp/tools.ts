@@ -14,7 +14,7 @@ export class Picture {
   ) {}
 }
 
-export type Tool = { description: string; input: z.ZodRawShape; run: (input: any) => Promise<unknown> };
+export type Tool = { description: string; input: z.ZodRawShape; run: (input: any) => Promise<unknown>; actions?: Record<string, z.ZodRawShape>; bare?: string };
 
 const FAILURE_TEXT: Record<CloudFailure, (error: CloudError) => string> = {
   [CloudFailure.NotSignedIn]: () => 'Not signed in to Feega. Run `npx feega` once and sign in, or set FEEGA_API_KEY to a feega_ key.',

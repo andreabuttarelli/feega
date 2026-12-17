@@ -4,7 +4,7 @@ import type { AgentLoop } from './loop-host';
 const HOME = '/';
 const DEVICES: readonly string[] = Object.values(Device);
 const BAD_DEVICE = `Unknown device. Use one of: ${Object.values(Device).join(', ')}.`;
-const NO_VARIANT = 'Compare needs a variant id: pass variant, from feega_variant_list.';
+const NO_VARIANT = 'Compare needs a variant id: pass variant, from feega_variant list.';
 
 type Route = (query: URLSearchParams) => Promise<Record<string, unknown>>;
 

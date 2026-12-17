@@ -101,16 +101,16 @@ When the user says "this element", "the card I picked" or "what I just changed",
 Local tools, no sign-in, need Feega open in the project (`npx feega` or the VS Code panel):
 - `feega_selection`: the selected element's file, line, selector and view, the same text as "Copy for agent". Edit that location.
 - `feega_changes`: the visual edits made this session, with the files each touched.
-- `feega_review_link`: a link that opens this change in Feega Cloud on any device: `live` (the connect room) or `branch` (the pushed branch, with `warning` and the `push` command when it is not on GitHub).
+- `feega_review link`: a link that opens this change in Feega Cloud on any device: `live` (the connect room) or `branch` (the pushed branch, with `warning` and the `push` command when it is not on GitHub).
 - `feega_where`: where the user is right now: the mode (design, design-system, flows, cms, personas, changes) and what it has open (page, CMS collection and entry, Flows frame and device, selected persona). Every chat message already carries it as a "Feega view" block; call this mid-task to check the user has not moved.
 - `feega_session`: where the user edits: `local`, or `cloud` with repo, branch, folder and the people in the room.
-- `feega_look`, `feega_check`, `feega_score`, `feega_compare`, `feega_design_brief`: see a page at a device width, find its problems, score its design (run `feega_score` after every UI change and again after the fix to confirm the score rose), compare a variant with the base and read the project's design tokens. Follow [design-loop.md](design-loop.md) when asked to design or restyle a page.
-- `feega_unlinked_colors`, `feega_link_colors`, `feega_unlinked_text`, `feega_link_text`, `feega_detached_buttons`: list raw colours and hand-set text that skip an existing style, link them, and list buttons that skip the shared Button (swap those yourself, keeping label and handlers).
-- `feega_find_app_tools`, `feega_run_app_tool`: search and run the tools of the apps the team connected in Connectors (analytics, Notion, Slack and more). Needs sign-in.
+- `feega_look`, `feega_check`, `feega_check score`, `feega_check compare`, `feega_design brief`: see a page at a device width, find its problems, score its design (run `feega_check score` after every UI change and again after the fix to confirm the score rose), compare a variant with the base and read the project's design tokens. Follow [design-loop.md](design-loop.md) when asked to design or restyle a page.
+- `feega_tokens unlinked_colors`, `feega_tokens link_colors`, `feega_tokens unlinked_text`, `feega_tokens link_text`, `feega_tokens detached_buttons`: list raw colours and hand-set text that skip an existing style, link them, and list buttons that skip the shared Button (swap those yourself, keeping label and handlers).
+- `feega_app_tools find`, `feega_app_tools run`: search and run the tools of the apps the team connected in Connectors (analytics, Notion, Slack and more). Needs sign-in.
 - `feega_team`, `feega_message_agent`: the agents of this project, and a message to one of them (`wait` returns its reply). Only inside an agent chat opened from Feega; the reply otherwise comes back to your thread.
-- `feega_editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
+- `feega_team editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
 
-If a tool answers that no editor is running, tell the user to open Feega in the project first; do not start one for them. The Cloud tools (`feega_share`, `feega_snapshot`, `feega_comments`, `feega_resolve`, `feega_stop`) need `npx feega` sign-in or `FEEGA_API_KEY`, and a Feega Cloud plan.
+If a tool answers that no editor is running, tell the user to open Feega in the project first; do not start one for them. The Cloud tools (`feega_share`, `feega_session snapshot`, `feega_review comments`, `feega_review resolve`, `feega_session stop`) need `npx feega` sign-in or `FEEGA_API_KEY`, and a Feega Cloud plan.
 
 ### Feega Cloud
 
@@ -120,6 +120,6 @@ Locally, Feega runs next to the files you edit. In Feega Cloud the app runs in t
 - `feega_selection` answers with the element selected in the Cloud page, by file and line. `feega_session` says `cloud` and who is in the room. `feega_screenshot` and `feega_changes` have nothing in Cloud mode.
 - Do not run `npx feega` in that folder: the dev server runs in the browser.
 
-After a visual change, send the user a review link from `feega_review_link`: push the branch first (it gives the exact `git push` when the branch is not on GitHub; never push without the user's say), or use the live session. The link opens the change in Feega Cloud on any device, after GitHub sign-in.
+After a visual change, send the user a review link from `feega_review link`: push the branch first (it gives the exact `git push` when the branch is not on GitHub; never push without the user's say), or use the live session. The link opens the change in Feega Cloud on any device, after GitHub sign-in.
 
 After editing, tell the user what changed and that Feega shows the same edits under Changes, where each is undoable.

@@ -29,7 +29,7 @@ A tab with a script shows the live address, when it was last deployed and by who
 
 | Tool | What it does |
 |---|---|
-| `feega_deploy_get` | Reads the script of a target (`production` or `staging`), or null, with the guide to write one |
-| `feega_deploy_set` | Saves the script of a target. The agent does not run the deploy: the panel does |
+| `feega_deploy get` | Reads the script of a target (`production` or `staging`), or null, with the guide to write one |
+| `feega_deploy set` | Saves the script of a target. The agent does not run the deploy: the panel does |
 
 Live link visitors never see Publish.

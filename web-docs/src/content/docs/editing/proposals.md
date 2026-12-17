@@ -25,7 +25,7 @@ Proposals are JSON files in `.feega/proposals/` in your project. Accepted and di
 
 ## Offer one from an agent
 
-An agent that made a variant with `feega_variant_create` and `feega_variant_write` offers it with `feega_proposal_create`: the variant id, its own name and one line. `feega_proposal_list` shows every proposal and its state: ready, accepted, discarded or failed.
+An agent that made a variant with `feega_variant create` and `feega_variant write` offers it with `feega_proposal create`: the variant id, its own name and one line. `feega_proposal list` shows every proposal and its state: ready, accepted, discarded or failed.
 
 ## What wakes an agent
 
@@ -38,4 +38,4 @@ Feega watches the project for signals and queues one request per signal, for the
 | An editing session left idle for ten minutes | Designer |
 | DESIGN.md older than the styles | Designer |
 
-Requests wait in `.feega/signals/` (git ignores it). `feega_signals_pending` lists them for an agent.
+Requests wait in `.feega/signals/` (git ignores it). `feega_proposal signals_pending` lists them for an agent.

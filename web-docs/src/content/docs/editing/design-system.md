@@ -63,4 +63,4 @@ When the project has a shared button, the Detached buttons section counts the bu
 
 Every write from this page goes through the editor's own edit path: Link, Link all, Exception and Restore each appear in [Changes](/editing/undo-and-changes/) and in undo. **Create text style** and **Use <Button>** are requests to your agent, so its edits are tracked as agent changes.
 
-Agents get the same checks through `feega_unlinked_colors`, `feega_link_colors`, `feega_unlinked_text`, `feega_link_text` and `feega_detached_buttons`. `feega_link_colors` and `feega_link_text` go through the running editor, so they land in its undo and Changes; with no editor running they write the files directly and the result says so. Drift also appears in Checks.
+Agents get the same checks through `feega_tokens unlinked_colors`, `feega_tokens link_colors`, `feega_tokens unlinked_text`, `feega_tokens link_text` and `feega_tokens detached_buttons`. `feega_tokens link_colors` and `feega_tokens link_text` go through the running editor, so they land in its undo and Changes; with no editor running they write the files directly and the result says so. Drift also appears in Checks.

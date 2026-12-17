@@ -30,7 +30,7 @@ describe('connectors page', () => {
   });
 
   it('names only the tools that run a connected app', () => {
-    expectSourced(CONNECTOR_TOOLS.map((tool) => ({ source: 'npx/src/mcp/app-tools.ts', needle: tool })));
+    expectSourced(CONNECTOR_TOOLS.map((tool) => ({ source: 'npx/src/mcp/families.ts', needle: tool })));
   });
 
   it('links every import to a docs page that exists', () => {
