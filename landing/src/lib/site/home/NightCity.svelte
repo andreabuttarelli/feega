@@ -4,15 +4,19 @@
 
   const CELL_PX = 6;
 
+  let { startsAt }: { startsAt: string } = $props();
+
   let canvas: HTMLCanvasElement;
 
-  function paint(width: number, height: number) {
+  function paint(parent: HTMLElement, width: number, height: number) {
     const ctx = canvas.getContext('2d');
     if (!ctx || width === 0 || height === 0) {
       return;
     }
 
-    const grid = { cols: Math.ceil(width / CELL_PX), rows: Math.ceil(height / CELL_PX) };
+    const start = parent.querySelector(startsAt)?.getBoundingClientRect().top ?? parent.getBoundingClientRect().top;
+    const blackRows = Math.max(0, Math.floor((start - parent.getBoundingClientRect().top) / CELL_PX));
+    const grid = { cols: Math.ceil(width / CELL_PX), rows: Math.ceil(height / CELL_PX), blackRows };
     const cell = nightCell(grid);
     canvas.width = grid.cols;
     canvas.height = grid.rows;
@@ -31,7 +35,7 @@
       return;
     }
 
-    const watch = new ResizeObserver(() => paint(parent.clientWidth, parent.clientHeight));
+    const watch = new ResizeObserver(() => paint(parent, parent.clientWidth, parent.clientHeight));
     watch.observe(parent);
 
     return () => watch.disconnect();

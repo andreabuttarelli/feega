@@ -20,7 +20,7 @@
 </script>
 
 <div class="night">
-<NightCity />
+<NightCity startsAt=".mark-box" />
 <footer class="site-foot">
   <div class="top">
     <div class="about">

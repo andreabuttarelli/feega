@@ -234,62 +234,30 @@ export const sceneCell = (scene: Scene, x: number, y: number): string => SCENES[
 export interface Grid {
   readonly cols: number;
   readonly rows: number;
+  readonly blackRows?: number;
 }
 
 const NIGHT_SEED = 53;
 const NIGHT_BLOCK = 7;
 const NIGHT_CITY_ROWS = 32;
-const NIGHT_SKY_CURVE = 1.6;
-const NIGHT_SUN_X_SHARE = 0.1;
-const NIGHT_SUN_RADIUS_ROWS = 16;
-const NIGHT_SUN_DROP_ROWS = 3;
-const NIGHT_HALO_ROWS = 4;
+const NIGHT_SKY_CURVE = 1.4;
 const NIGHT_MIN_HEIGHT_ROWS = 12;
 const NIGHT_WINDOW_FREE_ROWS = 26;
 const NIGHT_WINDOW_ODDS = 0.6;
-const NIGHT_SKY = [INK, DEEP, NAVY];
+const NIGHT_SKY = [INK, DEEP, NAVY, BLUE];
 
-export interface Sun {
-  readonly x: number;
-  readonly y: number;
-  readonly r: number;
-  readonly halo: number;
-}
-
-export const nightSun = ({ cols, rows }: Grid): Sun => ({
-  x: Math.round(cols * NIGHT_SUN_X_SHARE),
-  y: rows - NIGHT_CITY_ROWS + NIGHT_SUN_DROP_ROWS,
-  r: NIGHT_SUN_RADIUS_ROWS,
-  halo: NIGHT_HALO_ROWS
-});
-
-export const nightCell = (grid: Grid): Cell => {
-  const { rows } = grid;
-  const sun = nightSun(grid);
-
-  return (x, y) => {
+export const nightCell =
+  ({ rows, blackRows = 0 }: Grid): Cell =>
+  (x, y) => {
     const block = Math.floor(x / NIGHT_BLOCK);
     const height = NIGHT_MIN_HEIGHT_ROWS + hash(block, 0, NIGHT_SEED) * (NIGHT_CITY_ROWS - NIGHT_MIN_HEIGHT_ROWS);
-    const horizon = rows - NIGHT_CITY_ROWS;
 
     if (y >= rows - height) {
       const lit = hash(x, y, NIGHT_SEED) > NIGHT_WINDOW_ODDS && x % NIGHT_BLOCK > 0 && y % 3 === 0 && y < rows - NIGHT_WINDOW_FREE_ROWS;
       return lit ? AMBER : CHAR;
     }
 
-    if (y >= horizon) {
-      return ramp([EMBER, CHAR], (y - horizon) / NIGHT_CITY_ROWS, x, y);
-    }
+    const depth = Math.max(0, (y - blackRows) / (rows - blackRows));
 
-    const sky = ramp(NIGHT_SKY, Math.pow(y / horizon, NIGHT_SKY_CURVE), x, y);
-    const away = Math.hypot(x - sun.x, y - sun.y);
-    if (away <= sun.r) {
-      return ramp([AMBER, ORANGE], (y - (sun.y - sun.r)) / (sun.r * 2), x, y);
-    }
-    if (away <= sun.r + sun.halo) {
-      return ramp([EMBER, sky], (away - sun.r) / sun.halo, x, y);
-    }
-
-    return sky;
+    return ramp(NIGHT_SKY, Math.pow(depth, NIGHT_SKY_CURVE), x, y);
   };
-};
