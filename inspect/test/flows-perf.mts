@@ -222,7 +222,7 @@ await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();
 await page.waitForFunction((n) => document.querySelectorAll('[data-testid="canvas-frame"]').length >= n, MIN_CARDS, { timeout: 120_000 });
 const firstCardsMs = Date.now() - opened;
-await page.locator('[data-testid="canvas-fit"]').click();
+await page.keyboard.press('0');
 await page.waitForFunction(() => document.querySelector('[data-testid="canvas-frame"] iframe[data-ready=true]'), undefined, { timeout: 120_000 });
 const firstLiveMs = Date.now() - opened;
 await page.waitForTimeout(4000);
@@ -365,7 +365,7 @@ for (let i = 0; i < 25; i++) {
 }
 await page.keyboard.up('Control');
 await page.waitForTimeout(2500);
-await page.locator('[data-testid="canvas-fit"]').click();
+await page.keyboard.press('0');
 await page.waitForTimeout(5000);
 const reveals: { at: number; picture: boolean; onScreen: boolean; rect: { x: number; y: number; width: number; height: number } }[] = await page.evaluate(() => (window as any).__reveals);
 const moves: { at: number; t: string }[] = await page.evaluate(() => (window as any).__moves);

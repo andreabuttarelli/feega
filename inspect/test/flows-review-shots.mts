@@ -83,7 +83,7 @@ assert.deepEqual(await edgesNow(), FIXTURE_EDGES, 'arrows follow the links found
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key$="::tablet"]').count(), 0, 'one card per page until a device is asked for');
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key$="::phone"]').count(), 0);
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-frame]')].filter((f) => f.querySelector('.manual') === null).every((f) => f.getAttribute('data-snap') === 'true'), undefined, { timeout: 60_000 });
-await page.locator('[data-testid=canvas-fit]').click();
+await page.keyboard.press('0');
 await page.waitForTimeout(800);
 
 const xOf = async (route: string) => (await page.locator(`[data-testid=canvas-frame][data-key="${route}::desktop"]`).boundingBox())!.x;
@@ -117,10 +117,10 @@ await chip.waitFor();
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=canvas-row]')].some((r) => r.textContent?.includes('/menu') && /\d+ states · \d+ branch/.test(r.textContent)), undefined, { timeout: 60_000 });
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count(), 0, 'nothing is shown under a page until its chip is opened');
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::branch:"]').count(), 0);
-await page.locator('[data-testid=canvas-fit]').click();
+await page.keyboard.press('0');
 await shot('8-state-chip');
 
-const percent = async () => parseInt(await page.locator('[data-testid=canvas-percent]').innerText());
+const percent = async () => parseInt(await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent'));
 const fitPercent = await percent();
 await chip.click();
 await page.waitForTimeout(800);
@@ -139,7 +139,7 @@ for (const kind of ['loading', 'error', 'not-found']) {
 await page.waitForTimeout(800);
 await shot('12-zoom-opened');
 assert.ok((await edgesNow()).some((e) => e?.startsWith('/menu>/menu::branch:')), 'an arrow runs from the page to each menu it opens');
-await page.locator('[data-testid=canvas-fit]').click();
+await page.keyboard.press('0');
 await shot('9-state-tree-expanded');
 
 const submenu = page.locator('[data-testid=canvas-frame][data-key^="/menu::branch:"]').nth(1);
@@ -147,23 +147,23 @@ const box = (await submenu.boundingBox())!;
 const ZOOM_TARGET = 30;
 await page.mouse.move(box.x + box.width / 2, box.y);
 await page.keyboard.down('Control');
-for (let i = 0; i < 60 && parseInt(await page.locator('[data-testid=canvas-percent]').innerText()) < ZOOM_TARGET; i++) {
+for (let i = 0; i < 60 && parseInt(await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent')) < ZOOM_TARGET; i++) {
   await page.mouse.wheel(0, -40);
   await page.waitForTimeout(40);
 }
 await page.keyboard.up('Control');
 await page.waitForTimeout(1500);
 await shot('10-menu-submenu');
-await page.locator('[data-testid=canvas-fit]').click();
+await page.keyboard.press('0');
 await chip.click();
 await page.waitForTimeout(800);
 assert.ok(Math.abs((await percent()) - fitPercent) <= 2, `folding returns to the view before: ${fitPercent}% and ${await percent()}%`);
-await page.locator('[data-testid=canvas-expand-all]').click();
+await page.keyboard.press('e');
 await page.waitForTimeout(800);
 const everyPercent = await percent();
 assert.ok(everyPercent < zoomedPercent, `expand all fits everything: ${everyPercent}% below ${zoomedPercent}%`);
 assert.ok((await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count()) > 3, 'expand all opens every page');
-await page.locator('[data-testid=canvas-expand-all]').click();
+await page.keyboard.press('e');
 assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::state:"]').count(), 0, 'and folds them again');
 
 const lost = page.locator('[data-testid=canvas-row]', { hasText: 'feega-not-found' });

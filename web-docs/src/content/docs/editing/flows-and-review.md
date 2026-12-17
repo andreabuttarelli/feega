@@ -23,7 +23,7 @@ Two more ways in: right-click an element and choose Show in flows to land on the
 
 ## Where you left it
 
-Flows reopens as you left it, per project: the zoom and position, the tablet and phone cards you showed, the pages you opened or folded and the value you picked for a dynamic page. This holds when you switch to Design or CMS and back, and after you restart VS Code. The pictures on the cards are kept too, so they show at once and the live pages replace them as they load. A picture is taken again when a file of its page changes. Zoom to fit, or a project you never moved around in, starts fitted to all pages. The pictures are kept in the extension's storage, not in your project.
+Flows reopens as you left it, per project: the zoom and position (scroll or pinch to zoom, press `0` to fit), the tablet and phone cards you showed, the pages you opened or folded and the value you picked for a dynamic page. This holds when you switch to Design or CMS and back, and after you restart VS Code. The pictures on the cards are kept too, so they show at once and the live pages replace them as they load. A picture is taken again when a file of its page changes. Zoom to fit, or a project you never moved around in, starts fitted to all pages. The pictures are kept in the extension's storage, not in your project.
 
 ## States and branches under a page
 
@@ -82,7 +82,7 @@ When you resolve a comment, tick Save as design rule. Feega appends one line to 
 
 ## Recorded flows
 
-A recorded flow is a storyboard of a real journey, such as onboarding. Click the record button in the Flows toolbar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
+A recorded flow is a storyboard of a real journey, such as onboarding. Click the record button in the bottom bar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
 
 Each flow is a row on the canvas, left to right. Every snapshot has its step number and a label such as `Click 'Get started'` above it, and an arrow runs from the element that was used to the next snapshot. Click a snapshot to open its page in the preview.
 
@@ -104,7 +104,7 @@ Cookies of an added origin stay inside Feega, one jar per origin, and nothing is
 
 ## Replay a flow
 
-Replay runs the recorded steps again in a hidden copy of your running app and refreshes the pictures. Click Replay next to a flow name to replay that flow, or Replay all in the zoom bar to replay every flow, one after the other.
+Replay runs the recorded steps again in a hidden copy of your running app and refreshes the pictures. Click Replay next to a flow name to replay that flow.
 
 Each step ends as passed, broken or not run. A broken step has a red outline, and hovering it shows why:
 
@@ -118,7 +118,7 @@ When you save a change to a page a flow passes through, or to a file holding an 
 
 Click a step to open its page in Design.
 
-Sticky notes are free text on the canvas. Press `N`, double-click empty space, or use the note button in the zoom bar. Drag a note by its top edge, resize it from the bottom right corner, and click the round button to cycle its colour between neutral, orange and blue. Notes are saved in `.feega/flows/notes.json`.
+Sticky notes are free text on the canvas. Press `N`, double-click empty space, or use the note button in the bottom bar. Drag a note by its top edge, resize it from the bottom right corner, and click the round button to cycle its colour between neutral, orange and blue. Notes are saved in `.feega/flows/notes.json`.
 
 ## Menus on hover and click
 

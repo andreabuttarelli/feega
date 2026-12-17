@@ -27,11 +27,11 @@ await page.keyboard.down('Control');
 await page.mouse.wheel(0, -300);
 await page.keyboard.up('Control');
 await page.waitForTimeout(300);
-const zoomed = await page.locator('[data-testid="canvas-percent"]').textContent();
+const zoomed = await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent');
 
 await reply({ kind: ToView.Components, components: rows.slice(1) });
 await page.waitForTimeout(500);
-assert.equal(await page.locator('[data-testid="canvas-percent"]').textContent(), zoomed, 'zoom survives a list change');
+assert.equal(await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent'), zoomed, 'zoom survives a list change');
 assert.equal(await page.locator('[data-testid="canvas-frame"]').count(), rows.length - 1, 'removed component leaves the canvas');
 
 await panel.close();

@@ -117,13 +117,13 @@ assert.equal(await page.locator('[data-testid=flow-arrow][data-edge^="onboarding
 
 await page.locator('[data-testid=flow-snap]').first().scrollIntoViewIfNeeded().catch(() => undefined);
 const focusFlow = async () => {
-  await page.locator('[data-testid=canvas-fit]').click();
+  await page.keyboard.press('0');
   const box = (await page.locator('[data-testid=flow-snap]').first().boundingBox())!;
   const last = (await page.locator('[data-testid=flow-snap]').last().boundingBox())!;
   void last;
   await page.mouse.move(box.x + 4, box.y + box.height / 2);
   await page.keyboard.down('Control');
-  for (let i = 0; i < 80 && parseInt(await page.locator('[data-testid=canvas-percent]').innerText()) < 42; i++) {
+  for (let i = 0; i < 80 && parseInt(await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent')) < 42; i++) {
     await page.mouse.wheel(0, -20);
     await page.waitForTimeout(40);
   }

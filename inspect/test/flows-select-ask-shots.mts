@@ -36,7 +36,7 @@ await page.locator('[data-testid="page-row"]').first().waitFor();
 await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();
 await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"]').length >= 3, undefined, { timeout: 60_000 });
-await page.locator('[data-testid="canvas-fit"]').click();
+await page.keyboard.press('0');
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="canvas-frame"] iframe')].some((f) => f.getAttribute('data-ready') === 'true'), undefined, { timeout: 60_000 });
 await page.waitForTimeout(2500);
 assert.equal(await page.locator('[data-testid=flows-empty]').count(), 0, 'the Add flows hint is hidden by default');
@@ -91,7 +91,7 @@ await page.waitForTimeout(600);
 const after = (await outlines.first().boundingBox())!;
 assert.ok(after.width < before.width, 'the outline follows the zoom');
 await shot('4-zoomed-out');
-await page.locator('[data-testid="canvas-fit"]').click();
+await page.keyboard.press('0');
 
 const input = page.locator('[data-testid=ai-input], textarea').last();
 await input.fill('echo make these two plans the same height');

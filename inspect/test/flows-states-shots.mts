@@ -31,10 +31,7 @@ await shot('0-first-view');
 await page.locator('[data-testid="pages-canvas"]').waitFor({ timeout: 60_000 });
 await shot('0-first-view');
 await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"]').length >= 3, undefined, { timeout: 60_000 });
-await page.locator('[data-testid="canvas-fit"]').click();
-if ((await page.locator('[data-testid=canvas-chip]').count()) === 0) {
-  await page.locator('[aria-label="Show details"]').click();
-}
+await page.keyboard.press('0');
 await page.waitForTimeout(12000);
 console.log(await keys());
 await shot('0-overview');

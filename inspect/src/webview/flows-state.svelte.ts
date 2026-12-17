@@ -110,11 +110,6 @@ export function flowsState(deps: FlowsDeps) {
       deps.saveNotes(notes);
     },
     replay,
-    async replayAll() {
-      for (const { flow } of [...state.flows]) {
-        await replay(flow.slug);
-      }
-    },
     touch(files: string[]) {
       const touched = touchedFlows(state.flows.map((f) => f.flow), files);
       state.stale = [...new Set([...state.stale, ...touched])];

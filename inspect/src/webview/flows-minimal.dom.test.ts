@@ -24,8 +24,6 @@ const show = (extra: Record<string, unknown> = {}) => {
   flushSync();
 };
 
-const toggle = () => document.querySelector('[data-testid=canvas-details]') as HTMLButtonElement | null;
-
 describe('the minimal Flows canvas', () => {
   it('shows the Add flows hint with the details on', () => {
     show({ details: true });
@@ -37,15 +35,5 @@ describe('the minimal Flows canvas', () => {
     show({ details: false });
 
     expect(document.querySelector('[data-testid=flows-empty]')).toBeNull();
-  });
-
-  it('offers one toggle that asks to show the details', () => {
-    const ondetails = vi.fn();
-    show({ details: false, ondetails });
-
-    toggle()!.click();
-
-    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
-    expect(ondetails).toHaveBeenCalledWith(true);
   });
 });

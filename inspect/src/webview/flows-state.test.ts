@@ -94,15 +94,6 @@ describe('flowsState', () => {
     expect(flows.state.results[stepKey('f', 1)].status).toBe(StepStatus.NotRun);
   });
 
-  it('replays every flow, one after the other', async () => {
-    const { flows } = setup();
-    flows.show([{ flow: flowOf('a'), images: {} }, { flow: flowOf('b'), images: {} }], []);
-
-    await flows.replayAll();
-
-    expect(Object.keys(flows.state.results).sort()).toEqual(['a#0', 'a#1', 'b#0', 'b#1']);
-  });
-
   it('asks for a recheck of the flows that pass through an edited page, until they are replayed', async () => {
     const { flows } = setup();
     flows.show([{ flow: flowOf('a'), images: {} }, { flow: { ...flowOf('b'), steps: [{ ...flowOf('b').steps[0], url: '/other', src: null }] }, images: {} }], []);

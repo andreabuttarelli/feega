@@ -82,6 +82,11 @@ export function wheelOf(e: Wheel): WheelAction {
 
 export const percentOf = (scale: number): string => `${Math.round(scale * 100)}%`;
 
+export enum ZoomControls {
+  Shown = 'shown',
+  Hidden = 'hidden',
+}
+
 export enum CanvasKey {
   In = 'in',
   Out = 'out',

@@ -123,7 +123,7 @@ write('src/routes/calendar/+page.svelte', `<script>
 
 const { page } = await openPanel(root, DARK);
 await page.setViewportSize({ width: 2400, height: 2100 });
-const percent = async () => parseInt(await page.locator('[data-testid=canvas-percent]').innerText());
+const percent = async () => parseInt(await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent'));
 const frameOf = (key: string) => page.locator(`[data-testid=canvas-frame][data-key="${key}"]`);
 
 await page.locator('[data-testid=pages-tab]').click();
@@ -193,7 +193,7 @@ const modalCard = calendar.at(-1)!;
 const nodeLabels = await page.evaluate(() => [...document.querySelectorAll('[data-testid=canvas-frame][data-key*="::branch:"]')].map((f) => f.textContent?.trim().slice(0, 60)));
 console.log('labels', nodeLabels);
 
-await page.locator('[data-testid=canvas-fit]').click();
+await page.keyboard.press('0');
 await page.waitForTimeout(600);
 await openTree('/', 2);
 const nav = await branchKeys('/');

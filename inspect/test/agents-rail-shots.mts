@@ -102,14 +102,5 @@ await page.keyboard.press('Escape');
 
 await page.locator('[data-testid=flows-mode]').click();
 await page.waitForTimeout(1500);
-await page.locator('[data-testid=canvas-swarm]').click();
-await page.waitForTimeout(800);
-await page.locator('[data-testid=swarm-start-demo]').click();
-await page.waitForTimeout(30000);
-await shot('flows-results-done');
-await page.locator('[data-testid=swarm-results-close]').click();
-await page.waitForTimeout(400);
-await page.locator('[data-testid=canvas-results]').click();
-await shot('flows-results-reopened');
 
 await panel.close();

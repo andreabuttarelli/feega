@@ -19,7 +19,7 @@ Ask your agent. In the agent panel or in Claude Code, say for example:
 
 > Test the signup with 3 personas: a skeptical founder on desktop, a designer on phone, a PM in a hurry.
 
-The agent starts the run with `feega_swarm_start`. Click **Test with agents** in Flows to open the test panel on the right of Flows. Close it with the cross, and bring it back with **Results** in the bottom bar. Until a run exists it shows a short prompt, **Copy prompt** with that example, and **Try without agent**.
+The agent starts the run with `feega_swarm_start`. The test panel opens on the right of Flows. Close it with the cross. Until a run exists it shows a short prompt, **Copy prompt** with that example, and **Try without agent**.
 
 Up to six people run at the same time. Each one stops at 12 steps.
 

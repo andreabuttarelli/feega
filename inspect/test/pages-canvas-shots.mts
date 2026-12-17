@@ -41,7 +41,7 @@ assert.equal(await page.locator('[data-testid="canvas-example"]').last().textCon
 assert.equal(await page.locator('[data-testid="canvas-frame"][data-key^="/docs"] [data-testid="canvas-open"]').first().isDisabled(), false);
 await page.screenshot({ path: SHOT.replace(/\.png$/, '-typed.png') });
 
-const percent = () => page.locator('[data-testid="canvas-percent"]').textContent();
+const percent = () => page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent');
 const fitted = await percent();
 await page.locator('[data-testid="pages-canvas"]').hover();
 await page.keyboard.down('Control');
@@ -50,7 +50,7 @@ await page.keyboard.up('Control');
 await page.waitForTimeout(200);
 assert.notEqual(await percent(), fitted, 'ctrl+wheel zooms');
 
-await page.locator('[data-testid="canvas-fit"]').click();
+await page.keyboard.press('0');
 assert.equal(await percent(), fitted, 'fit restores the fitted view');
 
 const before = await page.locator('[data-testid="canvas-frame"]').first().boundingBox();
@@ -59,7 +59,7 @@ await page.waitForTimeout(100);
 const after = await page.locator('[data-testid="canvas-frame"]').first().boundingBox();
 assert.ok(after!.y < before!.y, 'plain wheel pans');
 
-await page.locator('[data-testid="canvas-fit"]').click();
+await page.keyboard.press('0');
 await page.locator('[data-testid="canvas-frame"][data-key="/about::phone"] [data-testid="canvas-open"]').click();
 await page.locator('[data-testid="frame-edit"]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor({ state: 'detached' });

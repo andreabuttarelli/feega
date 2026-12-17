@@ -33,9 +33,9 @@ const seconds = ((Date.now() - started) / 1000).toFixed(1);
 console.log(`FRAMES total=${total} captured=${await withTarget()} cards=${await settled()} seconds=${seconds}`);
 assert.equal(await page.locator('[data-testid="canvas-frame"] iframe').count(), 0, 'no live iframes in the canvas');
 
-await page.locator('[data-testid="canvas-fit"]').click();
+await page.keyboard.press('0');
 await page.waitForTimeout(500);
-console.log(`FIT ${await page.locator('[data-testid="canvas-percent"]').textContent()}`);
+console.log(`FIT ${await page.locator('[data-testid=canvas-zoom]').getAttribute('data-percent')}`);
 await page.screenshot({ path: SHOT });
 
 await panel.close();

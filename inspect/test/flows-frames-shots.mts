@@ -212,7 +212,7 @@ await frameOf('/about::copy-1').waitFor();
 assert.deepEqual(await overlaps('/about::copy-1'), [], 'a new variant overlaps nothing');
 assert.match(await slotOf('/about::copy-1').locator('[data-testid=frame-copy-tag]').innerText(), /variant 1/, 'the variant is labelled');
 assert.deepEqual(await offFlush(), [], 'labels are flush with variants too');
-await page.locator('[data-testid=canvas-fit]').click();
+await page.keyboard.press('0');
 await page.waitForTimeout(900);
 await still('12-variant');
 await page.waitForTimeout(PERSIST_WAIT_MS);
