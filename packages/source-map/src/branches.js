@@ -1,7 +1,9 @@
 import { captureFull } from './capture.js';
 import { stampSources } from './framework-meta.js';
 import { hiddenNear, hoverOff, hoverOn, settleMotion, shown } from './hover.js';
+import { signatureOf } from './replay.js';
 import { SOURCE_ATTR } from './runtime.js';
+import { nameOf, roleOf } from './step-match.js';
 
 export const MAX_BRANCHES = 8;
 export const MAX_DEPTH = 3;
@@ -47,13 +49,13 @@ const candidatesIn = (win) => [...new Set([...shownCandidates(win.document), ...
 
 const clickable = (el) => el.matches(CANDIDATES) && safe(el);
 
+const NO_PLACE = -1;
+
 function placeOf(doc, el) {
   const src = el.getAttribute(SOURCE_ATTR);
-  if (!src) {
-    return null;
-  }
+  const nth = src ? [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)].indexOf(el) : NO_PLACE;
 
-  return { src, nth: [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)].indexOf(el) };
+  return { src, nth, role: roleOf(el), name: nameOf(el) };
 }
 
 function kindOf(el, doc) {
@@ -69,10 +71,6 @@ function kindOf(el, doc) {
 }
 
 const labelOf = (el) => (el.getAttribute('aria-label') || el.textContent.replace(/\s+/g, ' ').trim() || el.id || el.tagName.toLowerCase()).slice(0, LABEL_LENGTH);
-
-const FORCED_MARK = / data-feega-force="[^"]*"/g;
-
-const signatureOf = (doc) => doc.body.innerHTML.replace(FORCED_MARK, '');
 
 const pause = (win, ms) => new Promise((resolve) => win.setTimeout(resolve, ms));
 
@@ -160,7 +158,7 @@ export async function branchesOf(win, { scale, maxHeight, settle, depth = MAX_DE
     }
     const shot = await captureFull(win, { scale, maxHeight }, render);
     const id = `b${found.length + 1}`;
-    found.push({ id, parent, label: labelOf(trigger), kind, src: trigger.getAttribute(SOURCE_ATTR), step: place && { ...place, act }, ...box, png: shot.png, height: shot.height, capped: shot.capped });
+    found.push({ id, parent, label: labelOf(trigger), kind, src: trigger.getAttribute(SOURCE_ATTR), step: { ...place, act, opens: kind }, ...box, png: shot.png, height: shot.height, capped: shot.capped });
 
     if (level < depth) {
       const reopenThis = () => reopen(trigger, act);

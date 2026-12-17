@@ -17,6 +17,7 @@ import { HEAD, HEAD_RESULT, headOf } from './head-read.js';
 import { branchesOf } from './branches.js';
 import { installDataStates } from './data-states.js';
 import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
+import { HOLD_RELEASE, holdOpen, releaseHold } from './hold.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, freezePage } from './freeze.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
@@ -220,8 +221,12 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     },
     [OPEN_PATH]: (request) => {
       const answer = reply;
-      openPath(win, request.steps, (result) => answer({ type: PATH_OPENED, ...result }));
+      openPath(win, request.steps, (result) => {
+        result.ok && request.hold && holdOpen(win);
+        answer({ type: PATH_OPENED, id: request.id, ...result });
+      });
     },
+    [HOLD_RELEASE]: () => releaseHold(win),
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
     [TREE]: () => {

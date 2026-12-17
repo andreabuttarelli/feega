@@ -523,17 +523,27 @@ function withoutLane(headers: IncomingHttpHeaders): IncomingHttpHeaders {
   return rest;
 }
 
-function forward(origins: Origins, jar: CookieJar, carried: Carried[], gate: ReturnGate, logins: LoginListener[], stamp: Stamp, options: ProxyOptions, req: IncomingMessage, res: ServerResponse) {
+const ALIAS_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+function addressOf(origins: Origins, req: IncomingMessage): { origins: Origins; synced: boolean } {
+  const asked = URL.canParse(`http://${req.headers.host}`) ? new URL(`http://${req.headers.host}`) : null;
+  const own = asked !== null && asked.port === new URL(origins.preview).port && ALIAS_HOSTS.has(asked.hostname) && asked.origin !== origins.preview;
+
+  return own ? { origins: { ...origins, preview: asked.origin }, synced: false } : { origins, synced: true };
+}
+
+function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: ReturnGate, logins: LoginListener[], stamp: Stamp, options: ProxyOptions, req: IncomingMessage, res: ServerResponse) {
+  const { origins, synced } = addressOf(preview, req);
   const target = origins.app;
   const externals = options.externals ?? sharedOrigins;
   const requestPath = new URL(req.url ?? '/', target).pathname;
   const remote = remoteVisitor(req.headers);
   const inbound = withoutLane(requestHeaders(req.headers, origins));
   const base = { ...(remote ? inbound : senderOf(options, target, req.url, inbound)), host: target.host, 'accept-encoding': 'identity', ...(options.variant ? { [VARIANT_HEADER]: options.variant } : {}) };
-  const cookie = remote ? undefined : withCarried(carried, jar.header(typeof base.cookie === 'string' ? base.cookie : undefined, requestPath), requestPath);
+  const cookie = remote || !synced ? undefined : withCarried(carried, jar.header(typeof base.cookie === 'string' ? base.cookie : undefined, requestPath), requestPath);
   const headers = cookie ? { ...base, cookie } : base;
   const upstream = requestOf(target)({ host: target.hostname, port: portOf(target), path: req.url, method: req.method, headers }, (reply) => {
-    if (!remote) {
+    if (!remote && synced) {
       jar.yieldTo(reply.headers['set-cookie'] ?? []);
       remember(carried, reply.headers['set-cookie']);
     }

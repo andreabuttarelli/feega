@@ -1323,6 +1323,7 @@ export const REPLAY = 'feega:replay';
 export const REPLAYED = 'feega:replayed';
 export const OPEN_PATH = 'feega:open-path';
 export const PATH_OPENED = 'feega:path-opened';
+export const HOLD_RELEASE = 'feega:hold-release';
 export const KEY = 'feega:key';
 export const BRIDGE_READY = 'feega:source-map:ready';
 export const MODE = 'feega:mode';

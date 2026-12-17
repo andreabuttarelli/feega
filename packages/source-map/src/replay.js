@@ -2,13 +2,20 @@ import { stampSources } from './framework-meta.js';
 import { hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
+import { describeStep, matchStep } from './step-match.js';
 
 export const REPLAY = 'feega:replay';
 export const REPLAYED = 'feega:replayed';
 export const OPEN_PATH = 'feega:open-path';
 export const PATH_OPENED = 'feega:path-opened';
 
-const Kind = { Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Locate: 'locate', Observe: 'observe', Go: 'go' };
+export const PathFailure = { NotFound: 'not-found', NoOpen: 'no-open' };
+
+const FORCED_MARK = / data-feega-force="[^"]*"/g;
+
+export const signatureOf = (doc) => doc.body.innerHTML.replace(FORCED_MARK, '');
+
+const Kind = { Click: 'click', Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Locate: 'locate', Observe: 'observe', Go: 'go' };
 
 const MAX_ELEMENTS = 60;
 
@@ -22,15 +29,6 @@ const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 function visible(element) {
   return !element.hidden && element.getAttribute('aria-hidden') !== 'true' && !element.closest('[hidden]');
-}
-
-function elementOf(doc, src, nth) {
-  if (!src) {
-    return null;
-  }
-  const same = [...doc.querySelectorAll(`[${SOURCE_ATTR}="${src}"]`)];
-
-  return Number.isInteger(nth) ? (same[nth] ?? null) : (same.find(visible) ?? null);
 }
 
 function labelsOf(element) {
@@ -84,8 +82,8 @@ function elementFor(doc, step) {
 
     return at ? (actionable(doc)[Number(at[1])] ?? null) : null;
   }
-  if (step.src) {
-    return elementOf(doc, step.src, step.nth);
+  if (step.src || step.name) {
+    return matchStep(doc, step)?.element ?? null;
   }
 
   return step.text ? elementByText(doc, step.text, step.nth) : null;
@@ -160,15 +158,26 @@ export function replayStep(win, step, done) {
   waitQuiet(win, () => done({ ok, url: `${win.location.pathname}${win.location.search}` }));
 }
 
-export function openPath(win, steps, done) {
+const failedAt = (index, reason, step) => ({ ok: false, index, reason, step: describeStep(step) });
+
+const opensNothing = (step, before, doc) => step.opens !== undefined && step.kind === Kind.Click && signatureOf(doc) === before;
+
+export function openPath(win, steps, done, index = 0) {
   const [step, ...rest] = steps;
   if (!step) {
     done({ ok: true });
     return;
   }
+  const before = signatureOf(win.document);
   if (!performStep(win, step)) {
-    done({ ok: false });
+    done(failedAt(index, PathFailure.NotFound, step));
     return;
   }
-  waitQuiet(win, () => openPath(win, rest, done));
+  waitQuiet(win, () => {
+    if (opensNothing(step, before, win.document)) {
+      done(failedAt(index, PathFailure.NoOpen, { ...step, role: step.opens }));
+      return;
+    }
+    openPath(win, rest, done, index + 1);
+  });
 }

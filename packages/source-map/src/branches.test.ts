@@ -103,8 +103,8 @@ describe('branchesOf', () => {
     const rows = found.filter((b) => b.src === 'list.svelte:1:1');
 
     expect(rows.map((b) => b.step)).toEqual([
-      { src: 'list.svelte:1:1', nth: 0, act: 'click' },
-      { src: 'list.svelte:1:1', nth: 1, act: 'click' }
+      { src: 'list.svelte:1:1', nth: 0, act: 'click', role: 'button', name: 'Row', opens: 'menu' },
+      { src: 'list.svelte:1:1', nth: 1, act: 'click', role: 'button', name: 'Row', opens: 'menu' }
     ]);
   });
 });
@@ -146,7 +146,7 @@ describe('branchesOf: menu items', () => {
   it('gives the modal the click path through the menu', async () => {
     const found = await run(calendarPage());
 
-    expect(found[1].step).toEqual({ src: 'cal.svelte:4:5', nth: 0, act: 'click' });
+    expect(found[1].step).toEqual({ src: 'cal.svelte:4:5', nth: 0, act: 'click', role: 'menuitem', name: 'New event', opens: 'menu' });
   });
 
   it('never presses an item that destroys something', async () => {
@@ -192,6 +192,14 @@ const NAV = `
 
 const navPage = () => new JSDOM(`<body>${NAV}</body>`, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' }).window as unknown as Window;
 
+describe('branchesOf: a trigger with no source tag', () => {
+  it('still records how to find it, by role and name', async () => {
+    const found = await run(page());
+
+    expect(found.find((b) => b.label === 'FAQ')?.step).toEqual({ src: null, nth: -1, act: 'click', role: 'button', name: 'FAQ', opens: 'details' });
+  });
+});
+
 describe('branchesOf: an item that removes itself', () => {
   it('records where the item was before the click took it out of the page', async () => {
     const win = new JSDOM(
@@ -203,7 +211,7 @@ describe('branchesOf: an item that removes itself', () => {
 
     const found = await run(win);
 
-    expect(found.find((b) => b.label === 'New event')?.step).toEqual({ src: 'x.svelte:4:5', nth: 0, act: 'click' });
+    expect(found.find((b) => b.label === 'New event')?.step).toEqual({ src: 'x.svelte:4:5', nth: 0, act: 'click', role: 'menuitem', name: 'New event', opens: 'menu' });
   });
 });
 

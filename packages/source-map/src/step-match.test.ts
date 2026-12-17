@@ -1,0 +1,84 @@
+import { JSDOM } from 'jsdom';
+import { describe, expect, it } from 'vitest';
+import { Matched, describeStep, matchStep, nameOf, roleOf } from './step-match.js';
+
+function page(html: string) {
+  return new JSDOM(`<body>${html}</body>`, { url: 'http://localhost:5173/' }).window.document;
+}
+
+describe('roleOf and nameOf', () => {
+  it('reads an explicit role before the tag', () => {
+    const doc = page('<div role="menuitem" id="a">New event</div><a href="/x" id="b">Go</a><button id="c" aria-label="Close">x</button>');
+
+    expect(roleOf(doc.getElementById('a')!)).toBe('menuitem');
+    expect(roleOf(doc.getElementById('b')!)).toBe('link');
+    expect(nameOf(doc.getElementById('c')!)).toBe('Close');
+  });
+
+  it('names a button by its text, squeezing spaces', () => {
+    const doc = page('<button id="a">  Add\n  event </button>');
+
+    expect(nameOf(doc.getElementById('a')!)).toBe('Add event');
+  });
+
+  it('names a field by its label', () => {
+    const doc = page('<label for="e">Email</label><input id="e" type="email">');
+
+    expect(nameOf(doc.getElementById('e')!)).toBe('Email');
+  });
+});
+
+describe('matchStep', () => {
+  it('prefers the source tag', () => {
+    const doc = page('<button data-feega-src="a.svelte:4:2" id="a">Add</button><button id="b">Add</button>');
+
+    const found = matchStep(doc, { src: 'a.svelte:4:2', nth: 0, role: 'button', name: 'Add' });
+
+    expect(found).toMatchObject({ by: Matched.Source });
+    expect(found!.element.id).toBe('a');
+  });
+
+  it('falls back to role and accessible name when the tag moved', () => {
+    const doc = page('<button data-feega-src="a.svelte:9:2" id="a">Add</button><a href="/x">Add</a>');
+
+    const found = matchStep(doc, { src: 'a.svelte:4:2', nth: 0, role: 'button', name: 'Add' });
+
+    expect(found).toMatchObject({ by: Matched.RoleName });
+    expect(found!.element.id).toBe('a');
+  });
+
+  it('falls back to text when the role changed', () => {
+    const doc = page('<a href="/x" id="a">Add</a>');
+
+    const found = matchStep(doc, { src: 'gone:1:1', nth: 0, role: 'button', name: 'Add' });
+
+    expect(found).toMatchObject({ by: Matched.Text });
+    expect(found!.element.id).toBe('a');
+  });
+
+  it('finds nothing when the name changed', () => {
+    const doc = page('<button data-feega-src="a.svelte:9:2">Create</button>');
+
+    expect(matchStep(doc, { src: 'a.svelte:4:2', nth: 0, role: 'button', name: 'Add' })).toBeNull();
+  });
+
+  it('skips hidden elements', () => {
+    const doc = page('<button hidden>Add</button>');
+
+    expect(matchStep(doc, { src: null, role: 'button', name: 'Add' })).toBeNull();
+  });
+});
+
+describe('describeStep', () => {
+  it('names the role and the name', () => {
+    expect(describeStep({ role: 'button', name: 'Add' })).toBe("button 'Add'");
+  });
+
+  it('says element when the step has no role', () => {
+    expect(describeStep({ name: 'Add' })).toBe("element 'Add'");
+  });
+
+  it('says only the source for a step with no name', () => {
+    expect(describeStep({ src: 'a.svelte:4:2' })).toBe('element at a.svelte:4:2');
+  });
+});
