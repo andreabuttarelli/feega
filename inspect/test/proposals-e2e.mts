@@ -38,6 +38,13 @@ await page.locator('[data-testid=proposals-pill]').click();
 await page.locator('[data-testid=proposal-row]').first().waitFor();
 await page.screenshot({ path: join(SHOTS, '01-inbox.png') });
 
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=flows-mode]').click();
+await page.locator('[data-testid=canvas-proposal-dot]').first().waitFor();
+await page.waitForTimeout(1500);
+await page.screenshot({ path: join(SHOTS, '05-flows-dot.png') });
+await page.locator('[data-testid=design-mode]').click();
+await page.locator('[data-testid=proposals-pill]').click();
 await page.locator('[data-testid=proposal-open]').first().click();
 await page.locator('[data-testid=variant-current]').waitFor();
 await page.waitForTimeout(1500);
