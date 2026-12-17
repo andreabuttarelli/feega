@@ -109,6 +109,7 @@ describe('capturing the whole document', () => {
     Object.defineProperty(win, 'innerWidth', { value: 1440 });
     Object.defineProperty(win, 'innerHeight', { value: 900 });
     Object.defineProperty(win.document.documentElement, 'scrollHeight', { value: height });
+    Object.defineProperty(win.document.documentElement, 'clientWidth', { value: 1440, configurable: true });
     return win;
   };
 
@@ -123,6 +124,16 @@ describe('capturing the whole document', () => {
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
     expect(drawn[0].options.style).toBeUndefined();
+  });
+
+  it('lays the page out at the width left by the scrollbar, so centred sections stay centred', async () => {
+    const win = tall(4200);
+    Object.defineProperty(win.document.documentElement, 'clientWidth', { value: 1425, configurable: true });
+    const { drawn, render } = renderer();
+
+    await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, render);
+
+    expect(drawn[0].options).toMatchObject({ width: 1425 });
   });
 
   it('cuts a page taller than the cap and says so', async () => {
