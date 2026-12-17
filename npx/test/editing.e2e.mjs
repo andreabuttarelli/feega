@@ -142,8 +142,11 @@ try {
   };
   const outlinesElement = async (row, target, outline) => {
     await page.mouse.move(0, 0);
+    if (outline === 'hover') {
+      await page.keyboard.press('Escape');
+    }
     await row.hover();
-    await page.locator(`.outline.${outline}`).waitFor({ timeout: OPEN_WAIT_MS });
+    await page.locator(`.outline.${outline}`).first().waitFor({ timeout: OPEN_WAIT_MS });
     sameBox(await page.locator(`.outline.${outline}`).first().boundingBox(), await target.boundingBox(), `${outline} outline`);
   };
 
@@ -181,7 +184,7 @@ try {
     const row = page.locator('[data-testid="layers"] [data-layer]').filter({ hasText: /×3/ }).first();
     await row.scrollIntoViewIfNeeded();
     await row.click();
-    await page.locator('.outline.picked').waitFor({ timeout: OPEN_WAIT_MS });
+    await page.locator('.outline.picked').first().waitFor({ timeout: OPEN_WAIT_MS });
     await page.waitForTimeout(800);
     const outline = await page.locator('.outline.picked').first().boundingBox();
     const stage = await page.locator('[data-testid=pages-canvas] [data-key$="::desktop"] iframe').boundingBox();

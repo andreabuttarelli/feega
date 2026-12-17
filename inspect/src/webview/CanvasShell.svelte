@@ -696,7 +696,8 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    overflow: visible;
+    gap: 0.5em;
+    overflow: hidden;
   }
 
   .frame-label.grab {
@@ -845,6 +846,21 @@
 
   .hit:disabled {
     cursor: default;
+  }
+
+  .frame:has(.frame-label.row:hover)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    outline: calc(2px / var(--zoom)) solid var(--ui-accent);
+    outline-offset: calc(2px / var(--zoom));
+  }
+
+  .frame:hover .frame-label.row,
+  .frame-label.row:hover {
+    color: var(--ui-accent-text);
   }
 
   .frame:has(.hit:hover:not(:disabled)) .frame-label {

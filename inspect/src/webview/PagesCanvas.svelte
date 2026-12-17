@@ -292,6 +292,10 @@
 
     return card ? { x: card.x, y: card.y, w: card.width, h: card.height } : null;
   });
+  const TITLE_SIZE_MIN_ZOOM = 0.35;
+  const TITLE_SIZE_MIN_PX = 230;
+  const sizeFits = (screenWidth: number, zoom: number) => zoom >= TITLE_SIZE_MIN_ZOOM && screenWidth >= TITLE_SIZE_MIN_PX;
+
   const hover = hoverGrace((route) => (hovered = route));
 
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
@@ -1191,7 +1195,7 @@
       togglePlay();
       return;
     }
-    if (DELETE_CODES.includes(e.code) && pickedFrame && !isTyping(e.target as HTMLElement | null)) {
+    if (DELETE_CODES.includes(e.code) && focus === null && pickedFrame && !isTyping(e.target as HTMLElement | null)) {
       e.preventDefault();
       pickedFrame.variant ? removeCard(pickedFrame.key) : removeFrame(pickedFrame);
       return;
@@ -1373,8 +1377,8 @@
   {/snippet}
   {#snippet deviceRow(frame: CanvasFrame)}
     {@const Icon = DEVICE_ICON[frame.size] ?? Monitor}
-    <span class="device-name"><Icon size="1.1em" strokeWidth={1.5} />{SIZES[frame.size].label}<em>{SIZES[frame.size].width ?? frame.width}×{SIZES[frame.size].height ?? frame.height}</em></span>
-    <button type="button" class="device-play" aria-label={`Play ${SIZES[frame.size].label}`} title={`Play on ${SIZES[frame.size].label}`} data-testid="frame-play" onpointerdown={(e) => e.stopPropagation()} onclick={() => (playing = frame.key)}><Play size="0.9em" strokeWidth={1.5} /></button>
+    {@const showSize = sizeFits(frame.width * view.scale, view.scale)}
+    <span class="device-name"><Icon size="1.1em" strokeWidth={1.5} /><span class="device-label">{SIZES[frame.size].label}</span>{#if showSize}<em>{SIZES[frame.size].width ?? frame.width}×{SIZES[frame.size].height ?? frame.height}</em>{/if}</span>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}
     {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{externalLabel(frame.route)}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}
@@ -1407,32 +1411,23 @@
   }
 
   .device-name {
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     gap: 0.5em;
   }
 
+  .device-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .device-name em {
+    flex: none;
     color: var(--ui-text-3, var(--ui-text-2));
     font-style: normal;
     opacity: 0.7;
-  }
-
-  .device-play {
-    display: grid;
-    place-items: center;
-    font-size: inherit;
-    width: 1.8em;
-    height: 1.8em;
-    border: 1px solid var(--ui-border);
-    border-radius: 0.3em;
-    background: var(--ui-surface, transparent);
-    color: var(--ui-text-2);
-    cursor: pointer;
-  }
-
-  .device-play:hover {
-    color: var(--ui-text);
   }
 
   .slot {
