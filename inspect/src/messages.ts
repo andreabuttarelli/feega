@@ -1363,6 +1363,7 @@ export const TRACKED = 'feega:tracked';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const FREEZE = 'feega:freeze';
+export const PAINTED = 'feega:painted';
 export const THEME = 'feega:theme';
 export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';

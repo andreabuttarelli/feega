@@ -1,0 +1,15 @@
+export const PAINTED = 'feega:painted';
+
+const IMAGE_POLL_MS = 50;
+const FRAMES_AFTER_SETTLE = 2;
+
+const imagesLoaded = (doc) => [...(doc.images ?? [])].every((image) => image.complete);
+
+const afterFrames = (win, count, done) => (count === 0 ? done() : win.requestAnimationFrame(() => afterFrames(win, count - 1, done)));
+
+export function whenPainted(win, done, { pollMs = IMAGE_POLL_MS } = {}) {
+  const doc = win.document;
+  const check = () => (imagesLoaded(doc) ? afterFrames(win, FRAMES_AFTER_SETTLE, done) : setTimeout(check, pollMs));
+
+  Promise.resolve(doc.fonts?.ready).then(check, check);
+}

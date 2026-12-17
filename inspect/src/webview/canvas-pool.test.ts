@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
 import { LIVE_CAP, MIN_LIVE_WIDTH, STICKY_MARGIN, VISIBLE_MARGIN, liveSet } from './canvas-live';
-import { MAX_LOADING, POOL_CAP, SETTLE_MS, planPool, settler } from './canvas-pool';
+import { MAX_LOADING, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
 
 const pages = Array.from({ length: 12 }, (_, i) => ({ route: `/p${i}`, dynamic: i === 11 }));
 const { frames } = layoutCanvas(pages, CANVAS_COLUMNS);
@@ -114,5 +114,18 @@ describe('liveSet pinned frames', () => {
 
     expect(liveSet([f], { scale: 0.5, x: 0, y: 0 }, { w: 1600, h: 900 }, [], 0, LIVE_CAP, ['far'])).toEqual(['far']);
     expect(liveSet([f], { scale: 0.5, x: 0, y: 0 }, { w: 1600, h: 900 }, [], 0, LIVE_CAP, [])).toEqual([]);
+  });
+});
+
+describe('the frame that painted', () => {
+  const frames = { '/a::desktop': { contentWindow: { id: 1 } }, '/b::desktop': { contentWindow: { id: 2 } } } as never;
+
+  it('is found by its window', () => {
+    expect(keyOfWindow(frames, (frames as never as Record<string, { contentWindow: unknown }>)['/b::desktop'].contentWindow)).toBe('/b::desktop');
+  });
+
+  it('is nothing for a window that is not a card', () => {
+    expect(keyOfWindow(frames, { id: 3 } as never)).toBeNull();
+    expect(keyOfWindow(frames, null)).toBeNull();
   });
 });

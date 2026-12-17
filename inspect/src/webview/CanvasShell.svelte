@@ -6,17 +6,17 @@
   import type { Bounds } from './canvas-layout';
   import { LIVE_CAP, liveSet } from './canvas-live';
   import { labelMetrics } from './canvas-labels';
-  import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_DELAY_MS, POOL_CAP, SETTLE_MS, planPool, settler } from './canvas-pool';
+  import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
-  import { FREEZE } from '../messages';
+  import { FREEZE, PAINTED } from '../messages';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
   import { TICK_MS, meter } from './canvas-meter';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
   import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean };
 
@@ -280,9 +280,27 @@
     }
   }
 
+  function reveal(key: string) {
+    if (!ready.has(key)) {
+      ready = new Set([...ready, key]);
+    }
+  }
+
+  function onpainted(event: MessageEvent) {
+    if (event.data?.type !== PAINTED) {
+      return;
+    }
+    const key = keyOfWindow(frameEls, event.source);
+    if (key !== null) {
+      reveal(key);
+    }
+  }
+
+  onMount(() => (window.addEventListener('message', onpainted), () => window.removeEventListener('message', onpainted)));
+
   function onload(key: string) {
     settled(key);
-    setTimeout(() => (ready = new Set([...ready, key])), PAINT_DELAY_MS);
+    setTimeout(() => reveal(key), PAINT_FALLBACK_MS);
     if (snapshots) {
       setTimeout(() => freeze(key), FREEZE_DELAY_MS);
     }
@@ -608,7 +626,6 @@
   iframe.shown {
     visibility: visible;
     opacity: 1;
-    transition: opacity 160ms ease-out;
   }
 
   .debug {

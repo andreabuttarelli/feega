@@ -3,6 +3,7 @@ import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
+import { PAINTED, whenPainted } from './paint-signal.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
@@ -281,6 +282,9 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     refreshLinks();
   }
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
+  if (!nested) {
+    whenPainted(win, () => toParent({ type: PAINTED }));
+  }
 }
 
 function keepOnPage(e, mode) {
