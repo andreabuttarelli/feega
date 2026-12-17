@@ -707,7 +707,8 @@ export enum AgentAsk {
   Context = 'context',
   Changes = 'changes',
   Read = 'read_file',
-  Write = 'write_file'
+  Write = 'write_file',
+  Sources = 'design-sources'
 }
 
 export type AgentFileAsk = { path: string; content?: string };
@@ -1240,7 +1241,7 @@ export type ViewMessage =
   | { kind: ToView.SeoImage; src: string }
   | { kind: ToView.FormMessages; items: FormMessage[] }
   | { kind: ToView.AuditPaths; paths: string[] }
-  | ({ kind: ToView.DesignFindings; scope: AuditScope } & DesignAuditResult)
+  | ({ kind: ToView.DesignFindings; scope: AuditScope; by?: string; route?: string } & DesignAuditResult)
   | { kind: ToView.Collections; collections: CollectionView[] }
   | ({ kind: ToView.EntryReply; id: number } & EntryReply)
   | { kind: ToView.Routes; routes: PageRoute[] }
@@ -1280,7 +1281,7 @@ export type ViewMessage =
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
   | { kind: ToView.ShowChat; chat: string }
-  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk }
+  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[] }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
   | { kind: ToView.SwarmCmd; id: number; cmd: SwarmCmd }

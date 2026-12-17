@@ -13,7 +13,7 @@
 
   const NO_SEVERITY = 'none';
 
-  let { findings, onshow, seo, open = $bindable(false), shown = [], onshown = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; shown?: Origin[]; onshown?: (shown: Origin[]) => void; design?: { state: AuditState; running: boolean; score?: DesignScore | null; notice?: string | null }; onaudit?: () => void; oninstall?: () => void } = $props();
+  let { findings, onshow, seo, open = $bindable(false), shown = [], onshown = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; shown?: Origin[]; onshown?: (shown: Origin[]) => void; design?: { state: AuditState; running: boolean; score?: DesignScore | null; notice?: string | null; by?: string | null }; onaudit?: () => void; oninstall?: () => void } = $props();
 
   let section = $state(Section.Checks);
 
@@ -51,6 +51,9 @@
         {#if design.score}
           <div class="design-score" data-testid="design-score">
             <p class="design-score-total"><b data-testid="design-score-total">{design.score.score}</b><span>/100 design score, {design.score.letter}</span></p>
+            {#if design.by}
+              <p class="design-score-by" data-testid="design-score-by">run by {design.by}</p>
+            {/if}
             <p class="design-score-screens">desktop {design.score.desktop} · phone {design.score.mobile}</p>
             <ul class="design-score-rows">
               {#each design.score.categories as category (category.id)}
@@ -152,6 +155,7 @@
   }
 
   .design-score-screens,
+  .design-score-by,
   .design-notice {
     margin: 0 0 6px;
     color: var(--ui-text-2);

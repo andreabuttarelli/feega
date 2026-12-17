@@ -8,7 +8,7 @@ import { toolServer } from './server';
 
 const SKILL = readFileSync(join(__dirname, '../../../skills/feega/design-loop.md'), 'utf8');
 
-const STEPS = ['feega_design_brief', 'feega_variant_create', 'feega_variant_write', 'feega_look', 'feega_check', 'feega_compare'];
+const STEPS = ['feega_design_brief', 'feega_variant_create', 'feega_variant_write', 'feega_look', 'feega_check', 'feega_score', 'feega_compare'];
 
 describe('the design loop the MCP teaches', () => {
   it('names each tool in the order of the loop', () => {
@@ -34,6 +34,11 @@ describe('the design loop the MCP teaches', () => {
 
     expect(listed.prompts.map((p) => p.name)).toEqual([DESIGN_LOOP_PROMPT]);
     expect(got.messages[0].content).toEqual({ type: 'text', text: DESIGN_LOOP });
+  });
+
+  it('scores the page and scores it again to confirm the score rose', () => {
+    expect(DESIGN_LOOP).toContain('confirm the score rose');
+    expect(SKILL).toContain('confirm the score rose');
   });
 
   it('is the same loop as the skill file', () => {

@@ -180,6 +180,8 @@ import { AuditScope } from './design-audit/design-audit';
 import { impeccableAudit, installImpeccable } from './design-audit/impeccable';
 import { pageGrader } from './design-audit/page-grade';
 import { withScore } from './design-audit/score-audit';
+import { scoreHost } from './design-audit/score-host';
+import { WhereField } from '../webview/editor-mode';
 
 const ADAPTER_DIR = 'feega-adapters';
 const CHAT_IMAGES_DIR = 'feega-chat-images';
@@ -201,6 +203,8 @@ const RUN_ID_CHARS = 8;
 const NOT_ISOLATED = 'This folder is not a git repository: the agent works in your files directly, not in an isolated copy.';
 const INVITE_AGENT = 'Feega invite';
 const VIEW_CONTEXT_MS = 4000;
+const SOURCES_MS = 6000;
+const HOME_ROUTE = '/';
 const FILE_ASKS = { [AgentAsk.Read]: AskKind.ReadFile, [AgentAsk.Write]: AskKind.WriteFile };
 enum Install {
   Ask = 'ask',
@@ -1241,6 +1245,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let agentContext: string | null = null;
   let viewNow: ViewContext | null = null;
   const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
+  const designScore = scoreHost({
+    audit: () => withScore(impeccableAudit(root), pageGrader(__dirname)),
+    base: () => running?.url ?? null,
+    shown: () => viewNow?.[WhereField.Page] ?? HOME_ROUTE,
+    post,
+    sources: async (selectors) => JSON.parse((await viewAsks.ask(AgentAsk.Sources, false, SOURCES_MS, selectors))?.text ?? '{}'),
+    nameOf: ai.nameOf
+  });
   const userAsks = userAsk({ post: (id, confirm) => void post({ kind: ToView.EditAsk, id, confirm }) });
   const agentEditing = destination
     ? agentEdit({
@@ -1266,6 +1278,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       apps: platform.teams?.apps,
       loop: designLoop.loop,
+      score: designScore.ask,
       git: branchesNow,
       drift: { apply: (ask) => drift.apply(ask) }
     })
@@ -1966,7 +1979,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
     },
     [ToHost.AuditPaths]: async () => post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) }),
-    [ToHost.DesignAudit]: async (m) => post({ kind: ToView.DesignFindings, scope: m.scope, ...(await withScore(impeccableAudit(root), pageGrader(__dirname)).run(m.scope, m.url)) }),
+    [ToHost.DesignAudit]: async (m) => void (await designScore.run(m.scope, m.url)),
     [ToHost.DesignAuditInstall]: async () => {
       await installImpeccable(root);
       await post({ kind: ToView.DesignFindings, scope: AuditScope.Source, ...(await impeccableAudit(root).run(AuditScope.Source)) });

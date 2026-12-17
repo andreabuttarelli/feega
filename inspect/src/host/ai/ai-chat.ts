@@ -702,6 +702,16 @@ export function aiChat(deps: AiChatDeps) {
     await Promise.all(chain.map((c) => c.live?.cancel()));
   }
 
+  async function nameOf(chat: string): Promise<string | null> {
+    load();
+    const record = chats.get(chat)?.record;
+    if (!record) {
+      return null;
+    }
+
+    return (await deps.agents()).find((each) => each.slug === record.slug)?.name ?? labelOf(record.agent);
+  }
+
   const team = async (): Promise<Teammate[]> => (await deps.agents()).map(({ slug, name, role, provider }) => ({ slug, name, role, provider }));
 
   async function retry(id?: string) {
@@ -853,6 +863,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     message,
+    nameOf,
     task,
     reply,
     team,

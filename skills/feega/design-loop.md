@@ -8,9 +8,10 @@ Improve a page with Feega by looking at it, not by guessing. Work in a variant s
 2. `feega_variant_create` for the page, then edit by writing files into it with `feega_variant_write`.
 3. `feega_look` on desktop, then on phone. Read the screenshot and the outline. Each outline line ends with the source file and line to edit.
 4. `feega_check` on the route, with the variant. Fix every error before polishing.
-5. Critique against the checklist below.
-6. Edit the variant to fix the worst problem, then go back to step 3. Run at most 3 rounds, then stop even if the page is not perfect.
-7. `feega_compare` the base and the variant, and tell the human what changed and why.
+5. `feega_score` on the route. The editor shows the same score and pins, under your name.
+6. Critique against the checklist below.
+7. Edit the variant to fix the worst problem, then go back to step 3 and run `feega_score` again to confirm the score rose. Run at most 3 rounds, then stop even if the page is not perfect.
+8. `feega_compare` the base and the variant, and tell the human what changed and why.
 
 Leave the variant for the human to review and apply. Never call feega_variant_apply yourself.
 
@@ -27,6 +28,7 @@ Leave the variant for the human to review and apply. Never call feega_variant_ap
 
 - `feega_look` returns the picture and `elements`, one line per element: `h1 "Plan your launch" 640x56 @320,96 #111111 on #ffffff Inter 48/56 700 src/Hero.svelte:4`. Size is width x height, position is x,y on the page. `omitted` counts what the outline left out.
 - `feega_check` returns `issues` with route, severity, kind, message, the `src` file and line when the element is mapped, and `on`, the devices that saw it. Without a route it checks every static route on phone.
+- `feega_score` returns `overall`, `desktop`, `phone`, `categories` and `findings`. Each finding has `selector`, `source` (file:line), `measured`, `why` and `fix`. Fix the findings with the lowest category scores first. It needs Chrome or Chromium; without one it returns a `notice`.
 - `feega_compare` returns one image with Base on the left and the variant on the right, and `files`, the changed lines per file.
 - `variant` on `feega_look` points it at the variant instead of the base page.
 

@@ -17,6 +17,8 @@ type LoopInput = Ask & { route?: string; device?: Device; variant?: string };
 
 const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
 const ROUTE = z.string().optional().describe('Route of the page, like /pricing. Default: /');
+const ROUTE_SHOWN = z.string().optional().describe('Route of the page, like /pricing. Default: the page shown in the editor');
+const AGENT = z.string().optional().describe('Your name, shown in the editor as the one who ran the score. Default: your Feega agent name');
 const DEVICE = z.nativeEnum(Device).optional().describe('desktop (1440), tablet (768) or phone (390)');
 const VARIANT = z.string().optional().describe('Variant id from feega_variant_list or feega_variant_create; default: the base page');
 const DEFAULT_ROUTE = '/';
@@ -35,7 +37,7 @@ const refused = (answer: Record<string, unknown>): void => {
   }
 };
 
-export function loopTools(answer: Answer, cwd: string, editing: Editing): Record<string, Tool> {
+export function loopTools(answer: Answer, cwd: string, editing: Editing, chat?: string): Record<string, Tool> {
   async function shots(path: string, ask: Ask, key: string): Promise<Shots> {
     const reply = await answer(path, ask);
     refused(reply);
@@ -74,6 +76,17 @@ export function loopTools(answer: Answer, cwd: string, editing: Editing): Record
         refused(reply);
 
         return { check: reply.check };
+      }
+    },
+    feega_score: {
+      description:
+        'The design score of a page, measured in a headless browser on desktop and phone, and shown in the editor exactly as if the user had clicked Audit design: the Checks menu gets the score and the findings are pinned on the elements. Returns the overall score, the desktop and phone scores, each category, and every finding with its selector, source file:line, measured value, why it matters and how to fix it. Pass route for one page; the default is the page shown in the editor. Run it after every UI change, and again after fixing to confirm the score rose. Needs Feega open in this project and Chrome or Chromium.',
+      input: { route: ROUTE_SHOWN, agent: AGENT, project: PROJECT },
+      run: async ({ project, route, agent }: LoopInput & { agent?: string }) => {
+        const reply = await answer(pathOf('/score', { route, agent, chat }), { project });
+        refused(reply);
+
+        return reply;
       }
     },
     feega_compare: {

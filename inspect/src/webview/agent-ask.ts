@@ -1,10 +1,10 @@
 import { AgentAsk, ToHost, type AgentFileAsk, type ChangeRow, type HostMessage } from '../messages';
 
-type Ask = { id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk };
+type Ask = { id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[] };
 
 export type FileReply = { text: string | null; error: string | null };
 
-type AskDeps = { capture: (selection: boolean) => Promise<string | null>; context: () => string | null; changes: () => ChangeRow[]; file: (ask: AgentAsk.Read | AgentAsk.Write, file: AgentFileAsk) => Promise<FileReply> };
+type AskDeps = { capture: (selection: boolean) => Promise<string | null>; context: () => string | null; changes: () => ChangeRow[]; file: (ask: AgentAsk.Read | AgentAsk.Write, file: AgentFileAsk) => Promise<FileReply>; sources: (selectors: string[]) => Promise<Record<string, string>> };
 
 type Answer = Extract<HostMessage, { kind: ToHost.AgentAnswer }>;
 
@@ -12,7 +12,7 @@ const NO_FILE = 'The question names no file.';
 
 const rowsText = (rows: ChangeRow[]) => (rows.length ? JSON.stringify(rows) : null);
 
-export async function answerAsk({ id, ask, selection, file }: Ask, deps: AskDeps): Promise<Answer> {
+export async function answerAsk({ id, ask, selection, file, selectors = [] }: Ask, deps: AskDeps): Promise<Answer> {
   const answer = (png: string | null, text: string | null, error?: string): Answer => (error ? { kind: ToHost.AgentAnswer, id, png, text, error } : { kind: ToHost.AgentAnswer, id, png, text });
   const filed = async (op: AgentAsk.Read | AgentAsk.Write): Promise<Answer> => {
     if (!file) {
@@ -27,7 +27,8 @@ export async function answerAsk({ id, ask, selection, file }: Ask, deps: AskDeps
     [AgentAsk.Context]: () => answer(null, deps.context()),
     [AgentAsk.Changes]: () => answer(null, rowsText(deps.changes())),
     [AgentAsk.Read]: () => filed(AgentAsk.Read),
-    [AgentAsk.Write]: () => filed(AgentAsk.Write)
+    [AgentAsk.Write]: () => filed(AgentAsk.Write),
+    [AgentAsk.Sources]: async () => answer(null, JSON.stringify(await deps.sources(selectors)))
   };
 
   return answers[ask]();

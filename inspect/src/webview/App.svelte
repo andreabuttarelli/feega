@@ -608,6 +608,7 @@
   let designRunning = $state(false);
   let designScore = $state<DesignScore | null>(null);
   let designNotice = $state<string | null>(null);
+  let designBy = $state<string | null>(null);
   let checksOpen = $state(false);
   let reportClosed = $state(false);
   const fullReport = $derived(projectReport(siteChecks.problems(pages)));
@@ -1918,6 +1919,12 @@
     return found;
   }
 
+  async function sourcesOf(selectors: string[]): Promise<Record<string, string>> {
+    const found = await Promise.all(selectors.map(async (selector) => [selector, (await matchesOf(selector))[0]?.source] as const));
+
+    return Object.fromEntries(found.filter(([, source]) => source));
+  }
+
   async function resolveSelectors(wanted: { selector: string; snippet?: string }[]) {
     const found: Resolved = {};
     for (const { selector, snippet } of wanted) {
@@ -1931,14 +1938,15 @@
     designResolved = { ...designResolved, ...found };
   }
 
-  function designFound(m: { scope: AuditScope; state: AuditState; findings: DesignFinding[]; score?: DesignScore; notice?: string }) {
+  function designFound(m: { scope: AuditScope; state: AuditState; findings: DesignFinding[]; score?: DesignScore; notice?: string; by?: string; route?: string }) {
     designState = m.state;
     designRunning = false;
     if (m.scope === AuditScope.Source) {
       designSource = m.findings;
       return;
     }
-    designBrowser = { route: shownRoute, findings: m.findings };
+    designBrowser = { route: m.route ?? shownRoute, findings: m.findings };
+    designBy = m.by ?? null;
     designScore = m.score ?? null;
     designNotice = m.notice ?? null;
     void resolveSelectors(m.findings.flatMap((one) => (one.selector ? [{ selector: one.selector, snippet: one.snippet }] : [])));
@@ -2447,7 +2455,7 @@
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
     [ToView.DesignFindings]: designFound,
     [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
@@ -3838,7 +3846,7 @@
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BranchMenu label={editView ? BranchLabel.IconOnly : BranchLabel.Name} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), pickSwitch(SwitchMode.Changes))} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
-      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
+      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />

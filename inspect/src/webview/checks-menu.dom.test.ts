@@ -113,6 +113,24 @@ describe('page checks in the top bar', () => {
     expect([...document.querySelectorAll('[data-testid="design-score-category"]')].map((row) => row.textContent)).toEqual(['Typography7060', 'AI slop4340']);
   });
 
+  it('says which agent ran the score', async () => {
+    const score = { score: 62, letter: 'D', desktop: 66, mobile: 54, categories: [] };
+    mounted = mount(ChecksMenu, { target: document.body, props: { findings: [], onshow: vi.fn(), seo, design: { state: AuditState.Ready, running: false, score, by: 'Ada' } } });
+    flushSync();
+    await open();
+
+    expect(document.querySelector('[data-testid="design-score-by"]')?.textContent).toBe('run by Ada');
+  });
+
+  it('shows no agent label for a score the user ran', async () => {
+    const score = { score: 62, letter: 'D', desktop: 66, mobile: 54, categories: [] };
+    mounted = mount(ChecksMenu, { target: document.body, props: { findings: [], onshow: vi.fn(), seo, design: { state: AuditState.Ready, running: false, score } } });
+    flushSync();
+    await open();
+
+    expect(document.querySelector('[data-testid="design-score-by"]')).toBeNull();
+  });
+
   it('says why there is no score instead of hiding it', async () => {
     mounted = mount(ChecksMenu, { target: document.body, props: { findings: [], onshow: vi.fn(), seo, design: { state: AuditState.Ready, running: false, notice: 'The design score needs Chrome or Chromium.' } } });
     flushSync();

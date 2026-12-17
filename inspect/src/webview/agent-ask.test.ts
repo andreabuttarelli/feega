@@ -9,7 +9,7 @@ const row: ChangeRow = { id: 1, at: 'src/App.svelte:4:2', prop: 'color', value: 
 const deps = (png: string | null, text: string | null, changes: ChangeRow[] = []) => {
   const captured: boolean[] = [];
   const files: unknown[] = [];
-  return { captured, files, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes, file: async (op: AgentAsk, args: unknown) => (files.push([op, args]), { text: 'from the host', error: null }) } };
+  return { captured, files, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes, file: async (op: AgentAsk, args: unknown) => (files.push([op, args]), { text: 'from the host', error: null }), sources: async (selectors: string[]) => Object.fromEntries(selectors.map((one) => [one, `src/${one}.svelte:1:1`])) } };
 };
 
 describe('answering the agent from the panel', () => {
@@ -54,6 +54,14 @@ describe('answering the agent from the panel', () => {
     const { deps: d } = deps(null, null, []);
 
     expect(await answerAsk({ id: 8, ask: AgentAsk.Changes, selection: false }, d)).toEqual({ kind: ToHost.AgentAnswer, id: 8, png: null, text: null });
+  });
+
+  it('answers a design sources ask with the file and line of each selector', async () => {
+    const { deps: d } = deps(null, null);
+
+    const answer = await answerAsk({ id: 9, ask: AgentAsk.Sources, selection: false, selectors: ['h1', 'nav'] }, d);
+
+    expect(JSON.parse((answer as { text: string }).text)).toEqual({ h1: 'src/h1.svelte:1:1', nav: 'src/nav.svelte:1:1' });
   });
 
   it('hands a file question to the host and answers with what the host said', async () => {

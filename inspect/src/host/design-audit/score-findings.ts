@@ -19,7 +19,10 @@ export const findingsOf = (grade: Grade): DesignFinding[] =>
       file: null,
       line: 0,
       selector: elementSelector(one.selector),
-      snippet: ''
+      snippet: '',
+      ...(one.value ? { measured: one.value } : {}),
+      ...(one.why ? { why: one.why } : {}),
+      ...(one.fix ? { fix: one.fix } : {})
     }))
   );
 
