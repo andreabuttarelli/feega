@@ -4,7 +4,6 @@
   import Workflow from '@lucide/svelte/icons/workflow';
   import Database from '@lucide/svelte/icons/database';
   import Sparkles from '@lucide/svelte/icons/sparkles';
-  import Users from '@lucide/svelte/icons/users';
   import Palette from '@lucide/svelte/icons/palette';
   import FileDiff from '@lucide/svelte/icons/file-diff';
   import { Tooltip } from 'bits-ui';
@@ -19,7 +18,6 @@
     [RailIcon.Design]: PenTool,
     [RailIcon.Flows]: Workflow,
     [RailIcon.Cms]: Database,
-    [RailIcon.Personas]: Users,
     [RailIcon.DesignSystem]: Palette,
     [RailIcon.Changes]: FileDiff
   };

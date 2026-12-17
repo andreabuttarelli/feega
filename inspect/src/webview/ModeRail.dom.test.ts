@@ -26,12 +26,6 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual(SWITCH_SHOWN);
   });
 
-  it('has a Personas icon', () => {
-    rail(SwitchMode.Design);
-
-    expect(document.querySelector('[data-testid="personas-mode"]')).not.toBeNull();
-  });
-
   it('gives every icon an accessible name', () => {
     rail(SwitchMode.Design);
 
@@ -63,14 +57,6 @@ describe('the mode rail', () => {
 
     await vi.waitFor(() => expect(document.querySelector('[data-testid="rail-tip"]')?.textContent).toContain('Flows'));
     expect(document.querySelector('[data-testid="rail-tip"]')?.textContent).toContain('G');
-  });
-
-  it('shows a badge on an entry that has one', () => {
-    mounted = mount(ModeRail, { target: document.body, props: { mode: SwitchMode.Design, onmode: () => undefined, badges: { [SwitchMode.Changes]: '3' } } });
-    flushSync();
-
-    expect(document.querySelector('[data-testid="changes-badge"]')?.textContent).toBe('3');
-    expect(document.querySelector('[data-testid="seo-badge"]')).toBeNull();
   });
 
   it('puts the top slot above the mode icons', () => {

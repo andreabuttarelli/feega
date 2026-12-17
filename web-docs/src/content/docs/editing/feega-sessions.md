@@ -19,7 +19,7 @@ The branch button at the left of the top bar is visible from every view. It show
 
 - **N changes · M files**, counting the files that differ from how the session found them;
 - the state: **On Feega session** after the first edit, **Applied** once you apply;
-- **Apply**, **Discard all** and **Changes**, which opens the Changes tab. Both buttons are off when nothing is pending.
+- **Apply**, **Discard all** and **Changes**, which opens the Changes panel. Both buttons are off when nothing is pending.
 
 Without a git repository the menu says **No git** and offers only **Changes**. The bottom bar holds only Design and Navigate and undo and redo.
 
@@ -99,4 +99,4 @@ Feega warns once that edits are not checkpointed. Editing, Undo and the Changes 
 
 ## Commit and push
 
-The session is separate from the Changes tab's commit area, which commits your working tree. Apply is the quick way to commit exactly what Feega did. See [Commit and push](/editing/commit-and-push/).
+The session is separate from the Changes panel's commit area, which commits your working tree. Apply is the quick way to commit exactly what Feega did. See [Commit and push](/editing/commit-and-push/).

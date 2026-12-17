@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ReviewStatus, type ReviewNote } from '../personas/reviews';
 import { HubSection, Tone, fieldsOnPage, hubRows, type HubFacts } from './page-hub';
-import { Severity } from './swarm-scenario';
-
-const note = (patch: Partial<ReviewNote>): ReviewNote => ({ id: 'n', route: '/pricing', persona: 'mia', text: 'x', severity: Severity.Friction, status: ReviewStatus.Open, at: 0, ...patch });
 
 const facts = (patch: Partial<HubFacts> = {}): HubFacts => ({
   route: '/pricing',
@@ -12,7 +8,6 @@ const facts = (patch: Partial<HubFacts> = {}): HubFacts => ({
     { route: '/pricing', dynamic: false, file: 'src/routes/pricing/+page.svelte', links: ['/signup', '/'], states: [{} as never] },
     { route: '/blog', dynamic: false, links: ['/pricing'] }
   ],
-  notes: [],
   findings: 0,
   issues: { errors: 0, total: 0, checked: false },
   fields: [],
@@ -29,16 +24,6 @@ describe('hubRows', () => {
 
   it('is quiet and empty for an unlinked page', () => {
     expect(of(HubSection.Flow, { route: '/lonely' })).toMatchObject({ summary: 'Not linked yet', empty: true });
-  });
-
-  it('ignores resolved and other-page persona notes', () => {
-    const notes = [note({ status: ReviewStatus.Resolved }), note({ route: '/' })];
-    expect(of(HubSection.Personas, { notes }).empty).toBe(true);
-  });
-
-  it('raises the tone on a blocker', () => {
-    const notes = [note({}), note({ id: 'b', severity: Severity.Blocker })];
-    expect(of(HubSection.Personas, { notes })).toMatchObject({ summary: '2 notes · 1 blocker', tone: Tone.Alert });
   });
 
   it('adds audit findings to site problems', () => {

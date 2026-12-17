@@ -18,10 +18,6 @@ describe('view context', () => {
     expect(viewContext(SwitchMode.Flows, FACTS)).toEqual({ mode: 'flows', frame: '/pricing', device: 'phone' });
   });
 
-  it('reports the selected persona in Personas', () => {
-    expect(viewContext(SwitchMode.Personas, FACTS)).toEqual({ mode: 'personas', persona: 'Ada' });
-  });
-
   it('reports only the mode in Design system', () => {
     expect(viewContext(SwitchMode.DesignSystem, FACTS)).toEqual({ mode: 'design-system' });
   });

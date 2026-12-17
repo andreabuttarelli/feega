@@ -95,7 +95,7 @@ They need no sign-in. Open Feega in the project first, with `npx feega` or the V
 | `feega_edit_discard_worktree` | Delete the worktree and its edits. You confirm in the branch menu |
 | `feega_review_link` | A link that opens the change in Feega Cloud on any device: the pushed branch, or the [live room](/more/cloud-with-local-agent/#send-a-review-link). Says the `git push` to run when the branch is not on GitHub. |
 | `feega_session` | Where you edit: `local`, or `cloud` with the repo, branch, folder and people of a [Feega Cloud session](/more/cloud-with-local-agent/). |
-| `feega_where` | Where you are right now: the mode (design, design-system, flows, cms, personas or changes) and what it has open: the page, the CMS collection and entry, the Flows frame and device, or the selected persona. Every Agents chat message already carries the same "Feega view" block. |
+| `feega_where` | Where you are right now: the mode (design, design-system, flows, cms or changes) and what it has open: the page, the CMS collection and entry, the Flows frame and device. Every Agents chat message already carries the same "Feega view" block. |
 | `feega_editors` | The Feega editors running on this machine, with their project. |
 | `feega_find_app_tools`, `feega_run_app_tool` | Search and run the tools of the apps your team connected in Connectors (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in to Feega. |
 | `feega_team`, `feega_message_agent` | List the agents of the project and message one. Only inside an agent chat opened from Feega. See [Agent team](/more/agent-team/). |
@@ -112,7 +112,7 @@ Feega listens on `127.0.0.1` only. Each editor writes its port and a random toke
 
 ## Review rounds
 
-A shared session is reviewed in rounds. In the Comments tab of the left bar, write what changed and choose Publish new round: the round records the edits listed in the Changes list (the clock entry in the rail). Each round starts awaiting review.
+A shared session is reviewed in rounds. In the Comments tab of the left bar, write what changed and choose Publish new round: the round records the edits listed in the Changes list (the Changes button in the top bar). Each round starts awaiting review.
 
 Reviewers open the session link after it ends. For each round they choose Approve or Request changes, with an optional note. The status of the session follows its latest round: changes requested if any reviewer asked for changes, approved if at least one approved and none asked, awaiting review otherwise. The host cannot decide on their own round.
 
