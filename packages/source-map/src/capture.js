@@ -8,6 +8,8 @@ const PAPER = '#ffffff';
 const LINK_TAGS = new Set(['A', 'BUTTON', 'FORM', 'AREA']);
 const SOURCE_FILE = /^(.*):\d+:\d+$/;
 const TRANSPARENT = new Set(['', 'transparent', 'rgba(0, 0, 0, 0)']);
+const NATURAL_SCALE = 1;
+const MAX_SHARP_SCALE = 4;
 
 export const loadRenderer = async () => (await import('./capture-lib.js')).domToPng;
 
@@ -32,10 +34,19 @@ const selected = (doc, { selector, index }) => {
   return found[index ?? 0] ?? found[0] ?? null;
 };
 
+const sharpScale = (element, fit) => {
+  const box = element.getBoundingClientRect();
+  if (!box.width || !box.height) {
+    return NATURAL_SCALE;
+  }
+
+  return Math.min(MAX_SHARP_SCALE, Math.max(NATURAL_SCALE, Math.ceil(Math.min(fit.width / box.width, fit.height / box.height))));
+};
+
 export async function captureTab(win, request, render) {
   const doc = win.document;
   const element = selected(doc, request);
-  const options = element ? { style: { margin: '0' }, ...(request.scale ? { scale: request.scale } : {}) } : tabOptions(win);
+  const options = element ? { style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win);
   const url = await render(element ?? doc.documentElement, options);
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;
 }

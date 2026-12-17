@@ -53,13 +53,44 @@ describe('capturing the tab', () => {
     expect(drawn[0].options).toEqual({ style: { margin: '0' } });
   });
 
-  it('draws the selected element at the scale asked, so a small one stays sharp when enlarged', async () => {
+  const sizedCard = (win: Window, width: number, height: number) => {
+    const card = win.document.querySelector(`[data-feega-src="${CARD}"]`)!;
+    card.getBoundingClientRect = () => ({ width, height }) as DOMRect;
+  };
+
+  it('draws a small element at the scale that fills the target, so it stays sharp when enlarged', async () => {
     const win = page();
+    sizedCard(win, 100, 50);
     const { drawn, render } = renderer();
 
-    await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, scale: 2 }, render);
+    await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, fit: { width: 400, height: 300 } }, render);
 
-    expect(drawn[0].options).toEqual({ style: { margin: '0' }, scale: 2 });
+    expect(drawn[0].options).toEqual({ style: { margin: '0' }, scale: 4 });
+  });
+
+  it('is limited by the tighter axis and rounds up', async () => {
+    const win = page();
+    sizedCard(win, 100, 200);
+    const { drawn, render } = renderer();
+
+    await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, fit: { width: 400, height: 300 } }, render);
+
+    expect(drawn[0].options).toMatchObject({ scale: 2 });
+  });
+
+  it('never goes below the natural size nor above the cap', async () => {
+    const big = page();
+    sizedCard(big, 2000, 1000);
+    const tiny = page();
+    sizedCard(tiny, 4, 4);
+    const drawnBig = renderer();
+    const drawnTiny = renderer();
+
+    await captureTab(big, { selector: `[data-feega-src="${CARD}"]`, fit: { width: 400, height: 300 } }, drawnBig.render);
+    await captureTab(tiny, { selector: `[data-feega-src="${CARD}"]`, fit: { width: 400, height: 300 } }, drawnTiny.render);
+
+    expect(drawnBig.drawn[0].options).toMatchObject({ scale: 1 });
+    expect(drawnTiny.drawn[0].options).toMatchObject({ scale: 4 });
   });
 
   it('draws the whole page when the selection is not on it', async () => {

@@ -10,7 +10,7 @@ export type CachedPreview = { file: string; png: string; variants: PreviewVarian
 
 type Props = { root: string; store: PreviewStore; format?: number };
 
-export const PREVIEW_FORMAT = 4;
+export const PREVIEW_FORMAT = 5;
 
 const CACHE_DIR = join('.feega', 'cache', 'component-previews');
 const KEY_LENGTH = 24;

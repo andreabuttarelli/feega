@@ -211,13 +211,13 @@
     top: 50%;
     display: grid;
     place-items: center;
-    width: 24px;
+    width: 20px;
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-full);
-    background: #1c1c1e;
-    color: #fff;
+    background: none;
+    color: #1c1c1e;
+    filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.9)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
     opacity: 0;
     transform: translateY(-50%);
     cursor: pointer;
@@ -225,11 +225,11 @@
   }
 
   .chevron[data-side='left'] {
-    left: 6px;
+    left: 2px;
   }
 
   .chevron[data-side='right'] {
-    right: 6px;
+    right: 2px;
   }
 
   .cell:hover .chevron,
@@ -246,12 +246,13 @@
 
   .dots {
     position: absolute;
-    bottom: 6px;
+    bottom: 4px;
     left: 0;
     right: 0;
     display: flex;
     justify-content: center;
     gap: 4px;
+    filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.9)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.35));
   }
 
   .dot {
@@ -268,13 +269,12 @@
 
   .position {
     position: absolute;
-    bottom: 6px;
+    bottom: 3px;
     left: 50%;
-    padding: 1px 6px;
-    border-radius: var(--ui-radius-full);
-    background: #1c1c1e;
-    color: #fff;
+    color: #1c1c1e;
     font-size: var(--ui-text-xs);
+    font-weight: 600;
+    text-shadow: 0 0 3px rgb(255 255 255 / 0.9), 0 1px 2px rgb(0 0 0 / 0.35);
     transform: translateX(-50%);
   }
 
