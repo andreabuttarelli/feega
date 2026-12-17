@@ -326,6 +326,8 @@
     untrack(() => Object.keys(painted).forEach(tryReveal));
   });
 
+  const TIMER_SLACK_MS = 50;
+
   function onpainted(event: MessageEvent) {
     if (event.data?.type !== PAINTED) {
       return;
@@ -338,7 +340,7 @@
     painted[key] = event.data.geometry;
     paintedAt[key] = performance.now();
     tryReveal(key);
-    setTimeout(() => tryReveal(key), PATIENCE_MS);
+    setTimeout(() => tryReveal(key), PATIENCE_MS + TIMER_SLACK_MS);
     onpaint(key, frameEls[key]!, event.data.geometry);
   }
 
