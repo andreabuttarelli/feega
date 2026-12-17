@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ContextMenu, DropdownMenu, Tooltip } from 'bits-ui';
+  import Layers from '@lucide/svelte/icons/layers';
   import Plus from '@lucide/svelte/icons/plus';
   import type { AgentDef } from '../agents/agent-def';
   import type { ChatRow } from '../messages';
@@ -10,15 +11,35 @@
   import { tabCount } from './tab-badge';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
 
-  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onall: () => void };
+  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void };
 
   const UNREAD_CAP = 9;
+  const PULSE_MS = 1600;
 
-  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onall }: Props = $props();
+  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onall, swipe = 0, swipeOpen = false, onswipe }: Props = $props();
+
+  let pulse = $state(false);
+  let seen = 0;
+
+  $effect(() => {
+    if (swipe > seen && !swipeOpen) {
+      pulse = true;
+      setTimeout(() => (pulse = false), PULSE_MS);
+    }
+    seen = swipe;
+  });
 </script>
 
 <Tooltip.Provider delayDuration={250}>
 <div class="agents" data-testid="rail-agents">
+  {#if onswipe}
+    <RailTip label="Swipe" detail={swipe > 0 ? `${swipe} to review` : 'Nothing to review'}>
+      <button type="button" class="agent swipe" class:on={swipeOpen} class:pulse aria-label="Swipe" data-testid="rail-swipe" onclick={onswipe}>
+        <Layers size={16} />
+        {#if swipe > 0}<span class="count" data-testid="swipe-badge">{swipe}</span>{/if}
+      </button>
+    </RailTip>
+  {/if}
   {#each defs as def (def.slug)}
     {@const status = statusOf(def.slug, chats, unread, needsReply)}
     {@const count = tabCount(unread[def.slug] ?? 0, UNREAD_CAP)}
@@ -121,6 +142,16 @@
 
   .agent.on {
     box-shadow: inset 0 0 0 1.5px var(--ui-accent);
+  }
+
+  .swipe.pulse {
+    animation: swipe-pulse 800ms ease-in-out 2;
+  }
+
+  @keyframes swipe-pulse {
+    50% {
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--ui-accent) 40%, transparent);
+    }
   }
 
   .dot {

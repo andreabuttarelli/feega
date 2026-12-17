@@ -91,6 +91,7 @@
   import PageVariantSwitch from './PageVariantSwitch.svelte';
   import ProposalsMenu from './ProposalsMenu.svelte';
   import ReviewDeck from './ReviewDeck.svelte';
+  import SwipeOverlay from './SwipeOverlay.svelte';
   import AgentSummary from './AgentSummary.svelte';
   import { Period, summaryOf, type SummaryItem } from './agent-summary';
   import { Verdict, deckOf, type DeckCard, type DeckTake } from './review-deck';
@@ -2846,6 +2847,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let proposalOverview = $state<ProposalOverview | null>(null);
   let summaryPeriod = $state(Period.Today);
   let deckFocus = $state<string | null>(null);
+  let swipeOpen = $state(false);
+  const SWIPE_CODE = 'KeyS';
   const deckCards = $derived(deckOf(proposals, proposalOverview?.shape ?? {}, ai.runs));
   const agentRows = $derived(summaryOf(proposals, proposalOverview?.decided ?? [], proposalOverview?.suggestions ?? [], summaryPeriod, Date.now()));
 
@@ -3970,6 +3973,11 @@ import { FocusMode, type MountStatus } from './page-bridge';
     if (canvasShown && pageFocus === null) {
       return;
     }
+    if (e.altKey && e.code === SWIPE_CODE && !typing(e)) {
+      e.preventDefault();
+      swipeOpen = !swipeOpen;
+      return;
+    }
     const cmd = e.metaKey || e.ctrlKey;
     const focusKey = cmd || typing(e) || editing ? null : focusKeyOf(e.key, { open: focus !== null, available: Boolean(picked?.component) && mode === Mode.Design && !several });
     if (focusKey) {
@@ -4043,7 +4051,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
 <ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} swipe={deckCards.length} {swipeOpen} onswipe={() => (swipeOpen = !swipeOpen)} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
@@ -4400,8 +4408,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
           {/if}
         {:else}
           {#if previewState === Preview.Ready}
-            <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
-            <AgentSummary rows={agentRows} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
+            <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipeOpen = true)}>{deckCards.length > 0 ? `${deckCards.length} to review in Swipe` : 'Open Swipe'}</button>
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
           {:else}
             <p class="empty">{emptyText(previewState)}</p>
@@ -4461,6 +4468,16 @@ import { FocusMode, type MountStatus } from './page-bridge';
 </div>
 
 {#snippet chat()}
+  {#if swipeOpen && previewState === Preview.Ready}
+    <SwipeOverlay onclose={() => (swipeOpen = false)}>
+      {#snippet children()}
+        <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
+      {/snippet}
+      {#snippet summary()}
+        <AgentSummary rows={agentRows} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
+      {/snippet}
+    </SwipeOverlay>
+  {/if}
   <AgentOverlay scrim={shown !== ViewKind.PagesCanvas} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} def={overlayDef} pinned={agentFocus.pinned} width={agentFocus.pinned ? agentWidth : overlayWidth} onwidth={(px) => ((agentFocus.pinned ? (agentWidth = px) : (overlayWidth = px)), savePrefs())} bind:settings={agentSettings} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onpin={pinOverlay} onclose={() => (agentFocus.overlay = false)} onconnect={() => (reopened = true)} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} />
 {/snippet}
 
@@ -4581,6 +4598,17 @@ import { FocusMode, type MountStatus } from './page-bridge';
   main[data-left='collections'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .swipe-link {
+    margin: var(--ui-space-3) var(--ui-space-4);
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
   }
 
   .cms-main {
