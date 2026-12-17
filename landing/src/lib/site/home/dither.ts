@@ -239,15 +239,35 @@ export interface Grid {
 const NIGHT_SEED = 53;
 const NIGHT_BLOCK = 7;
 const NIGHT_CITY_ROWS = 32;
-const NIGHT_SKY_CURVE = 14;
+const NIGHT_SKY_CURVE = 1.6;
+const NIGHT_SUN_X_SHARE = 0.1;
+const NIGHT_SUN_RADIUS_ROWS = 16;
+const NIGHT_SUN_DROP_ROWS = 3;
+const NIGHT_HALO_ROWS = 4;
 const NIGHT_MIN_HEIGHT_ROWS = 12;
 const NIGHT_WINDOW_FREE_ROWS = 26;
 const NIGHT_WINDOW_ODDS = 0.6;
-const NIGHT_SKY = [INK, DEEP, NAVY, EMBER, ORANGE];
+const NIGHT_SKY = [INK, DEEP, NAVY];
 
-export const nightCell =
-  ({ rows }: Grid): Cell =>
-  (x, y) => {
+export interface Sun {
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+  readonly halo: number;
+}
+
+export const nightSun = ({ cols, rows }: Grid): Sun => ({
+  x: Math.round(cols * NIGHT_SUN_X_SHARE),
+  y: rows - NIGHT_CITY_ROWS + NIGHT_SUN_DROP_ROWS,
+  r: NIGHT_SUN_RADIUS_ROWS,
+  halo: NIGHT_HALO_ROWS
+});
+
+export const nightCell = (grid: Grid): Cell => {
+  const { rows } = grid;
+  const sun = nightSun(grid);
+
+  return (x, y) => {
     const block = Math.floor(x / NIGHT_BLOCK);
     const height = NIGHT_MIN_HEIGHT_ROWS + hash(block, 0, NIGHT_SEED) * (NIGHT_CITY_ROWS - NIGHT_MIN_HEIGHT_ROWS);
     const horizon = rows - NIGHT_CITY_ROWS;
@@ -261,5 +281,15 @@ export const nightCell =
       return ramp([EMBER, CHAR], (y - horizon) / NIGHT_CITY_ROWS, x, y);
     }
 
-    return ramp(NIGHT_SKY, Math.pow(y / horizon, NIGHT_SKY_CURVE), x, y);
+    const sky = ramp(NIGHT_SKY, Math.pow(y / horizon, NIGHT_SKY_CURVE), x, y);
+    const away = Math.hypot(x - sun.x, y - sun.y);
+    if (away <= sun.r) {
+      return ramp([AMBER, ORANGE], (y - (sun.y - sun.r)) / (sun.r * 2), x, y);
+    }
+    if (away <= sun.r + sun.halo) {
+      return ramp([EMBER, sky], (away - sun.r) / sun.halo, x, y);
+    }
+
+    return sky;
   };
+};
