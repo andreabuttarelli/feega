@@ -54,7 +54,8 @@ import { PageBridge } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
-import { PROPOSALS_DIR } from './proposals/proposal-store';
+import { PROPOSALS_DIR, listProposals } from './proposals/proposal-store';
+import { reviewNote } from './proposals/review-note';
 import { watchUnder } from './variants-watch';
 import { runnerOf } from './git-runner';
 import { scan } from './signals/scan';
@@ -475,6 +476,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       set: (policy) => void platform.store(Stored.AiPolicy, policy)
     },
     write: agentWrote,
+    review: async () => reviewNote(await listProposals(root), sessionStart, toldDecisions),
     propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat) },
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
@@ -801,6 +803,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const proposals = await proposalsNow.ready();
     post({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(root, proposals, await proposalsNow.decided()) });
   };
+  const sessionStart = new Date().toISOString();
+  const toldDecisions = new Set<string>();
   const chatProposalsNow = chatProposals({ root: () => root, route: () => route, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
   const proposalAccepted = async (id: string) => {
     const out = await proposalsNow.accept(id);

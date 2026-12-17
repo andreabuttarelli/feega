@@ -35,9 +35,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -84,6 +84,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     confirm: async () => confirmed,
     where: () => 'project: /work/app\ndev server: http://localhost:5173',
     view: () => viewShown,
+    review: async () => note,
     adapters,
     post: (message) => void sent.push(message),
     write: async (path) => void writes.push(path),
@@ -156,6 +157,19 @@ describe('what a switched chat stores', () => {
 });
 
 describe('the context the agent receives', () => {
+  it('lists the proposals waiting for review on every send', async () => {
+    const t = setup({ note: "Proposals waiting for the user's review in Overview, not applied:\n- p1: Bigger hero (/)" });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+    expect(reply).toContain('waiting for the user');
+    expect(reply).toContain('p1: Bigger hero');
+    t.chat.close();
+  });
+
   it('attaches the view on every send, even with nothing selected', async () => {
     const t = setup();
     viewShown = viewBlock({ mode: 'cms', collection: 'posts', entry: 'Launch day' });

@@ -33,3 +33,7 @@ Accept and Discard wait four seconds. **Undo** or ⌘Z in that window brings the
 ## What the agents did
 
 Below the deck, each agent has a line: changes accepted, discarded and still to review, for **Today** or **This week**, with its latest changes and the suggestions it has not acted on yet. Click a change to bring its card to the front, or a suggestion to open its page.
+
+## What the agent knows
+
+Each chat turn tells the agent which cards still wait for your review, with their id, title and page, so it does not offer them again or assume they are applied. After you accept or discard a card, the next turn says so. `feega_variant` `proposal_list` reports the same status and decision time.
