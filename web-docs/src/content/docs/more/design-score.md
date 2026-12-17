@@ -55,4 +55,4 @@ Ask "score the design of example.com".
 
 ## In the editor
 
-**Audit design** in the Checks menu shows the score and the per-category scores for the page you are editing, with each finding as a badge on its element. See [Page problems](/editing/page-problems/#design-score).
+**Audit design** in the Checks menu shows the score, the desktop and phone scores and the per-category scores for the page you are editing, or a notice when Chrome is missing, with each finding as a badge on its element. See [Page problems](/editing/page-problems/#design-score).

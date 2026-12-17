@@ -176,6 +176,10 @@
     display: grid;
     grid-template-columns: 1fr 28px 28px;
     text-align: right;
+  }
+
+  .design-score-rows li span {
+    text-align: left;
     color: var(--ui-text-2);
   }
 

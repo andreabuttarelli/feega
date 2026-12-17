@@ -10,7 +10,7 @@ import { TOOLS, TOOLS_PATH } from '../index';
 import { runCheck } from '../slop/check';
 import { Outcome } from '../slop/handle';
 import type { ReportData } from '../slop/load';
-import { CATEGORIES, DESIGN_SCORE_FAQ, DESIGN_SCORE_META, DESIGN_SCORE_PATH, DESIGN_SCORE_REPORT_PATH, PROVIDER_URL_LIMIT, designScorePrompt } from './index';
+import { CATEGORIES, DESIGN_SCORE_FAQ, DESIGN_SCORE_META, DESIGN_SCORE_PATH, DESIGN_SCORE_REPORT_PATH, PROVIDER_URL_LIMIT, designScorePrompt, weightShares } from './index';
 
 const TARGET = 'https://www.1752.vc/';
 const HTML = `<html><body class="text-center"><h1>Unlock Seamless Workflows</h1><p>It's not a tool. It's a system — robust and effortless.</p><p>Elevate your team today.</p></body></html>`;
@@ -94,7 +94,7 @@ describe('the report page', () => {
     const { body } = render(ReportPage, { props: { data } });
     const prompt = designScorePrompt(TARGET);
 
-    expect(body).toContain('aria-label="Instant score ');
+    expect(body).toContain('aria-label="instant score ');
     expect(body).toContain('instant score, read from the HTML and CSS');
     expect(body).toContain('npx feega score www.1752.vc');
     expect(body).not.toContain('Slop score');
@@ -110,5 +110,10 @@ describe('the report page', () => {
 
     expect(body).toContain('private network');
     expect(body).toContain(`action="${DESIGN_SCORE_REPORT_PATH}"`);
+  });
+
+  it('gives every category a one line summary and shares that add up to one', () => {
+    expect(CATEGORIES.every((category) => category.short.length > 0 && category.short.length <= 60)).toBe(true);
+    expect(weightShares().reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(1);
   });
 });
