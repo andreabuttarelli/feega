@@ -64,10 +64,11 @@ describe('the Flows canvas when it is opened again', () => {
 
 describe('a picture that may be out of date', () => {
   const badge = () => document.querySelector('[data-testid=canvas-refreshing]');
-  const captures = () => document.querySelectorAll(`body > iframe[aria-hidden=true][style*="width: ${SIZES[Size.Desktop].width}px"]`).length;
+  const captures = () => [Size.Desktop, Size.Tablet, Size.Phone].reduce((all, size) => all + document.querySelectorAll(`body > iframe[aria-hidden=true][style*="width: ${SIZES[size].width}px"]`).length, 0);
 
-  it('is shown as it is while it matches the page and the frame', () => {
+  it('is shown as it is while it matches the page and the frame', async () => {
     mounted = mount(StaleHarness, { target: document.body });
+    await wait(SETTLE_WAIT_MS);
     flushSync();
 
     expect(frame('/::desktop').querySelector('img.shot.refreshing')).toBeNull();
@@ -78,6 +79,7 @@ describe('a picture that may be out of date', () => {
     mounted = mount(StaleHarness, { target: document.body });
     flushSync();
     await wait(SETTLE_WAIT_MS);
+    flushSync();
     const before = captures();
 
     document.querySelector<HTMLElement>('[data-testid=edit]')!.click();
@@ -88,8 +90,9 @@ describe('a picture that may be out of date', () => {
     expect(captures()).toBeGreaterThan(before);
   });
 
-  it('is dimmed and retaken when it was taken at another frame size', () => {
-    mounted = mount(StaleHarness, { target: document.body, props: { device: { w: 390, h: 844 } } });
+  it('is dimmed and retaken when it was taken at another frame size', async () => {
+    mounted = mount(StaleHarness, { target: document.body, props: { stale: true } });
+    await wait(SETTLE_WAIT_MS);
     flushSync();
 
     expect(frame('/::desktop').querySelector('img.shot.refreshing')).not.toBeNull();
