@@ -26,6 +26,7 @@ await build({
   banner: { js: '#!/usr/bin/env node' }
 });
 await build({ entryPoints: [here('src/check/page-entry.js')], outfile: here('dist/check-page.js'), bundle: true, platform: 'browser', format: 'iife', target: 'es2020', minify: true });
+await build({ entryPoints: [here('../packages/site-grade/src/inpage.ts')], outfile: here('dist/grade-page.js'), bundle: true, platform: 'browser', format: 'iife', target: 'es2020', minify: true });
 await cp(`${INSPECT_DIST}webview`, here('dist/webview'), { recursive: true });
 await cp(`${INSPECT_DIST}launcher`, here('dist/launcher'), { recursive: true });
 await cp(`${INSPECT_DIST}library.json`, here('dist/library.json'));

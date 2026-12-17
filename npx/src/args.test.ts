@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
-import { Browser, Run, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Browser, Output, Run, SignInMode, argsOf, opensBrowser, usageOf } from './args';
 import { Entry } from './project-choice';
 import { Check } from '../../cli/lib/figma-sites/import-site';
 
@@ -154,5 +154,26 @@ describe('npx feega import', () => {
 
   it('is named in the help', () => {
     expect(usageOf()).toContain('npx feega import <address> [dir]');
+  });
+});
+
+describe('npx feega score', () => {
+  it('takes an address with or without a scheme', () => {
+    expect(argsOf(['score', 'https://www.1752.vc'], resolve('/w'))).toEqual({ run: Run.Score, url: 'https://www.1752.vc/', output: Output.Table, out: resolve('/w', 'feega-score') });
+    expect(argsOf(['score', '1752.vc'], resolve('/w'))).toMatchObject({ run: Run.Score, url: 'https://1752.vc/' });
+  });
+
+  it('takes --json and --out', () => {
+    expect(argsOf(['score', 'a.test', '--json', '--out', 'shots'], resolve('/w'))).toEqual({ run: Run.Score, url: 'https://a.test/', output: Output.Json, out: resolve('/w', 'shots') });
+  });
+
+  it('needs an address and refuses unknown options', () => {
+    expect(argsOf(['score'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['score', 'ftp://nope'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['score', 'a.test', '--x'], '/w')).toMatchObject({ run: Run.Error });
+  });
+
+  it('is named in the help', () => {
+    expect(usageOf()).toContain('npx feega score <address>');
   });
 });
