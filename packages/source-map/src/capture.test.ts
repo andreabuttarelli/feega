@@ -136,6 +136,18 @@ describe('capturing the whole document', () => {
     expect(drawn[0].options).toMatchObject({ width: 1440, style: { width: '1425px' } });
   });
 
+  it('rebuilds the layout before drawing, so a stale auto margin is not frozen into the picture', async () => {
+    const win = tall(4200);
+    const writes: string[] = [];
+    const style = win.document.documentElement.style;
+    Object.defineProperty(style, 'display', { get: () => '', set: (value: string) => writes.push(value) });
+    const { render } = renderer();
+
+    await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, async (...args) => (writes.push('draw'), render(...args)));
+
+    expect(writes).toEqual(['none', '', 'draw']);
+  });
+
   it('cuts a page taller than the cap and says so', async () => {
     const { drawn, render } = renderer();
 

@@ -99,9 +99,20 @@ export function linkAnchors(win, files, paths) {
   });
 }
 
+const rebuildLayout = (win) => {
+  const root = win.document.documentElement;
+  const { scrollX, scrollY } = win;
+  const shown = root.style.display;
+  root.style.display = 'none';
+  void root.offsetWidth;
+  root.style.display = shown;
+  win.scrollTo?.(scrollX, scrollY);
+};
+
 export async function captureFull(win, request, render) {
   const doc = win.document;
   await doc.fonts?.ready;
+  rebuildLayout(win);
   const document = doc.documentElement.scrollHeight;
   const height = Math.min(document, request.maxHeight);
   const url = await render(doc.documentElement, { width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } });
