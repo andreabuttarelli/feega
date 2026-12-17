@@ -258,6 +258,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { adoptCache } from './canvas-cache';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import AddWebPage from './AddWebPage.svelte';
+  import NewPage from './NewPage.svelte';
+  import NewPageCta from './NewPageCta.svelte';
   import { externalLabel, externalRows, externalRoute, isExternal, setExternalOrigins } from './external-pages';
   import type { ExternalOffer } from '../host/external-offers';
   import type { ExternalOrigin } from '../host/external-pages';
@@ -818,6 +820,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const classTarget = $derived(classInfo ? editTarget(classInfo) : null);
   let componentFolders = $state<string[]>([]);
   let pageFolders = $state<string[]>([]);
+  let addingWeb = $state(false);
+  let flowsCreating = $state(false);
   let layersOpen = $state<Record<string, boolean>>({ '(html):0:0': true, '(page):0:0': true });
   const layerDrag = $state<{ source: Source | null; name: string; component: boolean; parentFile: string | null; hint: { id: string; place: AddPlace } | null }>({ source: null, name: '', component: false, parentFile: null, hint: null });
 
@@ -3028,6 +3032,13 @@ import { FocusMode, type MountStatus } from './page-bridge';
     }
   }
 
+  function toggleFlowsNew() {
+    flowsCreating = !flowsCreating;
+    if (flowsCreating) {
+      toHost({ kind: ToHost.LibraryList });
+    }
+  }
+
   function toggleBar() {
     barClosed = !barClosed;
     savePrefs();
@@ -4020,12 +4031,14 @@ import { FocusMode, type MountStatus } from './page-bridge';
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else if row.left === LeftPanel.Flows}
       <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} problems={flowsDetails ? siteChecks.problems(pages) : []} order={siteChecks.order} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={openIssue} onfix={askAiAbout} onorder={(order) => (siteChecks.order = order)} onreset={resetFlowsLayout} />
-      <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={landOnExternal} />
+      <div class="new-page-row"><NewPageCta onblank={toggleFlowsNew} onweb={() => (addingWeb = true)} /></div>
+      {#if flowsCreating}<NewPage items={libraryItems} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} ondone={() => (flowsCreating = false)} />{/if}
+      <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={landOnExternal} />
     {:else if row.left === LeftPanel.Editor}
     <Tabs.Root class="left-root" bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <div class="left-head">
     <ScrollTabs class="tab-list left-tabs">
-      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Pages & layers</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Pages</Tabs.Trigger>
       <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab">Components</Tabs.Trigger>
     </ScrollTabs>
     <button type="button" class="icon insert" title="Insert" aria-label="Insert" data-testid="insert-button" onclick={(e) => openAddMenu(e.currentTarget.getBoundingClientRect().left, e.currentTarget.getBoundingClientRect().bottom + 4)}><Plus size={15} /></button>
@@ -4033,8 +4046,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     <Tabs.Content value={LeftTab.Layers} class="pages-layers-tab">
     <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
       {#snippet pages()}
-      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
-      <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
+      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
+      <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}
       {#snippet layersTree()}
       <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
@@ -5262,6 +5275,12 @@ import { FocusMode, type MountStatus } from './page-bridge';
     height: 42px;
     padding: 0 6px;
     border-bottom: 1px solid var(--ui-divider);
+  }
+
+  .new-page-row {
+    display: flex;
+    justify-content: flex-end;
+    padding: 8px 8px 4px;
   }
 
   .left-head {

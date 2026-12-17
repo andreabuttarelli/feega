@@ -90,7 +90,7 @@ Flows are plain files, so a team shares them through git: `.feega/flows/<name>.j
 
 ## Web pages from other apps
 
-A journey often crosses apps: the landing on one dev server, the web app on another. In the Pages list, or beside the flows list, choose **Add web page**. Type an address or pick a dev server Feega found running:
+A journey often crosses apps: the landing on one dev server, the web app on another. In the Pages list, or beside the flows list, click **New page** and choose **Web page from URL**. Type an address or pick a dev server Feega found running:
 
 - another local dev server, on any port (`localhost:4001`)
 - a sibling app of the same workspace that is running

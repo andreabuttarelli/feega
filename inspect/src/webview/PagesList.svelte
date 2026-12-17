@@ -1,20 +1,19 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Plus from '@lucide/svelte/icons/plus';
   import type { LibraryEntry } from '../messages';
-  import ActionBanner from './ActionBanner.svelte';
   import { highlight } from './components-tree';
   import { freshKeys } from './fresh-keys.svelte';
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import NewPage from './NewPage.svelte';
+  import NewPageCta from './NewPageCta.svelte';
   import type { PageRow } from './pages';
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
   import SearchField from './SearchField.svelte';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; oncreate: (route: string, item: string | null) => void };
+  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => void };
 
-  let { rows, items, open, onfolders, onopen, onlibrary, oncreate }: Props = $props();
+  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -78,9 +77,11 @@
   <svg class="tree-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICON_SVG[icon]}</svg>
 {/snippet}
 
-<ActionBanner title="New page" testid="new-page" icon={Plus} onopen={toggleNew} />
+<div class="search">
+  <SearchField label="Search pages" value={query} placeholder="Search pages" onsearch={(text) => (query = text)} />
+  <NewPageCta onblank={toggleNew} {onweb} />
+</div>
 {#if creating}<NewPage {items} {oncreate} ondone={() => (creating = false)} />{/if}
-<div class="search"><SearchField label="Search pages" value={query} placeholder="Search pages" onsearch={(text) => (query = text)} /></div>
 
 <div role="tree" aria-label="Pages" data-testid="pages" bind:this={tree}>
   {#each shown as at (at.node.id)}
@@ -119,7 +120,8 @@
 <style>
   .search {
     display: flex;
-    padding: 0 8px 4px;
+    gap: 6px;
+    padding: 8px 8px 4px;
   }
 
   .search :global(input) {

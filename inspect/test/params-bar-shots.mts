@@ -40,9 +40,11 @@ assert.match(await page.locator('[data-testid="param-chip"]').innerText(), /my-c
 await shot('after-pages-custom');
 
 await page.locator('[data-testid="new-page"]').click();
+await page.locator('[data-testid="new-page-blank"]').click();
 await page.locator('[data-testid="new-page-route"]').waitFor();
 await shot('after-pages-new-page');
 await page.locator('[data-testid="new-page"]').click();
+await page.locator('[data-testid="new-page-blank"]').click();
 
 await page.locator('[data-testid="components-tab"]').click();
 await page.locator('[data-testid="component-folder"]').first().waitFor();

@@ -1,24 +1,22 @@
 <script lang="ts">
   import Globe from '@lucide/svelte/icons/globe';
-  import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import { externalTarget, refusedOf } from '../host/external-origins';
   import type { ExternalOffer } from '../host/external-offers';
 
-  type Props = { added: string[]; offers: ExternalOffer[]; oncheck: () => void; onadd: (url: string) => void; onremove: (url: string) => void; onopen: (url: string) => void };
+  type Props = { added: string[]; offers: ExternalOffer[]; oncheck: () => void; onadd: (url: string) => void; onremove: (url: string) => void; onopen: (url: string) => void; editing: boolean };
 
-  let { added, offers, oncheck, onadd, onremove, onopen }: Props = $props();
-
-  let editing = $state(false);
+  let { added, offers, oncheck, onadd, onremove, onopen, editing = $bindable() }: Props = $props();
   let typed = $state('');
   let refusal = $state<string | null>(null);
 
   const fresh = $derived(offers.filter((offer) => !added.includes(offer.url)));
 
-  function start() {
-    editing = true;
-    oncheck();
-  }
+  $effect(() => {
+    if (editing) {
+      oncheck();
+    }
+  });
 
   function submit(url: string) {
     const target = externalTarget(url);
@@ -62,8 +60,6 @@
     {#each fresh as offer (offer.url)}
       <button type="button" class="offer" data-testid="web-page-offer" onclick={() => submit(offer.url)}><span>{offer.name}</span><small>{labelOf(offer.url)}</small></button>
     {/each}
-  {:else}
-    <button type="button" class="add" data-testid="add-web-page-button" onclick={start}><Plus size={12} />Add web page</button>
   {/if}
 </div>
 

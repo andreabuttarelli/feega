@@ -49,7 +49,8 @@ await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 
-await page.locator('[data-testid=add-web-page-button]').click();
+await page.locator('[data-testid=new-page]').click();
+await page.locator('[data-testid=new-page-web]').click();
 await page.locator('[data-testid=web-page-input]').fill('ftp://files.example/x');
 await page.locator('[data-testid=web-page-input]').press('Enter');
 assert.match(await page.locator('[data-testid=web-page-refusal]').innerText(), /http/i, 'only http and https can be added');
