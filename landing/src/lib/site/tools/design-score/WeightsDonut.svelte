@@ -1,22 +1,22 @@
 <script lang="ts">
   import { CATEGORIES, weightShares } from './index';
 
-  const PALETTE = ['#ff5100', '#2f6bff', '#ff7a33', '#8fb0ff', '#c24a14', '#5c8aff', '#ffa066', '#3a4a7a', '#ffc2a0', '#1f3f99', '#6b6f78', '#a9adb6'];
+  const SLICE_COUNT = 12;
   const RADIUS = 80;
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
   const GAP = 2;
 
-  const slices = weightShares().reduce<{ name: string; share: number; offset: number; colour: string }[]>((all, row, i) => {
+  const slices = weightShares().reduce<{ name: string; share: number; offset: number; tone: number }[]>((all, row, i) => {
     const offset = all.length ? all[all.length - 1].offset + all[all.length - 1].share : 0;
 
-    return [...all, { ...row, offset, colour: PALETTE[i % PALETTE.length] }];
+    return [...all, { ...row, offset, tone: i % SLICE_COUNT }];
   }, []);
 </script>
 
 <div class="donut">
   <svg viewBox="0 0 200 200" role="img" aria-label="How the 12 categories share the 100 points">
     {#each slices as slice (slice.name)}
-      <circle cx="100" cy="100" r={RADIUS} fill="none" stroke={slice.colour} stroke-width="28" stroke-dasharray={`${Math.max(0, slice.share * CIRCUMFERENCE - GAP)} ${CIRCUMFERENCE}`} stroke-dashoffset={-slice.offset * CIRCUMFERENCE} transform="rotate(-90 100 100)" />
+      <circle cx="100" cy="100" r={RADIUS} fill="none" class={`slice s${slice.tone}`} stroke-width="28" stroke-dasharray={`${Math.max(0, slice.share * CIRCUMFERENCE - GAP)} ${CIRCUMFERENCE}`} stroke-dashoffset={-slice.offset * CIRCUMFERENCE} transform="rotate(-90 100 100)" />
     {/each}
     <text x="100" y="98" text-anchor="middle" class="big">100</text>
     <text x="100" y="118" text-anchor="middle" class="small">points</text>
@@ -24,7 +24,7 @@
   <ul>
     {#each CATEGORIES as category, i (category.name)}
       <li>
-        <i style:background={PALETTE[i % PALETTE.length]}></i>
+        <span class={`dot s${i % SLICE_COUNT}`}></span>
         <b>{category.name}</b>
         <em>{category.weight}</em>
         <span>{category.short}</span>
@@ -34,6 +34,62 @@
 </div>
 
 <style>
+  .s0 {
+    --tone: #ff5100;
+  }
+
+  .s1 {
+    --tone: #2f6bff;
+  }
+
+  .s2 {
+    --tone: #ff7a33;
+  }
+
+  .s3 {
+    --tone: #8fb0ff;
+  }
+
+  .s4 {
+    --tone: #c24a14;
+  }
+
+  .s5 {
+    --tone: #5c8aff;
+  }
+
+  .s6 {
+    --tone: #ffa066;
+  }
+
+  .s7 {
+    --tone: #3a4a7a;
+  }
+
+  .s8 {
+    --tone: #ffc2a0;
+  }
+
+  .s9 {
+    --tone: #1f3f99;
+  }
+
+  .s10 {
+    --tone: #6b6f78;
+  }
+
+  .s11 {
+    --tone: #a9adb6;
+  }
+
+  .slice {
+    stroke: var(--tone);
+  }
+
+  .dot {
+    background: var(--tone);
+  }
+
   .donut {
     display: grid;
     gap: 32px;
@@ -76,7 +132,7 @@
     border-bottom: 1px solid rgb(255 255 255 / 0.08);
   }
 
-  li i {
+  .dot {
     grid-area: dot;
     align-self: center;
     width: 10px;
@@ -99,7 +155,7 @@
     font-style: normal;
   }
 
-  li span {
+  li span:not(.dot) {
     grid-area: text;
     color: rgb(255 255 255 / 0.6);
     font-size: 13px;

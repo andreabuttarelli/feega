@@ -1,6 +1,7 @@
 <script lang="ts">
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
-  import { TOOLS, TOOLS_HERO, TOOLS_META } from '$lib/site/tools';
+  import { TOOLS, TOOLS_HERO, TOOLS_META, toolColumns } from '$lib/site/tools';
+  import Dither from '$lib/site/home/Dither.svelte';
   import { DOWNLOAD_PATH } from '$lib/site/links';
   import { eventAttrs } from '$lib/site/analytics/attrs';
 </script>
@@ -20,13 +21,16 @@
     <p class="lead">{TOOLS_HERO.lead}</p>
   </section>
 
-  <ul class="grid">
+  <ul class="grid" style:--cols={toolColumns(TOOLS.length)}>
     {#each TOOLS as tool (tool.path)}
       <li>
         <a class="tool" href={tool.path}>
-          <h2 class="site-display">{tool.name}</h2>
-          <p>{tool.blurb}</p>
-          <span class="go">{tool.cta}</span>
+          <div class="top"><Dither scene={tool.scene} /></div>
+          <div class="body">
+            <h2 class="site-display">{tool.name}</h2>
+            <p>{tool.blurb}</p>
+            <span class="go">{tool.cta}</span>
+          </div>
         </a>
       </li>
     {/each}
@@ -42,22 +46,46 @@
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 12px;
+    grid-template-columns: 1fr;
+    gap: 16px;
     margin: 64px 0 0;
     padding: 0;
     list-style: none;
   }
 
+  .grid li {
+    display: flex;
+    min-width: 0;
+  }
+
   .tool {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    height: 100%;
-    min-height: 220px;
-    padding: 28px;
+    overflow: hidden;
     border-radius: 16px;
-    background: #0d0d0d;
+    background: #111;
     text-decoration: none;
+  }
+
+  .top {
+    position: relative;
+    height: 170px;
+    overflow: hidden;
+    background: #0b0b0b;
+  }
+
+  .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 24px 20px 20px;
+  }
+
+  @media (min-width: 810px) {
+    .grid {
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    }
   }
 
   .tool:hover,

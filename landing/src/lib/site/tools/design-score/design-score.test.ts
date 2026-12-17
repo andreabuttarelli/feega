@@ -1,16 +1,16 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import IndexPage from '../../../../routes/tools/+page.svelte';
-import DesignScorePage from '../../../../routes/tools/design-score/+page.svelte';
-import ReportPage from '../../../../routes/tools/design-score/report/+page.svelte';
+import { existsSync } from 'node:fs';
+import SlopPage from '../../../../routes/tools/ai-slop-checker/+page.svelte';
+import ReportPage from '../../../../routes/tools/ai-slop-checker/report/+page.svelte';
 import { ASSISTANTS, askUrl } from '../../ask-ai/assistants';
 import { PAGE_TITLES } from '../../llms';
 import { SITE_PATHS } from '../../paths';
-import { TOOLS, TOOLS_PATH } from '../index';
+import { SLOP_META, SLOP_REPORT_PATH, TOOLS } from '../index';
 import { runCheck } from '../slop/check';
 import { Outcome } from '../slop/handle';
 import type { ReportData } from '../slop/load';
-import { CATEGORIES, DESIGN_SCORE_FAQ, DESIGN_SCORE_META, DESIGN_SCORE_PATH, DESIGN_SCORE_REPORT_PATH, PROVIDER_URL_LIMIT, designScorePrompt, weightShares } from './index';
+import { CATEGORIES, DESIGN_SCORE_FAQ, PROVIDER_URL_LIMIT, designScorePrompt, weightShares } from './index';
 
 const TARGET = 'https://www.1752.vc/';
 const HTML = `<html><body class="text-center"><h1>Unlock Seamless Workflows</h1><p>It's not a tool. It's a system — robust and effortless.</p><p>Elevate your team today.</p></body></html>`;
@@ -24,27 +24,28 @@ const reportData = async (): Promise<ReportData> => {
   return { result: { outcome: Outcome.Report, report }, target: TARGET };
 };
 
-describe('the design score tool', () => {
-  it('lives under the free tools, as the third card', () => {
-    expect(DESIGN_SCORE_PATH).toBe(`${TOOLS_PATH}/design-score`);
-    expect(TOOLS[2].path).toBe(DESIGN_SCORE_PATH);
-    expect(render(IndexPage).body).toContain(`href="${DESIGN_SCORE_PATH}"`);
+describe('the design score inside the AI slop checker', () => {
+  it('has no page of its own', () => {
+    expect(existsSync(new URL('../../../../routes/tools/design-score', import.meta.url))).toBe(false);
+    expect(SITE_PATHS).not.toContain('/tools/design-score');
+    expect(TOOLS.map((tool) => tool.path)).not.toContain('/tools/design-score');
+    expect(Object.keys(PAGE_TITLES)).not.toContain('/tools/design-score');
   });
 
-  it('is listed in the sitemap paths and the llms titles', () => {
-    expect(SITE_PATHS).toContain(DESIGN_SCORE_PATH);
-    expect(PAGE_TITLES[DESIGN_SCORE_PATH]).toBe(DESIGN_SCORE_META.title);
+  it('keeps AI slop checker as the lead keyword and mentions the design score', () => {
+    expect(SLOP_META.title.startsWith('AI slop checker')).toBe(true);
+    expect(SLOP_META.title.toLowerCase()).toContain('design score');
+    expect(SLOP_META.description.toLowerCase()).toContain('design score');
+    expect(SLOP_META.description.length).toBeLessThanOrEqual(160);
   });
 
-  it('has a meta description under 160 characters', () => {
-    expect(DESIGN_SCORE_META.description.length).toBeLessThanOrEqual(160);
-  });
+  it('shows the slop check first, then the design score with its donut and the npx command', () => {
+    const { body } = render(SlopPage);
 
-  it('sends the form to its own report route', () => {
-    const { body } = render(DesignScorePage);
-
-    expect(body).toContain(`action="${DESIGN_SCORE_REPORT_PATH}"`);
-    expect(body).toContain('name="url"');
+    expect(body.indexOf('name="url"')).toBeLessThan(body.indexOf('design score'));
+    expect(body).toContain(`action="${SLOP_REPORT_PATH}"`);
+    expect(body).toContain('How the 12 categories share the 100 points');
+    expect(body).toContain('npx feega score');
   });
 
   it('uses no semicolons in its copy', () => {
@@ -88,28 +89,28 @@ describe('the prefilled prompt', () => {
   });
 });
 
-describe('the report page', () => {
-  it('shows the instant check, the findings and one link per assistant with the prompt filled in', async () => {
+describe('the slop report with the design score', () => {
+  it('shows the slop score higher is better, the provider links with the prompt, the donut and the command', async () => {
     const data = await reportData();
     const { body } = render(ReportPage, { props: { data } });
     const prompt = designScorePrompt(TARGET);
 
-    expect(body).toContain('aria-label="instant score ');
-    expect(body).toContain('instant score, read from the HTML and CSS');
+    expect(body).toContain('aria-label="ai slop score ');
+    expect(body).not.toContain('Slop score ');
+    expect(body).toContain('get the full design review from your AI');
+    expect(body).toContain('How the 12 categories share the 100 points');
     expect(body).toContain('npx feega score www.1752.vc');
-    expect(body).not.toContain('Slop score');
-    expect(body).toContain('get the full review from your AI');
     for (const assistant of ASSISTANTS) {
       expect(body).toContain(`href="${askUrl(assistant, prompt).replace(/&/g, '&amp;')}"`);
     }
   });
 
-  it('keeps the form when the page was refused', () => {
+  it('keeps the slop form when the page was refused', () => {
     const data: ReportData = { result: { outcome: Outcome.Refused, refusal: 'private-address' as never, message: 'That address points to a private network, so it cannot be checked.' }, target: 'http://127.0.0.1' };
     const { body } = render(ReportPage, { props: { data } });
 
     expect(body).toContain('private network');
-    expect(body).toContain(`action="${DESIGN_SCORE_REPORT_PATH}"`);
+    expect(body).toContain(`action="${SLOP_REPORT_PATH}"`);
   });
 
   it('gives every category a one line summary and shares that add up to one', () => {

@@ -1,35 +1,18 @@
-import { SITE_URL } from '../../links';
-import { DESIGN_SCORE_PATH } from '../index';
-
-export { DESIGN_SCORE_PATH };
-
-export const DESIGN_SCORE_REPORT_PATH = `${DESIGN_SCORE_PATH}/report`;
-
 export const PROVIDER_URL_LIMIT = 8000;
-
-export const DESIGN_SCORE_META = {
-  title: 'Design score: how well designed is your site? | Feega',
-  description: 'Paste a URL for an instant AI slop check, then get a full 0 to 100 design review from your own AI assistant, with scores per category and fixes.'
-} as const;
 
 export const DESIGN_SCORE_COMMAND = 'npx feega score';
 
-export const DESIGN_SCORE_HERO = {
-  heading: 'how well is your site designed?',
-  lead: 'Paste a page. Feega scores it from its code in a second, and your own AI gives the full review with a score out of 100 and the fixes.',
-  label: 'page address',
-  placeholder: 'yoursite.com',
-  button: 'score my page',
-  fine: 'Free, no sign-up. The page is read once and nothing is stored.'
-} as const;
+export const SECTION_HEADING = 'then get the full design score';
 
-export const CATEGORIES_HEADING = 'what it grades';
+export const SECTION_LEAD = 'The slop check reads your code in a second. The design score grades the page the way a reviewer would, in twelve categories, with the fixes.';
 
-export const INSTANT_LABEL = 'instant score, read from the HTML and CSS';
+export const CATEGORIES_HEADING = 'what the design score grades';
+
+export const INSTANT_LABEL = 'instant check, read from the HTML and CSS';
 
 export const INSTANT_HINT = 'Higher is better. It counts the AI tells in the code of the page. The full design score is measured in a browser.';
 
-export const REVIEW_HEADING = 'get the full review from your AI';
+export const REVIEW_HEADING = 'get the full design review from your AI';
 
 export const REVIEW_LEAD = 'Pick an assistant. It opens with the page address and the grading rubric filled in, and answers with a score out of 100, a score per category and the fixes.';
 
@@ -82,36 +65,10 @@ export const DESIGN_SCORE_FAQ = [
     a: 'Feega reads the HTML and CSS of the page and gives the AI slop score at once, with every tell and its fix. Your own assistant then looks at the page as a visitor would and grades the other categories with the rubric in the prompt.'
   },
   {
-    q: 'Does Feega use an AI model?',
-    a: 'No. The instant check is a fixed set of rules, so the same page gets the same score. The full review runs in the assistant you pick, under your own plan.'
-  },
-  {
     q: 'Can I measure the real numbers instead?',
     a: 'Yes. Run npx feega score and the address in a terminal. It opens the page in a browser at desktop and phone size, measures every rule from the rendered page and saves two screenshots.'
-  },
-  {
-    q: 'Which pages can it check?',
-    a: 'Public pages on http and https. Private networks, localhost and anything behind a login are refused.'
-  },
-  {
-    q: 'Is my page stored?',
-    a: 'No. Nothing is saved. The share link holds only the address.'
   }
 ] as const;
-
-export const DESIGN_SCORE_APP_JSON_LD = {
-  '@context': 'https://schema.org',
-  '@type': 'WebApplication',
-  name: 'Design score',
-  url: `${SITE_URL}${DESIGN_SCORE_PATH}`,
-  description: DESIGN_SCORE_META.description,
-  applicationCategory: 'DesignApplication',
-  operatingSystem: 'Any',
-  browserRequirements: 'Requires a modern web browser',
-  isAccessibleForFree: true,
-  offers: { '@type': 'Offer', price: 0, priceCurrency: 'EUR' },
-  publisher: { '@type': 'Organization', name: 'Feega', url: `${SITE_URL}/` }
-} as const;
 
 export const weightShares = (): readonly { name: string; share: number }[] => {
   const total = CATEGORIES.reduce((sum, category) => sum + category.weight, 0);

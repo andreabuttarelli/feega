@@ -5,9 +5,13 @@
   import SlopGrid from '$lib/site/tools/SlopGrid.svelte';
   import SampleCard from '$lib/site/tools/SampleCard.svelte';
   import PixelField from '$lib/site/home/PixelField.svelte';
+  import DesignScoreSection from '$lib/site/tools/design-score/DesignScoreSection.svelte';
+  import { DESIGN_SCORE_FAQ } from '$lib/site/tools/design-score';
   import Faq from '$lib/site/alternatives/Faq.svelte';
   import { eventAttrs } from '$lib/site/analytics/attrs';
   import { faqJsonLd, script } from '$lib/site/structured-data';
+
+  const FAQ = [...SLOP_FAQ, ...DESIGN_SCORE_FAQ];
 </script>
 
 <svelte:head>
@@ -18,7 +22,7 @@
   <meta name="twitter:title" content={SLOP_META.title} />
   <meta name="twitter:description" content={SLOP_META.description} />
   {@html script(SLOP_APP_JSON_LD)}
-  {@html faqJsonLd(SLOP_FAQ)}
+  {@html faqJsonLd(FAQ)}
 </svelte:head>
 
 <ToolShell>
@@ -51,9 +55,11 @@
     </details>
   </section>
 
+  <DesignScoreSection />
+
   <section class="block">
     <h2 class="site-display">questions</h2>
-    <Faq items={SLOP_FAQ} />
+    <Faq items={FAQ} />
   </section>
 
   <section class="block hero">

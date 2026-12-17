@@ -12,7 +12,7 @@
   let shown = $state(0);
 
   const ease = (t: number) => 1 - Math.pow(1 - t, 4);
-  const tone = $derived(score >= GOOD_SCORE ? '#2f6bff' : '#ff5100');
+  const good = $derived(score >= GOOD_SCORE);
   const arc = $derived((CIRCUMFERENCE * shown) / MAX_SCORE);
 
   onMount(() => {
@@ -36,11 +36,11 @@
 
 <figure class="ring" style:width="{size}px" style:height="{size}px" aria-label={`${label} ${score} out of 100`}>
   <svg viewBox="0 0 200 200" aria-hidden="true">
-    <circle cx="100" cy="100" r={RADIUS} fill="none" stroke="#22252d" stroke-width="12" />
-    <circle cx="100" cy="100" r={RADIUS} fill="none" stroke={tone} stroke-width="12" stroke-linecap="round" stroke-dasharray={`${arc} ${CIRCUMFERENCE}`} transform="rotate(-90 100 100)" />
+    <circle cx="100" cy="100" r={RADIUS} fill="none" class="track" stroke-width="12" />
+    <circle cx="100" cy="100" r={RADIUS} fill="none" class={`arc ${good ? 'good' : 'warm'}`} stroke-width="12" stroke-linecap="round" stroke-dasharray={`${arc} ${CIRCUMFERENCE}`} transform="rotate(-90 100 100)" />
   </svg>
   <figcaption>
-    <span class="num" style:color={tone}>{Math.round(shown)}</span>
+    <span class={`num ${good ? 'good' : 'warm'}`}>{Math.round(shown)}</span>
     <span class="out">{label}</span>
   </figcaption>
 </figure>
@@ -70,6 +70,26 @@
     display: grid;
     justify-items: center;
     line-height: 1;
+  }
+
+  .track {
+    stroke: #22252d;
+  }
+
+  .arc.good {
+    stroke: #2f6bff;
+  }
+
+  .arc.warm {
+    stroke: #ff5100;
+  }
+
+  .num.good {
+    color: #2f6bff;
+  }
+
+  .num.warm {
+    color: #ff5100;
   }
 
   .num {

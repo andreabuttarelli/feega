@@ -15,14 +15,14 @@
   <div class="browser" role="img" aria-label="A sample landing page with four design problems pinned on it">
     <div class="chrome"><i></i><i></i><i></i><span>sample-studio.com</span></div>
     <div class="page">
-      <nav><b>lumen</b><span>product</span><span>pricing</span><span>docs</span><em>get started</em></nav>
+      <nav><b>lumen</b><span>lamps</span><span>about</span><span>journal</span><em>cart</em></nav>
       <header>
-        <p class="badge">New: AI-powered</p>
-        <h3>Supercharge your workflow with next-gen tools</h3>
-        <p class="sub">Unlock the power of seamless collaboration.</p>
-        <span class="cta">Get started →</span>
+        <p class="badge">Free shipping over 80 euro</p>
+        <h3>Handmade lamps for slow evenings</h3>
+        <p class="sub">Ten designs, made to order in Lisbon.</p>
+        <span class="cta">Shop the lamps</span>
       </header>
-      <div class="cards"><div><i></i><b>Fast</b><u></u></div><div><i></i><b>Secure</b><u></u></div><div><i></i><b>Simple</b><u></u></div></div>
+      <div class="cards"><div><b>Table</b><u></u><u></u></div><div><b>Floor</b><u></u><u></u></div><div><b>Wall</b><u></u><u></u></div></div>
       <footer>© 2026 Lumen</footer>
     </div>
     {#each PINS as pin (pin.id)}
