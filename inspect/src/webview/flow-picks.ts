@@ -30,6 +30,12 @@ export const worldRect = (card: Point, rect: Rect): Rect => ({ x: card.x + rect.
 
 export const screenRect = (rect: Rect, view: CanvasView): Rect => ({ x: rect.x * view.scale + view.x, y: rect.y * view.scale + view.y, width: rect.width * view.scale, height: rect.height * view.scale });
 
+export const withinView = (rect: Rect, view: CanvasView, port: { w: number; h: number }): boolean => {
+  const box = screenRect(rect, view);
+
+  return box.x >= 0 && box.y >= 0 && box.x + box.width <= port.w && box.y + box.height <= port.h;
+};
+
 const sameSlot = (a: CardPick, b: CardPick) => a.card === b.card && slotOf(a.pick) === slotOf(b.pick);
 
 export function picksAfter(current: CardPick[], next: CardPick, mode: PickMode): CardPick[] {

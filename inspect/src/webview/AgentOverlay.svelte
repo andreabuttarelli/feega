@@ -14,9 +14,9 @@
   import RailTip from './RailTip.svelte';
   import { Tooltip } from 'bits-ui';
 
-  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'tohost' | 'capture' | 'onconnect'> & { cloud?: CloudAgent | null; onundo?: (id: string) => void; def: AgentDef | null; pinned: boolean; settings: boolean; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; onpin: () => void; onclose: () => void; width?: number; onwidth?: (px: number) => void; store?: ChatState; focused?: boolean; scrim?: boolean };
+  type Props = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'tohost' | 'capture' | 'onconnect'> & { cloud?: CloudAgent | null; onundo?: (id: string) => void; def: AgentDef | null; pinned: boolean; settings: boolean; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; onpin: () => void; onclose: () => void; width?: number; onwidth?: (px: number) => void; store?: ChatState; focused?: boolean; scrim?: boolean };
 
-  let { store, focused = false, scrim = true, width = DEFAULT_CHAT_PX, onwidth = () => undefined, cloud = null, onundo = () => undefined, def, pinned, settings = $bindable(false), onsave, onremove, onpin, onclose, context, tohost, capture, onconnect }: Props = $props();
+  let { store, focused = false, scrim = true, width = DEFAULT_CHAT_PX, onwidth = () => undefined, cloud = null, onundo = () => undefined, def, pinned, settings = $bindable(false), onsave, onremove, onpin, onclose, context, focusTick = 0, tohost, capture, onconnect }: Props = $props();
 
   let sizing = $state<{ x: number; width: number } | null>(null);
   let dragged = $state<number | null>(null);
@@ -66,7 +66,7 @@
 {#if !pinned && scrim}<button type="button" class="scrim" aria-label="Close agent chat" data-testid="overlay-scrim" onclick={onclose}></button>{/if}
 <Tooltip.Provider delayDuration={250}>
 <section class="overlay" class:pinned data-focused={focused ? '' : undefined} style:--overlay-w="{shownWidth}px" data-testid="agent-overlay" aria-label={def ? `${def.name} chat` : 'Agent chat'}>
-  <AiPanel {store} title={def?.name ?? 'All chats'} seed={def?.slug} slug={def ? def.slug : null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => (settings = false)} onprovider={(provider) => def && onsave({ ...def, provider })} {context} {tohost} {capture} {onconnect}>
+  <AiPanel {store} title={def?.name ?? 'All chats'} seed={def?.slug} slug={def ? def.slug : null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => (settings = false)} onprovider={(provider) => def && onsave({ ...def, provider })} {context} focusTick={focused || !pinned ? focusTick : 0} {tohost} {capture} {onconnect}>
     {#snippet extra()}
       {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
     {/snippet}

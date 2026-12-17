@@ -11,6 +11,7 @@ type CardFrame = { card: string; win: CardWindow; origin: string };
 type Deps = { frames: () => CardFrame[]; listen: (handler: (event: CardEvent) => void) => () => void; timeoutMs?: number };
 
 const ANSWER_TIMEOUT_MS = 1500;
+const LIVE_POLL_MS = 100;
 
 export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: Deps) {
   const waiting = new Map<number, (pick: Pick | null) => void>();
@@ -18,6 +19,18 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
   let next = 0;
 
   const frameOf = (card: string) => frames().find((one) => one.card === card) ?? null;
+
+  async function liveFrame(card: string): Promise<CardFrame | null> {
+    const until = Date.now() + timeoutMs;
+    for (let found = frameOf(card); Date.now() < until; found = frameOf(card)) {
+      if (found) {
+        return found;
+      }
+      await new Promise((resolve) => setTimeout(resolve, LIVE_POLL_MS));
+    }
+
+    return frameOf(card);
+  }
 
   const stop = listen((event) => {
     const data = event.data;
@@ -33,10 +46,10 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
   });
 
   return {
-    at(card: string, point: Point): Promise<Pick | null> {
-      const frame = frameOf(card);
+    async at(card: string, point: Point): Promise<Pick | null> {
+      const frame = await liveFrame(card);
       if (!frame) {
-        return Promise.resolve(null);
+        return null;
       }
       const id = ++next;
 

@@ -21,6 +21,7 @@ describe('card bridge', () => {
     const { bridge, win, hear } = setup();
 
     const asked = bridge.at('/::desktop', { x: 40, y: 30 });
+    await vi.waitFor(() => expect(win.postMessage).toHaveBeenCalled());
     const sent = win.postMessage.mock.calls[0];
     hear({ source: win, data: { type: INSPECT_RESULT, id: sent[0].id, result: inspected } });
 
@@ -34,6 +35,7 @@ describe('card bridge', () => {
     const { bridge, win, stranger, hear } = setup(20);
 
     const asked = bridge.at('/::desktop', { x: 1, y: 1 });
+    await vi.waitFor(() => expect(win.postMessage).toHaveBeenCalled());
     hear({ source: stranger, data: { type: INSPECT_RESULT, id: win.postMessage.mock.calls[0][0].id, result: inspected } });
 
     expect(await asked).toBeNull();
@@ -45,10 +47,25 @@ describe('card bridge', () => {
     expect(await bridge.at('/::desktop', { x: 1, y: 1 })).toBeNull();
   });
 
-  it('answers null for a card with no live page', async () => {
-    const { bridge } = setup();
+  it('answers null for a card that never gets a live page', async () => {
+    const { bridge } = setup(30);
 
     expect(await bridge.at('/missing::desktop', { x: 1, y: 1 })).toBeNull();
+  });
+
+  it('waits for a snapshot card to go live, then asks it', async () => {
+    const win = { postMessage: vi.fn() };
+    let live = false;
+    let hear: (event: CardEvent) => void = () => undefined;
+    const bridge = cardBridge({ frames: () => (live ? [{ card: '/::desktop', win, origin: ORIGIN }] : []), listen: (handler) => ((hear = handler), () => undefined), timeoutMs: 1000 });
+
+    const asked = bridge.at('/::desktop', { x: 40, y: 30 });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    live = true;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    hear({ source: win, data: { type: INSPECT_RESULT, id: win.postMessage.mock.calls[0][0].id, result: inspected } });
+
+    expect((await asked)?.source.line).toBe(5);
   });
 
   it('asks the page to follow an element and stop following it', () => {

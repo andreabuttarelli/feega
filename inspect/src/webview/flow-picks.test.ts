@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Pick } from '../messages';
-import { PickMode, askViewOf, isElement, picksAfter, pointInCard, screenRect, slotOf, worldRect } from './flow-picks';
+import { PickMode, askViewOf, isElement, picksAfter, pointInCard, screenRect, slotOf, worldRect, withinView } from './flow-picks';
 import { flowPicks } from './flow-picks.svelte';
 import { Size } from './sizes';
 
@@ -32,6 +32,23 @@ describe('card and screen boxes', () => {
 
   it('puts a canvas rect on screen at the pan and zoom', () => {
     expect(screenRect({ x: 510, y: 320, width: 100, height: 40 }, { scale: 0.5, x: 20, y: 30 })).toEqual({ x: 275, y: 190, width: 50, height: 20 });
+  });
+});
+
+describe('a card in view', () => {
+  const view = { scale: 1, x: 0, y: 0 };
+  const port = { w: 800, h: 600 };
+
+  it('is in view when it fits in the canvas', () => {
+    expect(withinView({ x: 100, y: 100, width: 300, height: 200 }, view, port)).toBe(true);
+  });
+
+  it('is out of view when the canvas shrank under it', () => {
+    expect(withinView({ x: 700, y: 100, width: 300, height: 200 }, view, port)).toBe(false);
+  });
+
+  it('is out of view when it is panned away', () => {
+    expect(withinView({ x: 100, y: 100, width: 300, height: 200 }, { scale: 1, x: -500, y: 0 }, port)).toBe(false);
   });
 });
 
