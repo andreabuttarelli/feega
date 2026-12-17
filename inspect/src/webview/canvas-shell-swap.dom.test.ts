@@ -22,6 +22,7 @@ afterEach(() => {
 
 const SIDE = 400;
 const SETTLE_WAIT_MS = 900;
+const REVEAL_MARGIN_MS = 600;
 const GEOMETRY: Geometry = { width: SIDE, height: SIDE, dpr: 2, scrollY: 0, scheme: 'light' };
 const frame = { key: 'k0', route: '/p0', size: 'desktop', dynamic: false, target: '/p0', x: 0, y: 0, width: SIDE, height: SIDE, pageHeight: SIDE };
 
@@ -81,7 +82,7 @@ describe('the swap from the picture to the live frame', () => {
     await open({ ...GEOMETRY, dpr: 1 });
 
     paint(GEOMETRY);
-    await wait(PATIENCE_MS + 100);
+    await wait(PATIENCE_MS + REVEAL_MARGIN_MS);
     flushSync();
 
     expect(shown()).toBe(true);

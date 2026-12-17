@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro } from './intro.mjs';
+import { dismissIntro, openDesign } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -76,6 +76,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
   await page.goto(launched.url);
   const frame = page.frameLocator('[data-testid="app-frame"]');
+  await openDesign(page);
   await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await dismissIntro(page);
