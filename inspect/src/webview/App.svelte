@@ -1742,7 +1742,8 @@
 
   const THUMB_MOUNT_WAIT_MS = 6000;
   const THUMB_SETTLE_MS = 400;
-  const WHOLE_DOCUMENT = 'html';
+  const COMPONENT_ROOT = 'body [data-feega-src]';
+  const THUMB_SCALE = 2;
   const PNG_DATA_URL = 'data:image/png;base64,';
 
   let thumbing = $state(false);
@@ -1759,9 +1760,8 @@
     thumbing = true;
     bridge.useFocus(true);
     const mountedOk = await mountedAlone(row);
-    mountedOk && bridge.zoom({ mode: 'fit' });
     await new Promise((resolve) => setTimeout(resolve, THUMB_SETTLE_MS));
-    const png = mountedOk ? await bridge.capture(null, 0, WHOLE_DOCUMENT) : null;
+    const png = mountedOk ? await bridge.capture(null, 0, { selector: COMPONENT_ROOT, scale: THUMB_SCALE }) : null;
     thumbFocused = null;
     bridge.focus(null);
     bridge.useFocus(false);

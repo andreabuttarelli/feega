@@ -53,6 +53,15 @@ describe('capturing the tab', () => {
     expect(drawn[0].options).toEqual({ style: { margin: '0' } });
   });
 
+  it('draws the selected element at the scale asked, so a small one stays sharp when enlarged', async () => {
+    const win = page();
+    const { drawn, render } = renderer();
+
+    await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, scale: 2 }, render);
+
+    expect(drawn[0].options).toEqual({ style: { margin: '0' }, scale: 2 });
+  });
+
   it('draws the whole page when the selection is not on it', async () => {
     const win = page();
     const { drawn, render } = renderer();

@@ -109,6 +109,8 @@
   .preview {
     display: grid;
     place-items: center;
+    box-sizing: border-box;
+    padding: 12%;
     aspect-ratio: 4 / 3;
     overflow: hidden;
     border-radius: var(--ui-radius-sm);

@@ -35,7 +35,7 @@ const selected = (doc, { selector, index }) => {
 export async function captureTab(win, request, render) {
   const doc = win.document;
   const element = selected(doc, request);
-  const options = element ? { style: { margin: '0' } } : tabOptions(win);
+  const options = element ? { style: { margin: '0' }, ...(request.scale ? { scale: request.scale } : {}) } : tabOptions(win);
   const url = await render(element ?? doc.documentElement, options);
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;
 }
