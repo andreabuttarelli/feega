@@ -31,9 +31,9 @@ describe('the minimal Flows canvas', () => {
     expect(document.querySelector('[data-testid=flows-empty]')).not.toBeNull();
   });
 
-  it('hides the Add flows hint with the details off', () => {
+  it('keeps the agent hint with the details off', () => {
     show({ details: false });
 
-    expect(document.querySelector('[data-testid=flows-empty]')).toBeNull();
+    expect(document.querySelector('[data-testid=flows-empty]')).not.toBeNull();
   });
 });

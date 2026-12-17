@@ -97,7 +97,7 @@ Feega Inspect is a small editor extension, separate from the Feega canvas. No ac
    small orange dot; its tooltip names the nearest step and a click applies it. Colour pickers
    list your project colours first, and a colour that matches none of them gets the same dot,
    whose click applies the nearest project colour. Projects styled with plain CSS are not snapped.
-8. **Design** (D) selects and edits; **Navigate** (N) uses the app normally. The top bar has
+8. **Edit** (D) selects and edits; **Move** (N) uses the app normally. The top bar has
    back/forward/reload, the route, a dev server status dot, and one device button (keys 1–4). It
    opens every size, with the width × height field at the top.
 9. When text uses a font that is not installed on your machine, not loaded by the page and not

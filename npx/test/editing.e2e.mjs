@@ -288,6 +288,7 @@ try {
 
   await check('a fill colour does not add background-image none', async () => {
     await frame.locator('h1').first().click();
+    await page.waitForTimeout(800);
     const hex = page.locator('[data-row="fill"] input[aria-label="Colour hex"]').first();
     if (!(await hex.count())) {
       const add = page.locator('[data-section="Fill"] button[aria-label*="Add"]').first();
@@ -308,6 +309,7 @@ try {
 
   await check('image fill: choosing a file copies it to the public folder, writes its url, and undo clears the css', async () => {
     await frame.locator('h1').first().click();
+    await page.waitForTimeout(800);
     await page.locator('[data-section="Fill"] button[aria-label="Add fill"]').click();
     await page.waitForTimeout(SETTLE_MS);
     await page.locator('[data-row="fill-0"] .swatch-button').click();
@@ -773,10 +775,10 @@ try {
       await address.fill('/client');
       await address.press('Enter');
       await frame.locator('#client-title').waitFor({ timeout: CLIENT_PAGE_MS });
-      await page.getByRole('radiogroup', { name: 'Mode', exact: true }).getByRole('radio', { name: 'Navigate' }).click();
+      await page.getByRole('radiogroup', { name: 'Mode', exact: true }).getByRole('radio', { name: 'Move' }).click();
       await frame.locator('#count').click();
       await frame.getByText('Clicked 1').waitFor({ timeout: CLIENT_PAGE_MS });
-      await page.getByRole('radiogroup', { name: 'Mode', exact: true }).getByRole('radio', { name: 'Design' }).click();
+      await page.getByRole('radiogroup', { name: 'Mode', exact: true }).getByRole('radio', { name: 'Edit' }).click();
       await frame.locator('#client-title').click();
       await page.waitForTimeout(800);
       const picked = await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').count();

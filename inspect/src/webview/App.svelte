@@ -1,6 +1,7 @@
 <script lang="ts">
   import Play from '@lucide/svelte/icons/play';
   import { escapeHeldByLayer, noteEscape } from './escape-layer';
+  import { PlayMove, playNav, sendPlay } from './play-nav.svelte';
   import { BrowserWhere, browserUrlOf, pageUrlOf, routeOf } from './app-address';
   import { ACTION_LABEL, actionsOf, serverLook } from './server-look';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -3552,6 +3553,10 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const pageViewShown = $derived(canvasShown === CanvasKind.Pages && pageFocus !== null);
+  const navShown = $derived(!pageViewShown || playNav.active);
+  $effect(() => {
+    address = playNav.active ? playNav.route : shownRoute;
+  });
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
@@ -4077,19 +4082,19 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#if !hides(Part.TopBar)}
     {#if !hides(Part.Navigation)}
     <div class="nav">
-      {#if !pageViewShown}
-      <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
-      <button type="button" class="icon" title="Forward (⌘])" disabled={!canForward} onclick={() => go(history.forward())}><ArrowRight size={15} /></button>
+      {#if navShown}
+      <button type="button" class="icon" title="Back (⌘[)" disabled={!(playNav.active ? playNav.canBack : canBack)} onclick={() => (playNav.active ? sendPlay(PlayMove.Back) : go(history.back()))}><ArrowLeft size={15} /></button>
+      <button type="button" class="icon" title="Forward (⌘])" disabled={!(playNav.active ? playNav.canForward : canForward)} onclick={() => (playNav.active ? sendPlay(PlayMove.Forward) : go(history.forward()))}><ArrowRight size={15} /></button>
       {/if}
-      <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
+      <button type="button" class="icon" title="Reload (⌘R)" onclick={() => (playNav.active ? sendPlay(PlayMove.Reload) : go(route))}><RotateCw size={14} /></button>
     </div>
     {/if}
     {#if !hides(Part.Address)}
-    <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
+    <form class="address" onsubmit={(e) => (e.preventDefault(), playNav.active ? sendPlay(PlayMove.Go, address) : goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
       <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
-      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else if !pageViewShown}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
+      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else if playNav.active}<PageAddress bar={null} bind:address path={playNav.route} onopen={(path) => sendPlay(PlayMove.Go, path)} onadd={typedExample} />{:else if navShown}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
       <ReviewAs personas={personasShared.personas} onpick={(persona) => askAiAbout(reviewAsPrompt(shownRoute, persona.slug, persona.device))} />
@@ -4163,7 +4168,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas focus={pageFocus} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} current={picked} layerHover={hover} onedit={editInCanvas} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas focus={pageFocus} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} current={picked} layerHover={hover} onedit={editInCanvas} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} />{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
@@ -4311,7 +4316,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
       </div>
     </div>
     {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
-    <footer class="strip" data-testid="strip">
+    <footer class="strip" class:playing={playNav.active} data-testid="strip">
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
@@ -5296,9 +5301,17 @@ import { FocusMode, type MountStatus } from './page-bridge';
     }
   }
 
+  main.paged {
+    --canvas-bottom: 28px;
+  }
+
+  .strip.playing {
+    display: none;
+  }
+
   main.paged .strip {
     position: relative;
-    z-index: 7;
+    z-index: 25;
     background: var(--ui-panel);
   }
 

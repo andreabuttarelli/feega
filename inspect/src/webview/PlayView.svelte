@@ -1,12 +1,55 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
   import Maximize from '@lucide/svelte/icons/maximize';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { browseHistory } from './history';
+  import { PlayMove, pathOf, playNav, withPath } from './play-nav.svelte';
   import { KEY } from '../messages';
 
   type Props = { src: string; title: string; width: number; onexit: () => void };
 
   let { src, title, width, onexit }: Props = $props();
+
+  const history = browseHistory();
+  let current = $state(src);
+  let reloads = $state(0);
+  let seenCommand = playNav.command?.n ?? 0;
+
+  const publish = () => {
+    playNav.route = pathOf(current);
+    playNav.canBack = history.canBack();
+    playNav.canForward = history.canForward();
+  };
+
+  const MOVES: Record<PlayMove, (path: string) => string | null> = {
+    [PlayMove.Back]: () => history.back(),
+    [PlayMove.Forward]: () => history.forward(),
+    [PlayMove.Reload]: () => history.current(),
+    [PlayMove.Go]: (path) => (history.visited(path), path)
+  };
+
+  onMount(() => {
+    history.visited(pathOf(src));
+    playNav.active = true;
+    publish();
+
+    return () => (playNav.active = false);
+  });
+
+  $effect(() => {
+    const command = playNav.command;
+    if (!command || command.n === seenCommand) {
+      return;
+    }
+    seenCommand = command.n;
+    const target = MOVES[command.move](command.path);
+    if (target === null) {
+      return;
+    }
+    current = withPath(src, target);
+    command.move === PlayMove.Reload && reloads++;
+    publish();
+  });
 
   let stage = $state({ w: 0, h: 0 });
   let root = $state<HTMLElement>();
@@ -43,7 +86,7 @@
 
 <div class="play" class:full bind:this={root} data-testid="play-view" data-full={full} onpointermove={() => full && wake()} bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
   <div class="device" style={`width:${width * scale}px;height:${stage.h}px`}>
-    <iframe {src} {title} data-testid="play-frame" style={`width:${width}px;height:${stage.h / scale}px;transform:scale(${scale})`}></iframe>
+    {#key reloads}<iframe src={current} {title} data-testid="play-frame" style={`width:${width}px;height:${stage.h / scale}px;transform:scale(${scale})`}></iframe>{/key}
   </div>
   {#if full}
     <div class="corner" role="presentation" onpointermove={wake}></div>

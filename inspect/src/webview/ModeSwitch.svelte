@@ -5,8 +5,8 @@
   import { MODE_KEYS } from './modes';
 
   const SEGMENTS = [
-    { mode: Mode.Design, label: 'Design', icon: PenTool },
-    { mode: Mode.Navigate, label: 'Navigate', icon: Hand }
+    { mode: Mode.Design, label: 'Edit', icon: PenTool },
+    { mode: Mode.Navigate, label: 'Move', icon: Hand }
   ];
 
   let { mode, onmode }: { mode: Mode; onmode: (mode: Mode) => void } = $props();

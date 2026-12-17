@@ -1,6 +1,6 @@
 ---
 title: Selecting and navigating
-description: Pick elements, walk the tree and switch between Design and Navigate.
+description: Pick elements, walk the tree and switch between Edit and Move.
 sidebar:
   order: 1
 ---
@@ -21,10 +21,10 @@ SEO and Changes show a count when there are checks to fix or edits to review.
 
 In Design the left bar header has one segmented control, Layers, Pages, Components and Tokens, and a **+** button that opens the insert menu with elements, Library and plugin items.
 
-## Design and Navigate
+## Edit and Move
 
-- **Design** (`D`): clicks select elements.
-- **Navigate** (`N`): clicks use your app, so you can follow links and reach other pages and states.
+- **Edit** (`D`): clicks select elements.
+- **Move** (`N`): clicks use your app, so you can follow links and reach other pages and states.
 
 ## Selecting
 
@@ -86,6 +86,6 @@ From Changes, open the source at the line of the edit. In `npx feega` this uses 
 
 ## The bottom strip
 
-A thin strip along the bottom of the preview holds the Design and Navigate switch, undo and redo, and, on the right, the Motion and Logs icons. See [Logs and Motion](/editing/logs-and-motion/).
+A thin strip along the bottom of the preview holds the Edit and Move switch, undo and redo, and, on the right, the Motion and Logs icons. See [Logs and Motion](/editing/logs-and-motion/).
 
 Notices over the preview, such as "Saved to", have a close button.

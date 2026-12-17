@@ -14,7 +14,7 @@ const MIN_SHARE = 0.9;
 const panel = await openPanel(SITE, DARK);
 const { page, frame } = panel;
 await page.waitForTimeout(SETTLE_MS);
-const design = () => page.getByRole('radio', { name: 'Design', exact: true }).last().click();
+const design = () => page.getByRole('radio', { name: 'Edit', exact: true }).last().click();
 
 const box = (await page.locator('[data-testid=app-frame]').boundingBox())!;
 const at = [box.x + box.width / 2, box.y + box.height / 2];
@@ -33,7 +33,7 @@ const burst = () =>
   );
 
 for (const route of ROUTES) {
-  await page.getByRole('radio', { name: 'Navigate', exact: true }).last().click();
+  await page.getByRole('radio', { name: 'Move', exact: true }).last().click();
   if (await page.locator('[data-testid=address-path]').count()) {
     await page.locator('[data-testid=address-path]').click();
   }
