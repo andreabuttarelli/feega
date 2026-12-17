@@ -3,7 +3,7 @@ import type { CanvasFrame } from './canvas-layout';
 import { SIZES, Size } from './sizes';
 
 export const MIN_SIDE = 320;
-export const NEIGHBOUR_GAP = 160;
+export const NEIGHBOUR_GAP = 360;
 
 export const DEVICE_SIZES = [Size.Desktop, Size.Tablet, Size.Phone];
 
@@ -73,6 +73,33 @@ function expanded(frames: CanvasFrame[], full: string[], heights: Record<string,
   return result;
 }
 
+const apart = (a: CanvasFrame, b: CanvasFrame) => a.x >= b.x + b.width + NEIGHBOUR_GAP || b.x >= a.x + a.width + NEIGHBOUR_GAP || a.y >= b.y + b.height + NEIGHBOUR_GAP || b.y >= a.y + a.height + NEIGHBOUR_GAP;
+
+const MAX_PUSHES = 400;
+
+export function cleared(frames: CanvasFrame[], grown: string[]): CanvasFrame[] {
+  const result = frames.map((frame) => ({ ...frame }));
+  const queue = result.filter((frame) => grown.includes(frame.key));
+  for (let pushes = 0; queue.length > 0 && pushes < MAX_PUSHES; pushes++) {
+    const anchor = queue.shift()!;
+    for (const other of result) {
+      if (other === anchor || apart(anchor, other)) {
+        continue;
+      }
+      const below = other.y + other.height / 2 - (anchor.y + anchor.height / 2);
+      const beside = other.x + other.width / 2 - (anchor.x + anchor.width / 2);
+      if (Math.abs(below) * anchor.width >= Math.abs(beside) * anchor.height) {
+        other.y = below >= 0 ? anchor.y + anchor.height + NEIGHBOUR_GAP : anchor.y - other.height - NEIGHBOUR_GAP;
+      } else {
+        other.x = beside >= 0 ? anchor.x + anchor.width + NEIGHBOUR_GAP : anchor.x - other.width - NEIGHBOUR_GAP;
+      }
+      queue.push(other);
+    }
+  }
+
+  return result;
+}
+
 export const restHeight = (key: string, boxes: Record<string, FrameBox>, frames: CanvasFrame[]) => boxes[key]?.h ?? frames.find((frame) => frame.key === key)?.height ?? MIN_SIDE;
 
 export function placedFrames(frames: CanvasFrame[], boxes: Record<string, FrameBox>, hidden: string[], copies: string[] = [], full: string[] = [], heights: Record<string, number> = {}): CanvasFrame[] {
@@ -92,7 +119,10 @@ export function placedFrames(frames: CanvasFrame[], boxes: Record<string, FrameB
     return base && box ? [withBox({ ...base, key }, box)] : [];
   });
 
-  return expanded([...own, ...made], full, heights);
+  const auto = new Map(frames.map((frame) => [frame.key, frame]));
+  const grown = [...full, ...Object.keys(boxes).filter((key) => auto.has(key) && auto.get(key)!.width * auto.get(key)!.height < boxes[key].w * boxes[key].h)];
+
+  return cleared(expanded([...own, ...made], full, heights), grown);
 }
 
 export function resizedBox(box: FrameBox, handle: Handle, dx: number, dy: number): FrameBox {

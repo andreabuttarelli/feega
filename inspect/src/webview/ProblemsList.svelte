@@ -40,7 +40,7 @@
   <div class="top">
     <h3 class="head">Problems</h3>
     <button type="button" class="sort" class:on={order === PageOrder.Problems} aria-pressed={order === PageOrder.Problems} title="Sort the pages by problems" data-testid="problems-sort" onclick={() => onorder(NEXT_ORDER[order])}>Sort pages</button>
-    <button type="button" class="sort" title="Put every frame back in its automatic place" data-testid="problems-reset-layout" onclick={onreset}>Reset layout</button>
+    <button type="button" class="sort" title="Put every frame back in its automatic place" data-testid="problems-reset-layout" onclick={onreset}>Tidy up</button>
   </div>
   <p class="summary" data-testid="problems-summary">{summary}</p>
   {#each broken as page (page.route)}

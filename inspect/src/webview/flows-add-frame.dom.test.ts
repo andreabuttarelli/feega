@@ -87,7 +87,7 @@ describe('editing a variant frame', () => {
     const key = variantKey('/about', variant.id);
     const onvariant = vi.fn();
     const onopen = vi.fn();
-    open({ pageVariants: view, onvariant, onopen, layout: { v: 1, boxes: { [key]: { x: 5000, y: 0, w: 1440, h: 900 } }, devices: {}, hidden: [], copies: [key] } });
+    open({ pageVariants: view, onvariant, onopen, layout: { v: 1, boxes: { [key]: { x: 5000, y: 0, w: 1440, h: 900 } }, devices: {}, hidden: [], copies: [key], full: [] } });
 
     select(key);
     click('[data-testid=frame-edit]');

@@ -1132,7 +1132,7 @@
     <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
     <button type="button" class:on={details} aria-pressed={details} aria-label="Show details" title="Show problems, states and branches" data-testid="canvas-details" onclick={() => ondetails(!details)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>
-    <button type="button" aria-label="Reset layout" title="Reset layout: put every frame back in its automatic place" data-testid="canvas-reset-layout" onclick={resetLayout}><LayoutGrid size={16} strokeWidth={1.5} /></button>
+    <button type="button" aria-label="Tidy up" title="Tidy up: put every frame back in its automatic place" data-testid="canvas-reset-layout" onclick={resetLayout}><LayoutGrid size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={16} strokeWidth={1.5} /></button>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}

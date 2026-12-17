@@ -2,10 +2,10 @@ import { COLUMN_GAP, COMPACT_HEIGHT, HEIGHT_CAP_FACTOR, ROW_GAP, groupOf, groupW
 import type { TreeNode } from './flow-tree';
 import { SIZES, Size } from './sizes';
 
-export const FLOW_COLUMN_GAP = 640;
-export const CHAIN_GAP = 320;
-export const FLOW_ROW_HEAD = 140;
-export const BAND_GAP = 480;
+export const FLOW_COLUMN_GAP = 720;
+export const CHAIN_GAP = 400;
+export const FLOW_ROW_HEAD = 180;
+export const BAND_GAP = 640;
 
 const HOME = '/';
 const EXTRA_DEVICES = [Size.Tablet, Size.Phone];

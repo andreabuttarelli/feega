@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Handle, MIN_SIDE, deviceKey, freeBox, presetOf, placedFrames, resizedBox, sizeOfBox, variantIdOf, variantKey } from './flow-boxes';
+import { Handle, MIN_SIDE, cleared, deviceKey, freeBox, presetOf, placedFrames, resizedBox, sizeOfBox, variantIdOf, variantKey } from './flow-boxes';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
@@ -45,7 +45,7 @@ describe('freeBox', () => {
   const intersects = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
   it('takes the spot beside the source when it is free', () => {
-    expect(freeBox(source, presetOf(Size.Tablet), [source])).toMatchObject({ x: 1600, y: 0, w: 768, h: 1024 });
+    expect(freeBox(source, presetOf(Size.Tablet), [source])).toMatchObject({ x: 1800, y: 0, w: 768, h: 1024 });
   });
 
   it('never lands on a neighbour', () => {
@@ -86,5 +86,14 @@ describe('copies', () => {
     expect(variantIdOf(key)).toBe('variant-a');
     expect(variantIdOf('/about::device-1')).toBeNull();
     expect(variantIdOf('/about::desktop')).toBeNull();
+  });
+});
+
+describe('cleared', () => {
+  it('moves only the frames a grown one would cover', () => {
+    const out = cleared([{ ...frame('a'), width: 2000 }, frame('b', 2100), frame('c', 9000)], ['a']);
+
+    expect(out.find((f) => f.key === 'b')!.x).toBeGreaterThanOrEqual(2360);
+    expect(out.find((f) => f.key === 'c')!.x).toBe(9000);
   });
 });

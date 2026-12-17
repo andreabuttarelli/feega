@@ -3,8 +3,8 @@ import { SIZES, Size } from './sizes';
 
 export const CANVAS_COLUMNS = [Size.Desktop, Size.Tablet, Size.Phone];
 
-export const COLUMN_GAP = 160;
-export const ROW_GAP = 240;
+export const COLUMN_GAP = 400;
+export const ROW_GAP = 400;
 export const ROW_HEAD = 280;
 
 export type CanvasExample = { path: string; label: string };
