@@ -4,9 +4,9 @@
   const SAMPLE_SCORE = 41;
 
   const PINS = [
-    { id: 'gradient', label: 'purple gradient', x: 12, y: 24 },
+    { id: 'gradient', label: 'blurred glowing blobs', x: 8, y: 28 },
     { id: 'leading', label: 'heading leading left at default', x: 52, y: 55 },
-    { id: 'cards', label: 'three identical feature cards', x: 36, y: 66 },
+    { id: 'cards', label: 'frosted glass on every card', x: 36, y: 66 },
     { id: 'footer', label: 'footer without legal links', x: 6, y: 92 }
   ] as const;
 </script>
@@ -17,6 +17,7 @@
     <div class="page">
       <nav><b>lumen</b><span>lamps</span><span>about</span><span>journal</span><em>cart</em></nav>
       <header>
+        <i class="blob warm"></i><i class="blob cool"></i>
         <p class="badge">Free shipping over 80 euro</p>
         <h3>Handmade lamps for slow evenings</h3>
         <p class="sub">Ten designs, made to order in Lisbon.</p>
@@ -93,16 +94,42 @@
   nav em {
     padding: 6px 12px;
     border-radius: 8px;
-    background: #6d4aff;
+    background: #2f6bff;
     color: #fff;
     font-style: normal;
   }
 
   header {
     padding: 44px 28px 36px;
-    background: linear-gradient(135deg, #6d4aff, #b14cf0);
+    position: relative;
+    overflow: hidden;
+    background: #0a1030;
     color: #fff;
     text-align: center;
+  }
+
+  .blob {
+    position: absolute;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    filter: blur(40px);
+  }
+
+  .blob.warm {
+    top: -90px;
+    left: -40px;
+    background: rgb(255 81 0 / 0.55);
+  }
+
+  .blob.cool {
+    right: -60px;
+    bottom: -110px;
+    background: rgb(47 107 255 / 0.6);
+  }
+
+  header > :not(.blob) {
+    position: relative;
   }
 
   .badge {
@@ -133,7 +160,7 @@
     padding: 9px 18px;
     border-radius: 10px;
     background: #fff;
-    color: #6d4aff;
+    color: #0a1030;
     font-size: 14px;
   }
 
@@ -149,21 +176,22 @@
     gap: 8px;
     padding: 16px;
     border-radius: 14px;
-    background: #f4f2ff;
-    box-shadow: 0 6px 18px rgb(109 74 255 / 0.12);
+    background: rgb(47 107 255 / 0.08);
+    box-shadow: 0 6px 18px rgb(47 107 255 / 0.12);
+    backdrop-filter: blur(8px);
   }
 
   .cards i {
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: #d9d0ff;
+    background: #c9d8ff;
   }
 
   .cards u {
     height: 8px;
     border-radius: 4px;
-    background: #ddd8f0;
+    background: #d8def0;
   }
 
   footer {

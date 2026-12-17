@@ -1,8 +1,13 @@
 import { thanksPath } from '../download/path';
 import { EDITOR_ICONS } from '../editor-icons';
-import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_WINDOWS, DOCS_URL, DOWNLOAD_PATH, FEEGA_VERSION, MARKETPLACE_URL, NODE_REQUIREMENT, NPX_COMMAND, OPEN_VSX_URL, VSCODE_REQUIREMENT } from '../links';
+import { DESKTOP_DMGS, EDITORS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_WINDOWS, DOCS_URL, DOWNLOAD_PATH, FEEGA_VERSION, MARKETPLACE_URL, NODE_REQUIREMENT, NPX_COMMAND, OPEN_VSX_URL, VSCODE_REQUIREMENT } from '../links';
 import { APPLE_ICON, LINUX_ICON, WINDOWS_ICON } from '../social-icons';
 import { Scene } from './dither';
+
+export enum GridPlacement {
+  Home = 'home',
+  Page = 'page'
+}
 
 export enum Arrow {
   Download = '↓',
@@ -64,7 +69,7 @@ export const DOWNLOAD_CARDS: readonly DownloadCard[] = [
     icon: EDITOR_ICONS['VS Code'],
     badge: AVAILABLE,
     spec: VSCODE_REQUIREMENT,
-    links: [external('Marketplace', MARKETPLACE_URL), external('Open VSX', OPEN_VSX_URL)],
+    links: [external('Marketplace', MARKETPLACE_URL), external('Open VSX', OPEN_VSX_URL), ...EDITORS.filter((editor) => editor.id === 'cursor' || editor.id === 'windsurf').map((editor) => external(editor.label, editor.installUrl))],
     scene: Scene.Terminal
   },
   {

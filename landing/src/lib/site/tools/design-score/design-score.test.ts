@@ -48,6 +48,13 @@ describe('the design score inside the AI slop checker', () => {
     expect(body).toContain('npx feega score');
   });
 
+  it('shows the example score higher is better, like the report', () => {
+    const { body } = render(SlopPage);
+
+    expect(body).toContain('AI slop score 75');
+    expect(body).not.toMatch(/slop score 25/i);
+  });
+
   it('uses no semicolons in its copy', () => {
     expect(JSON.stringify(DESIGN_SCORE_FAQ)).not.toContain(';');
     expect(designScorePrompt(TARGET)).not.toContain(';');

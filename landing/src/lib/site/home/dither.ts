@@ -230,3 +230,36 @@ const SCENES: Readonly<Record<Scene, Cell>> = { [Scene.Tiles]: tiles, [Scene.For
 };
 
 export const sceneCell = (scene: Scene, x: number, y: number): string => SCENES[scene](x, y);
+
+export interface Grid {
+  readonly cols: number;
+  readonly rows: number;
+}
+
+const NIGHT_SEED = 53;
+const NIGHT_BLOCK = 7;
+const NIGHT_CITY_ROWS = 32;
+const NIGHT_SKY_CURVE = 14;
+const NIGHT_MIN_HEIGHT_ROWS = 12;
+const NIGHT_WINDOW_FREE_ROWS = 26;
+const NIGHT_WINDOW_ODDS = 0.6;
+const NIGHT_SKY = [INK, DEEP, NAVY, EMBER, ORANGE];
+
+export const nightCell =
+  ({ rows }: Grid): Cell =>
+  (x, y) => {
+    const block = Math.floor(x / NIGHT_BLOCK);
+    const height = NIGHT_MIN_HEIGHT_ROWS + hash(block, 0, NIGHT_SEED) * (NIGHT_CITY_ROWS - NIGHT_MIN_HEIGHT_ROWS);
+    const horizon = rows - NIGHT_CITY_ROWS;
+
+    if (y >= rows - height) {
+      const lit = hash(x, y, NIGHT_SEED) > NIGHT_WINDOW_ODDS && x % NIGHT_BLOCK > 0 && y % 3 === 0 && y < rows - NIGHT_WINDOW_FREE_ROWS;
+      return lit ? AMBER : CHAR;
+    }
+
+    if (y >= horizon) {
+      return ramp([EMBER, CHAR], (y - horizon) / NIGHT_CITY_ROWS, x, y);
+    }
+
+    return ramp(NIGHT_SKY, Math.pow(y / horizon, NIGHT_SKY_CURVE), x, y);
+  };
