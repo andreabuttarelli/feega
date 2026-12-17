@@ -2,7 +2,7 @@ import { mkdtemp, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { componentPreviews, diskPreviewStore, memoryPreviewStore } from './component-previews';
+import { PREVIEW_FORMAT, componentPreviews, diskPreviewStore, memoryPreviewStore } from './component-previews';
 
 const PNG = 'iVBORw0KGgo=';
 const MINUTE_MS = 60_000;
@@ -40,6 +40,14 @@ describe('componentPreviews', () => {
     await componentPreviews({ root, store: diskPreviewStore(root) }).save('Card.jsx', PNG);
 
     expect(await componentPreviews({ root, store: diskPreviewStore(root) }).cached(['Card.jsx'])).toEqual([{ file: 'Card.jsx', png: PNG }]);
+  });
+
+  it('ignores a preview saved by an older format', async () => {
+    const root = await project();
+    const store = memoryPreviewStore();
+    await componentPreviews({ root, store, format: PREVIEW_FORMAT - 1 }).save('Card.jsx', PNG);
+
+    expect(await componentPreviews({ root, store }).cached(['Card.jsx'])).toEqual([]);
   });
 
   it('ignores a file that does not exist', async () => {

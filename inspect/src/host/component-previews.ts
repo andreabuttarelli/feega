@@ -6,7 +6,9 @@ export type PreviewStore = { read: (key: string) => Promise<string | null>; writ
 
 export type CachedPreview = { file: string; png: string };
 
-type Props = { root: string; store: PreviewStore };
+type Props = { root: string; store: PreviewStore; format?: number };
+
+export const PREVIEW_FORMAT = 2;
 
 const CACHE_DIR = join('.feega', 'cache', 'component-previews');
 const KEY_LENGTH = 24;
@@ -32,11 +34,11 @@ export function diskPreviewStore(root: string): PreviewStore {
   };
 }
 
-export function componentPreviews({ root, store }: Props) {
+export function componentPreviews({ root, store, format = PREVIEW_FORMAT }: Props) {
   const keyOf = async (file: string): Promise<string | null> => {
     const info = await stat(join(root, file)).catch(() => null);
 
-    return info ? createHash('sha1').update(`${file}:${info.mtimeMs}`).digest('hex').slice(0, KEY_LENGTH) : null;
+    return info ? createHash('sha1').update(`${format}:${file}:${info.mtimeMs}`).digest('hex').slice(0, KEY_LENGTH) : null;
   };
 
   return {
