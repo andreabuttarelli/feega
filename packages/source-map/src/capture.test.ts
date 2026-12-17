@@ -31,6 +31,16 @@ describe('capturing the tab', () => {
     expect(drawn[0].options).toMatchObject({ width: 390, height: 844, style: { transform: 'translate(0px, -120px)' } });
   });
 
+  it('rebuilds the layout before drawing the tab too', async () => {
+    const win = page();
+    const writes: string[] = [];
+    Object.defineProperty(win.document.documentElement.style, 'display', { get: () => '', set: (value: string) => writes.push(value) });
+
+    await captureTab(win, {}, async () => (writes.push('draw'), URL_PNG));
+
+    expect(writes).toEqual(['none', '', 'draw']);
+  });
+
   it('paints behind a transparent page with white and keeps the colour of a painted one', async () => {
     const painted = renderer();
     await captureTab(page(), {}, painted.render);
@@ -146,6 +156,18 @@ describe('capturing the whole document', () => {
     await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, async (...args) => (writes.push('draw'), render(...args)));
 
     expect(writes).toEqual(['none', '', 'draw']);
+  });
+
+  it('lets a lazy video load while it is drawn, so the renderer never waits on it forever', async () => {
+    const win = tall(4200);
+    win.document.body.insertAdjacentHTML('beforeend', '<video preload="none" src="/clip.webm"></video>');
+    const video = win.document.querySelector('video')!;
+    const during: string[] = [];
+
+    await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, async () => (during.push(video.preload), URL_PNG));
+
+    expect(during).toEqual(['auto']);
+    expect(video.preload).toBe('none');
   });
 
   it('cuts a page taller than the cap and says so', async () => {
