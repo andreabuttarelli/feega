@@ -46,6 +46,8 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
   });
 
   return {
+    ready: (card: string) => frameOf(card) !== null,
+
     async at(card: string, point: Point): Promise<Pick | null> {
       const frame = await liveFrame(card);
       if (!frame) {

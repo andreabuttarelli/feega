@@ -56,6 +56,7 @@
     hud?: Snippet;
     bar?: Snippet;
     onhover?: (frame: F | null) => void;
+    onaim?: (frame: F, event: PointerEvent) => void;
     onlabeldown?: (frame: F, event: PointerEvent) => void;
     ondblopen?: (frame: F, event: MouseEvent) => void;
     onuser?: () => void;
@@ -63,9 +64,11 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
+  const PRIMARY_BUTTON = 0;
+  const PAN_THRESHOLD_PX = 4;
   const SPACE_CODE = 'Space';
   const FIRST_SHOT_DELAY_MS = 800;
   const RECAPTURE_DELAY_MS = 1200;
@@ -386,7 +389,7 @@
     return { destroy: () => node.removeEventListener('wheel', onwheel) };
   }
 
-  function drag(start: PointerEvent) {
+  function drag(start: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerId'>) {
     let last = { x: start.clientX, y: start.clientY };
     const move = (e: PointerEvent) => {
       view = panBy(view, e.clientX - last.x, e.clientY - last.y);
@@ -396,12 +399,44 @@
       panning = false;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      root?.releasePointerCapture?.(start.pointerId);
     };
     panning = true;
     touched = true;
     onuser();
+    root?.setPointerCapture?.(start.pointerId);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
+
+  const grabbable = (target: EventTarget | null) => target instanceof Element && (target === root || target.classList.contains('world') || target.classList.contains('hit'));
+
+  function pendingDrag(start: PointerEvent) {
+    const from = { clientX: start.clientX, clientY: start.clientY, pointerId: start.pointerId };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    const move = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < PAN_THRESHOLD_PX) {
+        return;
+      }
+      stop();
+      swallowNextClick();
+      drag(from);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  }
+
+  function swallowNextClick() {
+    const eat = (e: MouseEvent) => (e.stopPropagation(), e.preventDefault());
+    window.addEventListener('click', eat, { capture: true, once: true });
+    window.addEventListener('pointerup', () => setTimeout(() => window.removeEventListener('click', eat, { capture: true })), { once: true });
   }
 
   function press(e: PointerEvent) {
@@ -409,6 +444,10 @@
       e.preventDefault();
       e.stopPropagation();
       drag(e);
+      return;
+    }
+    if (e.button === PRIMARY_BUTTON && grabbable(e.target)) {
+      pendingDrag(e);
     }
   }
 
@@ -490,13 +529,13 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame)} class:blend={imageOf(frame.key) !== undefined} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)}></button>
+        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}
   </div>
 
-  {#if held}<div class="panner" class:grabbing={panning} data-testid="canvas-panner"></div>{/if}
+  {#if held || panning}<div class="panner" class:grabbing={panning} data-testid="canvas-panner"></div>{/if}
 
 
   <div class="zoombar" data-testid="canvas-zoom">

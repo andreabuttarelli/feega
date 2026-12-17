@@ -37,6 +37,8 @@
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import Breadcrumb from './Breadcrumb.svelte';
+  import type { Pick } from '../messages';
   import ExampleField from './ExampleField.svelte';
   import { FocusKind, landingOf, type FlowsFocus } from './flows-focus';
   import RecordedFlows from './RecordedFlows.svelte';
@@ -44,7 +46,7 @@
   import ExamplePicker from './ExamplePicker.svelte';
   import { hintShown } from './flows-ask';
   import { cardBridge } from './card-bridge';
-  import { PickMode, askViewOf, pointInCard, slotOf, worldRect } from './flow-picks';
+  import { PickMode, askViewOf, isElement, pointInCard, slotOf, worldRect } from './flow-picks';
   import { flowPicks } from './flow-picks.svelte';
   import StickyNotes from './StickyNotes.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
@@ -895,7 +897,23 @@
   onDestroy(bridge.close);
 
   const pickedCard = $derived(cardFrames.find((f) => f.key === picks.list[0]?.card) ?? null);
-  const pickBoxes = $derived(pickedCard ? picks.list.map((one) => ({ id: slotOf(one.pick), box: worldRect(pickedCard, one.pick.rect) })) : []);
+  const pickBoxes = $derived(pickedCard ? picks.list.map((one) => ({ id: slotOf(one.pick), pick: one.pick, box: worldRect(pickedCard, one.pick.rect) })) : []);
+
+  let aimed = $state<{ card: string; pick: Pick } | null>(null);
+  let aiming = false;
+  const aimedCard = $derived(aimed ? (cardFrames.find((f) => f.key === aimed!.card) ?? null) : null);
+  const aimedBox = $derived(aimed && aimedCard && !pickBoxes.some((one) => one.id === slotOf(aimed!.pick)) ? worldRect(aimedCard, aimed.pick.rect) : null);
+
+  async function aim(frame: CanvasFrame, e: PointerEvent) {
+    if (aiming || e.buttons !== 0 || !cards.isCard(frame) || cards.holdBack(frame) || !bridge.ready(frame.key)) {
+      return;
+    }
+    aiming = true;
+    const point = pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width);
+    const found = await bridge.at(frame.key, point);
+    aiming = false;
+    aimed = isElement(found) ? { card: frame.key, pick: found } : null;
+  }
   const askContext = $derived(pickedCard ? askViewOf(picks.list.map((one) => one.pick), { route: pickedCard.route, width: pickedCard.width, size: pickedCard.size }) : null);
 
   $effect(() => {
@@ -950,7 +968,14 @@
       toggleEvery();
     }
   }
-  const hoverFrame = (frame: CanvasFrame | null) => (frame ? hover.enter(frame.route) : hover.leave());
+  function hoverFrame(frame: CanvasFrame | null) {
+    if (!frame) {
+      aimed = null;
+      hover.leave();
+      return;
+    }
+    hover.enter(frame.route);
+  }
   const fileOf = (route: string) => rows.find((r) => r.route === route)?.file ?? null;
   const currentRoute = $derived(rows.find((r) => r.current)?.route ?? null);
 
@@ -1008,6 +1033,7 @@
   onlabeldown={pressFrame}
   onclose={closeOrDeselect}
   onhover={hoverFrame}
+  onaim={aim}
   onuser={() => turnCamera(CameraEvent.Gesture)}
   onpaint={retake}
   reload={reloads}
@@ -1032,8 +1058,9 @@
     {/each}
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
-      <div class="pick" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}></div>
+      <div class="pick" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}><div class="tags"><span class="label"><Breadcrumb pick={one.pick} onselect={() => undefined} compact /></span></div></div>
     {/each}
+    {#if aimedBox}<div class="pick aimed" data-testid="hover-outline" style={`left:${aimedBox.x}px;top:${aimedBox.y}px;width:${aimedBox.width}px;height:${aimedBox.height}px`}></div>{/if}
     <div class="frame-tools" data-testid="frame-tools">
       {#each pageFrames.filter((f) => f.target !== null && (f.key === selected || isCopy(f.key))) as f (f.key)}
         <div class="slot" class:picked={f.key === selected} style={`left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px`} data-testid="frame-slot" data-key={f.key}>
@@ -1214,7 +1241,35 @@
   .pick {
     position: absolute;
     outline: calc(2px / var(--zoom)) solid var(--ui-accent);
-    background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+    pointer-events: none;
+  }
+
+  .pick.aimed {
+    outline-width: calc(1px / var(--zoom));
+  }
+
+  .tags {
+    position: absolute;
+    top: calc(-18px / var(--zoom));
+    left: calc(-2px / var(--zoom));
+    display: flex;
+    align-items: center;
+    height: 18px;
+    transform: scale(calc(1 / var(--zoom)));
+    transform-origin: 0 0;
+  }
+
+  .label {
+    max-width: 320px;
+    padding: 0 4px;
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    font-size: var(--ui-text-xs);
+    line-height: 18px;
+  }
+
+  .label :global(.crumbs) {
     pointer-events: none;
   }
 
