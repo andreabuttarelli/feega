@@ -5,7 +5,7 @@
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
   import { Device, LEVELS, avatarSeedOf, type BuyerPersona, type Level } from '../personas/persona';
-  import { nextSeed } from './pixel-animals';
+  import { nextSeed } from '../agents/avatar-look';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import Segmented from './Segmented.svelte';
 

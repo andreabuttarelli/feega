@@ -450,7 +450,7 @@
 <div class="ai" data-testid="ai-panel">
   <Tooltip.Provider delayDuration={250}>
   <header>
-    {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={26} badge={Badge.Hidden} />{/if}
+    {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={26} badge={Badge.Hidden} alive {busy} />{/if}
     <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>
     <span class="spacer"></span>
     {#snippet picked(chevron: boolean)}

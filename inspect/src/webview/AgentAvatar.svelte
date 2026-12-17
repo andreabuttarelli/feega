@@ -1,6 +1,6 @@
 <script lang="ts">
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle, emblemOf } from './pixel-animals';
+  import { Idle } from './avatar-motion';
   import { Badge } from './agent-badge';
   import { markOf } from './ai-view';
 
@@ -8,9 +8,9 @@
   const BADGE_MIN_PX = 11;
   const LOGO_INSET_PX = 4;
 
-  type Props = { seed: string; provider: string; label: string; size?: number; badge?: Badge };
+  type Props = { seed: string; provider: string; label: string; size?: number; badge?: Badge; alive?: boolean; busy?: boolean };
 
-  let { seed, provider, label, size = 32, badge = Badge.Shown }: Props = $props();
+  let { seed, provider, label, size = 32, badge = Badge.Shown, alive = false, busy = false }: Props = $props();
 
   const mark = $derived(markOf(provider, label));
   const chip = $derived(Math.max(BADGE_MIN_PX, Math.round(size * BADGE_RATIO)));
@@ -18,7 +18,7 @@
 </script>
 
 <span class="agent-avatar" style:width="{size}px" style:height="{size}px" data-testid="agent-avatar">
-  <PersonaAvatar {seed} {size} index={emblemOf(seed)} idle={Idle.On} />
+  <PersonaAvatar {seed} {size} {busy} idle={alive ? Idle.Alive : Idle.On} />
   {#if badge === Badge.Shown}
     <span class="chip" style:width="{chip}px" style:height="{chip}px" data-testid="provider-badge" title={mark.logo?.label ?? label}>
       {#if mark.logo}

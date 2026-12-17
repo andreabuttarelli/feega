@@ -1,7 +1,7 @@
 <script lang="ts">
   import { lookOf, type Folk } from '../personas/findings';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle } from './pixel-animals';
+  import { Idle } from './avatar-motion';
   import type { ReviewPin } from '../personas/review-pins';
   import { ReviewStatus, type ReviewNote } from '../personas/reviews';
   import type { Rect } from '../messages';

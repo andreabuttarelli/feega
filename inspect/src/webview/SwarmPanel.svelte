@@ -2,7 +2,7 @@
   import X from '@lucide/svelte/icons/x';
   import type { Noted, Summary } from './swarm-engine';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle } from './pixel-animals';
+  import { Idle } from './avatar-motion';
   import { Severity } from './swarm-scenario';
   import MoodSparks from './MoodSparks.svelte';
   import { aggregateOf } from '../swarm/verdict';

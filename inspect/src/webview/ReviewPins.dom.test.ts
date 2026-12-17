@@ -26,7 +26,7 @@ describe('review pins on the page', () => {
   it('pins the pixel avatar of the persona at the element', () => {
     show([note()], { a: { x: 100, y: 40, width: 50, height: 20 } });
 
-    expect(one('review-pin').querySelector('[data-testid=persona-avatar]')?.getAttribute('data-animal')).toBeTruthy();
+    expect(one('review-pin').querySelector('[data-testid=persona-avatar]')?.getAttribute('data-face')).toBeTruthy();
     expect(one('review-pin').style.left).toBe('40px');
     expect(one('review-pin').style.top).toBe('10px');
   });

@@ -1,101 +1,328 @@
 <script lang="ts">
-  import { animalBook } from './animal-book.svelte';
-  import { pointer } from './pointer-look.svelte';
-  import { Idle, Pose, SPRITE_GRID, homeIndexOf, nameOf, poseOf, poseToward } from './pixel-animals';
+  import { untrack } from 'svelte';
+  import type { AvatarFace } from '../agents/avatar-look';
+  import { AVATAR_FACE_SPECS, BALL_RADIUS, GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, inkOn, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
+  import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphSpec } from './avatar-morph';
+  import { Idle } from './avatar-motion';
+  import { lookBook } from './look-book.svelte';
 
-  type Props = { seed: string; size?: number; label?: string; idle?: Idle; index?: number };
+  type Props = { seed: string; size?: number; label?: string; idle?: Idle; face?: AvatarFace; color?: string; busy?: boolean };
 
-  let { seed, size = 22, label = '', idle = Idle.Off, index }: Props = $props();
+  let { seed, size = 22, label = '', idle = Idle.Off, face, color, busy = false }: Props = $props();
 
-  const SPRITE_SHARE = 0.74;
-  const VIEW = SPRITE_GRID / SPRITE_SHARE;
-  const PAD = (VIEW - SPRITE_GRID) / 2;
-  const LOOP: Pose[] = [Pose.Front, Pose.Right, Pose.DownRight, Pose.Front, Pose.Left, Pose.UpLeft];
-  const HOLD_MS = [600, 450, 550, 500, 600, 450];
-  const BLINK_EVERY_MS = 3400;
-  const BLINK_MS = 140;
-  const FOLLOW_RANGE_PX = 260;
-  const DEAD_ZONE_PX = 10;
-  const AXIS_SHARE = 0.38;
+  const VIEW = 40;
+  const SEED_RANGE = 1e9;
+  const GAZE_EASE = 0.16;
+  const GAZE_SETTLED = 0.01;
+  const POINTER_JITTER_PX = 2;
+  const FIELD_INSET_PX = 14;
+  const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
   let element = $state<SVGSVGElement | null>(null);
   let hovered = $state(false);
   let step = $state(0);
-  let blinking = $state(false);
-  let reduced = $state(false);
+  let beatFace = $state<AvatarFace | null>(null);
+  let move = $state<AvatarMove | null>(null);
+  let tween = $state<MorphSpec | null>(null);
+  let gazeX = $state(0);
+  let gazeY = $state(0);
 
-  const slot = $derived(index ?? animalBook.indexOf(seed) ?? homeIndexOf(seed));
-  const active = $derived(!reduced && (idle === Idle.On || (idle === Idle.Hover && hovered)));
+  const look = $derived(lookBook.lookOf(seed));
+  const active = $derived(idle === Idle.On || idle === Idle.Alive || (idle === Idle.Hover && hovered));
+  const livelier = $derived(idle === Idle.Alive);
+  const resting = $derived(face ?? look.face);
+  const shape = $derived(beatFace ?? (active && !prefersReduced() ? cycleFaceAt(resting, step * LOADING_FACE_MS) : resting));
+  const fill = $derived(color ?? look.color);
+  const ink = $derived(inkOn(fill));
+  const target = $derived(toMorphSpec(AVATAR_FACE_SPECS[shape]));
+  const drawn = $derived(tween ?? target);
 
-  const looked = $derived.by(() => {
-    if (!active || !element || Date.now() - pointer.at > pointer.seenFor) {
-      return null;
-    }
-    const box = element.getBoundingClientRect();
-    const vx = pointer.x - (box.left + box.width / 2);
-    const vy = pointer.y - (box.top + box.height / 2);
-    if (Math.hypot(vx, vy) > FOLLOW_RANGE_PX) {
-      return null;
-    }
-    const total = Math.abs(vx) + Math.abs(vy) || 1;
-    const dx = Math.abs(vx) > DEAD_ZONE_PX && Math.abs(vx) / total > AXIS_SHARE ? Math.sign(vx) : 0;
-    const dy = Math.abs(vy) > DEAD_ZONE_PX && Math.abs(vy) / total > AXIS_SHARE ? Math.sign(vy) : 0;
-
-    return poseToward(dx, dy);
-  });
-
-  const pose = $derived(!active ? Pose.Front : (looked ?? LOOP[step % LOOP.length]));
-  const pixels = $derived(poseOf(slot, pose, blinking && active));
+  const prefersReduced = (): boolean => window.matchMedia?.(REDUCED_MOTION).matches ?? false;
 
   $effect(() => {
-    reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  });
-
-  $effect(() => {
-    if (!active) {
+    if (!active || prefersReduced()) {
       step = 0;
+      beatFace = null;
+      move = null;
       return;
     }
-    let timer: ReturnType<typeof setTimeout>;
-    const advance = () => {
-      step = (step + 1) % LOOP.length;
-      timer = setTimeout(advance, HOLD_MS[step % HOLD_MS.length]);
-    };
-    timer = setTimeout(advance, HOLD_MS[0]);
+    if (!livelier) {
+      const id = setInterval(() => step++, LOADING_FACE_MS);
 
-    return () => clearTimeout(timer);
+      return () => clearInterval(id);
+    }
+
+    const seedNumber = Math.floor(Math.random() * SEED_RANGE);
+    const startedAt = performance.now();
+    let beatStep = 0;
+    let previous: AvatarBeat | null = null;
+    let timer = 0;
+    let onScreen = true;
+
+    const beat = () => {
+      timer = 0;
+      const next = avatarBeatAt(beatStep++, seedNumber, performance.now() - startedAt, previous);
+      previous = next;
+      beatFace = next.face;
+      if (next.move) {
+        move = next.move;
+      }
+      timer = window.setTimeout(beat, next.holdMs);
+    };
+    const sync = () => {
+      if (onScreen && document.visibilityState === 'visible') {
+        timer ||= window.setTimeout(beat, 0);
+        return;
+      }
+      clearTimeout(timer);
+      timer = 0;
+    };
+    const watcher = element
+      ? new IntersectionObserver(([entry]) => {
+          onScreen = entry.isIntersecting;
+          sync();
+        })
+      : null;
+    watcher?.observe(element!);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+
+    return () => {
+      clearTimeout(timer);
+      beatFace = null;
+      watcher?.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+      move = null;
+    };
   });
 
+  let shownShape: AvatarFace | null = null;
+  let shownSpec: MorphSpec | null = null;
+  let morphFrame = 0;
+
   $effect(() => {
-    if (!active) {
-      blinking = false;
+    const next = shape;
+    if (next === shownShape) {
       return;
     }
-    let timer: ReturnType<typeof setTimeout>;
-    const blink = () => {
-      blinking = true;
-      timer = setTimeout(() => {
-        blinking = false;
-        timer = setTimeout(blink, BLINK_EVERY_MS);
-      }, BLINK_MS);
+    const first = shownShape === null;
+    shownShape = next;
+    const to = toMorphSpec(AVATAR_FACE_SPECS[next]);
+    const from = untrack(() => (tween ? ($state.snapshot(tween) as MorphSpec) : shownSpec));
+    shownSpec = to;
+    if (first || !from || prefersReduced()) {
+      tween = null;
+      return;
+    }
+    const plan = planMorph(from, to);
+    tween = createMorphFrame(plan);
+    const frame = untrack(() => tween)!;
+    let startedAt = 0;
+    const step = (now: number) => {
+      startedAt ||= now;
+      const t = Math.min(1, (now - startedAt) / MORPH_MS);
+      applyMorph(plan, easeInOutExpo(t), frame);
+      if (t < 1) {
+        morphFrame = requestAnimationFrame(step);
+        return;
+      }
+      morphFrame = 0;
+      tween = null;
     };
-    timer = setTimeout(blink, BLINK_EVERY_MS);
+    morphFrame = requestAnimationFrame(step);
 
-    return () => clearTimeout(timer);
+    return () => cancelAnimationFrame(morphFrame);
+  });
+
+  const centreOf = (box: DOMRect) => [box.left + box.width / 2, box.top + box.height / 2] as const;
+
+  type Field = HTMLInputElement | HTMLTextAreaElement;
+
+  const caretEnd = (field: Field) => {
+    const box = field.getBoundingClientRect();
+
+    return field.value ? ([box.right - FIELD_INSET_PX, box.bottom - FIELD_INSET_PX] as const) : ([box.left + FIELD_INSET_PX, box.top + Math.min(FIELD_INSET_PX, box.height / 2)] as const);
+  };
+
+  $effect(() => {
+    const el = element;
+    if (!el || prefersReduced()) {
+      return;
+    }
+
+    let px = 0;
+    let py = 0;
+    let havePointer = false;
+    let field: Field | null = null;
+    let x = 0;
+    let y = 0;
+    let frame = 0;
+
+    const tick = () => {
+      frame = 0;
+      const [ax, ay] = centreOf(el.getBoundingClientRect());
+      const watching = !!field && field.isConnected;
+      const at = !active ? null : watching ? caretEnd(field!) : havePointer ? ([px, py] as const) : null;
+      const tx = at ? GAZE_ARC * Math.tanh((at[0] - ax) / GAZE_REACH_PX) : 0;
+      const ty = at ? GAZE_ARC * Math.tanh((at[1] - ay) / GAZE_REACH_PX) : 0;
+      x += (tx - x) * GAZE_EASE;
+      y += (ty - y) * GAZE_EASE;
+      const settled = Math.abs(tx - x) < GAZE_SETTLED && Math.abs(ty - y) < GAZE_SETTLED;
+      if (settled) {
+        x = tx;
+        y = ty;
+      }
+      gazeX = x;
+      gazeY = y;
+      if (!settled || watching) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    const kick = () => {
+      frame ||= requestAnimationFrame(tick);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!active) {
+        return;
+      }
+      if (havePointer && Math.abs(event.clientX - px) < POINTER_JITTER_PX && Math.abs(event.clientY - py) < POINTER_JITTER_PX) {
+        return;
+      }
+      px = event.clientX;
+      py = event.clientY;
+      havePointer = true;
+      kick();
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const t = event.target;
+      field = t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement ? t : null;
+      kick();
+    };
+    const onFocusOut = () => {
+      field = null;
+      kick();
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('focusin', onFocusIn);
+    window.addEventListener('focusout', onFocusOut);
+
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('focusout', onFocusOut);
+      cancelAnimationFrame(frame);
+      gazeX = 0;
+      gazeY = 0;
+    };
   });
 </script>
 
-<svg bind:this={element} class="persona-avatar" width={size} height={size} viewBox={`${-PAD} ${-PAD} ${VIEW} ${VIEW}`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} data-testid="persona-avatar" data-animal={nameOf(slot)} data-pose={pose} onpointerenter={() => (hovered = true)} onpointerleave={() => (hovered = false)} shape-rendering="crispEdges">
-  {#each pixels as pixel (`${pixel.x}:${pixel.y}`)}<rect x={pixel.x} y={pixel.y} width="1" height="1" fill={pixel.fill} />{/each}
+<svg bind:this={element} class="persona-avatar" class:busy viewBox={`0 0 ${VIEW} ${VIEW}`} width={size} height={size} style={`--avatar-morph-ms: ${MORPH_MS}ms; color: ${fill}; --avatar-ink: ${ink}`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} data-testid="persona-avatar" data-face={look.face} data-color={fill} onpointerenter={() => (hovered = true)} onpointerleave={() => (hovered = false)}>
+  <circle cx={BALL_RADIUS} cy={BALL_RADIUS} r={BALL_RADIUS} fill="currentColor" />
+  <g class="face" class:nod={move === 'nod'} class:tilt={move === 'tilt'} class:stretch={move === 'stretch'} onanimationend={() => (move = null)}>
+    <g transform={`rotate(${drawn.roll} 20 20)`}>
+      {#each drawn.features as feature, at (at)}
+        <g transform={decalTransform(feature.x + drawn.yaw + gazeX, feature.y + gazeY, feature.kind === 'blob' ? feature.tilt : 0)}>
+          {#if feature.kind === 'blob'}
+            <rect x={-feature.w / 2} y={-feature.h / 2} width={feature.w} height={feature.h} rx={Math.min(feature.w, feature.h) / 2} />
+          {:else}
+            <path d={morphArcPath(feature)} fill="none" stroke="var(--avatar-ink)" stroke-width={feature.weight} stroke-linecap="round" />
+          {/if}
+        </g>
+      {/each}
+    </g>
+  </g>
 </svg>
 
 <style>
   .persona-avatar {
-    flex: none;
+    --avatar-morph-ease: cubic-bezier(0.87, 0, 0.13, 1);
     display: block;
-    overflow: hidden;
-    border-radius: 50%;
-    background: var(--ui-input);
-    box-shadow: inset 0 0 0 1px var(--ui-divider);
+    flex: none;
+    transition: color var(--avatar-morph-ms) var(--avatar-morph-ease);
+  }
+
+  .face {
+    fill: var(--avatar-ink);
+    transition: fill var(--avatar-morph-ms) var(--avatar-morph-ease);
+    transform-box: view-box;
+    transform-origin: 20px 20px;
+  }
+
+  .persona-avatar.busy {
+    animation: avatar-breathe 2.4s ease-in-out infinite;
+  }
+
+  .face.nod {
+    animation: avatar-nod 700ms ease-in-out;
+  }
+
+  .face.tilt {
+    animation: avatar-tilt 800ms ease-in-out;
+  }
+
+  .face.stretch {
+    animation: avatar-stretch 1000ms ease-in-out;
+  }
+
+  @keyframes avatar-nod {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    40% {
+      transform: translateY(2.6px) scale(0.97);
+    }
+  }
+
+  @keyframes avatar-tilt {
+    0%,
+    100% {
+      transform: rotate(0deg);
+    }
+    35% {
+      transform: rotate(-16deg);
+    }
+    70% {
+      transform: rotate(7deg);
+    }
+  }
+
+  @keyframes avatar-stretch {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    35% {
+      transform: scale(1.1) translateY(-1.5px);
+    }
+    70% {
+      transform: scale(0.95);
+    }
+  }
+
+  @keyframes avatar-breathe {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.04);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .persona-avatar.busy,
+    .face.nod,
+    .face.tilt,
+    .face.stretch {
+      animation: none;
+    }
+
+    .persona-avatar,
+    .face {
+      transition: none;
+    }
   }
 </style>

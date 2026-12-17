@@ -2,7 +2,7 @@
   import { Phase, type Noted } from './swarm-engine';
   import { METER_COLOR, moodTitle } from './swarm-look';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle } from './pixel-animals';
+  import { Idle } from './avatar-motion';
   import { METERS } from '../swarm/mood';
   import { Severity } from './swarm-scenario';
   import type { Box, Cursor } from './swarm-run.svelte';

@@ -3,7 +3,7 @@
   import { RunPhase } from './swarm-run.svelte';
   import { METER_COLOR, moodTitle } from './swarm-look';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle } from './pixel-animals';
+  import { Idle } from './avatar-motion';
   import { METERS } from '../swarm/mood';
   import { MAX_PERSONAS, PilotKind } from './swarm-setup';
   import { Screen } from './swarm-scenario';

@@ -1,6 +1,7 @@
+import { colorFrom, faceFrom, type AvatarFace } from './avatar-look';
 import { teamRoster, type Teammate } from './team-roster';
 
-export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string };
+export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string; face?: AvatarFace; color?: string };
 
 export const AGENTS_DIR = '.feega/agents';
 export const QUICK_ASK_SLUG = 'designer';
@@ -41,7 +42,11 @@ export function uniqueSlug(name: string, taken: string[]): string {
   return slug;
 }
 
-export const agentToMarkdown = (agent: AgentDef): string => `---\nname: ${agent.name}\nrole: ${agent.role}\nprovider: ${agent.provider}\n---\n${agent.instructions}\n`;
+export function agentToMarkdown(agent: AgentDef): string {
+  const look = (agent.face ? `face: ${agent.face}\n` : '') + (agent.color ? `color: ${agent.color}\n` : '');
+
+  return `---\nname: ${agent.name}\nrole: ${agent.role}\nprovider: ${agent.provider}\n${look}---\n${agent.instructions}\n`;
+}
 
 export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
   const match = FRONT.exec(text.replace(/\r\n/g, '\n'));
@@ -57,7 +62,10 @@ export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
     return null;
   }
 
-  return { slug, name: fields.name, role: fields.role ?? '', provider: fields.provider || DEFAULT_PROVIDER, instructions: match[2].trim() };
+  const face = faceFrom(fields.face);
+  const color = colorFrom(fields.color);
+
+  return { slug, name: fields.name, role: fields.role ?? '', provider: fields.provider || DEFAULT_PROVIDER, instructions: match[2].trim(), ...(face && { face }), ...(color && { color }) };
 }
 
 export function rolePrompt(agent: AgentDef, team: Teammate[] = []): string {
