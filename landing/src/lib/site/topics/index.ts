@@ -18,6 +18,7 @@ import { BEST_SVELTEKIT } from './best/sveltekit';
 import { BEST_NUXT } from './best/nuxt';
 import { LIVE_SHARE } from './features/live-share';
 import { COLLABORATION } from './features/collaboration';
+import { SHARED_COMPONENTS } from './features/shared-components';
 
 export const FOR_HUB: Hub = {
   path: '/for',
@@ -51,18 +52,19 @@ export const INTEGRATIONS_HUB: Hub = {
 
 export const FEATURES_HUB: Hub = {
   path: '/features',
-  title: 'Feega features: CMS, live share, collaboration | Feega',
-  description: 'Three parts of the Feega editor beyond visual editing: a git-based CMS, live links to your local app, and real-time work with your team on real code.',
+  title: 'Feega features: CMS, live share, shared components | Feega',
+  description: 'Four parts of the Feega editor beyond visual editing: a git-based CMS, live links, real-time teamwork, and seeing where a shared component is used.',
   heading: 'What Feega does besides visual editing',
   menuLabel: 'features',
-  intro: 'The editor changes how a page looks. These three features cover everything around that: the words, the people and the link you send.',
+  intro: 'The editor changes how a page looks. These four features cover everything around that: the words, the people, the link you send and the reach of an edit.',
   body: [
     'The CMS page covers the second mode of the editor. Pages, Markdown collections and views of your data sit in a list, each one edited as a form next to the live page, and clients get the same screen in Studio. Nothing is stored outside your repository.',
     'The live share page is about getting your running app in front of someone else. You press a button, send a link, and a relay passes the traffic to the machine you work on. It says who can join, what is refused, how many people fit and what a remote agent may do.',
     'The collaboration page picks up once people are inside. It describes presence, the lock on an element, the roles, comments and review rounds, and why every change ends up as an ordinary diff.',
+    'The shared components page is about the moment before an edit. Select a component and a label says how many places and files use it, so you know what a change will touch. If only one usage should change, Detach copies the component and points that usage at the copy.',
     'Each page names its limits and what it costs, with a date on every price. Where another tool is the better fit, the alternatives section says so.'
   ],
-  topics: { 'git-based-cms': CMS, 'live-share': LIVE_SHARE, 'realtime-collaboration': COLLABORATION }
+  topics: { 'git-based-cms': CMS, 'live-share': LIVE_SHARE, 'realtime-collaboration': COLLABORATION, 'shared-components': SHARED_COMPONENTS }
 };
 
 export const BEST_HUB: Hub = {
