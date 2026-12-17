@@ -13,6 +13,7 @@ import { jsonLines } from './json-lines';
 const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
+const RESUMED_MODEL_WARNING = /This session was recorded with model \S+ but is resuming with \S+\./;
 const ALLOWS = new Set(['allow_once', 'allow_always']);
 
 const STATUSES: Record<string, ToolStatus> = {
@@ -135,6 +136,9 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       return;
     }
     if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
+      if (RESUMED_MODEL_WARNING.test(update.content.text)) {
+        return;
+      }
       deps.emit({ kind: AgentEventKind.Text, text: update.content.text });
     } else if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
       deps.emit({ kind: AgentEventKind.Thought, text: update.content.text });
