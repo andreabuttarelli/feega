@@ -119,7 +119,7 @@ describe('capturing the whole document', () => {
 
     const shot = await captureFull(win, { full: true, scale: 0.5, maxHeight: 15000 }, render);
 
-    expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [], hits: 0 });
+    expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [], hits: 0, geometry: { width: 1440, height: 900, dpr: 1, scrollY: 300, scheme: 'light' } });
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
     expect(drawn[0].options.style).toBeUndefined();
@@ -204,6 +204,14 @@ describe('the bridge answering a capture', () => {
     return { up, send };
   };
 
+  it('tells the parent the geometry it painted at, once painted', async () => {
+    const { render } = renderer();
+    const { up } = bridged(render);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(up).toContainEqual({ type: 'feega:painted', geometry: expect.objectContaining({ dpr: 1, scrollY: 0, scheme: 'light' }) });
+  });
+
   it('replies with the picture and the id it was asked for', async () => {
     const { render } = renderer();
     const { up, send } = bridged(render);
@@ -221,7 +229,7 @@ describe('the bridge answering a capture', () => {
     send({ type: 'feega:capture', id: 6, full: true, scale: 0.5, maxHeight: 15000 });
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    expect(up).toContainEqual({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [], hits: 0 });
+    expect(up).toContainEqual(expect.objectContaining({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [], hits: 0, geometry: expect.objectContaining({ scheme: 'light' }) }));
   });
 
   it('replies with the branches of the page and the id it was asked for', async () => {

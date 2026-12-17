@@ -1,5 +1,6 @@
 import type { PathStep } from './branch-path';
 import { gapToCentre, touches, type Placed } from './canvas-live';
+import type { Geometry } from './canvas-geometry';
 import type { CanvasView, Viewport } from './canvas-view';
 
 export const SNAP_CONCURRENCY = 2;
@@ -18,7 +19,7 @@ export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: nu
 
 export type BranchSnap = { id: string; parent: string | null; label: string; kind: string; src: string | null; step: PathStep | null; x: number; y: number; w: number; h: number; url: string; height: number; capped: boolean };
 
-export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[]; branches?: BranchSnap[]; hits?: number };
+export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[]; branches?: BranchSnap[]; hits?: number; geometry?: Geometry };
 
 export type StoredSnap = Snap & { target: string };
 
@@ -97,10 +98,20 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     pump();
   }
 
+  function adopt(job: SnapJob, snap: Snap) {
+    if (outdated.has(job.key)) {
+      return;
+    }
+    generation.set(job.key, generationOf(job.key) + 1);
+    failed.delete(job.key);
+    snaps.set(job.key, { ...snap, branches: snap.branches ?? snaps.get(job.key)?.branches, target: job.target });
+    changed();
+  }
+
   function hold(on: boolean) {
     held = on;
     pump();
   }
 
-  return { snaps, failed, want, invalidate, hold };
+  return { snaps, failed, want, invalidate, adopt, hold };
 }

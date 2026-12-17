@@ -1,5 +1,7 @@
 export const PAINTED = 'feega:painted';
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
 const IMAGE_POLL_MS = 50;
 const FRAMES_AFTER_SETTLE = 2;
 
@@ -13,3 +15,11 @@ export function whenPainted(win, done, { pollMs = IMAGE_POLL_MS } = {}) {
 
   Promise.resolve(doc.fonts?.ready).then(check, check);
 }
+
+export const geometryOf = (win) => ({
+  width: win.innerWidth,
+  height: win.innerHeight,
+  dpr: win.devicePixelRatio,
+  scrollY: win.scrollY,
+  scheme: win.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light'
+});

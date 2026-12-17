@@ -132,10 +132,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml(name === 'light' ? LIGHT : theme));
       return;
     }
-    res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)));
+    res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)).catch(() => ''));
   }).listen(PANEL_PORT);
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));

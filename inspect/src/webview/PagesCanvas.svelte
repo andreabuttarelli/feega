@@ -25,7 +25,7 @@
   import { personasShared } from './personas-view.svelte';
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import { onDestroy, tick, untrack } from 'svelte';
-  import { capturer } from './canvas-capture';
+  import { capturer, liveSnap } from './canvas-capture';
   import { cardLinks } from './canvas-links';
     import { pageUrlOf } from './app-address';
   import { externalLabel, frameIsExternal, isExternal } from './external-pages';
@@ -35,6 +35,7 @@
   import { sessionSnaps } from './canvas-session';
   import type { CachedSnap } from '../host/flows-cache';
   import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
+  import { sameGeometry, type Geometry } from './canvas-geometry';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, type CanvasView, type Point, type Viewport } from './canvas-view';
@@ -91,7 +92,7 @@
 
   const FLOWS_MIN_LIVE_WIDTH = 40;
 
-  let snaps = $state<Record<string, { target: string; url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[] }>>({});
+  let snaps = $state<Record<string, { target: string; url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[]; geometry?: Geometry }>>({});
   let open = $state<string[]>(untrack(() => restored.open));
   let devices = $state<Devices>(untrack(() => (Object.keys(layoutIn.devices).length > 0 ? (layoutIn.devices as Devices) : restored.devices)));
   let boxes = $state<Record<string, FrameBox>>(untrack(() => layoutIn.boxes));
@@ -159,8 +160,8 @@
   const band = $derived(bandOf(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })), pageVariants?.rows ?? [], base, pageUrlOf, { x: layout.bounds.x, y: Math.max(layout.bounds.y + layout.bounds.height, recorded.bounds ? recorded.bounds.y + recorded.bounds.height : 0) + VARIANTS_OFFSET }));
   const pickedVariant = (card: BandCard) => (onvariant(card.id, card.route), onopen({ route: card.route, size: Size.Desktop }));
   const bounds = $derived(band.cards.length ? unionOf(unionOf(layout.bounds, recorded.bounds), band.bounds) : unionOf(layout.bounds, recorded.bounds));
-  const recordedLines = $derived(recordedArrows(recorded.cards, view.scale));
-  const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snapFor(snaps, f.key, f.target)).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snapFor(snaps, f.key, f.target)!.url, capped: snapFor(snaps, f.key, f.target)!.capped || snapFor(snaps, f.key, f.target)!.height > f.height }])));
+  const recordedLines = $derived(recordedArrows(recorded.cards));
+  const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snapFor(snaps, f.key, f.target)).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snapFor(snaps, f.key, f.target)!.url, capped: snapFor(snaps, f.key, f.target)!.capped || snapFor(snaps, f.key, f.target)!.height > f.height, geometry: snapFor(snaps, f.key, f.target)!.geometry }])));
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null).map((f) => f.key)]);
 
   const problemsOf = $derived(Object.fromEntries(siteChecks.problems(rows).map((page) => [page.route, page])));
@@ -175,6 +176,20 @@
   const WAYS: Record<string, StateWay> = { force: StateWay.Force, visit: StateWay.Visit, data: StateWay.Data };
 
   const extrasOf = (f: CanvasFrame): Partial<SnapJob> => (f.variant ? { state: { way: WAYS[f.variant.way!], kind: f.variant.key.split(':state:')[1] } } : { branches: f.size === Size.Desktop });
+
+  const retaking = new Set<string>();
+
+  function retake(key: string, frame: HTMLIFrameElement, geometry: Geometry) {
+    const f = layout.frames.find((one) => one.key === key);
+    if (!f || f.target === null || retaking.has(key) || !snaps[key] || sameGeometry(snaps[key].geometry, geometry)) {
+      return;
+    }
+    const job = jobOf(f);
+    retaking.add(key);
+    void liveSnap(frame, job)
+      .then((snap) => snap && queue.adopt(job, snap))
+      .finally(() => retaking.delete(key));
+  }
 
   const liveSrcOf = (f: CanvasFrame) => (f.target === null || f.variant ? null : pageUrlOf(f.target, base));
 
@@ -233,7 +248,7 @@
   }
   const anchors = $derived(Object.fromEntries(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => [f.route, snaps[f.key]?.anchors ?? []])));
   const edges = $derived([...edgesOf(rows, new Set(navOpen)), ...Object.values(shownTrees).flatMap(treeEdgesOf)]);
-  const arrows = $derived(arrowsOf(edges, layout.frames, view.scale, anchors, new Set(open)));
+  const arrows = $derived(arrowsOf(edges, layout.frames, anchors, new Set(open)));
   const active = $derived(arrows.find((arrow) => arrow.key === activeKey) ?? null);
   const ring = $derived.by(() => {
     const card = layout.frames.find((f) => (f.variant ? f.key : f.route) === active?.target && f.size === Size.Desktop);
@@ -953,6 +968,7 @@
   onclose={closeOrDeselect}
   onhover={hoverFrame}
   onuser={() => turnCamera(CameraEvent.Gesture)}
+  onpaint={retake}
   reload={reloads}
 >
   {#snippet world()}
@@ -965,7 +981,7 @@
   {/snippet}
   {#snippet overlay()}
     <PinLayer boxes={pinTargets.map((t) => t.box)} {threads} {commenting} active={activePin} oncompose={composeSnap} {onpin} />
-    <FlowArrows lit={swarmNow.lit} arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
+    <FlowArrows lit={swarmNow.lit} scale={view.scale} arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
       <div class="pick" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}></div>

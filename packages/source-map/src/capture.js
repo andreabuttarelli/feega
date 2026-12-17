@@ -1,4 +1,5 @@
 import { SOURCE_ATTR } from './runtime.js';
+import { geometryOf } from './paint-signal.js';
 
 export const CAPTURE = 'feega:capture';
 export const CAPTURED = 'feega:captured';
@@ -105,5 +106,5 @@ export async function captureFull(win, request, render) {
   const height = Math.min(document, request.maxHeight);
   const url = await render(doc.documentElement, { width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win) });
 
-  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0 };
+  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
 }

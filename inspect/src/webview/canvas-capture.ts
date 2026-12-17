@@ -85,3 +85,9 @@ export function capturer(base: string) {
     return turn;
   };
 }
+
+export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob): Promise<Snap | null> {
+  const shot = await fullShotOf(frame, { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, sources: job.sources, paths: job.paths });
+
+  return 'reason' in shot ? null : shot.snap;
+}

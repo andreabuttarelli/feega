@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageLink, PageRoute } from '../host/page-route';
 import { LinkKind } from '../host/route-links';
-import { ARROW_HEAD, DOT_GAP, countLabelsOf, navLabelsOf, ENTRY_INSET, ROW_ENTRY_RISE, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, isErrorPage, sourcesOf, spinePath } from './flows';
+import { ARROW_HEAD, DOT_GAP, countLabelsOf, navLabelsOf, ENTRY_INSET, ROW_ENTRY_RISE, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, headPath, isErrorPage, sourcesOf, spinePath } from './flows';
 import type { Arrow } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
@@ -83,7 +83,7 @@ describe('edgesOf with the place of each link', () => {
 
 describe('arrowsOf', () => {
   it('runs from the right side of the source to the left side of a page to its right', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)]);
 
     expect(arrow.from).toEqual({ x: 1280, y: 400 });
     expect(arrow.to).toEqual({ x: 2000, y: 400 });
@@ -91,7 +91,7 @@ describe('arrowsOf', () => {
   });
 
   it('runs on a rail beside the cards when the page is below in the same column', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 0, 1600)], 1);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 0, 1600)]);
 
     expect(arrow.from).toEqual({ x: 1280, y: 400 });
     expect(arrow.to).toEqual({ x: 1280, y: 2000 });
@@ -100,7 +100,7 @@ describe('arrowsOf', () => {
 
   it('keeps each of several same-column arrows on its own rail', () => {
     const frames = [frame('/', 0, 0), frame('/a', 0, 1600), frame('/b', 0, 3200)];
-    const arrows = arrowsOf([{ from: '/', to: '/a' }, { from: '/', to: '/b' }], frames, 1);
+    const arrows = arrowsOf([{ from: '/', to: '/a' }, { from: '/', to: '/b' }], frames);
 
     expect(arrows[0].d).not.toBe(arrows[1].d);
   });
@@ -108,15 +108,16 @@ describe('arrowsOf', () => {
   it('uses the desktop card of each page', () => {
     const frames = [frame('/', 0, 0, Size.Phone), frame('/', 0, 0), frame('/a', 2000, 0)];
 
-    expect(arrowsOf([{ from: '/', to: '/a' }], frames, 1)).toHaveLength(1);
+    expect(arrowsOf([{ from: '/', to: '/a' }], frames)).toHaveLength(1);
   });
 
   it('skips an edge whose page has no card', () => {
-    expect(arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0)], 1)).toEqual([]);
+    expect(arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0)])).toEqual([]);
   });
 
   it('keeps the arrow head the same size on screen at any zoom', () => {
-    const at = (scale: number) => arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], scale)[0].head;
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)]);
+    const at = (scale: number) => headPath(arrow, scale);
     const span = (head: string) => {
       const xs = head.match(/-?\d+(\.\d+)?/g)!.map(Number).filter((_, i) => i % 2 === 0);
       return Math.max(...xs) - Math.min(...xs);
@@ -133,7 +134,7 @@ describe('arrowsOf from the element of the link', () => {
   const at = (y: number, x = 100) => ({ '/': [{ src: `${FILE}:2:1`, tag: 'a', x, y, w: 80, h: 20 }] });
 
   it('starts just outside the right edge of the element for a page to the right', () => {
-    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, at(300));
+    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], at(300));
 
     expect(arrow.from).toEqual({ x: 180 + DOT_GAP, y: 310 });
     expect(arrow.dot).toEqual({ x: 180 + DOT_GAP, y: 310 });
@@ -142,19 +143,19 @@ describe('arrowsOf from the element of the link', () => {
   });
 
   it('starts just outside the left edge of the element for a page to the left', () => {
-    const [arrow] = arrowsOf([edge], [frame('/', 3000, 0), frame('/a', 0, 0)], 1, at(300));
+    const [arrow] = arrowsOf([edge], [frame('/', 3000, 0), frame('/a', 0, 0)], at(300));
 
     expect(arrow.from).toEqual({ x: 3100 - DOT_GAP, y: 310 });
   });
 
   it('places the element on the card it was found in', () => {
-    const [arrow] = arrowsOf([edge], [frame('/', 500, 1000), frame('/a', 3000, 1000)], 1, at(300));
+    const [arrow] = arrowsOf([edge], [frame('/', 500, 1000), frame('/a', 3000, 1000)], at(300));
 
     expect(arrow.source).toEqual({ x: 600, y: 1300, w: 80, h: 20 });
   });
 
   it('falls back to the side of the card when the element is below the part of the page shown', () => {
-    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, at(900));
+    const [arrow] = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], at(900));
 
     expect(arrow.from).toEqual({ x: 1280, y: 400 });
     expect(arrow.source).toBeNull();
@@ -162,15 +163,15 @@ describe('arrowsOf from the element of the link', () => {
   });
 
   it('falls back when the edge has no link or the page no boxes', () => {
-    const plain = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, at(300));
-    const empty = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)], 1);
+    const plain = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], at(300));
+    const empty = arrowsOf([edge], [frame('/', 0, 0), frame('/a', 2000, 0)]);
 
     expect([plain[0].source, empty[0].source]).toEqual([null, null]);
   });
 
   it('names the page it points to and the nav it stands for', () => {
     const nav = { id: 'n', count: 3, expanded: false };
-    const [arrow] = arrowsOf([{ ...edge, nav }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1);
+    const [arrow] = arrowsOf([{ ...edge, nav }], [frame('/', 0, 0), frame('/a', 2000, 0)]);
 
     expect(arrow.target).toBe('/a');
     expect(arrow.nav).toEqual(nav);
@@ -202,7 +203,7 @@ describe('arrowsOf down a state tree', () => {
   const state = { from: '/', to: '/::state:loading', tree: true as const };
 
   it('leaves the bottom of the left edge of the page, down a spine, into the left edge of the card under it', () => {
-    const [arrow] = arrowsOf([state], [frame('/', 0, 0), under('/::state:loading', 1100)], 1);
+    const [arrow] = arrowsOf([state], [frame('/', 0, 0), under('/::state:loading', 1100)]);
 
     expect(arrow.from).toEqual({ x: 0, y: 800 - TREE_START });
     expect(arrow.to).toEqual({ x: 0, y: 1400 });
@@ -212,7 +213,7 @@ describe('arrowsOf down a state tree', () => {
 
   it('leaves the right of the trigger, drops down a spine right of the page and enters the row from the top', () => {
     const box = { x: 100, y: 300, w: 80, h: 20 };
-    const [arrow] = arrowsOf([{ ...state, to: '/::branch:b1', box }], [frame('/', 500, 0), under('/::branch:b1', 1100)], 1);
+    const [arrow] = arrowsOf([{ ...state, to: '/::branch:b1', box }], [frame('/', 500, 0), under('/::branch:b1', 1100)]);
     const spineX = 500 + 1280 + SPINE_GAP;
 
     expect(arrow.from).toEqual({ x: 680 + DOT_GAP, y: 310 });
@@ -226,13 +227,13 @@ describe('arrowsOf down a state tree', () => {
 
 describe('arrowsOf into a page with a tree open', () => {
   it('enters near the top of the card so the arrow stays above the tree', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, {}, new Set(['/a']));
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], {}, new Set(['/a']));
 
     expect(arrow.to).toEqual({ x: 2000, y: ENTRY_INSET });
   });
 
   it('keeps the middle of the card for a page without a tree', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1, {}, new Set(['/b']));
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], {}, new Set(['/b']));
 
     expect(arrow.to).toEqual({ x: 2000, y: 400 });
   });
@@ -260,7 +261,7 @@ describe('navLabelsOf', () => {
 describe('which arrows are tree arrows', () => {
   it('marks only the arrows down a tree', () => {
     const under = { ...frame('/', 0, 1100), key: '/::state:loading', variant: {} as CanvasFrame['variant'] };
-    const page = arrowsOf([{ from: '/', to: '/a' }, { from: '/', to: '/::state:loading', tree: true }], [frame('/', 0, 0), frame('/a', 2000, 0), under], 1);
+    const page = arrowsOf([{ from: '/', to: '/a' }, { from: '/', to: '/::state:loading', tree: true }], [frame('/', 0, 0), frame('/a', 2000, 0), under]);
 
     expect(page.map((arrow) => arrow.tree)).toEqual([false, true]);
   });
@@ -271,7 +272,7 @@ describe('arrowsOf along a branch chain', () => {
 
   it('leaves the element that was clicked and enters the next card from the left, with no spine', () => {
     const box = { x: 100, y: 300, w: 80, h: 20 };
-    const [arrow] = arrowsOf([{ from: '/::branch:a', to: '/::branch:b', tree: true, box }], [frame('/', 0, 0), card('/::branch:a', 0, 1100), card('/::branch:b', 2000, 1100)], 1);
+    const [arrow] = arrowsOf([{ from: '/::branch:a', to: '/::branch:b', tree: true, box }], [frame('/', 0, 0), card('/::branch:a', 0, 1100), card('/::branch:b', 2000, 1100)]);
 
     expect(arrow.from).toEqual({ x: 180 + DOT_GAP, y: 1100 + 310 });
     expect(arrow.to).toEqual({ x: 2000, y: 1100 + 300 });
@@ -283,7 +284,7 @@ describe('arrowsOf along a branch chain', () => {
 describe('countLabelsOf', () => {
   it('labels an arrow that stands for several links, at its start', () => {
     const frames = [frame('/', 0, 0), frame('/a', 2000, 0)];
-    const arrows = arrowsOf([{ from: '/', to: '/a', count: 3 }, { from: '/', to: '/b' }], frames, 1);
+    const arrows = arrowsOf([{ from: '/', to: '/a', count: 3 }, { from: '/', to: '/b' }], frames);
 
     expect(countLabelsOf(arrows)).toEqual([{ key: '/>/a', x: arrows[0].dot.x, y: arrows[0].dot.y, text: '×3' }]);
   });
@@ -306,32 +307,32 @@ describe('arrowsOf lists the links behind an arrow', () => {
   const frames = [frame('/', 0, 0), frame('/a', 2000, 0)];
 
   it('names each link by the text of its element, or by its place in the file', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a', count: 3, link: site(2), links: [site(2), site(5), site(9, LinkKind.Call)] }], frames, 1, anchors);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a', count: 3, link: site(2), links: [site(2), site(5), site(9, LinkKind.Call)] }], frames, anchors);
 
     expect(arrow.links.map((l) => l.label)).toEqual(['Pricing', 'a p.svelte:5', 'p.svelte:9']);
   });
 
   it('gives each link the box of its element', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a', count: 3, link: site(2), links: [site(2), site(5), site(9, LinkKind.Call)] }], frames, 1, anchors);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a', count: 3, link: site(2), links: [site(2), site(5), site(9, LinkKind.Call)] }], frames, anchors);
 
     expect(arrow.links.map((l) => l.source)).toEqual([{ x: 100, y: 300, w: 80, h: 20 }, { x: 400, y: 320, w: 60, h: 20 }, null]);
   });
 
   it('has the one link of an edge without a list', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a', link: site(2) }], frames, 1, anchors);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a', link: site(2) }], frames, anchors);
 
     expect(arrow.links).toHaveLength(1);
   });
 
   it('has no links for a plain edge', () => {
-    expect(arrowsOf([{ from: '/', to: '/a' }], frames, 1)[0].links).toEqual([]);
+    expect(arrowsOf([{ from: '/', to: '/a' }], frames)[0].links).toEqual([]);
   });
 });
 
 describe('sourcesOf', () => {
   it('collects the boxes of every element behind an arrow', () => {
     const box = { x: 1, y: 2, w: 3, h: 4 };
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)], 1);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', 2000, 0)]);
 
     expect(sourcesOf({ ...arrow, source: box, links: [{ label: 'a', source: box }, { label: 'b', source: null }] })).toEqual([box]);
     expect(sourcesOf({ ...arrow, source: box, links: [] })).toEqual([box]);
@@ -358,7 +359,7 @@ describe('arrowsOf across columns', () => {
   const COLUMN = 1920;
 
   it('routes through the gutter with square corners rounded, not a curve', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', COLUMN, 1000)], 1);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', COLUMN, 1000)]);
 
     expect(arrow.d).not.toContain('C');
     expect(arrow.d).toContain('Q');
@@ -366,14 +367,14 @@ describe('arrowsOf across columns', () => {
   });
 
   it('goes straight when both pages sit at the same height', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', COLUMN, 0)], 1);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', 0, 0), frame('/a', COLUMN, 0)]);
 
     expect(arrow.d).toBe(`M 1280 400 H ${COLUMN}`);
   });
 
   it('joins one arrow per pair even when pages fan into one target', () => {
     const frames = [frame('/', 0, 0), frame('/b', 0, 1000), frame('/c', 0, 2000), frame('/t', COLUMN, 1000)];
-    const arrows = arrowsOf([{ from: '/', to: '/t' }, { from: '/b', to: '/t' }, { from: '/c', to: '/t' }], frames, 1);
+    const arrows = arrowsOf([{ from: '/', to: '/t' }, { from: '/b', to: '/t' }, { from: '/c', to: '/t' }], frames);
 
     expect(arrows.every((a) => a.d.endsWith(`H ${COLUMN}`))).toBe(true);
     expect(arrows.map((a) => a.to)).toEqual([arrows[0].to, arrows[0].to, arrows[0].to]);
@@ -381,7 +382,7 @@ describe('arrowsOf across columns', () => {
 
   it('keeps the line out of the cards of a column in between', () => {
     const frames = [frame('/', 0, 0), frame('/m', COLUMN, 0), frame('/t', COLUMN * 2, 0)];
-    const [arrow] = arrowsOf([{ from: '/', to: '/t' }], frames, 1);
+    const [arrow] = arrowsOf([{ from: '/', to: '/t' }], frames);
     const through = horizontals(arrow.d).filter(({ x1, x2 }) => Math.min(x1, x2) < COLUMN + 1280 && Math.max(x1, x2) > COLUMN);
 
     expect(through.length).toBeGreaterThan(0);
@@ -389,7 +390,7 @@ describe('arrowsOf across columns', () => {
   });
 
   it('comes back over the top of a page to its left and enters on its right side', () => {
-    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', COLUMN, 0), frame('/a', 0, 1000)], 1);
+    const [arrow] = arrowsOf([{ from: '/', to: '/a' }], [frame('/', COLUMN, 0), frame('/a', 0, 1000)]);
 
     expect(arrow.to).toEqual({ x: 1280, y: 1400 });
     expect(arrow.d).not.toContain('C');

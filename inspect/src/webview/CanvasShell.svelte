@@ -11,6 +11,7 @@
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
   import { FREEZE, PAINTED } from '../messages';
+  import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
   import { TICK_MS, meter } from './canvas-meter';
   import type { Hit } from './canvas-open';
@@ -19,7 +20,7 @@
   import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
   import { onDestroy, onMount, untrack } from 'svelte';
 
-  type Snapshot = { url: string; capped: boolean };
+  type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
 
   type Props = {
     frames: F[];
@@ -56,10 +57,11 @@
     onlabeldown?: (frame: F, event: PointerEvent) => void;
     ondblopen?: (frame: F, event: MouseEvent) => void;
     onuser?: () => void;
+    onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onlabeldown, ondblopen, onuser = () => undefined, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -87,6 +89,8 @@
   let pool = $state<string[]>([]);
   let loaded = $state(new Set<string>());
   let ready = $state(new Set<string>());
+  const painted: Record<string, Geometry> = {};
+  const paintedAt: Record<string, number> = {};
   const frameEls: Record<string, HTMLIFrameElement | undefined> = {};
   let queue: Promise<void> = Promise.resolve();
 
@@ -255,6 +259,8 @@
   });
 
   function forget(key: string) {
+    delete painted[key];
+    delete paintedAt[key];
     loaded = new Set([...loaded].filter((k) => k !== key));
     ready = new Set([...ready].filter((k) => k !== key));
   }
@@ -294,21 +300,44 @@
     }
   }
 
+  function tryReveal(key: string) {
+    const geometry = painted[key];
+    if (!geometry || ready.has(key)) {
+      return;
+    }
+    const picture = snapshots?.[key];
+    const verdict = revealOf({ picture: picture !== undefined, snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0) });
+    if (verdict === Reveal.Now) {
+      reveal(key);
+    }
+  }
+
+  $effect(() => {
+    void snapshots;
+    untrack(() => Object.keys(painted).forEach(tryReveal));
+  });
+
   function onpainted(event: MessageEvent) {
     if (event.data?.type !== PAINTED) {
       return;
     }
     const key = keyOfWindow(frameEls, event.source);
-    if (key !== null) {
-      reveal(key);
+    if (key === null || !event.data.geometry) {
+      key !== null && reveal(key);
+      return;
     }
+    painted[key] = event.data.geometry;
+    paintedAt[key] = performance.now();
+    tryReveal(key);
+    setTimeout(() => tryReveal(key), PATIENCE_MS);
+    onpaint(key, frameEls[key]!, event.data.geometry);
   }
 
   onMount(() => (window.addEventListener('message', onpainted), () => window.removeEventListener('message', onpainted)));
 
   function onload(key: string) {
     settled(key);
-    setTimeout(() => reveal(key), PAINT_FALLBACK_MS);
+    setTimeout(() => painted[key] === undefined && reveal(key), PAINT_FALLBACK_MS);
     if (snapshots) {
       setTimeout(() => freeze(key), FREEZE_DELAY_MS);
     }
@@ -448,7 +477,7 @@
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} class:blend={imageOf(frame.key) !== undefined} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
         <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)}></button>
       </div>
@@ -637,6 +666,12 @@
   iframe.shown {
     visibility: visible;
     opacity: 1;
+  }
+
+  iframe.blend {
+    transition:
+      opacity var(--swap-blend, 300ms) linear,
+      visibility 0s linear;
   }
 
   .debug {
