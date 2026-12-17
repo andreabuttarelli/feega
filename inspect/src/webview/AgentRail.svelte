@@ -28,7 +28,7 @@
           <span {...props} class="tip-wrap">
             <RailTip label={def.name} detail={lastTitle(def.slug, chats)}>
               <button type="button" class="agent" class:on={current === def.slug || open.includes(def.slug)} data-open={open.includes(def.slug) ? '' : undefined} aria-label={def.name} data-testid="rail-agent" data-slug={def.slug} data-status={status} onclick={() => onpick(def)}>
-                <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={26} badge={Badge.Hidden} busy={status === AgentStatus.Working} />
+                <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={16} badge={Badge.Hidden} busy={status === AgentStatus.Working} />
                 {#if status === AgentStatus.Working}<span class="dot working" data-testid="agent-dot"><WorkingDot /></span>{:else if status !== AgentStatus.Idle}<span class="dot {status}" data-testid="agent-dot"></span>{/if}
                 {#if count}<span class="count" data-testid="agent-unread">{count.text}</span>{/if}
               </button>
@@ -103,12 +103,12 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-md, 8px);
-    background: none;
+    background: var(--ui-hover);
     cursor: pointer;
   }
 
@@ -125,8 +125,8 @@
     position: absolute;
     bottom: 1px;
     right: 1px;
-    width: 9px;
-    height: 9px;
+    width: 7px;
+    height: 7px;
     box-sizing: border-box;
     border-radius: 50%;
     border: 1.5px solid var(--ui-panel);
@@ -152,7 +152,7 @@
     display: grid;
     place-items: center;
     border: 0;
-    --working-dot-size: 9px;
+    --working-dot-size: 7px;
   }
 
   .dot.done {
@@ -167,8 +167,8 @@
   .add {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 1px dashed var(--ui-divider);
     border-radius: var(--ui-radius-md, 8px);
