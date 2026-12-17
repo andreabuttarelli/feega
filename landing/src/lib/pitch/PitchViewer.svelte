@@ -8,6 +8,8 @@
 
   const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'];
   const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp'];
+  const NEXT_KEYS_REFLOW = ['ArrowRight', 'Enter'];
+  const PREV_KEYS_REFLOW = ['ArrowLeft'];
   const PREV_ZONE = 0.3;
   const REFLOW_GUTTER = 44;
 
@@ -32,12 +34,12 @@
       return;
     }
 
-    if (NEXT_KEYS.includes(e.key)) {
+    if ((layout === Layout.Reflow ? NEXT_KEYS_REFLOW : NEXT_KEYS).includes(e.key)) {
       e.preventDefault();
       go(index + 1);
     }
 
-    if (PREV_KEYS.includes(e.key)) {
+    if ((layout === Layout.Reflow ? PREV_KEYS_REFLOW : PREV_KEYS).includes(e.key)) {
       e.preventDefault();
       go(index - 1);
     }
