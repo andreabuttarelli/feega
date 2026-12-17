@@ -22,3 +22,5 @@ export function revealOf({ picture, snapshot, live, waitedMs, visible, moving }:
 
   return Reveal.Wait;
 }
+
+export const retakeNeeded = (snapshot: Geometry | undefined, live: Geometry): boolean => !sameGeometry(snapshot, live);

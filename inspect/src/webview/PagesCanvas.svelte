@@ -35,7 +35,7 @@
   import { sessionSnaps } from './canvas-session';
   import type { CachedSnap } from '../host/flows-cache';
   import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
-  import { sameGeometry, type Geometry } from './canvas-geometry';
+  import { retakeNeeded, type Geometry } from './canvas-geometry';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, type CanvasView, type Point, type Viewport } from './canvas-view';
@@ -181,7 +181,7 @@
 
   function retake(key: string, frame: HTMLIFrameElement, geometry: Geometry) {
     const f = layout.frames.find((one) => one.key === key);
-    if (!f || f.target === null || retaking.has(key) || !snaps[key] || sameGeometry(snaps[key].geometry, geometry)) {
+    if (!f || f.target === null || retaking.has(key) || !retakeNeeded(snaps[key]?.geometry, geometry)) {
       return;
     }
     const job = jobOf(f);

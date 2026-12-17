@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PATIENCE_MS, Reveal, revealOf, sameGeometry, type Geometry } from './canvas-geometry';
+import { PATIENCE_MS, Reveal, retakeNeeded, revealOf, sameGeometry, type Geometry } from './canvas-geometry';
 
 const CALM = { visible: true, moving: false };
 const LIVE: Geometry = { width: 1440, height: 900, dpr: 2, scrollY: 0, scheme: 'light' };
@@ -63,5 +63,19 @@ describe('a card the user is looking at while the view moves', () => {
 
   it('has no picture to keep, so it shows at once', () => {
     expect(revealOf({ picture: false, snapshot: undefined, live: LIVE, waitedMs: 0, visible: true, moving: true })).toBe(Reveal.Now);
+  });
+});
+
+describe('when a picture is taken from the live frame', () => {
+  it('is taken when the card has no picture yet', () => {
+    expect(retakeNeeded(undefined, LIVE)).toBe(true);
+  });
+
+  it('is taken when the picture was made at another geometry', () => {
+    expect(retakeNeeded({ ...LIVE, width: 390 }, LIVE)).toBe(true);
+  });
+
+  it('is not taken when the picture already matches', () => {
+    expect(retakeNeeded({ ...LIVE }, LIVE)).toBe(false);
   });
 });

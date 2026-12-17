@@ -231,7 +231,7 @@ await page.screenshot({ path: join(SHOTS, `perf-${TAG}-overview.png`) });
 
 await page.evaluate(() => {
   const w = window as any;
-  w.__session = { moving: 0, still: 0, off: 0 };
+  w.__session = { moving: 0, still: 0, off: 0, skeleton_moving: 0, skeleton_still: 0, skeleton_off: 0 };
   const world = document.querySelector('[data-testid=pages-canvas] .world') as HTMLElement;
   let last = world.style.transform;
   let movedAt = 0;
@@ -249,12 +249,11 @@ await page.evaluate(() => {
       if (el.tagName !== 'IFRAME' || !el.classList.contains('shown') || (m.oldValue ?? '').includes('shown')) {
         return;
       }
-      if ((el.closest('[data-testid=canvas-frame]') as HTMLElement | null)?.dataset.snap !== 'true') {
-        return;
-      }
+      const hasPicture = (el.closest('[data-testid=canvas-frame]') as HTMLElement | null)?.dataset.snap === 'true';
       const r = el.getBoundingClientRect();
       const onScreen = r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
-      const key = !onScreen ? 'off' : performance.now() - movedAt < 300 ? 'moving' : 'still';
+      const kind = !onScreen ? 'off' : performance.now() - movedAt < 300 ? 'moving' : 'still';
+      const key = hasPicture ? kind : `skeleton_${kind}`;
       w.__session[key]++;
     })
   ).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
@@ -275,6 +274,34 @@ if (process.env.PAN) {
     extent = await extentOf();
   }
   await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__sk = { frames: 0, withSkeleton: 0, cardFrames: 0, skeletonCards: 0, worst: 0 };
+    w.__skOn = true;
+    const look = () => {
+      let cards = 0;
+      let skeletons = 0;
+      document.querySelectorAll('[data-testid=canvas-frame]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 80 || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) {
+          return;
+        }
+        cards++;
+        const shown = el.querySelector('iframe.shown') !== null;
+        const picture = (el as HTMLElement).dataset.snap === 'true';
+        if (!shown && !picture) {
+          skeletons++;
+        }
+      });
+      w.__sk.frames++;
+      w.__sk.cardFrames += cards;
+      w.__sk.skeletonCards += skeletons;
+      w.__sk.withSkeleton += skeletons > 0 ? 1 : 0;
+      w.__sk.worst = Math.max(w.__sk.worst, skeletons);
+      w.__skOn && requestAnimationFrame(look);
+    };
+    look();
+  });
   const STEP = 40;
   const sweep = async (dx: number, dy: number, total: number, pause: number) => {
     for (let moved = 0; moved < total; moved += STEP) {
@@ -290,7 +317,7 @@ if (process.env.PAN) {
   await sweep(-1, 0, extent.w, 4);
   await sweep(0, -1, extent.h, 4);
   await page.waitForTimeout(3000);
-  const session = await page.evaluate(() => (window as any).__session);
+  const session = await page.evaluate(() => ({ ...(window as any).__session, ...(window as any).__sk }));
   const settled2 = await page.evaluate(() => ({ ready: document.querySelectorAll('iframe[data-ready=true]').length, snaps: document.querySelectorAll('[data-snap=true]').length }));
   writeFileSync(join(SHOTS, `perf-${TAG}.json`), JSON.stringify({ pan: { extent, rows, session, settled2 } }, null, 2));
   console.log(TAG, 'PAN', JSON.stringify({ extent, rows, session, settled2 }));
