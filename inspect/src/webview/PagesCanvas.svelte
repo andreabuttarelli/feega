@@ -47,7 +47,6 @@
   import RecordedFlows from './RecordedFlows.svelte';
   import FlowsEmpty from './FlowsEmpty.svelte';
   import ExamplePicker from './ExamplePicker.svelte';
-  import { hintShown } from './flows-ask';
   import { cardBridge } from './card-bridge';
   import { PickMode, askViewOf, isElement, pointInCard, slotOf, worldRect } from './flow-picks';
   import { flowPicks } from './flow-picks.svelte';
@@ -1368,10 +1367,9 @@
     </div>
   {/snippet}
   {#snippet hud()}
-    {#if focus === null && flows.length === 0 && swarm === null}<div class="no-flows" data-testid="flows-none"><p>No flows yet. Record one and Feega draws every step as a screen.</p><button type="button" data-testid="flows-none-record" onclick={onrecord}>Record a flow</button></div>{/if}
+    {#if focus === null && flows.length === 0 && swarm === null}<FlowsEmpty {onask} />{/if}
     {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} width={SIZES[playFrame.size].width ?? playFrame.width} onexit={() => (playing = null)} />{/if}
     {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
-    {#if focus === null && details && hintShown({ flows: flows.length, pages: rowsIn.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
   {/snippet}
   {#snippet deviceRow(frame: CanvasFrame)}
     {@const Icon = DEVICE_ICON[frame.size] ?? Monitor}
@@ -1396,36 +1394,8 @@
     --canvas-dot: color-mix(in srgb, var(--ui-text) 11%, transparent);
   }
 
-  .no-flows {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: 5;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    transform: translate(-50%, -50%);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-sm, 13px);
-    text-align: center;
-  }
 
-  .no-flows p {
-    margin: 0;
-    max-width: 28em;
-  }
 
-  .no-flows button {
-    padding: 8px 16px;
-    border: 0;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-text);
-    color: var(--ui-panel);
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-  }
 
 
 
