@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
-import { LIVE_CAP, VISIBLE_MARGIN, liveSet, visibleKeys } from './canvas-live';
+import { LIVE_CAP, VISIBLE_MARGIN, liveSet, prefetchMargin, visibleKeys } from './canvas-live';
 
 const pages = Array.from({ length: 10 }, (_, i) => ({ route: `/p${i}`, dynamic: i === 9 }));
 const { frames } = layoutCanvas(pages, CANVAS_COLUMNS);
@@ -74,5 +74,19 @@ describe('liveSet cap', () => {
 
   it('wakes as many as the canvas allows', () => {
     expect(liveSet(many, home, viewport, [], 0, 12)).toHaveLength(12);
+  });
+});
+
+describe('prefetch margin', () => {
+  it('is a whole viewport on the longer side, never less than the fixed margin', () => {
+    expect(prefetchMargin({ w: 1440, h: 900 })).toBe(1440);
+    expect(prefetchMargin({ w: 100, h: 80 })).toBe(VISIBLE_MARGIN);
+  });
+
+  it('makes a card one viewport away live before it enters the view', () => {
+    const viewport = { w: 1000, h: 800 };
+    const far = [{ key: 'a', target: '/a', x: 1500, y: 0, width: 400, height: 300 }];
+
+    expect(liveSet(far, { scale: 1, x: 0, y: 0 }, viewport, [])).toEqual(['a']);
   });
 });

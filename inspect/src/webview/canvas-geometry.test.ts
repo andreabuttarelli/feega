@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PATIENCE_MS, Reveal, revealOf, sameGeometry, type Geometry } from './canvas-geometry';
 
+const CALM = { visible: true, moving: false };
 const LIVE: Geometry = { width: 1440, height: 900, dpr: 2, scrollY: 0, scheme: 'light' };
 
 describe('two frames at the same geometry', () => {
@@ -25,22 +26,42 @@ describe('two frames at the same geometry', () => {
 
 describe('when the live frame may replace the picture', () => {
   it('shows at once over a card that has no picture', () => {
-    expect(revealOf({ picture: false, snapshot: undefined, live: LIVE, waitedMs: 0 })).toBe(Reveal.Now);
+    expect(revealOf({ picture: false, snapshot: undefined, live: LIVE, waitedMs: 0, ...CALM })).toBe(Reveal.Now);
   });
 
   it('shows at once over a picture taken at the same geometry', () => {
-    expect(revealOf({ picture: true, snapshot: { ...LIVE }, live: LIVE, waitedMs: 0 })).toBe(Reveal.Now);
+    expect(revealOf({ picture: true, snapshot: { ...LIVE }, live: LIVE, waitedMs: 0, ...CALM })).toBe(Reveal.Now);
   });
 
   it('waits for a refreshed picture when the geometry differs', () => {
-    expect(revealOf({ picture: true, snapshot: { ...LIVE, width: 390 }, live: LIVE, waitedMs: 0 })).toBe(Reveal.Wait);
+    expect(revealOf({ picture: true, snapshot: { ...LIVE, width: 390 }, live: LIVE, waitedMs: 0, ...CALM })).toBe(Reveal.Wait);
   });
 
   it('shows at once over a picture that predates geometry, which nothing can be checked against', () => {
-    expect(revealOf({ picture: true, snapshot: undefined, live: LIVE, waitedMs: 0 })).toBe(Reveal.Now);
+    expect(revealOf({ picture: true, snapshot: undefined, live: LIVE, waitedMs: 0, ...CALM })).toBe(Reveal.Now);
   });
 
   it('gives up waiting after the patience runs out', () => {
-    expect(revealOf({ picture: true, snapshot: { ...LIVE, width: 390 }, live: LIVE, waitedMs: PATIENCE_MS })).toBe(Reveal.Now);
+    expect(revealOf({ picture: true, snapshot: { ...LIVE, width: 390 }, live: LIVE, waitedMs: PATIENCE_MS, ...CALM })).toBe(Reveal.Now);
+  });
+});
+
+describe('a card the user is looking at while the view moves', () => {
+  const SAME = { picture: true, snapshot: { ...LIVE }, live: LIVE, waitedMs: PATIENCE_MS };
+
+  it('keeps its picture, even at the same geometry and past the patience', () => {
+    expect(revealOf({ ...SAME, visible: true, moving: true })).toBe(Reveal.Wait);
+  });
+
+  it('swaps once the view is still', () => {
+    expect(revealOf({ ...SAME, visible: true, moving: false })).toBe(Reveal.Now);
+  });
+
+  it('swaps while moving when the card is off screen', () => {
+    expect(revealOf({ ...SAME, visible: false, moving: true })).toBe(Reveal.Now);
+  });
+
+  it('has no picture to keep, so it shows at once', () => {
+    expect(revealOf({ picture: false, snapshot: undefined, live: LIVE, waitedMs: 0, visible: true, moving: true })).toBe(Reveal.Now);
   });
 });

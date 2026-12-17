@@ -4,7 +4,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import type { Snippet } from 'svelte';
   import type { Bounds } from './canvas-layout';
-  import { LIVE_CAP, liveSet } from './canvas-live';
+  import { LIVE_CAP, liveSet, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
   import { labelMetrics } from './canvas-labels';
   import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
@@ -300,13 +300,19 @@
     }
   }
 
+  function onScreen(key: string) {
+    const frame = frames.find((f) => f.key === key);
+
+    return frame !== undefined && touches(frame, view, viewport, 0);
+  }
+
   function tryReveal(key: string) {
     const geometry = painted[key];
     if (!geometry || ready.has(key)) {
       return;
     }
     const picture = snapshots?.[key];
-    const verdict = revealOf({ picture: picture !== undefined, snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0) });
+    const verdict = revealOf({ picture: picture !== undefined, snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0), visible: onScreen(key), moving: view !== settledView });
     if (verdict === Reveal.Now) {
       reveal(key);
     }
@@ -314,6 +320,7 @@
 
   $effect(() => {
     void snapshots;
+    void settledView;
     untrack(() => Object.keys(painted).forEach(tryReveal));
   });
 
@@ -670,7 +677,7 @@
 
   iframe.blend {
     transition:
-      opacity var(--swap-blend, 300ms) linear,
+      opacity var(--swap-blend, 120ms) linear,
       visibility 0s linear;
   }
 

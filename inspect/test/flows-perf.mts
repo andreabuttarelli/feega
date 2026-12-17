@@ -229,10 +229,42 @@ await page.waitForTimeout(4000);
 const settled = await page.evaluate(() => ({ ready: document.querySelectorAll('iframe[data-ready=true]').length, iframes: document.querySelectorAll('[data-testid=canvas-frame] iframe').length, snaps: document.querySelectorAll('[data-snap=true]').length, cards: document.querySelectorAll('[data-testid=canvas-frame]').length }));
 await page.screenshot({ path: join(SHOTS, `perf-${TAG}-overview.png`) });
 
+await page.evaluate(() => {
+  const w = window as any;
+  w.__session = { moving: 0, still: 0, off: 0 };
+  const world = document.querySelector('[data-testid=pages-canvas] .world') as HTMLElement;
+  let last = world.style.transform;
+  let movedAt = 0;
+  const watch = () => {
+    if (world.style.transform !== last) {
+      last = world.style.transform;
+      movedAt = performance.now();
+    }
+    requestAnimationFrame(watch);
+  };
+  watch();
+  new MutationObserver((ms) =>
+    ms.forEach((m) => {
+      const el = m.target as HTMLElement;
+      if (el.tagName !== 'IFRAME' || !el.classList.contains('shown') || (m.oldValue ?? '').includes('shown')) {
+        return;
+      }
+      if ((el.closest('[data-testid=canvas-frame]') as HTMLElement | null)?.dataset.snap !== 'true') {
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      const onScreen = r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+      const key = !onScreen ? 'off' : performance.now() - movedAt < 300 ? 'moving' : 'still';
+      w.__session[key]++;
+    })
+  ).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+});
+
 const desktop = await run(1);
 const throttled = await run(4);
+const session = await page.evaluate(() => (window as any).__session);
 if (process.env.FPS_ONLY) {
-  writeFileSync(join(SHOTS, `perf-${TAG}.json`), JSON.stringify({ firstCardsMs, firstLiveMs, settled, desktop, throttled, swaps: [], swapsObserved: 0 }, null, 2));
+  writeFileSync(join(SHOTS, `perf-${TAG}.json`), JSON.stringify({ firstCardsMs, firstLiveMs, settled, desktop, throttled, session, swaps: [], swapsObserved: 0 }, null, 2));
   process.exit(0);
 }
 
@@ -255,7 +287,7 @@ await page.evaluate(() => {
       const el = m.target as HTMLElement;
       if (el.tagName === 'IFRAME' && el.classList.contains('shown') && !(m.oldValue ?? '').includes('shown')) {
         const r = el.getBoundingClientRect();
-        w.__reveals.push({ at: performance.timeOrigin + performance.now(), picture: (el.closest('[data-testid=canvas-frame]') as HTMLElement | null)?.dataset.snap === 'true', rect: { x: r.x, y: r.y, width: r.width, height: r.height } });
+        w.__reveals.push({ at: performance.timeOrigin + performance.now(), picture: (el.closest('[data-testid=canvas-frame]') as HTMLElement | null)?.dataset.snap === 'true', rect: { x: r.x, y: r.y, width: r.width, height: r.height }, onScreen: r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight });
       }
     })
   ).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
@@ -271,7 +303,7 @@ await page.keyboard.up('Control');
 await page.waitForTimeout(2500);
 await page.locator('[data-testid="canvas-fit"]').click();
 await page.waitForTimeout(5000);
-const reveals: { at: number; picture: boolean; rect: { x: number; y: number; width: number; height: number } }[] = await page.evaluate(() => (window as any).__reveals);
+const reveals: { at: number; picture: boolean; onScreen: boolean; rect: { x: number; y: number; width: number; height: number } }[] = await page.evaluate(() => (window as any).__reveals);
 const moves: { at: number; t: string }[] = await page.evaluate(() => (window as any).__moves);
 await cdp.send('Page.stopScreencast');
 
@@ -325,7 +357,7 @@ gestureFrames.forEach((f, i) => {
 writeFileSync(join(videoDir, 'list.txt'), list.join('\n'));
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(videoDir, 'list.txt'), '-vf', 'fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-pix_fmt', 'yuv420p', join(SHOTS, `flows-${TAG}.mp4`)]);
 
-const result = { firstCardsMs, firstLiveMs, settled, desktop, throttled, swapsObserved: reveals.length, swapsStationary: still.length, swaps, screencastFrames: gestureFrames.length };
+const result = { firstCardsMs, firstLiveMs, settled, desktop, throttled, session, swapsObserved: reveals.length, onScreenSwapsMoving: reveals.filter((r) => r.picture && r.onScreen && !stationary(r.at)).length, onScreenSwapsStill: reveals.filter((r) => r.picture && r.onScreen && stationary(r.at)).length, offScreenSwaps: reveals.filter((r) => r.picture && !r.onScreen).length, swapsStationary: still.length, swaps, screencastFrames: gestureFrames.length };
 writeFileSync(join(SHOTS, `perf-${TAG}.json`), JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
 process.exit(0);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
-import { LIVE_CAP, MIN_LIVE_WIDTH, STICKY_MARGIN, VISIBLE_MARGIN, liveSet } from './canvas-live';
+import { LIVE_CAP, MIN_LIVE_WIDTH, STICKY_MARGIN, VISIBLE_MARGIN, liveSet, prefetchMargin } from './canvas-live';
 import { MAX_LOADING, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
 
 const pages = Array.from({ length: 12 }, (_, i) => ({ route: `/p${i}`, dynamic: i === 11 }));
@@ -26,7 +26,7 @@ describe('liveSet', () => {
 
   it('keeps a frame that drifted just past the margin when it was already live', () => {
     const f = frames[0];
-    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - VISIBLE_MARGIN - STICKY_MARGIN / 2, y: 0 };
+    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - prefetchMargin(viewport) - STICKY_MARGIN / 2, y: 0 };
 
     expect(liveSet(frames, view, viewport, [])).not.toContain(f.key);
     expect(liveSet(frames, view, viewport, [f.key])).toContain(f.key);
@@ -34,7 +34,7 @@ describe('liveSet', () => {
 
   it('drops a frame far beyond the sticky margin', () => {
     const f = frames[0];
-    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - VISIBLE_MARGIN - STICKY_MARGIN * 2, y: 0 };
+    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - prefetchMargin(viewport) - STICKY_MARGIN * 2, y: 0 };
 
     expect(liveSet(frames, view, viewport, [f.key])).not.toContain(f.key);
   });
