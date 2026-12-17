@@ -5,6 +5,7 @@
   import type { Snippet } from 'svelte';
   import type { Bounds } from './canvas-layout';
   import { LIVE_CAP, liveSet } from './canvas-live';
+  import { frameBatch } from './frame-batch';
   import { labelMetrics } from './canvas-labels';
   import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
@@ -119,6 +120,13 @@
 
   export function remember() {
     before ??= { view, touched };
+  }
+
+  export function settleNow(): boolean {
+    const moved = nudge.flush();
+    onview?.(view, viewport, touched);
+
+    return moved;
   }
 
   export function focusOn(target: Bounds) {
@@ -326,8 +334,11 @@
     touched = true;
     onuser();
     const action = wheelOf(e);
-    view = action.kind === 'zoom' ? zoomAround(view, action.factor, pointOf(e)) : panBy(view, action.dx, action.dy);
+    const point = pointOf(e);
+    nudge(action.kind === 'zoom' ? (current) => zoomAround(current, action.factor, point) : (current) => panBy(current, action.dx, action.dy));
   }
+
+  const nudge = frameBatch<CanvasView, (current: CanvasView) => CanvasView>({ read: () => view, step: (current, move) => move(current), commit: (next) => (view = next), schedule: (run) => void requestAnimationFrame(run) });
 
   function attach(node: HTMLElement) {
     node.addEventListener('wheel', onwheel, { passive: false });

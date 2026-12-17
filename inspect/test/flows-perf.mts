@@ -22,9 +22,27 @@ cdp.on('Page.screencastFrame', (event) => {
   void cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => undefined);
 });
 
+const heavy: { name: string; ms: number }[] = [];
+const heavySummary = () => {
+  const by = new Map<string, { n: number; ms: number }>();
+  heavy.forEach((h) => by.set(h.name, { n: (by.get(h.name)?.n ?? 0) + 1, ms: (by.get(h.name)?.ms ?? 0) + h.ms }));
+
+  return [...by.entries()].sort((a, b) => b[1].ms - a[1].ms).slice(0, 12).map(([name, v]) => ({ name, ...v }));
+};
+
 const trace = async (work: () => Promise<void>) => {
   const events: { name: string; ts: number }[] = [];
-  cdp.on('Tracing.dataCollected', (chunk) => chunk.value.forEach((e: { name: string; ts: number; ph: string }) => e.name === 'DrawFrame' && events.push({ name: e.name, ts: e.ts })));
+  heavy.length = 0;
+  cdp.on('Tracing.dataCollected', (chunk) =>
+    chunk.value.forEach((e: { name: string; ts: number; ph: string; dur?: number; args?: { data?: { url?: string; functionName?: string; type?: string } } }) => {
+      if (e.name === 'DrawFrame') {
+        events.push({ name: e.name, ts: e.ts });
+      }
+      if (e.ph === 'X' && (e.dur ?? 0) >= 20000 && e.name !== 'RunTask' && e.name !== 'ThreadControllerImpl::RunTask') {
+        heavy.push({ name: `${e.name} ${e.args?.data?.functionName ?? e.args?.data?.type ?? ''} ${(e.args?.data?.url ?? '').split('/').slice(-2).join('/')}`.trim(), ms: Math.round(e.dur! / 1000) });
+      }
+    })
+  );
   const done = new Promise<void>((resolve) => cdp.once('Tracing.tracingComplete', () => resolve()));
   await cdp.send('Tracing.start', { categories: 'cc,disabled-by-default-devtools.timeline.frame,devtools.timeline', transferMode: 'ReportEvents' });
   await work();
@@ -81,7 +99,7 @@ const run = async (throttle: number) => {
   });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
-  return { ...traced, ...out };
+  return { ...traced, ...out, heavy: heavySummary() };
 };
 
 const decode = async (shots: string[]) => {

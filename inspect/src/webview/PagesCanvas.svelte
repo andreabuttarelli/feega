@@ -211,7 +211,8 @@
   });
 
   onDestroy(() => {
-    if (saveTimer !== undefined) {
+    const moved = shell?.settleNow() ?? false;
+    if (moved || saveTimer !== undefined) {
       flushState();
     }
     clearTimeout(snapTimer);
@@ -244,7 +245,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => ((devices = toggleDevice(devices, route, size)), planLayout());
-  let shell = $state<{ remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void }>();
+  let shell = $state<{ remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
