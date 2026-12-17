@@ -6,6 +6,7 @@ import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
 import { Entry } from './project-choice';
 import { Check } from '../../cli/lib/figma-sites/import-site';
 import { IMPORT_URL_HINT, importUrlOf } from '../../cli/lib/figma-sites/import-url';
+import { SCORE_URL_HINT, scoreUrlOf } from './score/url';
 import { folderNameOf } from '../../cli/lib/figma-sites/project';
 
 export enum Run {
@@ -21,10 +22,16 @@ export enum Run {
   PrComment = 'pr-comment',
   Check = 'check',
   Import = 'import',
+  Score = 'score',
   Error = 'error'
 }
 
 export const opensBrowser = (browser: Browser, interactive: boolean): boolean => browser === Browser.Open && interactive;
+
+export enum Output {
+  Table = 'table',
+  Json = 'json'
+}
 
 export enum SignInMode {
   Browser = 'browser',
@@ -44,6 +51,7 @@ export type Args =
   | { run: Run.DeviceId }
   | { run: Run.Check; url: string; routes: string[]; out: string }
   | { run: Run.Import; url: string; dir: string; check: Check }
+  | { run: Run.Score; url: string; output: Output; out: string }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
@@ -156,7 +164,17 @@ Needs Node and a browser: it installs Playwright for itself on first use.
 
   --skip-check  copy only: no build, no comparison`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE).replaceAll(NPX_COMMAND, command);
+const SCORE_USAGE = `
+
+Usage: npx feega score <address> [--json] [--out dir]
+
+Scores the design of a public page from 0 to 100: opens it at desktop
+(1440px) and phone (390px) size, measures type, colour, spacing, layout,
+copy and AI-slop tells, and saves a screenshot of each size in [dir]
+(default: feega-score). --json prints the full result for a coding agent.
+Needs Node and a browser: it installs Playwright for itself on first use.`;
+
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
@@ -166,6 +184,10 @@ const REVIEW_COMMAND = 'review-link';
 const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
 const IMPORT_COMMAND = 'import';
+const SCORE_COMMAND = 'score';
+const JSON_FLAG = '--json';
+const OUT_FLAG = '--out';
+const DEFAULT_SHOTS = 'feega-score';
 const SKIP_CHECK_FLAG = '--skip-check';
 const DEFAULT_REPORT = 'report.json';
 const NO_REPORT = 'pr-comment needs the report file';
@@ -248,6 +270,31 @@ function checkRun(flags: string[], cwd: string): Args {
   return { run: Run.Check, url: found.url, routes: found.routes, out: found.out };
 }
 
+function scoreRun(rest: string[], cwd: string): Args {
+  let output = Output.Table;
+  let out = resolve(cwd, DEFAULT_SHOTS);
+  let address: string | undefined;
+
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === JSON_FLAG) {
+      output = Output.Json;
+    } else if (rest[i] === OUT_FLAG && rest[i + 1]) {
+      out = resolve(cwd, rest[++i]);
+    } else if (rest[i].startsWith('-')) {
+      return { run: Run.Error, reason: `unknown or invalid option ${rest[i]}` };
+    } else {
+      address = rest[i];
+    }
+  }
+
+  const url = scoreUrlOf(address ?? '');
+  if (!url) {
+    return { run: Run.Error, reason: SCORE_URL_HINT };
+  }
+
+  return { run: Run.Score, url, output, out };
+}
+
 function importRun(rest: string[], cwd: string): Args {
   const check = rest.includes(SKIP_CHECK_FLAG) ? Check.Skip : Check.Run;
   const unknown = rest.find((arg) => arg.startsWith('-') && arg !== SKIP_CHECK_FLAG);
@@ -299,6 +346,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === CHECK_COMMAND) {
     return checkRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === SCORE_COMMAND) {
+    return scoreRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === IMPORT_COMMAND) {

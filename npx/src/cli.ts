@@ -28,6 +28,8 @@ import { runPrComment } from './pr-comment';
 import { ghRun } from './gh';
 import { fetchStatuses, loadPlaywright, openProbe } from './check/browser';
 import { runCheck } from './check/command';
+import { openGrader } from './score/browser';
+import { runScore } from './score/command';
 import { runImportCommand } from './import-command';
 import { homeMigration, runImport } from '../../cli/lib/figma-sites/run-import';
 import { printDeviceId } from './device-id-cli';
@@ -247,6 +249,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.Check) {
     return runCheck({ url: args.url, routes: args.routes, out: args.out, say, open: async () => openProbe(await loadPlaywright(process.cwd()), __dirname), statuses: fetchStatuses(args.url) });
+  }
+  if (args.run === Run.Score) {
+    return runScore({ url: args.url, output: args.output, out: args.out, say, open: () => openGrader((line) => say(`feega: ${line}`), __dirname) });
   }
   if (args.run === Run.Import) {
     return runImportCommand({ url: args.url, dir: args.dir, cwd: process.cwd(), check: args.check, say, run: runImport });

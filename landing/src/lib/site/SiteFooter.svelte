@@ -2,6 +2,7 @@
   import { lower } from './lower';
   import { LEGAL_DOCS } from './legal';
   import Mark from './Mark.svelte';
+  import NightCity from './home/NightCity.svelte';
   import { COFFEE_URL, DOCS_URL, GITHUB_URL, SOCIAL_LINKS, STORY_URL } from './links';
   import { PRICING_PATH } from './paths';
   import { AGENCIES_PATH } from './agencies';
@@ -18,6 +19,8 @@
   const year = new Date().getFullYear();
 </script>
 
+<div class="night">
+<NightCity startsAt=".mark-box" />
 <footer class="site-foot">
   <div class="top">
     <div class="about">
@@ -84,13 +87,20 @@
   </div>
 
 </footer>
+</div>
 
 <style>
+  .night {
+    position: relative;
+    overflow: hidden;
+    background: #000;
+  }
+
   .site-foot {
+    position: relative;
     max-width: 430px;
     margin: 0 auto;
-    padding: 42px 12px 12px;
-    background: #000;
+    padding: 42px 12px 72px;
   }
 
   .top {
@@ -234,7 +244,7 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    margin-top: 39px;
+    margin-top: 80px;
   }
 
   .sign {
@@ -258,7 +268,7 @@
 
   .legal {
     margin-top: 39px;
-    opacity: 0.5;
+    color: rgb(255 255 255 / 0.8);
   }
 
   .legal nav {
@@ -272,7 +282,7 @@
     .site-foot {
       width: min(var(--site-max), 100% - 64px);
       max-width: none;
-      padding: 41px 20px 20px;
+      padding: 41px 20px 80px;
     }
 
     .copy {
@@ -289,7 +299,7 @@
     }
 
     .base {
-      margin-top: 24px;
+      margin-top: 64px;
     }
 
     .mark {
@@ -311,7 +321,7 @@
   @media (min-width: 810px) and (max-width: 1199.98px) {
     .site-foot {
       max-width: none;
-      padding: 41px 24px 16px;
+      padding: 41px 24px 80px;
     }
 
     .mark-box {
@@ -324,7 +334,7 @@
     }
 
     .base {
-      margin-top: 21px;
+      margin-top: 64px;
     }
 
     .copy {

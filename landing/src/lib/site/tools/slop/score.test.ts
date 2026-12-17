@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandOf, BANDS, groupFindings, scoreOf, toFindings } from './score';
+import { bandOf, BANDS, groupFindings, groupScores, humanScoreOf, scoreOf, toFindings } from './score';
 import { Group, RULES, Severity } from './rules';
 
 const ids = (...list: string[]) => list.map((id) => ({ id, snippets: ['x'] }));
@@ -82,5 +82,23 @@ describe('bands', () => {
   it('call a clean page human and a heavy one slop', () => {
     expect(bandOf(0).label).toMatch(/human/);
     expect(bandOf(100).label).toMatch(/slop/);
+  });
+});
+
+describe('the instant score, higher is better', () => {
+  it('is 100 when nothing fires and falls as tells are found', () => {
+    expect(humanScoreOf([])).toBe(100);
+    expect(humanScoreOf(ids('purple-gradient'))).toBe(100 - scoreOf(ids('purple-gradient')));
+    expect(humanScoreOf(RULES.map((r) => ({ id: r.id, snippets: ['x'] })))).toBe(0);
+  });
+
+  it('scores each group on its own and keeps the group order', () => {
+    const copyRule = RULES.find((r) => r.group === Group.Copy)!;
+    const scores = groupScores([{ id: copyRule.id, snippets: ['x'] }]);
+
+    expect(scores.map((s) => s.group)).toEqual([Group.Copy, Group.Visual, Group.System]);
+    expect(scores[0].score).toBe(100 - copyRule.weight);
+    expect(scores[1].score).toBe(100);
+    expect(scores[2].score).toBe(100);
   });
 });

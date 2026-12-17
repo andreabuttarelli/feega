@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DESKTOP_FILES } from '../download/thanks';
-import { DOCS_URL, MARKETPLACE_URL, OPEN_VSX_URL } from '../links';
+import { DOCS_URL, EDITORS, MARKETPLACE_URL, OPEN_VSX_URL } from '../links';
 import { SITE_PATHS } from '../paths';
 import { THANKS_PATH } from '../download/path';
 import { COMPARE_CARDS } from './compare-cards';
 import { DOWNLOAD_CARDS, REQUIREMENT_LINKS } from './download-cards';
 
-const KNOWN_EXTERNAL = [MARKETPLACE_URL, OPEN_VSX_URL];
+const KNOWN_EXTERNAL = [MARKETPLACE_URL, OPEN_VSX_URL, ...EDITORS.map((editor) => editor.installUrl)];
 const KNOWN_TARGETS = DESKTOP_FILES.map((file) => file.target);
 
 const resolves = (href: string): boolean => {

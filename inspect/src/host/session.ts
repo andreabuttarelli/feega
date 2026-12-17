@@ -178,6 +178,8 @@ import { answerEmail, noticesFor } from './whats-new';
 import { sessionLoop } from './agent-loop/session-loop';
 import { AuditScope } from './design-audit/design-audit';
 import { impeccableAudit, installImpeccable } from './design-audit/impeccable';
+import { pageGrader } from './design-audit/page-grade';
+import { withScore } from './design-audit/score-audit';
 
 const ADAPTER_DIR = 'feega-adapters';
 const CHAT_IMAGES_DIR = 'feega-chat-images';
@@ -1964,7 +1966,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.Translations, table: await translationTable(root, m.locale) });
     },
     [ToHost.AuditPaths]: async () => post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) }),
-    [ToHost.DesignAudit]: async (m) => post({ kind: ToView.DesignFindings, scope: m.scope, ...(await impeccableAudit(root).run(m.scope, m.url)) }),
+    [ToHost.DesignAudit]: async (m) => post({ kind: ToView.DesignFindings, scope: m.scope, ...(await withScore(impeccableAudit(root), pageGrader(__dirname)).run(m.scope, m.url)) }),
     [ToHost.DesignAuditInstall]: async () => {
       await installImpeccable(root);
       await post({ kind: ToView.DesignFindings, scope: AuditScope.Source, ...(await impeccableAudit(root).run(AuditScope.Source)) });

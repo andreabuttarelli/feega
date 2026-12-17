@@ -66,6 +66,10 @@ export const ROUNDUPS: Readonly<Record<string, Article>> = {
         html: '<p>Check where the first edit lands before you make it. Figma Make commits locally on every prompt. Feega never commits or pushes: it edits the files on whatever branch you have checked out.</p>'
       },
       {
+        heading: 'Comparing component variants',
+        html: '<p>To see every state of one component side by side, read <a href="/alternatives/storybook-alternatives">Storybook alternatives for viewing variants</a>.</p>'
+      },
+      {
         heading: 'Which one fits',
         html: table(
           ['Your sticking point', 'Start here'],

@@ -53,6 +53,14 @@ One account, one team with roles (admin, developer, content editor, viewer), and
 2. Edit it from the design panel, including responsive sizes.
 3. Feega writes the change to your source. Every edit is a diff you can review and undo.
 
+### Shared components: edit everywhere or just one usage
+
+Before you edit, the impact label under the breadcrumb shows where the change will land and how many files it reaches, for example **Button component · used in 4 places**. Click it to see those files.
+
+To change a single usage, such as the checkout button, click **This element only** (Detach). Feega copies the component next to the original and points only that usage at the copy, so the other instances stay as they are. One undo puts it back.
+
+Detach works on React, Svelte, Vue and Astro components. More in the [docs](https://docs.feega.app/editing/edit-shared-component-or-one-instance/).
+
 ## Share live
 
 Share the app you are editing with a link. Teammates open it in the browser, with nothing to install, and see the same page. People who open the link are viewers by default, and you make a signed-in teammate an editor of the session. Their edits land in your source files as diffs you can review and undo. Content editors and viewers are free and unlimited. Live share and editing together are part of Feega Cloud. More in the [docs](https://docs.feega.app/editing/collaborate-live/).

@@ -1,0 +1,9 @@
+{
+  "name": "@feega/site-grade",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

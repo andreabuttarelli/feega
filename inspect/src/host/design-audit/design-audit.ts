@@ -16,6 +16,8 @@ export enum DesignSeverity {
 
 export type DesignFinding = { rule: string; name: string; description: string; severity: DesignSeverity; category: string; file: string | null; line: number; selector: string | null; snippet: string };
 
-export type DesignAuditResult = { state: AuditState; findings: DesignFinding[] };
+export type DesignScore = { score: number; letter: string; desktop: number; mobile: number; categories: { id: string; label: string; score: number; mobile: number; reason: string }[] };
+
+export type DesignAuditResult = { state: AuditState; findings: DesignFinding[]; score?: DesignScore; notice?: string };
 
 export type DesignAudit = { run: (scope: AuditScope, url?: string) => Promise<DesignAuditResult> };

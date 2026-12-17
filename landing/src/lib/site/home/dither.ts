@@ -7,7 +7,9 @@ export enum Scene {
   Dusk = 'dusk',
   Rings = 'rings',
   Rain = 'rain',
-  Skyline = 'skyline'
+  Skyline = 'skyline',
+  Scan = 'scan',
+  Trail = 'trail'
 }
 
 export const COLS = 150;
@@ -178,12 +180,84 @@ const skyline: Cell = (x, y) => {
   return ramp([DEEP, NAVY, BLUE, ORANGE, AMBER], y / (ROWS * 0.9), x, y);
 };
 
+const SCAN_LINE = 0.58;
+const PAGE_BLOCKS = [
+  { x0: 0.08, x1: 0.92, y0: 0.1, y1: 0.24 },
+  { x0: 0.08, x1: 0.46, y0: 0.32, y1: 0.8 },
+  { x0: 0.54, x1: 0.92, y0: 0.32, y1: 0.52 },
+  { x0: 0.54, x1: 0.92, y0: 0.6, y1: 0.8 }
+];
+
+const scan: Cell = (x, y) => {
+  const line = ROWS * SCAN_LINE;
+  if (Math.abs(y - line) < 1) {
+    return ORANGE;
+  }
+  const lit = y < line;
+  for (const block of PAGE_BLOCKS) {
+    const inside = x >= COLS * block.x0 && x <= COLS * block.x1 && y >= ROWS * block.y0 && y <= ROWS * block.y1;
+    if (inside) {
+      return lit ? BLUE : NAVY;
+    }
+  }
+  const glow = Math.max(0, 1 - Math.abs(y - line) / 14);
+  return ramp([INK, DEEP, EMBER], glow, x, y);
+};
+
+const TRAIL_STEP = 2;
+const TRAIL_LENGTH = COLS * 0.8;
+
+const trail: Cell = (x, y) => {
+  const centre = ROWS * 0.5 + Math.sin(x * 0.09) * ROWS * 0.24 + Math.sin(x * 0.23) * ROWS * 0.06;
+  const along = x / TRAIL_LENGTH;
+  if (x < TRAIL_LENGTH && Math.abs(y - centre) < 1.2 && x % TRAIL_STEP === 0) {
+    return ramp([BLUE, ORANGE, WHITE], along, x, y);
+  }
+  if (Math.abs(x - TRAIL_LENGTH) + Math.abs(y - centre) < 3) {
+    return WHITE;
+  }
+  return ramp([INK, DEEP], y / ROWS, x, y);
+};
+
 const SCENES: Readonly<Record<Scene, Cell>> = { [Scene.Tiles]: tiles, [Scene.Forge]: forge, [Scene.Sunset]: sunset, [Scene.Windows]: windows,
   [Scene.Terminal]: terminal,
   [Scene.Dusk]: dusk,
   [Scene.Rings]: rings,
   [Scene.Rain]: rain,
-  [Scene.Skyline]: skyline
+  [Scene.Skyline]: skyline,
+  [Scene.Scan]: scan,
+  [Scene.Trail]: trail
 };
 
 export const sceneCell = (scene: Scene, x: number, y: number): string => SCENES[scene](x, y);
+
+export interface Grid {
+  readonly cols: number;
+  readonly rows: number;
+  readonly blackRows?: number;
+}
+
+const NIGHT_SEED = 53;
+const NIGHT_BLOCK = 7;
+const NIGHT_CITY_ROWS = 32;
+const NIGHT_SKY_CURVE = 1.4;
+const NIGHT_MIN_HEIGHT_ROWS = 12;
+const NIGHT_WINDOW_FREE_ROWS = 26;
+const NIGHT_WINDOW_ODDS = 0.6;
+const NIGHT_SKY = [INK, DEEP, NAVY, BLUE];
+
+export const nightCell =
+  ({ rows, blackRows = 0 }: Grid): Cell =>
+  (x, y) => {
+    const block = Math.floor(x / NIGHT_BLOCK);
+    const height = NIGHT_MIN_HEIGHT_ROWS + hash(block, 0, NIGHT_SEED) * (NIGHT_CITY_ROWS - NIGHT_MIN_HEIGHT_ROWS);
+
+    if (y >= rows - height) {
+      const lit = hash(x, y, NIGHT_SEED) > NIGHT_WINDOW_ODDS && x % NIGHT_BLOCK > 0 && y % 3 === 0 && y < rows - NIGHT_WINDOW_FREE_ROWS;
+      return lit ? AMBER : CHAR;
+    }
+
+    const depth = Math.max(0, (y - blackRows) / (rows - blackRows));
+
+    return ramp(NIGHT_SKY, Math.pow(depth, NIGHT_SKY_CURVE), x, y);
+  };

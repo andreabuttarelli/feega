@@ -3,14 +3,15 @@
 
   const RADIUS = 86;
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-  const LOW_SCORE = 25;
+  const GOOD_SCORE = 75;
   const MAX_SCORE = 100;
 
   const arc = $derived((CIRCUMFERENCE * score) / MAX_SCORE);
-  const tone = $derived(score < LOW_SCORE ? '#2f6bff' : '#ff5100');
+  const calm = $derived(score >= GOOD_SCORE);
+  const tone = $derived(calm ? '#2f6bff' : '#ff5100');
 </script>
 
-<figure class="dial" aria-label={`Slop score ${score} out of 100, ${label}`}>
+<figure class="dial" aria-label={`AI slop score ${score} out of 100, ${label}`}>
   <svg viewBox="0 0 200 200" width="220" height="220" aria-hidden="true">
     <circle cx="100" cy="100" r={RADIUS} fill="none" stroke="#22252d" stroke-width="14" />
     <circle cx="100" cy="100" r={RADIUS} fill="none" stroke={tone} stroke-width="14" stroke-linecap="butt" stroke-dasharray={`${arc} ${CIRCUMFERENCE}`} transform="rotate(-90 100 100)" />
