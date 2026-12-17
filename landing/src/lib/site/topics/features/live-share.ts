@@ -36,7 +36,7 @@ export const LIVE_SHARE: Topic = {
     {
       heading: 'Letting a remote agent in',
       html: `<p>The same relay serves agents. Add the Feega connector to Claude, in the apps or in Claude Code, and Claude can ask your open session for the selected element, the list of changes and a screenshot, read files, and write files. Writing needs the developer role, a Feega account connected to GitHub that can push to the repository, and a session that reports the same repository as the project. Without those, the edit goes to GitHub instead and Claude is told so.</p>
-<p>When Claude writes in your session, the editor shows that Claude changed a file, with an Undo button, and the edit sits in Changes. Claude cannot write outside the project folder, and it cannot touch the protected files above. If you edit a file after Claude read it, your version wins and Claude reads again. A local agent can use the <code>feega_share</code> tool to start a link for you.</p>
+<p>When Claude writes in your session, the editor shows that Claude changed a file, with an Undo button, and the edit sits in Changes. Claude cannot write outside the project folder, and it cannot touch the protected files above. If you edit a file after Claude read it, your version wins and Claude reads again. A local agent can use the <code>feega_session share</code> tool to start a link for you.</p>
 <p>This is the part that is easy to over read, so to be exact: the agent runs in Claude's apps, not in Feega, and uses your own Claude plan. Feega adds no AI cost.</p>`
     },
     {

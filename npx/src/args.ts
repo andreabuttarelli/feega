@@ -104,7 +104,7 @@ Usage: npx feega connect <code>
 Joins a Feega Cloud session from this computer, so your own coding agent
 works on it: clones the repo (or uses this folder when it is the same repo
 and branch), then keeps files in sync both ways. Edits from the agent show
-live in the browser; the Cloud selection answers feega_selection over MCP.`;
+live in the browser; the Cloud selection answers feega_context selection over MCP.`;
 
 const REVIEW_USAGE = `
 

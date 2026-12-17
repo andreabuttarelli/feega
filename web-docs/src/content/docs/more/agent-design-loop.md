@@ -13,7 +13,7 @@ An agent that edits a page blind guesses at spacing, contrast and mobile. Five F
 
 | Tool | Returns |
 |---|---|
-| `feega_look` | A screenshot of a route at `desktop` (1440), `tablet` (768) or `phone` (390), and an outline of the visible elements. Pass `variant` to look at a variant instead of the base page. |
+| `feega_screenshot look` | A screenshot of a route at `desktop` (1440), `tablet` (768) or `phone` (390), and an outline of the visible elements. Pass `variant` to look at a variant instead of the base page. |
 | `feega_check` | The problems of one route, or of every static route: broken links, uncaught errors, failed requests, sideways scroll on a phone and clipped text. |
 | `feega_check score` | The design score of a route, measured on desktop and phone: overall, per screen, per category, and every finding with its selector, source file and line, measured value, why and fix. Pass `route`, or leave it out for the page shown in the editor. |
 | `feega_check compare` | The base page and a variant side by side as one image, and the source lines the variant changes. |
@@ -30,7 +30,7 @@ Text that is hard to read is marked `contrast N low`: under 4.5 to 1, or under 3
 
 `feega_check score` runs the same audit as the Audit design button in the Checks menu, in your editor. The score appears in the menu with a "run by" line naming your agent, and the findings are pinned on the elements. Pass `agent` to set the name; inside a Feega agent chat it is that agent's name. Like Audit design, it needs Chrome or Chromium; without one it returns a notice instead of a score.
 
-`feega_look` and `feega_check` open the page in their own headless browser. Errors the page throws before Feega's bridge loads are not seen.
+`feega_screenshot look` and `feega_check` open the page in their own headless browser. Errors the page throws before Feega's bridge loads are not seen.
 
 ## The loop
 
@@ -38,7 +38,7 @@ Your agent gets the loop as the `feega_design_loop` prompt of the server, and as
 
 1. Read `feega_design brief` and reuse its tokens.
 2. Create a variant and write the new files into it.
-3. `feega_look` on desktop and on phone.
+3. `feega_screenshot look` on desktop and on phone.
 4. `feega_check`, and fix every error first. Then `feega_check score`, and fix the lowest categories.
 5. Critique: hierarchy, spacing rhythm, contrast, alignment, mobile, consistency with the tokens.
 6. Edit the variant and look again, at most three rounds. Run `feega_check score` again to confirm the score rose.

@@ -6,6 +6,23 @@ const CONFIRMS = 'The user confirms in the Feega branch menu; the call waits up 
 
 export const FAMILIES: Family[] = [
   {
+    name: 'feega_context',
+    summary: 'What the user has in the running Feega editor. Needs Feega open in this project; no sign-in.',
+    actions: {
+      context: { tool: 'feega_context', hint: 'the composer block: selected elements with source, selector, component, and the view (page, width, breakpoint, theme, state); answers with nothing selected' },
+      selection: { tool: 'feega_selection', hint: 'the selected element: source file, line, selector, component, view; same text as Copy for agent' },
+      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
+    }
+  },
+  {
+    name: 'feega_screenshot',
+    summary: 'See the page the user looks at. Needs Feega open in this project; no sign-in.',
+    actions: {
+      screenshot: { tool: 'feega_screenshot', hint: 'image of the tab; selection true crops to the selected element' },
+      look: { tool: 'feega_look', hint: 'a page as a visitor sees it at a device width: screenshot plus an outline (role, text, size, position, colours, font, source file:line, low contrast flagged); variant looks at a design variant; use after every edit on desktop and phone' }
+    }
+  },
+  {
     name: 'feega_git',
     summary: 'Git of the project in the running Feega editor. Needs Feega open in this project. Switching branch or commit needs a clean tree and never stashes, resets or discards: a dirty tree returns outcome dirty.',
     actions: {
@@ -29,7 +46,10 @@ export const FAMILIES: Family[] = [
       apply: { tool: 'feega_variant_apply', hint: 'write its files into the project as one change, then delete it; refuses when a file changed since' },
       discard: { tool: 'feega_variant_discard', hint: 'delete a variant; real files untouched' },
       share: { tool: 'feega_variant_share', hint: 'share through git with the team (shared true, default) or keep local' },
-      to_page: { tool: 'feega_variant_to_page', hint: 'save as a new page route and delete the variant; refuses when the route exists or a file changed since' }
+      to_page: { tool: 'feega_variant_to_page', hint: 'save as a new page route and delete the variant; refuses when the route exists or a file changed since' },
+      proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs variant, agent, line (what changed and why)' },
+      proposal_list: { tool: 'feega_proposal_list', hint: 'proposals and their state' },
+      signals_pending: { tool: 'feega_signals_pending', hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
     }
   },
   {
@@ -57,13 +77,14 @@ export const FAMILIES: Family[] = [
   },
   {
     name: 'feega_session',
-    summary: 'The editing session and live sharing.',
+    summary: 'The editing session and live sharing. Sharing needs sign-in.',
     actions: {
       session: { tool: 'feega_session', hint: 'where the user edits: local or a Cloud room, with repo, branch, folder, people. Edit the files in the project folder in both' },
       apply: { tool: 'feega_session_apply', hint: 'commit the session changes onto the user branch as one commit' },
       discard: { tool: 'feega_session_discard', hint: `discard every change of the session. ${CONFIRMS}` },
       snapshot: { tool: 'feega_snapshot', hint: 'permanent named snapshot of a shared session; needs sessionId, name' },
-      stop: { tool: 'feega_stop', hint: 'stop sharing; visitors get a read-only snapshot; needs sessionId' }
+      stop: { tool: 'feega_stop', hint: 'stop sharing; visitors get a read-only snapshot; needs sessionId' },
+      share: { tool: 'feega_share', hint: 'share the running editor as a live link teammates open and comment on; starts the editor if none runs; every editor needs a Cloud seat, viewers are free' }
     }
   },
   {
@@ -97,15 +118,6 @@ export const FAMILIES: Family[] = [
     }
   },
   {
-    name: 'feega_proposal',
-    summary: 'Offer finished variants in the Feega Proposals inbox. Nothing applies until the user accepts.',
-    actions: {
-      create: { tool: 'feega_proposal_create', hint: 'needs variant, agent, line (what changed and why)' },
-      list: { tool: 'feega_proposal_list', hint: 'proposals and their state' },
-      signals_pending: { tool: 'feega_signals_pending', hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
-    }
-  },
-  {
     name: 'feega_app_tools',
     summary: 'Tools of the apps the team connected in Feega (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in.',
     actions: {
@@ -135,7 +147,8 @@ export const FAMILIES: Family[] = [
     summary: 'The agents of this project and the editors on this machine.',
     actions: {
       agents: { tool: 'feega_team', hint: 'slug, name, role and provider of each agent; message one with feega_message_agent' },
-      editors: { tool: 'feega_editors', hint: 'Feega editors running on this machine, with project and last use' }
+      editors: { tool: 'feega_editors', hint: 'Feega editors running on this machine, with project and last use' },
+      message: { tool: 'feega_message_agent', hint: 'message another agent by slug from agents; with wait true returns its reply, otherwise the reply arrives later in your thread; only inside a Feega agent chat; no messaging yourself or back along the chain' }
     }
   }
 ];

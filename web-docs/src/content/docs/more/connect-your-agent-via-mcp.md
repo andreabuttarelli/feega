@@ -84,22 +84,19 @@ Related tools are one tool with an `action`, like `feega_git` with `action: "sta
 
 | Tool | Returns |
 |---|---|
-| `feega_selection` | The selected element: source file and line, selector, component and view. The same text as **Copy for agent**. |
-| `feega_screenshot` | A screenshot of the tab you are looking at, as an image. Pass `selection` to crop it to the selected element. |
-| `feega_context` | The block the Agents chat attaches: selection, page, preview width, breakpoint, theme, state and focused component. Answers even with nothing selected. |
+| `feega_context` | `selection`: the selected element, with source file and line, selector, component and view, the same text as **Copy for agent**. `context`: the block the Agents chat attaches (selection, page, preview width, breakpoint, theme, state, focused component), even with nothing selected. `where`: the mode (design, design-system, flows, cms or changes) and what it has open, the same as the "Feega view" block of every Agents chat message. |
+| `feega_screenshot` | `screenshot`: the tab you are looking at, as an image; pass `selection` to crop it to the selected element. `look`: a page on desktop, tablet or phone with an outline of its elements. See [Let your agent see the page](/more/agent-design-loop/). |
 | `feega_changes` | The visual edits made in this session: property, value, scope and the files each one touched. Pass `format: "prompt"` for one block of those edits: file and line, kind, and the value before and after. **Copy for agent** in Changes is that block plus the open comments. |
-| `feega_where` | Where you are right now: the mode (design, design-system, flows, cms or changes) and what it has open: the page, the CMS collection and entry, the Flows frame and device. Every Agents chat message already carries the same "Feega view" block. |
 | `feega_edit` | Where your edits go. `state`: branch, destination, worktree and its base, pull request link, pending changes and files, action in progress, last error. `set_destination`: send edits to `current-branch` or a separate `worktree`. `open_pr`, `merge` and `discard_worktree` act on the worktree and you confirm in the branch menu. |
 | `feega_session` | `session`: where you edit, `local` or `cloud` with the repo, branch, folder and people of a [Feega Cloud session](/more/cloud-with-local-agent/). `apply`: apply the session as one commit on your branch. `discard`: discard every change of the session, you confirm in the branch menu. |
 | `feega_review` | `link`: a link that opens the change in Feega Cloud on any device, the pushed branch or the [live room](/more/cloud-with-local-agent/#send-a-review-link), with the `git push` to run when the branch is not on GitHub. The other actions are under Cloud tools. |
 | `feega_git` | `status`, `branches`, `commits`, `worktrees`, `branch_create`, `switch`, `checkout_commit` and `worktree_open`. See [Branches and worktrees](/editing/branches-and-worktrees/). |
-| `feega_team` | `editors`: the Feega editors running on this machine, with their project. `agents`: the agents of the project. |
-| `feega_message_agent` | Message an agent of the project. Only inside an agent chat opened from Feega. See [Agent team](/more/agent-team/). |
+| `feega_team` | `agents`: the agents of the project. `editors`: the Feega editors running on this machine, with their project. `message`: message an agent of the project, only inside an agent chat opened from Feega. See [Agent team](/more/agent-team/). |
 | `feega_app_tools` | `find` and `run` the tools of the apps your team connected in Connectors (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in to Feega. |
-| `feega_look`, `feega_check`, `feega_design` | See a page on desktop, tablet or phone. `feega_check` finds its problems (`check`), scores its design (`score`) and compares a variant with the base (`compare`). `feega_design` reads the design tokens (`brief`). See [Let your agent see the page](/more/agent-design-loop/). |
+| `feega_check`, `feega_design` | `feega_check` finds the problems of a page (`check`), scores its design (`score`) and compares a variant with the base (`compare`). `feega_design` reads the design tokens (`brief`). |
 | `feega_tokens` | `unlinked_colors`, `unlinked_text` and `detached_buttons` list raw colours, hand-set text and buttons that skip an existing style. `link_colors` and `link_text` link them through the running editor, so they appear in its undo and Changes; with no editor running they write the files directly and say so. See [Design system](/editing/design-system/). |
 
-Tools and actions named in the old one-tool-per-action form, like `feega_git_status`, keep working for one more release.
+Tools and actions named in the old one-tool-per-action form, like `feega_git status`, keep working for one more release.
 
 Every local tool takes an optional `project` folder to ask another editor. With several editors on one project, the one used last answers. When none is running, the tool says to open Feega in the project first, and names the projects that have it open.
 
@@ -107,7 +104,7 @@ Feega listens on `127.0.0.1` only. Each editor writes its port and a random toke
 
 ## Cloud tools
 
-`feega_share`, `feega_session` (`snapshot`, `stop`) and `feega_review` (`review`, `comments`, `resolve`) share the running editor as a live link, read the comments left on it and read the review. Live share is part of Feega Cloud: every editor who shares needs a seat, and viewers are free. `feega_share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription too. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a seat, they say Live share is part of Feega Cloud and point to the billing page.
+`feega_session share`, `feega_session` (`snapshot`, `stop`) and `feega_review` (`review`, `comments`, `resolve`) share the running editor as a live link, read the comments left on it and read the review. Live share is part of Feega Cloud: every editor who shares needs a seat, and viewers are free. `feega_session share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription too. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a seat, they say Live share is part of Feega Cloud and point to the billing page.
 
 ## Review rounds
 

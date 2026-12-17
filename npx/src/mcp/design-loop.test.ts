@@ -8,7 +8,7 @@ import { toolServer } from './server';
 
 const SKILL = readFileSync(join(__dirname, '../../../skills/feega/design-loop.md'), 'utf8');
 
-const STEPS = ['feega_design brief', 'feega_variant create', 'feega_variant write', 'feega_look', 'feega_check check', 'feega_check score', 'feega_check compare'];
+const STEPS = ['feega_design brief', 'feega_variant create', 'feega_variant write', 'feega_screenshot look', 'feega_check check', 'feega_check score', 'feega_check compare'];
 
 describe('the design loop the MCP teaches', () => {
   it('names each tool in the order of the loop', () => {

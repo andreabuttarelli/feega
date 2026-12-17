@@ -1,7 +1,7 @@
 export type Teammate = { slug: string; name: string; role: string; provider: string };
 
-export const MESSAGE_TOOL = 'feega_message_agent';
-export const TEAM_TOOL = 'feega_team';
+export const MESSAGE_TOOL = 'feega_team message';
+export const TEAM_TOOL = 'feega_team agents';
 
 const REACH = `To ask a teammate for something, call ${MESSAGE_TOOL} with its slug and your message. ${TEAM_TOOL} lists them again. Their reply comes back to you.`;
 

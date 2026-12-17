@@ -32,7 +32,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <textarea bind:value={text} rows="3" placeholder="Leave a comment" aria-label="Comment" data-testid="comment-input" autofocus {onkeydown}></textarea>
   {:else}
-    <p class="hint" data-testid="comments-hint">Comments need a shared session. Share this project from your coding agent (feega_share) to turn them on.</p>
+    <p class="hint" data-testid="comments-hint">Comments need a shared session. Share this project from your coding agent (feega_session share) to turn them on.</p>
   {/if}
   <div class="actions">
     <button type="button" class="link" onclick={oncancel}>Cancel</button>

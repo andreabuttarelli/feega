@@ -6,7 +6,7 @@ Improve a page with Feega by looking at it, not by guessing. Work in a variant s
 
 1. `feega_design brief`: read the tokens, type scale, breakpoints and DESIGN.md. Reuse them; do not invent new values.
 2. `feega_variant create` for the page, then edit by writing files into it with `feega_variant write`.
-3. `feega_look` on desktop, then on phone. Read the screenshot and the outline. Each outline line ends with the source file and line to edit.
+3. `feega_screenshot look` on desktop, then on phone. Read the screenshot and the outline. Each outline line ends with the source file and line to edit.
 4. `feega_check check` on the route, with the variant. Fix every error before polishing.
 5. `feega_check score` on the route. The editor shows the same score and pins, under your name.
 6. Critique against the checklist below.
@@ -26,10 +26,10 @@ Leave the variant for the human to review and apply. Never call feega_variant ap
 
 ## Reading the tools
 
-- `feega_look` returns the picture and `elements`, one line per element: `h1 "Plan your launch" 640x56 @320,96 #111111 on #ffffff Inter 48/56 700 src/Hero.svelte:4`. Size is width x height, position is x,y on the page. `omitted` counts what the outline left out.
+- `feega_screenshot look` returns the picture and `elements`, one line per element: `h1 "Plan your launch" 640x56 @320,96 #111111 on #ffffff Inter 48/56 700 src/Hero.svelte:4`. Size is width x height, position is x,y on the page. `omitted` counts what the outline left out.
 - `feega_check check` returns `issues` with route, severity, kind, message, the `src` file and line when the element is mapped, and `on`, the devices that saw it. Without a route it checks every static route on phone.
 - `feega_check score` returns `overall`, `desktop`, `phone`, `categories` and `findings`. Each finding has `selector`, `source` (file:line), `measured`, `why` and `fix`. Fix the findings with the lowest category scores first. It needs Chrome or Chromium; without one it returns a `notice`.
 - `feega_check compare` returns one image with Base on the left and the variant on the right, and `files`, the changed lines per file.
-- `variant` on `feega_look` points it at the variant instead of the base page.
+- `variant` on `feega_screenshot look` points it at the variant instead of the base page.
 
 If a tool says the page did not answer, the project has no `feega-source-map`: set it up first (section 1 of the Feega skill). If it says no headless browser is installed, ask the user to run `npx playwright install chromium`. Do not start the editor for them.

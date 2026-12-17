@@ -81,7 +81,7 @@
 
 <div class="comments" data-testid="comments">
   {#if !cloud.enabled}
-    <p class="empty" data-testid="comments-hint">Comments need a shared session. Share this project from your coding agent (feega_share) to turn them on.</p>
+    <p class="empty" data-testid="comments-hint">Comments need a shared session. Share this project from your coding agent (feega_session share) to turn them on.</p>
   {:else}
     <header>
       <span>{open} open</span>

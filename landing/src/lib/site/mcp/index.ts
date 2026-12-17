@@ -167,19 +167,15 @@ export const LOCAL_HEADING = 'what the local server adds';
 export const LOCAL_LEAD = 'It needs no sign-in. Open Feega in the project first, with npx feega or the VS Code panel.';
 
 export const LOCAL_TOOLS: readonly Tool[] = [
-  { name: 'feega_selection', what: 'The selected element: file, line, selector, component and view.', source: `${LOCAL}/local-tools.ts` },
-  { name: 'feega_screenshot', what: 'A screenshot of the tab you are looking at, cropped to the selection if you ask.', source: `${LOCAL}/local-tools.ts` },
-  { name: 'feega_context', what: 'The block the Agents chat attaches: selection, page, width, breakpoint and theme.', source: `${LOCAL}/local-tools.ts` },
+  { name: 'feega_context', what: 'The selected element, the block the Agents chat attaches, and where you are in the editor.', source: `${LOCAL}/families.ts` },
+  { name: 'feega_screenshot', what: 'A screenshot of the tab you are looking at, or the page on desktop, tablet or phone.', source: `${LOCAL}/families.ts` },
   { name: 'feega_changes', what: 'The visual edits of this session, with the files each one touched.', source: `${LOCAL}/local-tools.ts` },
-  { name: 'feega_where', what: 'The mode you are in and what it has open.', source: `${LOCAL}/local-tools.ts` },
-  { name: 'feega_look', what: 'The page on desktop, tablet or phone.', source: `${LOCAL}/loop-tools.ts` },
   { name: 'feega_check', what: 'Finds the problems of a page, scores its design and compares a variant with the base.', source: `${LOCAL}/families.ts` },
   { name: 'feega_design', what: 'Reads the design tokens of the project.', source: `${LOCAL}/families.ts` },
   { name: 'feega_session', what: 'Where you edit, and applies the session as one commit on your branch.', source: `${LOCAL}/families.ts` },
   { name: 'feega_edit', what: 'Sends edits to a worktree, then pushes it and opens a pull request.', source: `${LOCAL}/families.ts` },
   { name: 'feega_review', what: 'A link that opens the change in Feega Cloud on any device.', source: `${LOCAL}/families.ts` },
-  { name: 'feega_team', what: 'Lists the agents of the project.', source: `${LOCAL}/families.ts` },
-  { name: 'feega_message_agent', what: 'Messages one of them.', source: `${LOCAL}/team-tools.ts` }
+  { name: 'feega_team', what: 'Lists the agents of the project and messages one.', source: `${LOCAL}/families.ts` }
 ];
 
 export const CONTROL_HEADING = 'you stay in control';

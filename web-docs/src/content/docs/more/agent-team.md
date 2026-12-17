@@ -35,7 +35,7 @@ Two tools of the [local Feega MCP](/more/connect-your-agent-via-mcp/) are availa
 | Tool | What it does |
 | --- | --- |
 | `feega_team` | Lists the agents of the project. |
-| `feega_message_agent` | Sends a message to one of them, by slug. |
+| `feega_team message` | Sends a message to one of them, by slug. |
 
 The message goes to the latest chat of that agent in this project, or starts one in the background. It is prefixed with who sent it, for example `From Designer: …`, and the agent works on it as a normal turn.
 

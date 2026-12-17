@@ -19,7 +19,7 @@ describe('the team in the role prompt', () => {
   });
 
   it('says how to reach a teammate', () => {
-    expect(rolePrompt(polisher, DEFAULT_AGENTS)).toContain('feega_message_agent');
+    expect(rolePrompt(polisher, DEFAULT_AGENTS)).toContain('feega_team message');
   });
 
   it('says nothing about a team when the agent works alone', () => {

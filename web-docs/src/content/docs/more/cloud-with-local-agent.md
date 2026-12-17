@@ -33,9 +33,9 @@ Add the MCP server once, as in [Connect your agent via MCP](/more/connect-your-a
 
 | Tool | In a Cloud session |
 |---|---|
-| `feega_selection` | The element last selected in the Cloud page, by file and line. |
+| `feega_context selection` | The element last selected in the Cloud page, by file and line. |
 | `feega_session` | `cloud`, the repo, branch, folder and the people in the session. |
-| `feega_context` | The same as `feega_selection`. |
+| `feega_context` | The same as `feega_context selection`. |
 | `feega_team editors` | Lists the connected folder next to local editors. |
 | `feega_review link` | A link to this live room, to send for review. |
 

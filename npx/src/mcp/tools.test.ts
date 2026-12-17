@@ -54,8 +54,8 @@ describe('feega mcp tools', () => {
 
     const { tools } = await client.listTools();
 
-    expect(tools.map((t) => t.name).sort()).toEqual(['feega_app_tools', 'feega_changes', 'feega_check', 'feega_context', 'feega_deploy', 'feega_design', 'feega_edit', 'feega_git', 'feega_look', 'feega_message_agent', 'feega_point', 'feega_proposal', 'feega_review', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_share', 'feega_swarm', 'feega_team', 'feega_tokens', 'feega_variant', 'feega_where']);
-    expect(tools.find((t) => t.name === 'feega_share')!.inputSchema.properties).not.toHaveProperty('visitorsCanEdit');
+    expect(tools.map((t) => t.name).sort()).toEqual(['feega_app_tools', 'feega_changes', 'feega_check', 'feega_context', 'feega_deploy', 'feega_design', 'feega_edit', 'feega_git', 'feega_point', 'feega_review', 'feega_screenshot', 'feega_session', 'feega_swarm', 'feega_team', 'feega_tokens', 'feega_variant']);
+    expect(tools.find((t) => t.name === 'feega_session')!.inputSchema.properties).not.toHaveProperty('visitorsCanEdit');
     const session = tools.find((t) => t.name === 'feega_session')!.inputSchema as { required: string[]; oneOf: { properties: { action: { const: string } }; required?: string[] }[] };
     expect(session.required).toEqual(['action']);
     expect(session.oneOf.find((one) => one.properties.action.const === 'snapshot')!.required).toEqual(['sessionId', 'name']);
@@ -65,7 +65,7 @@ describe('feega mcp tools', () => {
     const { connect: ready, log, started } = rig();
     const client = await ready;
 
-    const result = await call(client, 'feega_share');
+    const result = await call(client, 'feega_session', { action: 'share' });
 
     expect(jsonOf(result)).toEqual({ url: 'https://s1.s.feega.app', id: 's1', expiresAt: '2026-11-21T22:00:00Z' });
     expect(log).toEqual(['ensure /work/shop']);
@@ -76,7 +76,7 @@ describe('feega mcp tools', () => {
     const { connect: ready, started } = rig();
     const client = await ready;
 
-    await call(client, 'feega_share', { dir: '/work/other' });
+    await call(client, 'feega_session', { action: 'share', dir: '/work/other' });
 
     expect(started[0]).toMatchObject({ dir: '/work/other' });
     expect(started[0]).not.toHaveProperty('visitorsCanEdit');
@@ -86,7 +86,7 @@ describe('feega mcp tools', () => {
     const { connect: ready, started } = rig();
     const client = await ready;
 
-    await call(client, 'feega_share', { visibility: 'org' });
+    await call(client, 'feega_session', { action: 'share', visibility: 'org' });
 
     expect(started[0]).toMatchObject({ visibility: 'org' });
   });
@@ -95,7 +95,7 @@ describe('feega mcp tools', () => {
     const { connect: ready, log, started } = rig();
     const client = await ready;
 
-    await call(client, 'feega_share', { url: 'http://127.0.0.1:4200/' });
+    await call(client, 'feega_session', { action: 'share', url: 'http://127.0.0.1:4200/' });
 
     expect(log).toEqual([]);
     expect(started[0].editorUrl).toBe('http://127.0.0.1:4200/');
@@ -104,7 +104,7 @@ describe('feega mcp tools', () => {
   it('tells the user to sign in when there is no account', async () => {
     const client = await rig({ shareFails: new CloudError(CloudFailure.NotSignedIn, 'x') }).connect;
 
-    const result = await call(client, 'feega_share');
+    const result = await call(client, 'feega_session', { action: 'share' });
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('npx feega');
@@ -114,7 +114,7 @@ describe('feega mcp tools', () => {
   it('points to the billing page when the plan is missing', async () => {
     const client = await rig({ shareFails: new CloudError(CloudFailure.PlanRequired, 'x', 402) }).connect;
 
-    const result = await call(client, 'feega_share');
+    const result = await call(client, 'feega_session', { action: 'share' });
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain(BILLING_URL);
@@ -123,7 +123,7 @@ describe('feega mcp tools', () => {
   it('tells the agent the team must subscribe when it has more than one editor', async () => {
     const client = await rig({ shareFails: new CloudError(CloudFailure.SeatsRequired, 'x', 402) }).connect;
 
-    const result = await call(client, 'feega_share');
+    const result = await call(client, 'feega_session', { action: 'share' });
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('more than one editor');
@@ -133,7 +133,7 @@ describe('feega mcp tools', () => {
   it('tells the agent to share by link when the team plan is missing', async () => {
     const client = await rig({ shareFails: new CloudError(CloudFailure.TeamRequired, 'x', 402) }).connect;
 
-    const result = await call(client, 'feega_share');
+    const result = await call(client, 'feega_session', { action: 'share' });
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('visibility link');
@@ -142,12 +142,12 @@ describe('feega mcp tools', () => {
   it('reports other failures with their message', async () => {
     const client = await rig({ shareFails: new Error('relay unreachable') }).connect;
 
-    expect(textOf(await call(client, 'feega_share'))).toContain('relay unreachable');
+    expect(textOf(await call(client, 'feega_session', { action: 'share' }))).toContain('relay unreachable');
   });
 
   it('lists open comments with file, line, column, selector and author', async () => {
     const client = await rig({ comments: [comment(), comment({ id: 'c2', resolvedAt: 'x' })] }).connect;
-    await call(client, 'feega_share');
+    await call(client, 'feega_session', { action: 'share' });
 
     const listed = jsonOf(await call(client, 'feega_review', { action: 'comments' }));
 
@@ -156,7 +156,7 @@ describe('feega mcp tools', () => {
 
   it('includes resolved comments when openOnly is false', async () => {
     const client = await rig({ comments: [comment(), comment({ id: 'c2', resolvedAt: 'x' })] }).connect;
-    await call(client, 'feega_share');
+    await call(client, 'feega_session', { action: 'share' });
 
     const listed = jsonOf(await call(client, 'feega_review', { action: 'comments', sessionId: 's1', openOnly: false }));
 
@@ -239,7 +239,7 @@ describe('feega mcp tools', () => {
   it('stops the share and releases the editor it started', async () => {
     const { connect: ready, log } = rig();
     const client = await ready;
-    await call(client, 'feega_share');
+    await call(client, 'feega_session', { action: 'share' });
 
     const result = jsonOf(await call(client, 'feega_session', { action: 'stop', sessionId: 's1' }));
 
@@ -250,7 +250,7 @@ describe('feega mcp tools', () => {
   it('leaves an editor it did not start alone', async () => {
     const { connect: ready, log } = rig();
     const client = await ready;
-    await call(client, 'feega_share', { url: 'http://127.0.0.1:4200/' });
+    await call(client, 'feega_session', { action: 'share', url: 'http://127.0.0.1:4200/' });
 
     await call(client, 'feega_session', { action: 'stop', sessionId: 's1' });
 

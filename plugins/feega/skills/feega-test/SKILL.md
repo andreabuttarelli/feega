@@ -71,7 +71,7 @@ Done when every item below is covered, each tied to a page and an element.
 - Blockers: what stopped a persona, with page and element.
 - Per persona: where they got stuck or gave up, and their mood low point.
 - Buy or no buy: `would_buy`, `would_sign_up`, top objection and quote, per persona, then the count across teams.
-- Top fixes, ranked by how many personas they hit. Each names the page, the element and, from `feega_look` on that route, the source `file:line`.
+- Top fixes, ranked by how many personas they hit. Each names the page, the element and, from `feega_screenshot look` on that route, the source `file:line`.
 - Confirm a suspected technical cause with `feega_check` on that route before you list it.
 
 End with the offer: "Fix with agent: I fix the top items in the source, then rerun the same team to compare." Edit only after the user says yes.
