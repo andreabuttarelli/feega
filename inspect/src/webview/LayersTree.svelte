@@ -143,7 +143,7 @@
     ondragstart={() => Object.assign(dragging, { source: node.source, name: node.name, component: node.component, parentFile })}
     ondragend={() => Object.assign(dragging, { source: null, hint: null })}
     ondragover={(e) => onOver(e, node)}
-    ondragleave={() => dragging.hint?.id === id && (dragging.hint = null)}
+    ondragleave={(e) => !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && dragging.hint?.id === id && (dragging.hint = null)}
     oncontextmenu={(e) => onContext(e, node)}
     ondrop={(e) => onDrop(e, node)}
   >

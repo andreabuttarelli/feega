@@ -709,15 +709,20 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   await page.goto(`http://127.0.0.1:${PANEL_PORT}/${visitor ? '?content' : ''}`);
   const frame = page.frameLocator('[data-testid=app-frame]');
-  await page.locator(options.opensOnFlows ? '[data-testid=pages-canvas]' : '.overlay').waitFor({ timeout: 240_000 });
+  await page.locator('[data-testid=pages-canvas], .overlay').and(page.locator(':visible')).first().waitFor({ timeout: 240_000 });
 
   let nextPick = 0;
+  const CANVAS_FRAME = '[data-testid=pages-canvas] [data-key$="::desktop"] iframe';
+
   async function pickAt(selector: string): Promise<Pick | null> {
-    const target = await frame.locator(selector).first().boundingBox();
-    const frameBox = await page.locator('[data-testid=app-frame]').boundingBox();
+    const paged = (await page.locator(CANVAS_FRAME).count()) > 0;
+    const live = paged ? page.frameLocator(CANVAS_FRAME) : frame;
+    const target = await live.locator(selector).first().boundingBox();
+    const frameBox = await page.locator(paged ? CANVAS_FRAME : '[data-testid=app-frame]').boundingBox();
+    const scale = paged ? frameBox!.width / ((await page.locator(CANVAS_FRAME).evaluate((el: HTMLIFrameElement) => el.clientWidth)) || frameBox!.width) : 1;
     const id = ++nextPick;
     const done = new Promise<Pick | null>((resolve) => picks.set(id, resolve));
-    await reply({ kind: ToView.Pick, id, x: target!.x - frameBox!.x + 4, y: target!.y - frameBox!.y + 4 });
+    await reply({ kind: ToView.Pick, id, x: (target!.x - frameBox!.x) / scale + 4, y: (target!.y - frameBox!.y) / scale + 4 });
     return done;
   }
 

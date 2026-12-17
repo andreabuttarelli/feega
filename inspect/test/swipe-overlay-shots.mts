@@ -75,7 +75,7 @@ await page.screenshot({ path: join(SHOTS, '01-rail-badge.png') });
 
 await panel.pickAt('#card');
 await page.waitForTimeout(SETTLE_MS);
-await page.locator('[data-testid=ask-agent-pill]').click();
+await page.getByRole('button', { name: 'Ask agent', exact: true }).first().click();
 await page.locator('[data-testid=ai-agent]').click();
 await page.locator('[data-testid=ai-agent-option][data-agent=opencode]').click();
 await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });
