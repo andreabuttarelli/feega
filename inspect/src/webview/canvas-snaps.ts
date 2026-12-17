@@ -78,11 +78,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     }
     outdated.delete(job.key);
     if (snap) {
-<<<<<<< HEAD
-      snaps.set(job.key, { ...snap, target: job.target, device: job.device });
-=======
-      snaps.set(job.key, { ...snap, branches: snap.branches ?? snaps.get(job.key)?.branches, target: job.target });
->>>>>>> b9068a2a9 (Speed up page view and add element overlays)
+      snaps.set(job.key, { ...snap, branches: snap.branches ?? snaps.get(job.key)?.branches, target: job.target, device: job.device });
     } else {
       failed.add(job.key);
     }
