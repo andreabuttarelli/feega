@@ -1,3 +1,4 @@
+import { WriteRoute } from '../proposals/chat-route';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { inside } from '@feega/live-edit/live-ask';
@@ -89,6 +90,7 @@ export type AiChatDeps = {
   adapters: Adapters;
   post: (message: ViewMessage) => unknown;
   write: (path: string, content: string, agent: string) => Promise<unknown>;
+  propose?: { write: (chat: string, agent: string, path: string, content: string) => Promise<WriteRoute>; settle: (chat: string) => unknown };
   record: (path: string, before: string, after: string, agent: string) => Promise<void>;
   policy: { get: () => Policy; set: (policy: Policy) => void };
   store: ChatStore;
@@ -219,6 +221,8 @@ export function aiChat(deps: AiChatDeps) {
       if (workdirOf(chat)) {
         await mkdir(dirname(join(rootOf(chat), rel)), { recursive: true });
         await writeFile(join(rootOf(chat), rel), content);
+      } else if ((await deps.propose?.write(chat.record.id, label(), rel, content)) === WriteRoute.Propose) {
+        return;
       } else {
         await deps.write(rel, content, label());
       }
@@ -229,6 +233,7 @@ export function aiChat(deps: AiChatDeps) {
   const recorded = async (chat: Chat) => {
     const watch = chat.watch;
     chat.watch = null;
+    deps.propose?.settle(chat.record.id);
     if (workdirOf(chat)) {
       return;
     }

@@ -10,7 +10,7 @@ export type InboxVariants = {
 
 const GONE = 'The proposal is gone';
 
-export function proposalInbox(root: () => string, variants: InboxVariants) {
+export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString()) {
   async function ready(): Promise<Proposal[]> {
     const open = (await listProposals(root())).filter((p) => p.state === ProposalState.Ready);
     const present = await Promise.all(open.map((p) => variants.has(p.variant)));
@@ -20,7 +20,7 @@ export function proposalInbox(root: () => string, variants: InboxVariants) {
 
   async function settle(id: string, state: ProposalState): Promise<void> {
     const found = (await listProposals(root())).find((p) => p.id === id);
-    const moved = found && moveTo(found, state);
+    const moved = found && moveTo(found, state, now());
     if (moved) {
       await saveProposal(root(), moved);
     }
@@ -47,5 +47,9 @@ export function proposalInbox(root: () => string, variants: InboxVariants) {
     await settle(id, ProposalState.Discarded);
   }
 
-  return { ready, accept, discard };
+  async function decided(): Promise<Proposal[]> {
+    return (await listProposals(root())).filter((p) => p.state === ProposalState.Accepted || p.state === ProposalState.Discarded);
+  }
+
+  return { ready, decided, accept, discard };
 }

@@ -58,6 +58,8 @@ import { PROPOSALS_DIR } from './proposals/proposal-store';
 import { watchUnder } from './variants-watch';
 import { runnerOf } from './git-runner';
 import { scan } from './signals/scan';
+import { chatProposals } from './proposals/chat-route';
+import { overviewOf } from './proposals/overview';
 import { projectFacts } from './signals/signal-facts';
 import { externalOffers } from './external-offers';
 import { externalPages } from './external-pages';
@@ -473,6 +475,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       set: (policy) => void platform.store(Stored.AiPolicy, policy)
     },
     write: agentWrote,
+    propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat) },
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
       if (!out.ok) {
@@ -794,7 +797,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
   const proposalsNow = proposalInbox(() => root, { has: async (id) => (await listVariants(root)).some((m) => m.id === id), apply: (id) => pageVariantsNow.apply(id), discard: (id) => pageVariantsNow.discard(id) });
-  const proposalsShown = async (refused?: string) => post({ kind: ToView.Proposals, proposals: await proposalsNow.ready(), refused });
+  const proposalsShown = async (refused?: string) => {
+    const proposals = await proposalsNow.ready();
+    post({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(root, proposals, await proposalsNow.decided()) });
+  };
+  const chatProposalsNow = chatProposals({ root: () => root, route: () => route, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
   const proposalAccepted = async (id: string) => {
     const out = await proposalsNow.accept(id);
     if (out.ok) {

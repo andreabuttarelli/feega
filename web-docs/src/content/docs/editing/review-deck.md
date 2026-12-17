@@ -1,0 +1,35 @@
+---
+title: Review deck
+description: Swipe through every change an agent made, one card at a time, before it touches your files.
+sidebar:
+  order: 22
+---
+
+The Overview screen opens on a deck of cards. Each card is one change waiting for review: a [proposal](/editing/proposals/) from an agent, or an edit a chat agent made to a UI file.
+
+Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, `.css`, `.scss`, `.html`) straight to your source. Their edits become a proposal, one per turn, and land on the deck. Other files, and everything you edit by hand, are written directly as before.
+
+## A card
+
+- A preview of the page at desktop width. Hold **Hold for before** (or the `B` key) to see the page without the change.
+- One line about the change, the agent and the page.
+- The number of files it touches.
+- Several versions of the same thing show as one card with a version pager.
+- A change that spans pages shows one preview per page, with a pager.
+
+A count on the Overview header says how many cards wait. With none, the deck says "Nothing to review".
+
+## Decide
+
+| Gesture | Key | What happens |
+|---|---|---|
+| Drag right | → | Accept: applies the change to your files. |
+| Drag left | ← | Discard: deletes the change. |
+| Drag up | ↑ | Open the change in the editor to tweak it by hand. |
+| Drag down | ↓ | Ask the agent for another version. |
+
+Accept and Discard wait four seconds. **Undo** or ⌘Z in that window brings the card back and nothing is written. When a card holds several versions, accepting applies the one you see and discards the rest.
+
+## What the agents did
+
+Below the deck, each agent has a line: changes accepted, discarded and still to review, for **Today** or **This week**, with its latest changes and the suggestions it has not acted on yet. Click a change to bring its card to the front, or a suggestion to open its page.

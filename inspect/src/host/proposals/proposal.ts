@@ -7,7 +7,7 @@ export enum ProposalState {
 
 export type ProposalSignal = { kind: string; fingerprint: string };
 
-export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string };
+export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; decidedAt?: string };
 
 const NEXT: Record<ProposalState, ProposalState[]> = {
   [ProposalState.Ready]: [ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed],
@@ -18,7 +18,7 @@ const NEXT: Record<ProposalState, ProposalState[]> = {
 
 export const proposalFile = (id: string): string => `${id}.json`;
 
-export const moveTo = (proposal: Proposal, state: ProposalState): Proposal | null => (NEXT[proposal.state].includes(state) ? { ...proposal, state } : null);
+export const moveTo = (proposal: Proposal, state: ProposalState, decidedAt?: string): Proposal | null => (NEXT[proposal.state].includes(state) ? { ...proposal, state, decidedAt } : null);
 
 export const serializeProposal = (proposal: Proposal): string => `${JSON.stringify(proposal, null, 2)}\n`;
 

@@ -89,6 +89,11 @@
   import PageStateSwitch from './PageStateSwitch.svelte';
   import PageVariantSwitch from './PageVariantSwitch.svelte';
   import ProposalsMenu from './ProposalsMenu.svelte';
+  import ReviewDeck from './ReviewDeck.svelte';
+  import AgentSummary from './AgentSummary.svelte';
+  import { Period, summaryOf, type SummaryItem } from './agent-summary';
+  import { Verdict, deckOf, type DeckCard, type DeckTake } from './review-deck';
+  import type { ProposalOverview } from '../host/proposals/overview';
   import type { Proposal } from '../host/proposals/proposal';
   import VariantNote from './VariantNote.svelte';
   import type { VariantsView } from '../host/page-variants';
@@ -2452,7 +2457,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
     [ToView.PageVariants]: (m) => ((pageVariantView = m.view), (pageVariantRefused = m.refused ?? null)),
-    [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null)),
+    [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null), (proposalOverview = m.overview ?? null)),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
     [ToView.Preview]: (m) => (held = heldOf(m)),
     [ToView.PropsPreview]: (m) => (held = heldOf(m)),
@@ -2835,6 +2840,33 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let pageVariantRefused = $state<string | null>(null);
   let proposals = $state<Proposal[]>([]);
   let proposalRefused = $state<string | null>(null);
+  let proposalOverview = $state<ProposalOverview | null>(null);
+  let summaryPeriod = $state(Period.Today);
+  let deckFocus = $state<string | null>(null);
+  const deckCards = $derived(deckOf(proposals, proposalOverview?.shape ?? {}));
+  const agentRows = $derived(summaryOf(proposals, proposalOverview?.decided ?? [], proposalOverview?.suggestions ?? [], summaryPeriod, Date.now()));
+
+  function reviewed(verdict: Verdict, take: DeckTake, card: DeckCard) {
+    const others = card.takes.filter((one) => one !== take);
+    if (verdict === Verdict.Accept) {
+      toHost({ kind: ToHost.ProposalAccept, id: take.proposal.id });
+      others.forEach((one) => toHost({ kind: ToHost.ProposalDiscard, id: one.proposal.id }));
+    } else if (verdict === Verdict.Discard) {
+      card.takes.forEach((one) => toHost({ kind: ToHost.ProposalDiscard, id: one.proposal.id }));
+    } else if (verdict === Verdict.Edit) {
+      openProposal(take.proposal);
+    } else {
+      askAiAbout(`Make another version of "${take.proposal.line}" on ${take.proposal.route}.`);
+    }
+  }
+
+  function summaryOpened(item: SummaryItem) {
+    if (item.proposal) {
+      deckFocus = item.proposal;
+      return;
+    }
+    go(item.route);
+  }
 
   function openProposal(proposal: Proposal) {
     toHost({ kind: ToHost.PageVariantUse, id: proposal.variant });
@@ -4356,6 +4388,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
           {/if}
         {:else}
           {#if previewState === Preview.Ready}
+            <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
+            <AgentSummary rows={agentRows} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
           {:else}
             <p class="empty">{emptyText(previewState)}</p>

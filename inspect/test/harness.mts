@@ -1,4 +1,5 @@
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
+import { overviewOf } from '../src/host/proposals/overview.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
 import { watchUnder } from '../src/host/variants-watch.ts';
 import { listVariants } from '../../packages/source-map/src/variants-store.ts';
@@ -165,7 +166,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
   const flows = flowsHost({ root: () => appRoot, post: reply });
   const proposalsNow = proposalInbox(() => appRoot, { has: async (id) => (await listVariants(appRoot)).some((v) => v.id === id), apply: variants.apply, discard: variants.discard });
-  const proposalsShown = async (refused?: string) => reply({ kind: ToView.Proposals, proposals: await proposalsNow.ready(), refused });
+  const proposalsShown = async (refused?: string) => {
+    const proposals = await proposalsNow.ready();
+    return reply({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(appRoot, proposals, await proposalsNow.decided()) });
+  };
   const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
