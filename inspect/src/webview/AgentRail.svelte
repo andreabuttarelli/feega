@@ -108,13 +108,13 @@
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-md, 8px);
-    background: var(--ui-hover);
+    background: var(--ui-line-strong);
     cursor: pointer;
   }
 
   .agent:hover,
   .agent.on {
-    background: var(--ui-hover);
+    background: var(--ui-line-strong);
   }
 
   .agent.on {
@@ -170,15 +170,15 @@
     width: 32px;
     height: 32px;
     padding: 0;
-    border: 1px dashed var(--ui-divider);
+    border: 0;
     border-radius: var(--ui-radius-md, 8px);
-    background: none;
-    color: var(--ui-text-3);
+    background: var(--ui-line-strong);
+    color: var(--ui-text-2);
     cursor: pointer;
   }
 
   .add:hover {
     color: var(--ui-text);
-    background: var(--ui-hover);
+    background: var(--ui-line-strong);
   }
 </style>
