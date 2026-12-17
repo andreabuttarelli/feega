@@ -4,7 +4,7 @@ import { ToHost } from '../messages';
 import { deckOf, Verdict } from './review-deck';
 import { runMessage } from './run-verdict';
 
-const run = (patch: Partial<RunView> = {}): RunView => ({ id: 'r1', chat: 'c1', agent: 'OpenCode', branch: 'feega/agent-r1', prompt: 'Bigger hero', status: RunStatus.Review, summary: 'Made the hero bigger', plan: [], files: [{ path: 'src/Hero.svelte', kind: FileKind.Modified, diff: null }], conflicts: [], note: null, ...patch });
+const run = (patch: Partial<RunView> = {}): RunView => ({ id: 'r1', chat: 'c1', agent: 'OpenCode', branch: 'feega/agent-r1', prompt: 'Bigger hero', status: RunStatus.Review, summary: 'Made the hero bigger', plan: [], files: [{ path: 'src/Hero.svelte', kind: FileKind.Modified, diff: null }], conflicts: [], note: null, pr: null, ...patch });
 
 describe('agent runs in the review deck', () => {
   it('shows a run awaiting review as a card, with its summary and file count', () => {
@@ -12,6 +12,12 @@ describe('agent runs in the review deck', () => {
 
     expect(card.takes[0].proposal).toMatchObject({ id: 'r1', agent: 'OpenCode', line: 'Made the hero bigger' });
     expect(card.takes[0].shape.files).toBe(1);
+  });
+
+  it('carries the pull request of a run to its card', () => {
+    const [card] = deckOf([], {}, [run({ pr: { number: 7, url: 'https://github.com/o/r/pull/7' } })]);
+
+    expect(card.takes[0].run?.pr).toEqual({ number: 7, url: 'https://github.com/o/r/pull/7' });
   });
 
   it('leaves out runs still working or failed', () => {

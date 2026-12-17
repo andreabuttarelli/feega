@@ -1,6 +1,6 @@
 import type { Proposal } from '../host/proposals/proposal';
 import type { ProposalShape } from '../host/proposals/overview';
-import type { RunView } from '../host/agent-runs/run-view';
+import type { RunPullRequest, RunView } from '../host/agent-runs/run-view';
 import { reviewableRuns, runTake } from './run-card';
 
 export enum Verdict {
@@ -10,7 +10,7 @@ export enum Verdict {
   Redo = 'redo'
 }
 
-export type DeckTake = { proposal: Proposal; shape: ProposalShape };
+export type DeckTake = { proposal: Proposal; shape: ProposalShape; run?: { pr: RunPullRequest | null } };
 
 export type DeckCard = { key: string; takes: DeckTake[] };
 

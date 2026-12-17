@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { gitWorktrees } from './git-worktrees';
-import { agentRuns, type Applied } from './runs';
+import { agentRuns, type Applied, type RunHost } from './runs';
 import { FileKind, RunStatus, type RunView } from './run-view';
 import type { Delta } from './worktrees';
 
@@ -13,7 +13,7 @@ const ENV = { ...process.env, ...IDENTITY };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' }).trim();
 const made: string[] = [];
 
-function setup(options: { base?: boolean; outcome?: Applied } = {}) {
+function setup(options: { base?: boolean; outcome?: Applied; host?: RunHost } = {}) {
   const parent = realpathSync(mkdtempSync(join(tmpdir(), 'feega-runs-')));
   made.push(parent);
   const root = join(parent, 'site');
@@ -39,6 +39,8 @@ function setup(options: { base?: boolean; outcome?: Applied } = {}) {
 
       return options.outcome ?? { ok: true };
     },
+    host: options.host,
+    branch: async () => 'main',
     post: (views) => void posts.push(structuredClone(views)),
     newId: () => `run${++ids}`
   });
@@ -258,5 +260,71 @@ describe('agent runs', () => {
     await crashed.runs.sweep();
 
     expect(crashed.branches()).toBe('');
+  });
+});
+
+function fakeHost(opens = true) {
+  const log: string[] = [];
+  const host: RunHost = {
+    open: async (checkout, base, title, body) => (log.push(`open ${checkout.branch} -> ${base}: ${title} | ${body}`), opens ? { ok: true, pr: { number: 7, url: 'https://github.com/o/r/pull/7' } } : { ok: false, reason: 'no remote' }),
+    push: async (checkout) => void log.push(`push ${checkout.branch}`),
+    merge: async (_checkout, pr) => (log.push(`merge ${pr.number}`), { ok: true }),
+    close: async (_checkout, pr) => void log.push(`close ${pr.number}`)
+  };
+
+  return { host, log };
+}
+
+describe('agent runs with a git host', () => {
+  async function finished(t: ReturnType<typeof setup>) {
+    const checkout = (await t.runs.begin('Claude Code', 'make it rounder'))!;
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), '.card {\n  border-radius: 16px;\n}\n');
+    await t.runs.ended('chat-1', { summary: 'Rounded the card', plan: [] });
+  }
+
+  it('ends a run with a pull request carrying the summary and the files', async () => {
+    const { host, log } = fakeHost();
+    const t = setup({ host });
+    await finished(t);
+
+    expect(t.view('run1')).toMatchObject({ status: RunStatus.Review, pr: { number: 7, url: 'https://github.com/o/r/pull/7' } });
+    expect(log[0]).toContain('open feega/agent-run1 -> main: Rounded the card');
+    expect(log[0]).toContain('src/card.css');
+  });
+
+  it('merges the pull request on approve and removes the worktree and branch', async () => {
+    const { host, log } = fakeHost();
+    const t = setup({ host });
+    await finished(t);
+    await t.runs.approve('run1');
+
+    expect(log).toContain('merge 7');
+    expect(t.applied).toEqual([]);
+    expect(t.view('run1')).toBeUndefined();
+    expect(t.branches()).toBe('');
+  });
+
+  it('closes the pull request on reject and removes the worktree and branch', async () => {
+    const { host, log } = fakeHost();
+    const t = setup({ host });
+    await finished(t);
+    await t.runs.reject('run1');
+
+    expect(log).toContain('close 7');
+    expect(t.branches()).toBe('');
+  });
+
+  it('falls back to a local review when no pull request can be opened', async () => {
+    const { host, log } = fakeHost(false);
+    const t = setup({ host });
+    await finished(t);
+
+    expect(t.view('run1')).toMatchObject({ status: RunStatus.Review, pr: null });
+    await t.runs.approve('run1');
+
+    expect(log.some((line) => line.startsWith('merge'))).toBe(false);
+    expect(t.applied).toHaveLength(1);
+    expect(t.branches()).toBe('');
   });
 });

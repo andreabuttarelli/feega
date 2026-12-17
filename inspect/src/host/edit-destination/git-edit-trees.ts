@@ -56,7 +56,7 @@ export function gitEditTrees(root: string, base: NodeJS.ProcessEnv = process.env
     return { ok: false, reason, conflicts };
   }
 
-  async function pullRequest({ home, branch }: Tree, into: string, title: string): Promise<Opened> {
+  async function pullRequest({ home, branch }: Tree, into: string, title: string, body = PR_BODY): Promise<Opened> {
     const version = await gh.run(home, ['--version']);
     if (version.code === MISSING) {
       return { ok: false, reason: NO_GH };
@@ -73,7 +73,7 @@ export function gitEditTrees(root: string, base: NodeJS.ProcessEnv = process.env
       return { ok: false, reason: lines(pushed.err).at(-1) ?? `git push ${branch} failed` };
     }
 
-    const made = await gh.run(home, ['pr', 'create', '--base', into, '--head', branch, '--title', title, '--body', PR_BODY]);
+    const made = await gh.run(home, ['pr', 'create', '--base', into, '--head', branch, '--title', title, '--body', body]);
     const url = lines(made.out.toString('utf8')).at(-1);
 
     return made.code === 0 && url ? { ok: true, url } : { ok: false, reason: lines(made.err).at(-1) ?? 'gh pr create failed' };

@@ -16,6 +16,8 @@ export enum FileKind {
 
 export type RunFile = { path: string; kind: FileKind; diff: FileDiff | null };
 
+export type RunPullRequest = { number: number; url: string };
+
 export type RunView = {
   id: string;
   chat: string | null;
@@ -28,4 +30,5 @@ export type RunView = {
   files: RunFile[];
   conflicts: string[];
   note: string | null;
+  pr: RunPullRequest | null;
 };

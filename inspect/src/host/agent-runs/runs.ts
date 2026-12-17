@@ -1,5 +1,5 @@
 import { fileDiffOf } from '../change-diff';
-import { FileKind, RunStatus, type RunFile, type RunView } from './run-view';
+import { FileKind, RunStatus, type RunFile, type RunPullRequest, type RunView } from './run-view';
 import type { Checkout, Delta, Worktrees } from './worktrees';
 
 export type Applied = { ok: true } | { ok: false; reason: string };
@@ -8,7 +8,18 @@ export type Ending = { summary: string; plan: string[] };
 
 export type Authorship = { agent: string; summary: string };
 
+export type Opened = { ok: true; pr: RunPullRequest } | { ok: false; reason: string };
+
+export type RunHost = {
+  open: (checkout: Checkout, base: string, title: string, body: string) => Promise<Opened>;
+  push: (checkout: Checkout) => Promise<void>;
+  merge: (checkout: Checkout, pr: RunPullRequest) => Promise<Applied>;
+  close: (checkout: Checkout, pr: RunPullRequest) => Promise<void>;
+};
+
 export type RunsDeps = {
+  host?: RunHost;
+  branch?: () => Promise<string | null>;
   worktrees: Worktrees;
   base: () => Promise<string | null>;
   working: (path: string) => Promise<Buffer | null>;
@@ -77,7 +88,7 @@ export function agentRuns(deps: RunsDeps) {
 
     const id = deps.newId();
     const checkout = await deps.worktrees.add(id, base);
-    table.set(id, { checkout, view: { id, chat: null, agent, branch: checkout.branch, prompt, status: RunStatus.Working, summary: '', plan: [], files: [], conflicts: [], note: null } });
+    table.set(id, { checkout, view: { id, chat: null, agent, branch: checkout.branch, prompt, status: RunStatus.Working, summary: '', plan: [], files: [], conflicts: [], note: null, pr: null } });
     publish();
 
     return checkout;
@@ -117,6 +128,28 @@ export function agentRuns(deps: RunsDeps) {
 
     Object.assign(row.view, delta instanceof Error ? { status: RunStatus.Failed, summary, plan, note: delta.message } : { status: RunStatus.Review, summary, plan, files: delta.map(fileOf), conflicts: [], note: null });
     publish();
+    await offered(row, summary);
+  }
+
+  const bodyOf = (summary: string, files: RunFile[]): string => [summary, '', ...files.map((file) => `- ${file.kind} ${file.path}`)].join('\n');
+
+  async function offered(row: Row, summary: string) {
+    const base = await deps.branch?.();
+    if (!deps.host || !base || row.view.files.length === 0) {
+      return;
+    }
+
+    if (row.view.pr) {
+      await deps.host.push(row.checkout).catch(() => undefined);
+      return;
+    }
+
+    const title = firstLine(summary) || titleOf(row.view.prompt);
+    const opened = await deps.host.open(row.checkout, base, title, bodyOf(summary, row.view.files)).catch((): Opened => ({ ok: false, reason: 'host failed' }));
+    if (opened.ok && table.has(row.view.id)) {
+      row.view.pr = opened.pr;
+      publish();
+    }
   }
 
   async function conflictsAmong(delta: Delta[]): Promise<{ clean: Delta[]; conflicts: string[] }> {
@@ -149,6 +182,18 @@ export function agentRuns(deps: RunsDeps) {
       return;
     }
 
+    if (row.view.pr && deps.host) {
+      const merged = await deps.host.merge(row.checkout, row.view.pr);
+      if (!merged.ok) {
+        Object.assign(row.view, { status: RunStatus.Failed, note: merged.reason });
+        publish();
+        return;
+      }
+
+      await drop(row);
+      return;
+    }
+
     const found = await conflictsAmong(delta);
     if (found.conflicts.length) {
       Object.assign(row.view, { status: RunStatus.Conflict, conflicts: found.conflicts });
@@ -169,6 +214,7 @@ export function agentRuns(deps: RunsDeps) {
   async function reject(id: string) {
     const row = table.get(id);
     if (row && row.view.status !== RunStatus.Applying) {
+      row.view.pr && (await deps.host?.close(row.checkout, row.view.pr).catch(() => undefined));
       await drop(row);
     }
   }

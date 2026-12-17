@@ -11,5 +11,5 @@ export type EditTrees = {
   commitAll: (tree: Tree, message: string) => Promise<void>;
   ahead: (tree: Tree) => Promise<number>;
   merge: (tree: Tree) => Promise<Merged>;
-  pullRequest: (tree: Tree, base: string, title: string) => Promise<Opened>;
+  pullRequest: (tree: Tree, base: string, title: string, body?: string) => Promise<Opened>;
 };

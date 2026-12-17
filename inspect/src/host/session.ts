@@ -55,6 +55,8 @@ import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
 import { PROPOSALS_DIR, listProposals } from './proposals/proposal-store';
+import { ghHost } from './agent-runs/gh-host';
+import { gitEditTrees } from './edit-destination/git-edit-trees';
 import { reviewNote } from './proposals/review-note';
 import { watchUnder } from './variants-watch';
 import { runnerOf } from './git-runner';
@@ -413,6 +415,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const runsNow = platform.agentWorktrees
     ? agentRuns({
         worktrees: worktreesNow(),
+        host: ghHost(root),
+        branch: async () => (await gitEditTrees(root).probe()).branch,
         base: async () => (await book?.tip()) ?? null,
         working: (path) => readFile(join(root, path)).catch(() => null),
         apply: (changes, by) => agentApplied(changes, by),
@@ -649,7 +653,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   async function sentFromPanel(m: Extract<HostMessage, { kind: ToHost.AiSend }>) {
     const reused = ai.targetOf(m.chat);
-    const outsideRun = reused !== null && !runsNow?.dirOf(reused.id) && checkoutNow() === AgentCheckout.Worktree;
+    const outsideRun = reused !== null && runsNow !== undefined && !runsNow.dirOf(reused.id) && checkoutNow() === AgentCheckout.Worktree;
     const asked = m.run && !m.chat ? m.run : (outsideRun ? reused?.agent : undefined) ?? null;
     const isolate = asked !== null && checkoutNow() === AgentCheckout.Worktree;
     const role = asked ? await roleOf(m.slug) : null;

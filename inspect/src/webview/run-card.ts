@@ -12,5 +12,6 @@ export const reviewableRuns = (runs: RunView[]): RunView[] => runs.filter((run) 
 
 export const runTake = (run: RunView): DeckTake => ({
   proposal: { id: run.id, agent: run.agent, project: '', route: ROOT_ROUTE, line: run.summary || run.prompt, variant: run.id, signal: { kind: RUN_SIGNAL, fingerprint: run.id }, state: ProposalState.Ready, at: '' },
-  shape: { routes: [ROOT_ROUTE], files: run.files.length }
+  shape: { routes: [ROOT_ROUTE], files: run.files.length },
+  run: { pr: run.pr }
 });

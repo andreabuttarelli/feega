@@ -17,6 +17,7 @@
 
   type Decision = { card: DeckCard; take: DeckTake; verdict: Verdict; timer: ReturnType<typeof setTimeout> };
 
+  const CONNECT_GITHUB_URL = 'https://docs.feega.app/editing/review-deck/';
   const UNDO_WINDOW_MS = 4000;
   const FLING_MS = 280;
   const DESKTOP_WIDTH = 1280;
@@ -189,7 +190,7 @@
               <AgentAvatar seed={take.proposal.agent} provider={take.proposal.agent} label={take.proposal.agent} size={22} badge={Badge.Hidden} />
               <div class="text">
                 <span class="line" data-testid="review-line">{take.proposal.line}</span>
-                <span class="sub">{take.proposal.agent} · {route}</span>
+                <span class="sub">{take.proposal.agent} · {route}{#if take.run?.pr} · <a href={take.run.pr.url} data-testid="review-pr">PR #{take.run.pr.number}</a>{:else if take.run} · <a href={CONNECT_GITHUB_URL} data-testid="review-connect">connect GitHub to get PRs</a>{/if}</span>
               </div>
               <span class="files" data-testid="review-files">{filesOf(card)} {filesOf(card) === 1 ? 'file' : 'files'}</span>
             </div>
