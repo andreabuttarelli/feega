@@ -32,7 +32,7 @@ export async function openDesign(page) {
     if ((await mode.count()) > 0 && (await mode.getAttribute('aria-checked')) !== 'true') {
       await mode.evaluate((button) => button.click());
     }
-    if ((await page.getByTestId('page-back').count()) > 0 && (await page.locator('[data-testid=pages-canvas] iframe[data-ready=true]').count()) > 0) {
+    if ((await page.locator('[data-testid=pages-canvas] iframe[data-ready=true]').count()) > 0) {
       return;
     }
     await page.waitForTimeout(DESIGN_POLL_MS);

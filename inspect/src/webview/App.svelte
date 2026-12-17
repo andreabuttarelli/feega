@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Play from '@lucide/svelte/icons/play';
   import { BrowserWhere, browserUrlOf, pageUrlOf, routeOf } from './app-address';
   import { ACTION_LABEL, actionsOf, serverLook } from './server-look';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -3536,6 +3537,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const COMPONENTS_CANVAS_RELEASED = false;
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
+  const pageViewShown = $derived(canvasShown === CanvasKind.Pages && pageFocus !== null);
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
@@ -3862,9 +3864,11 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   const copying = () => Boolean(window.getSelection()?.toString());
 
+  const CANVAS_HIT = '[data-testid="canvas-open"]';
+
   function runShortcut(e: KeyboardEvent, shortcut: Shortcut | null): boolean {
     const live = picked && mode === Mode.Design && !editing && !typing(e);
-    if (!shortcut || !live || (needsBareFocus(shortcut) && e.target instanceof HTMLButtonElement) || (shortcut === Shortcut.Copy && copying())) {
+    if (!shortcut || !live || (needsBareFocus(shortcut) && e.target instanceof HTMLButtonElement && !e.target.matches(CANVAS_HIT)) || (shortcut === Shortcut.Copy && copying())) {
       return false;
     }
     e.preventDefault();
@@ -4059,8 +4063,10 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#if !hides(Part.TopBar)}
     {#if !hides(Part.Navigation)}
     <div class="nav">
+      {#if !pageViewShown}
       <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
       <button type="button" class="icon" title="Forward (⌘])" disabled={!canForward} onclick={() => go(history.forward())}><ArrowRight size={15} /></button>
+      {/if}
       <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
     </div>
     {/if}
@@ -4069,7 +4075,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
       <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
-      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
+      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else if !pageViewShown}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
       <ReviewAs personas={personasShared.personas} onpick={(persona) => askAiAbout(reviewAsPrompt(shownRoute, persona.slug, persona.device))} />
