@@ -1,5 +1,6 @@
 import { ToView, type ViewMessage } from '../messages';
 import { loadFlows, loadLayout, loadNotes, loadSwarm, saveFlow, saveLayout, saveNotes } from './flow-files';
+import { runnerOf } from './git-runner';
 import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import type { Flow, FlowImage, Note } from './flow-record';
@@ -10,7 +11,10 @@ export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) =
 export function flowsHost({ root, post, cacheDir, bridgeDir }: FlowsHostDeps) {
   const show = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
 
-  const cache = async () => (cacheDir ? flowsCache({ dir: cacheDir, root: root(), renderer: bridgeDir ? await rendererOf(bridgeDir()) : '' }) : null);
+  const git = runnerOf('git');
+  const headOf = () => git.text(root(), ['rev-parse', 'HEAD']).catch(() => '');
+
+  const cache = async () => (cacheDir ? flowsCache({ dir: cacheDir, root: root(), renderer: bridgeDir ? await rendererOf(bridgeDir()) : '', head: await headOf() }) : null);
 
   return {
     show,

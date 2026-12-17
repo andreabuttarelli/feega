@@ -12,7 +12,7 @@ const TEMP_SUFFIX = '.tmp';
 
 export type CachedSnap = { key: string; target: string; files: string[]; snap: StoredSnap };
 
-type Stored = CachedSnap & { v: number; savedAt: number; renderer: string };
+type Stored = CachedSnap & { v: number; savedAt: number; renderer: string; head: string };
 
 const hashOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, HASH_LENGTH);
 
@@ -25,7 +25,7 @@ export async function rendererOf(bridgeDir: string): Promise<string> {
 const isStored = (raw: unknown): raw is Stored => {
   const one = raw as Partial<Stored> | null;
 
-  return typeof one === 'object' && one !== null && one.v === CACHE_VERSION && typeof one.key === 'string' && typeof one.target === 'string' && typeof one.savedAt === 'number' && typeof one.renderer === 'string' && Array.isArray(one.files) && typeof one.snap?.url === 'string';
+  return typeof one === 'object' && one !== null && one.v === CACHE_VERSION && typeof one.key === 'string' && typeof one.target === 'string' && typeof one.savedAt === 'number' && typeof one.renderer === 'string' && typeof one.head === 'string' && Array.isArray(one.files) && typeof one.snap?.url === 'string';
 };
 
 async function readStored(file: string): Promise<Stored | null> {
@@ -62,7 +62,7 @@ async function newestSourceMs(root: string): Promise<number> {
   return newest;
 }
 
-export function flowsCache({ dir, root, renderer = '' }: { dir: string; root: string; renderer?: string }) {
+export function flowsCache({ dir, root, renderer = '', head = '' }: { dir: string; root: string; renderer?: string; head?: string }) {
   const folder = join(dir, hashOf(root));
   const nameOf = (key: string, target: string) => `${hashOf(`${key}\0${target}`)}${JSON_SUFFIX}`;
 
@@ -80,7 +80,7 @@ export function flowsCache({ dir, root, renderer = '' }: { dir: string; root: st
       const savedAt = Date.now();
       for (const entry of entries) {
         const file = join(folder, nameOf(entry.key, entry.target));
-        const stored: Stored = { v: CACHE_VERSION, savedAt, renderer, ...entry };
+        const stored: Stored = { v: CACHE_VERSION, savedAt, renderer, head, ...entry };
         await writeFile(file + TEMP_SUFFIX, JSON.stringify(stored));
         await rename(file + TEMP_SUFFIX, file);
       }
@@ -94,7 +94,7 @@ export function flowsCache({ dir, root, renderer = '' }: { dir: string; root: st
         if (!stored) {
           continue;
         }
-        if (stored.renderer !== renderer || newest > stored.savedAt) {
+        if (stored.renderer !== renderer || stored.head !== head || newest > stored.savedAt) {
           await rm(join(folder, name), { force: true });
           continue;
         }

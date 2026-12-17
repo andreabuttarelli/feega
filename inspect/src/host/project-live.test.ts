@@ -44,6 +44,25 @@ const componentsOf = (posted: ViewMessage[]) => posted.flatMap((m) => (m.kind ==
 const changedOf = (posted: ViewMessage[]) => posted.flatMap((m) => (m.kind === ToView.FilesChanged ? m.files : []));
 
 describe('projectLive', () => {
+  it('tells the canvas about a file that appears, so its pictures retake', async () => {
+    const { root, posted } = await live(['src/routes/+page.svelte']);
+
+    write(root, 'src/lib/Hero.svelte');
+    await pause(SETTLE_MS);
+
+    expect(changedOf(posted)).toContain('src/lib/Hero.svelte');
+  });
+
+  it('tells the canvas every page changed when the git HEAD moves', async () => {
+    const { root, posted } = await live(['src/routes/+page.svelte', '.git/HEAD']);
+
+    writeFileSync(join(root, '.git/HEAD.lock'), 'ref: refs/heads/b\n');
+    renameSync(join(root, '.git/HEAD.lock'), join(root, '.git/HEAD'));
+    await pause(SETTLE_MS);
+
+    expect(changedOf(posted)).toEqual(['.git/HEAD']);
+  });
+
   it('pushes the routes when a page is created, without being asked', async () => {
     const { root, posted } = await live(['src/routes/+page.svelte']);
 

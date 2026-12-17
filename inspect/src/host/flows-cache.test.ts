@@ -44,6 +44,20 @@ describe('the picture cache of the Flows canvas', () => {
     expect(await flowsCache({ dir: cache, root, renderer: 'new' }).load()).toEqual([]);
   });
 
+  it('drops pictures taken on another commit', async () => {
+    const { cache, root } = await setup();
+    await flowsCache({ dir: cache, root, head: 'aaa' }).save([entry('a')]);
+
+    expect(await flowsCache({ dir: cache, root, head: 'bbb' }).load()).toEqual([]);
+  });
+
+  it('keeps pictures taken on the same commit', async () => {
+    const { cache, root } = await setup();
+    await flowsCache({ dir: cache, root, head: 'aaa' }).save([entry('a')]);
+
+    expect((await flowsCache({ dir: cache, root, head: 'aaa' }).load()).map((e) => e.key)).toEqual(['a']);
+  });
+
   it('keeps pictures taken by the same renderer', async () => {
     const { cache, root } = await setup();
     await flowsCache({ dir: cache, root, renderer: 'same' }).save([entry('a')]);
