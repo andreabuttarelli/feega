@@ -70,3 +70,7 @@ For a one-click switch, use the eye button next to the checks counter in the top
 ## Impeccable
 
 Impeccable runs `npx impeccable detect --json --changed` after you save. **Audit design** in the Checks menu scans the running page. If Impeccable is not in the project, the menu offers **Install Impeccable**, which runs `npm i -D impeccable` only when you click.
+
+## Design score
+
+**Audit design** also grades the page you are editing, with the same engine as `npx feega score`. The Checks menu shows the score out of 100 with its letter and one line per category. Hover a category for the reason. Each finding is a badge on the element it measured, with the reason and the fix, and joins the design list in the right bar. Findings about the whole page, such as the type scale or the footer, appear in the list without a badge. The score is measured on the desktop view of the running page and needs Chrome or Chromium on your computer. Without one, **Audit design** still shows the Impeccable findings. See [Design score](/more/design-score/).

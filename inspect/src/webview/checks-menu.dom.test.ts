@@ -2,6 +2,7 @@ import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Check, Fix, Severity, type Finding } from '../audit';
 import ChecksMenu from './ChecksMenu.svelte';
+import { AuditState } from '../host/design-audit/design-audit';
 
 const TITLE: Finding = { check: Check.Title, severity: Severity.Error, label: 'Page has no title', fix: Fix.Seo };
 const DESIGN: Finding = { check: Check.DesignMd, severity: Severity.Suggestion, label: 'Add DESIGN.md: the design rules', fix: Fix.None };
@@ -98,5 +99,22 @@ describe('page checks in the top bar', () => {
     (document.querySelector('[data-testid="checks-back"]') as HTMLButtonElement).click();
 
     await vi.waitFor(() => expect(popover()?.querySelector('[data-testid="checks-panel"]')).not.toBeNull());
+  });
+
+  it('shows the design score and one line per category after an audit', async () => {
+    const score = { score: 62, letter: 'D', categories: [{ id: 'typography', label: 'Typography', score: 70, reason: '12 sizes' }, { id: 'slop', label: 'AI slop', score: 43, reason: 'AI-made' }] };
+    mounted = mount(ChecksMenu, { target: document.body, props: { findings: [], onshow: vi.fn(), seo, design: { state: AuditState.Ready, running: false, score } } });
+    flushSync();
+    await open();
+
+    expect(document.querySelector('[data-testid="design-score-total"]')?.textContent).toBe('62');
+    expect([...document.querySelectorAll('[data-testid="design-score-category"]')].map((row) => row.textContent)).toEqual(['Typography70', 'AI slop43']);
+  });
+
+  it('shows no score before an audit', async () => {
+    shown([]);
+    await open();
+
+    expect(document.querySelector('[data-testid="design-score"]')).toBeNull();
   });
 });

@@ -32,7 +32,9 @@ if (WATCH) {
   await esbuild(HOST);
 }
 
-const CATALOG_BUILDER = here('dist/catalog-builder.mjs');
+await esbuild({ entryPoints: [here('../packages/site-grade/src/inpage.ts')], outfile: here('dist/grade-page.js'), bundle: true, platform: 'browser', format: 'iife', target: 'es2020', minify: true });
+
+const CATALOG_BUILDER =here('dist/catalog-builder.mjs');
 await esbuild({ entryPoints: [here('../packages/library/src/catalog.ts')], outfile: CATALOG_BUILDER, bundle: true, platform: 'node', format: 'esm', target: 'node20' });
 await writeFile(here('dist/library.json'), JSON.stringify((await import(pathToFileURL(CATALOG_BUILDER).href)).buildCatalog(here('../packages/library/items'), here('../packages/library/tokens.css'))));
 await rm(CATALOG_BUILDER);

@@ -52,3 +52,7 @@ The `design-score` plugin gives a coding agent a skill that runs `npx feega scor
 ```
 
 Ask "score the design of example.com".
+
+## In the editor
+
+**Audit design** in the Checks menu shows the score and the per-category scores for the page you are editing, with each finding as a badge on its element. See [Page problems](/editing/page-problems/#design-score).

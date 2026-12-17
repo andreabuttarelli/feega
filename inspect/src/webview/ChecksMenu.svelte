@@ -9,11 +9,11 @@
   import { SECTION_OF_FIX, Section } from './checks-section';
   import { tabCount } from './tab-badge';
   import { SOURCES, SOURCE_LABEL, type Origin } from './problem-pins';
-  import { AuditState } from '../host/design-audit/design-audit';
+  import { AuditState, type DesignScore } from '../host/design-audit/design-audit';
 
   const NO_SEVERITY = 'none';
 
-  let { findings, onshow, seo, open = $bindable(false), shown = [], onshown = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; shown?: Origin[]; onshown?: (shown: Origin[]) => void; design?: { state: AuditState; running: boolean }; onaudit?: () => void; oninstall?: () => void } = $props();
+  let { findings, onshow, seo, open = $bindable(false), shown = [], onshown = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; shown?: Origin[]; onshown?: (shown: Origin[]) => void; design?: { state: AuditState; running: boolean; score?: DesignScore | null }; onaudit?: () => void; oninstall?: () => void } = $props();
 
   let section = $state(Section.Checks);
 
@@ -44,6 +44,16 @@
           <button type="button" class="checks-seo" data-testid="design-install" onclick={oninstall}>Install Impeccable for design checks</button>
         {:else}
           <button type="button" class="checks-seo" data-testid="design-audit" disabled={design.running} onclick={onaudit}>{design.running ? 'Auditing design…' : 'Audit design'}</button>
+        {/if}
+        {#if design.score}
+          <div class="design-score" data-testid="design-score">
+            <p class="design-score-total"><b data-testid="design-score-total">{design.score.score}</b><span>/100 design score, {design.score.letter}</span></p>
+            <ul class="design-score-rows">
+              {#each design.score.categories as category (category.id)}
+                <li data-testid="design-score-category" title={category.reason}><span>{category.label}</span><b>{category.score}</b></li>
+              {/each}
+            </ul>
+          </div>
         {/if}
         <div class="checks-badges" role="group" aria-label="Badges on the page" data-testid="checks-badges">
           <span class="checks-badges-title">Badges</span>
@@ -116,6 +126,45 @@
     font-size: var(--ui-text-sm);
     text-align: left;
     cursor: pointer;
+  }
+
+  .design-score {
+    padding: 10px var(--ui-space-4);
+    border-top: 1px solid var(--ui-divider);
+  }
+
+  .design-score-total {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0 0 6px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .design-score-total b {
+    color: var(--ui-text);
+    font-size: var(--ui-text-lg);
+  }
+
+  .design-score-rows {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--ui-text-xs);
+  }
+
+  .design-score-rows li {
+    display: flex;
+    justify-content: space-between;
+    color: var(--ui-text-2);
+  }
+
+  .design-score-rows b {
+    color: var(--ui-text);
+    font-weight: 500;
   }
 
   .checks-badges {
