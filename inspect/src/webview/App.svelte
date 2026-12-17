@@ -561,6 +561,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let project = $state('');
   let componentsOpen = $state(false);
   let canvasShown = $state<CanvasKind | null>(null);
+  let opensOnFlows = $state(DEFAULT_EDITOR_MODE === EditorMode.Flows);
   let projectRoutes = $state<PageRoute[]>([]);
   let projectComponents = $state<ComponentRow[]>([]);
   let componentsListing = $state(Listing.Loading);
@@ -2348,6 +2349,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     sourcesShown = (prefs.problemSources ?? sourcesShown) as ProblemOrigin[];
     badgeVisibility = prefs.problemsHidden ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
     editorMode = editorModeOf(prefs.editorMode);
+    opensOnFlows = editorMode === EditorMode.Flows;
+    opensOnFlows && toHost({ kind: ToHost.Routes });
     tab = DEFAULT_TAB;
     editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
     componentProps.load(prefs.components);
@@ -2484,7 +2487,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [ToView.CloudState]: (m) => (cloudState = m.state),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
-    [ToView.Routes]: (m) => (projectRoutes = m.routes),
+    [ToView.Routes]: (m) => ((projectRoutes = m.routes), opensOnFlows && m.routes.length > 0 && ((opensOnFlows = false), (canvasShown = CanvasKind.Pages))),
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),

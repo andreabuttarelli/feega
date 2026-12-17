@@ -1,5 +1,5 @@
 import type { Bounds, CanvasFrame, CanvasPage, CanvasRow, Heights } from './canvas-layout';
-import { Gate, type Gates } from './flow-gates';
+import { Gate, loginRouteOf, type Gates } from './flow-gates';
 import { columnsOfPages, layoutFlows, type Devices, type Tree } from './flow-layout';
 
 export enum Section {
@@ -9,6 +9,12 @@ export enum Section {
 
 export const LOGIN_GAP = 900;
 const LOGIN_LABEL = 'Log in';
+
+const loginLabelOf = (pages: CanvasPage[]) => {
+  const route = loginRouteOf(pages.map((page) => page.route));
+
+  return route ? `${LOGIN_LABEL} at ${route}` : LOGIN_LABEL;
+};
 
 const LABELS: Record<Section, string> = { [Section.Before]: 'Before login', [Section.After]: 'After login' };
 
@@ -45,6 +51,6 @@ export function sectionedLayout(pages: CanvasPage[], gates: Gates, devices: Devi
     rows,
     bounds: { x: 0, y: 0, width: shift + after.bounds.width, height },
     sections: [boxOf(Section.Before, { ...before.bounds, height }, 0), boxOf(Section.After, { ...after.bounds, height }, shift)],
-    login: { label: LOGIN_LABEL, from: before.bounds.width, to: shift, y: height / 2 }
+    login: { label: loginLabelOf(pages), from: before.bounds.width, to: shift, y: height / 2 }
   };
 }

@@ -10,9 +10,9 @@ export enum EditorMode {
   Changes = 'changes'
 }
 
-export const DEFAULT_EDITOR_MODE = EditorMode.Design;
+export const DEFAULT_EDITOR_MODE = EditorMode.Flows;
 
-const SAVED_AS: Record<string, EditorMode> = { content: EditorMode.Cms, data: EditorMode.Cms, [EditorMode.Flows]: EditorMode.Design };
+const SAVED_AS: Record<string, EditorMode> = { content: EditorMode.Cms, data: EditorMode.Cms };
 
 export const editorModeOf = (saved: string | undefined): EditorMode => (saved !== undefined && Object.hasOwn(SAVED_AS, saved) ? SAVED_AS[saved] : Object.values(EditorMode).find((m) => m === saved) ?? DEFAULT_EDITOR_MODE);
 

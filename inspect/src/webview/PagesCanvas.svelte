@@ -270,7 +270,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => ((devices = toggleDevice(devices, route, size)), planLayout());
-  let shell = $state<{ remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean }>();
+  let shell = $state<{ claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -1061,6 +1061,7 @@
     </div>
   {/snippet}
   {#snippet hud()}
+    {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
     {#if details && hintShown({ flows: flows.length, pages: rows.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
   {/snippet}
   {#snippet bar()}
@@ -1072,7 +1073,6 @@
     <button type="button" class="swarm-run" class:on={swarming} aria-label="Test with agents" title="Test the site with a swarm of agents: each one has a goal, and leaves notes where it struggled" data-testid="canvas-swarm" onclick={toggleSwarm}><Users size={14} strokeWidth={1.5} /><span class="record-label">{swarming ? 'Stop test' : 'Test with agents'}</span></button>
     <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
-    {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
     <button type="button" class:on={details} aria-pressed={details} aria-label="Show details" title="Show problems, states and branches" data-testid="canvas-details" onclick={() => ondetails(!details)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Reset layout" title="Reset layout: put every frame back in its automatic place" data-testid="canvas-reset-layout" onclick={resetLayout}><LayoutGrid size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Expand all" title="Expand or fold every page (E)" data-testid="canvas-expand-all" onclick={toggleEvery}><ChevronsUpDown size={16} strokeWidth={1.5} /></button>
@@ -1332,7 +1332,13 @@
   }
 
   .broken-count {
+    position: absolute;
+    top: 56px;
+    left: 12px;
+    z-index: 6;
     width: auto;
+    height: 28px;
+    border: 0;
     padding: 0 10px;
     border-radius: var(--ui-radius-full);
     background: color-mix(in srgb, var(--ui-danger, #e5484d) 18%, transparent);

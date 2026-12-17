@@ -19,17 +19,17 @@ const panel = await openPanel(APP, undefined, undefined, {
   env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
   agents: async () => AGENTS,
   open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps)
-});
+}, { opensOnFlows: true });
 const { page } = panel;
 page.on('console', (m) => process.env.PROBE && console.log('console', m.text().slice(0, 300)));
 await page.evaluate((m) => window.postMessage(m, '*'), { kind: ToView.AgentDefs, agents: AGENTS });
 const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
 const keys = () => page.$$eval(FRAMES, (els) => els.map((el) => `${el.getAttribute('data-key')}|${el.querySelector('iframe')?.getAttribute('data-ready') ?? '-'}|${el.querySelector('iframe')?.getAttribute('src') ?? ''}`));
 
-await page.locator('[data-testid="pages-tab"]').click();
-await page.locator('[data-testid="page-row"]').first().waitFor();
-await page.locator('[data-testid=flows-mode]').click();
-await page.locator('[data-testid="pages-canvas"]').waitFor();
+await page.waitForTimeout(15000);
+await shot('0-first-view');
+await page.locator('[data-testid="pages-canvas"]').waitFor({ timeout: 60_000 });
+await shot('0-first-view');
 await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"]').length >= 3, undefined, { timeout: 60_000 });
 await page.locator('[data-testid="canvas-fit"]').click();
 if ((await page.locator('[data-testid=canvas-chip]').count()) === 0) {

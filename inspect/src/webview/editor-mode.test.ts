@@ -4,24 +4,20 @@ import { ViewKind } from './views';
 import { Tab } from './tabs';
 
 describe('editor mode', () => {
-  it('opens on Design', () => {
-    expect(DEFAULT_EDITOR_MODE).toBe(EditorMode.Design);
+  it('opens on Flows', () => {
+    expect(DEFAULT_EDITOR_MODE).toBe(EditorMode.Flows);
   });
 
-  it.each(Object.values(EditorMode).filter((m) => m !== EditorMode.Flows))('restores a saved %s', (mode) => {
+  it.each(Object.values(EditorMode))('restores a saved %s', (mode) => {
     expect(editorModeOf(mode)).toBe(mode);
-  });
-
-  it('does not restore Flows: its canvas is not open on load', () => {
-    expect(editorModeOf(EditorMode.Flows)).toBe(EditorMode.Design);
   });
 
   it.each(['content', 'data'])('opens a %s mode saved before CMS in CMS', (saved) => {
     expect(editorModeOf(saved)).toBe(EditorMode.Cms);
   });
 
-  it.each([undefined, '', 'navigate', 'Content'])('falls back to Design for %j', (saved) => {
-    expect(editorModeOf(saved)).toBe(EditorMode.Design);
+  it.each([undefined, '', 'navigate', 'Content'])('falls back to Flows for %j', (saved) => {
+    expect(editorModeOf(saved)).toBe(EditorMode.Flows);
   });
 });
 
