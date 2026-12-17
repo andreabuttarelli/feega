@@ -1,3 +1,7 @@
+import { proposalInbox } from '../src/host/proposals/inbox.ts';
+import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
+import { watchUnder } from '../src/host/variants-watch.ts';
+import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
 import { externalPages } from '../src/host/external-pages.ts';
 import { externalFront } from '../src/host/external-front.ts';
@@ -161,6 +165,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const copied: string[] = [];
   const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
   const flows = flowsHost({ root: () => appRoot, post: reply });
+  const proposalsNow = proposalInbox(() => appRoot, { has: async (id) => (await listVariants(appRoot)).some((v) => v.id === id), apply: variants.apply, discard: variants.discard });
+  const proposalsShown = async (refused?: string) => reply({ kind: ToView.Proposals, proposals: await proposalsNow.ready(), refused });
+  const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
   const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
@@ -338,6 +345,22 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await history();
       await appShown();
       await variantsShown(out.ok ? undefined : out.reason);
+    }
+    if (m.kind === ToHost.ProposalsList) {
+      await proposalsShown();
+    }
+    if (m.kind === ToHost.ProposalAccept) {
+      const out = await proposalsNow.accept(m.id as string);
+      await history();
+      await appShown();
+      await variantsShown();
+      await proposalsShown(out.ok ? undefined : out.reason);
+    }
+    if (m.kind === ToHost.ProposalDiscard) {
+      await proposalsNow.discard(m.id as string);
+      await appShown();
+      await variantsShown();
+      await proposalsShown();
     }
     if (m.kind === ToHost.PageVariantShare) {
       await variants.share(m.id as string, m.shared as boolean);
@@ -701,6 +724,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     externals.stop();
     front.stop();
     variantsWatching.dispose();
+    proposalsWatching.dispose();
     await browser.close();
     server.close();
     running.stop();

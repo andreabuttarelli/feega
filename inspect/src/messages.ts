@@ -16,6 +16,7 @@ import type { ExternalOffer } from './host/external-offers';
 import type { ExternalSync } from './host/external-pages';
 import type { StartCause } from './host/start-cause';
 import type { VariantsView } from './host/page-variants';
+import type { Proposal } from './host/proposals/proposal';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
@@ -528,6 +529,9 @@ export enum ToHost {
   PageVariantToPage = 'page-variant-to-page',
   PageVariantDiscard = 'page-variant-discard',
   PageVariantShare = 'page-variant-share',
+  ProposalsList = 'proposals-list',
+  ProposalAccept = 'proposal-accept',
+  ProposalDiscard = 'proposal-discard',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
   PluginRemove = 'plugin-remove',
@@ -849,6 +853,7 @@ export enum ToView {
   Adapters = 'adapters',
   PageCreated = 'page-created',
   PageVariants = 'page-variants',
+  Proposals = 'proposals',
   Git = 'git',
   GitResult = 'git-result',
   GitBranches = 'git-branches',
@@ -1104,6 +1109,9 @@ export type HostMessage =
   | { kind: ToHost.PageVariantToPage; id: string; route: string; shared: SharedChoice; dynamic?: DynamicChoice }
   | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
+  | { kind: ToHost.ProposalsList }
+  | { kind: ToHost.ProposalAccept; id: string }
+  | { kind: ToHost.ProposalDiscard; id: string }
   | { kind: ToHost.Publish; target: DeployTarget }
   | { kind: ToHost.PublishInfo }
   | { kind: ToHost.FieldHold; at: string; hold: Hold }
@@ -1263,6 +1271,7 @@ export type ViewMessage =
   | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
+  | { kind: ToView.Proposals; proposals: Proposal[]; refused?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }

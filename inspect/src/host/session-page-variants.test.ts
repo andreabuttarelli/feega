@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createVariant, listVariants } from '../../../packages/source-map/src/variants-store';
+import { createVariant, listVariants, writeOverride } from '../../../packages/source-map/src/variants-store';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { PageTarget } from '@feega/live-edit/page-rule';
 import { ToHost, ToView, type EditAsk, type HostMessage, type ViewMessage } from '../messages';
@@ -11,6 +11,8 @@ import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
+import { ProposalState } from './proposals/proposal';
+import { listProposals, saveProposal } from './proposals/proposal-store';
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'feega-page-variants-'));
@@ -84,5 +86,44 @@ describe('page variants through the session', () => {
     await createVariant(root, { name: 'Pulled', routes: ['/'], shared: true });
 
     await vi.waitFor(() => expect(shown(sent).length).toBeGreaterThan(0));
+  });
+});
+
+const proposed = async (root: string, variant: string) => saveProposal(root, { id: 'p1', agent: 'Designer', project: 'site', route: '/', line: 'Bolder hero', variant, signal: { kind: 'manual', fingerprint: variant }, state: ProposalState.Ready, at: '2026-12-17T10:00:00.000Z' });
+
+const proposalsShown = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Proposals) as Extract<ViewMessage, { kind: ToView.Proposals }>[];
+
+describe('proposals through the session', () => {
+  it('lists the ready proposal of a variant that exists', async () => {
+    const { sent, ask, root } = setup();
+    await proposed(root, (await createVariant(root, { name: 'Bold', routes: ['/'] })).id);
+
+    await ask({ kind: ToHost.ProposalsList });
+
+    expect(proposalsShown(sent).at(-1)?.proposals.map((p) => p.line)).toEqual(['Bolder hero']);
+  });
+
+  it('discards the proposal and its variant', async () => {
+    const { sent, ask, root } = setup();
+    await proposed(root, (await createVariant(root, { name: 'Bold', routes: ['/'] })).id);
+
+    await ask({ kind: ToHost.ProposalDiscard, id: 'p1' });
+
+    expect(await listVariants(root)).toEqual([]);
+    expect((await listProposals(root))[0].state).toBe(ProposalState.Discarded);
+    expect(proposalsShown(sent).at(-1)?.proposals).toEqual([]);
+  });
+
+  it('refuses to accept when a file changed since, naming it, and keeps the proposal ready', async () => {
+    const { sent, ask, root } = setup();
+    const made = await createVariant(root, { name: 'Bold', routes: ['/'] });
+    await writeOverride(root, made.id, 'src/layouts/Layout.astro', '<html><body>Bold<slot /></body></html>\n');
+    await proposed(root, made.id);
+    writeFileSync(join(root, 'src/layouts/Layout.astro'), '<html><body>Edited<slot /></body></html>\n');
+
+    await ask({ kind: ToHost.ProposalAccept, id: 'p1' });
+
+    expect(proposalsShown(sent).at(-1)?.refused).toContain('Layout.astro');
+    expect((await listProposals(root))[0].state).toBe(ProposalState.Ready);
   });
 });

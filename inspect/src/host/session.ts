@@ -52,6 +52,10 @@ import { startRouteOf, statusOf } from './start-route';
 import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { PageBridge } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
+import { listVariants } from '../../../packages/source-map/src/variants-store';
+import { proposalInbox } from './proposals/inbox';
+import { PROPOSALS_DIR } from './proposals/proposal-store';
+import { watchUnder } from './variants-watch';
 import { externalOffers } from './external-offers';
 import { externalPages } from './external-pages';
 import { externalFront } from './external-front';
@@ -786,9 +790,28 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     write: (route, changes) => edits.page(route, changes)
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
+  const proposalsNow = proposalInbox(() => root, { has: async (id) => (await listVariants(root)).some((m) => m.id === id), apply: (id) => pageVariantsNow.apply(id), discard: (id) => pageVariantsNow.discard(id) });
+  const proposalsShown = async (refused?: string) => post({ kind: ToView.Proposals, proposals: await proposalsNow.ready(), refused });
+  const proposalAccepted = async (id: string) => {
+    const out = await proposalsNow.accept(id);
+    if (out.ok) {
+      await postHistory();
+    }
+    await showApp();
+    await pageVariantsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
+  };
+  const proposalDiscarded = async (id: string) => {
+    await proposalsNow.discard(id);
+    await showApp();
+    await pageVariantsShown();
+    await proposalsShown();
+  };
+  let proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
   const pageVariantsMoved = async () => {
     const before = pageVariantsNow.active();
     await pageVariantsShown();
+    await proposalsShown();
     if (pageVariantsNow.active() !== before) {
       await showApp();
     }
@@ -1511,6 +1534,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     classes = classesOf(root);
     variantsWatching.dispose();
     variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
+    proposalsWatching.dispose();
+    proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
     personasWatching.dispose();
     personasWatching = personasNow.watch();
   }
@@ -2026,6 +2051,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PageVariantToPage]: (m) => pageVariantSaved(m.id, m.route, m.shared, m.dynamic),
     [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
     [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
+    [ToHost.ProposalsList]: () => proposalsShown(),
+    [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
+    [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -2171,6 +2199,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       usages.dispose();
       classes.dispose();
       variantsWatching.dispose();
+      proposalsWatching.dispose();
       personasWatching.dispose();
       externalsNow.stop();
       externalsFront.stop();
