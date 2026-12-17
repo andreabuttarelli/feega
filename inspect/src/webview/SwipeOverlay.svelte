@@ -31,6 +31,14 @@
     position: fixed;
     inset: 0;
     z-index: 40;
+    background: color-mix(in srgb, #000 55%, transparent);
+    animation: scrim-in 160ms ease-out;
+  }
+
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+    }
   }
 
   .swipe {
