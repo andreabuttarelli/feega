@@ -24,6 +24,12 @@ describe('problemPins', () => {
     expect(pins[0].severity).toBe(Severity.Error);
   });
 
+  it('keeps one pin per element even when elements share a line', () => {
+    const problems = checkProblems([issue({ src: 'src/a.svelte:2:23' }), issue({ message: 'other', src: 'src/a.svelte:2:64' })]);
+
+    expect(problemPins(problems).map((pin) => pin.source.col)).toEqual([23, 64]);
+  });
+
   it('keeps one pin per element', () => {
     const problems = checkProblems([issue({}), issue({ message: 'other', src: 'src/a.svelte:20:3' })]);
     expect(problemPins(problems)).toHaveLength(2);

@@ -134,7 +134,7 @@ export function problemPins(problems: Problem[]): ProblemPin[] {
       if (!source) {
         continue;
       }
-      const key = lineKey(source);
+      const key = `${lineKey(source)}:${source.col}`;
       const pin = pins.get(key) ?? { id: key, source, severity: problem.severity, problems: [] };
       pin.problems = worstFirst([...pin.problems, problem]);
       pin.severity = pin.problems[0].severity;
