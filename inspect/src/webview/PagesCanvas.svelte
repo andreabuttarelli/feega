@@ -60,7 +60,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
-  import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
+  import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
   import { sectionedLayout } from './flow-sections';
   import { flowStates } from './flow-states.svelte';
@@ -108,6 +108,7 @@
   let hidden = $state<string[]>(untrack(() => layoutIn.hidden));
   let removed = $state<string[]>(untrack(() => restored.removed));
   let copies = $state<string[]>(untrack(() => layoutIn.copies));
+  let full = $state<string[]>(untrack(() => layoutIn.full));
   let menuOpen = $state(false);
   let selected = $state<string | null>(null);
   let gesture = $state<{ key: string; kind: GestureKind; box: FrameBox } | null>(null);
@@ -162,8 +163,8 @@
   const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));
   const shownTrees = $derived(Object.fromEntries(open.filter((route) => trees[route]).map((route) => [route, trees[route]])));
   const auto = $derived(sectionedLayout(rows, cards.gates, devices, heights, shownTrees));
-  const placed = $derived(placedFrames(auto.frames, boxes, hidden, copies));
-  const boxedBounds = $derived(Object.values(boxes).reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.w, height: box.h }), auto.bounds));
+  const placed = $derived(placedFrames(auto.frames, boxes, hidden, copies, full, heights));
+  const boxedBounds = $derived([...Object.values(boxes).map((box) => ({ x: box.x, y: box.y, width: box.w, height: box.h })), ...(full.length > 0 ? placed : [])].reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.width, height: box.height }), auto.bounds));
   const layout = $derived({ ...auto, frames: gesture ? placed.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : placed, bounds: boxedBounds });
   const RECORDED_OFFSET = 700;
   const recorded = $derived(layoutRecorded(flows, { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
@@ -630,7 +631,7 @@
   const HANDLES = [Handle.NorthWest, Handle.North, Handle.NorthEast, Handle.East, Handle.SouthEast, Handle.South, Handle.SouthWest, Handle.West];
   let layoutTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const planLayout = () => (clearTimeout(layoutTimer), (layoutTimer = setTimeout(() => onlayout(layoutOf($state.snapshot(boxes), $state.snapshot(devices), $state.snapshot(hidden), $state.snapshot(copies))), LAYOUT_QUIET_MS)));
+  const planLayout = () => (clearTimeout(layoutTimer), (layoutTimer = setTimeout(() => onlayout(layoutOf($state.snapshot(boxes), $state.snapshot(devices), $state.snapshot(hidden), $state.snapshot(copies), $state.snapshot(full))), LAYOUT_QUIET_MS)));
 
   $effect(() => {
     const incoming = layoutIn;
@@ -641,6 +642,7 @@
       boxes = incoming.boxes;
       hidden = incoming.hidden;
       copies = incoming.copies;
+      full = incoming.full;
       if (Object.keys(incoming.devices).length > 0) {
         devices = incoming.devices as Devices;
       }
@@ -652,7 +654,7 @@
   $effect(() => {
     if (layoutResets !== seenResets) {
       seenResets = layoutResets;
-      untrack(() => ((boxes = {}), (hidden = []), (copies = [])));
+      untrack(() => ((boxes = {}), (hidden = []), (copies = []), (full = [])));
     }
   });
 
@@ -660,6 +662,7 @@
     boxes = {};
     hidden = [];
     copies = [];
+    full = [];
     planLayout();
   }
 
@@ -706,7 +709,9 @@
         return;
       }
       const resized = kind === GestureKind.Resize;
-      boxes = { ...boxes, [key]: gesture.box };
+      const kept = full.includes(key) && !resized ? { ...gesture.box, h: restHeight(key, boxes, auto.frames) } : gesture.box;
+      boxes = { ...boxes, [key]: kept };
+      full = full.filter((one) => one !== key || !resized);
       gesture = null;
       if (resized) {
         queue.invalidate([key]);
@@ -724,6 +729,11 @@
     }
     selected = frame.key;
     track(frame, GestureKind.Move, e, null);
+  }
+
+  function toggleFull(frame: CanvasFrame) {
+    full = full.includes(frame.key) ? full.filter((key) => key !== frame.key) : [...full, frame.key];
+    planLayout();
   }
 
   function pressHandle(frame: CanvasFrame, handle: Handle, e: PointerEvent) {
@@ -819,6 +829,10 @@
 
   function chooseItem(frame: CanvasFrame, id: string) {
     menuOpen = false;
+    if (id === 'full') {
+      toggleFull(frame);
+      return;
+    }
     if (id === 'variant') {
       addVariant(frame);
       return;
@@ -1068,7 +1082,7 @@
           {#if f.key === selected}
             <div class="outline" data-testid="frame-outline"></div>
             {#each HANDLES as handle (handle)}
-              <span class={`handle h-${handle}`} data-testid="frame-handle" data-handle={handle} onpointerdown={(e) => pressHandle(f, handle, e)}></span>
+              <span class={`handle h-${handle}`} data-testid="frame-handle" data-handle={handle} onpointerdown={(e) => pressHandle(f, handle, e)} ondblclick={() => handle === Handle.South && toggleFull(f)}></span>
             {/each}
             {#if gesture?.kind === GestureKind.Resize}
               <span class="dims" data-testid="frame-dims">{sizeLabel(gesture.box)}</span>
@@ -1077,6 +1091,7 @@
               <button type="button" class="plus" bind:this={plusEl} data-testid="frame-plus" aria-label="Frame options" aria-expanded={menuOpen} onpointerdown={(e) => e.stopPropagation()} onclick={() => (menuOpen = !menuOpen)}><Plus size="1.1em" strokeWidth={2} /></button>
               {#if menuOpen}
                 <div class="frame-menu" role="menu" data-testid="frame-menu">
+                  <button type="button" role="menuitem" data-testid="frame-menu-full" onpointerdown={(e) => e.stopPropagation()} onclick={() => chooseItem(f, 'full')}>{full.includes(f.key) ? 'Viewport height' : 'Full height'}</button>
                   {#each menuItemsFor(f) as item (item.id)}
                     <button type="button" role="menuitem" data-testid={`frame-menu-${item.id}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => chooseItem(f, item.id)}>{item.label}</button>
                   {/each}

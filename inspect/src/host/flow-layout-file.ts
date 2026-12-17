@@ -4,11 +4,11 @@ const INDENT = 2;
 
 export type FrameBox = { x: number; y: number; w: number; h: number };
 
-export type FlowLayout = { v: number; boxes: Record<string, FrameBox>; devices: Record<string, string[]>; hidden: string[]; copies: string[] };
+export type FlowLayout = { v: number; boxes: Record<string, FrameBox>; devices: Record<string, string[]>; hidden: string[]; copies: string[]; full: string[] };
 
-export const emptyFlowLayout = (): FlowLayout => ({ v: FLOW_LAYOUT_VERSION, boxes: {}, devices: {}, hidden: [], copies: [] });
+export const emptyFlowLayout = (): FlowLayout => ({ v: FLOW_LAYOUT_VERSION, boxes: {}, devices: {}, hidden: [], copies: [], full: [] });
 
-export const isEmptyLayout = (layout: FlowLayout): boolean => Object.keys(layout.boxes).length === 0 && Object.keys(layout.devices).length === 0 && layout.hidden.length === 0 && layout.copies.length === 0;
+export const isEmptyLayout = (layout: FlowLayout): boolean => Object.keys(layout.boxes).length === 0 && Object.keys(layout.devices).length === 0 && layout.hidden.length === 0 && layout.copies.length === 0 && layout.full.length === 0;
 
 const isRecord = (raw: unknown): raw is Record<string, unknown> => typeof raw === 'object' && raw !== null && !Array.isArray(raw);
 
@@ -41,7 +41,7 @@ export function parseFlowLayout(text: string): FlowLayout {
   });
   const devices = Object.entries(isRecord(raw.devices) ? raw.devices : {}).map(([route, sizes]) => [route, strings(sizes)] as const).filter(([, sizes]) => sizes.length > 0);
 
-  return { v: FLOW_LAYOUT_VERSION, boxes: Object.fromEntries(boxes), devices: Object.fromEntries(devices), hidden: strings(raw.hidden), copies: strings(raw.copies) };
+  return { v: FLOW_LAYOUT_VERSION, boxes: Object.fromEntries(boxes), devices: Object.fromEntries(devices), hidden: strings(raw.hidden), copies: strings(raw.copies), full: strings(raw.full) };
 }
 
 export const serializeFlowLayout = (layout: FlowLayout): string => `${JSON.stringify(parseFlowLayout(JSON.stringify(layout)), null, INDENT)}\n`;
