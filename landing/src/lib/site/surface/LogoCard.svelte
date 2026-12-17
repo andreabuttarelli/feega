@@ -3,20 +3,14 @@
   import type { Scene } from '../home/dither';
   import { LOGOS, type LogoId } from './logos';
 
-  let { name, line, logo, scene, href }: { name: string; line: string; logo?: LogoId; scene: Scene; href?: string } = $props();
-
-  const initial = $derived(name.charAt(0));
+  let { name, line, logo, scene, href }: { name: string; line: string; logo: LogoId; scene: Scene; href?: string } = $props();
 </script>
 
 <svelte:element this={href ? 'a' : 'div'} class="card" {href}>
   <span class="glow" aria-hidden="true">
     <Dither {scene} />
     <span class="disc">
-      {#if logo}
-        {@html LOGOS[logo]}
-      {:else}
-        {initial}
-      {/if}
+      {@html LOGOS[logo]}
     </span>
   </span>
   <span class="name">{name}{#if href}<i aria-hidden="true">→</i>{/if}</span>

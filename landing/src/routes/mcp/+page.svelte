@@ -1,7 +1,9 @@
 <script lang="ts">
   import { AGENT_PROMPT } from '../../../../packages/connect/src/connect';
-  import { AGENT_PROMPT_HEADING, AGENT_PROMPT_TEXT, CLIENTS, CONTROLS, CONTROL_HEADING, LOCAL_HEADING, LOCAL_LEAD, LOCAL_TOOLS, MCP_CTA, MCP_FAQ, MCP_HERO, MCP_META, MCP_STEPS, MCP_URL, REMOTE_HEADING, REMOTE_TOOLS, SERVER_LABELS, ServerKind } from '$lib/site/mcp';
+  import { AGENT_PROMPT_HEADING, AGENT_PROMPT_TEXT, CLIENTS, CONTROLS, CONTROL_HEADING, LOCAL_HEADING, LOCAL_LEAD, LOCAL_TOOLS, MCP_CTA, MCP_FAQ, MCP_FLOATERS, MCP_FLOAT_LABEL, MCP_HERO, MCP_META, MCP_STEPS, MCP_URL, REMOTE_HEADING, REMOTE_TOOLS, SERVER_LABELS, ServerKind } from '$lib/site/mcp';
   import { PixelIcon } from '$lib/site/alternatives/pixel';
+  import { Scene } from '$lib/site/home/dither';
+  import FloatField from '$lib/site/surface/FloatField.svelte';
   import ConfigBlock from '$lib/site/surface/ConfigBlock.svelte';
   import { LOGOS } from '$lib/site/surface/logos';
   import Section from '$lib/site/surface/Section.svelte';
@@ -25,14 +27,14 @@
 
 <SurfaceShell meta={MCP_META} hero={MCP_HERO} faq={MCP_FAQ} cta={MCP_CTA} command="npx feega mcp" place="mcp">
   {#snippet top()}
+    <FloatField items={MCP_FLOATERS} scene={Scene.Dusk} label={MCP_FLOAT_LABEL} />
+
     <div class="picker">
       <ul class="clients" role="tablist" aria-label="client">
         {#each CLIENTS as item (item.id)}
           <li>
             <button type="button" role="tab" aria-selected={item.id === clientId} class:on={item.id === clientId} onclick={() => pick(item.id)}>
-              <span class="disc">
-                {#if item.logo}{@html LOGOS[item.logo]}{:else}{item.name.charAt(0)}{/if}
-              </span>
+              {#if item.logo}<span class="disc">{@html LOGOS[item.logo]}</span>{/if}
               {item.name}
             </button>
           </li>
@@ -99,7 +101,7 @@
     gap: 16px;
     width: 100%;
     max-width: 640px;
-    margin: 0 auto;
+    margin: 40px auto 0;
     text-align: left;
   }
 

@@ -1,27 +1,29 @@
 import type { LogoId } from '../surface/logos';
-import type { Meta, Question } from '../surface/surface';
+import type { Meta, Question, Sourced } from '../surface/surface';
 
 export const AGENTS_PATH = '/agents';
 
 export const SKILL_COMMAND = 'npx skills add andreabuttarelli/feega';
 
 export const AGENTS_META: Meta = {
-  title: 'Feega works with your coding agent',
-  description: 'Claude Code, Codex, Cursor and 15 more coding agents work next to Feega. You design visually, they write code, and both edit the same files. Free.'
+  title: 'A team of agents inside your Feega project',
+  description: 'Designer, Developer, SEO & GEO and Growth live in every Feega project. They know each other, message each other and run on your own coding agent.'
 };
 
 export const AGENTS_HERO = {
-  heading: 'you design. your agent codes.',
-  lead: 'Feega has no AI of its own. It sits next to the coding agent you already use. Click an element, ask in plain words, and the change lands in your source.',
-  fine: 'Free and open source. Runs on your own subscription. No credits.'
+  heading: 'a team in every project',
+  lead: 'Every Feega project starts with four agents. Each one knows its teammates, can message them and gets the answer back, without you relaying it.',
+  fine: 'Runs on the coding agent and login you already use. Feega adds no model and no billing.'
 } as const;
+
+export const TEAM_COMMAND = 'npx feega';
 
 export const AGENTS_SHOT = {
   src: '/img/integrations/vscode-shot-agent.webp',
   width: 1600,
   height: 900,
   alt: 'The Feega panel in VS Code on a perfume shop page. The hero button is selected, and Claude Code in the side chat has edited Hero.svelte to make it match the pricing button.',
-  caption: 'Claude Code in the Feega panel, with the selected button attached'
+  caption: 'An agent chat in the Feega panel, with the selected button attached'
 } as const;
 
 export const CHAT_HEADING = 'talk to the agent you already have';
@@ -53,28 +55,32 @@ export const CHAT_LOGOS: Readonly<Record<string, LogoId>> = {
   'Claude Code': 'Claude',
   Codex: 'Codex',
   'Cursor Agent': 'Cursor',
-  'GitHub Copilot': 'Copilot'
+  'GitHub Copilot': 'Copilot',
+  OpenCode: 'OpenCode',
+  'Grok Build': 'Grok',
+  Goose: 'Goose',
+  Kiro: 'Kiro'
 };
 
-export const SETUP_HEADING = 'add Feega to your agent';
+export const SETUP_HEADING = 'add Feega to your own agent';
 
 export const SETUP_LEAD = 'One skill teaches any agent how to set a project up for Feega. Plugins add the Feega tools to the agents that have a plugin system.';
 
-export type SetupRow = { readonly name: string; readonly logo?: LogoId; readonly how: string; readonly doc: string };
+export type SetupRow = { readonly name: string; readonly logo: LogoId; readonly how: string; readonly doc: string };
 
 export const AGENT_SETUP: readonly SetupRow[] = [
   { name: 'Claude Code', logo: 'Claude', how: 'A plugin with the skill and the connector.', doc: '/more/ai-agents/' },
   { name: 'Codex', logo: 'Codex', how: 'A plugin from the same repo.', doc: '/integrations/codex-plugin/' },
   { name: 'Cursor', logo: 'Cursor', how: 'The plugin, or the server in mcp.json.', doc: '/integrations/cursor-plugin/' },
   { name: 'GitHub Copilot', logo: 'Copilot', how: 'A plugin for the Copilot CLI and VS Code.', doc: '/integrations/github-copilot/' },
-  { name: 'Antigravity', how: 'A plugin for agy and the IDE.', doc: '/integrations/antigravity/' },
-  { name: 'Kiro', how: 'A Kiro power from the repo.', doc: '/integrations/kiro/' },
-  { name: 'Goose', how: 'One deeplink.', doc: '/integrations/goose/' },
+  { name: 'Antigravity', logo: 'Antigravity', how: 'A plugin for agy and the IDE.', doc: '/integrations/antigravity/' },
+  { name: 'Kiro', logo: 'Kiro', how: 'A Kiro power from the repo.', doc: '/integrations/kiro/' },
+  { name: 'Goose', logo: 'Goose', how: 'One deeplink.', doc: '/integrations/goose/' },
   { name: 'Zed', logo: 'Zed', how: 'A context server in settings.', doc: '/integrations/zed/' },
   { name: 'Warp', logo: 'Warp', how: 'A project file or the MCP page.', doc: '/integrations/warp/' }
 ];
 
-export const POWERS_HEADING = 'what your agent can do with Feega';
+export const POWERS_HEADING = 'what an outside agent can do with Feega';
 
 export type PowerTool = { readonly name: string; readonly source: string };
 
@@ -123,9 +129,9 @@ export const AGENT_POWERS: readonly Power[] = [
   }
 ];
 
-export const TEAM_HEADING = 'a team of agents in every project';
+export const TEAM_HEADING = 'meet the team';
 
-export const TEAM_LEAD = 'Each agent is one markdown file in .feega/agents, with a role and a provider. New projects start with four, on the coding agent you have installed.';
+export const TEAM_LEAD = 'New projects get these four, on the coding agent you have installed. Agents you create or edit are never touched.';
 
 export type Teammate = { readonly name: string; readonly role: string };
 
@@ -136,40 +142,91 @@ export const AGENT_TEAM: readonly Teammate[] = [
   { name: 'Growth', role: 'Works on real analytics data.' }
 ];
 
+export const TALK_HEADING = 'how they talk';
+
+export const TALK_LEAD = 'Two tools, available to an agent inside its Feega chat. The message goes to the latest chat of that agent in the project, or starts one in the background.';
+
+export type Talk = { readonly title: string; readonly body: string; readonly tool?: PowerTool };
+
+export const AGENT_TALK: readonly Talk[] = [
+  {
+    title: 'they know each other',
+    body: 'A chat starts with a short Your team list: every other agent with its name, role and provider. Add, rename or remove an agent and the others are told on their next message.',
+    tool: tool('feega_team', 'team-tools')
+  },
+  {
+    title: 'they ask and get answers',
+    body: 'One agent messages another by name. With wait, the reply comes back in the same call. Without it, the reply arrives later in the sender chat and starts a new turn.',
+    tool: tool('feega_message_agent', 'team-tools')
+  },
+  {
+    title: 'you see who is talking',
+    body: 'A message from another agent is drawn apart from yours, with the sender avatar and From Designer, or Reply from Designer. Nothing notifies you unless a request needs your permission.',
+    tool: { name: 'Reply from', source: 'inspect/src/agents/team-roster.ts' }
+  }
+];
+
+export const DISPATCH = {
+  heading: 'they start on the worst problems',
+  body: 'When the project opens, the Designer starts on the worst problems Feega finds, within the daily limit of automatic fixes. Each problem goes to the agent for its kind: design to the Designer, errors and phone layout to the Developer, links to SEO & GEO.'
+} as const;
+
+export const LIMITS_HEADING = 'bounded by design';
+
+export const LIMITS_LEAD = 'Agents run on your own subscription, so a conversation has limits.';
+
+export const AGENT_LIMITS_SOURCE: Sourced = { source: 'inspect/src/agents/team.ts', needle: 'maxDepth: 4, maxMessages: 8' };
+
+export const AGENT_LIMITS = [
+  { title: '4 agents deep', body: 'No chain counted from your message goes past four agents.' },
+  { title: '8 messages', body: 'For one message of yours, agents send each other at most eight.' },
+  { title: 'no loops', body: 'Messaging yourself, or an agent already in the chain, is refused with the reason sent back.' },
+  { title: 'one stop', body: 'Stop in any chat of the chain cancels every working agent and delivers nothing further.' }
+] as const;
+
+export const FILES = {
+  heading: 'an agent is a markdown file',
+  body: 'Each agent lives in .feega/agents/<slug>.md, with a name, a role and a provider. It is in your repo, so the team travels with the project.'
+} as const;
+
+export const AGENTS_DIR_SOURCE: Sourced = { source: 'inspect/src/agents/agent-def.ts', needle: ".feega/agents" };
+
+export const EXTERNAL_HEADING = 'runs on your own coding agent';
+
 export const AGENTS_STEPS = [
-  { title: 'install the skill', body: 'Run the command once. It works in Claude Code, Cursor, Codex and other agents that read skills.' },
-  { title: 'open Feega on your app', body: 'Run npx feega in the project, or open it from the VS Code panel.' },
-  { title: 'ask in plain words', body: 'Select an element, say what you want, and review the diff in Changes.' }
+  { title: 'open Feega on your app', body: 'Run npx feega in the project, or open it from the VS Code panel. The team is there.' },
+  { title: 'pick an agent', body: 'Open Agents in the left rail, choose the Designer or any teammate, and select an element.' },
+  { title: 'let them work together', body: 'Ask in plain words. They message each other, and you review the diff in Changes.' }
 ] as const;
 
 export const AGENTS_FAQ: readonly Question[] = [
   {
     q: 'Does Feega include an AI model?',
-    a: 'No. Feega has no AI of its own and charges nothing for AI. Your agent runs on your own subscription and login.'
+    a: 'No. Feega has no AI of its own and adds no model, key or billing. The team runs on the coding agent and login you already use.'
   },
   {
-    q: 'Which agents work with Feega?',
-    a: 'The Agents panel talks to 18 coding agents, including Claude Code, Codex, Cursor Agent, GitHub Copilot, OpenCode, Gemini CLI and Goose. Many more reach Feega through MCP, which any client that supports it can use.'
+    q: 'Which agents are in the team?',
+    a: 'The Designer, who leads, the Developer, SEO & GEO and Growth. You can create more, rename them or remove them, since each one is a file in .feega/agents.'
   },
   {
-    q: 'What do I need to install?',
-    a: 'Nothing for the chat panel besides the agent itself. Claude Code, Codex and Pi use a small open-source adapter that Feega downloads once from npm into its own folder, never globally.'
+    q: 'Can agents talk to each other without me?',
+    a: 'Yes. Each one can message a teammate and get an answer. A chain goes at most four agents deep and eight messages for each message of yours.'
   },
   {
-    q: 'Can the agent see the page?',
-    a: 'Yes. It can look at a page on desktop, tablet and phone and find its problems. That needs a headless Chrome on your machine, and the tool says so when there is none.'
+    q: 'How do I stop them?',
+    a: 'Press Stop in any chat of the chain. Every working agent is cancelled and no further message is delivered. A new message from you starts a fresh count.'
   },
   {
-    q: 'Will the agent overwrite my edits?',
-    a: 'Every edit is a file change you can review in Changes and undo. Agents work in a page variant when they design, so your files stay as they are until you apply.'
+    q: 'Which coding agents can they run on?',
+    a: 'Claude Code, Codex, Cursor Agent, GitHub Copilot, OpenCode, Gemini CLI, Goose and 11 more, 18 in all. Agent messages only work in chats opened from Feega.'
   },
   {
-    q: 'How many agents can run at once?',
-    a: 'Agents can message each other up to 4 messages deep, and 8 messages for each message of yours. Stop in any chat of the chain stops all of it.'
+    q: 'Can I use my own agent outside Feega?',
+    a: 'Yes. Install the skill, and connect the Feega MCP server. Your agent can then read your selection and look at the page.'
   }
 ];
 
 export const AGENTS_CTA = {
-  heading: 'give your agent a designer',
-  text: 'Install the skill, open Feega on your app, and let your agent and your eyes work on the same files.'
+  heading: 'put the team to work',
+  text: 'Open Feega on your app and the four agents are already there.'
 } as const;

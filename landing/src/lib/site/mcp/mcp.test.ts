@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { pageTitle } from '../llms';
 import { SITE_PATHS } from '../paths';
-import { expectBrandVoice, expectMeta, expectQuestions, expectSourced } from '../surface/check';
+import { expectBrandVoice, expectFloaters, expectMeta, expectQuestions, expectSourced } from '../surface/check';
 import * as mcp from './index';
-import { CLIENTS, CONTROLS, LOCAL_TOOLS, MCP_FAQ, MCP_META, MCP_PATH, MCP_URL, REMOTE_TOOLS, ServerKind } from './index';
+import { CLIENTS, CONTROLS, LOCAL_TOOLS, MCP_FAQ, MCP_FLOATERS, MCP_META, MCP_PATH, MCP_URL, REMOTE_TOOLS, ServerKind } from './index';
 
 const SIGNIFICANT_LINE = /[a-z]{3,}/i;
 
@@ -47,5 +47,10 @@ describe('mcp page', () => {
         expectSourced(lines.map((line) => ({ source: config.source, needle: line.trim().replace(/,$/, '') })));
       }
     }
+  });
+
+  it('floats only clients the docs say work with the Feega MCP server', () => {
+    expectFloaters(MCP_FLOATERS);
+    expectSourced(MCP_FLOATERS.flatMap((client) => [{ source: client.source, needle: 'MCP' }]));
   });
 });

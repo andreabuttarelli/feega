@@ -1,3 +1,4 @@
+import type { Floater } from '../surface/float';
 import type { LogoId } from '../surface/logos';
 import type { Meta, Question } from '../surface/surface';
 
@@ -14,13 +15,17 @@ export const CONNECTORS_HERO = {
   fine: 'Sign in to connect. The rest of the editor works without an account.'
 } as const;
 
-export const CONNECTORS_SHOT = {
-  src: '/img/editor/overview.webp',
-  width: 1440,
-  height: 900,
-  alt: 'The Feega editor: the Layers tree on the left, a landing page in the middle with its hero button selected, and the Properties bar on the right',
-  caption: 'The Feega editor, where your agents and your connected apps meet'
-} as const;
+export const CONNECTORS_FLOAT_LABEL = 'Icons of GitHub, Figma, Notion, Slack, Linear, PostHog and Google Analytics floating in space';
+
+export const CONNECTOR_FLOATERS: readonly Floater[] = [
+  { name: 'GitHub', logo: 'GitHub', x: 50, y: 46, size: 92, depth: 0 },
+  { name: 'Figma', logo: 'Figma', x: 24, y: 30, size: 68, depth: 0.2 },
+  { name: 'Notion', logo: 'Notion', x: 77, y: 27, size: 62, depth: 0.3 },
+  { name: 'Slack', logo: 'Slack', x: 11, y: 68, size: 52, depth: 0.6 },
+  { name: 'Linear', logo: 'Linear', x: 34, y: 78, size: 46, depth: 0.8 },
+  { name: 'PostHog', logo: 'PostHog', x: 68, y: 74, size: 60, depth: 0.4 },
+  { name: 'Google Analytics', logo: 'GoogleAnalytics', x: 90, y: 58, size: 44, depth: 0.9 }
+];
 
 export const WHERE_HEADING = 'where connectors work';
 
@@ -66,13 +71,13 @@ export const BRING_HEADING = 'bring your work in';
 
 export const BRING_LEAD = 'Some connections move work into your code instead of reading from an app.';
 
-export type Import = { readonly name: string; readonly logo?: LogoId; readonly how: string; readonly doc: string };
+export type Import = { readonly name: string; readonly logo: LogoId; readonly how: string; readonly doc: string };
 
 export const BRING_IN: readonly Import[] = [
   { name: 'Figma Sites', logo: 'Figma', how: 'npx feega import copies the live site into an Astro project.', doc: '/getting-started/migrate-from-figma-sites/' },
   { name: 'Figma layers', logo: 'Figma', how: 'Copy layers in Figma, paste them on your page as code.', doc: '/editing/paste-from-figma/' },
   { name: 'Figma tokens', logo: 'Figma', how: 'Import colours, text styles and shadows, review the diff, write one change.', doc: '/tokens/import-from-figma/' },
-  { name: 'Lovable', how: 'Sync the project to GitHub, clone it and edit it visually.', doc: '/getting-started/move-from-lovable/' }
+  { name: 'Lovable', logo: 'Lovable', how: 'Sync the project to GitHub, clone it and edit it visually.', doc: '/getting-started/move-from-lovable/' }
 ];
 
 export const CONNECTORS_FAQ: readonly Question[] = [

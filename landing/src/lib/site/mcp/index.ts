@@ -1,4 +1,5 @@
 import { CLAUDE_CODE_COMMAND, MCP_CLIENT_CONFIG, MCP_URL, claudeConnectorLink } from '../../../../../packages/connect/src/connect';
+import type { Floater } from '../surface/float';
 import type { LogoId } from '../surface/logos';
 import type { Meta, Question, Sourced } from '../surface/surface';
 
@@ -83,6 +84,7 @@ export const CLIENTS: readonly Client[] = [
   {
     id: 'goose',
     name: 'Goose',
+    logo: 'Goose',
     configs: {
       remote: {
         code: 'goose://extension?url=https%3A%2F%2Foh.feega.app%2Fmcp&type=streamable_http&id=feega&name=Feega&description=Design%20in%20your%20codebase&timeout=300',
@@ -111,6 +113,22 @@ export const CLIENTS: readonly Client[] = [
     name: 'Any client',
     configs: { remote: { code: MCP_CLIENT_CONFIG, file: 'your client MCP config', source: CONNECT_DOC } }
   }
+];
+
+export const MCP_FLOAT_LABEL = 'Logos of the AI clients that work with the Feega MCP server';
+
+export type ClientFloater = Floater & { readonly source: string };
+
+export const MCP_FLOATERS: readonly ClientFloater[] = [
+  { name: 'Claude', logo: 'Claude', x: 50, y: 44, size: 92, depth: 0, source: CLAUDE_DOC },
+  { name: 'Cursor', logo: 'Cursor', x: 24, y: 28, size: 66, depth: 0.2, source: integration('cursor-plugin') },
+  { name: 'Codex', logo: 'Codex', x: 77, y: 26, size: 66, depth: 0.2, source: integration('codex-plugin') },
+  { name: 'GitHub Copilot', logo: 'Copilot', x: 10, y: 56, size: 50, depth: 0.6, source: integration('github-copilot') },
+  { name: 'Goose', logo: 'Goose', x: 36, y: 76, size: 56, depth: 0.5, source: integration('goose') },
+  { name: 'Zed', logo: 'Zed', x: 63, y: 78, size: 48, depth: 0.7, source: integration('zed') },
+  { name: 'Warp', logo: 'Warp', x: 90, y: 62, size: 52, depth: 0.6, source: integration('warp') },
+  { name: 'Kiro', logo: 'Kiro', x: 87, y: 86, size: 42, depth: 0.9, source: integration('kiro') },
+  { name: 'Antigravity', logo: 'Antigravity', x: 13, y: 86, size: 42, depth: 0.9, source: integration('antigravity') }
 ];
 
 export const AGENT_PROMPT_HEADING = 'or let your agent do it';

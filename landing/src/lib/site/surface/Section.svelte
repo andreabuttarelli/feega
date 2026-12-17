@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  let { heading, lead, children }: { heading: string; lead?: string; children: Snippet } = $props();
+  let { heading, lead, children }: { heading: string; lead?: string; children?: Snippet } = $props();
 </script>
 
 <section class="block">
@@ -9,7 +9,9 @@
   {#if lead}
     <p class="lead">{lead}</p>
   {/if}
-  <div class="body">{@render children()}</div>
+  {#if children}
+    <div class="body">{@render children()}</div>
+  {/if}
 </section>
 
 <style>

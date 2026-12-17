@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { APPS_HEADING, APPS_LEAD, BRING_HEADING, BRING_IN, BRING_LEAD, CONNECTORS, CONNECTORS_CTA, CONNECTORS_FAQ, CONNECTORS_HERO, CONNECTORS_META, CONNECTORS_SHOT, CONNECTOR_TOOLS, SETUP_HEADING, SETUP_STEPS, WHERE, WHERE_HEADING } from '$lib/site/connectors';
+  import { APPS_HEADING, APPS_LEAD, BRING_HEADING, BRING_IN, BRING_LEAD, CONNECTORS, CONNECTORS_CTA, CONNECTORS_FAQ, CONNECTORS_HERO, CONNECTORS_META, CONNECTORS_FLOAT_LABEL, CONNECTOR_FLOATERS, CONNECTOR_TOOLS, SETUP_HEADING, SETUP_STEPS, WHERE, WHERE_HEADING } from '$lib/site/connectors';
   import { PixelIcon } from '$lib/site/alternatives/pixel';
   import { Scene } from '$lib/site/home/dither';
   import { docsHref } from '$lib/site/surface/surface';
   import LogoCard from '$lib/site/surface/LogoCard.svelte';
   import Section from '$lib/site/surface/Section.svelte';
-  import Shot from '$lib/site/surface/Shot.svelte';
+  import FloatField from '$lib/site/surface/FloatField.svelte';
   import Steps from '$lib/site/surface/Steps.svelte';
   import SurfaceShell from '$lib/site/surface/SurfaceShell.svelte';
 
@@ -15,7 +15,9 @@
 </script>
 
 <SurfaceShell meta={CONNECTORS_META} hero={CONNECTORS_HERO} faq={CONNECTORS_FAQ} cta={CONNECTORS_CTA} command={INSTALL} place="connectors">
-  <div class="shot"><Shot image={CONNECTORS_SHOT} /></div>
+  {#snippet top()}
+    <FloatField items={CONNECTOR_FLOATERS} scene={Scene.Rings} label={CONNECTORS_FLOAT_LABEL} />
+  {/snippet}
 
   <Section heading={WHERE_HEADING}>
     <ul class="grid">
@@ -53,11 +55,6 @@
 </SurfaceShell>
 
 <style>
-  .shot {
-    width: 100%;
-    margin-top: 64px;
-  }
-
   .where {
     display: grid;
     align-content: start;
