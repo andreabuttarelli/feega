@@ -53,6 +53,7 @@ function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree
   if (leftover) {
     execFileSync('git', ['worktree', 'add', '-q', '-b', 'feega/agent-stale', join(parent, '.feega-worktrees/stale'), 'HEAD'], { cwd: dir, env: ENV });
   }
+  const mode = { checkout };
   const sent: ViewMessage[] = [];
   const told: string[] = [];
   let handle: (message: HostMessage) => unknown = () => undefined;
@@ -63,7 +64,7 @@ function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree
     launcher: '/ext/dist/launcher',
     send: (message: ViewMessage) => void sent.push(message),
     receive: (h: typeof handle) => void (handle = h),
-    settings: () => ({ [SettingKey.AgentCheckout]: checkout }),
+    settings: () => ({ [SettingKey.AgentCheckout]: mode.checkout }),
     stored: () => undefined,
     store: async () => undefined,
     log: () => undefined,
@@ -85,10 +86,25 @@ function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree
   const entered = () => sent.flatMap((m) => (m.kind === ToView.AgentEntered ? [m.entered] : [])).at(-1) ?? null;
   const worktrees = () => (existsSync(join(parent, '.feega-worktrees')) ? readdirSync(join(parent, '.feega-worktrees')) : []);
 
-  return { parent, dir, sent, told, session, runs, history, ask, reviewed, worktrees, entered, send: (m: HostMessage) => handle(m), read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)) };
+  return { mode, parent, dir, sent, told, session, runs, history, ask, reviewed, worktrees, entered, send: (m: HostMessage) => handle(m), read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)) };
 }
 
 describe('an agent run from the panel to the working tree', () => {
+  it('sends a plain message from a chat that is not in a worktree into a new worktree and leaves the files alone', async () => {
+    const t = setup({ checkout: AgentCheckout.Main });
+    await t.ask('hello');
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Done));
+    t.mode.checkout = AgentCheckout.Worktree;
+
+    await t.ask('disk src/Other.svelte', { run: undefined });
+    await t.reviewed();
+
+    expect(t.read('src/Other.svelte')).toBe('<p>other</p>\n');
+    expect(sh(t.dir, 'status', '--porcelain')).toBe('');
+    expect(t.runs()[0]).toMatchObject({ prompt: 'disk src/Other.svelte', status: RunStatus.Review });
+    await t.session.stop();
+  });
+
   it('works in a worktree beside the project and leaves the working tree and branch alone until approved', async () => {
     const t = setup();
     const head = sh(t.dir, 'rev-parse', 'HEAD');

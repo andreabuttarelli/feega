@@ -836,6 +836,11 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   return {
+    targetOf: (id?: string): { id: string; agent: AcpId } | null => {
+      const found = target(id);
+
+      return found ? { id: found.record.id, agent: found.record.agent } : null;
+    },
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });

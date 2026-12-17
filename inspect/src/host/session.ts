@@ -648,7 +648,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const authored = ({ origin, task }: { origin?: MessageOrigin; task?: TaskCard }): Sender | undefined => (origin === MessageOrigin.Feega ? { origin, task } : undefined);
 
   async function sentFromPanel(m: Extract<HostMessage, { kind: ToHost.AiSend }>) {
-    const asked = m.run && !m.chat ? m.run : null;
+    const reused = ai.targetOf(m.chat);
+    const outsideRun = reused !== null && !runsNow?.dirOf(reused.id) && checkoutNow() === AgentCheckout.Worktree;
+    const asked = m.run && !m.chat ? m.run : (outsideRun ? reused?.agent : undefined) ?? null;
     const isolate = asked !== null && checkoutNow() === AgentCheckout.Worktree;
     const role = asked ? await roleOf(m.slug) : null;
     const started = asked && isolate ? await ai.sendRun(asked, m.text, m.context, m.images, role, authored(m)) : false;
