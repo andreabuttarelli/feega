@@ -104,7 +104,7 @@ export async function captureFull(win, request, render) {
   await doc.fonts?.ready;
   const document = doc.documentElement.scrollHeight;
   const height = Math.min(document, request.maxHeight);
-  const url = await render(doc.documentElement, { width: doc.documentElement.clientWidth, height, scale: request.scale, backgroundColor: backdropOf(win) });
+  const url = await render(doc.documentElement, { width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } });
 
   return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
 }

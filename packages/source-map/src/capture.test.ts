@@ -123,7 +123,7 @@ describe('capturing the whole document', () => {
     expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [], hits: 0, geometry: { width: 1440, height: 900, dpr: 1, scrollY: 300, scheme: 'light' } });
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
-    expect(drawn[0].options.style).toBeUndefined();
+    expect(drawn[0].options.style).toEqual({ width: '1440px' });
   });
 
   it('lays the page out at the width left by the scrollbar, so centred sections stay centred', async () => {
@@ -133,7 +133,7 @@ describe('capturing the whole document', () => {
 
     await captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, render);
 
-    expect(drawn[0].options).toMatchObject({ width: 1425 });
+    expect(drawn[0].options).toMatchObject({ width: 1440, style: { width: '1425px' } });
   });
 
   it('cuts a page taller than the cap and says so', async () => {
