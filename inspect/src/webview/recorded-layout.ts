@@ -7,22 +7,25 @@ import { DOT_GAP, type Arrow } from './flows';
 
 export const RECORDED_CARD = { w: 720, h: 450 };
 export const RECORDED_GAP = 160;
-export const RECORDED_ROW_GAP = 240;
+export const RECORDED_ROW_GAP = 480;
+export const RECORDED_PANEL_PAD = 80;
+export const RECORDED_CAPTION = 100;
 const TITLE_SHARE = 2;
 const CURVE_REACH_MIN = 80;
 
 export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; rect: StepRect | null; viewport: Viewport };
 
-export type RecordedRow = { slug: string; name: string; x: number; y: number; height: number; mark: FlowMark };
+export type RecordedRow = { slug: string; id: string; name: string; x: number; y: number; width: number; height: number; panelHeight: number; mark: FlowMark };
 
 export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: number }, results: Results, marks: Record<string, FlowMark>): { cards: RecordedCard[]; rows: RecordedRow[]; bounds: Bounds | null } {
   const cards: RecordedCard[] = [];
   const rows: RecordedRow[] = [];
 
   let rowTop = origin.y;
-  for (const { flow, images } of flows) {
+  for (const [position, { flow, images }] of flows.entries()) {
     const cardHeight = Math.round((RECORDED_CARD.w * flow.viewport.h) / flow.viewport.w);
-    rows.push({ slug: flow.slug, name: flow.name, x: origin.x, y: rowTop, height: cardHeight, mark: marks[flow.slug] ?? FlowMark.None });
+    const width = flow.steps.length * RECORDED_CARD.w + (flow.steps.length - 1) * RECORDED_GAP;
+    rows.push({ slug: flow.slug, id: `F${position + 1}`, name: flow.name, x: origin.x, y: rowTop, width, height: cardHeight, panelHeight: RECORDED_ROW_GAP / TITLE_SHARE + cardHeight + RECORDED_CAPTION + RECORDED_PANEL_PAD, mark: marks[flow.slug] ?? FlowMark.None });
     flow.steps.forEach((step, index) => {
       const key = stepKey(flow.slug, index);
       const result = results[key];
@@ -53,9 +56,9 @@ export function recordedArrows(cards: RecordedCard[]): Arrow[] {
     const source = card.rect ? { x: card.x + card.rect.x * k, y: card.y + card.rect.y * k, w: card.rect.w * k, h: card.rect.h * k } : null;
     const from = source ? { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 } : { x: card.x + card.width, y: card.y + card.height / 2 };
     const to = { x: next.x, y: next.y + next.height / 2 };
-    const reach = Math.max(CURVE_REACH_MIN, (to.x - from.x) / 2);
+    const mid = from.x + Math.max(CURVE_REACH_MIN, (to.x - from.x) / 2);
 
-    arrows.push({ key: `${card.key}>${next.key}`, from, to, d: `M ${from.x} ${from.y} C ${from.x + reach} ${from.y} ${to.x - reach} ${to.y} ${to.x} ${to.y}`, heading: { x: 1, y: 0 }, dot: from, source, target: next.key, nav: null, tree: false, ...(crossOrigin(card.url, next.url) ? { cross: true } : {}) });
+    arrows.push({ key: `${card.key}>${next.key}`, from, to, d: `M ${from.x} ${from.y} H ${mid} V ${to.y} H ${to.x}`, heading: { x: 1, y: 0 }, dot: from, source, links: [{ label: next.label, source }], target: next.key, nav: null, tree: false, ...(crossOrigin(card.url, next.url) ? { cross: true } : {}) });
   }
 
   return arrows;

@@ -24,7 +24,7 @@
 <style>
   .empty {
     position: absolute;
-    top: 12px;
+    top: 64px;
     left: 50%;
     z-index: 5;
     display: flex;

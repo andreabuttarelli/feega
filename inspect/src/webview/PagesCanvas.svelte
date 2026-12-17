@@ -39,7 +39,7 @@
   import { retakeNeeded, type Geometry } from './canvas-geometry';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { pageKeysOf } from './canvas-stale';
-  import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { groupBounds, isTyping, percentOf, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
   import Breadcrumb from './Breadcrumb.svelte';
   import type { Pick } from '../messages';
   import ExampleField from './ExampleField.svelte';
@@ -73,6 +73,8 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
+  import FlowsTopBar from './FlowsTopBar.svelte';
+  import { DeviceMode, deviceOfFlow } from './flow-devices';
   import type { TestAccount } from '../host/test-account';
   import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
   import { arrowsOf, edgesOf, isErrorPage, type Arrow } from './flows';
@@ -101,7 +103,7 @@
   let { focus = null, synced = false, account = null, details = true, onselect = () => undefined, onmenu = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
-  const rows = $derived(focus === null ? withReached(rowsIn, reached) : rowsIn.filter((row) => row.route === focus));
+  const rows = $derived(focus === null ? (swarm ? withReached(rowsIn, reached) : []) : rowsIn.filter((row) => row.route === focus));
 
   const FLOWS_MIN_LIVE_WIDTH = 250;
 
@@ -174,7 +176,10 @@
   const boxedBounds = $derived([...Object.values(focus === null ? boxes : {}).map((box) => ({ x: box.x, y: box.y, width: box.w, height: box.h })), ...(fullNow.length > 0 ? placed : [])].reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.width, height: box.height }), auto.bounds));
   const layout = $derived({ ...auto, frames: gesture ? placed.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : placed, bounds: boxedBounds });
   const RECORDED_OFFSET = 700;
-  const recorded = $derived(layoutRecorded(focus === null ? flows : [], { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
+  let chosen = $state<DeviceMode | null>(null);
+  const mode = $derived(chosen ?? (flows.some((f) => deviceOfFlow(f) === DeviceMode.Desktop) || flows.length === 0 ? DeviceMode.Desktop : DeviceMode.Phone));
+  const shownFlows = $derived(flows.filter((f) => deviceOfFlow(f) === mode));
+  const recorded = $derived(layoutRecorded(focus === null ? shownFlows : [], { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
   const VARIANTS_OFFSET = 700;
   const band = $derived(bandOf(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })), focus === null ? (pageVariants?.rows ?? []) : [], base, pageUrlOf, { x: layout.bounds.x, y: Math.max(layout.bounds.y + layout.bounds.height, recorded.bounds ? recorded.bounds.y + recorded.bounds.height : 0) + VARIANTS_OFFSET }));
   const openVariant = (id: string | null, route: string) => (onvariant(id, route), onopen({ route, size: Size.Desktop }));
@@ -185,7 +190,7 @@
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null && !cards.isCard(f)).map((f) => f.key)]);
 
   const problemsOf = $derived(Object.fromEntries(siteChecks.problems(rows).map((page) => [page.route, page])));
-  const checkPages = $derived(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })));
+  const checkPages = $derived(focus === null && !swarm ? rowsIn.map((row) => ({ route: row.route, target: row.dynamic ? (row.examples[0]?.path ?? null) : row.route })) : layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })));
 
   const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
 
@@ -284,7 +289,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => ((devices = toggleDevice(devices, route, size)), planLayout());
-  let shell = $state<{ claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean }>();
+  let shell = $state<{ claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -1181,9 +1186,11 @@
     </div>
   {/snippet}
   {#snippet hud()}
+    {#if focus === null && flows.length === 0 && swarm === null}<div class="no-flows" data-testid="flows-none"><p>No flows yet. Record one and Feega draws every step as a screen.</p><button type="button" data-testid="flows-none-record" onclick={onrecord}>Record a flow</button></div>{/if}
+    {#if focus === null}<FlowsTopBar {mode} percent={percentOf(view.scale)} onmode={(next) => (chosen = next)} onzoom={(direction) => shell?.zoomStep(direction)} />{/if}
     {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} width={SIZES[playFrame.size].width ?? playFrame.width} onexit={() => (playing = null)} />{/if}
     {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
-    {#if focus === null && details && hintShown({ flows: flows.length, pages: rows.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
+    {#if focus === null && details && hintShown({ flows: flows.length, pages: rowsIn.length, dismissed: hintDismissed })}<FlowsEmpty {onask} ondismiss={ondismisshint} />{/if}
   {/snippet}
   {#snippet bar()}
     {#if focus !== null}
@@ -1210,6 +1217,42 @@
 {/if}
 
 <style>
+  :global(.canvas[data-testid='pages-canvas']) {
+    --canvas-bg: color-mix(in srgb, #9a8a6a 9%, var(--vscode-editor-background, #fff));
+    --canvas-dot: color-mix(in srgb, var(--ui-text) 11%, transparent);
+  }
+
+  .no-flows {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    transform: translate(-50%, -50%);
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-sm, 13px);
+    text-align: center;
+  }
+
+  .no-flows p {
+    margin: 0;
+    max-width: 28em;
+  }
+
+  .no-flows button {
+    padding: 8px 16px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-text);
+    color: var(--ui-panel);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
   :global(.zoombar .record.record) {
     display: inline-flex;
     align-items: center;

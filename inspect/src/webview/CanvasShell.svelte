@@ -126,6 +126,10 @@
     glide = requestAnimationFrame(step);
   }
 
+  export function zoomStep(direction: 1 | -1) {
+    step(direction);
+  }
+
   export function claim() {
     touched = true;
   }
@@ -562,8 +566,8 @@
     inset: var(--canvas-top, var(--top-row)) 0 0 0;
     z-index: 20;
     overflow: hidden;
-    background-color: var(--ui-backdrop);
-    background-image: radial-gradient(circle, color-mix(in srgb, var(--ui-text) 14%, transparent) 1px, transparent 1px);
+    background-color: var(--canvas-bg, var(--ui-backdrop));
+    background-image: radial-gradient(circle, var(--canvas-dot, color-mix(in srgb, var(--ui-text) 14%, transparent)) 1px, transparent 1px);
     background-size: 24px 24px;
     user-select: none;
   }
@@ -580,11 +584,11 @@
   .frame {
     position: absolute;
     container-type: inline-size;
-    border-radius: min(calc(6px / var(--zoom)), 2cqw);
+    border-radius: min(calc(10px / var(--zoom)), 3cqw);
     background: var(--ui-panel);
     box-shadow:
-      0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 10%, transparent),
-      0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
+      0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 8%, transparent),
+      0 calc(4px / var(--zoom)) calc(18px / var(--zoom)) color-mix(in srgb, #000 12%, transparent);
   }
 
   .frame.snug {

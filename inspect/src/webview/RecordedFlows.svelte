@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
-  import type { RecordedCard, RecordedRow } from './recorded-layout';
+  import { RECORDED_PANEL_PAD, type RecordedCard, type RecordedRow } from './recorded-layout';
 
   type Props = { cards: RecordedCard[]; rows: RecordedRow[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onsignin: () => void; signinIcon?: string };
 
@@ -8,8 +8,9 @@
 </script>
 
 {#each rows as row (row.slug)}
-  <h2 class="row-label" style={`left:${row.x}px;top:${row.y}px`} data-testid="flow-row">
-    {row.name}
+  <div class="panel" style={`left:${row.x - RECORDED_PANEL_PAD}px;top:${row.y}px;width:${row.width + RECORDED_PANEL_PAD * 2}px;height:${row.panelHeight}px`} data-testid="flow-panel"></div>
+  <h2 class="row-label" style={`left:${row.x - RECORDED_PANEL_PAD / 2}px;top:${row.y + RECORDED_PANEL_PAD / 2}px`} data-testid="flow-row">
+    <span class="pid">{row.id}</span>{row.name}
     {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
     <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} onclick={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
   </h2>
@@ -26,13 +27,34 @@
 {/each}
 
 <style>
+  .panel {
+    position: absolute;
+    border-radius: 28px;
+    background: color-mix(in srgb, var(--ui-panel) 72%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 7%, transparent);
+    pointer-events: none;
+  }
+
   .row-label {
     position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
     margin: 0;
     color: var(--ui-text);
-    font-size: calc(var(--label) * 1.15);
-    font-weight: 500;
+    font-size: max(calc(var(--label) * 1.15), 30px);
+    font-weight: 600;
+    letter-spacing: -0.01em;
     white-space: nowrap;
+  }
+
+  .pid {
+    padding: 0.2em 0.5em;
+    border-radius: 0.35em;
+    background: var(--ui-text);
+    color: var(--ui-panel);
+    font-family: var(--ui-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+    font-size: 0.75em;
   }
 
   .signin {
@@ -73,10 +95,10 @@
   .snap {
     position: absolute;
     margin: 0;
-    border-radius: min(calc(6px / var(--zoom)), 2cqw);
+    border-radius: calc(12px / var(--zoom));
     box-shadow:
-      0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 10%, transparent),
-      0 calc(2px / var(--zoom)) calc(14px / var(--zoom)) color-mix(in srgb, #000 22%, transparent);
+      0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 8%, transparent),
+      0 calc(4px / var(--zoom)) calc(18px / var(--zoom)) color-mix(in srgb, #000 12%, transparent);
   }
 
   .snap[data-status='broken'] {
@@ -87,11 +109,11 @@
 
   figcaption {
     position: absolute;
-    bottom: 100%;
+    top: 100%;
     left: 0;
-    padding-bottom: calc(8px / var(--zoom));
+    padding-top: calc(10px / var(--zoom));
     color: var(--ui-text-2);
-    font-size: var(--label);
+    font-size: max(var(--label), 22px);
     white-space: nowrap;
   }
 

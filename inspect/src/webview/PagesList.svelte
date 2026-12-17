@@ -6,24 +6,30 @@
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import NewPage from './NewPage.svelte';
   import NewPageCta from './NewPageCta.svelte';
+  import IssueBadge from './IssueBadge.svelte';
   import type { PageRow } from './pages';
+  import type { PageProblems } from './site-issues';
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
   import SearchField from './SearchField.svelte';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => void };
+  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => void; problems?: PageProblems[]; onissue?: (page: PageProblems) => void };
 
-  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate }: Props = $props();
+  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined }: Props = $props();
 
   const INDENT_PX = 12;
 
   let creating = $state(false);
+  let onlyProblems = $state(false);
   let query = $state('');
   let tree = $state<HTMLElement>();
 
   const searching = $derived(query.trim() !== '');
   const opened = $derived(new Set(open));
-  const shown = $derived(visiblePages(buildPagesTree(rows, query), opened, searching));
+  const problemsOf = (route: string) => problems.find((page) => page.route === route && page.count > 0);
+  const listed = $derived(onlyProblems ? rows.filter((row) => problemsOf(row.route)) : rows);
+  const shown = $derived(visiblePages(buildPagesTree(listed, query), opened, searching));
+  const withProblems = $derived(problems.filter((page) => page.count > 0).length);
   const fresh = freshKeys(() => rows.map((row) => row.route));
 
   const firstPathOf = (row: PageRow) => (row.dynamic ? (row.examples[0]?.path ?? row.notFound?.path ?? row.route) : row.route);
@@ -81,6 +87,7 @@
   <SearchField label="Search pages" value={query} placeholder="Search pages" onsearch={(text) => (query = text)} />
   <NewPageCta onblank={toggleNew} {onweb} />
 </div>
+{#if withProblems > 0 || onlyProblems}<button type="button" class="filter" class:on={onlyProblems} aria-pressed={onlyProblems} data-testid="pages-problems-filter" onclick={() => (onlyProblems = !onlyProblems)}>With problems · {withProblems}</button>{/if}
 {#if creating}<NewPage {items} {oncreate} ondone={() => (creating = false)} />{/if}
 
 <div role="tree" aria-label="Pages" data-testid="pages" bind:this={tree}>
@@ -111,9 +118,10 @@
       {/if}
       {@render glyph(PAGE_ICON[kindOf(node)])}
       <span class="tree-name">{@render marked(node.label)}</span>
+      {#if node.row && problemsOf(node.row.route)}<button type="button" class="issues" tabindex="-1" onclick={(e) => (e.stopPropagation(), onissue(problemsOf(node.row!.route)!))}><IssueBadge problems={problemsOf(node.row.route)!} /></button>{/if}
     </div>
   {:else}
-    <p class="empty" data-testid="pages-empty">{rows.length ? 'No page matches.' : 'No pages found yet. Pages you visit in the preview appear here.'}</p>
+    <p class="empty" data-testid="pages-empty">{rows.length ? (onlyProblems && query.trim() === '' ? 'No page has problems.' : 'No page matches.') : 'No pages found yet. Pages you visit in the preview appear here.'}</p>
   {/each}
 </div>
 
@@ -129,6 +137,31 @@
   }
 
   .page {
+    cursor: pointer;
+  }
+
+  .filter {
+    margin: 0 8px 4px;
+    padding: 2px 10px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .filter.on {
+    background: var(--ui-text);
+    color: var(--ui-panel);
+  }
+
+  .issues {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
     cursor: pointer;
   }
 

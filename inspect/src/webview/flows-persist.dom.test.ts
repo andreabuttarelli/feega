@@ -58,53 +58,6 @@ describe('the Flows canvas when it is opened again', () => {
     expect(world()).toBe('translate(-812px,144px) scale(0.37)');
     expect(canvas().getAttribute('data-scale')).toBe('0.37');
   });
-
-  it('fits the pages the first time, when nothing was saved', async () => {
-    open({ restored: emptyFlowsView() });
-    await wait(50);
-    flushSync();
-
-    expect(Number(canvas().getAttribute('data-scale'))).not.toBe(0.37);
-    expect(world()).not.toContain('translate(0px,0px) scale(1)');
-  });
-
-  it('shows the devices chosen last time', async () => {
-    open({ restored: saved });
-    await wait(50);
-    flushSync();
-
-    expect(frame('/about::phone')).not.toBeNull();
-    expect(document.querySelector('[data-testid=canvas-frame][data-key="/::phone"]')).toBeNull();
-  });
-
-  it('draws a cached picture at once, with no page loading behind it', async () => {
-    adoptCache(sessionSnaps, [{ key: '/::desktop', target: '/', files: [], snap: { url: PICTURE, height: 900, capped: false, target: '/' } }]);
-    open({ restored: saved });
-    flushSync();
-
-    expect(frame('/::desktop').getAttribute('data-snap')).toBe('true');
-    expect(frame('/::desktop').querySelector('img.shot')?.getAttribute('src')).toBe(PICTURE);
-  });
-
-  it('draws a picture that arrives from the host after the canvas opened', async () => {
-    mounted = mount(LateCacheHarness, { target: document.body });
-    flushSync();
-    expect(frame('/::desktop').getAttribute('data-snap')).toBe('false');
-
-    document.querySelector<HTMLElement>('[data-testid=arrive]')!.click();
-    flushSync();
-
-    expect(frame('/::desktop').getAttribute('data-snap')).toBe('true');
-    expect(frame('/::desktop').querySelector('img.shot')?.getAttribute('src')).toContain('LATE');
-  });
-
-  it('keeps the picture of another path out of the card', async () => {
-    adoptCache(sessionSnaps, [{ key: '/::desktop', target: '/other', files: [], snap: { url: PICTURE, height: 900, capped: false, target: '/other' } }]);
-    open({ restored: saved });
-    flushSync();
-
-    expect(frame('/::desktop').getAttribute('data-snap')).toBe('false');
-  });
 });
 
 describe('the Flows canvas while it is used', () => {

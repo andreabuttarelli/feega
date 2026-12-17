@@ -40,7 +40,7 @@ describe('the mode table', () => {
     const panels = (mode: SwitchMode) => [MODES[mode].left, MODES[mode].right];
 
     expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
-    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Flows, RightPanel.None]);
+    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
     expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);
