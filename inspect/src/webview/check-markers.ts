@@ -1,0 +1,17 @@
+import { Severity, severityRank, type Box, type CheckReport, type Issue } from './site-issues';
+
+export type Pin = { n: number; issue: Issue; box: Box };
+
+export type FrameMarks = { pins: Pin[]; loose: Issue[] };
+
+export const issueKey = (issue: Issue): string => `${issue.kind}|${issue.message}|${issue.src}`;
+
+export function marksOf(report: CheckReport, issues: Issue[]): FrameMarks {
+  const boxes = report.boxes ?? {};
+  const placed = issues.filter((issue) => issue.src !== null && issue.src in boxes);
+  const loose = issues.filter((issue) => !placed.includes(issue));
+
+  return { pins: placed.map((issue, index) => ({ n: index + 1, issue, box: boxes[issue.src!] })), loose };
+}
+
+export const toneOf = (severity: Severity): 'error' | 'warning' => (severityRank(severity) >= severityRank(Severity.Error) ? 'error' : 'warning');

@@ -87,6 +87,8 @@
   import SnapComposer from './SnapComposer.svelte';
   import IssueBadge from './IssueBadge.svelte';
   import SiteChecks from './SiteChecks.svelte';
+  import CheckMarkers from './CheckMarkers.svelte';
+  import ScanSearch from '@lucide/svelte/icons/scan-search';
   import { siteChecks } from './site-checks.svelte';
   import type { CommentDraft } from '../host/cloud-api';
   import PinLayer, { type PinBox } from './PinLayer.svelte';
@@ -1185,6 +1187,7 @@
     {#each layout.frames.filter(cards.needsSignIn) as f (f.key)}
       <CardNotice kind={NoticeKind.SignIn} box={f} text={f.variant ? f.variant.label : 'After login'} {onsignin} />
     {/each}
+    {#if swarm === null}<CheckMarkers frames={pageFrames} {fileOf} {onask} />{/if}
     <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
@@ -1239,6 +1242,7 @@
     <button type="button" aria-label="Add a note" title="Add a sticky note (N)" data-testid="canvas-note" onclick={() => ((pointer = null), addNote())}><StickyNote size={16} strokeWidth={1.5} /></button>
     <button type="button" aria-label="Tidy up" title="Tidy up: put every frame back in its automatic place" data-testid="canvas-reset-layout" onclick={resetLayout}><LayoutGrid size={16} strokeWidth={1.5} /></button>
     {/if}
+    <button type="button" class:on={siteChecks.markers} aria-label="Checks" title="Show the problems on the page" data-testid="canvas-checks" onclick={() => (siteChecks.markers = !siteChecks.markers)}><ScanSearch size={16} strokeWidth={1.5} /></button>
   {/snippet}
   {#snippet deviceRow(frame: CanvasFrame)}
     {@const Icon = DEVICE_ICON[frame.size] ?? Monitor}

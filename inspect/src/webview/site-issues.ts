@@ -74,6 +74,7 @@ export type ErrorItem = { kind: string; message: string; count: number; src: str
 export type LinkSite = { path: string; src: string | null; text: string };
 export type Spill = { src: string | null; tag: string; overflow: number };
 export type Clip = Spill & { text: string };
+export type Box = { x: number; y: number; w: number; h: number };
 export type CheckReport = {
   path: string;
   viewport: { w: number; h: number };
@@ -82,6 +83,7 @@ export type CheckReport = {
   overflow: { page: { scrollWidth: number; width: number } | null; elements: Spill[] };
   clipped: Clip[];
   design?: DesignFacts;
+  boxes?: Record<string, Box>;
 };
 
 export type Issue = { kind: IssueKind; severity: Severity; message: string; src: string | null; count: number };

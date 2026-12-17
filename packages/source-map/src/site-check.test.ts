@@ -25,7 +25,8 @@ describe('checkReport', () => {
       links: [{ path: '/pricing', src: 'src/Nav.tsx:2:1', text: 'Pricing' }],
       overflow: { page: null, elements: [] },
       clipped: [],
-      design: { titles: [], crowded: [], fonts: [], sizes: [], slop: [], noAlt: [], smallTargets: [] }
+      design: { titles: [], crowded: [], fonts: [], sizes: [], slop: [], noAlt: [], smallTargets: [] },
+      boxes: {}
     });
   });
 });

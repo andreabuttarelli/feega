@@ -1,6 +1,7 @@
 import { linkSitesOf } from './links.js';
 import { clippedOf, overflowOf } from './site-mobile.js';
 import { designFactsOf } from './site-design.js';
+import { boxesOf } from './site-boxes.js';
 
 export const CHECK = 'feega:check';
 export const CHECKED = 'feega:checked';
@@ -10,7 +11,7 @@ export const LINKS_CHECKED = 'feega:links-checked';
 const FAILED_STATUS = 400;
 
 export function checkReport(win, rules, errors) {
-  return {
+  const report = {
     path: win.location.pathname,
     viewport: { w: win.innerWidth, h: win.innerHeight },
     errors,
@@ -19,6 +20,8 @@ export function checkReport(win, rules, errors) {
     clipped: clippedOf(win, rules),
     design: designFactsOf(win)
   };
+
+  return { ...report, boxes: boxesOf(win, report) };
 }
 
 async function statusOf(path, fetchFn) {

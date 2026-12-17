@@ -13,6 +13,14 @@ A round badge sits on each element that has a problem. Orange is a warning, red 
 
 Click a badge to select the element and open its **Issues** tab. The tab sits next to **Style** in the right bar and shows a count. Cards show the source, severity, message, `file:line` and the actions. With more than one source, chips at the top filter the list.
 
+## Checks on the canvas
+
+On the pages canvas, each device frame draws its own problems on the page. An element with a problem gets a thin outline, orange for a warning and red for an error, and a numbered dot. Hover or click the dot for the message, then **Fix with agent** or **Ignore**.
+
+Problems that point to no element, such as too many fonts, sit in a small chip above the frame. Click it to list them. A check that only applies to one device, such as a tap target on a phone, shows on that device only.
+
+Markers follow the frame when you resize it, stay readable at any zoom, and refresh when the checks run again after an edit. Use the **Checks** button in the canvas top bar to hide or show them. They are on by default.
+
 ## Sources
 
 | Source | What it finds | Action |

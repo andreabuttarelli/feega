@@ -1,5 +1,6 @@
 import { isNotFound, type PageRow } from './pages';
-import { LIMITS, PageOrder, issuesOfReport, mergeIssues, pageProblems, type CheckReport, type PageProblems } from './site-issues';
+import { issueKey, marksOf, type FrameMarks } from './check-markers';
+import { LIMITS, PageOrder, issuesOfReport, mergeIssues, pageProblems, type CheckReport, type Issue, type PageProblems } from './site-issues';
 
 type Heard = { route: string; report: CheckReport };
 
@@ -11,7 +12,9 @@ const canOpen = (row: PageRow) => !row.dynamic || row.examples.length > 0;
 const routeOfKey = (key: string) => key.slice(0, key.lastIndexOf('::'));
 
 export function siteChecksState() {
-  const state = $state({ heard: {} as Record<string, Heard>, statuses: {} as Record<string, number | null>, changed: [] as string[], silent: [] as string[], asking: {} as Record<string, number>, order: PageOrder.Canvas });
+  const state = $state({ heard: {} as Record<string, Heard>, statuses: {} as Record<string, number | null>, changed: [] as string[], silent: [] as string[], asking: {} as Record<string, number>, ignored: [] as string[], markers: true, order: PageOrder.Canvas });
+
+  const issuesOf = (report: CheckReport) => issuesOfReport(report, { statuses: state.statuses }).filter((issue) => !state.ignored.includes(issueKey(issue)));
 
   function heard(key: string, route: string, report: CheckReport) {
     state.heard = { ...state.heard, [key]: { route, report } };
@@ -56,13 +59,31 @@ export function siteChecksState() {
   function problems(rows: PageRow[]): PageProblems[] {
     return rows.filter((row) => canOpen(row) && !isNotFound(row.route)).map((row) => {
       const reports = Object.values(state.heard).filter((one) => one.route === row.route && !isNotFound(one.report.path));
-      const issues = mergeIssues(reports.map(({ report }) => issuesOfReport(report, { statuses: state.statuses })));
+      const issues = mergeIssues(reports.map(({ report }) => issuesOf(report)));
 
       return pageProblems(row.route, reports.at(-1)?.report.path ?? row.route, issues, { checked: state.silent.includes(row.route) || reports.some(({ report }) => report.viewport.w <= LIMITS.phoneWidth), changed: state.changed.includes(row.route) });
     });
   }
 
+  function marksFor(key: string): { marks: FrameMarks; width: number } | null {
+    const one = state.heard[key];
+
+    return one ? { marks: marksOf(one.report, issuesOf(one.report)), width: one.report.viewport.w } : null;
+  }
+
+  function ignore(issue: Issue) {
+    state.ignored = [...state.ignored, issueKey(issue)];
+  }
+
   return {
+    get markers() {
+      return state.markers;
+    },
+    set markers(on: boolean) {
+      state.markers = on;
+    },
+    marksFor,
+    ignore,
     get order() {
       return state.order;
     },
