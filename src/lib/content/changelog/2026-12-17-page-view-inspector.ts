@@ -3,7 +3,7 @@ import type { ChangelogEntry } from './index';
 const entry: ChangelogEntry = {
   date: '2026-12-17',
   title: 'Page view',
-  items: ['Select and edit elements right in the page view, with a Play button on each device']
+  items: ['Edit, reorder and undo in the page view, and see all devices load faster']
 };
 
 export default entry;
