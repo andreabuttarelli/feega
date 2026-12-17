@@ -54,7 +54,6 @@ import type { CommentDraft } from '../src/host/cloud-api.ts';
 import { entriesOf, insertAskOf } from '../src/host/library.ts';
 import { listRoutes } from '../src/host/project-routes.ts';
 import { listComponents } from '../src/host/component-list.ts';
-import { usageIndex } from '../src/host/usages.ts';
 import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
 import { AcpId } from '../src/host/ai/acp-agents.ts';

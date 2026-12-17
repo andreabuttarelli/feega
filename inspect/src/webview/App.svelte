@@ -395,6 +395,17 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let localeInfo = $state<LocaleInfo | null>(null);
   const localeCodes = $derived(localeInfo?.locales ?? []);
   const shownRoute = $derived(withoutLocale(route, localeCodes));
+  let pageFocus = $state<string | null>(null);
+  const pagedRoute = () => (flowsPages.some((page) => page.route === shownRoute) ? shownRoute : null);
+  const closePages = () => (pageFocus === null ? showView(ViewKind.Editor) : (pageFocus = null));
+  let seenRoute = shownRoute;
+  $effect(() => {
+    const now = shownRoute;
+    if (now !== seenRoute) {
+      seenRoute = now;
+      pageFocus = pageFocus !== null ? pagedRoute() ?? pageFocus : pageFocus;
+    }
+  });
   const goTyped = (path: string) => go(withLocaleOf(path, route, localeCodes));
   let attachAddress = $state('');
   let styling = $state(Styling.Tailwind);
@@ -2108,7 +2119,9 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   function openFromCanvas(target: CanvasOpen) {
     const state = target.state ?? PageStateChoice.Default;
-    showView(ViewKind.Editor);
+    const staged = state !== PageStateChoice.Default;
+    pageFocus = staged ? null : target.route;
+    showView(staged ? ViewKind.Editor : ViewKind.PagesCanvas);
     target.select && selectText(target.select, (source) => (pendingSelect = source));
     pickSize(target.size);
     pendingPath = target.path ?? null;
@@ -2615,6 +2628,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let modeSwitching = $state(false);
 
   function pickSwitch(next: SwitchMode) {
+    pageFocus = next === SwitchMode.Design ? pagedRoute() : null;
     agentFocus.overlay = dockShown;
     modeSwitching = true;
     requestAnimationFrame(() => requestAnimationFrame(() => (modeSwitching = false)));
@@ -3488,7 +3502,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
   $effect.pre(() => {
-    editorMode = modeAfterView(shown, editorMode);
+    editorMode = modeAfterView(shown, editorMode, pageFocus !== null);
   });
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
   const slim = $derived(row.topBar === TopBar.Git || (bare && shown !== ViewKind.PagesCanvas));
@@ -3884,7 +3898,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     }
     if (isFlowsKey(e) && !typing(e) && !editing) {
       e.preventDefault();
-      showView(shown === ViewKind.PagesCanvas ? ViewKind.Editor : ViewKind.PagesCanvas);
+      pageFocus = shown === ViewKind.PagesCanvas && pageFocus === null ? pagedRoute() : null;
+      showView(ViewKind.PagesCanvas);
       return;
     }
     if (canvasShown) {
@@ -4077,7 +4092,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas focus={pageFocus} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} />{/if}
     {#if shown === ViewKind.PagesCanvas}{@render structureMenu()}{/if}
     {#if shown !== ViewKind.PagesCanvas && url}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
     {#if shown === ViewKind.PagesCanvas && report && flowsDetails}<ProjectReportCard {report} {fixing} onreview={() => ((reportClosed = true), openAgents())} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={(page, issue) => ((reportClosed = true), openIssue(page, issue))} onfix={(prompt) => ((reportClosed = true), askAiAbout(prompt))} onall={() => ((reportClosed = true), (leftClosed = false))} onclose={() => (reportClosed = true)} />{/if}

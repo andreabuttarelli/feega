@@ -74,7 +74,7 @@ export enum TopBar {
 type ModeSpec = { topBar: TopBar; where: WhereField[]; label: string; icon: RailIcon; lands: ViewKind; left: LeftPanel; centre: Centre; view: ViewRole; right: RightPanel; rightAside: boolean; tabs: Tab[]; shortcut?: string; released: boolean };
 
 export const MODES: Record<SwitchMode, ModeSpec> = {
-  [SwitchMode.Design]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Design', icon: RailIcon.Design, lands: ViewKind.Editor, left: LeftPanel.Editor, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], released: true },
+  [SwitchMode.Design]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Design', icon: RailIcon.Design, lands: ViewKind.PagesCanvas, left: LeftPanel.Editor, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], released: true },
   [SwitchMode.DesignSystem]: { topBar: TopBar.Git, where: [], label: 'Design system', icon: RailIcon.DesignSystem, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.DesignSystem, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], released: true },
   [SwitchMode.Flows]: { topBar: TopBar.Full, where: [WhereField.Frame, WhereField.Device], label: 'Flows', icon: RailIcon.Flows, lands: ViewKind.PagesCanvas, left: LeftPanel.Flows, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.None, rightAside: true, tabs: [], shortcut: 'G', released: true },
   [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Entry], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], released: true },
@@ -91,13 +91,13 @@ export const switchOf = (mode: EditorMode): SwitchMode => SWITCH_OF[mode];
 
 export const EDITOR_OF: Record<SwitchMode, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.DesignSystem]: EditorMode.DesignSystem, [SwitchMode.Flows]: EditorMode.Flows, [SwitchMode.Cms]: EditorMode.Cms, [SwitchMode.Changes]: EditorMode.Changes };
 
-const MODE_AFTER_VIEW: Record<ViewKind, (mode: EditorMode) => EditorMode> = {
+const MODE_AFTER_VIEW: Record<ViewKind, (mode: EditorMode, paged: boolean) => EditorMode> = {
   [ViewKind.Editor]: (mode) => (mode === EditorMode.Flows ? EditorMode.Design : mode),
-  [ViewKind.PagesCanvas]: () => EditorMode.Flows,
+  [ViewKind.PagesCanvas]: (_, paged) => (paged ? EditorMode.Design : EditorMode.Flows),
   [ViewKind.ComponentsCanvas]: () => EditorMode.Design,
   [ViewKind.Focus]: () => EditorMode.Design
 };
 
-export const modeAfterView = (view: ViewKind, mode: EditorMode): EditorMode => MODE_AFTER_VIEW[view](mode);
+export const modeAfterView = (view: ViewKind, mode: EditorMode, paged = false): EditorMode => MODE_AFTER_VIEW[view](mode, paged);
 
 export const tabsOfSwitch = (mode: EditorMode): Tab[] => MODES[switchOf(mode)].tabs;

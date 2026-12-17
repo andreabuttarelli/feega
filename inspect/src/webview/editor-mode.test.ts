@@ -62,6 +62,14 @@ describe('the view on screen decides the mode', () => {
     Object.values(EditorMode).forEach((m) => expect(modeAfterView(ViewKind.PagesCanvas, m)).toBe(EditorMode.Flows));
   });
 
+  it('turns Design on when the canvas is focused on one page', () => {
+    Object.values(EditorMode).forEach((m) => expect(modeAfterView(ViewKind.PagesCanvas, m, true)).toBe(EditorMode.Design));
+  });
+
+  it('lands the Design mode on the canvas', () => {
+    expect(MODES[SwitchMode.Design].lands).toBe(ViewKind.PagesCanvas);
+  });
+
   it.each([ViewKind.ComponentsCanvas, ViewKind.Focus])('puts %s under Design, never under CMS', (view) => {
     Object.values(EditorMode).forEach((m) => expect(modeAfterView(view, m)).toBe(EditorMode.Design));
   });
