@@ -2,12 +2,14 @@
   import { onMount } from 'svelte';
   import { afterNavigate, replaceState } from '$app/navigation';
   import './deck.css';
-  import { PITCH_PDF_PATH, SLIDE_HEIGHT, SLIDE_WIDTH, Swipe, clampSlide, fitScale, hashOfSlide, slideFromHash, swipeOf } from './pitch';
+  import './reflow.css';
+  import { PITCH_PDF_PATH, SLIDE_HEIGHT, SLIDE_WIDTH, Layout, Swipe, clampSlide, fitScale, hashOfSlide, layoutOf, slideFromHash, swipeOf } from './pitch';
   import { PITCH_SLIDES } from './slides';
 
   const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'];
   const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp'];
   const PREV_ZONE = 0.3;
+  const REFLOW_GUTTER = 44;
 
   let index = $state(0);
   let width = $state(1440);
@@ -17,9 +19,12 @@
 
   const count = PITCH_SLIDES.length;
   const scale = $derived(fitScale(width, height));
+  const layout = $derived(layoutOf(width, height));
+  let viewer: HTMLDivElement;
 
   const go = (to: number) => {
     index = clampSlide(to, count);
+    viewer?.scrollTo(0, 0);
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -47,6 +52,10 @@
   };
 
   const onClick = (e: MouseEvent) => {
+    if (layout === Layout.Reflow) {
+      return;
+    }
+
     go(e.clientX < width * PREV_ZONE ? index - 1 : index + 1);
   };
 
@@ -92,8 +101,8 @@
   <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-<div class="pitch viewer" role="presentation" onclick={onClick} ontouchstart={onTouchStart} ontouchend={onTouchEnd}>
-  <div class="stage" style="width:{SLIDE_WIDTH}px;height:{SLIDE_HEIGHT}px;transform:translate(-50%,-50%) scale({scale})">
+<div bind:this={viewer} class="pitch viewer" class:reflow={layout === Layout.Reflow} role="presentation" style={layout === Layout.Reflow ? `--avail:${width - REFLOW_GUTTER}` : ''} onclick={onClick} ontouchstart={onTouchStart} ontouchend={onTouchEnd}>
+  <div class="stage" style={layout === Layout.Scaled ? `width:${SLIDE_WIDTH}px;height:${SLIDE_HEIGHT}px;transform:translate(-50%,-50%) scale(${scale})` : ''}>
     {@html PITCH_SLIDES[index]}
   </div>
 </div>

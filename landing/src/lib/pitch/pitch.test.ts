@@ -8,7 +8,7 @@ import { llmsFullTxt, llmsTxt } from '../site/llms';
 import { SITE_PATHS } from '../site/paths';
 import { robotsFor } from '../site/seo';
 import { allSitemapsXml, sitemapIndexXml } from '../site/sitemap';
-import { PITCH_PATH, PITCH_PDF_PATH, PITCH_PDF_STATIC, PITCH_PRIVATE_PATHS, PITCH_SLIDE_IDS, Swipe, clampSlide, fitScale, hashOfSlide, isPitchPath, slideFromHash, swipeOf } from './pitch';
+import { PITCH_PATH, PITCH_PDF_PATH, PITCH_PDF_STATIC, PITCH_PRIVATE_PATHS, PITCH_SLIDE_IDS, Swipe, clampSlide, fitScale, hashOfSlide, isPitchPath, Layout, layoutOf, slideFromHash, swipeOf } from './pitch';
 import { PITCH_SLIDES } from './slides';
 
 const SLIDE_COUNT = 32;
@@ -61,6 +61,16 @@ describe('pitch viewer math', () => {
     expect(swipeOf(120, 10)).toBe(Swipe.Prev);
     expect(swipeOf(20, 0)).toBe(Swipe.None);
     expect(swipeOf(-80, 200)).toBe(Swipe.None);
+  });
+});
+
+describe('pitch layout', () => {
+  it('reflows on narrow or portrait screens, scales on landscape desktop', () => {
+    expect(layoutOf(390, 844)).toBe(Layout.Reflow);
+    expect(layoutOf(768, 1024)).toBe(Layout.Reflow);
+    expect(layoutOf(800, 500)).toBe(Layout.Reflow);
+    expect(layoutOf(1440, 900)).toBe(Layout.Scaled);
+    expect(layoutOf(1024, 768)).toBe(Layout.Scaled);
   });
 });
 

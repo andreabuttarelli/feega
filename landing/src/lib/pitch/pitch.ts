@@ -68,6 +68,15 @@ export enum Swipe {
   None = 'none'
 }
 
+export enum Layout {
+  Scaled = 'scaled',
+  Reflow = 'reflow'
+}
+
+const REFLOW_MAX_WIDTH = 800;
+
+export const layoutOf = (width: number, height: number): Layout => (width <= REFLOW_MAX_WIDTH || height > width ? Layout.Reflow : Layout.Scaled);
+
 const SWIPE_MIN_PX = 50;
 
 export const swipeOf = (dx: number, dy: number): Swipe => {

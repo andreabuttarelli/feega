@@ -1,0 +1,287 @@
+.pitch.viewer.reflow {
+  overflow-y: auto;
+  overflow-x: hidden;
+  cursor: default;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.viewer.reflow .stage {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 100% !important;
+  height: auto !important;
+  transform: none !important;
+  overflow: visible;
+}
+
+.viewer.reflow section {
+  width: 100%;
+  height: auto;
+  min-height: 100dvh;
+  overflow: hidden;
+  padding: 56px 22px 64px !important;
+  justify-content: flex-start;
+}
+
+.viewer.reflow section.title-only {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.viewer.reflow [style*='translate'],
+.viewer.reflow [style*='transform'] {
+  transform: none !important;
+  translate: none !important;
+}
+
+.viewer.reflow section > [style*='position:absolute'] {
+  position: static !important;
+  inset: auto !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100%;
+  text-align: left !important;
+  margin: 20px 0 0 !important;
+}
+
+.viewer.reflow section > div[style*='width:1920px'] {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  z-index: -1;
+}
+
+.viewer.reflow section {
+  isolation: isolate;
+}
+
+.viewer.reflow section > img[style*='width:1920px'] {
+  position: static !important;
+  height: auto !important;
+  margin-top: 24px !important;
+  border-radius: 12px !important;
+}
+
+.viewer.reflow .mark {
+  position: static;
+  margin-top: auto;
+  padding-top: 32px;
+  width: 84px;
+  height: 26px;
+}
+
+.viewer.reflow .spacer {
+  flex: 0 0 16px;
+}
+
+.viewer.reflow h1,
+.viewer.reflow .cover-title {
+  font-size: clamp(44px, 14vw, 104px) !important;
+  line-height: 0.98 !important;
+}
+
+.viewer.reflow h2,
+.viewer.reflow section.title-only h2 {
+  font-size: clamp(30px, 8.4vw, 58px) !important;
+  line-height: 1.04 !important;
+}
+
+.viewer.reflow h2.cap,
+.viewer.reflow h3,
+.viewer.reflow .cols.tight .card h3,
+.viewer.reflow .cols.dense .card h3 {
+  font-size: clamp(22px, 5.8vw, 34px) !important;
+}
+
+.viewer.reflow p,
+.viewer.reflow .pts p,
+.viewer.reflow .use p,
+.viewer.reflow .cols.tight .card p,
+.viewer.reflow .cols.dense .card p,
+.viewer.reflow .stat .label,
+.viewer.reflow .card .src {
+  font-size: clamp(16px, 4.2vw, 22px) !important;
+  line-height: 1.35 !important;
+}
+
+.viewer.reflow .lead,
+.viewer.reflow .tagline {
+  font-size: clamp(20px, 5.4vw, 32px) !important;
+  max-width: none !important;
+  margin-top: 20px !important;
+}
+
+.viewer.reflow .eyebrow {
+  font-size: 14px !important;
+  margin-bottom: 18px !important;
+}
+
+.viewer.reflow .foot {
+  font-size: 15px !important;
+}
+
+.viewer.reflow .num,
+.viewer.reflow .bignum {
+  font-size: clamp(44px, 14vw, 84px) !important;
+}
+
+.viewer.reflow .big-ask {
+  font-size: clamp(64px, 22vw, 140px) !important;
+}
+
+.viewer.reflow .cols,
+.viewer.reflow .stats,
+.viewer.reflow .uses,
+.viewer.reflow .split,
+.viewer.reflow section > div[style*='display:flex'][style*='gap:56px'] {
+  flex-direction: column !important;
+  gap: 10px !important;
+  margin-top: 24px !important;
+}
+
+.viewer.reflow section > div[style*='gap:56px'] {
+  gap: 28px !important;
+}
+
+.viewer.reflow .card,
+.viewer.reflow .stat,
+.viewer.reflow .use,
+.viewer.reflow .cols.tight .card,
+.viewer.reflow .cols.dense .card {
+  padding: 18px 20px !important;
+  border-radius: 16px;
+  gap: 8px !important;
+}
+
+.viewer.reflow .txt {
+  width: auto !important;
+}
+
+.viewer.reflow p[style*='width:']:not([style*='position:absolute']),
+.viewer.reflow div[style*='width:']:not([style*='position:relative']) {
+  width: auto !important;
+  max-width: 100% !important;
+}
+
+.viewer.reflow svg[viewBox][width]:not(div[style*='position:relative'] > svg) {
+  width: 100% !important;
+  height: auto !important;
+  max-width: 100%;
+  transform: none !important;
+}
+
+.viewer.reflow div:has(> svg[viewBox][width]) {
+  width: 100% !important;
+  overflow-x: auto;
+}
+
+.viewer.reflow .tbl {
+  width: 100%;
+}
+
+.viewer.reflow .tbl.opts {
+  display: block;
+  overflow-x: auto;
+}
+
+@media (min-width: 600px) {
+  .viewer.reflow .tbl th,
+  .viewer.reflow .tbl td {
+    font-size: 18px !important;
+  }
+
+  .viewer.reflow .tbl.opts th,
+  .viewer.reflow .tbl.opts td {
+    font-size: 16px !important;
+  }
+}
+
+.viewer.reflow .tbl th,
+.viewer.reflow .tbl td,
+.viewer.reflow .tbl.opts th,
+.viewer.reflow .tbl.opts td {
+  font-size: 14px !important;
+  padding: 9px 10px !important;
+  min-width: 118px;
+  width: auto !important;
+}
+
+.viewer.reflow .tbl.opts td.y,
+.viewer.reflow .tbl.opts td.n {
+  font-size: 20px !important;
+}
+
+.viewer.reflow .tbl th:first-child,
+.viewer.reflow .tbl td:first-child {
+  min-width: 100px;
+}
+
+.viewer.reflow img[style*='border-radius:50%'] {
+  width: 96px !important;
+  height: 96px !important;
+}
+
+.viewer.reflow section > div[style*='display:flex'] > div {
+  min-width: 0;
+}
+
+.viewer.reflow ~ .pdf,
+.viewer.reflow ~ .counter {
+  z-index: 2;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.7);
+  mix-blend-mode: normal;
+  opacity: 1;
+}
+
+.viewer.reflow section#cover {
+  justify-content: space-between;
+  padding-top: 64px !important;
+}
+
+.viewer.reflow section#cover h1 {
+  font-size: clamp(52px, 17vw, 120px) !important;
+}
+
+.viewer.reflow section.title-only .mark {
+  position: absolute !important;
+  bottom: 56px;
+  left: 50%;
+  margin: 0 !important;
+  padding: 0;
+  transform: translateX(-50%) !important;
+}
+
+.viewer.reflow div[style*='height:80px'][style*='border-radius:12px'] {
+  height: 40px !important;
+}
+
+.viewer.reflow div[style*='height:260px'][style*='border-radius:12px'] {
+  height: 120px !important;
+}
+
+.viewer.reflow div[style*='position:relative'][style*='width:1720px'] {
+  zoom: calc(var(--avail) / 1720);
+}
+
+.viewer.reflow div[style*='position:relative'][style*='width:1100px'] {
+  zoom: calc(var(--avail) / 1100);
+}
+
+.viewer.reflow div[style*='width:1720px'] > p[style*='position:absolute'] {
+  font-size: calc(11px * 1720 / var(--avail)) !important;
+}
+
+.viewer.reflow div[style*='width:1100px'] > p[style*='position:absolute'] {
+  font-size: calc(11px * 1100 / var(--avail)) !important;
+}
+
+.viewer.reflow div[style*='position:relative'] > p[style*='position:absolute'] {
+  white-space: nowrap;
+}
