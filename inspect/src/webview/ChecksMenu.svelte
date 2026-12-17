@@ -149,7 +149,8 @@
 
   .design-score-rows {
     display: grid;
-    gap: 2px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 16px;
     margin: 0;
     padding: 0;
     list-style: none;
