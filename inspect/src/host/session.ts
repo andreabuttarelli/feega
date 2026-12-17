@@ -56,6 +56,9 @@ import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
 import { PROPOSALS_DIR } from './proposals/proposal-store';
 import { watchUnder } from './variants-watch';
+import { runnerOf } from './git-runner';
+import { scan } from './signals/scan';
+import { projectFacts } from './signals/signal-facts';
 import { externalOffers } from './external-offers';
 import { externalPages } from './external-pages';
 import { externalFront } from './external-front';
@@ -807,6 +810,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await pageVariantsShown();
     await proposalsShown();
   };
+  const SIGNAL_SCAN_MS = 60_000;
+  const signalsScanned = () => void scan(root, (baseline) => projectFacts({ root, routes: async () => (await routesNow()).map((r) => r.route), git: runnerOf('git'), now: Date.now }, baseline)).catch(() => undefined);
+  signalsScanned();
+  const signalsTimer = setInterval(signalsScanned, SIGNAL_SCAN_MS);
+  signalsTimer.unref();
   let proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
   const pageVariantsMoved = async () => {
     const before = pageVariantsNow.active();
@@ -2200,6 +2208,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       classes.dispose();
       variantsWatching.dispose();
       proposalsWatching.dispose();
+      clearInterval(signalsTimer);
       personasWatching.dispose();
       externalsNow.stop();
       externalsFront.stop();

@@ -12,6 +12,7 @@ import { gitTools } from './git-tools';
 import { deployTools } from './deploy-tools';
 import { variantTools } from './variant-tools';
 import { proposalTools } from './proposal-tools';
+import { signalTools } from './signal-tools';
 import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
 
 export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string; chat?: string };
@@ -107,6 +108,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     },
     ...variantTools(cwd),
     ...proposalTools(cwd),
+    ...signalTools(cwd),
     ...swarmTools((path, project) => answer(path, wantOf({ project })), cwd),
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
