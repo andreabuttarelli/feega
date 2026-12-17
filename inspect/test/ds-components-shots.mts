@@ -16,7 +16,9 @@ await page.waitForTimeout(SETTLE_MS);
 await page.getByRole('radio', { name: /design system/i }).first().click();
 await page.locator('[data-testid=component-library]').waitFor({ timeout: 10000 });
 await page.locator('[data-testid=component-library]').scrollIntoViewIfNeeded();
+await page.waitForFunction(() => document.querySelectorAll('[data-testid=component-preview] img').length >= 5, undefined, { timeout: 60000 }).catch(() => undefined);
 await page.waitForTimeout(500);
+console.log('previews', await page.locator('[data-testid=component-preview] img').count(), 'skeletons', await page.locator('[data-testid=component-skeleton]').count());
 await shot('1-design-system-components');
 console.log('cards', await page.locator('[data-testid=component-card]').allInnerTexts());
 

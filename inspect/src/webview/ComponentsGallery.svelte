@@ -1,11 +1,23 @@
 <script lang="ts">
   import type { ComponentRow } from '../host/component-list';
   import { folderGroups, keyOfComponent } from './components';
+  import type { ComponentPreviews } from './component-previews.svelte';
   import { placesLabel } from './design-groups';
 
-  type Props = { rows: ComponentRow[]; onfocus: (row: ComponentRow) => void };
+  type Props = { rows: ComponentRow[]; onfocus: (row: ComponentRow) => void; previews: ComponentPreviews };
 
-  let { rows, onfocus }: Props = $props();
+  let { rows, onfocus, previews }: Props = $props();
+
+  function whenSeen(node: HTMLElement, seen: () => void) {
+    if (typeof IntersectionObserver === 'undefined') {
+      seen();
+      return;
+    }
+    const watcher = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && (seen(), watcher.disconnect()));
+    watcher.observe(node);
+
+    return { destroy: () => watcher.disconnect() };
+  }
 
   const groups = $derived(folderGroups(rows));
 </script>
@@ -18,7 +30,17 @@
         <h5>{group.folder}</h5>
         <div class="grid">
           {#each group.rows as row (keyOfComponent(row))}
-            <button type="button" class="card" data-testid="component-card" data-name={row.name} title={row.file} onclick={() => onfocus(row)}>
+            {@const png = previews.pngOf(row)}
+            <button type="button" class="card" data-testid="component-card" data-name={row.name} title={row.file} onclick={() => onfocus(row)} use:whenSeen={() => previews.want(row)}>
+              <span class="preview" data-testid="component-preview">
+                {#if png}
+                  <img src={png} alt="" />
+                {:else if previews.failed(row)}
+                  <span class="initial">{row.name.charAt(0)}</span>
+                {:else}
+                  <span class="skeleton" data-testid="component-skeleton"></span>
+                {/if}
+              </span>
               <span class="name">{row.name}</span>
               <span class="uses">{placesLabel(row.uses)}</span>
             </button>
@@ -57,16 +79,16 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
     gap: 8px;
   }
 
   .card {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
-    padding: 12px;
+    padding: 8px;
     border: 0;
     border-radius: var(--ui-radius-md);
     background: var(--ui-input);
@@ -82,6 +104,41 @@
 
   .card:focus-visible {
     outline: 2px solid var(--ui-accent);
+  }
+
+  .preview {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: var(--ui-radius-sm);
+    background: #e4e4e4;
+  }
+
+  .preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .initial {
+    color: #8a8a8e;
+    font-size: 28px;
+    font-weight: 600;
+  }
+
+  .skeleton {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #d6d6d6, #e4e4e4, #d6d6d6);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
   }
 
   .name {

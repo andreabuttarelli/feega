@@ -515,6 +515,8 @@ export enum ToHost {
   LibraryList = 'library-list',
   Routes = 'routes',
   Components = 'components',
+  ComponentPreviews = 'component-previews',
+  ComponentPreviewSave = 'component-preview-save',
   LibraryInsert = 'library-insert',
   FigmaPaste = 'figma-paste',
   NewPage = 'new-page',
@@ -873,6 +875,7 @@ export enum ToView {
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
+  ComponentPreviews = 'componentPreviews',
   FilesChanged = 'files-changed',
   Notices = 'notices',
   Logs = 'logs'
@@ -1088,6 +1091,8 @@ export type HostMessage =
   | { kind: ToHost.LibraryList }
   | { kind: ToHost.Routes }
   | { kind: ToHost.Components }
+  | { kind: ToHost.ComponentPreviews; files: string[] }
+  | { kind: ToHost.ComponentPreviewSave; file: string; png: string }
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
   | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
@@ -1247,6 +1252,7 @@ export type ViewMessage =
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
+  | { kind: ToView.ComponentPreviews; previews: { file: string; png: string }[] }
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }

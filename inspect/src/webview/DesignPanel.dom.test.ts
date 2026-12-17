@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Kind } from '@feega/live-edit/design-kind';
 import type { DesignEdit } from '@feega/live-edit/design-system';
 import { Origin } from '@feega/live-edit/type-origin';
@@ -10,6 +10,7 @@ import type { ButtonReport } from '@feega/live-edit/detached-buttons';
 import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
 import { FALLBACK_COLUMNS, Section, pageSizeOf } from './design-groups';
 import type { ComponentRow } from '../host/component-list';
+import type { ComponentPreviews } from './component-previews.svelte';
 import DesignPanel from './DesignPanel.svelte';
 
 const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
@@ -17,6 +18,7 @@ const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirna
 let mounted: ReturnType<typeof mount> | null = null;
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   mounted && unmount(mounted);
   mounted = null;
   document.body.innerHTML = '';
@@ -29,7 +31,7 @@ const note: DesignItem = { id: '--note', kind: Kind.Other, token: '--note', valu
 const heading: DesignItem = { id: 'h1', kind: Kind.TextStyle, value: '48px / 600', parts: { size: '48px', weight: '600' }, count: 1, uses: [{ ...use, part: 'size' }] };
 const palette: Palette = { document: [], tokens: [], fonts: [], missing: [] };
 
-function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport; components?: ComponentRow[] } = {}) {
+function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport; components?: ComponentRow[]; previews?: ComponentPreviews } = {}) {
   document.head.insertAdjacentHTML('beforeend', `<style>${SOURCE_CSS}</style>`);
   const edits: DesignEdit[] = [];
   const opened: Source[] = [];
@@ -494,5 +496,46 @@ describe('design system components', () => {
     show([brand], { components: [] });
 
     expect(one('component-library')).toBeNull();
+  });
+});
+
+describe('design system component previews', () => {
+  const button: ComponentRow = { name: 'Button', file: 'src/Button.tsx', folder: '', uses: 4, examples: [] };
+  const modal: ComponentRow = { name: 'Modal', file: 'src/Modal.tsx', folder: '', uses: 1, examples: [] };
+  const png = 'data:image/png;base64,AAAA';
+
+  const previews = (shots: Record<string, string | null>, failing: string[] = []) => {
+    const wanted: string[] = [];
+    const set: ComponentPreviews = { pngOf: (row) => shots[row.name] ?? null, failed: (row) => failing.includes(row.name), want: (row) => wanted.push(row.name) };
+
+    return { set, wanted };
+  };
+
+  it('shows the preview picture of a component that has one', () => {
+    show([brand], { components: [button], previews: previews({ Button: png }).set });
+
+    expect(document.querySelector('[data-testid=component-preview] img')!.getAttribute('src')).toBe(png);
+  });
+
+  it('shows a skeleton while the preview is on its way and asks for it', () => {
+    const { set, wanted } = previews({});
+    class Seen {
+      constructor(private readonly heard: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe = () => this.heard([{ isIntersecting: true }]);
+      disconnect = () => undefined;
+    }
+    vi.stubGlobal('IntersectionObserver', Seen);
+
+    show([brand], { components: [button], previews: set });
+
+    expect(document.querySelector('[data-testid=component-skeleton]')).not.toBeNull();
+    expect(wanted).toEqual(['Button']);
+  });
+
+  it('shows the initial of a component that cannot mount alone', () => {
+    show([brand], { components: [modal], previews: previews({}, ['Modal']).set });
+
+    expect(document.querySelector('[data-testid=component-skeleton]')).toBeNull();
+    expect(one('component-preview').textContent).toContain('M');
   });
 });

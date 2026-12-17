@@ -106,6 +106,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Routes]: Show.Everyone,
   [ToView.Components]: Show.Everyone,
   [ToView.ComponentExamples]: Show.Everyone,
+  [ToView.ComponentPreviews]: Show.Everyone,
   [ToView.UsageProps]: Show.Everyone,
   [ToView.Variants]: Show.Everyone,
   [ToView.MotionProps]: Show.Everyone,

@@ -48,6 +48,12 @@ describe('componentsOf', () => {
     expect(found).toEqual([]);
   });
 
+  it('skips the app root and config files that render no markup', () => {
+    const found = componentsOf([file('src/App.jsx', JSX_BODY), file('App.vue'), file('vite.config.js', 'export default defineConfig({})'), file('tailwind.config.ts', 'export default {}'), file('src/ui/Card.jsx', JSX_BODY), file('src/ui/util.js', 'export default function Util() { return 1; }')]);
+
+    expect(found.map((c) => c.name)).toEqual(['Card']);
+  });
+
   it('keeps the file with each component', () => {
     expect(componentsOf([file('src/lib/Button.svelte')])).toEqual([{ name: 'Button', file: 'src/lib/Button.svelte' }]);
   });

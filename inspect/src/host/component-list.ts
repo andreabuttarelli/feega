@@ -14,7 +14,7 @@ type Found = { name: string; file: string };
 
 const MAX_SOURCES = 5000;
 const ROOT_DIR = 'src';
-const NOT_A_COMPONENT = /\.(test|spec|stories)\.[jt]sx?$|(^|\/)__tests__\//;
+const NOT_A_COMPONENT = /\.(test|spec|stories|config)\.[cm]?[jt]sx?$|(^|\/)__tests__\/|^(src\/)?App\.(jsx?|tsx?|vue|svelte)$/;
 const RENDERS_MARKUP = /<[A-Za-z][\w.]*[\s/>]|createElement\(|jsxs?\(/;
 const DEFAULT_NAME = 'default';
 
@@ -25,7 +25,7 @@ export function componentsOf(sources: Source[]): Found[] {
     .filter(({ path }) => !isPage(path) && !isEntry(path) && !NOT_A_COMPONENT.test(path))
     .flatMap(({ path, text }) => {
       const names = componentNames(path, text);
-      if (!names || (/\.[jt]sx$/.test(path) && !RENDERS_MARKUP.test(text))) {
+      if (!names || (/\.[jt]sx?$/.test(path) && !RENDERS_MARKUP.test(text))) {
         return [];
       }
       return [...names].map((name) => ({ name: name === DEFAULT_NAME ? nameOf(path) : name, file: path }));

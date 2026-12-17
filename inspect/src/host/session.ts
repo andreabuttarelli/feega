@@ -153,6 +153,7 @@ import { listRoutes, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
 import { generatorPages, routeRuntime } from './route-runtime';
 import { listComponents, scanComponents } from './component-list';
+import { componentPreviews, diskPreviewStore } from './component-previews';
 import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
@@ -872,6 +873,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.ComponentExamples, file: row.file, name: row.name, examples });
     }
   }
+
+  const previewsNow = () => componentPreviews({ root: appRootNow(), store: diskPreviewStore(appRootNow()) });
 
   async function libraryShown() {
     const catalog = (await platform.library?.()) ?? null;
@@ -2011,6 +2014,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.LibraryList]: libraryShown,
     [ToHost.Routes]: routesShown,
     [ToHost.Components]: componentsShown,
+    [ToHost.ComponentPreviews]: async (m) => post({ kind: ToView.ComponentPreviews, previews: await previewsNow().cached(m.files) }),
+    [ToHost.ComponentPreviewSave]: (m) => previewsNow().save(m.file, m.png),
     [ToHost.LibraryInsert]: libraryInserted,
     [ToHost.FigmaPaste]: (m) => edits.figma(m.at, m.html, OpPlace.After).then((out) => edited(out, null)),
     [ToHost.NewPage]: pageCreated,

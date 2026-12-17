@@ -209,12 +209,12 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     });
   }
 
-  function capture(source: Source | null, index = 0): Promise<string | null> {
+  function capture(source: Source | null, index = 0, selector?: string): Promise<string | null> {
     const id = ++next;
     return new Promise((resolve) => {
       const timer = setTimeout(() => (drawing.delete(id), resolve(null)), CAPTURE_TIMEOUT_MS);
       drawing.set(id, (png) => (clearTimeout(timer), resolve(png)));
-      send({ type: CAPTURE, id, selector: source ? selectorOf(source) : undefined, index });
+      send({ type: CAPTURE, id, selector: selector ?? (source ? selectorOf(source) : undefined), index });
     });
   }
 

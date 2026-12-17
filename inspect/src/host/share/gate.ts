@@ -43,6 +43,8 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.IconPreviews]: READ,
   [ToHost.Routes]: READ,
   [ToHost.Components]: READ,
+  [ToHost.ComponentPreviews]: READ,
+  [ToHost.ComponentPreviewSave]: MEMBER,
   [ToHost.DesignRead]: READ,
   [ToHost.Classes]: READ,
   [ToHost.ReadProps]: READ,

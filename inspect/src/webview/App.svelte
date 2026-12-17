@@ -254,6 +254,7 @@
   import type { ExternalOrigin } from '../host/external-pages';
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
+  import { componentPreviews } from './component-previews.svelte';
   import type { ComponentRow } from '../host/component-list';
   import { addExample, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage } from './pages';
   import type { PageRoute } from '../host/page-route';
@@ -1388,6 +1389,9 @@
     tree: (tree) => ((layers = tree), askPalette()),
     head: (head) => (liveHead = renderedOf(head)),
     mounted: (status) => {
+      if (thumbing) {
+        return;
+      }
       mount = { controls: controlsOf(status.controls, status.props), values: status.props, touched: mount?.touched ?? [], dynamic: mount?.dynamic ?? [] };
       untrack(() => focus && (componentProps.controls[keyOfFocus(focus)] = status.controls));
       mountSeed = status.props;
@@ -1397,6 +1401,10 @@
     },
     zoomed: (zoom) => ((zoomNow = zoom), moved()),
     focused: (count, mode, reason, detail) => {
+      if (thumbing) {
+        thumbFocused?.(count > 0 && mode === FocusMode.Mount);
+        return;
+      }
       snapshotNotice = mode === FocusMode.Snapshot ? snapshotNoticeOf(reason, detail) : null;
       if (mode === FocusMode.Snapshot) {
         mount = null;
@@ -1731,6 +1739,44 @@
     componentsOpen &&= kind !== CanvasKind.Components;
     canvasShown = canvasShown === kind ? null : canvasShown;
   }
+
+  const THUMB_MOUNT_WAIT_MS = 6000;
+  const THUMB_SETTLE_MS = 400;
+  const WHOLE_DOCUMENT = 'html';
+  const PNG_DATA_URL = 'data:image/png;base64,';
+
+  let thumbing = $state(false);
+  let thumbFocused: ((mounted: boolean) => void) | null = null;
+
+  const mountedAlone = (row: ComponentRow) =>
+    new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), THUMB_MOUNT_WAIT_MS);
+      thumbFocused = (mounted) => (clearTimeout(timer), resolve(mounted));
+      bridge.focus(componentFocus(row).source, true, 0, true);
+    });
+
+  async function shootComponent(row: ComponentRow): Promise<string | null> {
+    thumbing = true;
+    bridge.useFocus(true);
+    const mountedOk = await mountedAlone(row);
+    mountedOk && bridge.zoom({ mode: 'fit' });
+    await new Promise((resolve) => setTimeout(resolve, THUMB_SETTLE_MS));
+    const png = mountedOk ? await bridge.capture(null, 0, WHOLE_DOCUMENT) : null;
+    thumbFocused = null;
+    bridge.focus(null);
+    bridge.useFocus(false);
+    thumbing = false;
+
+    return png ? `${PNG_DATA_URL}${png}` : null;
+  }
+
+  const shots = componentPreviews({ shoot: shootComponent, save: (row, png) => toHost({ kind: ToHost.ComponentPreviewSave, file: row.file, png }), paused: () => focus !== null || row.centre !== Centre.DesignSystem });
+
+  $effect(() => {
+    focus;
+    row.centre;
+    shots.resume();
+  });
 
   function openComponent(row: ComponentRow) {
     enterFocus(componentFocus(row));
@@ -2415,7 +2461,8 @@
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
     [ToView.Routes]: (m) => (projectRoutes = m.routes),
-    [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
+    [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
+    [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (flows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout), (swarmText = m.swarm)),
@@ -3827,7 +3874,7 @@
 {#if dockShown}
   <ChatDock columns={dockColumns} focus={dock.focus} width={dockSpace.width} onwidth={(px) => ((agentWidth = px), savePrefs())} onunpin={pinOverlay} onclose={closeColumn} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onconnect={() => (reopened = true)} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
 {/if}
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} data-mode={active} data-left={row.left} data-view={row.view} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
@@ -4216,7 +4263,7 @@
       {#if showPreview}<span class="preview-edge" role="separator" aria-orientation="vertical" aria-label="Resize preview" title="Drag to resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (previewSizing = { x: e.clientX, width: previewPx }))} onpointermove={(e) => previewSizing && (previewWidth = previewSizing.width - (e.clientX - previewSizing.x))} onpointerup={() => (previewSizing = null)}></span>{/if}
     </div>
   {:else if row.centre === Centre.DesignSystem}
-    <div class="agents-main" data-testid="design-system-main"><DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} /></div>
+    <div class="agents-main" data-testid="design-system-main"><DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
   {:else if row.centre === Centre.Personas}
     <div class="agents-main" data-testid="personas-main"><PersonasScreen onask={askAiAbout} onstart={() => (pickSwitch(SwitchMode.Flows), swarmDock.open())} /></div>
   {/if}
@@ -4278,6 +4325,15 @@
 
   main.flows {
     --canvas-top: 0px;
+  }
+
+  main[data-thumbing][data-view='hidden'] > .view {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: -10000px;
+    width: 640px;
+    height: 480px;
   }
 
   main[data-aside='off'] > .right,
