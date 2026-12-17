@@ -260,6 +260,43 @@ await page.evaluate(() => {
   ).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
 });
 
+if (process.env.PAN) {
+  const box = (await page.locator('[data-testid=pages-canvas]').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const extentOf = () =>
+    page.evaluate(() => {
+      const rects = [...document.querySelectorAll('[data-testid=canvas-frame]')].map((e) => e.getBoundingClientRect());
+      return { w: Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left)), h: Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) };
+    });
+  let extent = await extentOf();
+  for (let attempt = 0; attempt < 10 && extent.w < 3000; attempt++) {
+    await page.keyboard.press('Shift+Digit0');
+    await page.waitForTimeout(800);
+    extent = await extentOf();
+  }
+  await page.waitForTimeout(1500);
+  const STEP = 40;
+  const sweep = async (dx: number, dy: number, total: number, pause: number) => {
+    for (let moved = 0; moved < total; moved += STEP) {
+      await page.mouse.wheel(dx * STEP, dy * STEP);
+      await page.waitForTimeout(pause);
+    }
+  };
+  const rows = Math.ceil(extent.h / box.height);
+  for (let row = 0; row < rows; row++) {
+    await sweep(row % 2 ? -1 : 1, 0, extent.w, 16);
+    await sweep(0, 1, box.height * 0.8, 16);
+  }
+  await sweep(-1, 0, extent.w, 4);
+  await sweep(0, -1, extent.h, 4);
+  await page.waitForTimeout(3000);
+  const session = await page.evaluate(() => (window as any).__session);
+  const settled2 = await page.evaluate(() => ({ ready: document.querySelectorAll('iframe[data-ready=true]').length, snaps: document.querySelectorAll('[data-snap=true]').length }));
+  writeFileSync(join(SHOTS, `perf-${TAG}.json`), JSON.stringify({ pan: { extent, rows, session, settled2 } }, null, 2));
+  console.log(TAG, 'PAN', JSON.stringify({ extent, rows, session, settled2 }));
+  process.exit(0);
+}
+
 const desktop = await run(1);
 const throttled = await run(4);
 const session = await page.evaluate(() => (window as any).__session);

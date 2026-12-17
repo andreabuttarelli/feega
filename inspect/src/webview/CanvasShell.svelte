@@ -312,7 +312,7 @@
       return;
     }
     const picture = snapshots?.[key];
-    const verdict = revealOf({ picture: picture !== undefined, snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0), visible: onScreen(key), moving: view !== settledView });
+    const verdict = revealOf({ picture: picture !== undefined, snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0), visible: onScreen(key), moving: touched && view !== settledView });
     if (verdict === Reveal.Now) {
       reveal(key);
     }
