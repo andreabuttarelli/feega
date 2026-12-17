@@ -103,7 +103,7 @@
   let reached = $state<{ route: string; from: string }[]>([]);
   const rows = $derived(focus === null ? withReached(rowsIn, reached) : rowsIn.filter((row) => row.route === focus));
 
-  const FLOWS_MIN_LIVE_WIDTH = 40;
+  const FLOWS_MIN_LIVE_WIDTH = 250;
 
   let snaps = $state<Record<string, { target: string; url: string; capped: boolean; height: number; anchors?: SnapAnchor[]; branches?: BranchSnap[]; geometry?: Geometry }>>({});
   let open = $state<string[]>(untrack(() => restored.open));
@@ -215,6 +215,9 @@
   const wanted = (f: CanvasFrame) => f.target !== null && !cards.needsSignIn(f) && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
 
   $effect(() => {
+    if (moving) {
+      return;
+    }
     queue.want(layout.frames.filter(wanted).map(jobOf), view, viewport);
   });
 

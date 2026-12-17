@@ -14,7 +14,7 @@ const STILL_BEFORE_MS = 150;
 
 type Frame = { data: string; ts: number };
 
-const panel = await openPanel(APP);
+const panel = await openPanel(APP, undefined, undefined, undefined, { opensOnFlows: true });
 const { page } = panel;
 const cdp = await page.context().newCDPSession(page);
 
@@ -139,6 +139,7 @@ const run = async (throttle: number) => {
     const top = [...byName.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([name, us]) => `${Math.round(us / 1000)}ms ${name}`);
     writeFileSync(join(SHOTS, `profile-${TAG}.txt`), top.join('\n'));
   }
+  const heap = await cdp.send('Runtime.getHeapUsage');
   const out = await page.evaluate(() => {
     const w = window as any;
     return {
@@ -162,7 +163,7 @@ const run = async (throttle: number) => {
   const midNow = mid;
   mid = null;
 
-  return { ...traced, ...out, mid: midNow, heavy: heavySummary() };
+  return { ...traced, ...out, heapMb: Math.round(heap.usedSize / 1048576), mid: midNow, heavy: heavySummary() };
 };
 
 const decode = async (shots: string[]) => {
@@ -218,7 +219,6 @@ await page.locator('[data-testid="layers-tab"]').click();
 await page.locator('[data-testid="page-row"]').first().waitFor();
 await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1 });
 const opened = Date.now();
-await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();
 await page.waitForFunction((n) => document.querySelectorAll('[data-testid="canvas-frame"]').length >= n, MIN_CARDS, { timeout: 120_000 });
 const firstCardsMs = Date.now() - opened;
