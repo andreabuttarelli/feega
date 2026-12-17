@@ -67,6 +67,8 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
+    --box-fill: color-mix(in srgb, var(--ui-text) 6%, transparent);
+    --box-fill-hover: color-mix(in srgb, var(--ui-text) 10%, transparent);
     width: 100%;
     margin-top: 8px;
     padding-top: 8px;
@@ -108,13 +110,13 @@
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-md, 8px);
-    background: var(--ui-line-strong);
+    background: var(--box-fill);
     cursor: pointer;
   }
 
   .agent:hover,
   .agent.on {
-    background: var(--ui-line-strong);
+    background: var(--box-fill-hover);
   }
 
   .agent.on {
@@ -172,13 +174,13 @@
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-md, 8px);
-    background: var(--ui-line-strong);
+    background: var(--box-fill);
     color: var(--ui-text-2);
     cursor: pointer;
   }
 
   .add:hover {
     color: var(--ui-text);
-    background: var(--ui-line-strong);
+    background: var(--box-fill-hover);
   }
 </style>
