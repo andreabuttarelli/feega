@@ -161,7 +161,7 @@ try {
   });
 
   await check('a component layer outlines and selects its root element', async () => {
-    await frame.locator('#benefits').click();
+    await frame.locator('h1').first().click();
     await page.waitForTimeout(800);
     await outlinesElement(layerRow(/^\s*Benefits/), frame.locator('#benefits'), 'hover');
     await layerRow(/^\s*Benefits/).click();
@@ -266,7 +266,7 @@ try {
     await page.waitForTimeout(800);
     const normal = await buttonFill();
     await chooseState('hover');
-    assert.ok((await page.getByTestId('breadcrumb').first().innerText()).includes(':hover'), 'the breadcrumb carries the state badge');
+    assert.ok((await page.getByTestId('breadcrumb').allInnerTexts()).some((text) => text.includes(':hover')), 'the breadcrumb carries the state badge');
     await page.locator('[data-section="Fill"] button[aria-label*="Add"]').first().click();
     await page.waitForTimeout(SETTLE_MS);
     const added = diffText().split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
@@ -428,7 +428,7 @@ try {
     await page.mouse.down();
     await page.mouse.move(gap.x, gap.y, { steps: 12 });
     await page.waitForTimeout(500);
-    assert.ok(await page.locator('.drop-line.box').count(), 'the container is outlined');
+    assert.ok(await page.locator('[data-testid="drop-line"].box').count(), 'the container is outlined');
     await page.mouse.up();
     await page.waitForTimeout(SETTLE_MS);
     assert.equal(await frame.locator('section > p').count(), 1, 'the paragraph is inside the section');

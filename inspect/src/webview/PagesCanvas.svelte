@@ -58,7 +58,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Play from '@lucide/svelte/icons/play';
   import PlayView from './PlayView.svelte';
-  import { dropOf, type Drop } from './reorder';
+  import { DropKind, dropOf, type Drop } from './reorder';
   import { PLAY_KEY, focusedKey, liveKeys, pageDevices, pageKeys, snugPage } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
@@ -1337,7 +1337,7 @@
     {#each pickBoxes as one (one.id)}
       <div class="pick outline picked" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}><div class="tags"><span class="label"><Breadcrumb pick={one.pick} onselect={() => undefined} compact /></span></div></div>
     {/each}
-    {#if dropBox}<div class="pick drop" data-testid="drop-line" style={`left:${dropBox.x}px;top:${dropBox.y}px;width:${dropBox.width}px;height:${dropBox.height}px`}></div>{/if}
+    {#if dropBox}<div class="pick drop" class:box={drop?.drop.kind === DropKind.Inside} data-testid="drop-line" style={`left:${dropBox.x}px;top:${dropBox.y}px;width:${dropBox.width}px;height:${dropBox.height}px`}></div>{/if}
     {#if layerBox}<div class="pick aimed outline hover" style={`left:${layerBox.x}px;top:${layerBox.y}px;width:${layerBox.width}px;height:${layerBox.height}px`}></div>{/if}
     {#if aimedBox}<div class="pick aimed" data-testid="hover-outline" style={`left:${aimedBox.x}px;top:${aimedBox.y}px;width:${aimedBox.width}px;height:${aimedBox.height}px`}></div>{/if}
     <div class="frame-tools" data-testid="frame-tools">
@@ -1526,7 +1526,16 @@
   }
 
   .pick.drop {
-    outline-style: dashed;
+    min-width: calc(2px / var(--zoom));
+    min-height: calc(2px / var(--zoom));
+    outline: none;
+    background: var(--ui-accent);
+  }
+
+  .pick.drop.box {
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    outline: calc(2px / var(--zoom)) solid var(--ui-accent);
+    outline-offset: calc(-2px / var(--zoom));
   }
 
   .pick.aimed {

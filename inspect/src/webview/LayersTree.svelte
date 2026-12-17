@@ -80,7 +80,7 @@
 
   function onOver(e: DragEvent, node: LayerNode) {
     e.preventDefault();
-    if (addDrag(e) && node.source) {
+    if ((addDrag(e) || dragging.source) && node.source) {
       dragging.hint = { id: key(node), place: placeOf(e) };
     }
   }
@@ -141,6 +141,7 @@
     onpointerenter={() => onhover(visual(node) ? node.source : null, node.instance)}
     onpointerleave={() => onhover(null, 0)}
     ondragstart={() => Object.assign(dragging, { source: node.source, name: node.name, component: node.component, parentFile })}
+    ondragend={() => Object.assign(dragging, { source: null, hint: null })}
     ondragover={(e) => onOver(e, node)}
     ondragleave={() => dragging.hint?.id === id && (dragging.hint = null)}
     oncontextmenu={(e) => onContext(e, node)}

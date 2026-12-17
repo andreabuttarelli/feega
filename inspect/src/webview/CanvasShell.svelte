@@ -18,6 +18,7 @@
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
   import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { escapeHeldByLayer } from './escape-layer';
   import { onDestroy, onMount, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
@@ -487,7 +488,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (isTyping(e.target as HTMLElement | null)) {
+    if (isTyping(e.target as HTMLElement | null) || escapeHeldByLayer(e)) {
       return;
     }
     if (e.code === SPACE_CODE) {
