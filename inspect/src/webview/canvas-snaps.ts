@@ -103,7 +103,8 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     if (outdated.has(job.key)) {
       return;
     }
-    generation.set(job.key, generationOf(job.key) + 1);
+    const awaitsBranches = job.branches && !snap.branches && !snaps.get(job.key)?.branches;
+    awaitsBranches || generation.set(job.key, generationOf(job.key) + 1);
     failed.delete(job.key);
     snaps.set(job.key, { ...snap, branches: snap.branches ?? snaps.get(job.key)?.branches, target: job.target });
     changed();

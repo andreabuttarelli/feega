@@ -32,7 +32,9 @@ await page.locator('[data-testid=flows-mode]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();
 await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"]').length >= 3, undefined, { timeout: 60_000 });
 await page.locator('[data-testid="canvas-fit"]').click();
-await page.locator('[aria-label="Show details"]').click();
+if ((await page.locator('[data-testid=canvas-chip]').count()) === 0) {
+  await page.locator('[aria-label="Show details"]').click();
+}
 await page.waitForTimeout(12000);
 console.log(await keys());
 await shot('0-overview');

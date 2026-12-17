@@ -232,11 +232,14 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       }
       const mine = { result: null, waiting: [answer] };
       request.hold && (holdOpen(win), held.set(win, mine));
-      waitQuiet(win, () => openPath(win, request.steps, (result) => {
+      waitQuiet(win, () => mine.started || ((mine.started = true), openPath(win, request.steps, (result) => {
+        if (mine.result) {
+          return;
+        }
         result.ok || (releaseHold(win), held.delete(win));
         mine.result = result;
         mine.waiting.forEach((send) => send(result));
-      }));
+      })));
     },
     [HOLD_RELEASE]: () => releaseHold(win),
     [LOGIN]: (request) => {
