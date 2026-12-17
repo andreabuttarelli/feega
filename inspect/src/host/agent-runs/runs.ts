@@ -21,6 +21,7 @@ type Row = { view: RunView; checkout: Checkout };
 
 const NUL = 0;
 const TITLE_MAX = 72;
+const COMMIT_SUBJECT_MAX = 72;
 const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying];
 
 const titleOf = (prompt: string): string => {
@@ -28,6 +29,8 @@ const titleOf = (prompt: string): string => {
 
   return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1).trimEnd()}…` : line;
 };
+
+const firstLine = (text: string): string => text.split('\n')[0].trim().slice(0, COMMIT_SUBJECT_MAX);
 
 const same = (a: Buffer | null, b: Buffer | null) => (a ?? Buffer.alloc(0)).equals(b ?? Buffer.alloc(0));
 
@@ -107,7 +110,7 @@ export function agentRuns(deps: RunsDeps) {
       return;
     }
 
-    const delta = await deps.worktrees.delta(row.checkout).catch((error: Error) => error);
+    const delta = await deps.worktrees.delta(row.checkout, firstLine(summary)).catch((error: Error) => error);
     if (!table.has(row.view.id)) {
       return;
     }

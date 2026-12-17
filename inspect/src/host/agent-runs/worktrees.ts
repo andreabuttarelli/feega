@@ -16,7 +16,7 @@ export type Leftover = Pick<Checkout, 'id' | 'dir' | 'home' | 'branch'>;
 
 export type Worktrees = {
   add: (id: string, base: string) => Promise<Checkout>;
-  delta: (checkout: Checkout) => Promise<Delta[]>;
+  delta: (checkout: Checkout, summary?: string) => Promise<Delta[]>;
   remove: (checkout: Leftover) => Promise<void>;
   leftovers: () => Promise<Leftover[]>;
 };

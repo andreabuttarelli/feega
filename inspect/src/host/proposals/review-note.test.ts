@@ -31,4 +31,11 @@ describe('review note', () => {
   it('says nothing when there is nothing to say', () => {
     expect(reviewNote([], SINCE, new Set())).toBeNull();
   });
+
+  it('lists runs awaiting review too', () => {
+    const note = reviewNote([], SINCE, new Set(), [{ id: 'r1', summary: 'Made the hero bigger', prompt: 'Bigger hero' }]);
+
+    expect(note).toContain('r1');
+    expect(note).toContain('Made the hero bigger');
+  });
 });

@@ -116,4 +116,18 @@ describe('gitWorktrees', () => {
     expect(sh(top, 'branch', '--list', 'feega/agent-one')).toBe('');
     expect(await worktrees.leftovers()).toEqual([]);
   });
+
+  it('commits with the summary of the turn, falling back to Agent changes', async () => {
+    const { root, base } = repo();
+    const worktrees = gitWorktrees(root, ENV);
+    const one = await worktrees.add('one', base);
+    writeFileSync(join(one.dir, 'src/a.txt'), 'one\n');
+    await worktrees.delta(one, 'Made a one');
+    const two = await worktrees.add('two', base);
+    writeFileSync(join(two.dir, 'src/a.txt'), 'two\n');
+    await worktrees.delta(two);
+
+    expect(sh(one.home, 'log', '-1', '--format=%s')).toBe('Made a one');
+    expect(sh(two.home, 'log', '-1', '--format=%s')).toBe('Agent changes');
+  });
 });

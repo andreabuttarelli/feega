@@ -37,3 +37,5 @@ Below the deck, each agent has a line: changes accepted, discarded and still to 
 ## What the agent knows
 
 Each chat turn tells the agent which cards still wait for your review, with their id, title and page, so it does not offer them again or assume they are applied. After you accept or discard a card, the next turn says so. `feega_variant` `proposal_list` reports the same status and decision time.
+
+Agent runs that finished work in their own worktree appear in the same deck. Accept merges the run into your checkout, Discard removes its worktree and branch, Tweak opens the run in the editor, and Another version asks the agent in that chat. The run card shows the agent summary and the number of files, not a live page preview.

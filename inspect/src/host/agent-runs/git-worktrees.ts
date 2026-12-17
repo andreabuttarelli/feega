@@ -5,6 +5,7 @@ import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover,
 
 const HOME_DIR = '.feega-worktrees';
 const FALLBACK_IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: 'noreply@feega.app', GIT_COMMITTER_NAME: 'Feega', GIT_COMMITTER_EMAIL: 'noreply@feega.app' };
+const COMMIT_FALLBACK = 'Agent changes';
 const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
 
@@ -39,11 +40,11 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return { id, home, dir: join(home, await prefix()), branch, base: rev };
   }
 
-  async function delta({ home, dir, base: rev }: Checkout): Promise<Delta[]> {
+  async function delta({ home, dir, base: rev }: Checkout, summary?: string): Promise<Delta[]> {
     const env = await identity(home);
     await must(home, ['add', '-A']);
     if ((await run(home, ['diff', '--cached', '--quiet'])).code !== 0) {
-      await must(home, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Agent changes'], env);
+      await must(home, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', summary?.trim() || COMMIT_FALLBACK], env);
     }
 
     const where = await prefix();

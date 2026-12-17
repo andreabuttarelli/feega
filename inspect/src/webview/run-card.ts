@@ -1,0 +1,16 @@
+import { RunStatus, type RunView } from '../host/agent-runs/run-view';
+import { ProposalState } from '../host/proposals/proposal';
+import type { DeckTake } from './review-deck';
+
+export const RUN_SIGNAL = 'agent-run';
+
+const ROOT_ROUTE = '/';
+
+export const isRunTake = (take: DeckTake): boolean => take.proposal.signal.kind === RUN_SIGNAL;
+
+export const reviewableRuns = (runs: RunView[]): RunView[] => runs.filter((run) => run.status === RunStatus.Review);
+
+export const runTake = (run: RunView): DeckTake => ({
+  proposal: { id: run.id, agent: run.agent, project: '', route: ROOT_ROUTE, line: run.summary || run.prompt, variant: run.id, signal: { kind: RUN_SIGNAL, fingerprint: run.id }, state: ProposalState.Ready, at: '' },
+  shape: { routes: [ROOT_ROUTE], files: run.files.length }
+});

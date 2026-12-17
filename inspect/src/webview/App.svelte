@@ -94,6 +94,8 @@
   import AgentSummary from './AgentSummary.svelte';
   import { Period, summaryOf, type SummaryItem } from './agent-summary';
   import { Verdict, deckOf, type DeckCard, type DeckTake } from './review-deck';
+  import { isRunTake } from './run-card';
+  import { runMessage } from './run-verdict';
   import type { ProposalOverview } from '../host/proposals/overview';
   import type { Proposal } from '../host/proposals/proposal';
   import VariantNote from './VariantNote.svelte';
@@ -2844,10 +2846,14 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let proposalOverview = $state<ProposalOverview | null>(null);
   let summaryPeriod = $state(Period.Today);
   let deckFocus = $state<string | null>(null);
-  const deckCards = $derived(deckOf(proposals, proposalOverview?.shape ?? {}));
+  const deckCards = $derived(deckOf(proposals, proposalOverview?.shape ?? {}, ai.runs));
   const agentRows = $derived(summaryOf(proposals, proposalOverview?.decided ?? [], proposalOverview?.suggestions ?? [], summaryPeriod, Date.now()));
 
   function reviewed(verdict: Verdict, take: DeckTake, card: DeckCard) {
+    if (isRunTake(take)) {
+      toHost(runMessage(verdict, take, ai.runs.find((run) => run.id === take.proposal.id)?.chat ?? null));
+      return;
+    }
     const others = card.takes.filter((one) => one !== take);
     if (verdict === Verdict.Accept) {
       toHost({ kind: ToHost.ProposalAccept, id: take.proposal.id });

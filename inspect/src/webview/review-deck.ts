@@ -1,5 +1,7 @@
 import type { Proposal } from '../host/proposals/proposal';
 import type { ProposalShape } from '../host/proposals/overview';
+import type { RunView } from '../host/agent-runs/run-view';
+import { reviewableRuns, runTake } from './run-card';
 
 export enum Verdict {
   Accept = 'accept',
@@ -32,7 +34,7 @@ export function verdictOfDrag(dx: number, dy: number): Verdict | null {
   return dy < 0 ? Verdict.Edit : Verdict.Redo;
 }
 
-export function deckOf(proposals: Proposal[], shapes: Record<string, ProposalShape>): DeckDeckCard[] {
+export function deckOf(proposals: Proposal[], shapes: Record<string, ProposalShape>, runs: RunView[] = []): DeckCard[] {
   const cards = new Map<string, DeckCard>();
 
   for (const proposal of proposals) {
@@ -43,7 +45,9 @@ export function deckOf(proposals: Proposal[], shapes: Record<string, ProposalSha
     cards.set(key, card);
   }
 
-  return [...cards.values()];
+  const runCards = reviewableRuns(runs).map((run) => ({ key: `run:${run.id}`, takes: [runTake(run)] }));
+
+  return [...cards.values(), ...runCards];
 }
 
 export const filesOf = (card: DeckCard): number => card.takes.reduce((most, take) => Math.max(most, take.shape.files), 0);

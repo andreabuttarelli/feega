@@ -408,7 +408,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const worktreesNow = (): Worktrees => {
     const at = () => platform.agentWorktrees!(root);
 
-    return { add: (id, base) => at().add(id, base), delta: (checkout) => at().delta(checkout), remove: (checkout) => at().remove(checkout), leftovers: () => at().leftovers() };
+    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => at().remove(checkout), leftovers: () => at().leftovers() };
   };
   const runsNow = platform.agentWorktrees
     ? agentRuns({
@@ -476,7 +476,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       set: (policy) => void platform.store(Stored.AiPolicy, policy)
     },
     write: agentWrote,
-    review: async () => reviewNote(await listProposals(root), sessionStart, toldDecisions),
+    review: async () => reviewNote(await listProposals(root), sessionStart, toldDecisions, (runsNow?.list() ?? []).filter((run) => run.status === RunStatus.Review)),
     propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat) },
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
