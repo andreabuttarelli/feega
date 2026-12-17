@@ -1,11 +1,15 @@
 <script lang="ts">
   import CommandField from '../CommandField.svelte';
   import Dither from './Dither.svelte';
-  import { DOWNLOAD_CARDS, REQUIREMENTS_LABEL, REQUIREMENT_LINKS } from './download-cards';
+  import { DOWNLOAD_CARDS, GridPlacement, REQUIREMENTS_LABEL, REQUIREMENT_LINKS } from './download-cards';
+
+  let { placement = GridPlacement.Home }: { placement?: GridPlacement } = $props();
 </script>
 
-<section class="downloads site-wide" aria-labelledby="downloads-title">
-  <h2 id="downloads-title">download Feega</h2>
+<section class="downloads" class:site-wide={placement === GridPlacement.Home} class:page={placement === GridPlacement.Page} aria-labelledby={placement === GridPlacement.Home ? 'downloads-title' : undefined} aria-label={placement === GridPlacement.Page ? 'Download Feega' : undefined}>
+  {#if placement === GridPlacement.Home}
+    <h2 id="downloads-title">download Feega</h2>
+  {/if}
 
   <ul>
     {#each DOWNLOAD_CARDS as card (card.name)}
@@ -44,6 +48,10 @@
   .downloads {
     padding: var(--site-section) 20px;
     color: var(--site-ink);
+  }
+
+  .downloads.page {
+    padding: 40px 0 0;
   }
 
   h2 {

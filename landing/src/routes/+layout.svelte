@@ -9,6 +9,7 @@
   import { trailOf } from '$lib/site/llms';
   import { breadcrumbJsonLd } from '$lib/site/structured-data';
   import { OG, robotsFor } from '$lib/site/seo';
+  import { isPitchPath } from '$lib/pitch/pitch';
   import { showsAskAi } from '$lib/site/ask-ai/visibility';
   import { trackClick } from '$lib/site/analytics/attrs';
 
@@ -25,6 +26,7 @@
   const canonical = $derived(SITE_URL + page.url.pathname);
   const ogImage = $derived(page.data.ogImage ?? OG.image.url);
   const ogImageAlt = $derived(page.data.ogAlt ?? OG.image.alt);
+  const chromeless = $derived(isPitchPath(page.url.pathname));
   const trail = $derived(page.url.pathname === '/' ? [] : trailOf(page.url.pathname));
 </script>
 
@@ -63,14 +65,18 @@
 
 <svelte:window onclick={trackClick} />
 
-<div class="site" id="top">
-  <SiteHeader />
-  <main>
-    {@render children()}
-  </main>
-  <SiteFooter />
-</div>
+{#if chromeless}
+  {@render children()}
+{:else}
+  <div class="site" id="top">
+    <SiteHeader />
+    <main>
+      {@render children()}
+    </main>
+    <SiteFooter />
+  </div>
+{/if}
 
-{#if AskAi && showsAskAi(page.url.pathname)}
+{#if AskAi && !chromeless && showsAskAi(page.url.pathname)}
   <AskAi />
 {/if}

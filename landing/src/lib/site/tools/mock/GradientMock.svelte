@@ -1,5 +1,5 @@
 <div class="mock" data-slop-example>
-  <div class="hero" style="background: linear-gradient(135deg, #6366f1, #8b5cf6)">
+  <div class="hero" style="background: linear-gradient(135deg, #2f6bff, #ff5100)">
     <i class="bar wide"></i>
     <i class="bar"></i>
     <i class="btn"></i>

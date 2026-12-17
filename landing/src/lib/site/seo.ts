@@ -5,6 +5,7 @@ import { NOINDEX_PLUGIN_PATHS } from './plugins/plugins';
 import { NOINDEX_PATHS } from './templates/paths';
 import { THANKS_PATH } from './download/path';
 import { SLOP_REPORT_PATH } from './tools';
+import { PITCH_PRIVATE_PATHS, PITCH_ROBOTS } from '../pitch/pitch';
 
 export const HOME_META = {
   title: 'Feega: the visual editor for real apps',
@@ -38,7 +39,7 @@ export const ICONS_META = {
 const ROBOTS_DEFAULT = 'max-image-preview:large';
 const ROBOTS_NOINDEX = `noindex, follow, ${ROBOTS_DEFAULT}`;
 
-export const robotsFor = (path: string): string => ([...NOINDEX_PATHS, ...NOINDEX_PLUGIN_PATHS, THANKS_PATH, SLOP_REPORT_PATH].includes(path) ? ROBOTS_NOINDEX : ROBOTS_DEFAULT);
+export const robotsFor = (path: string): string => (PITCH_PRIVATE_PATHS.includes(path) ? PITCH_ROBOTS : [...NOINDEX_PATHS, ...NOINDEX_PLUGIN_PATHS, THANKS_PATH, SLOP_REPORT_PATH].includes(path) ? ROBOTS_NOINDEX : ROBOTS_DEFAULT);
 
 export const DOWNLOAD_META = {
   title: 'Download Feega: free VS Code extension | Feega',

@@ -11,6 +11,10 @@ import { SITE_PATHS } from '../paths';
 import { robotsFor } from '../seo';
 import { sitemapXml } from '../sitemap';
 import { GET as robots } from '../../../routes/robots.txt/+server';
+import { DESIGN_SCORE_FAQ } from './design-score';
+import { DOWNLOAD_CARDS } from '../home/download-cards';
+import { COMPARE_CARDS } from '../home/compare-cards';
+import { toolColumns } from './index';
 import { ogImageUrl, SLOP_ALL_RULES, SLOP_FAMILIES, SLOP_RULE_COUNT, reportPath, RULES_BY_GROUP, SLOP_APP_JSON_LD, SLOP_FAQ, SLOP_META, SLOP_PATH, SLOP_REPORT_PATH, TOOLS, TOOLS_META, TOOLS_PATH } from './index';
 import { runCheck } from './slop/check';
 import { buildPage } from './slop/page';
@@ -66,7 +70,7 @@ describe('the slop checker page', () => {
   });
 
   it('has the requested title and a meta description under 160 characters', () => {
-    expect(SLOP_META.title).toBe('AI slop checker: is your UI AI-generated? | Feega');
+    expect(SLOP_META.title).toBe('AI slop checker and design score for your UI | Feega');
     expect(head).toContain(`<title>${SLOP_META.title}</title>`);
     expect(SLOP_META.description.length).toBeLessThanOrEqual(160);
   });
@@ -76,7 +80,7 @@ describe('the slop checker page', () => {
 
     expect(blocks.map((b) => b['@type'])).toEqual(['WebApplication', 'FAQPage']);
     expect(blocks[0]).toMatchObject({ name: 'AI slop checker', isAccessibleForFree: true, url: `https://www.feega.app${SLOP_PATH}` });
-    expect(blocks[1].mainEntity).toHaveLength(SLOP_FAQ.length);
+    expect(blocks[1].mainEntity).toHaveLength(SLOP_FAQ.length + DESIGN_SCORE_FAQ.length);
     expect(SLOP_APP_JSON_LD.url).toBe(blocks[0].url);
   });
 
@@ -92,7 +96,7 @@ describe('the report page', () => {
     const { body } = render(ReportPage, { props: { data } });
     const report = (data.result as { report: { score: number; findings: { title: string }[]; groups: { group: string }[] } }).report;
 
-    expect(body).toContain(`aria-label="Slop score ${report.score} out of 100`);
+    expect(body).toContain(`aria-label="ai slop score ${100 - report.score} out of 100`);
     expect(report.findings.length).toBeGreaterThanOrEqual(2);
     for (const finding of report.findings) {
       expect(body).toContain(finding.title);
@@ -211,7 +215,7 @@ describe('the families of tells grid', () => {
   });
 
   it('draws the examples with markup only, no screenshots', () => {
-    expect(body).not.toMatch(/<img/);
+    expect(body.slice(0, body.indexOf('then get the full design score'))).not.toMatch(/<img/);
   });
 });
 
@@ -222,5 +226,31 @@ describe('the browser bundle', () => {
     for (const file of files) {
       expect(readFileSync(resolve(import.meta.dirname, file), 'utf8'), file).not.toMatch(/from 'node:/);
     }
+  });
+});
+
+describe('the tools grid', () => {
+  it('gives every tool its own dither scene, none used by the download or compare cards', () => {
+    const scenes = TOOLS.map((tool) => tool.scene);
+    const taken = [...DOWNLOAD_CARDS.map((card) => card.scene), ...COMPARE_CARDS.map((card) => card.backdrop)];
+
+    expect(new Set(scenes).size).toBe(scenes.length);
+    expect(scenes.filter((scene) => taken.includes(scene))).toEqual([]);
+  });
+
+  it.each([
+    [1, 1],
+    [2, 2],
+    [3, 3],
+    [5, 3]
+  ])('%s tools use %s columns', (count, columns) => {
+    expect(toolColumns(count)).toBe(columns);
+  });
+
+  it('renders the cards in as many columns as there are tools, each with a dither header', () => {
+    const { body } = render(IndexPage);
+
+    expect(body).toMatch(new RegExp(`--cols: ?${toolColumns(TOOLS.length)}`));
+    expect(body.match(/<canvas/g)).toHaveLength(TOOLS.length);
   });
 });

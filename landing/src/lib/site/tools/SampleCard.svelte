@@ -8,7 +8,7 @@
 
 <div class="card" aria-hidden="true">
   <div class="score">
-    <Dial score={SLOP_SAMPLE_SCORE} label={band.label} />
+    <Dial score={100 - SLOP_SAMPLE_SCORE} label={band.label} />
     <p>{band.label}</p>
   </div>
   <ul>

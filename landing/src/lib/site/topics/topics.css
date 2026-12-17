@@ -19,6 +19,21 @@
   margin-top: var(--sx-s5);
 }
 
+.catalog .compare.topic pre {
+  margin: var(--sx-s5) 0;
+  padding: var(--sx-s4);
+  overflow-x: auto;
+  border-radius: var(--sx-radius-xs);
+  background: var(--sx-grey-1);
+  line-height: 1.6;
+}
+
+.catalog .compare.topic pre code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+}
+
 .catalog .compare.topic code {
   padding: 0.12em 0.4em;
   border-radius: var(--sx-radius-xs);

@@ -26,6 +26,11 @@ const byId = new Map<string, Rule>(RULES.map((rule) => [rule.id, rule]));
 export const scoreOf = (hits: readonly Hit[]): number =>
   Math.min(MAX_SCORE, hits.reduce((sum, hit) => sum + (byId.get(hit.id)?.weight ?? 0), 0));
 
+export const humanScoreOf = (hits: readonly Hit[]): number => MAX_SCORE - scoreOf(hits);
+
+export const groupScores = (hits: readonly Hit[]): { readonly group: Group; readonly score: number }[] =>
+  GROUP_ORDER.map((group) => ({ group, score: humanScoreOf(hits.filter((hit) => byId.get(hit.id)?.group === group)) }));
+
 export function toFindings(hits: readonly Hit[]): Finding[] {
   return hits
     .flatMap((hit): Finding[] => {

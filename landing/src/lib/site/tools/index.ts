@@ -1,6 +1,7 @@
 import { SITE_URL } from '../links';
 import { GROUP_ORDER, scoreOf, toFindings } from './slop/score';
 import { Group, RULES, type Rule } from './slop/rules';
+import { Scene } from '../home/dither';
 
 export const TOOLS_PATH = '/tools';
 export const SLOP_PATH = `${TOOLS_PATH}/ai-slop-checker`;
@@ -14,8 +15,8 @@ export const TOOLS_META = {
 } as const;
 
 export const SLOP_META = {
-  title: 'AI slop checker: is your UI AI-generated? | Feega',
-  description: 'Paste a URL and get a 0 to 100 AI slop score. Free checker for the copy, colour, type and layout tells that make a page look AI-made. No sign-up.'
+  title: 'AI slop checker and design score for your UI | Feega',
+  description: 'Paste a URL for a 0 to 100 AI slop score, then get the full design score with fixes. Free AI slop checker for copy, colour, type and layout. No sign-up.'
 } as const;
 
 export const TOOLS_HERO = {
@@ -23,20 +24,26 @@ export const TOOLS_HERO = {
   lead: 'Small checkers for your own site. Paste a URL, get an answer. No sign-up, nothing stored.'
 } as const;
 
-export type Tool = { readonly path: string; readonly name: string; readonly blurb: string; readonly cta: string };
+export type Tool = { readonly path: string; readonly name: string; readonly blurb: string; readonly cta: string; readonly scene: Scene };
+
+const MAX_TOOL_COLUMNS = 3;
+
+export const toolColumns = (count: number): number => Math.min(count, MAX_TOOL_COLUMNS);
 
 export const TOOLS: readonly Tool[] = [
   {
     path: SLOP_PATH,
     name: 'ai slop checker',
     blurb: 'Scores how AI-made a page looks, from 0 to 100. Every tell comes with the reason and the fix.',
-    cta: 'check a page'
+    cta: 'check a page',
+    scene: Scene.Scan
   },
   {
     path: USER_TEST_PATH,
     name: 'ai user test',
     blurb: 'AI visitors use your site like real customers. See where they get stuck and what to fix first.',
-    cta: 'run the test'
+    cta: 'run the test',
+    scene: Scene.Trail
   }
 ];
 

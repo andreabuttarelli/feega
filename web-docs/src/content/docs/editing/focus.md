@@ -42,6 +42,8 @@ In Next.js the controls are read from the source too, by the same loader that ta
 
 **Variants** shows every combination of the select and toggle props in a grid, one prop across the columns and the rest down the rows. Numeric selects vary by their numbers. The grid holds at most 24 combinations. When there are more, the last props are left out and the bar says which. Hover, focus and disabled simulation works on every cell.
 
+To see how this compares with story-file tools, read [Storybook alternatives for viewing variants side by side](https://www.feega.app/alternatives/storybook-alternatives).
+
 In React the component is wrapped in the providers around your app in the entry file (the `render` call in `main.tsx`), such as a theme, router or query client. Vue and Svelte have no providers: a component that needs a plugin such as a router or store shows the snapshot.
 
 If the component cannot render alone, for example because its provider lives inside `App`, the tab shows a snapshot of the page instead, and says why in the bottom bar, on the info icon: a provider or context is missing, the component is not exported or failed to load, it rendered nothing in time, Turbopack cannot mount components, the dev server has no Feega mount page, or the framework cannot mount alone. The snapshot has no props section.

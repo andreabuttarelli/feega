@@ -43,6 +43,7 @@ Detach works on React (`.tsx`, `.jsx`), Svelte, Vue and Astro components. On oth
 
 ## Related
 
+- [See where a shared component is used before you edit it](https://www.feega.app/features/shared-components) walks through this on a sample React project.
 - [Components](/editing/components/) lists every component and how many files use each one.
 - [Classes](/editing/classes/) edits a CSS rule once for every element that uses it.
 - [Undo and changes](/editing/undo-and-changes/) shows and reverts what you changed.

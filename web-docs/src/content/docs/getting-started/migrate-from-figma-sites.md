@@ -26,11 +26,11 @@ The first run installs Playwright and Chromium for itself in `~/.feega/import-ru
 ## What it does
 
 1. **Finds the pages.** Links, `sitemap.xml`, menus opened at phone width and route names in the site's scripts. The report lists what was found, what was migrated and what could not be reached, with the reason.
-2. **Downloads everything.** Assets go under `public/` and every address is rewritten to a local one. Nothing is requested from Figma or a CDN. It waits between page loads to go easy on the server.
+2. **Downloads everything.** Assets go under `public/` and every address is rewritten to a local one. It waits between page loads to go easy on the server.
 3. **Writes the project.** One Astro page per route, with `package.json` scripts `dev` and `build`.
 4. **Checks the copy.** It builds the project, then for each page at 1440 and 390 pixels wide it:
-   - loads the built site and scrolls it, and fails on any request to another host or any missing local file;
-   - compares a screenshot with the original (SSIM, at least 0.95) and saves both side by side in `.feega-import/compare/`.
+   - loads the built site and scrolls it, and fails on any missing local file. A file the page still loads from another host after it renders is listed as a warning, one line per host, since the copy breaks if that host stops serving it;
+   - compares a screenshot with the original (SSIM, at least 0.95; below it the check fails) and saves both side by side in `.feega-import/compare/`.
 
 The summary is printed in the terminal, or shown in the **Feega import** output in VS Code. If a check fails, the command exits with an error and the project stays on disk, so you can look at the side-by-side images.
 
@@ -38,7 +38,7 @@ The summary is printed in the terminal, or shown in the **Feega import** output 
 
 Open the folder with `npx feega`. Click a text and change it: the edit is written to the page in `src/pages/`.
 
-Figma's script draws the page again on load from the site's own data, which would put the old text back. The project ships `public/_feega/keep-text.js`: when a text in the page differs from the one copied, it applies yours after the script has drawn. Texts you did not edit are left to the script, so its animations keep working.
+Figma's script draws the page again on load, and again when the width crosses a breakpoint, from the site's own data. That would put the old text back and drop the link to the source line. The project ships `public/_feega/keep-text.js`: each time the script draws a breakpoint, it puts back the text and the source link of that copy of the page. Edit at phone width and the phone copy changes, at desktop width the desktop copy. Text the script changes after it has drawn is left alone, so its animations keep working.
 
 ## Limits
 
