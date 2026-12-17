@@ -41,3 +41,7 @@ Each chat turn tells the agent which cards still wait for your review, with thei
 Agent runs that finished work in their own worktree appear in the same deck. Accept merges the run into your checkout, Discard removes its worktree and branch, Tweak opens the run in the editor, and Another version asks the agent in that chat. The run card shows the agent summary and the number of files, not a live page preview.
 
 When the project has a GitHub remote and `gh` is signed in, a finished run opens a pull request into your current branch, with the summary and the files as its description. The card shows the PR number. Accept squash-merges it, pulls your branch and removes the worktree and branch. Discard closes the PR and deletes the remote branch. Without GitHub the card is the review: Accept merges the run locally and the card links to how to connect GitHub.
+
+## Swipe overlay
+
+The deck opens as a centred Swipe overlay: click the stack icon in the rail (the badge counts cards waiting) or press Option+S. Esc closes it. New cards pulse the badge and never open the overlay on their own. The Overview section of the right bar keeps only a link to it.

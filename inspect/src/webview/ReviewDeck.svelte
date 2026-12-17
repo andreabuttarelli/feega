@@ -257,7 +257,7 @@
 
   .stack {
     position: relative;
-    height: 330px;
+    height: var(--deck-stack-height, 330px);
   }
 
   .card {
