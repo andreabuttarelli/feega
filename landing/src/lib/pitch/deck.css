@@ -98,3 +98,4 @@
 .pitch .bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-rows: minmax(0, 1fr) repeat(4, auto); }
 .pitch .bar-col { display: grid; grid-row: 1 / span 5; grid-template-rows: subgrid; row-gap: 16px; }
 .pitch .bar-plot { display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; }
+.pitch .mchart { display: none; }

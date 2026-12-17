@@ -108,7 +108,11 @@
 </div>
 
 <a class="pdf" href={PITCH_PDF_PATH} download data-sveltekit-reload>pdf</a>
-<p class="counter" aria-live="polite">{index + 1} / {count}</p>
+<nav class="counter" aria-label="Slides">
+  <button type="button" class="step" aria-label="Previous slide" disabled={index === 0} onclick={() => go(index - 1)}>‹</button>
+  <span aria-live="polite">{index + 1} / {count}</span>
+  <button type="button" class="step" aria-label="Next slide" disabled={index === count - 1} onclick={() => go(index + 1)}>›</button>
+</nav>
 
 <style>
   .viewer {
@@ -152,9 +156,36 @@
   }
 
   .counter {
-    bottom: 12px;
+    bottom: 4px;
     left: 50%;
     transform: translateX(-50%);
-    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .step {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .step:disabled {
+    opacity: 0.25;
+    cursor: default;
+  }
+
+  @media print {
+    .counter,
+    .pdf {
+      display: none;
+    }
   }
 </style>
