@@ -15,7 +15,7 @@ It runs the `git` already installed on your machine. No AI is involved.
 - **Worktrees**: every worktree of the repository, with its branch. Click another one to open it in Feega. Where the host cannot switch folders, the rows are disabled: run `npx feega` in that folder instead.
 - **Recent commits**: the last 20 commits of the current branch, with message, author and time. Click one to check it out. This leaves a detached HEAD: Feega says so, and new commits belong to no branch until you create one.
 
-After a switch the preview reloads and the Changes tab refreshes.
+After a switch the preview reloads and the Changes list refreshes.
 
 ## What is refused
 
@@ -26,7 +26,7 @@ After a switch the preview reloads and the Changes tab refreshes.
 | Create a branch | Allowed: your changes come along untouched |
 | Open a worktree | Allowed: it does not touch this tree |
 
-A refusal names the number of changes and offers **Commit first**, which opens the Changes tab with the commit area open, or **Cancel**. Untracked files count as changes.
+A refusal names the number of changes and offers **Commit first**, which opens the Changes list with the commit area open, or **Cancel**. Untracked files count as changes.
 
 Feega never stashes, resets, discards or force-checks-out, and this panel never deletes a branch or a worktree. When git itself refuses, for example a branch already checked out in another worktree, the panel shows what git said.
 

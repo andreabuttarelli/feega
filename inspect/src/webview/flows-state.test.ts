@@ -64,6 +64,14 @@ describe('flowsState', () => {
 
   const flowOf = (slug: string): Flow => ({ name: slug, slug, start: '/', viewport: VIEWPORT, steps: [{ url: '/', kind: StepKind.Click, label: 'l', src: 'x', rect: null, image: `${slug}/01.webp` }, { url: '/n', kind: StepKind.Navigate, label: 'n', src: null, rect: null, image: `${slug}/02.webp` }] });
 
+  it('keeps the test account the project documents', () => {
+    const { flows } = setup();
+
+    flows.show([], [], undefined, { email: 'demo@example.com', password: 'pw' });
+
+    expect(flows.state.account).toEqual({ email: 'demo@example.com', password: 'pw' });
+  });
+
   it('replays a flow, saves the refreshed pictures and passes every step', async () => {
     const { flows, saved } = setup();
     flows.show([{ flow: flowOf('f'), images: {} }], []);

@@ -5,13 +5,13 @@ import type { Watch } from './file-watch';
 
 const SETTLE_MS = 120;
 
-const inVariants = (name: string) => `${name}${sep}`.startsWith(`${VARIANTS_DIR}${sep}`) && name !== '.feega';
+const inside = (dir: string, name: string) => `${name}${sep}`.startsWith(`${dir}${sep}`);
 
-export const watchVariants: Watch = (root, changed) => {
+export const watchUnder = (dir: string): Watch => (root, changed) => {
   let timer: NodeJS.Timeout | undefined;
   try {
     const handle = watch(root, { recursive: true, persistent: false }, (_, name) => {
-      if (!name || !inVariants(String(name))) {
+      if (!name || !inside(dir, String(name))) {
         return;
       }
       clearTimeout(timer);
@@ -24,3 +24,5 @@ export const watchVariants: Watch = (root, changed) => {
     return { dispose: () => undefined };
   }
 };
+
+export const watchVariants = watchUnder(VARIANTS_DIR);

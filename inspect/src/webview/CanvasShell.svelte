@@ -4,21 +4,23 @@
   import Plus from '@lucide/svelte/icons/plus';
   import type { Snippet } from 'svelte';
   import type { Bounds } from './canvas-layout';
-  import { LIVE_CAP, liveSet } from './canvas-live';
+  import { LIVE_CAP, liveSet, touches } from './canvas-live';
+  import { frameBatch } from './frame-batch';
   import { labelMetrics } from './canvas-labels';
-  import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_DELAY_MS, POOL_CAP, SETTLE_MS, planPool, settler } from './canvas-pool';
+  import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
-  import { FREEZE } from '../messages';
+  import { FREEZE, PAINTED } from '../messages';
+  import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
   import { TICK_MS, meter } from './canvas-meter';
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
   import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
 
-  type Snapshot = { url: string; capped: boolean };
+  type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
 
   type Props = {
     frames: F[];
@@ -29,8 +31,10 @@
     minLiveWidth?: number;
     frameLabel: (frame: F) => string;
     srcOf?: (frame: F) => string | null;
+    nameOf?: (frame: F) => string | undefined;
+    holdBack?: (frame: F) => boolean;
     hitOf: (frame: F) => Hit;
-    onopen: (frame: F) => void;
+    onopen: (frame: F, event: MouseEvent) => void;
     onclose: () => void;
     stale?: { keys: string[] } | null;
     snug?: boolean;
@@ -52,13 +56,14 @@
     hud?: Snippet;
     bar?: Snippet;
     onhover?: (frame: F | null) => void;
-    onframedown?: (frame: F, event: PointerEvent) => void;
-    ondblopen?: (frame: F) => void;
+    onlabeldown?: (frame: F, event: PointerEvent) => void;
+    ondblopen?: (frame: F, event: MouseEvent) => void;
     onuser?: () => void;
+    onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onframedown, ondblopen, onuser = () => undefined, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -86,6 +91,8 @@
   let pool = $state<string[]>([]);
   let loaded = $state(new Set<string>());
   let ready = $state(new Set<string>());
+  const painted: Record<string, Geometry> = {};
+  const paintedAt: Record<string, number> = {};
   const frameEls: Record<string, HTMLIFrameElement | undefined> = {};
   let queue: Promise<void> = Promise.resolve();
 
@@ -119,6 +126,13 @@
 
   export function remember() {
     before ??= { view, touched };
+  }
+
+  export function settleNow(): boolean {
+    const moved = nudge.flush();
+    onview?.(view, viewport, touched);
+
+    return moved;
   }
 
   export function focusOn(target: Bounds) {
@@ -247,6 +261,8 @@
   });
 
   function forget(key: string) {
+    delete painted[key];
+    delete paintedAt[key];
     loaded = new Set([...loaded].filter((k) => k !== key));
     ready = new Set([...ready].filter((k) => k !== key));
   }
@@ -280,9 +296,59 @@
     }
   }
 
+  function reveal(key: string) {
+    if (!ready.has(key)) {
+      ready = new Set([...ready, key]);
+    }
+  }
+
+  function onScreen(key: string) {
+    const frame = frames.find((f) => f.key === key);
+
+    return frame !== undefined && touches(frame, view, viewport, 0);
+  }
+
+  function tryReveal(key: string) {
+    const geometry = painted[key];
+    if (!geometry || ready.has(key)) {
+      return;
+    }
+    const picture = snapshots?.[key];
+    const verdict = revealOf({ picture: picture !== undefined, snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0), visible: onScreen(key), moving: touched && view !== settledView });
+    if (verdict === Reveal.Now) {
+      reveal(key);
+    }
+  }
+
+  $effect(() => {
+    void snapshots;
+    void settledView;
+    untrack(() => Object.keys(painted).forEach(tryReveal));
+  });
+
+  const TIMER_SLACK_MS = 50;
+
+  function onpainted(event: MessageEvent) {
+    if (event.data?.type !== PAINTED) {
+      return;
+    }
+    const key = keyOfWindow(frameEls, event.source);
+    if (key === null || !event.data.geometry) {
+      key !== null && reveal(key);
+      return;
+    }
+    painted[key] = event.data.geometry;
+    paintedAt[key] = performance.now();
+    tryReveal(key);
+    setTimeout(() => tryReveal(key), PATIENCE_MS + TIMER_SLACK_MS);
+    onpaint(key, frameEls[key]!, event.data.geometry);
+  }
+
+  onMount(() => (window.addEventListener('message', onpainted), () => window.removeEventListener('message', onpainted)));
+
   function onload(key: string) {
     settled(key);
-    setTimeout(() => (ready = new Set([...ready, key])), PAINT_DELAY_MS);
+    setTimeout(() => painted[key] === undefined && reveal(key), PAINT_FALLBACK_MS);
     if (snapshots) {
       setTimeout(() => freeze(key), FREEZE_DELAY_MS);
     }
@@ -308,8 +374,11 @@
     touched = true;
     onuser();
     const action = wheelOf(e);
-    view = action.kind === 'zoom' ? zoomAround(view, action.factor, pointOf(e)) : panBy(view, action.dx, action.dy);
+    const point = pointOf(e);
+    nudge(action.kind === 'zoom' ? (current) => zoomAround(current, action.factor, point) : (current) => panBy(current, action.dx, action.dy));
   }
+
+  const nudge = frameBatch<CanvasView, (current: CanvasView) => CanvasView>({ read: () => view, step: (current, move) => move(current), commit: (next) => (view = next), schedule: (run) => void requestAnimationFrame(run) });
 
   function attach(node: HTMLElement) {
     node.addEventListener('wheel', onwheel, { passive: false });
@@ -413,15 +482,15 @@
     {#each frames as frame (frame.key)}
       {@const hit = hitOf(frame)}
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
-        <span class="frame-label" class:onhover={frameLabels === 'hover'}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
+        <span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
         {#if imageOf(frame.key)}<img class="shot" src={imageOf(frame.key)} alt="" draggable="false" />{:else}
           <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={cannotRender(frame.key) ? CardState.Failed : CardState.Loading}>{@render card(frame, cannotRender(frame.key) ? CardState.Failed : CardState.Loading, reasons[frame.key] ?? '')}</div>
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame)} class:blend={imageOf(frame.key) !== undefined} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onframedown?.(frame, e)} ondblclick={() => ondblopen?.(frame)} onclick={() => onopen(frame)}></button>
+        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}
@@ -563,6 +632,10 @@
     transition: opacity var(--ui-dur-fast);
   }
 
+  .frame-label.grab {
+    cursor: grab;
+  }
+
   .frame-label.onhover {
     opacity: 0;
   }
@@ -604,7 +677,12 @@
   iframe.shown {
     visibility: visible;
     opacity: 1;
-    transition: opacity 160ms ease-out;
+  }
+
+  iframe.blend {
+    transition:
+      opacity var(--swap-blend, 120ms) linear,
+      visibility 0s linear;
   }
 
   .debug {

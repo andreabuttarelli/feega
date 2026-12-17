@@ -7,9 +7,11 @@ sidebar:
 
 ## Flows
 
+Flows is the first view when the editor opens. The editor reopens on the mode you left it in, and the single page editor is one click away on Design in the mode rail.
+
 Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
 
-Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click a frame to select it, drag it to move it, drag a side or corner to resize it, and press Edit under it or double-click it to open the page in the editor. The buttons on each frame add a tablet or phone frame or snap it to a size, `Delete` removes it, `Esc` deselects, and Reset layout in the sidebar puts every frame back in its place. Positions and sizes are saved in `.feega/flows/layout.json`.
+Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click any element inside a frame to select it: it is outlined on the frame and the agent chat docks at the side, shrinking the canvas, with the input focused and the element, its file and line, the route and the frame size attached. The first click on a page that is still a snapshot makes it live and selects. Problems, states, branches and the Add flows hint are hidden until you turn on the details button in the toolbar. Shift-click adds or removes elements, and `Esc` steps out of the elements, then the frame. Drag a frame by its title to move it, drag a side or corner to resize it, and press Edit under it or double-click an empty part of it to open the page in the editor. The buttons on each frame add a tablet or phone frame or snap it to a size, `Delete` removes it, `Esc` deselects, and Reset layout in the sidebar puts every frame back in its place. Positions and sizes are saved in `.feega/flows/layout.json`.
 
 Arrows come from a static scan of each page file, the script next to it and the layouts above it: `href`, `to`, `action` and `url` values, `goto(...)`, `push(...)`, `redirect(...)` and Markdown links that point to a path. A link to a dynamic page such as `/blog/hello` points to `/blog/[slug]`. Navigation calls count only when the path is a literal string.
 
@@ -32,6 +34,18 @@ States come from your code: SvelteKit `+error.svelte` and `{#await}` blocks, Nex
 A page that fetches its data needs no library. For loading, error and empty, Feega loads a hidden copy of the page and answers its data requests (`fetch`, `XMLHttpRequest`, SvelteKit `__data.json`, Next data requests) itself: a request that never finishes for loading, a 500 for error, and the real answer with its lists emptied for empty. This happens only in that hidden copy and never in the page you edit. If the page makes no data request, the state stays a labelled card with no picture. The not found card shows your not found page for the whole project, and says so.
 
 Branches come from the page itself. Feega finds the buttons that open something, such as menus (`aria-expanded`, `aria-haspopup`), `<details>`, tabs and buttons that open a dialog, clicks each one in a hidden copy of the page, draws the result and puts the page back. Each result is a card under the page, with an arrow from the element that opened it. A submenu is one level further down, and no branch goes deeper. Links and form buttons are never clicked, and at most eight branches are drawn per page.
+
+### Live states and branches
+
+A state or branch card that is on screen is the real page, not a picture. Feega opens the page, repeats the path that led to the state, such as `Click 'Add'` then `Click 'New event'`, and holds the result open: clicking outside, losing focus or pressing `Escape` does not close it until you click inside the card. Loading, error and empty cards use the same data answers as their pictures. One click on an element inside selects it and sends it to the chat, like on a page card. Cards off screen stay pictures, and a file change repeats the path, so the state survives your edits.
+
+Each step is found by its source line first, then by role and accessible name, then by its text. After a file change Feega looks for branches again: new menus appear and removed ones disappear.
+
+When a card cannot reach its state, it shows an alert naming the step, such as `button 'Add' not found` or `menu 'New event' no longer opens`, and never a half-opened state. The alert has `Update flow`, which finds the path again, and `Remove`. A count of broken flows, such as `2 broken flows`, sits at the top right of the canvas, and a click on it goes to the first.
+
+### Before and after login
+
+When a page redirects to the login page without a session, Flows splits into `Before login` and `After login`, with the login step as a labelled arrow between them, such as `Log in at /login`. Signed out cards run in a separate browser storage with no cookies, and signed in cards use the session from browser sign-in. Without a session, a card shows `Sign in to see this`, which opens that sign in. Or add a test account to `.env.example`, such as `TEST_USER_EMAIL` and `TEST_USER_PASSWORD`: Feega fills your login form with it in a hidden frame and keeps the session only in the open editor. Feega never types a password you did not put there.
 
 ## Problems
 

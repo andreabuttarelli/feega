@@ -1,7 +1,7 @@
 export const POOL_CAP = 14;
 export const MAX_LOADING = 4;
 export const SETTLE_MS = 250;
-export const PAINT_DELAY_MS = 150;
+export const PAINT_FALLBACK_MS = 1500;
 export const LOAD_TIMEOUT_MS = 3000;
 
 type PoolAsk = { pool: string[]; wanted: string[]; settled: Set<string>; cap: number; maxLoading: number };
@@ -33,3 +33,5 @@ export function settler(fire: () => void, ms: number): () => void {
     timer = setTimeout(fire, ms);
   };
 }
+
+export const keyOfWindow = (frames: Record<string, { contentWindow: unknown } | undefined>, source: unknown): string | null => (source === null ? null : (Object.keys(frames).find((key) => frames[key]?.contentWindow === source) ?? null));

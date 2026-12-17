@@ -1,3 +1,7 @@
+import { proposalInbox } from '../src/host/proposals/inbox.ts';
+import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
+import { watchUnder } from '../src/host/variants-watch.ts';
+import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
 import { externalPages } from '../src/host/external-pages.ts';
 import { externalFront } from '../src/host/external-front.ts';
@@ -106,7 +110,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string };
+export type PanelOptions = { opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -132,10 +136,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml(name === 'light' ? LIGHT : theme));
       return;
     }
-    res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)));
+    res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)).catch(() => ''));
   }).listen(PANEL_PORT);
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
@@ -161,9 +165,12 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const copied: string[] = [];
   const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
   const flows = flowsHost({ root: () => appRoot, post: reply });
+  const proposalsNow = proposalInbox(() => appRoot, { has: async (id) => (await listVariants(appRoot)).some((v) => v.id === id), apply: variants.apply, discard: variants.discard });
+  const proposalsShown = async (refused?: string) => reply({ kind: ToView.Proposals, proposals: await proposalsNow.ready(), refused });
+  const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
-  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design' } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
@@ -338,6 +345,22 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await history();
       await appShown();
       await variantsShown(out.ok ? undefined : out.reason);
+    }
+    if (m.kind === ToHost.ProposalsList) {
+      await proposalsShown();
+    }
+    if (m.kind === ToHost.ProposalAccept) {
+      const out = await proposalsNow.accept(m.id as string);
+      await history();
+      await appShown();
+      await variantsShown();
+      await proposalsShown(out.ok ? undefined : out.reason);
+    }
+    if (m.kind === ToHost.ProposalDiscard) {
+      await proposalsNow.discard(m.id as string);
+      await appShown();
+      await variantsShown();
+      await proposalsShown();
     }
     if (m.kind === ToHost.PageVariantShare) {
       await variants.share(m.id as string, m.shared as boolean);
@@ -683,7 +706,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   await page.goto(`http://127.0.0.1:${PANEL_PORT}/${visitor ? '?content' : ''}`);
   const frame = page.frameLocator('[data-testid=app-frame]');
-  await page.locator('.overlay').waitFor({ timeout: 240_000 });
+  await page.locator(options.opensOnFlows ? '[data-testid=pages-canvas]' : '.overlay').waitFor({ timeout: 240_000 });
 
   let nextPick = 0;
   async function pickAt(selector: string): Promise<Pick | null> {
@@ -701,6 +724,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     externals.stop();
     front.stop();
     variantsWatching.dispose();
+    proposalsWatching.dispose();
     await browser.close();
     server.close();
     running.stop();

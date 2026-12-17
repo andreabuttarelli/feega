@@ -63,7 +63,7 @@ describe('recordedArrows across origins', () => {
   it('draws a dashed arrow where the journey changes origin and a plain one where it does not', () => {
     const { cards } = layoutRecorded([journey(['/', '/signup', '/@localhost-4001/welcome'])], ORIGIN, {}, {});
 
-    const [within, across] = recordedArrows(cards, 1);
+    const [within, across] = recordedArrows(cards);
 
     expect(within.cross).toBeUndefined();
     expect(across.cross).toBe(true);
@@ -73,7 +73,7 @@ describe('recordedArrows across origins', () => {
 describe('recordedArrows', () => {
   it('runs from the acted element to the next snapshot', () => {
     const { cards } = layoutRecorded([flow('a')], ORIGIN, {}, {});
-    const [first] = recordedArrows(cards, 1);
+    const [first] = recordedArrows(cards);
     const scale = RECORDED_CARD.w / 1280;
 
     expect(first.source).toEqual({ x: 100 * scale, y: cards[0].y + 50 * scale, w: 200 * scale, h: 40 * scale });
@@ -86,14 +86,14 @@ describe('recordedArrows', () => {
     const { cards } = layoutRecorded([flow('a', 2)], ORIGIN, {}, {});
     const noRect = cards.map((c) => ({ ...c, rect: null }));
 
-    expect(recordedArrows(cards, 1)).toHaveLength(1);
-    expect(recordedArrows(noRect, 1)[0].source).toBeNull();
+    expect(recordedArrows(cards)).toHaveLength(1);
+    expect(recordedArrows(noRect)[0].source).toBeNull();
   });
 
   it('does not join the last snapshot of one flow to the first of the next', () => {
     const { cards } = layoutRecorded([flow('a', 2), flow('b', 2)], ORIGIN, {}, {});
 
-    expect(recordedArrows(cards, 1).map((a) => a.key)).toEqual(['a#0>a#1', 'b#0>b#1']);
+    expect(recordedArrows(cards).map((a) => a.key)).toEqual(['a#0>a#1', 'b#0>b#1']);
   });
 });
 

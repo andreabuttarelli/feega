@@ -1,0 +1,33 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import type { ProposalRequest } from './gate';
+import type { Baseline } from './signal';
+
+export const SIGNALS_DIR = join('.feega', 'signals');
+export const SIGNALS_FILE = join(SIGNALS_DIR, 'state.json');
+
+const SELF_IGNORE = '*\n';
+
+export type SignalState = { baseline: Baseline | null; requested: string[]; pending: ProposalRequest[] };
+
+const EMPTY: SignalState = { baseline: null, requested: [], pending: [] };
+
+export async function loadSignals(root: string): Promise<SignalState> {
+  try {
+    const raw = JSON.parse(await readFile(join(root, SIGNALS_FILE), 'utf8')) as Partial<SignalState>;
+
+    return { baseline: raw.baseline ?? null, requested: raw.requested ?? [], pending: raw.pending ?? [] };
+  } catch {
+    return EMPTY;
+  }
+}
+
+export async function saveSignals(root: string, state: SignalState): Promise<void> {
+  const text = `${JSON.stringify(state, null, 2)}\n`;
+  if ((await readFile(join(root, SIGNALS_FILE), 'utf8').catch(() => null)) === text) {
+    return;
+  }
+  await mkdir(dirname(join(root, SIGNALS_FILE)), { recursive: true });
+  await writeFile(join(root, SIGNALS_DIR, '.gitignore'), SELF_IGNORE);
+  await writeFile(join(root, SIGNALS_FILE), text);
+}

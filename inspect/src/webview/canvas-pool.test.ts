@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
-import { LIVE_CAP, MIN_LIVE_WIDTH, STICKY_MARGIN, VISIBLE_MARGIN, liveSet } from './canvas-live';
-import { MAX_LOADING, POOL_CAP, SETTLE_MS, planPool, settler } from './canvas-pool';
+import { LIVE_CAP, MIN_LIVE_WIDTH, STICKY_MARGIN, VISIBLE_MARGIN, liveSet, prefetchMargin } from './canvas-live';
+import { MAX_LOADING, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
 
 const pages = Array.from({ length: 12 }, (_, i) => ({ route: `/p${i}`, dynamic: i === 11 }));
 const { frames } = layoutCanvas(pages, CANVAS_COLUMNS);
@@ -26,7 +26,7 @@ describe('liveSet', () => {
 
   it('keeps a frame that drifted just past the margin when it was already live', () => {
     const f = frames[0];
-    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - VISIBLE_MARGIN - STICKY_MARGIN / 2, y: 0 };
+    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - prefetchMargin(viewport) - STICKY_MARGIN / 2, y: 0 };
 
     expect(liveSet(frames, view, viewport, [])).not.toContain(f.key);
     expect(liveSet(frames, view, viewport, [f.key])).toContain(f.key);
@@ -34,7 +34,7 @@ describe('liveSet', () => {
 
   it('drops a frame far beyond the sticky margin', () => {
     const f = frames[0];
-    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - VISIBLE_MARGIN - STICKY_MARGIN * 2, y: 0 };
+    const view = { scale: 0.5, x: -(f.x + f.width) * 0.5 - prefetchMargin(viewport) - STICKY_MARGIN * 2, y: 0 };
 
     expect(liveSet(frames, view, viewport, [f.key])).not.toContain(f.key);
   });
@@ -114,5 +114,18 @@ describe('liveSet pinned frames', () => {
 
     expect(liveSet([f], { scale: 0.5, x: 0, y: 0 }, { w: 1600, h: 900 }, [], 0, LIVE_CAP, ['far'])).toEqual(['far']);
     expect(liveSet([f], { scale: 0.5, x: 0, y: 0 }, { w: 1600, h: 900 }, [], 0, LIVE_CAP, [])).toEqual([]);
+  });
+});
+
+describe('the frame that painted', () => {
+  const frames = { '/a::desktop': { contentWindow: { id: 1 } }, '/b::desktop': { contentWindow: { id: 2 } } } as never;
+
+  it('is found by its window', () => {
+    expect(keyOfWindow(frames, (frames as never as Record<string, { contentWindow: unknown }>)['/b::desktop'].contentWindow)).toBe('/b::desktop');
+  });
+
+  it('is nothing for a window that is not a card', () => {
+    expect(keyOfWindow(frames, { id: 3 } as never)).toBeNull();
+    expect(keyOfWindow(frames, null)).toBeNull();
   });
 });

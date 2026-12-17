@@ -1,6 +1,6 @@
 <script lang="ts">
   import { followBottom } from './follow-bottom';
-  import { untrack, type Snippet } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
@@ -60,7 +60,7 @@
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; store?: ChatState; actions?: Snippet; onconnect?: () => void; context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
+  type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; store?: ChatState; actions?: Snippet; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -75,7 +75,7 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen]);
 
-  let { extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, store = ai, actions, context, tohost: host, capture, onconnect = () => undefined }: Props = $props();
+  let { extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, store = ai, actions, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -350,6 +350,13 @@
     text = store.draft;
     store.draft = null;
     untrack(() => input?.focus());
+  });
+
+  $effect(() => {
+    if (focusTick === 0) {
+      return;
+    }
+    void tick().then(() => input?.focus());
   });
 
   function suggest(suggestion: string) {

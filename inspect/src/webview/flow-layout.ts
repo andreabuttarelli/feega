@@ -86,7 +86,12 @@ function placeColumn(column: string[], byRoute: Map<string, CanvasPage>, devices
   const frames: CanvasFrame[] = [];
   const rows: CanvasRow[] = [];
   const groups = column.map((route) => groupOf(byRoute.get(route)!, shownDevices(devices, route), heights));
-  const width = Math.max(...groups.map((group) => groupWidth(group.frames.map((frame) => frame.size))));
+  const widthOf = (group: (typeof groups)[number]) => {
+    const deepest = Math.max(-1, ...slotsOf(group.page.route, tree[group.page.route] ?? []).map((slot) => slot.column));
+
+    return Math.max(groupWidth(group.frames.map((frame) => frame.size)), (deepest + 1) * group.frames[0].width + deepest * CHAIN_GAP);
+  };
+  const width = Math.max(...groups.map(widthOf));
   let y = 0;
 
   for (const { page, example, target, frames: shown } of groups) {

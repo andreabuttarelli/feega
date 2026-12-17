@@ -1,0 +1,33 @@
+export const PAINTED = 'feega:painted';
+
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+const IMAGE_POLL_MS = 50;
+const FRAMES_AFTER_SETTLE = 2;
+
+const imagesLoaded = (doc) => [...(doc.images ?? [])].every((image) => image.complete);
+
+const gone = (win) => typeof win.requestAnimationFrame !== 'function';
+
+const afterFrames = (win, count, done) => {
+  if (gone(win)) {
+    return;
+  }
+
+  return count === 0 ? done() : win.requestAnimationFrame(() => afterFrames(win, count - 1, done));
+};
+
+export function whenPainted(win, done, { pollMs = IMAGE_POLL_MS } = {}) {
+  const doc = win.document;
+  const check = () => (imagesLoaded(doc) ? afterFrames(win, FRAMES_AFTER_SETTLE, done) : setTimeout(check, pollMs));
+
+  Promise.resolve(doc.fonts?.ready).then(check, check);
+}
+
+export const geometryOf = (win) => ({
+  width: win.innerWidth,
+  height: win.innerHeight,
+  dpr: win.devicePixelRatio,
+  scrollY: win.scrollY,
+  scheme: win.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light'
+});

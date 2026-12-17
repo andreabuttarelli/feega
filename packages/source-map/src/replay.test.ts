@@ -160,7 +160,43 @@ describe('openPath', () => {
     const result = await new Promise((resolve) => openPath(win, [{ kind: 'click', src: 'gone:1:1', nth: 0 }, { kind: 'click', src: 'b:1:1', nth: 0 }], resolve));
 
     expect(order).toEqual([]);
-    expect(result).toEqual({ ok: false });
+    expect(result).toEqual({ ok: false, index: 0, reason: 'not-found', step: 'element at gone:1:1' });
+  });
+
+  it('finds a moved button by its role and name', async () => {
+    const { win, doc } = page('<button data-feega-src="a:9:9" id="a">Add</button>');
+    const order: string[] = [];
+    doc.addEventListener('click', (e) => order.push((e.target as Element).id));
+
+    const result = await new Promise((resolve) => openPath(win, [{ kind: 'click', src: 'a:1:1', nth: 0, role: 'button', name: 'Add' }], resolve));
+
+    expect(order).toEqual(['a']);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it('names the failed step by role and name', async () => {
+    const { win } = page('<button data-feega-src="a:9:9">Create</button>');
+
+    const result = await new Promise((resolve) => openPath(win, [{ kind: 'click', src: 'a:1:1', nth: 0, role: 'button', name: 'Add' }], resolve));
+
+    expect(result).toEqual({ ok: false, index: 0, reason: 'not-found', step: "button 'Add'" });
+  });
+
+  it('fails a trigger that no longer opens anything', async () => {
+    const { win } = page('<button data-feega-src="a:1:1" id="a">New event</button>');
+
+    const result = await new Promise((resolve) => openPath(win, [{ kind: 'click', src: 'a:1:1', nth: 0, role: 'button', name: 'New event', opens: 'menu' }], resolve));
+
+    expect(result).toEqual({ ok: false, index: 0, reason: 'no-open', step: "menu 'New event'" });
+  });
+
+  it('accepts a trigger that opens something', async () => {
+    const { win, doc } = page('<button data-feega-src="a:1:1" id="a">New event</button>');
+    doc.getElementById('a')!.addEventListener('click', () => doc.body.append(Object.assign(doc.createElement('ul'), { id: 'menu' })));
+
+    const result = await new Promise((resolve) => openPath(win, [{ kind: 'click', src: 'a:1:1', nth: 0, role: 'button', name: 'New event', opens: 'menu' }], resolve));
+
+    expect(result).toEqual({ ok: true });
   });
 });
 

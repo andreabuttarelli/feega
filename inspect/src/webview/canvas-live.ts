@@ -6,6 +6,8 @@ export const VISIBLE_MARGIN = 200;
 export const MIN_LIVE_WIDTH = 240;
 export const STICKY_MARGIN = 300;
 
+export const prefetchMargin = (viewport: Viewport) => Math.max(VISIBLE_MARGIN, viewport.w, viewport.h);
+
 export type Placed = Pick<CanvasFrame, 'key' | 'target' | 'x' | 'y' | 'width' | 'height'>;
 
 export const touches = (f: Placed, view: CanvasView, viewport: Viewport, margin: number) => {
@@ -27,7 +29,7 @@ export function liveSet(frames: Placed[], view: CanvasView, viewport: Viewport, 
 
   const kept = frames.filter((f) => f.target !== null && pinned.includes(f.key)).map((f) => f.key);
   const seen = frames
-    .filter((f) => f.target !== null && !pinned.includes(f.key) && f.width * view.scale >= minWidth && touches(f, view, viewport, VISIBLE_MARGIN + (held(f) ? STICKY_MARGIN : 0)))
+    .filter((f) => f.target !== null && !pinned.includes(f.key) && f.width * view.scale >= minWidth && touches(f, view, viewport, prefetchMargin(viewport) + (held(f) ? STICKY_MARGIN : 0)))
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, Math.max(0, cap - kept.length))
     .map((f) => f.key);

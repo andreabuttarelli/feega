@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { snapFor, snapQueue, type Snap, type SnapJob, type StoredSnap } from './canvas-snaps';
+import type { Geometry } from './canvas-geometry';
 
 const job = (key: string, x: number, target = `/${key}`): SnapJob => ({ key, target, device: { w: 100, h: 100 }, x, y: 0, width: 100, height: 100 });
 
@@ -210,5 +211,50 @@ describe('snapQueue holding', () => {
 
     expect(started).toHaveLength(1);
     expect(queue.snaps.has(started[0])).toBe(true);
+  });
+});
+
+describe('a picture taken from the live frame', () => {
+  const GEOMETRY: Geometry = { width: 100, height: 100, dpr: 2, scrollY: 0, scheme: 'light' };
+  const live = (url: string): Snap => ({ url, height: 100, capped: false, geometry: GEOMETRY });
+
+  it('replaces the picture of the frame and tells the canvas', () => {
+    const { queue, changed } = setup();
+
+    queue.adopt(job('a', 0), live('png:live'));
+
+    expect(queue.snaps.get('a')).toMatchObject({ url: 'png:live', target: '/a', geometry: GEOMETRY });
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the branches the hidden capture found, which a live frame cannot', () => {
+    const { queue } = setup();
+    const branches = [{ id: 'b' }] as never;
+    queue.adopt(job('a', 0), { ...live('png:first'), branches });
+
+    queue.adopt(job('a', 0), live('png:live'));
+
+    expect(queue.snaps.get('a')?.branches).toBe(branches);
+  });
+
+  it('is not overwritten by a hidden capture that was already running', async () => {
+    const { queue, finish } = setup();
+    queue.want([job('a', 0)], VIEW, VIEWPORT);
+    queue.adopt(job('a', 0), live('png:live'));
+    await finish('a');
+
+    expect(queue.snaps.get('a')?.url).toBe('png:live');
+  });
+
+  it('leaves a page that changed to the hidden capture, which also redraws its branches', async () => {
+    const { queue, finish } = setup();
+    queue.adopt(job('a', 0), live('png:before'));
+    queue.invalidate(['a']);
+
+    queue.adopt(job('a', 0), live('png:stale'));
+    queue.want([job('a', 0)], VIEW, VIEWPORT);
+    await finish('a');
+
+    expect(queue.snaps.get('a')?.url).toBe('png:a');
   });
 });

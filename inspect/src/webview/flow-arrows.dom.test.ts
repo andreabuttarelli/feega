@@ -11,10 +11,10 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const arrow = (key: string, extra: Partial<Arrow> = {}): Arrow => ({ key, from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, d: 'M 0 0 C 5 0 5 0 10 0', head: 'M 10 0 L 0 2 L 0 -2 Z', dot: { x: 0, y: 0 }, source: null, target: key.split('>')[1], nav: null, tree: false, links: [], ...extra });
+const arrow = (key: string, extra: Partial<Arrow> = {}): Arrow => ({ key, from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, d: 'M 0 0 C 5 0 5 0 10 0', heading: { x: 1, y: 0 }, dot: { x: 0, y: 0 }, source: null, target: key.split('>')[1], nav: null, tree: false, links: [], ...extra });
 
 const show = (arrows: Arrow[], props: Partial<{ active: Arrow | null; ring: { x: number; y: number; w: number; h: number } | null; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void }> = {}) => {
-  mounted = mount(FlowArrows, { target: document.body, props: { arrows, active: null, ring: null, onhover: () => undefined, ontoggle: () => undefined, ...props } });
+  mounted = mount(FlowArrows, { target: document.body, props: { arrows, scale: 1, active: null, ring: null, onhover: () => undefined, ontoggle: () => undefined, ...props } });
   flushSync();
 };
 

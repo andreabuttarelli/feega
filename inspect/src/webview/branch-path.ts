@@ -5,7 +5,7 @@ export enum Act {
 
 export const PATH_SETTLE_MS = 600;
 
-export type PathStep = { src: string; nth: number; act: Act };
+export type PathStep = { src: string | null; nth: number; act: Act; role?: string | null; name?: string; opens?: string };
 
 type Chained = { id: string; parent: string | null; step: PathStep | null };
 

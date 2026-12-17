@@ -21,7 +21,7 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 export type ArrowLink = { label: string; source: Rect | null };
 
-export type Arrow = { key: string; from: Point; to: Point; d: string; head: string; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[]; cross?: boolean };
+export type Arrow = { key: string; from: Point; to: Point; d: string; heading: Point; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[]; cross?: boolean };
 
 export type Anchors = Record<string, SnapAnchor[]>;
 
@@ -165,6 +165,8 @@ export function headOf(tip: Point, travel: Point, size: number): string {
   return `M ${tip.x} ${tip.y} L ${a.x} ${a.y} L ${b.x} ${b.y} Z`;
 }
 
+export const headPath = (arrow: Pick<Arrow, 'to' | 'heading'>, scale: number): string => headOf(arrow.to, arrow.heading, ARROW_HEAD / scale);
+
 function sourceRect(link: LinkSite | undefined, from: string, card: CanvasFrame, anchors: Anchors): Rect | null {
   const found = link ? anchorOf(link, anchors[from] ?? []) : null;
   if (!found || found.y + found.h / 2 > card.height) {
@@ -229,16 +231,16 @@ export function railPath(start: Point, end: Point, railX: number, radius: number
   return `M ${start.x} ${start.y} H ${railX - r} Q ${railX} ${start.y} ${railX} ${start.y + down * r} V ${end.y - down * r} Q ${railX} ${end.y} ${railX - r} ${end.y} H ${end.x}`;
 }
 
-function chainArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
+function chainArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame): Arrow {
   const source = boxOnCard(edge.box, a);
   const start = source ? { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 } : { x: a.x + a.width, y: a.y + a.height / 2 };
   const end = { x: b.x, y: b.y + b.height / 2 };
   const reach = Math.max(CHAIN_REACH_MIN, (end.x - start.x) / 2);
 
-  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${start.x + reach} ${start.y} ${end.x - reach} ${end.y} ${end.x} ${end.y}`, head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true, links: [] };
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: `M ${start.x} ${start.y} C ${start.x + reach} ${start.y} ${end.x - reach} ${end.y} ${end.x} ${end.y}`, heading: { x: 1, y: 0 }, dot: start, source, target: edge.to, nav: null, tree: true, links: [] };
 }
 
-function rowEntryArrow(edge: FlowEdge, source: Rect, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
+function rowEntryArrow(edge: FlowEdge, source: Rect, a: CanvasFrame, b: CanvasFrame): Arrow {
   const start = { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 };
   const end = { x: b.x + b.width - ENTRY_INSET, y: b.y };
   const spine = a.x + a.width + SPINE_GAP;
@@ -246,35 +248,35 @@ function rowEntryArrow(edge: FlowEdge, source: Rect, a: CanvasFrame, b: CanvasFr
   const r = SPINE_RADIUS;
   const d = `M ${start.x} ${start.y} H ${spine - r} Q ${spine} ${start.y} ${spine} ${start.y + r} V ${rise - r} Q ${spine} ${rise} ${spine - r} ${rise} H ${end.x + r} Q ${end.x} ${rise} ${end.x} ${rise + r} V ${end.y}`;
 
-  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d, head: headOf(end, { x: 0, y: 1 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true, links: [] };
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d, heading: { x: 0, y: 1 }, dot: start, source, target: edge.to, nav: null, tree: true, links: [] };
 }
 
 const RAIL_GAP = 60;
 const RAIL_LANE = 14;
 const RAIL_LANES = 5;
 
-function railArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number, anchors: Anchors, lane: number): Arrow {
+function railArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, anchors: Anchors, lane: number): Arrow {
   const source = sourceRect(edge.link, edge.from, a, anchors);
   const out = { x: 1, y: 0 };
   const start = source ? fromElement(source, { point: { x: 0, y: 0 }, out }).point : { x: a.x + a.width, y: a.y + a.height / 2 };
   const end = { x: b.x + b.width, y: b.y + b.height / 2 };
   const railX = Math.max(a.x + a.width, b.x + b.width) + RAIL_GAP + (lane % RAIL_LANES) * RAIL_LANE;
 
-  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: railPath(start, end, railX, SPINE_RADIUS), head: headOf(end, { x: -1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: edge.nav ?? null, tree: false, count: edge.count, links: linksOf(edge, a, anchors) };
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: railPath(start, end, railX, SPINE_RADIUS), heading: { x: -1, y: 0 }, dot: start, source, target: edge.to, nav: edge.nav ?? null, tree: false, count: edge.count, links: linksOf(edge, a, anchors) };
 }
 
-function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame, scale: number): Arrow {
+function treeArrow(edge: FlowEdge, a: CanvasFrame, b: CanvasFrame): Arrow {
   if (a.variant) {
-    return chainArrow(edge, a, b, scale);
+    return chainArrow(edge, a, b);
   }
   const source = boxOnCard(edge.box, a);
   if (source) {
-    return rowEntryArrow(edge, source, a, b, scale);
+    return rowEntryArrow(edge, source, a, b);
   }
   const start = { x: a.x, y: a.y + a.height - TREE_START };
   const end = { x: b.x, y: b.y + b.height / 2 };
 
-  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: spinePath(start, end, Math.min(a.x, b.x) - SPINE_GAP, SPINE_RADIUS), head: headOf(end, { x: 1, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: null, tree: true, links: [] };
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: spinePath(start, end, Math.min(a.x, b.x) - SPINE_GAP, SPINE_RADIUS), heading: { x: 1, y: 0 }, dot: start, source, target: edge.to, nav: null, tree: true, links: [] };
 }
 
 export type NavLabel = { x: number; y: number; text: string; key?: string };
@@ -300,7 +302,7 @@ const GUTTER_STEP = 80;
 
 type Run = { from: Side; to: Side; source: Rect | null };
 
-function crossArrow(edge: FlowEdge, run: Run, cards: Rect[], scale: number, links: ArrowLink[]): Arrow {
+function crossArrow(edge: FlowEdge, run: Run, cards: Rect[], links: ArrowLink[]): Arrow {
   const { from, to, source } = run;
   const start = from.point;
   const end = to.point;
@@ -310,10 +312,10 @@ function crossArrow(edge: FlowEdge, run: Run, cards: Rect[], scale: number, link
   const travelY = clearRow(between, start.y, ROUTE_MARGIN);
   const points = [start, { x: exitX, y: start.y }, { x: exitX, y: travelY }, { x: entryX, y: travelY }, { x: entryX, y: end.y }, end];
 
-  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: roundedPath(points, SPINE_RADIUS), head: headOf(end, { x: -to.out.x, y: 0 }, ARROW_HEAD / scale), dot: start, source, target: edge.to, nav: edge.nav ?? null, tree: false, count: edge.count, links };
+  return { key: `${edge.from}>${edge.to}`, from: start, to: end, d: roundedPath(points, SPINE_RADIUS), heading: { x: -to.out.x, y: 0 }, dot: start, source, target: edge.to, nav: edge.nav ?? null, tree: false, count: edge.count, links };
 }
 
-export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number, anchors: Anchors = {}, entryTop: ReadonlySet<string> = new Set()): Arrow[] {
+export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], anchors: Anchors = {}, entryTop: ReadonlySet<string> = new Set()): Arrow[] {
   const cards = new Map(frames.filter((f) => f.variant || f.size === CARD_SIZE).map((f) => [cardId(f), f]));
   const arrows: Arrow[] = [];
   let lane = 0;
@@ -325,12 +327,12 @@ export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number
       continue;
     }
     if (edge.tree) {
-      arrows.push(treeArrow(edge, a, b, scale));
+      arrows.push(treeArrow(edge, a, b));
       continue;
     }
     const sides = sidesOf(a, b);
     if (sides.from.out.x === 0) {
-      arrows.push(railArrow(edge, a, b, scale, anchors, lane++));
+      arrows.push(railArrow(edge, a, b, anchors, lane++));
       continue;
     }
     if (entryTop.has(edge.to) && sides.to.out.x !== 0) {
@@ -340,7 +342,7 @@ export function arrowsOf(edges: FlowEdge[], frames: CanvasFrame[], scale: number
     const from = source ? fromElement(source, sides.from) : sides.from;
     const obstacles = frames.filter((f) => f.route !== a.route && f.route !== b.route).map((f) => ({ x: f.x, y: f.y - OBSTACLE_HEAD, w: f.width, h: f.height + OBSTACLE_HEAD }));
 
-    arrows.push(crossArrow(edge, { from, to: sides.to, source }, obstacles, scale, linksOf(edge, a, anchors)));
+    arrows.push(crossArrow(edge, { from, to: sides.to, source }, obstacles, linksOf(edge, a, anchors)));
   }
 
   return arrows.map((arrow) => (crossOrigin(arrow.key.split('>')[0], arrow.target) ? { ...arrow, cross: true } : arrow));

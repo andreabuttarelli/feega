@@ -9,7 +9,7 @@ The switch in the top bar has two modes. Your project stays the same. The panels
 
 ## Design
 
-Design is the default. Select an element and change how it looks. Properties, tokens and the changes list are here. Use it to build and style the page. Every edit is written to your source.
+Flows is the default view when the editor opens, and it reopens on the mode you left. Design is the single page editor. Select an element and change how it looks. Properties, tokens and the changes list are here. Use it to build and style the page. Every edit is written to your source.
 
 ## CMS
 

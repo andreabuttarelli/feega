@@ -89,6 +89,16 @@ describe('fullShotOf', () => {
     expect(await shot).toEqual({ snap: { url: 'data:image/png;base64,iVBORw0K', height: 4200, capped: false, anchors: [], hits: 0 } });
   });
 
+  it('hands back the geometry the page was drawn at', async () => {
+    const { frame, posted, reply } = setup();
+    const shot = fullShotOf(frame, ASK);
+    const geometry = { width: 1440, height: 900, dpr: 2, scrollY: 0, scheme: 'light' };
+
+    reply({ type: CAPTURED, id: posted[0].id, png: 'p', height: 10, capped: false, geometry });
+
+    expect(await shot).toMatchObject({ snap: { geometry } });
+  });
+
   it('asks for the boxes of the link elements in the files it names', () => {
     const { frame, posted } = setup();
 

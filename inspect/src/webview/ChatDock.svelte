@@ -5,7 +5,7 @@
   import type { ChatState } from './ai-state.svelte';
 
   type Column = { slug: string; def: AgentDef | null; store: ChatState };
-  type Shared = Pick<ComponentProps<typeof AgentOverlay>, 'context' | 'tohost' | 'capture' | 'onconnect' | 'onsave' | 'onremove'>;
+  type Shared = Pick<ComponentProps<typeof AgentOverlay>, 'context' | 'focusTick' | 'tohost' | 'capture' | 'onconnect' | 'onsave' | 'onremove'>;
   type Props = Shared & { columns: Column[]; focus: string | null; width: number; onwidth: (px: number) => void; onunpin: () => void; onclose: (slug: string) => void };
 
   let { columns, focus, width, onwidth, onunpin, onclose, ...shared }: Props = $props();

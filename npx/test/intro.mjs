@@ -21,3 +21,20 @@ export async function dismissIntro(page) {
   await page.getByTestId('sign-in-skip').waitFor({ timeout: signInMs }).then(() => page.getByTestId('sign-in-skip').click(), () => undefined);
   await page.getByTestId('sign-in-dialog').waitFor({ state: 'detached' });
 }
+
+const DESIGN_POLL_MS = 500;
+const DESIGN_WAIT_MS = 120_000;
+
+export async function openDesign(page) {
+  const mode = page.getByTestId('design-mode');
+  const end = Date.now() + DESIGN_WAIT_MS;
+  while (Date.now() < end) {
+    if ((await mode.count()) > 0 && (await mode.getAttribute('aria-checked')) !== 'true') {
+      await mode.evaluate((button) => button.click());
+    }
+    if ((await page.getByTestId('app-frame').count()) > 0) {
+      return;
+    }
+    await page.waitForTimeout(DESIGN_POLL_MS);
+  }
+}

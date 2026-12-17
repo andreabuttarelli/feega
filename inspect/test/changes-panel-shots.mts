@@ -43,18 +43,22 @@ const rows = [
 ];
 const view = { state: 'ready', branch: 'main', upstream: 'origin/main', remote: 'origin', ahead: 1, behind: 0, feega: ['src/routes/+page.svelte', 'src/lib/Nav.svelte', 'src/app.css'], others: [], message: 'Update padding, color and gap', open: false, host: 'github' };
 
-await page.locator('[data-testid=changes-mode]').click();
-await page.evaluate((r) => window.postMessage({ kind: 'history', changes: r, canUndo: true, canRedo: false }, '*'), rows);
-await page.evaluate((v) => window.postMessage({ kind: 'git', view: v }, '*'), view);
-await shot('1-default');
+const bview = { state: 'ready', branch: 'main', detached: null, dirty: 3, branches: [{ name: 'main', current: true, at: NOW }], worktrees: [{ path: '/tmp/site', branch: 'main', current: true }], commits: [{ sha: 'abc1234def', short: 'abc1234', subject: 'Site', author: 'Shots', at: NOW - 3600000 }], canOpenWorktree: true };
+const feed = async () => {
+  await page.evaluate((r) => window.postMessage({ kind: 'history', changes: r, canUndo: true, canRedo: false }, '*'), rows);
+  await page.evaluate((v) => window.postMessage({ kind: 'git-branches', view: v }, '*'), bview);
+  await page.evaluate((v) => window.postMessage({ kind: 'git', view: v }, '*'), view);
+};
 
-await page.locator('[data-testid=git-toggle]').click();
-await page.evaluate((v) => window.postMessage({ kind: 'git', view: v }, '*'), { ...view, open: true });
-await shot('2-composer-expanded');
-await page.evaluate((v) => window.postMessage({ kind: 'git', view: v }, '*'), view);
-
-await page.locator('[data-testid=discard-all]').click();
-await shot('3-discard-confirm');
-console.log('focused', await page.evaluate(() => document.activeElement?.getAttribute('data-testid')));
+for (const mode of ['design', 'flows']) {
+  await page.locator(`[data-mode=${mode}]`).first().click();
+  await page.waitForTimeout(1200);
+  await feed();
+  await shot(`${mode}-1-badge`);
+  await page.locator('[data-testid=branch-button]').click();
+  await feed();
+  await shot(`${mode}-2-menu`);
+  await page.keyboard.press('Escape');
+}
 await panel.close();
 process.exit(0);

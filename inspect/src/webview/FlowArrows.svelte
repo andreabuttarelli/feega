@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { countLabelsOf, navLabelsOf, sourcesOf, type Arrow, type Rect } from './flows';
+  import { countLabelsOf, headPath, navLabelsOf, sourcesOf, type Arrow, type Rect } from './flows';
 
-  type Props = { lit?: Record<string, string[]>; arrows: Arrow[]; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
+  type Props = { lit?: Record<string, string[]>; arrows: Arrow[]; scale: number; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
-  let { lit = {}, arrows, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
+  let { lit = {}, arrows, scale, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
   const navLabels = $derived(navLabelsOf(arrows));
   const countLabels = $derived(countLabelsOf(arrows));
   const byKey = (key: string | undefined) => arrows.find((arrow) => arrow.key === key) ?? null;
@@ -21,7 +21,7 @@
   {#each arrows as arrow (arrow.key)}
     <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:cross={arrow.cross} class:active={arrow.key === active?.key} class:lit={lit[arrow.key] !== undefined} style={lit[arrow.key] ? `--lit:${lit[arrow.key].at(-1)}` : undefined}>
       <path class="line" d={arrow.d} />
-      <path class="head" d={arrow.head} />
+      <path class="head" d={headPath(arrow, scale)} />
       <path class="hit" data-testid="flow-hit" d={arrow.d} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} />
     </g>
   {/each}

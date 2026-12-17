@@ -7,7 +7,7 @@ sidebar:
 
 ## The mode rail
 
-A thin rail at the far left switches the editor's mode. Hover an icon for its name and shortcut. From the top: the Feega menu (settings and account), Design, Flows, CMS, SEO and Changes. Your agents sit below the modes as avatars: click one to slide its chat out from the rail in any mode, pin it to dock it in place of the left bar, press Esc or click the page to close. A dot shows when an agent is working, finished or waiting for you. The **+** adds an agent.
+A thin rail at the far left switches the editor's mode. Hover an icon for its name and shortcut. From the top: the Feega menu (settings and account), Design, Flows, CMS and SEO. Changes lives in the branch menu at the left of the top bar, in every mode: its badge shows the number of edits. Your agents sit below the modes as avatars: click one to slide its chat out from the rail in any mode, pin it to dock it in place of the left bar, press Esc or click the page to close. A dot shows when an agent is working, finished or waiting for you. The **+** adds an agent.
 
 | Mode | Left bar | Right bar |
 |---|---|---|

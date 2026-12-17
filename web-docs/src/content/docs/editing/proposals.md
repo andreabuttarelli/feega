@@ -1,0 +1,41 @@
+---
+title: Proposals
+description: Finished work from your agents, waiting as a page variant you accept or discard.
+sidebar:
+  order: 21
+---
+
+A proposal is an agent's finished work on one page, kept as a [page variant](/editing/page-variants/). Nothing reaches your files, and nothing is committed to your branch, until you accept.
+
+## The inbox
+
+When a proposal is ready, an inbox button with a count appears next to the page address. With nothing ready the button is not there.
+
+Each row shows one line about the change, the agent that made it and the page. Three actions:
+
+- **Open** shows the variant in the editor, on its page.
+- **Accept** applies the variant to the real files as one change. It shows in Changes and can be undone. If a file changed after the variant began, Feega refuses and names the file.
+- **Discard** deletes the variant.
+
+In Flows, a dot next to a page name means a proposal is ready for it.
+
+## Where they live
+
+Proposals are JSON files in `.feega/proposals/` in your project. Accepted and discarded ones stay there as a record.
+
+## Offer one from an agent
+
+An agent that made a variant with `feega_variant_create` and `feega_variant_write` offers it with `feega_proposal_create`: the variant id, its own name and one line. `feega_proposal_list` shows every proposal and its state: ready, accepted, discarded or failed.
+
+## What wakes an agent
+
+Feega watches the project for signals and queues one request per signal, for the agent whose role fits it. The same signal never queues twice, and a project that did not change queues nothing.
+
+| Signal | Agent |
+|---|---|
+| A new commit | Developer |
+| A page not covered by any flow | Developer |
+| An editing session left idle for ten minutes | Designer |
+| DESIGN.md older than the styles | Designer |
+
+Requests wait in `.feega/signals/` (git ignores it). `feega_signals_pending` lists them for an agent.
