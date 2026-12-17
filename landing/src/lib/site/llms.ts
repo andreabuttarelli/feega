@@ -8,6 +8,9 @@ import { USER_TEST_META, USER_TEST_PATH } from './tools/user-test';
 import { AGENCIES_META, AGENCIES_PATH } from './agencies';
 import { HEADLESS_META, HEADLESS_PATH } from './headless';
 import { FIGMA_SITES_META, FIGMA_SITES_PATH } from './figma-sites';
+import { AGENTS_META, AGENTS_PATH } from './agents';
+import { CONNECTORS_META, CONNECTORS_PATH } from './connectors';
+import { MCP_META, MCP_PATH } from './mcp';
 import { CLAUDE_CODE_COMMAND, MCP_CLIENT_CONFIG, MCP_URL, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../../packages/connect/src/connect';
 import { LEGAL_DOCS } from './legal';
 import { ALTERNATIVES, ALTERNATIVES_INDEX, ALTERNATIVES_PATH, alternativePath } from './alternatives';
@@ -76,6 +79,9 @@ export const PAGE_TITLES: Record<string, string> = {
   [AGENCIES_PATH]: AGENCIES_META.title,
   [HEADLESS_PATH]: HEADLESS_META.title,
   [FIGMA_SITES_PATH]: FIGMA_SITES_META.title,
+  [AGENTS_PATH]: AGENTS_META.title,
+  [CONNECTORS_PATH]: CONNECTORS_META.title,
+  [MCP_PATH]: MCP_META.title,
   [PLUGINS_PATH]: PLUGINS_META.title,
   [ICONS_PATH]: 'Icon and logo plugins',
   [TOOLS_PATH]: TOOLS_META.title,
