@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign } from './intro.mjs';
+import { dismissIntro, openDesign, pageFrame, undo as pressUndo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -99,14 +99,14 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
   await page.goto(url);
-  const frame = page.frameLocator('[data-testid="app-frame"]');
+  const frame = pageFrame(page);
   await openDesign(page);
-  await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
+  await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await dismissIntro(page);
   await page.waitForTimeout(SETTLE_MS);
   const undo = async () => {
-    await page.getByRole('button', { name: /^Undo/ }).first().click();
+    await pressUndo(page);
     await page.waitForTimeout(SETTLE_MS);
   };
 
@@ -115,10 +115,6 @@ try {
     await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
     await frame.locator('[contenteditable]').first().waitFor({ timeout: 5000 });
   };
-
-  await page.getByTestId('address').fill('/');
-  await page.getByTestId('address').press('Enter');
-  await page.waitForTimeout(SETTLE_MS);
 
   await check('layers tree is filled on first load', async () => {
     const rows = await page.locator('[data-testid="layers"] [data-layer]').count();
@@ -188,7 +184,7 @@ try {
     await page.locator('.outline.picked').waitFor({ timeout: OPEN_WAIT_MS });
     await page.waitForTimeout(800);
     const outline = await page.locator('.outline.picked').first().boundingBox();
-    const stage = await page.getByTestId('app-frame').boundingBox();
+    const stage = await page.locator('[data-testid=pages-canvas] [data-key$="::desktop"] iframe').boundingBox();
     assert.ok(outline.y >= stage.y && outline.y + outline.height <= stage.y + stage.height, `selection box ${outline.y} is inside the frame ${stage.y}..${stage.y + stage.height}`);
     sameBox(outline, await frame.locator('#topics > *').first().boundingBox(), 'picked outline');
     await frame.locator('body').evaluate(() => window.scrollTo(0, 0));
@@ -316,6 +312,7 @@ try {
     const picture = join(mkdtempSync(join(tmpdir(), 'feega-img-')), 'e2e-photo.png');
     writeFileSync(picture, PNG);
     const chooser = page.waitForEvent('filechooser');
+    chooser.catch(() => undefined);
     await page.locator('[data-field="choose-image"]').click();
     await (await chooser).setFiles(picture);
     await page.waitForTimeout(SETTLE_MS);

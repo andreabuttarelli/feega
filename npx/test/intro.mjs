@@ -38,3 +38,38 @@ export async function openDesign(page) {
     await page.waitForTimeout(DESIGN_POLL_MS);
   }
 }
+
+const PAGE_FRAME = '[data-testid=pages-canvas] [data-key$="::desktop"] iframe';
+
+const POINTER_ACTIONS = ['click', 'dblclick', 'hover'];
+
+const throughHitLayer = (target) =>
+  new Proxy(target, {
+    get(owner, key) {
+      const value = owner[key];
+      if (POINTER_ACTIONS.includes(key)) {
+        return (options = {}) => value.call(owner, { force: true, ...options });
+      }
+      if (typeof value !== 'function') {
+        return value;
+      }
+
+      return (...args) => {
+        const result = value.apply(owner, args);
+
+        return result && typeof result === 'object' && 'locator' in result ? throughHitLayer(result) : result;
+      };
+    }
+  });
+
+export const pageFrame = (page) => throughHitLayer(page.frameLocator(PAGE_FRAME));
+
+export async function undo(page) {
+  const saved = page.getByTestId('saved-undo');
+  if ((await saved.count()) > 0) {
+    await saved.first().click();
+    return;
+  }
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('ControlOrMeta+z');
+}

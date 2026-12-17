@@ -41,7 +41,7 @@
   import { pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
   import Breadcrumb from './Breadcrumb.svelte';
-  import type { Pick } from '../messages';
+  import { KEY, type Pick } from '../messages';
   import ExampleField from './ExampleField.svelte';
   import { FocusKind, landingOf, type FlowsFocus } from './flows-focus';
   import RecordedFlows from './RecordedFlows.svelte';
@@ -79,6 +79,7 @@
   import { hoverGrace } from './hover-grace';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Tablet from '@lucide/svelte/icons/tablet';
+  import Monitor from '@lucide/svelte/icons/monitor';
   import type { FilesChange } from './files-change';
   import type { PageTarget, Thread } from './comments';
   import SnapComposer from './SnapComposer.svelte';
@@ -96,9 +97,9 @@
   import type { VariantsView } from '../host/page-variants';
   import type { Proposal } from '../host/proposals/proposal';
 
-  type Props = { focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { focus = null, synced = false, account = null, details = true, onselect = () => undefined, onmenu = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { focus = null, synced = false, account = null, details = true, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const rows = $derived(focus === null ? withReached(rowsIn, reached) : rowsIn.filter((row) => row.route === focus));
@@ -657,6 +658,11 @@
   });
 
   function heardCard(event: MessageEvent) {
+    const playWindow = document.querySelector<HTMLIFrameElement>('[data-testid=play-frame]')?.contentWindow;
+    if (playing && event.source === playWindow && document.querySelector('[data-testid=play-view][data-full=true]') === null && event.data?.type === KEY && event.data.code === 'Escape') {
+      playing = null;
+      return;
+    }
     const cards = [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] iframe')].flatMap((frame) => (frame.contentWindow ? [frame.contentWindow] : []));
     const paths = frameIsExternal(event.origin) ? null : cardLinks(event, cards);
     if (paths) {
@@ -945,7 +951,9 @@
   }
 
 
+  const PAGE_PICK_WAIT_MS = 6000;
   const bridge = cardBridge({
+    timeoutMs: untrack(() => (focus === null ? undefined : PAGE_PICK_WAIT_MS)),
     frames: () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe[data-ready=true]')].flatMap((el) => (el.contentWindow && el.src ? [{ card: el.closest('[data-key]')!.getAttribute('data-key')!, win: el.contentWindow, origin: new URL(el.src).origin }] : [])),
     listen: (handler) => {
       const heard = (e: MessageEvent) => handler(e);
@@ -984,6 +992,11 @@
   });
 
   $effect(() => onselect(askContext));
+
+  $effect(() => {
+    const first = picks.list[0];
+    untrack(() => focus !== null && onpick(first?.pick ?? null, first?.card ?? null));
+  });
 
   const pickIn = (frame: CanvasFrame, e: MouseEvent, mode: PickMode): Promise<boolean> =>
     picks.choose(frame.key, pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width), mode);
@@ -1025,6 +1038,7 @@
   const COMMENT_KEY = 'KeyC';
   const DELETE_CODES = ['Delete', 'Backspace'];
 
+  const DEVICE_ICON: Partial<Record<Size, typeof Monitor>> = { [Size.Tablet]: Tablet, [Size.Phone]: Smartphone };
   const togglePlay = () => (playing = playing === null ? focusedKey(focus!, selected) : null);
 
   function onkeydown(e: KeyboardEvent) {
@@ -1049,18 +1063,34 @@
       toggleEvery();
     }
   }
+  const HOVER_LIVE_MS = 150;
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
   function hoverFrame(frame: CanvasFrame | null) {
     if (!frame) {
+      clearTimeout(hoverTimer);
       aimed = null;
       hover.leave();
       return;
     }
-    hoverKey = frame.key;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => (hoverKey = frame.key), HOVER_LIVE_MS);
     hover.enter(frame.route);
   }
   const playFrame = $derived(playing === null ? null : (layout.frames.find((f) => f.key === playing) ?? null));
-  const TOP_REACH = 1.2;
-  const topOf = (all: Bounds): Bounds => ({ ...all, height: Math.min(all.height, SIZES[Size.Desktop].height! * TOP_REACH) });
+  const NEXT_FRAME_PEEK = 0.25;
+  const TOP_MARGIN_PX = 40;
+  const PANE_RATIO = 0.6;
+  const topOf = (all: Bounds): Bounds => {
+    const desk = deskOf(focus!);
+    const next = layout.frames.filter((f) => f.route === focus && f.x > (desk?.x ?? 0)).sort((x, y) => x.x - y.x)[0];
+    if (!desk) {
+      return all;
+    }
+    const width = next ? next.x - desk.x + next.width * NEXT_FRAME_PEEK : desk.width;
+
+    return { x: desk.x, y: desk.y - TOP_MARGIN_PX, width, height: width * PANE_RATIO };
+  };
   const fileOf = (route: string) => rows.find((r) => r.route === route)?.file ?? null;
   const currentRoute = $derived(rows.find((r) => r.current)?.route ?? null);
 
@@ -1104,6 +1134,7 @@
   frameLabels="hover"
   testid="pages-canvas"
   frameLabel={frameTitle}
+  titleRow={focus === null ? undefined : deviceRow}
   snapshots={shown}
   srcOf={cards.srcOf}
   nameOf={cards.nameOf}
@@ -1154,7 +1185,7 @@
       {#each pageFrames.filter((f) => f.target !== null && (f.key === selected || isCopy(f.key))) as f (f.key)}
         <div class="slot" class:picked={f.key === selected} style={`left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px`} data-testid="frame-slot" data-key={f.key}>
           {#if variantIdOf(f.key) !== null}<span class="copy-tag" data-testid="frame-copy-tag">{externalLabel(f.route)}<em>{variantNameOf(f.key)}</em></span>{/if}
-          {#if f.key === selected}
+          {#if f.key === selected && focus === null}
             <div class="outline" data-testid="frame-outline"></div>
             {#each focus === null ? HANDLES : [] as handle (handle)}
               <span class={`handle h-${handle}`} data-testid="frame-handle" data-handle={handle} onpointerdown={(e) => pressHandle(f, handle, e)} ondblclick={() => handle === Handle.South && toggleFull(f)}></span>
@@ -1197,6 +1228,11 @@
     <button type="button" aria-label="Tidy up" title="Tidy up: put every frame back in its automatic place" data-testid="canvas-reset-layout" onclick={resetLayout}><LayoutGrid size={16} strokeWidth={1.5} /></button>
     {/if}
   {/snippet}
+  {#snippet deviceRow(frame: CanvasFrame)}
+    {@const Icon = DEVICE_ICON[frame.size] ?? Monitor}
+    <span class="device-name"><Icon size="1.1em" strokeWidth={1.5} />{SIZES[frame.size].label}<em>{SIZES[frame.size].width ?? frame.width}×{SIZES[frame.size].height ?? frame.height}</em></span>
+    <button type="button" class="device-play" aria-label={`Play ${SIZES[frame.size].label}`} title={`Play on ${SIZES[frame.size].label}`} data-testid="frame-play" onpointerdown={(e) => e.stopPropagation()} onclick={() => (playing = frame.key)}><Play size="0.9em" strokeWidth={1.5} /></button>
+  {/snippet}
   {#snippet card(frame: CanvasFrame)}
     {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{externalLabel(frame.route)}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}
     {#if frame.target === null}<div class="manual"><ExampleField pattern={frame.route} onadd={(path) => onadd(frame.route, path)} /></div>{/if}
@@ -1227,6 +1263,35 @@
     top: 0;
     left: 0;
     pointer-events: none;
+  }
+
+  .device-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+  }
+
+  .device-name em {
+    color: var(--ui-text-3, var(--ui-text-2));
+    font-style: normal;
+    opacity: 0.7;
+  }
+
+  .device-play {
+    display: grid;
+    place-items: center;
+    font-size: inherit;
+    width: 1.8em;
+    height: 1.8em;
+    border: 1px solid var(--ui-border);
+    border-radius: 0.3em;
+    background: var(--ui-surface, transparent);
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .device-play:hover {
+    color: var(--ui-text);
   }
 
   .slot {

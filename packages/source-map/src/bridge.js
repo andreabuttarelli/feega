@@ -276,7 +276,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   };
 
   if (!nested) {
-    win.addEventListener('keydown', (e) => forwardUndo(win, e, toParent));
+    win.addEventListener('keydown', (e) => forwardKey(win, e, toParent));
   }
 
   win.addEventListener('message', (event) => {
@@ -321,13 +321,14 @@ function keepOnPage(e, mode) {
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable=false])';
 
-function forwardUndo(win, e, send) {
+function forwardKey(win, e, send) {
   const target = e.target;
   const typing = FIELDS.has(target?.tagName) || target?.isContentEditable || target?.closest?.(EDITABLE_SELECTOR);
-  if (typing || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') {
+  const escape = e.key === 'Escape';
+  if (typing || (!escape && (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z'))) {
     return;
   }
-  e.preventDefault();
+  escape || e.preventDefault();
   send({ type: KEY, key: e.key, code: e.code, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
 }
 

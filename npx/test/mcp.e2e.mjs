@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { skipOnboarding, openDesign } from './intro.mjs';
+import { skipOnboarding, openDesign, pageFrame } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = process.env.FEEGA_E2E_APP ? resolve(process.env.FEEGA_E2E_APP) : here('../../inspect/test/fixtures/vite-vanilla');
@@ -71,14 +71,14 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   await page.goto(first.url);
   await openDesign(page);
-  await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
+  await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await page.getByRole('alertdialog').waitFor({ timeout: 3000 }).then(() => skipOnboarding(page), () => undefined);
 
   const empty = JSON.parse((await call(client, 'feega_selection')).text);
   assert.equal(empty.context, null, 'nothing selected yet');
 
-  await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().click();
+  await pageFrame(page).locator('h1').first().click();
   await page.waitForTimeout(1000);
 
   const selection = JSON.parse((await call(client, 'feega_selection')).text);

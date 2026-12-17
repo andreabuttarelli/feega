@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign } from './intro.mjs';
+import { dismissIntro, openDesign, pageFrame, undo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -69,9 +69,9 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
   await page.goto(url);
-  const frame = page.frameLocator('[data-testid="app-frame"]');
+  const frame = pageFrame(page);
   await openDesign(page);
-  await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
+  await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await dismissIntro(page);
   await page.getByTestId('address').fill('/');
@@ -131,7 +131,7 @@ try {
     await page.getByTestId('impact-preview').waitFor({ state: 'detached' });
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(written().length > 0, 'Apply wrote a file');
-    await page.getByRole('button', { name: /^Undo/ }).first().click();
+    await undo(page);
     await page.waitForTimeout(SETTLE_MS);
     assert.deepEqual(written(), [], 'one undo restores it');
   });

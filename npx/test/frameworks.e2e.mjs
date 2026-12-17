@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign } from './intro.mjs';
+import { dismissIntro, openDesign, pageFrame, undo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -75,16 +75,16 @@ try {
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
   await page.goto(launched.url);
-  const frame = page.frameLocator('[data-testid="app-frame"]');
+  const frame = pageFrame(page);
   await openDesign(page);
-  await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
+  await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await dismissIntro(page);
   await page.waitForTimeout(SETTLE_MS);
   results.push('PASS launch');
 
   const undo = async () => {
-    await page.getByRole('button', { name: /^Undo/ }).first().click();
+    await undo(page);
     await page.waitForTimeout(SETTLE_MS);
   };
   const paragraphs = () => frame.locator('main p').count();
@@ -105,7 +105,7 @@ try {
     const facts = await page.evaluate((point) => {
       const top = point ? document.elementFromPoint(point.x, point.y) : null;
       const outer = (el) => (el ? el.outerHTML.slice(0, 400) : null);
-      const iframe = document.querySelector('[data-testid="app-frame"]');
+      const iframe = document.querySelector('[data-testid=pages-canvas] [data-key$="::desktop"] iframe');
       const rect = iframe?.getBoundingClientRect();
       const inner = point && rect && iframe.contentDocument ? iframe.contentDocument.elementFromPoint(point.x - rect.left, point.y - rect.top) : null;
       return {
