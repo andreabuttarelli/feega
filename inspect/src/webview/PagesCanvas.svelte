@@ -55,7 +55,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
-  import { GestureKind, Handle, PickKind, copyKey, copyNumber, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, pickDevice, placedFrames, resizedBox, sizeOfBox, snappedBox } from './flow-boxes';
+  import { GestureKind, Handle, deviceKey, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, sizeOfBox, variantIdOf, variantKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, columnsOfPages, layoutFlows, shownDevices, toggleDevice, type Devices } from './flow-layout';
   import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
   import { arrowsOf, edgesOf, isErrorPage, type Arrow } from './flows';
@@ -75,13 +75,14 @@
   import type { PageRow } from './pages';
   import { SIZES, Size } from './sizes';
   import VariantBand from './VariantBand.svelte';
+  import { nextName } from './page-variant-menu';
   import { bandOf, type BandCard } from './variant-band';
   import type { VariantsView } from '../host/page-variants';
   import type { Proposal } from '../host/proposals/proposal';
 
-  type Props = { swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onsignin?: () => void; signinIcon?: string; onreplayall?: () => void; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null };
 
-  let { swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onreplayall = () => undefined, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
+  let { swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onsignin = () => undefined, signinIcon, onreplayall = () => undefined, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, onopen, onadd, oncomment, onclose, changed }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const rows = $derived(withReached(rowsIn, reached));
@@ -154,7 +155,8 @@
   const recorded = $derived(layoutRecorded(flows, { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
   const VARIANTS_OFFSET = 700;
   const band = $derived(bandOf(layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })), pageVariants?.rows ?? [], base, pageUrlOf, { x: layout.bounds.x, y: Math.max(layout.bounds.y + layout.bounds.height, recorded.bounds ? recorded.bounds.y + recorded.bounds.height : 0) + VARIANTS_OFFSET }));
-  const pickedVariant = (card: BandCard) => (onvariant(card.id, card.route), onopen({ route: card.route, size: Size.Desktop }));
+  const openVariant = (id: string | null, route: string) => (onvariant(id, route), onopen({ route, size: Size.Desktop }));
+  const pickedVariant = (card: BandCard) => openVariant(card.id, card.route);
   const bounds = $derived(band.cards.length ? unionOf(unionOf(layout.bounds, recorded.bounds), band.bounds) : unionOf(layout.bounds, recorded.bounds));
   const recordedLines = $derived(recordedArrows(recorded.cards, view.scale));
   const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snapFor(snaps, f.key, f.target)).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snapFor(snaps, f.key, f.target)!.url, capped: snapFor(snaps, f.key, f.target)!.capped || snapFor(snaps, f.key, f.target)!.height > f.height }])));
@@ -699,21 +701,13 @@
     track(frame, GestureKind.Resize, e, handle);
   }
 
-  function pickSize(frame: CanvasFrame, size: Size) {
-    const siblings = pageFrames.filter((f) => f.route === frame.route && f.key !== frame.key).map((f) => ({ key: f.key, box: boxOfFrame(f) }));
-    const taken = shownDevices(devices, frame.route).map((one) => frameKey(frame.route, one));
-    const pick = pickDevice({ key: frame.key, box: boxOfFrame(frame) }, siblings, size, taken, frame.route);
-    if (pick.kind === PickKind.Select) {
-      selected = pick.key;
-      return;
-    }
-    const box = pick.kind === PickKind.Create ? freeBox(boxOfFrame(frame), presetOf(size), pageFrames.map(boxOfFrame)) : snappedBox(boxOfFrame(frame), size);
-    if (pick.kind === PickKind.Create) {
-      devices = toggleDevice(devices, frame.route, size);
-    }
-    boxes = { ...boxes, [pick.key]: box };
-    selected = pick.key;
-    queue.invalidate([pick.key]);
+  function addDevice(frame: CanvasFrame, size: Size) {
+    const key = deviceKey(frame.route, copies);
+    const box = freeBox(boxOfFrame(frame), presetOf(size), pageFrames.map(boxOfFrame));
+    copies = [...copies, key];
+    boxes = { ...boxes, [key]: box };
+    selected = key;
+    queue.invalidate([key]);
     planLayout();
   }
 
@@ -736,14 +730,30 @@
   const PLUS_GAP_PX = 14;
   const PLUS_SIZE_PX = 28;
 
-  function addCopy(frame: CanvasFrame) {
-    const key = copyKey(frame.route, copies);
+  let waitingVariant = $state<{ name: string; route: string; box: FrameBox } | null>(null);
+
+  function addVariant(frame: CanvasFrame) {
+    const name = nextName(pageVariants?.rows ?? []);
     const box = freeBox(boxOfFrame(frame), { w: frame.width, h: frame.height }, pageFrames.map(boxOfFrame));
-    copies = [...copies, key];
-    boxes = { ...boxes, [key]: box };
-    selected = key;
-    planLayout();
+    waitingVariant = { name, route: frame.route, box };
+    onnewvariant(name, frame.route);
   }
+
+  $effect(() => {
+    const waiting = waitingVariant;
+    const made = waiting && pageVariants?.rows.find((row) => row.name === waiting.name && row.routes.includes(waiting.route));
+    if (!waiting || !made) {
+      return;
+    }
+    untrack(() => {
+      const key = variantKey(waiting.route, made.id);
+      copies = [...copies, key];
+      boxes = { ...boxes, [key]: waiting.box };
+      selected = key;
+      waitingVariant = null;
+      planLayout();
+    });
+  });
 
   const MENU_ITEMS = [
     { id: 'tablet', label: 'Tablet view' },
@@ -752,19 +762,19 @@
     { id: 'variant', label: 'New variant' }
   ];
 
-  const menuItemsFor = (frame: CanvasFrame) => MENU_ITEMS.filter((item) => item.id !== 'desktop' || sizeOfBox(boxOfFrame(frame)) !== Size.Desktop);
+  const menuItemsFor = (frame: CanvasFrame) => MENU_ITEMS.filter((item) => (item.id !== 'desktop' || sizeOfBox(boxOfFrame(frame)) !== Size.Desktop) && (item.id !== 'variant' || pageVariants?.supported === true));
 
   function chooseItem(frame: CanvasFrame, id: string) {
     menuOpen = false;
     if (id === 'variant') {
-      addCopy(frame);
+      addVariant(frame);
       return;
     }
     if (id === 'delete') {
       removeFrame(frame);
       return;
     }
-    pickSize(frame, id as Size);
+    addDevice(frame, id as Size);
   }
 
   let plusEl = $state<HTMLElement | null>(null);
@@ -843,7 +853,7 @@
 
   const dimsOf = (f: CanvasFrame) => (f.variant ? f.variant.label : `${SIZES[sizeOfBox({ w: f.width, h: f.height }) ?? f.size].label} · ${f.width} × ${f.pageHeight}`);
   const deskOf = (route: string) => layout.frames.find((f) => f.route === route && f.size === Size.Desktop && !f.variant);
-  const frameTitle = (f: CanvasFrame) => (f.size === Size.Desktop && !f.variant ? '' : dimsOf(f));
+  const frameTitle = (f: CanvasFrame) => ((sizeOfBox(boxOfFrame(f)) ?? f.size) === Size.Desktop && !f.variant ? '' : dimsOf(f));
 
   const noteOf = (f: CanvasFrame) => (f.variant?.way === null && f.variant.kind === NodeKind.State ? 'Cannot be shown from code' : 'Loading');
 
@@ -853,7 +863,14 @@
     enabled: f.target !== null
   });
 
+  const variantNameOf = (key: string) => pageVariants?.rows.find((row) => row.id === variantIdOf(key))?.name ?? 'variant';
+
   function openFrame(frame: CanvasFrame) {
+    const id = variantIdOf(frame.key);
+    if (id !== null && pageVariants?.rows.some((row) => row.id === id)) {
+      openVariant(id, frame.route);
+      return;
+    }
     const target = openOf({ ...frame, size: sizeOfBox(boxOfFrame(frame)) ?? frame.size });
     if (target) {
       onopen(target);
@@ -904,7 +921,7 @@
     <div class="frame-tools" data-testid="frame-tools">
       {#each pageFrames.filter((f) => f.target !== null && (f.key === selected || isCopy(f.key))) as f (f.key)}
         <div class="slot" class:picked={f.key === selected} style={`left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px`} data-testid="frame-slot" data-key={f.key}>
-          {#if isCopy(f.key)}<span class="copy-tag" data-testid="frame-copy-tag">{externalLabel(f.route)}<em>variant {copyNumber(f.key)}</em></span>{/if}
+          {#if variantIdOf(f.key) !== null}<span class="copy-tag" data-testid="frame-copy-tag">{externalLabel(f.route)}<em>{variantNameOf(f.key)}</em></span>{/if}
           {#if f.key === selected}
             <div class="outline" data-testid="frame-outline"></div>
             {#each HANDLES as handle (handle)}
