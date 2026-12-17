@@ -1,15 +1,15 @@
 <script lang="ts">
   import { SLOP_HERO, SLOP_REPORT_PATH } from './index';
 
-  let { value = '' }: { value?: string } = $props();
+  let { value = '', action = SLOP_REPORT_PATH, button = SLOP_HERO.button }: { value?: string; action?: string; button?: string } = $props();
 
   let busy = $state(false);
 </script>
 
-<form class="form" method="get" action={SLOP_REPORT_PATH} onsubmit={() => (busy = true)}>
+<form class="form" method="get" {action} onsubmit={() => (busy = true)}>
   <label class="sr" for="slop-url">{SLOP_HERO.label}</label>
   <input id="slop-url" name="url" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder={SLOP_HERO.placeholder} {value} required />
-  <button class="primary" type="submit" disabled={busy}>{busy ? SLOP_HERO.busy : SLOP_HERO.button}</button>
+  <button class="primary" type="submit" disabled={busy}>{busy ? SLOP_HERO.busy : button}</button>
 </form>
 
 <style>

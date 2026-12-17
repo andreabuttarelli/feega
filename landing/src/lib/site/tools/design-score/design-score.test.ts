@@ -1,0 +1,111 @@
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import IndexPage from '../../../../routes/tools/+page.svelte';
+import DesignScorePage from '../../../../routes/tools/design-score/+page.svelte';
+import ReportPage from '../../../../routes/tools/design-score/report/+page.svelte';
+import { ASSISTANTS, askUrl } from '../../ask-ai/assistants';
+import { PAGE_TITLES } from '../../llms';
+import { SITE_PATHS } from '../../paths';
+import { TOOLS, TOOLS_PATH } from '../index';
+import { runCheck } from '../slop/check';
+import { Outcome } from '../slop/handle';
+import type { ReportData } from '../slop/load';
+import { CATEGORIES, DESIGN_SCORE_FAQ, DESIGN_SCORE_META, DESIGN_SCORE_PATH, DESIGN_SCORE_REPORT_PATH, PROVIDER_URL_LIMIT, designScorePrompt } from './index';
+
+const TARGET = 'https://www.1752.vc/';
+const HTML = `<html><body class="text-center"><h1>Unlock Seamless Workflows</h1><p>It's not a tool. It's a system — robust and effortless.</p><p>Elevate your team today.</p></body></html>`;
+
+const reportData = async (): Promise<ReportData> => {
+  const report = await runCheck(TARGET, {
+    fetcher: async () => ({ status: 200, headers: { 'content-type': 'text/html' }, body: HTML }),
+    resolve: async () => ['93.184.216.34']
+  });
+
+  return { result: { outcome: Outcome.Report, report }, target: TARGET };
+};
+
+describe('the design score tool', () => {
+  it('lives under the free tools, as the third card', () => {
+    expect(DESIGN_SCORE_PATH).toBe(`${TOOLS_PATH}/design-score`);
+    expect(TOOLS[2].path).toBe(DESIGN_SCORE_PATH);
+    expect(render(IndexPage).body).toContain(`href="${DESIGN_SCORE_PATH}"`);
+  });
+
+  it('is listed in the sitemap paths and the llms titles', () => {
+    expect(SITE_PATHS).toContain(DESIGN_SCORE_PATH);
+    expect(PAGE_TITLES[DESIGN_SCORE_PATH]).toBe(DESIGN_SCORE_META.title);
+  });
+
+  it('has a meta description under 160 characters', () => {
+    expect(DESIGN_SCORE_META.description.length).toBeLessThanOrEqual(160);
+  });
+
+  it('sends the form to its own report route', () => {
+    const { body } = render(DesignScorePage);
+
+    expect(body).toContain(`action="${DESIGN_SCORE_REPORT_PATH}"`);
+    expect(body).toContain('name="url"');
+  });
+
+  it('uses no semicolons in its copy', () => {
+    expect(JSON.stringify(DESIGN_SCORE_FAQ)).not.toContain(';');
+    expect(designScorePrompt(TARGET)).not.toContain(';');
+  });
+});
+
+describe('the prefilled prompt', () => {
+  const prompt = designScorePrompt(TARGET);
+
+  it('names the page to review', () => {
+    expect(prompt).toContain(TARGET);
+  });
+
+  it('lists every category with its weight', () => {
+    for (const category of CATEGORIES) {
+      expect(prompt).toContain(`${category.name} (${category.weight})`);
+    }
+  });
+
+  it('carries the key thresholds', () => {
+    expect(prompt).toContain('0.7 to 1.15');
+    expect(prompt).toContain('negative tracking');
+    expect(prompt).toContain('footer');
+    expect(prompt).toMatch(/section mix/i);
+    expect(prompt).toMatch(/copy and clarity/i);
+    expect(prompt).toContain('deliberate');
+  });
+
+  it('asks for the overall score, category scores with reasons and fixes', () => {
+    expect(prompt).toContain('/100');
+    expect(prompt).toMatch(/per category/i);
+    expect(prompt).toMatch(/fixes/i);
+  });
+
+  it('fits every assistant link inside the URL limit', () => {
+    for (const assistant of ASSISTANTS) {
+      expect(askUrl(assistant, prompt).length).toBeLessThanOrEqual(PROVIDER_URL_LIMIT);
+    }
+  });
+});
+
+describe('the report page', () => {
+  it('shows the instant check, the findings and one link per assistant with the prompt filled in', async () => {
+    const data = await reportData();
+    const { body } = render(ReportPage, { props: { data } });
+    const prompt = designScorePrompt(TARGET);
+
+    expect(body).toContain('Slop score');
+    expect(body).toContain('get the full review from your AI');
+    for (const assistant of ASSISTANTS) {
+      expect(body).toContain(`href="${askUrl(assistant, prompt).replace(/&/g, '&amp;')}"`);
+    }
+  });
+
+  it('keeps the form when the page was refused', () => {
+    const data: ReportData = { result: { outcome: Outcome.Refused, refusal: 'private-address' as never, message: 'That address points to a private network, so it cannot be checked.' }, target: 'http://127.0.0.1' };
+    const { body } = render(ReportPage, { props: { data } });
+
+    expect(body).toContain('private network');
+    expect(body).toContain(`action="${DESIGN_SCORE_REPORT_PATH}"`);
+  });
+});

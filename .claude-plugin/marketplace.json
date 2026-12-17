@@ -33,6 +33,28 @@
         "./skills/feega",
         "./skills/feega-test"
       ]
+    },
+    {
+      "name": "design-score",
+      "source": "./plugins/design-score",
+      "description": "Score the design of a web page from 0 to 100 with npx feega score, then fix the findings.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Andrea Buttarelli"
+      },
+      "homepage": "https://docs.feega.app/more/design-score/",
+      "repository": "https://github.com/andreabuttarelli/feega",
+      "license": "Apache-2.0",
+      "keywords": [
+        "design",
+        "audit",
+        "score",
+        "ai-slop"
+      ],
+      "category": "development",
+      "skills": [
+        "./skills/design-score"
+      ]
     }
   ]
 }

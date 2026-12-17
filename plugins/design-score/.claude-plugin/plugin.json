@@ -1,0 +1,13 @@
+{
+  "name": "design-score",
+  "version": "0.1.0",
+  "displayName": "Feega design score",
+  "description": "Score the design of a web page from 0 to 100: measures it with npx feega score, judges copy and taste with the same rubric, and offers to fix the findings in your source.",
+  "author": { "name": "Andrea Buttarelli", "url": "https://www.feega.app" },
+  "homepage": "https://docs.feega.app/more/design-score/",
+  "privacyPolicyUrl": "https://www.feega.app/privacy",
+  "repository": "https://github.com/andreabuttarelli/feega",
+  "license": "Apache-2.0",
+  "keywords": ["design", "audit", "score", "typography", "ai-slop"],
+  "skills": ["./skills/design-score"]
+}

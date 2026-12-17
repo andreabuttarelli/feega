@@ -5,12 +5,13 @@ import { Group, RULES, type Rule } from './slop/rules';
 export const TOOLS_PATH = '/tools';
 export const SLOP_PATH = `${TOOLS_PATH}/ai-slop-checker`;
 export const USER_TEST_PATH = `${TOOLS_PATH}/ai-user-test`;
+export const DESIGN_SCORE_PATH = `${TOOLS_PATH}/design-score`;
 export const SLOP_REPORT_PATH = `${SLOP_PATH}/report`;
 export const SLOP_OG_PATH = `${SLOP_PATH}/og`;
 
 export const TOOLS_META = {
   title: 'Free tools for your site | Feega',
-  description: 'Small free checkers from Feega. Paste a URL, get an answer, no sign-up. Start with the AI slop checker or the AI user test.'
+  description: 'Small free checkers from Feega. Paste a URL, get an answer, no sign-up. Start with the AI slop checker, the AI user test or the design score.'
 } as const;
 
 export const SLOP_META = {
@@ -37,6 +38,12 @@ export const TOOLS: readonly Tool[] = [
     name: 'ai user test',
     blurb: 'AI visitors use your site like real customers. See where they get stuck and what to fix first.',
     cta: 'run the test'
+  },
+  {
+    path: DESIGN_SCORE_PATH,
+    name: 'design score',
+    blurb: 'Grades how well a page is designed, from 0 to 100, with a score per category and the fixes that matter.',
+    cta: 'score a page'
   }
 ];
 
