@@ -53,9 +53,10 @@ keeps a package from importing the app. A package that needs `$lib` is asking to
 
 **Kent Beck's method, the three parts that count:**
 
-1. **The failing test first.** Not ceremony: a test that never failed proves nothing. Red, green,
-   then tidy up. When fixing a defect, the test that reproduces it is written BEFORE the fix and
-   watched fail.
+1. **Unit tests are written almost never.** Only when fundamental: core logic whose silent break
+   hurts users (source writes, source mapping, auth, billing, sync and data loss, security), or the
+   regression of a real incident. Then it is written first and watched fail. The rest is not
+   tested: 1,700 test files slowed every change.
 2. **Reordering is separated from behavior changes.** One commit moves things without changing
    what they do, another changes what they do without moving them. Mixing them makes it
    impossible to tell which one broke which — and here, where turns cost real money, it is the
@@ -110,9 +111,9 @@ l'utente vede) e chi l'ha scritta ha **seguito quel percorso nel codice**, file 
 report lo dice: *clic su X in `A.svelte` → `action` in `B/+page.server.ts` → `fn` in `C.ts` →
 tabella D*.
 
-Il test giusto è quello che esercita il collegamento vero: un test della route/action che chiama
-la funzione server reale, non un mock della cosa che si sta collegando. **Playwright non serve
-per ogni funzione**: costa tempo e budget. Si tiene per pochi percorsi critici (il login, la callback dell'editor, la dashboard).
+Si segue il collegamento nel codice, non lo si testa: un test solo se la funzione è fondamentale
+(vedi sopra), e allora chiama la funzione server reale, senza mock. **Playwright non serve per ogni
+funzione**: si tiene per pochi percorsi critici (il login, la callback dell'editor, la dashboard).
 
 Il 22/09/2026 i connettori tipizzati esistevano nella logica e nessun componente li disegnava, e
 il calendario puntava a colonne mai esistite: la suite era verde in entrambi i casi.

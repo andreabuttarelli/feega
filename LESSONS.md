@@ -1964,3 +1964,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## L'import di Figma Sites salva una sola variante per percorso, e vince l'ultima catturata
 
 **Segnale:** nel sito importato un'immagine è sfocata o non si carica, ma `verify` passa: il CDN serve `/_assets/v11/x.png`, `x.png?w=512` e `x.png?h=821` come file diversi, e il mirror li scrive tutti su `public/_assets/v11/x.png`; l'ultimo catturato (il thumbnail del contesto phone) sovrascriveva l'originale. **Mossa:** `mirror` scrive prima le varianti peggiori (con query, più piccole) e per ultima la migliore. `audit` conta come `broken` anche le immagini con risposta 200 ma non decodificabili, che prima non erano un errore.
+
+## 1.700 file di test rallentano ogni modifica e la CI, per poca protezione
+
+**Segnale:** ogni cambio fa girare e riscrivere test che coprono dettagli di UI, copy e glue; la suite pesa più del rischio che copre. **Mossa:** un test unitario solo se fondamentale (scrittura sorgente, source mapping, auth, billing, sync/perdita dati, sicurezza, regressione di un incidente vero); il resto si pota, non si scrive.
