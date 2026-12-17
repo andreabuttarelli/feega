@@ -2,7 +2,6 @@
   import { lower } from './lower';
   import { LEGAL_DOCS } from './legal';
   import Mark from './Mark.svelte';
-  import NightCity from './home/NightCity.svelte';
   import { COFFEE_URL, DOCS_URL, GITHUB_URL, SOCIAL_LINKS, STORY_URL } from './links';
   import { PRICING_PATH } from './paths';
   import { AGENCIES_PATH } from './agencies';
@@ -23,7 +22,6 @@
 </script>
 
 <div class="night">
-<NightCity startsAt=".mark-box" />
 <footer class="site-foot">
   <div class="top">
     <div class="about">
