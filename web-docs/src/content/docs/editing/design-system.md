@@ -55,7 +55,7 @@ The Typography section previews every text style: rules for headings, body and c
 
 ## Components
 
-The Components section lists every component of the project as a card with a preview, its name and how many places use it, grouped by folder. The preview is the real component rendered alone, captured one at a time as the card scrolls into view and cached in `.feega/cache` until the file changes. A component that cannot render alone shows its initial. The app root and config files are not listed. Click a card to open it in [Focus](/editing/focus/), the same as from the Components tab.
+The Components section lists every component of the project as a card with a preview, its name and how many places use it, grouped by folder. The preview is the real component rendered alone, captured one at a time as the card scrolls into view and cached in `.feega/cache` until the file changes. A component with select or toggle props has the same variants as the Variants grid in Focus (at most 24), and its card becomes a carousel: chevrons on hover, the left and right arrow keys while the card has focus, and dots under the preview (a count such as 3/12 when there are many) switch between the default and each variant. A variant is rendered the first time you reach it. A component that cannot render alone shows its initial. The app root and config files are not listed. Click a card to open it in [Focus](/editing/focus/), the same as from the Components tab.
 
 ## Detached buttons
 

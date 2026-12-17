@@ -10,7 +10,7 @@ import type { ButtonReport } from '@feega/live-edit/detached-buttons';
 import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
 import { FALLBACK_COLUMNS, Section, pageSizeOf } from './design-groups';
 import type { ComponentRow } from '../host/component-list';
-import type { ComponentPreviews } from './component-previews.svelte';
+import { NO_PREVIEWS, type ComponentPreviews } from './component-previews.svelte';
 import DesignPanel from './DesignPanel.svelte';
 
 const SOURCE_CSS = /<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'DesignPanel.svelte'), 'utf8'))![1].replace(/:global\(([^)]*)\)/g, '$1');
@@ -506,7 +506,7 @@ describe('design system component previews', () => {
 
   const previews = (shots: Record<string, string | null>, failing: string[] = []) => {
     const wanted: string[] = [];
-    const set: ComponentPreviews = { pngOf: (row) => shots[row.name] ?? null, failed: (row) => failing.includes(row.name), want: (row) => wanted.push(row.name) };
+    const set: ComponentPreviews = { ...NO_PREVIEWS, pngOf: (row) => shots[row.name] ?? null, failed: (row) => failing.includes(row.name), want: (row) => wanted.push(row.name) };
 
     return { set, wanted };
   };
@@ -537,5 +537,90 @@ describe('design system component previews', () => {
 
     expect(document.querySelector('[data-testid=component-skeleton]')).toBeNull();
     expect(one('component-preview').textContent).toContain('M');
+  });
+});
+
+describe('design system component carousel', () => {
+  const button: ComponentRow = { name: 'Button', file: 'src/Button.tsx', folder: '', uses: 4, examples: [] };
+  const png = (label: string) => `data:image/png;base64,${label}`;
+  const labelsOf = (count: number) => Array.from({ length: count }, (_, index) => `kind=${index}`);
+
+  function carousel(count: number) {
+    const asked: string[] = [];
+    const variants = labelsOf(count).map((label) => ({ label, props: { kind: label } }));
+    const set: ComponentPreviews = {
+      ...NO_PREVIEWS,
+      pngOf: () => png('default'),
+      variantsOf: () => variants,
+      variantPng: (_, variant) => png(variant.label),
+      want: () => undefined,
+      wantVariant: (_, variant) => asked.push(variant.label)
+    };
+
+    return { set, asked };
+  }
+
+  const shown = () => document.querySelector('[data-testid=component-preview] img')!.getAttribute('src');
+  const next = () => click(one('component-next'));
+  const previous = () => click(one('component-previous'));
+
+  it('has no chevrons and no dots for a component without variants', () => {
+    show([brand], { components: [button], previews: carousel(0).set });
+
+    expect(one('component-next')).toBeNull();
+    expect(one('component-dots')).toBeNull();
+  });
+
+  it('starts on the default picture with one dot per slide, the first current', () => {
+    show([brand], { components: [button], previews: carousel(3).set });
+
+    expect(shown()).toBe(png('default'));
+    expect(document.querySelectorAll('[data-testid=component-dot]')).toHaveLength(4);
+    expect(document.querySelector('[data-testid=component-dot][aria-current=true]')).toBe(document.querySelectorAll('[data-testid=component-dot]')[0]);
+  });
+
+  it('shows the next variant and asks for its picture', () => {
+    const { set, asked } = carousel(3);
+    show([brand], { components: [button], previews: set });
+
+    next();
+
+    expect(shown()).toBe(png('kind=0'));
+    expect(asked).toEqual(['kind=0']);
+  });
+
+  it('wraps from the last slide to the first and back', () => {
+    show([brand], { components: [button], previews: carousel(2).set });
+
+    previous();
+    expect(shown()).toBe(png('kind=1'));
+
+    next();
+    expect(shown()).toBe(png('default'));
+  });
+
+  it('does not open Focus when a chevron is clicked', () => {
+    const { focused } = show([brand], { components: [button], previews: carousel(2).set });
+
+    next();
+    previous();
+
+    expect(focused).toEqual([]);
+  });
+
+  it('steps with the arrow keys while the card has focus', () => {
+    show([brand], { components: [button], previews: carousel(3).set });
+
+    document.querySelector('[data-testid=component-card]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    flushSync();
+
+    expect(shown()).toBe(png('kind=0'));
+  });
+
+  it('collapses the dots to a position count when there are many variants', () => {
+    show([brand], { components: [button], previews: carousel(11).set });
+
+    expect(document.querySelectorAll('[data-testid=component-dot]')).toHaveLength(0);
+    expect(one('component-position').textContent).toBe('1/12');
   });
 });

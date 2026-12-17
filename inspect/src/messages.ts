@@ -45,6 +45,7 @@ import type { SupportItem } from './support';
 import type { Notices } from './host/whats-new';
 import type { PageRoute } from './host/page-route';
 import type { ComponentRow } from './host/component-list';
+import type { CachedPreview, PreviewVariant } from './host/component-previews';
 import type { ComponentExample } from './host/component-examples';
 import type { SavedComponents } from './webview/component-props';
 import type { LastSession } from './webview/last-session';
@@ -1092,7 +1093,7 @@ export type HostMessage =
   | { kind: ToHost.Routes }
   | { kind: ToHost.Components }
   | { kind: ToHost.ComponentPreviews; files: string[] }
-  | { kind: ToHost.ComponentPreviewSave; file: string; png: string }
+  | { kind: ToHost.ComponentPreviewSave; file: string; png: string; variants?: PreviewVariant[]; label?: string }
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
   | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
@@ -1252,7 +1253,7 @@ export type ViewMessage =
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
-  | { kind: ToView.ComponentPreviews; previews: { file: string; png: string }[] }
+  | { kind: ToView.ComponentPreviews; previews: CachedPreview[] }
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }

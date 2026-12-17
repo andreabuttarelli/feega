@@ -2015,7 +2015,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Routes]: routesShown,
     [ToHost.Components]: componentsShown,
     [ToHost.ComponentPreviews]: async (m) => post({ kind: ToView.ComponentPreviews, previews: await previewsNow().cached(m.files) }),
-    [ToHost.ComponentPreviewSave]: (m) => previewsNow().save(m.file, m.png),
+    [ToHost.ComponentPreviewSave]: (m) => (m.label === undefined ? previewsNow().save(m.file, m.png, m.variants ?? []) : previewsNow().saveVariant(m.file, m.label, m.png)),
     [ToHost.LibraryInsert]: libraryInserted,
     [ToHost.FigmaPaste]: (m) => edits.figma(m.at, m.html, OpPlace.After).then((out) => edited(out, null)),
     [ToHost.NewPage]: pageCreated,

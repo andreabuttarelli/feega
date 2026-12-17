@@ -173,8 +173,8 @@
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
   import { readAskOf, withUsage, type Mounted } from './usage-values';
-  import { controlsOf, variantsOf, type PropControl, type PropValue } from './prop-controls';
-  import { FocusMode } from './page-bridge';
+  import { controlsOf, variantsOf, type PropControl, type PropValue, type Variant } from './prop-controls';
+import { FocusMode, type MountStatus } from './page-bridge';
   import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
@@ -254,7 +254,7 @@
   import type { ExternalOrigin } from '../host/external-pages';
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import { Listing, withExamples } from './components-load';
-  import { componentPreviews } from './component-previews.svelte';
+  import { componentPreviews, type Saved, type Shot } from './component-previews.svelte';
   import type { ComponentRow } from '../host/component-list';
   import { addExample, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage } from './pages';
   import type { PageRoute } from '../host/page-route';
@@ -1390,6 +1390,7 @@
     head: (head) => (liveHead = renderedOf(head)),
     mounted: (status) => {
       if (thumbing) {
+        thumbStatus ??= status;
         return;
       }
       mount = { controls: controlsOf(status.controls, status.props), values: status.props, touched: mount?.touched ?? [], dynamic: mount?.dynamic ?? [] };
@@ -1744,10 +1745,13 @@
   const THUMB_SETTLE_MS = 400;
   const COMPONENT_ROOT = 'body [data-feega-src]';
   const THUMB_SCALE = 2;
+  const THUMB_STATUS_WAIT_MS = 2000;
+  const THUMB_POLL_MS = 100;
   const PNG_DATA_URL = 'data:image/png;base64,';
 
   let thumbing = $state(false);
   let thumbFocused: ((mounted: boolean) => void) | null = null;
+  let thumbStatus: MountStatus | null = null;
 
   const mountedAlone = (row: ComponentRow) =>
     new Promise<boolean>((resolve) => {
@@ -1756,21 +1760,38 @@
       bridge.focus(componentFocus(row).source, true, 0, true);
     });
 
-  async function shootComponent(row: ComponentRow): Promise<string | null> {
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function statusOfThumb(): Promise<MountStatus | null> {
+    for (let waited = 0; waited < THUMB_STATUS_WAIT_MS && !thumbStatus; waited += THUMB_POLL_MS) {
+      await pause(THUMB_POLL_MS);
+    }
+
+    return thumbStatus;
+  }
+
+  async function shootComponent(row: ComponentRow, variant: Variant | null): Promise<Shot> {
     thumbing = true;
+    thumbStatus = null;
     bridge.useFocus(true);
     const mountedOk = await mountedAlone(row);
-    await new Promise((resolve) => setTimeout(resolve, THUMB_SETTLE_MS));
+    const status = mountedOk ? await statusOfThumb() : null;
+    const found = status ? (variantsOf(controlsOf(status.controls, status.props)).variants ?? []) : [];
+    variant && status && bridge.mountProps({ ...status.props, ...variant.props }, null);
+    await pause(THUMB_SETTLE_MS);
     const png = mountedOk ? await bridge.capture(null, 0, { selector: COMPONENT_ROOT, scale: THUMB_SCALE }) : null;
     thumbFocused = null;
     bridge.focus(null);
     bridge.useFocus(false);
     thumbing = false;
 
-    return png ? `${PNG_DATA_URL}${png}` : null;
+    return { png: png ? `${PNG_DATA_URL}${png}` : null, variants: found };
   }
 
-  const shots = componentPreviews({ shoot: shootComponent, save: (row, png) => toHost({ kind: ToHost.ComponentPreviewSave, file: row.file, png }), paused: () => focus !== null || row.centre !== Centre.DesignSystem });
+  const savedPreview = (row: ComponentRow, entry: Saved) =>
+    'variant' in entry ? { kind: ToHost.ComponentPreviewSave, file: row.file, png: entry.png, label: entry.variant.label } : { kind: ToHost.ComponentPreviewSave, file: row.file, png: entry.png, variants: entry.variants };
+
+  const shots = componentPreviews({ shoot: shootComponent, save: (row, entry) => toHost(savedPreview(row, entry)), paused: () => focus !== null || row.centre !== Centre.DesignSystem });
 
   $effect(() => {
     focus;

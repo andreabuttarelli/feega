@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentRow } from '../host/component-list';
-import { componentPreviews } from './component-previews.svelte';
+import { componentPreviews, type Saved } from './component-previews.svelte';
+import type { Variant } from './prop-controls';
 
 const row = (name: string): ComponentRow => ({ name, file: `src/${name}.jsx`, folder: '', uses: 0, examples: [] });
+const variant = (label: string): Variant => ({ label, props: { kind: label } });
 
-function setup(shots: Record<string, string | null> = {}) {
+type Shots = Record<string, { png: string | null; variants?: Variant[] }>;
+
+function setup(shots: Shots = {}) {
   const shot: string[] = [];
-  const saved: [string, string][] = [];
+  const saved: [string, Saved][] = [];
   let paused = false;
   const previews = componentPreviews({
-    shoot: async (r) => (shot.push(r.name), shots[r.name] === undefined ? `png-${r.name}` : shots[r.name]),
-    save: (r, png) => saved.push([r.name, png]),
+    shoot: async (r, v) => {
+      shot.push(v ? `${r.name}:${v.label}` : r.name);
+      const found = shots[r.name];
+
+      return v ? { png: `png-${r.name}-${v.label}`, variants: [] } : { png: found ? found.png : `png-${r.name}`, variants: found?.variants ?? [] };
+    },
+    save: (r, entry) => saved.push([r.name, entry]),
     paused: () => paused
   });
 
@@ -28,13 +37,13 @@ describe('componentPreviews', () => {
     await settle();
 
     expect(shot).toEqual(['A', 'B']);
-    expect(saved).toEqual([['A', 'png-A'], ['B', 'png-B']]);
+    expect(saved).toEqual([['A', { png: 'png-A', variants: [] }], ['B', { png: 'png-B', variants: [] }]]);
     expect(previews.pngOf(row('A'))).toBe('png-A');
   });
 
   it('does not shoot a component that already has a preview', async () => {
     const { previews, shot } = setup();
-    previews.seed([{ file: 'src/A.jsx', png: 'cached' }]);
+    previews.seed([{ file: 'src/A.jsx', png: 'cached', variants: [], shots: {} }]);
 
     previews.want(row('A'));
     await settle();
@@ -56,7 +65,7 @@ describe('componentPreviews', () => {
   });
 
   it('marks a component that cannot mount alone and does not retry it', async () => {
-    const { previews, shot, saved } = setup({ A: null });
+    const { previews, shot, saved } = setup({ A: { png: null } });
 
     previews.want(row('A'));
     await settle();
@@ -81,5 +90,55 @@ describe('componentPreviews', () => {
     await settle();
 
     expect(shot).toEqual(['A']);
+  });
+
+  it('drops a queued shot when the cached preview arrives', async () => {
+    const { previews, shot, pause } = setup();
+    pause(true);
+    previews.want(row('A'));
+
+    previews.seed([{ file: 'src/A.jsx', png: 'cached', variants: [], shots: {} }]);
+    pause(false);
+    previews.resume();
+    await settle();
+
+    expect(shot).toEqual([]);
+    expect(previews.pngOf(row('A'))).toBe('cached');
+  });
+});
+
+describe('component variants', () => {
+  it('learns the variants of a component from its first shot', async () => {
+    const { previews } = setup({ A: { png: 'x', variants: [variant('kind=a')] } });
+
+    previews.want(row('A'));
+    await settle();
+
+    expect(previews.variantsOf(row('A'))).toEqual([variant('kind=a')]);
+  });
+
+  it('shoots a variant only when it is asked for, once, and saves it', async () => {
+    const { previews, shot, saved } = setup({ A: { png: 'x', variants: [variant('kind=a')] } });
+    previews.want(row('A'));
+    await settle();
+
+    previews.wantVariant(row('A'), variant('kind=a'));
+    previews.wantVariant(row('A'), variant('kind=a'));
+    await settle();
+
+    expect(shot).toEqual(['A', 'A:kind=a']);
+    expect(previews.variantPng(row('A'), variant('kind=a'))).toBe('png-A-kind=a');
+    expect(saved.at(-1)).toEqual(['A', { png: 'png-A-kind=a', variant: variant('kind=a') }]);
+  });
+
+  it('shows the variant pictures that were cached without shooting again', async () => {
+    const { previews, shot } = setup();
+    previews.seed([{ file: 'src/A.jsx', png: 'x', variants: [variant('kind=a')], shots: { 'kind=a': 'cached-a' } }]);
+
+    previews.wantVariant(row('A'), variant('kind=a'));
+    await settle();
+
+    expect(previews.variantPng(row('A'), variant('kind=a'))).toBe('cached-a');
+    expect(shot).toEqual([]);
   });
 });

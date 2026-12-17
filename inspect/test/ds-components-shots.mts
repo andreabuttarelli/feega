@@ -22,6 +22,20 @@ console.log('previews', await page.locator('[data-testid=component-preview] img'
 await shot('1-design-system-components');
 console.log('cards', await page.locator('[data-testid=component-card]').allInnerTexts());
 
+const buttonCell = page.locator('[data-testid=component-card][data-name=Button]').locator('xpath=..');
+await buttonCell.hover();
+await buttonCell.locator('[data-testid=component-next]').click();
+await buttonCell.locator('[data-testid=component-next]').click();
+await page.waitForFunction(() => document.querySelectorAll('[data-testid=component-skeleton]').length === 0, undefined, { timeout: 30000 });
+await page.waitForTimeout(500);
+assert.equal(await page.locator('[data-testid=component-props]').count(), 0, 'chevrons do not open Focus');
+await shot('1b-carousel-mid');
+await buttonCell.locator('[data-testid=component-next]').click();
+await buttonCell.locator('[data-testid=component-next]').click();
+await page.waitForFunction(() => document.querySelectorAll('[data-testid=component-skeleton]').length === 0, undefined, { timeout: 30000 });
+await page.waitForTimeout(500);
+await shot('1c-carousel-ghost');
+
 await page.locator(`[data-testid=component-card][data-name=${COMPONENT}]`).click();
 await page.locator('[data-testid=component-props]').waitFor({ timeout: 8000 }).catch(async (e) => {
   await shot('2-failed');
