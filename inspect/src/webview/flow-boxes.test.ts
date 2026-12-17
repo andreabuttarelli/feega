@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Handle, MIN_SIDE, PickKind, copyKey, freeBox, presetOf, pickDevice, placedFrames, resizedBox, sizeOfBox } from './flow-boxes';
+import { Handle, MIN_SIDE, deviceKey, freeBox, presetOf, placedFrames, resizedBox, sizeOfBox, variantIdOf, variantKey } from './flow-boxes';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
 
@@ -33,32 +33,7 @@ describe('resizedBox', () => {
   });
 });
 
-describe('pickDevice', () => {
-  const desktop = { key: '/::desktop', box: { x: 0, y: 0, w: 1440, h: 900 } };
-
-  it('creates a phone frame from the desktop frame, beside it', () => {
-    expect(pickDevice(desktop, [], Size.Phone, [], '/')).toEqual({ kind: PickKind.Create, key: '/::phone', size: Size.Phone });
-    expect(freeBox(desktop.box, presetOf(Size.Phone), [desktop.box])).toMatchObject({ x: 1600, y: 0, w: 390, h: 844 });
-  });
-
-  it('selects the frame that already has the size', () => {
-    const phone = { key: '/::phone', box: { x: 9, y: 9, w: 390, h: 844 } };
-
-    expect(pickDevice(desktop, [phone], Size.Phone, ['/::phone'], '/')).toEqual({ kind: PickKind.Select, key: '/::phone', size: Size.Phone });
-  });
-
-  it('selects an existing frame of that name that was resized, instead of a duplicate', () => {
-    const resized = { key: '/::phone', box: { x: 9, y: 9, w: 500, h: 700 } };
-
-    expect(pickDevice(desktop, [resized], Size.Phone, ['/::phone'], '/').kind).toBe(PickKind.Select);
-  });
-
-  it('turns a phone frame back into desktop when no frame is desktop', () => {
-    const phone = { key: '/::phone', box: { x: 9, y: 9, w: 390, h: 844 } };
-
-    expect(pickDevice(phone, [], Size.Desktop, [], '/')).toEqual({ kind: PickKind.Snap, key: '/::phone', size: Size.Desktop });
-  });
-
+describe('sizeOfBox', () => {
   it('knows the size of a preset box', () => {
     expect(sizeOfBox({ w: 768, h: 1024 })).toBe(Size.Tablet);
     expect(sizeOfBox({ w: 700, h: 1024 })).toBeNull();
@@ -90,8 +65,26 @@ describe('copies', () => {
     expect(out.map((f) => [f.key, f.route, f.x, f.width])).toEqual([['/::desktop', '/', 0, 1440], ['/::copy-1', '/', 9, 400]]);
   });
 
-  it('numbers copies per page', () => {
-    expect(copyKey('/about', ['/::copy-4', '/about::copy-2'])).toBe('/about::copy-3');
-    expect(copyKey('/', [])).toBe('/::copy-1');
+  it('every added device is its own frame, even at the same size', () => {
+    const first = deviceKey('/', []);
+    const second = deviceKey('/', [first]);
+    const boxes = { [first]: { x: 1600, y: 0, w: 390, h: 844 }, [second]: { x: 2100, y: 0, w: 390, h: 844 } };
+    const out = placedFrames([frame('/::desktop')], boxes, [], [first, second]);
+
+    expect(out.map((f) => [f.key, f.route, f.width])).toEqual([['/::desktop', '/', 1440], [first, '/', 390], [second, '/', 390]]);
+    expect(first).not.toBe(second);
+  });
+
+  it('numbers device frames per page', () => {
+    expect(deviceKey('/about', ['/::device-4', '/about::device-2'])).toBe('/about::device-3');
+    expect(deviceKey('/', [])).toBe('/::device-1');
+  });
+
+  it('a variant copy carries the id of its page variant', () => {
+    const key = variantKey('/about', 'variant-a');
+
+    expect(variantIdOf(key)).toBe('variant-a');
+    expect(variantIdOf('/about::device-1')).toBeNull();
+    expect(variantIdOf('/about::desktop')).toBeNull();
   });
 });
