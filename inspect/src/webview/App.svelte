@@ -88,6 +88,8 @@
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import PageStateSwitch from './PageStateSwitch.svelte';
   import PageVariantSwitch from './PageVariantSwitch.svelte';
+  import ProposalsMenu from './ProposalsMenu.svelte';
+  import type { Proposal } from '../host/proposals/proposal';
   import VariantNote from './VariantNote.svelte';
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
@@ -177,6 +179,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
+  import ChangesButton from './ChangesButton.svelte';
   import DeviceBar from './DeviceBar.svelte';
   import DeviceChrome from './DeviceChrome.svelte';
   import Redo2 from '@lucide/svelte/icons/redo-2';
@@ -879,7 +882,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const cms = $derived(active === SwitchMode.Cms);
   const bottom = $derived(bottomItemsOf(editorMode));
   const inBottom = (item: BottomItem) => bottom.includes(item);
-  const railBadges = $derived({ ...(changes.length ? { [SwitchMode.Changes]: String(changes.length) } : {}) });
+  let changesPanel = $state(false);
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
     [LeftPanel.Collections]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
     [LeftPanel.Editor]: () => (bare && !beside ? 0 : leftPx),
@@ -2059,7 +2062,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [HubSection.Flow]: () => (pickSwitch(SwitchMode.Flows), (landing = { kind: FocusKind.Card, key: `${hubFacts.route}::${Size.Desktop}` })),
     [HubSection.Checks]: () => ((checksOpen = true), toHost({ kind: ToHost.AuditPaths })),
     [HubSection.Content]: () => (pickSwitch(SwitchMode.Cms), (cmsAt = { kind: CollectionKind.Pages, route: hubFacts.route })),
-    [HubSection.Changes]: () => pickSwitch(SwitchMode.Changes)
+    [HubSection.Changes]: () => (changesPanel = true)
   };
 
   const openHub = (section: HubSection) => HUB_OPEN[section]();
@@ -2369,7 +2372,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList })),
+    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
@@ -2391,6 +2394,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
     [ToView.PageVariants]: (m) => ((pageVariantView = m.view), (pageVariantRefused = m.refused ?? null)),
+    [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null)),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
     [ToView.Preview]: (m) => (held = heldOf(m)),
     [ToView.PropsPreview]: (m) => (held = heldOf(m)),
@@ -2769,6 +2773,15 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let pageState = $state(PageStateChoice.Default);
   let pageVariantView = $state<VariantsView | null>(null);
   let pageVariantRefused = $state<string | null>(null);
+  let proposals = $state<Proposal[]>([]);
+  let proposalRefused = $state<string | null>(null);
+
+  function openProposal(proposal: Proposal) {
+    toHost({ kind: ToHost.PageVariantUse, id: proposal.variant });
+    if (proposal.route !== route) {
+      go(proposal.route);
+    }
+  }
   let routeBeforeVisit = '/';
 
   function pickPageState(next: PageStateChoice) {
@@ -3917,7 +3930,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 {/snippet}
 
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
-<ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} badges={railBadges}>
+<ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)}>
   {#snippet agents()}
   <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} />
   {/snippet}
@@ -3933,7 +3946,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
-    {#if editView}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => setEditorMode(EditorMode.Changes)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}
+    {#if editView}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}
     </div>
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
@@ -3947,13 +3960,14 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
-      <BranchMenu label={editView ? BranchLabel.IconOnly : BranchLabel.Name} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), pickSwitch(SwitchMode.Changes))} />
+      <BranchMenu label={editView ? BranchLabel.IconOnly : BranchLabel.Name} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
       <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
       <ReviewAs personas={personasShared.personas} onpick={(persona) => askAiAbout(reviewAsPrompt(shownRoute, persona.slug, persona.device))} />
+      <ProposalsMenu {proposals} refused={proposalRefused} onopen={openProposal} onaccept={(id) => toHost({ kind: ToHost.ProposalAccept, id })} ondiscard={(id) => toHost({ kind: ToHost.ProposalDiscard, id })} />
       <PageVariantSwitch view={pageVariantView} refused={pageVariantRefused} onuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} ondiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
@@ -3969,6 +3983,9 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {/if}
     </div>
     <div class="tb-right">
+    <ChangesButton count={changes.length} bind:open={changesPanel}>
+      <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
+    </ChangesButton>
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
@@ -3980,8 +3997,6 @@ import { FocusMode, type MountStatus } from './page-bridge';
   <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
     {#if row.left === LeftPanel.Collections}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
-    {:else if row.left === LeftPanel.Changes}
-      <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
     {:else if row.left === LeftPanel.Flows}
       <FlowsSidebar flows={flows.state.flows} rows={pages} marks={flowMarks} onfocus={(focus) => (landing = focus)} problems={flowsDetails ? siteChecks.problems(pages) : []} order={siteChecks.order} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={openIssue} onfix={askAiAbout} onorder={(order) => (siteChecks.order = order)} onreset={resetFlowsLayout} />
       <AddWebPage added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={landOnExternal} />
@@ -4022,7 +4037,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
       <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} ondetails={(on) => (flowsDetails = on)} onselect={pickedInFlows} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onreplayall={() => void flows.replayAll()} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} ondetails={(on) => (flowsDetails = on)} onselect={pickedInFlows} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onreplayall={() => void flows.replayAll()} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown !== ViewKind.PagesCanvas && url}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
     {#if shown === ViewKind.PagesCanvas && report && flowsDetails}<ProjectReportCard {report} {fixing} onreview={() => ((reportClosed = true), openAgents())} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} onissue={(page, issue) => ((reportClosed = true), openIssue(page, issue))} onfix={(prompt) => ((reportClosed = true), askAiAbout(prompt))} onall={() => ((reportClosed = true), (leftClosed = false))} onclose={() => (reportClosed = true)} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
@@ -4599,7 +4614,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   main.flows .tb-center,
-  main.flows .tb-right > :global(:not([data-testid='share-button'])) {
+  main.flows .tb-right > :global(:not([data-testid='share-button'], [data-testid='changes-button'])) {
     display: none;
   }
 
@@ -4662,7 +4677,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .tb-right {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     justify-content: flex-end;
   }
 

@@ -1,0 +1,34 @@
+import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
+import { z } from 'zod';
+import { listVariants } from '../../../packages/source-map/src/variants-store';
+import { ProposalState } from '../../../inspect/src/host/proposals/proposal';
+import { listProposals, saveProposal } from '../../../inspect/src/host/proposals/proposal-store';
+import type { Tool } from './tools';
+
+const MANUAL = 'manual';
+const ID_LENGTH = 8;
+
+export function proposalTools(root: string): Record<string, Tool> {
+  return {
+    feega_proposal_create: {
+      description: 'Offer a finished page variant to the user as a proposal in the Feega Proposals inbox: one line saying what changed, ready to accept or discard. Nothing is applied until the user accepts. Make the variant first with feega_variant_create and feega_variant_write.',
+      input: { variant: z.string().describe('Variant id, from feega_variant_create or feega_variant_list'), agent: z.string().describe('Name of the agent offering it, e.g. Designer'), line: z.string().describe('One line: what changed and why') },
+      run: async ({ variant, agent, line }: { variant: string; agent: string; line: string }) => {
+        const found = (await listVariants(root)).find((m) => m.id === variant);
+        if (!found) {
+          throw new Error(`no variant ${variant}`);
+        }
+        const id = randomUUID().slice(0, ID_LENGTH);
+        await saveProposal(root, { id, agent, project: basename(root), route: found.routes[0] ?? '/', line, variant, signal: { kind: MANUAL, fingerprint: variant }, state: ProposalState.Ready, at: new Date().toISOString() });
+
+        return { id };
+      }
+    },
+    feega_proposal_list: {
+      description: 'The proposals of this project and their state: ready, accepted, discarded or failed.',
+      input: {},
+      run: async () => ({ proposals: (await listProposals(root)).map((p) => ({ id: p.id, agent: p.agent, route: p.route, line: p.line, variant: p.variant, state: p.state })) })
+    }
+  };
+}
