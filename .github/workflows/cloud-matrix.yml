@@ -7,8 +7,6 @@ on:
         description: Comma separated owner/name list, empty runs every public repo
         required: false
         default: ''
-  schedule:
-    - cron: '17 3 * * 1'
 
 concurrency:
   group: cloud-matrix

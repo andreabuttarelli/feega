@@ -20,7 +20,7 @@ on:
       - 'scripts/ci-scope.*'
       - '.github/workflows/inspect-os.yml'
   pull_request:
-    branches: [main, dev]
+    branches: [main]
     paths:
       - 'inspect/**'
       - 'npx/**'
