@@ -9,27 +9,17 @@ sidebar:
 
 Flows is the first view when the editor opens. The editor reopens on the mode you left it in, and the single page editor is one click away on Design in the mode rail.
 
-Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows. Every page of the project is one desktop card, and an arrow joins two pages when one links to the other.
+Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows.
 
 The Flows page shows recorded flows only, not every page. Each flow is a panel with an id and its name, such as `F1 Sign up`, and its screens run left to right with the step under each card. Arrows are thin and grey and carry the step that leads to the next screen. The top bar has a Phone and Desktop switch that picks which flows to show by the size they were recorded at, a legend of step results (Passed, Broken, Not run) and the zoom buttons with the zoom percentage. A project with no recorded flow shows a short note and Record a flow.
 
 Page problems moved to the Pages list in the left bar: a page with problems carries a count badge, a click on it opens the first problem, and With problems shows only those pages.
 
-The page cards, arrows and states described from here on apply to the page view, not to the Flows page.
-
-Pages sit in columns by how far they are from the home page: the home page first, then the pages it links to, then the pages those link to, so arrows run left to right. Pages nothing links to are in the last column. Hover a page name to show tablet and phone cards for that page. Click any element inside a frame to select it: it is outlined on the frame, with its name and parents above it as in the single page editor, and the canvas does not move. Hovering an element outlines it. Drag from anywhere, including over a frame, to pan the canvas; a press that moves less than a few pixels is a click. The chat stays closed; when it is open, the element, its file and line, the route and the frame size are attached to it. The first click on a page that is still a snapshot makes it live and selects. Problems, states, branches and the Add flows hint are hidden until you turn on the details button in the toolbar. Right-click an element for the same menu as in Design, applied to that element on that page. Shift-click adds or removes elements, and `Esc` steps out of the elements, then the frame. Click a frame's name to select the whole frame. Drag a frame by its title to move it, drag a side or corner to resize it, and press Edit under it or double-click an empty part of it to open the page in the editor. The buttons on each frame add a tablet or phone frame or snap it to a size, or switch it between Viewport height and Full height (double-click its bottom edge does the same). Full height stretches the frame to the page's whole height so you see all of it live without scrolling, and only the frames it would cover move out of the way, by the least needed. Frames you moved keep their place until you press Tidy up. Pictures cover the full page, and a tall frame counts as one live page. `Delete` removes it, `Esc` deselects, and Tidy up in the toolbar puts every frame back in its place. Positions and sizes are saved in `.feega/flows/layout.json`.
-
-Arrows come from a static scan of each page file, the script next to it and the layouts above it: `href`, `to`, `action` and `url` values, `goto(...)`, `push(...)`, `redirect(...)` and Markdown links that point to a path. A link to a dynamic page such as `/blog/hello` points to `/blog/[slug]`. Navigation calls count only when the path is a literal string.
-
-An arrow starts at a dot on the element that holds the link, found through its source file and line. Hover the dot to outline that element and the page the arrow points to. When the element cannot be found, for example a `goto(...)` call or an element below the part of the page shown, the arrow starts at the edge of the card.
-
-A link that sits in a shared layout, such as the main navigation, is drawn once as a dashed nav arrow with the number of pages that carry it. Click its dot to draw it from every page, and click again to fold it.
-
-Two more ways in: right-click an element and choose Show in flows to land on the arrows that leave it, and click a comment pinned to a snapshot to land on that snapshot. A project without a recorded flow shows one button, Record your first flow. Saving a recording lands on its new row.
+Click a screen in a flow to open its page in Design. Drag or scroll to move, and `Ctrl` + scroll to zoom. Right-click an element and choose Show in flows to see its page on its own, with the arrows that leave it. Arrows there come from a static scan of the page files: `href`, `to`, `action` and `url` values, `goto(...)`, `push(...)`, `redirect(...)` and Markdown links that point to a path.
 
 ## Where you left it
 
-Flows reopens as you left it, per project: the zoom and position (scroll or pinch to zoom, press `0` to fit), the tablet and phone cards you showed, the pages you opened or folded and the value you picked for a dynamic page. This holds when you switch to Design or CMS and back, and after you restart VS Code. The pictures on the cards are kept too, so they show at once and the live pages replace them as they load. A picture is taken again when a file of its page changes. Zoom to fit, or a project you never moved around in, starts fitted to all pages. The pictures are kept in the extension's storage, not in your project.
+Flows reopens as you left it, per project: the zoom and position (scroll or pinch to zoom, press `0` to fit) and the Phone or Desktop choice. This holds when you switch to Design or CMS and back, and after you restart VS Code. The pictures on the cards are kept too, so they show at once and the live pages replace them as they load. A picture is taken again when a file of its page changes. Zoom to fit, or a project you never moved around in, starts fitted to all pages. The pictures are kept in the extension's storage, not in your project.
 
 ## States and branches under a page
 
@@ -63,9 +53,7 @@ Three things are checked:
 - **Errors.** Console errors, uncaught errors and unhandled promise rejections, images and scripts that fail to load, and `fetch` or `XMLHttpRequest` calls that answer 4xx or 5xx or never answer.
 - **Phone problems.** In a phone-width page, a page that scrolls sideways, elements that stick out past the screen, and text cut off by a box with `overflow: hidden`. Menus waiting off screen, fixed elements, boxes that scroll and text with an ellipsis are left out.
 
-Each page name on the canvas carries a badge with its number of problems, red when one is an error and orange when all are warnings. A page that was checked and has none shows a quiet check.
-
-The Problems list sits at the top of the Flows list on the left. It lists the pages with problems, the page with most problems first. Click a page to see its problems, with the file and line of the element when Feega knows it. Click a problem to open that page in Design with the element selected; a phone problem opens at phone size. Fix with agent writes a prompt in the agent panel with the page, the problem and the file and line. It is not sent. Sort pages, in the Problems header, orders the Pages list by problems instead of by the canvas.
+In the Pages list on the left, a page with problems carries a badge with its number of problems. Click the badge to open the first problem in Design with the element selected; a phone problem opens at phone size. With problems, above the list, shows only those pages.
 
 When you save a page file, that page is marked changed and checked again. The mark stays until you open one of its problems.
 
@@ -96,7 +84,7 @@ Flows are plain files, so a team shares them through git: `.feega/flows/<name>.j
 
 ## Web pages from other apps
 
-A journey often crosses apps: the landing on one dev server, the web app on another. In the Pages list, or beside the flows list, click **New page** and choose **Web page from URL**. Type an address or pick a dev server Feega found running:
+A journey often crosses apps: the landing on one dev server, the web app on another. In the Pages list, click **New page** and choose **Web page from URL**. Type an address or pick a dev server Feega found running:
 
 - another local dev server, on any port (`localhost:4001`)
 - a sibling app of the same workspace that is running
@@ -120,7 +108,7 @@ Each step ends as passed, broken or not run. A broken step has a red outline, an
 
 The replay stops at the first broken step, and the steps after it stay not run. A flow row carries a badge: Passed, Broken, or Needs recheck. Results are kept until you close the editor.
 
-When you save a change to a page a flow passes through, or to a file holding an element the flow clicked, that flow gets a Needs recheck badge, in the canvas and in the Flows list on the left. Nothing is replayed for you: the badge stays until you replay the flow.
+When you save a change to a page a flow passes through, or to a file holding an element the flow clicked, that flow gets a Needs recheck badge. Nothing is replayed for you: the badge stays until you replay the flow.
 
 Click a step to open its page in Design.
 

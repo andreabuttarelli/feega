@@ -29,7 +29,7 @@ function prepared(): string {
 }
 
 const CMS_ONLY = ['cms-main', 'collections-bar', 'page-form'];
-const NOT_CMS = ['personas-main', 'personas-panel', 'personas-title', 'persona-editor', 'design-system-main', 'flows-side', 'pages-canvas', 'layers'];
+const NOT_CMS = ['personas-main', 'personas-panel', 'personas-title', 'persona-editor', 'design-system-main', 'flows-topbar', 'pages-canvas', 'layers'];
 
 const panel = await openPanel(prepared(), DARK);
 const { page } = panel;
@@ -97,7 +97,7 @@ async function flowsKeyLeavesCms() {
   await page.screenshot({ path: join(SHOTS, 'cms-g-flows.png') });
   assert.equal(await page.locator('[data-mode=flows]').first().getAttribute('aria-checked'), 'true', 'g: rail shows Flows');
   await expectGone('cms-g-flows');
-  assert.ok(await shown('flows-side'), 'g: flows list visible');
+  assert.ok(await shown('flows-topbar'), 'g: flows top bar visible');
   await page.keyboard.press('g');
   await page.waitForTimeout(SETTLE_MS);
   await page.screenshot({ path: join(SHOTS, 'cms-g-g.png') });

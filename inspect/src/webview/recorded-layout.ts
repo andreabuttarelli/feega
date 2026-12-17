@@ -6,7 +6,7 @@ import { FlowMark, StepStatus, stepKey, type Results } from './flow-status';
 import { DOT_GAP, type Arrow } from './flows';
 
 export const RECORDED_CARD = { w: 720, h: 450 };
-export const RECORDED_GAP = 160;
+export const RECORDED_GAP = 280;
 export const RECORDED_ROW_GAP = 480;
 export const RECORDED_PANEL_PAD = 80;
 export const RECORDED_CAPTION = 100;
