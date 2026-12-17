@@ -21,7 +21,6 @@ const TABLE: Record<EditorMode, BottomItem[]> = {
   [EditorMode.Flows]: EVERY_TOOL,
   [EditorMode.Cms]: CONTENT,
   [EditorMode.DesignSystem]: EVERY_TOOL,
-  [EditorMode.Personas]: EVERY_TOOL,
   [EditorMode.Changes]: EVERY_TOOL
 };
 

@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe('review as', () => {
   it('shows a button in the page bar that opens the persona picker', () => {
-    mounted = mount(ReviewAs, { target: document.body, props: { personas: [], onpick: () => undefined, onmanage: () => undefined } });
+    mounted = mount(ReviewAs, { target: document.body, props: { personas: [], onpick: () => undefined } });
     flushSync();
 
     const trigger = document.querySelector('[data-testid="review-as"]');

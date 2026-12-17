@@ -4,7 +4,6 @@
   import GitCompare from '@lucide/svelte/icons/git-compare';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import Route from '@lucide/svelte/icons/route';
-  import Users from '@lucide/svelte/icons/users';
   import type { Component } from 'svelte';
   import { HubSection, Tone, type HubRow } from './page-hub';
 
@@ -14,7 +13,6 @@
 
   const ICON: Record<HubSection, Component<{ size?: number; strokeWidth?: number }>> = {
     [HubSection.Flow]: Route,
-    [HubSection.Personas]: Users,
     [HubSection.Checks]: ListChecks,
     [HubSection.Content]: FileText,
     [HubSection.Changes]: GitCompare

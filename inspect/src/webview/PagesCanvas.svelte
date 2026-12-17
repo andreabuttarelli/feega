@@ -21,8 +21,6 @@
   import { Act, Screen, type Scenario } from './swarm-scenario';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Users from '@lucide/svelte/icons/users';
-  import UserRound from '@lucide/svelte/icons/user-round';
-  import { personasShared } from './personas-view.svelte';
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import { onDestroy, tick, untrack } from 'svelte';
   import { capturer } from './canvas-capture';
@@ -936,7 +934,6 @@
     <button type="button" class="record" class:labelled={flows.length === 0} aria-label="Record a flow" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={onrecord}><span class="rec" aria-hidden="true"></span>{#if flows.length === 0}<span class="record-label" data-testid="canvas-record-first">Record a flow</span>{/if}</button>
     {#if flows.length > 0}<button type="button" class="replay-all" aria-label="Replay all flows" title="Replay every recorded flow and check each step" data-testid="canvas-replay-all" disabled={replaying !== null} onclick={onreplayall}><Play size={14} strokeWidth={1.5} /><span class="record-label">Replay all</span></button>{/if}
     {#if swarming}<button type="button" class="swarm-follow" class:on={cameraMode === CameraMode.Follow} aria-pressed={cameraMode === CameraMode.Follow} aria-label="Follow the active agent" title="Move the camera along with the active agent. Any pan or zoom turns it off" data-testid="swarm-follow" onclick={() => turnCamera(CameraEvent.Toggle)}><Crosshair size={14} strokeWidth={1.5} /><span class="record-label">Follow</span></button>{/if}
-    <button type="button" aria-label="Personas" title="Your buyer personas: agents play them in tests and reviews" data-testid="canvas-personas" onclick={personasShared.show}><UserRound size={16} strokeWidth={1.5} /></button>
     {#if swarming || dock.runs.length > 0}<button type="button" class:on={dock.panel} aria-pressed={dock.panel} aria-label="Results" title="Test results" data-testid="canvas-results" onclick={() => dock.togglePanel()}><ClipboardList size={14} strokeWidth={1.5} /><span class="record-label">Results</span></button>{/if}
     <button type="button" class="swarm-run" class:on={swarming} aria-label="Test with agents" title="Test the site with a swarm of agents: each one has a goal, and leaves notes where it struggled" data-testid="canvas-swarm" onclick={toggleSwarm}><Users size={14} strokeWidth={1.5} /><span class="record-label">{swarming ? 'Stop test' : 'Test with agents'}</span></button>
     <button type="button" class:on={commenting} aria-label="Comment on a snapshot" title="Comment on a snapshot: drag an area, or click a point (C)" data-testid="canvas-snap-comment" onclick={() => (commenting = !commenting)}><MessageSquare size={16} strokeWidth={1.5} /></button>

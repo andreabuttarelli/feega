@@ -81,7 +81,6 @@
       {/if}
     </section>
   {/if}
-  <button type="button" class="quiet" data-testid="personas-manage" onclick={personas.show}>Manage personas{personas.personas.length > 0 ? ` (${personas.personas.length})` : ''}</button>
   {#if found.length > 0 && !working}
     <FindingsList findings={found} onfix={fix} onreview={review} />
   {/if}

@@ -27,6 +27,11 @@
   },
   "redirects": [
     {
+      "source": "/editing/personas/",
+      "destination": "/editing/test-with-agents/",
+      "permanent": true
+    },
+    {
       "source": "/install/",
       "destination": "/getting-started/install/",
       "permanent": true
