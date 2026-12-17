@@ -1,0 +1,28 @@
+@page {
+  size: 1920px 1080px;
+  margin: 0;
+}
+
+html,
+body {
+  margin: 0;
+  background: #000;
+}
+
+.pitch.print .page {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  break-after: page;
+  page-break-after: always;
+}
+
+.pitch.print .page:last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+.pitch.print * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
