@@ -285,3 +285,63 @@
 .viewer.reflow div[style*='position:relative'] > p[style*='position:absolute'] {
   white-space: nowrap;
 }
+
+.viewer.reflow section {
+  padding-bottom: 96px !important;
+}
+
+.viewer.reflow h1,
+.viewer.reflow h2,
+.viewer.reflow h3 {
+  letter-spacing: -0.04em !important;
+  width: auto !important;
+  max-width: 100% !important;
+  overflow-wrap: break-word;
+}
+
+.viewer.reflow .bars {
+  display: flex;
+  flex-direction: column;
+  gap: 28px !important;
+  margin-top: 24px !important;
+}
+
+.viewer.reflow .bar-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.viewer.reflow .bar-plot > p:first-child {
+  font-size: 44px !important;
+  line-height: 1 !important;
+  font-weight: 600;
+}
+
+.viewer.reflow .bar-plot > div {
+  min-height: 8px;
+  max-height: 120px;
+}
+
+.viewer.reflow .tbl.opts {
+  display: table;
+  table-layout: fixed;
+}
+
+.viewer.reflow .tbl.opts th,
+.viewer.reflow .tbl.opts td,
+.viewer.reflow .tbl th,
+.viewer.reflow .tbl td {
+  min-width: 0;
+  padding: 8px 6px !important;
+}
+
+.viewer.reflow .tbl.opts th:not(:first-child),
+.viewer.reflow .tbl.opts td:not(:first-child) {
+  font-size: 13px !important;
+}
+
+.viewer.reflow .tbl.opts td.y,
+.viewer.reflow .tbl.opts td.n {
+  font-size: 18px !important;
+}
