@@ -30,7 +30,7 @@
     frameLabel: (frame: F) => string;
     srcOf?: (frame: F) => string | null;
     hitOf: (frame: F) => Hit;
-    onopen: (frame: F) => void;
+    onopen: (frame: F, event: MouseEvent) => void;
     onclose: () => void;
     stale?: { keys: string[] } | null;
     snug?: boolean;
@@ -52,13 +52,13 @@
     hud?: Snippet;
     bar?: Snippet;
     onhover?: (frame: F | null) => void;
-    onframedown?: (frame: F, event: PointerEvent) => void;
-    ondblopen?: (frame: F) => void;
+    onlabeldown?: (frame: F, event: PointerEvent) => void;
+    ondblopen?: (frame: F, event: MouseEvent) => void;
     onuser?: () => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onframedown, ondblopen, onuser = () => undefined, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, srcOf = () => null, hitOf, onopen, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], startView = null, onview, world, overlay, hud, bar, onhover, onlabeldown, ondblopen, onuser = () => undefined, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const SPACE_CODE = 'Space';
@@ -413,7 +413,7 @@
     {#each frames as frame (frame.key)}
       {@const hit = hitOf(frame)}
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
-        <span class="frame-label" class:onhover={frameLabels === 'hover'}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
+        <span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>
         {#if imageOf(frame.key)}<img class="shot" src={imageOf(frame.key)} alt="" draggable="false" />{:else}
           <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={cannotRender(frame.key) ? CardState.Failed : CardState.Loading}>{@render card(frame, cannotRender(frame.key) ? CardState.Failed : CardState.Loading, reasons[frame.key] ?? '')}</div>
         {/if}
@@ -421,7 +421,7 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={live.includes(frame.key) && ready.has(frame.key)} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onframedown?.(frame, e)} ondblclick={() => ondblopen?.(frame)} onclick={() => onopen(frame)}></button>
+        <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}
@@ -561,6 +561,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     transition: opacity var(--ui-dur-fast);
+  }
+
+  .frame-label.grab {
+    cursor: grab;
   }
 
   .frame-label.onhover {

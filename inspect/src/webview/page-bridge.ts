@@ -33,7 +33,7 @@ function httpUrl(value: unknown): string | null {
   return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null;
 }
 
-const pickOf = (r: Inspected | null): Pick | null =>
+export const pickOf = (r: Inspected | null): Pick | null =>
   r ? { source: r.source, component: r.component, tag: r.html.match(TAG)?.[1] ?? '', rect: r.rect, styles: r.styles, inherited: r.inherited, classes: r.classes, rem: r.rem, viewport: r.viewport, ownText: r.ownText, inlineText: r.inlineText, elements: r.elements, name: r.name, parentWidth: r.parentWidth, instances: r.instances, instanceIndex: r.instanceIndex, usage: r.usage, classCount: r.classCount, ancestors: r.ancestors, inner: r.inner, rendered: r.rendered, page: r.page, attributes: r.attributes, variables: r.variables, states: r.states, markup: r.html.startsWith('<svg') ? r.html : undefined } : null;
 
 export const sourceText = (s: Source) => `${s.file}:${s.line}:${s.col}`;

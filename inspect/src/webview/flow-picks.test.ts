@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Pick } from '../messages';
+import { PickMode, askViewOf, isElement, picksAfter, pointInCard, screenRect, slotOf, worldRect } from './flow-picks';
+import { flowPicks } from './flow-picks.svelte';
+import { Size } from './sizes';
+
+const pickAt = (line: number, rect = { x: 10, y: 20, width: 100, height: 40 }, file = 'src/routes/+page.svelte') =>
+  ({ source: { file, line, col: 3 }, component: null, tag: 'h1', rect, styles: {}, classes: 'title', rem: 16, viewport: 1280, ownText: true, inlineText: true, elements: 1, instances: 1, instanceIndex: 0, ancestors: [], name: 'h1' }) as unknown as Pick;
+
+describe('point in a card', () => {
+  it('maps a screen click to card pixels at the canvas zoom', () => {
+    expect(pointInCard({ x: 300, y: 250 }, { left: 100, top: 50, width: 640 }, 1280)).toEqual({ x: 400, y: 400 });
+  });
+});
+
+describe('what counts as an element', () => {
+  it('is a tagged element of a source file', () => {
+    expect(isElement(pickAt(5))).toBe(true);
+  });
+
+  it('is not the bare page, nothing or the document', () => {
+    expect(isElement(pickAt(0, undefined, '(page)'))).toBe(false);
+    expect(isElement(pickAt(0, undefined, '(html)'))).toBe(false);
+    expect(isElement(null)).toBe(false);
+  });
+});
+
+describe('card and screen boxes', () => {
+  it('puts an element rect on the canvas at the card position', () => {
+    expect(worldRect({ x: 500, y: 300 }, { x: 10, y: 20, width: 100, height: 40 })).toEqual({ x: 510, y: 320, width: 100, height: 40 });
+  });
+
+  it('puts a canvas rect on screen at the pan and zoom', () => {
+    expect(screenRect({ x: 510, y: 320, width: 100, height: 40 }, { scale: 0.5, x: 20, y: 30 })).toEqual({ x: 275, y: 190, width: 50, height: 20 });
+  });
+});
+
+describe('the selection ladder', () => {
+  const heading = { card: '/::desktop', pick: pickAt(5) };
+  const link = { card: '/::desktop', pick: pickAt(9) };
+  const other = { card: '/about::desktop', pick: pickAt(5) };
+
+  it('replaces the selection on a plain click', () => {
+    expect(picksAfter([heading], link, PickMode.Replace)).toEqual([link]);
+  });
+
+  it('adds with shift and takes it back off with shift', () => {
+    expect(picksAfter([heading], link, PickMode.Toggle)).toEqual([heading, link]);
+    expect(picksAfter([heading, link], link, PickMode.Toggle)).toEqual([heading]);
+  });
+
+  it('keeps an element already selected when adding', () => {
+    expect(picksAfter([heading, link], link, PickMode.Add)).toEqual([heading, link]);
+  });
+
+  it('starts over when the element is on another card', () => {
+    expect(picksAfter([heading], other, PickMode.Toggle)).toEqual([other]);
+  });
+});
+
+describe('what the agent is told', () => {
+  it('names the file and line, the route and the card size', () => {
+    const text = askViewOf([pickAt(5)], { route: '/pricing', width: 390, size: Size.Phone });
+
+    expect(text).toContain('source: src/routes/+page.svelte:5:3');
+    expect(text).toContain('page: /pricing');
+    expect(text).toContain('preview: 390px');
+    expect(text).toContain('breakpoint: Phone');
+  });
+});
+
+describe('picking in a card', () => {
+  const setup = (found: Pick | null) => {
+    const at = vi.fn(async () => found);
+    const follow = vi.fn();
+
+    return { at, follow, picks: flowPicks({ at, follow }) };
+  };
+
+  it('selects the element under the point and follows it', async () => {
+    const { at, follow, picks } = setup(pickAt(5));
+
+    expect(await picks.choose('/::desktop', { x: 40, y: 30 }, PickMode.Replace)).toBe(true);
+    expect(at).toHaveBeenCalledWith('/::desktop', { x: 40, y: 30 });
+    expect(picks.list.map((one) => one.pick.source.line)).toEqual([5]);
+    expect(follow).toHaveBeenCalledWith('/::desktop', slotOf(pickAt(5)), pickAt(5).source, 0);
+  });
+
+  it('selects nothing on the empty page', async () => {
+    const { follow, picks } = setup(pickAt(0, undefined, '(page)'));
+
+    expect(await picks.choose('/::desktop', { x: 1, y: 1 }, PickMode.Replace)).toBe(false);
+    expect(picks.list).toEqual([]);
+    expect(follow).not.toHaveBeenCalled();
+  });
+
+  it('moves the outline when the page moves the element', async () => {
+    const { picks } = setup(pickAt(5));
+    await picks.choose('/::desktop', { x: 40, y: 30 }, PickMode.Replace);
+
+    picks.moved('/::desktop', slotOf(pickAt(5)), { x: 10, y: 80, width: 100, height: 40 });
+
+    expect(picks.list[0].pick.rect.y).toBe(80);
+  });
+
+  it('drops an element the page removed', async () => {
+    const { picks } = setup(pickAt(5));
+    await picks.choose('/::desktop', { x: 40, y: 30 }, PickMode.Replace);
+
+    picks.moved('/::desktop', slotOf(pickAt(5)), null);
+
+    expect(picks.list).toEqual([]);
+  });
+
+  it('stops following what it clears', async () => {
+    const { follow, picks } = setup(pickAt(5));
+    await picks.choose('/::desktop', { x: 40, y: 30 }, PickMode.Replace);
+
+    expect(picks.clear()).toBe(true);
+    expect(follow).toHaveBeenLastCalledWith('/::desktop', slotOf(pickAt(5)), null, 0);
+    expect(picks.clear()).toBe(false);
+  });
+});
