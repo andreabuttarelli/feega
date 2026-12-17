@@ -1,24 +1,24 @@
 import { ToView, type ViewMessage } from '../messages';
 import { loadFlows, loadLayout, loadNotes, loadSwarm, saveFlow, saveLayout, saveNotes } from './flow-files';
-import { flowsCache, type CachedSnap } from './flows-cache';
+import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import type { Flow, FlowImage, Note } from './flow-record';
 import { projectTestAccount } from './test-account';
 
-export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; cacheDir?: string };
+export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; cacheDir?: string; bridgeDir?: () => string };
 
-export function flowsHost({ root, post, cacheDir }: FlowsHostDeps) {
+export function flowsHost({ root, post, cacheDir, bridgeDir }: FlowsHostDeps) {
   const show = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
 
-  const cache = () => (cacheDir ? flowsCache({ dir: cacheDir, root: root() }) : null);
+  const cache = async () => (cacheDir ? flowsCache({ dir: cacheDir, root: root(), renderer: bridgeDir ? await rendererOf(bridgeDir()) : '' }) : null);
 
   return {
     show,
     async showCache() {
-      await post({ kind: ToView.FlowsCache, entries: (await cache()?.load()) ?? [] });
+      await post({ kind: ToView.FlowsCache, entries: (await (await cache())?.load()) ?? [] });
     },
     async saveCache(entries: CachedSnap[]) {
-      await cache()?.save(entries);
+      await (await cache())?.save(entries);
     },
     async save(flow: Flow, images: FlowImage[]) {
       await saveFlow(root(), flow, images);

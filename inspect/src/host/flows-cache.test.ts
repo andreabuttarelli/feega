@@ -37,6 +37,20 @@ describe('the picture cache of the Flows canvas', () => {
     expect(loaded.find((e) => e.key === 'b')!.snap.capped).toBe(true);
   });
 
+  it('drops pictures taken by an older renderer', async () => {
+    const { cache, root } = await setup();
+    await flowsCache({ dir: cache, root, renderer: 'old' }).save([entry('a')]);
+
+    expect(await flowsCache({ dir: cache, root, renderer: 'new' }).load()).toEqual([]);
+  });
+
+  it('keeps pictures taken by the same renderer', async () => {
+    const { cache, root } = await setup();
+    await flowsCache({ dir: cache, root, renderer: 'same' }).save([entry('a')]);
+
+    expect((await flowsCache({ dir: cache, root, renderer: 'same' }).load()).map((e) => e.key)).toEqual(['a']);
+  });
+
   it('replaces the picture of the same page and path, never adds a second one', async () => {
     const { store } = await setup();
     await store.save([entry('a')]);
@@ -55,7 +69,7 @@ describe('the picture cache of the Flows canvas', () => {
     expect((await store.load()).map((e) => e.target).sort()).toEqual(['/blog/one', '/blog/two']);
   });
 
-  it('drops a picture whose source file changed after it was taken', async () => {
+  it('drops every picture when a source file changed after they were taken, whatever page it belongs to', async () => {
     const { root, store } = await setup();
     await mkdir(join(root, 'src'), { recursive: true });
     const file = join(root, 'src', 'page.svelte');
@@ -65,7 +79,20 @@ describe('the picture cache of the Flows canvas', () => {
     const later = new Date(Date.now() + 60_000);
     await utimes(file, later, later);
 
-    expect((await store.load()).map((e) => e.key)).toEqual(['b']);
+    expect(await store.load()).toEqual([]);
+  });
+
+  it('keeps pictures when only files that never render changed', async () => {
+    const { root, store } = await setup();
+    await mkdir(join(root, 'node_modules', 'pkg'), { recursive: true });
+    await writeFile(join(root, 'node_modules', 'pkg', 'index.js'), 'x');
+    await writeFile(join(root, 'notes.txt'), 'x');
+    await store.save([entry('a')]);
+    const later = new Date(Date.now() + 60_000);
+    await utimes(join(root, 'node_modules', 'pkg', 'index.js'), later, later);
+    await utimes(join(root, 'notes.txt'), later, later);
+
+    expect((await store.load()).map((e) => e.key)).toEqual(['a']);
   });
 
   it('ignores a file written by another version or half written', async () => {

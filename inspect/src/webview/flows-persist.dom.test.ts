@@ -1,12 +1,13 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LateCacheHarness from './LateCacheHarness.svelte';
+import StaleHarness from './StaleHarness.svelte';
 import PagesCanvas from './PagesCanvas.svelte';
 import { adoptCache } from './canvas-cache';
 import { sessionSnaps } from './canvas-session';
 import { FLOWS_VIEW_VERSION, emptyFlowsView, type FlowsViewState } from './flows-view-state';
 import { ExampleKind, type PageRow } from './pages';
-import { Size } from './sizes';
+import { SIZES, Size } from './sizes';
 
 class FakeObserver {
   observe() {}
@@ -31,6 +32,7 @@ afterEach(() => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const SAVE_WAIT_MS = 450;
+const SETTLE_WAIT_MS = 700;
 const PICTURE = 'data:image/png;base64,CACHED';
 
 const rows: PageRow[] = [
@@ -57,6 +59,41 @@ describe('the Flows canvas when it is opened again', () => {
 
     expect(world()).toBe('translate(-812px,144px) scale(0.37)');
     expect(canvas().getAttribute('data-scale')).toBe('0.37');
+  });
+});
+
+describe('a picture that may be out of date', () => {
+  const badge = () => document.querySelector('[data-testid=canvas-refreshing]');
+  const captures = () => document.querySelectorAll(`body > iframe[aria-hidden=true][style*="width: ${SIZES[Size.Desktop].width}px"]`).length;
+
+  it('is shown as it is while it matches the page and the frame', () => {
+    mounted = mount(StaleHarness, { target: document.body });
+    flushSync();
+
+    expect(frame('/::desktop').querySelector('img.shot.refreshing')).toBeNull();
+    expect(badge()).toBeNull();
+  });
+
+  it('is dimmed and retaken after a source file of the page changes', async () => {
+    mounted = mount(StaleHarness, { target: document.body });
+    flushSync();
+    await wait(SETTLE_WAIT_MS);
+    const before = captures();
+
+    document.querySelector<HTMLElement>('[data-testid=edit]')!.click();
+    flushSync();
+
+    expect(frame('/::desktop').querySelector('img.shot.refreshing')).not.toBeNull();
+    expect(badge()).not.toBeNull();
+    expect(captures()).toBeGreaterThan(before);
+  });
+
+  it('is dimmed and retaken when it was taken at another frame size', () => {
+    mounted = mount(StaleHarness, { target: document.body, props: { device: { w: 390, h: 844 } } });
+    flushSync();
+
+    expect(frame('/::desktop').querySelector('img.shot.refreshing')).not.toBeNull();
+    expect(captures()).toBeGreaterThan(0);
   });
 });
 

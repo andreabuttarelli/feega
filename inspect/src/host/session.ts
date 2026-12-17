@@ -1061,7 +1061,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       today: () => new Date().toISOString().slice(0, DATE_CHARS),
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
-  const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
+  const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
   const externalsShown = async (urls: string[]) => {

@@ -6,19 +6,26 @@ import type { StoredSnap } from '../webview/canvas-snaps';
 export const CACHE_LIMIT = 400;
 const CACHE_VERSION = 1;
 const HASH_LENGTH = 24;
+const RENDERER_FILES = ['capture.js', 'capture-lib.js', 'freeze.js'];
 const JSON_SUFFIX = '.json';
 const TEMP_SUFFIX = '.tmp';
 
 export type CachedSnap = { key: string; target: string; files: string[]; snap: StoredSnap };
 
-type Stored = CachedSnap & { v: number; savedAt: number };
+type Stored = CachedSnap & { v: number; savedAt: number; renderer: string };
 
 const hashOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, HASH_LENGTH);
+
+export async function rendererOf(bridgeDir: string): Promise<string> {
+  const parts = await Promise.all(RENDERER_FILES.map((name) => readFile(join(bridgeDir, name), 'utf8').catch(() => '')));
+
+  return hashOf(parts.join('\0'));
+}
 
 const isStored = (raw: unknown): raw is Stored => {
   const one = raw as Partial<Stored> | null;
 
-  return typeof one === 'object' && one !== null && one.v === CACHE_VERSION && typeof one.key === 'string' && typeof one.target === 'string' && typeof one.savedAt === 'number' && Array.isArray(one.files) && typeof one.snap?.url === 'string';
+  return typeof one === 'object' && one !== null && one.v === CACHE_VERSION && typeof one.key === 'string' && typeof one.target === 'string' && typeof one.savedAt === 'number' && typeof one.renderer === 'string' && Array.isArray(one.files) && typeof one.snap?.url === 'string';
 };
 
 async function readStored(file: string): Promise<Stored | null> {
@@ -31,18 +38,31 @@ async function readStored(file: string): Promise<Stored | null> {
   }
 }
 
-async function changedSince(root: string, files: string[], savedAt: number): Promise<boolean> {
-  for (const file of files) {
-    const info = await stat(join(root, file)).catch(() => null);
-    if (info && info.mtimeMs > savedAt) {
-      return true;
+const SOURCE_FILE = /\.(svelte|vue|astro|[cm]?[jt]sx?|mdx?|css|scss|sass|less|html)$/;
+const SKIPPED_FOLDERS = new Set(['node_modules', '.git', '.svelte-kit', '.next', '.nuxt', '.astro', '.output', '.vercel', '.turbo', '.feega', 'dist', 'build', 'out', 'coverage']);
+const WALK_LIMIT = 20000;
+
+async function newestSourceMs(root: string): Promise<number> {
+  let newest = 0;
+  let seen = 0;
+  const pending = [root];
+  while (pending.length > 0 && seen < WALK_LIMIT) {
+    const folder = pending.pop()!;
+    for (const item of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+      seen++;
+      if (item.isDirectory() && !SKIPPED_FOLDERS.has(item.name)) {
+        pending.push(join(folder, item.name));
+      }
+      if (item.isFile() && SOURCE_FILE.test(item.name)) {
+        newest = Math.max(newest, (await stat(join(folder, item.name)).catch(() => null))?.mtimeMs ?? 0);
+      }
     }
   }
 
-  return false;
+  return newest;
 }
 
-export function flowsCache({ dir, root }: { dir: string; root: string }) {
+export function flowsCache({ dir, root, renderer = '' }: { dir: string; root: string; renderer?: string }) {
   const folder = join(dir, hashOf(root));
   const nameOf = (key: string, target: string) => `${hashOf(`${key}\0${target}`)}${JSON_SUFFIX}`;
 
@@ -60,7 +80,7 @@ export function flowsCache({ dir, root }: { dir: string; root: string }) {
       const savedAt = Date.now();
       for (const entry of entries) {
         const file = join(folder, nameOf(entry.key, entry.target));
-        const stored: Stored = { v: CACHE_VERSION, savedAt, ...entry };
+        const stored: Stored = { v: CACHE_VERSION, savedAt, renderer, ...entry };
         await writeFile(file + TEMP_SUFFIX, JSON.stringify(stored));
         await rename(file + TEMP_SUFFIX, file);
       }
@@ -68,12 +88,13 @@ export function flowsCache({ dir, root }: { dir: string; root: string }) {
     },
     async load(): Promise<CachedSnap[]> {
       const loaded: CachedSnap[] = [];
+      const newest = await newestSourceMs(root);
       for (const name of await names()) {
         const stored = await readStored(join(folder, name));
         if (!stored) {
           continue;
         }
-        if (await changedSince(root, stored.files, stored.savedAt)) {
+        if (stored.renderer !== renderer || newest > stored.savedAt) {
           await rm(join(folder, name), { force: true });
           continue;
         }

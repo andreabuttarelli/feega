@@ -126,6 +126,7 @@
   let hoverKey = $state<string | null>(null);
   let playing = $state<string | null>(null);
   let failed = $state<string[]>([]);
+  let refreshing = $state<string[]>([]);
   let view = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
   let viewport = $state<Viewport>({ w: 0, h: 0 });
 
@@ -151,6 +152,7 @@
 
   function publish() {
     snaps = Object.fromEntries(queue.snaps);
+    refreshing = queue.stale();
     failed = [...queue.failed];
     clearTimeout(snapTimer);
     snapTimer = setTimeout(sendSnaps, SAVE_QUIET_MS);
@@ -225,6 +227,7 @@
       return;
     }
     queue.want(layout.frames.filter(wanted).map(jobOf), view, viewport);
+    refreshing = queue.stale();
   });
 
   let seen = untrack(() => changed);
@@ -234,6 +237,7 @@
       seen = changed;
       const keys = pageKeysOf(layout.frames, changed.files);
       queue.invalidate(keys);
+      refreshing = queue.stale();
       rerun(keys.filter((key) => layout.frames.some((f) => f.key === key && f.variant && cards.isCard(f))));
     }
   });
@@ -1148,6 +1152,7 @@
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
+  {refreshing}
   startView={restored.view}
   onview={watch}
   {hitOf}

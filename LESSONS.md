@@ -1972,3 +1972,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## Un iframe rimesso con `display:none` lampeggia di bianco
 
 **Segnale:** nel probe `flows-perf.mts` una sola cornice bianca (media 255) tra la snapshot e la pagina live, nessuna con la sola `visibility:hidden`. **Mossa:** `display:none` scarta le tile dell'iframe, e il segnale `PAINTED` (due rAF nella pagina) arriva prima che il compositor le abbia ridisegnate. Per fermare un iframe si usa `visibility:hidden`, non `display:none`.
+
+## La canvas Pages mostra una pagina spostata a sinistra, colonna stretta, banda vuota a destra
+
+**Segnale:** la figura di una cornice è sfasata ma la pagina live e uno screenshot Chromium alla stessa larghezza sono giusti, e la cattura odierna (`captureFull` in un iframe 768 o 390 o 1440) riproduce pixel per pixel la pagina. **Mossa:** è una figura vecchia, presa con il codice di cattura prima di #3624 (margini `auto` congelati a 0) e riletta dalla cache su disco. La cache ora si invalida con l'hash di `capture.js`, `capture-lib.js`, `freeze.js` del bridge servito, con il file sorgente più recente del progetto e con la misura del frame; ogni modifica di un file non-pagina ritaglia tutte le pagine. Prima di toccare la cattura, ricatturare con la versione vecchia di `capture.js` (`git show <sha>:packages/source-map/src/capture.js`) e confrontare.

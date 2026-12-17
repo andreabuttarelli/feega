@@ -22,7 +22,7 @@ export type BranchSnap = { id: string; parent: string | null; label: string; kin
 
 export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[]; branches?: BranchSnap[]; hits?: number; geometry?: Geometry };
 
-export type StoredSnap = Snap & { target: string };
+export type StoredSnap = Snap & { target: string; device?: Viewport };
 
 export const snapFor = <T extends { target: string }>(snaps: Record<string, T>, key: string, target: string | null): T | undefined => (snaps[key]?.target === target ? snaps[key] : undefined);
 
@@ -45,7 +45,8 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   let viewport: Viewport = { w: 0, h: 0 };
 
   const generationOf = (key: string) => generation.get(key) ?? 0;
-  const fresh = (job: SnapJob) => snaps.get(job.key)?.target === job.target && !outdated.has(job.key);
+  const sameDevice = (a: Viewport | undefined, b: Viewport) => a !== undefined && a.w === b.w && a.h === b.h;
+  const fresh = (job: SnapJob) => snaps.get(job.key)?.target === job.target && sameDevice(snaps.get(job.key)?.device, job.device) && !outdated.has(job.key);
   const waiting = (job: SnapJob) => !fresh(job) && !failed.has(job.key) && !running.has(job.key);
   const rank = (job: SnapJob) => gapToCentre(job, view, viewport) + (touches(job, view, viewport, NO_MARGIN) ? 0 : OFF_SCREEN_PENALTY);
 
@@ -75,7 +76,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     }
     outdated.delete(job.key);
     if (snap) {
-      snaps.set(job.key, { ...snap, target: job.target });
+      snaps.set(job.key, { ...snap, target: job.target, device: job.device });
     } else {
       failed.add(job.key);
     }
@@ -106,14 +107,16 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     const awaitsBranches = job.branches && !snap.branches && !snaps.get(job.key)?.branches;
     awaitsBranches || generation.set(job.key, generationOf(job.key) + 1);
     failed.delete(job.key);
-    snaps.set(job.key, { ...snap, branches: snap.branches ?? snaps.get(job.key)?.branches, target: job.target });
+    snaps.set(job.key, { ...snap, branches: snap.branches ?? snaps.get(job.key)?.branches, target: job.target, device: job.device });
     changed();
   }
+
+  const stale = () => jobs.filter((job) => snaps.get(job.key)?.target === job.target && !fresh(job)).map((job) => job.key);
 
   function hold(on: boolean) {
     held = on;
     pump();
   }
 
-  return { snaps, failed, want, invalidate, adopt, hold };
+  return { snaps, failed, want, invalidate, adopt, hold, stale };
 }

@@ -12,11 +12,11 @@ const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 8
 let root = '';
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-async function host(cacheDir?: string) {
+async function host(cacheDir?: string, bridgeDir?: () => string) {
   root = await mkdtemp(join(tmpdir(), 'flows-host-'));
   const posted: ViewMessage[] = [];
 
-  return { posted, host: flowsHost({ root: () => root, post: (m) => void posted.push(m), cacheDir }) };
+  return { posted, host: flowsHost({ root: () => root, post: (m) => void posted.push(m), cacheDir, bridgeDir }) };
 }
 
 describe('flowsHost', () => {
@@ -74,6 +74,22 @@ describe('flowsHost', () => {
 
     expect(posted).toEqual([{ kind: ToView.FlowsCache, entries: [entry] }]);
     await rm(cacheDir, { recursive: true, force: true });
+  });
+
+  it('forgets cached pictures once the capture code in the bridge changes', async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), 'flows-host-cache-'));
+    const bridge = await mkdtemp(join(tmpdir(), 'flows-host-bridge-'));
+    await writeFile(join(bridge, 'capture.js'), 'one');
+    const { host: h, posted } = await host(cacheDir, () => bridge);
+    const entry: CachedSnap = { key: '/::tablet', target: '/', files: [], snap: { url: 'data:image/png;base64,AA', height: 900, capped: false, target: '/' } };
+    await h.saveCache([entry]);
+    await writeFile(join(bridge, 'capture.js'), 'two');
+
+    await h.showCache();
+
+    expect(posted).toEqual([{ kind: ToView.FlowsCache, entries: [] }]);
+    await rm(cacheDir, { recursive: true, force: true });
+    await rm(bridge, { recursive: true, force: true });
   });
 
   it('shows an empty cache when the platform keeps none', async () => {

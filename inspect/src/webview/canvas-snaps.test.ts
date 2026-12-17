@@ -25,7 +25,7 @@ function setup(max = 2) {
     changed
   });
   const finish = async (key: string, height = 2000) => {
-    pending.find((p) => p.key === key)!.resolve({ url: `png:${key}`, height, capped: false });
+    pending.findLast((p) => p.key === key)!.resolve({ url: `png:${key}`, height, capped: false });
     await flush();
   };
 
@@ -97,7 +97,7 @@ describe('snapQueue results', () => {
     await finish('a', 3100);
     queue.want([job('a', 0)], VIEW, VIEWPORT);
 
-    expect(queue.snaps.get('a')).toEqual({ url: 'png:a', height: 3100, capped: false, target: '/a' });
+    expect(queue.snaps.get('a')).toEqual({ url: 'png:a', height: 3100, capped: false, target: '/a', device: { w: 100, h: 100 } });
     expect(started).toEqual(['a']);
     expect(changed).toHaveBeenCalled();
   });
@@ -126,7 +126,7 @@ describe('snapQueue results', () => {
 
 describe('snapQueue store', () => {
   it('starts from the snapshots a previous queue left in the store', () => {
-    const store = new Map([['a', { url: 'png:a', height: 900, capped: false, target: '/a' }]]);
+    const store = new Map([['a', { url: 'png:a', height: 900, capped: false, target: '/a', device: { w: 100, h: 100 } }]]);
     const started: string[] = [];
     const queue = snapQueue({ max: 2, store, capture: async (j) => (started.push(j.key), null), changed: () => undefined });
 
@@ -258,3 +258,51 @@ describe('a picture taken from the live frame', () => {
     expect(queue.snaps.get('a')?.url).toBe('png:a');
   });
 });
+
+describe('snapQueue stale pictures', () => {
+  const sized = (key: string, w: number): SnapJob => ({ ...job(key, 0), device: { w, h: 100 } });
+
+  it('retakes a picture whose frame changed size', async () => {
+    const { queue, started, finish } = setup();
+    queue.want([sized('a', 390)], VIEW, VIEWPORT);
+    await finish('a');
+
+    queue.want([sized('a', 768)], VIEW, VIEWPORT);
+
+    expect(started).toEqual(['a', 'a']);
+  });
+
+  it('keeps a picture taken at the same size', async () => {
+    const { queue, started, finish } = setup();
+    queue.want([sized('a', 768)], VIEW, VIEWPORT);
+    await finish('a');
+
+    queue.want([sized('a', 768)], VIEW, VIEWPORT);
+
+    expect(started).toEqual(['a']);
+  });
+
+  it('calls a picture stale from the change until its retake lands', async () => {
+    const { queue, finish } = setup();
+    queue.want([sized('a', 768)], VIEW, VIEWPORT);
+    await finish('a');
+    expect(queue.stale()).toEqual([]);
+
+    queue.invalidate(['a']);
+    expect(queue.stale()).toEqual(['a']);
+
+    await finish('a');
+    expect(queue.stale()).toEqual([]);
+  });
+
+  it('calls a picture of another size stale while the new one is taken', async () => {
+    const { queue, finish } = setup();
+    queue.want([sized('a', 390)], VIEW, VIEWPORT);
+    await finish('a');
+
+    queue.want([sized('a', 768)], VIEW, VIEWPORT);
+
+    expect(queue.stale()).toEqual(['a']);
+  });
+});
+

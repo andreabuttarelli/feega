@@ -20,8 +20,12 @@ describe('pageKeysOf', () => {
     expect(pageKeysOf(frames, ['src/routes/+page.svelte']).every((key) => key.startsWith('/::'))).toBe(true);
   });
 
-  it('leaves the pages alone when a file that is not a route changed', () => {
-    expect(pageKeysOf(frames, ['src/lib/Card.svelte'])).toEqual([]);
+  it('takes every page when a shared file changed, since any page may draw it', () => {
+    expect(pageKeysOf(frames, ['src/lib/Card.svelte'])).toEqual(frames.map((f) => f.key));
+  });
+
+  it('takes every page when a route file and a shared file changed together', () => {
+    expect(pageKeysOf(frames, ['src/routes/about/+page.svelte', 'src/app.css'])).toEqual(frames.map((f) => f.key));
   });
 });
 
@@ -36,12 +40,12 @@ describe('forgetPages', () => {
     expect([...kept.keys()]).toEqual(['/::desktop']);
   });
 
-  it('keeps everything when the file is not a route', () => {
+  it('drops everything when a shared file changed', () => {
     const kept = store();
 
     forgetPages(kept, ['src/lib/Card.svelte']);
 
-    expect(kept.size).toBe(3);
+    expect(kept.size).toBe(0);
   });
 });
 
