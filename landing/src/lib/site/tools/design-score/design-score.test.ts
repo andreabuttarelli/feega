@@ -94,7 +94,10 @@ describe('the report page', () => {
     const { body } = render(ReportPage, { props: { data } });
     const prompt = designScorePrompt(TARGET);
 
-    expect(body).toContain('Slop score');
+    expect(body).toContain('aria-label="Instant score ');
+    expect(body).toContain('instant score, read from the HTML and CSS');
+    expect(body).toContain('npx feega score www.1752.vc');
+    expect(body).not.toContain('Slop score');
     expect(body).toContain('get the full review from your AI');
     for (const assistant of ASSISTANTS) {
       expect(body).toContain(`href="${askUrl(assistant, prompt).replace(/&/g, '&amp;')}"`);

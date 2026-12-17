@@ -163,6 +163,11 @@ describe('npx feega score', () => {
     expect(argsOf(['score', '1752.vc'], resolve('/w'))).toMatchObject({ run: Run.Score, url: 'https://1752.vc/' });
   });
 
+  it('takes a local dev server address', () => {
+    expect(argsOf(['score', 'http://localhost:5173'], resolve('/w'))).toMatchObject({ run: Run.Score, url: 'http://localhost:5173/' });
+    expect(argsOf(['score', 'localhost:3000'], resolve('/w'))).toMatchObject({ run: Run.Score, url: 'http://localhost:3000/' });
+  });
+
   it('takes --json and --out', () => {
     expect(argsOf(['score', 'a.test', '--json', '--out', 'shots'], resolve('/w'))).toEqual({ run: Run.Score, url: 'https://a.test/', output: Output.Json, out: resolve('/w', 'shots') });
   });

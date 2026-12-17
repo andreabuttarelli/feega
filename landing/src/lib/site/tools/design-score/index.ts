@@ -1,3 +1,4 @@
+import { PixelIcon } from '../../alternatives/pixel';
 import { SITE_URL } from '../../links';
 import { DESIGN_SCORE_PATH } from '../index';
 
@@ -12,20 +13,43 @@ export const DESIGN_SCORE_META = {
   description: 'Paste a URL for an instant AI slop check, then get a full 0 to 100 design review from your own AI assistant, with scores per category and fixes.'
 } as const;
 
+export const DESIGN_SCORE_COMMAND = 'npx feega score';
+
 export const DESIGN_SCORE_HERO = {
-  heading: 'design score',
-  lead: 'paste a url. feega checks it for ai slop right away, then your own ai gives the full design review: a score out of 100, scores per category and the fixes that matter.',
+  heading: 'how well is your site designed?',
+  lead: 'Paste a page. Feega scores it from its code in a second, and your own AI gives the full review with a score out of 100 and the fixes.',
   label: 'page address',
   placeholder: 'yoursite.com',
   button: 'score my page',
-  fine: 'free, no sign-up. the page is read once and nothing is stored.'
+  fine: 'Free, no sign-up. The page is read once and nothing is stored.'
 } as const;
 
-export const DESIGN_SCORE_NOTE = 'No account needed. The full review runs in your own assistant.';
+export const DESIGN_SCORE_COMPARE = {
+  editor: 'in the Feega editor',
+  terminal: 'in your terminal',
+  editorAlt: 'The Feega Checks menu with a design score of 92 out of 100 and a score per category',
+  terminalHint: 'measured in a real browser at 1440px and 390px'
+} as const;
+
+export const DESIGN_SCORE_STEPS = [
+  { icon: PixelIcon.Cursor, title: 'paste your page' },
+  { icon: PixelIcon.Stack, title: 'get an instant score' },
+  { icon: PixelIcon.Editing, title: 'get the full review' }
+] as const;
+
+export const CATEGORIES_HEADING = 'what it grades';
+
+export const INSTANT_LABEL = 'instant score, read from the HTML and CSS';
+
+export const INSTANT_HINT = 'Higher is better. It counts the AI tells in the code of the page. The full design score is measured in a browser.';
 
 export const REVIEW_HEADING = 'get the full review from your AI';
 
-export const REVIEW_LEAD = 'Pick an assistant. The prompt is ready, with the page address and the grading rubric.';
+export const REVIEW_LEAD = 'Pick an assistant. It opens with the page address and the grading rubric filled in, and answers with a score out of 100, a score per category and the fixes.';
+
+export const MEASURE_HEADING = 'measure it for real';
+
+export const MEASURE_LEAD = 'The same score, measured in a browser at desktop and phone size, with two screenshots. It is also in the Checks menu of the Feega editor.';
 
 export type Category = { readonly name: string; readonly weight: number; readonly rule: string };
 
@@ -88,13 +112,6 @@ export const DESIGN_SCORE_FAQ = [
     a: 'No. Nothing is saved. The share link holds only the address.'
   }
 ] as const;
-
-export const DESIGN_SCORE_CTA = {
-  heading: 'measure it for real',
-  lead: 'Run npx feega score in your terminal for a measured score at desktop and phone size, or let your coding agent fix what it finds in your code with Feega.',
-  label: 'download Feega',
-  href: '/download'
-} as const;
 
 export const DESIGN_SCORE_APP_JSON_LD = {
   '@context': 'https://schema.org',

@@ -1,20 +1,22 @@
-
 <script lang="ts">
   import { Outcome } from '$lib/site/tools/slop/outcome';
+  import { groupScores, humanScoreOf } from '$lib/site/tools/slop/score';
+  import { Scale } from '$lib/site/tools/scale';
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
   import Dial from '$lib/site/tools/Dial.svelte';
   import Findings from '$lib/site/tools/Findings.svelte';
   import SlopForm from '$lib/site/tools/SlopForm.svelte';
   import ProviderRow from '$lib/site/tools/user-test/ProviderRow.svelte';
-  import { DESIGN_SCORE_CTA, DESIGN_SCORE_HERO, DESIGN_SCORE_META, DESIGN_SCORE_PATH, DESIGN_SCORE_REPORT_PATH, REVIEW_HEADING, REVIEW_LEAD, designScorePrompt } from '$lib/site/tools/design-score';
-  import { eventAttrs } from '$lib/site/analytics/attrs';
+  import CommandField from '$lib/site/CommandField.svelte';
+  import PixelField from '$lib/site/home/PixelField.svelte';
+  import { DESIGN_SCORE_COMMAND, DESIGN_SCORE_HERO, DESIGN_SCORE_META, DESIGN_SCORE_PATH, DESIGN_SCORE_REPORT_PATH, INSTANT_HINT, INSTANT_LABEL, MEASURE_HEADING, MEASURE_LEAD, REVIEW_HEADING, REVIEW_LEAD, designScorePrompt } from '$lib/site/tools/design-score';
   import type { ReportData } from '$lib/site/tools/slop/load';
 
   let { data }: { data: ReportData } = $props();
 
   const result = $derived(data.result);
-  const score = $derived(result.outcome === Outcome.Report ? result.report.score : 0);
   const title = $derived(result.outcome === Outcome.Report ? `Design score for ${result.report.finalUrl} | Feega` : DESIGN_SCORE_META.title);
+  const hitsOf = (findings: readonly { id: string }[]) => findings.map((finding) => ({ id: finding.id, snippets: ['x'] }));
 </script>
 
 <svelte:head>
@@ -29,18 +31,38 @@
 <ToolShell>
   {#if result.outcome === Outcome.Report}
     {@const report = result.report}
-    <section class="hero">
-      <Dial {score} label={report.band.label} />
+    {@const hits = hitsOf(report.findings)}
+    <section class="hero top">
+      <div class="bg" aria-hidden="true"><PixelField /></div>
+      <Dial score={humanScoreOf(hits)} label={report.band.label} scale={Scale.Instant} />
       <h1 class="site-display">{report.band.label}</h1>
       <p class="lead">{report.band.line}</p>
       <p class="meta">{report.finalUrl}</p>
-      <p class="meta">instant check: {report.findings.length} {report.findings.length === 1 ? 'rule' : 'rules'} fired, a lower slop score is better</p>
-      <div class="actions">
-        <a class="ghost" href={DESIGN_SCORE_PATH}>score another page</a>
+      <p class="tag">{INSTANT_LABEL}</p>
+      <p class="fine">{INSTANT_HINT}</p>
+    </section>
+
+    <section class="block review" id="review">
+      <h2>{REVIEW_HEADING}</h2>
+      <div class="panel">
+        <p class="lead">{REVIEW_LEAD}</p>
+        <ProviderRow prompt={designScorePrompt(report.finalUrl)} place="design_score_report" />
       </div>
     </section>
 
     {#each report.notes as note (note)}<p class="note">{note}</p>{/each}
+
+    <section class="block">
+      <h2>by group</h2>
+      <ul class="groups">
+        {#each groupScores(hits) as group (group.group)}
+          <li class="card">
+            <span class="num" class:good={group.score >= 75}>{group.score}</span>
+            <span class="name">{group.group}</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
 
     {#if report.findings.length === 0}
       <p class="empty">No tells found. Nothing here reads as AI-made.</p>
@@ -48,16 +70,11 @@
       <Findings groups={report.groups} />
     {/if}
 
-    <section class="block hero review" id="review">
-      <h2 class="site-display">{REVIEW_HEADING}</h2>
-      <p class="lead">{REVIEW_LEAD}</p>
-      <ProviderRow prompt={designScorePrompt(report.finalUrl)} place="design_score_report" />
-    </section>
-
     <section class="block hero">
-      <h2 class="site-display">{DESIGN_SCORE_CTA.heading}</h2>
-      <p class="lead">{DESIGN_SCORE_CTA.lead}</p>
-      <p class="cta"><a class="primary" href={DESIGN_SCORE_CTA.href} {...eventAttrs('download_click', { target: 'download_page', place: 'design_score_report' })}>{DESIGN_SCORE_CTA.label}</a></p>
+      <h2>{MEASURE_HEADING}</h2>
+      <p class="lead">{MEASURE_LEAD}</p>
+      <div class="command"><CommandField command={`${DESIGN_SCORE_COMMAND} ${new URL(report.finalUrl).hostname}`} /></div>
+      <p class="actions"><a class="ghost" href={DESIGN_SCORE_PATH}>score another page</a></p>
     </section>
   {:else if result.outcome === Outcome.Refused}
     <section class="hero">
@@ -75,7 +92,43 @@
 </ToolShell>
 
 <style>
-  .hero :global(h1.site-display) {
+  h2 {
+    margin: 0 0 24px;
+    font-size: clamp(32px, 8vw, 48px);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    text-align: left;
+  }
+
+  .hero h2 {
+    text-align: center;
+  }
+
+  .top {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .bg {
+    position: absolute;
+    top: -96px;
+    left: 50%;
+    z-index: -1;
+    width: 100vw;
+    height: 560px;
+    overflow: hidden;
+    transform: translateX(-50%);
+  }
+
+  .bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, transparent, #000);
+  }
+
+  .top :global(h1.site-display) {
     margin-top: 28px;
   }
 
@@ -87,16 +140,67 @@
     overflow-wrap: anywhere;
   }
 
-  .meta + .meta {
-    margin-top: 2px;
+  .tag {
+    margin: 14px 0 0;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #17181c;
+    color: #2f6bff;
+    font-family: 'Fragment Mono', monospace;
+    font-size: 14px;
   }
 
-  .actions {
+  .review {
+    margin-top: 96px;
+  }
+
+  .panel {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 24px;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 24px 36px;
+    border-radius: 16px;
+    background: #0d0d0d;
+    text-align: center;
+  }
+
+  .panel .lead {
+    max-width: 560px;
+    margin: 0;
+  }
+
+  .groups {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card {
+    display: grid;
+    gap: 6px;
+    padding: 28px;
+    border-radius: 14px;
+    background: #0d0d0d;
+  }
+
+  .num {
+    font-size: 64px;
+    font-weight: 600;
+    letter-spacing: -0.05em;
+    line-height: 1;
+    color: #ff5100;
+  }
+
+  .num.good {
+    color: #2f6bff;
+  }
+
+  .name {
+    color: rgb(255 255 255 / 0.65);
+    font-family: 'Fragment Mono', monospace;
+    font-size: 14px;
   }
 
   .note {
@@ -112,11 +216,20 @@
     font-size: 20px;
   }
 
-  .review {
-    margin-top: 96px;
+  .command {
+    width: 100%;
+    max-width: 340px;
+    margin-top: 24px;
+    font-size: 14px;
   }
 
-  .cta {
+  .actions {
     margin: 28px 0 0;
+  }
+
+  @media (min-width: 810px) {
+    .groups {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 </style>

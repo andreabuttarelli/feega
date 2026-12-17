@@ -101,14 +101,25 @@ describe('page checks in the top bar', () => {
     await vi.waitFor(() => expect(popover()?.querySelector('[data-testid="checks-panel"]')).not.toBeNull());
   });
 
-  it('shows the design score and one line per category after an audit', async () => {
-    const score = { score: 62, letter: 'D', categories: [{ id: 'typography', label: 'Typography', score: 70, reason: '12 sizes' }, { id: 'slop', label: 'AI slop', score: 43, reason: 'AI-made' }] };
+  it('shows the design score with desktop and phone, and one line per category', async () => {
+    const score = { score: 62, letter: 'D', desktop: 66, mobile: 54, categories: [{ id: 'typography', label: 'Typography', score: 70, mobile: 60, reason: '12 sizes' }, { id: 'slop', label: 'AI slop', score: 43, mobile: 40, reason: 'AI-made' }] };
     mounted = mount(ChecksMenu, { target: document.body, props: { findings: [], onshow: vi.fn(), seo, design: { state: AuditState.Ready, running: false, score } } });
     flushSync();
     await open();
 
     expect(document.querySelector('[data-testid="design-score-total"]')?.textContent).toBe('62');
-    expect([...document.querySelectorAll('[data-testid="design-score-category"]')].map((row) => row.textContent)).toEqual(['Typography70', 'AI slop43']);
+    expect(document.querySelector('[data-testid="design-score"]')?.textContent).toContain('desktop 66');
+    expect(document.querySelector('[data-testid="design-score"]')?.textContent).toContain('phone 54');
+    expect([...document.querySelectorAll('[data-testid="design-score-category"]')].map((row) => row.textContent)).toEqual(['Typography7060', 'AI slop4340']);
+  });
+
+  it('says why there is no score instead of hiding it', async () => {
+    mounted = mount(ChecksMenu, { target: document.body, props: { findings: [], onshow: vi.fn(), seo, design: { state: AuditState.Ready, running: false, notice: 'The design score needs Chrome or Chromium.' } } });
+    flushSync();
+    await open();
+
+    expect(document.querySelector('[data-testid="design-notice"]')?.textContent).toBe('The design score needs Chrome or Chromium.');
+    expect(document.querySelector('[data-testid="design-score"]')).toBeNull();
   });
 
   it('shows no score before an audit', async () => {
@@ -116,5 +127,6 @@ describe('page checks in the top bar', () => {
     await open();
 
     expect(document.querySelector('[data-testid="design-score"]')).toBeNull();
+    expect(document.querySelector('[data-testid="design-notice"]')).toBeNull();
   });
 });

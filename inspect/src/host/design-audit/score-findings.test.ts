@@ -46,11 +46,15 @@ describe('design score findings', () => {
 
   it('turns each engine finding into a design finding with its category', () => {
     expect(found).toHaveLength(4);
-    expect(found[0]).toMatchObject({ rule: 'score-typography', name: 'Heading leading too loose', category: 'Typography', file: null, line: 0, snippet: '1.4' });
+    expect(found[0]).toMatchObject({ rule: 'score-typography', name: 'Heading leading too loose', category: 'Typography', file: null, line: 0, snippet: '' });
   });
 
   it('joins the reason and the fix in the description', () => {
-    expect(found[0].description).toBe('Headings read tighter at 0.7 to 1.15. Fix: Set line-height: 1.05.');
+    expect(found[0].description).toBe('Measured 1.4. Headings read tighter at 0.7 to 1.15. Fix: Set line-height: 1.05.');
+  });
+
+  it('leaves the snippet empty so the selector alone finds the element', () => {
+    expect(found.every((one) => one.snippet === '')).toBe(true);
   });
 
   it('keeps a real element selector so the finding lands on the element', () => {
@@ -66,15 +70,25 @@ describe('design score findings', () => {
   });
 });
 
+const phone: Grade = {
+  ...grade,
+  viewport: 390,
+  score: 50,
+  letter: 'F',
+  categories: grade.categories.map((category) => ({ ...category, score: category.score - 20, findings: [] }))
+};
+
 describe('design score summary', () => {
-  it('keeps the overall score and one line per category', () => {
-    expect(scoreOf(grade)).toEqual({
-      score: 62,
-      letter: 'D',
+  it('keeps the overall score of both screens and a desktop and phone score per category', () => {
+    expect(scoreOf(grade, phone)).toEqual({
+      score: 58,
+      letter: 'F',
+      desktop: 62,
+      mobile: 50,
       categories: [
-        { id: 'typography', label: 'Typography', score: 70, reason: '12 font sizes' },
-        { id: 'slop', label: 'AI slop', score: 43, reason: 'reads AI-made' },
-        { id: 'layout', label: 'Layout', score: 90, reason: '1 rule failed' }
+        { id: 'typography', label: 'Typography', score: 70, mobile: 50, reason: '12 font sizes' },
+        { id: 'slop', label: 'AI slop', score: 43, mobile: 23, reason: 'reads AI-made' },
+        { id: 'layout', label: 'Layout', score: 90, mobile: 70, reason: '1 rule failed' }
       ]
     });
   });

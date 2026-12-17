@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Grade } from '../../../../packages/site-grade/src/types';
 import { AuditScope, AuditState, DesignSeverity, type DesignAudit, type DesignFinding } from './design-audit';
-import { withScore } from './score-audit';
+import { NO_BROWSER_NOTICE, NoBrowser, withScore } from './score-audit';
 
 const impeccableFinding: DesignFinding = { rule: 'gradient-text', name: 'Gradient text', description: 'Use solid colours.', severity: DesignSeverity.Warning, category: 'slop', file: null, line: 0, selector: 'h1', snippet: '' };
 
@@ -19,7 +19,7 @@ const impeccable = (state: AuditState, findings: DesignFinding[] = []): DesignAu
 
 describe('the design audit with a score', () => {
   it('adds the score and its findings to the browser audit', async () => {
-    const audit = withScore(impeccable(AuditState.Ready, [impeccableFinding]), async () => grade);
+    const audit = withScore(impeccable(AuditState.Ready, [impeccableFinding]), async () => ({ desktop: grade, mobile: grade }));
 
     const result = await audit.run(AuditScope.Browser, 'http://localhost:5173/');
 
@@ -29,7 +29,7 @@ describe('the design audit with a score', () => {
   });
 
   it('keeps the score when Impeccable is not installed', async () => {
-    const audit = withScore(impeccable(AuditState.Missing), async () => grade);
+    const audit = withScore(impeccable(AuditState.Missing), async () => ({ desktop: grade, mobile: grade }));
 
     const result = await audit.run(AuditScope.Browser, 'http://localhost:5173/');
 
@@ -40,7 +40,7 @@ describe('the design audit with a score', () => {
 
   it('leaves the source audit alone and never grades it', async () => {
     let graded = false;
-    const audit = withScore(impeccable(AuditState.Ready, [impeccableFinding]), async () => ((graded = true), grade));
+    const audit = withScore(impeccable(AuditState.Ready, [impeccableFinding]), async () => ((graded = true), { desktop: grade, mobile: grade }));
 
     const result = await audit.run(AuditScope.Source);
 
@@ -48,12 +48,30 @@ describe('the design audit with a score', () => {
     expect(result.score).toBeUndefined();
   });
 
-  it('falls back to the plain audit when the page cannot be graded', async () => {
-    const audit = withScore(impeccable(AuditState.Ready, [impeccableFinding]), () => Promise.reject(new Error('no browser')));
+  it('keeps the plain audit and says why when the page cannot be graded', async () => {
+    const audit = withScore(impeccable(AuditState.Ready, [impeccableFinding]), () => Promise.reject(new Error('page did not load')));
 
     const result = await audit.run(AuditScope.Browser, 'http://localhost:5173/');
 
     expect(result.score).toBeUndefined();
     expect(result.findings).toEqual([impeccableFinding]);
+    expect(result.notice).toBe('The design score could not measure this page: page did not load');
+  });
+
+  it('asks for Chrome when there is none', async () => {
+    const audit = withScore(impeccable(AuditState.Ready), () => Promise.reject(new NoBrowser()));
+
+    const result = await audit.run(AuditScope.Browser, 'http://localhost:5173/');
+
+    expect(result.notice).toBe(NO_BROWSER_NOTICE);
+  });
+
+  it('adds the phone score next to the desktop score', async () => {
+    const phone: Grade = { ...grade, viewport: 390, score: 51, letter: 'F' };
+    const audit = withScore(impeccable(AuditState.Ready), async () => ({ desktop: grade, mobile: phone }));
+
+    const result = await audit.run(AuditScope.Browser, 'http://localhost:5173/');
+
+    expect(result.score).toMatchObject({ desktop: 71, mobile: 51, score: 65 });
   });
 });

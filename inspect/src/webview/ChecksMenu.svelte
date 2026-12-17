@@ -13,7 +13,7 @@
 
   const NO_SEVERITY = 'none';
 
-  let { findings, onshow, seo, open = $bindable(false), shown = [], onshown = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; shown?: Origin[]; onshown?: (shown: Origin[]) => void; design?: { state: AuditState; running: boolean; score?: DesignScore | null }; onaudit?: () => void; oninstall?: () => void } = $props();
+  let { findings, onshow, seo, open = $bindable(false), shown = [], onshown = () => undefined, design = { state: AuditState.Ready, running: false }, onaudit = () => undefined, oninstall = () => undefined }: { findings: Finding[]; onshow: () => void; seo: Snippet; open?: boolean; shown?: Origin[]; onshown?: (shown: Origin[]) => void; design?: { state: AuditState; running: boolean; score?: DesignScore | null; notice?: string | null }; onaudit?: () => void; oninstall?: () => void } = $props();
 
   let section = $state(Section.Checks);
 
@@ -45,12 +45,16 @@
         {:else}
           <button type="button" class="checks-seo" data-testid="design-audit" disabled={design.running} onclick={onaudit}>{design.running ? 'Auditing design…' : 'Audit design'}</button>
         {/if}
+        {#if design.notice}
+          <p class="design-notice" data-testid="design-notice">{design.notice}</p>
+        {/if}
         {#if design.score}
           <div class="design-score" data-testid="design-score">
             <p class="design-score-total"><b data-testid="design-score-total">{design.score.score}</b><span>/100 design score, {design.score.letter}</span></p>
+            <p class="design-score-screens">desktop {design.score.desktop} · phone {design.score.mobile}</p>
             <ul class="design-score-rows">
               {#each design.score.categories as category (category.id)}
-                <li data-testid="design-score-category" title={category.reason}><span>{category.label}</span><b>{category.score}</b></li>
+                <li data-testid="design-score-category" title={category.reason}><span>{category.label}</span><b>{category.score}</b><b>{category.mobile}</b></li>
               {/each}
             </ul>
           </div>
@@ -147,10 +151,21 @@
     font-size: var(--ui-text-lg);
   }
 
+  .design-score-screens,
+  .design-notice {
+    margin: 0 0 6px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .design-notice {
+    padding: 10px var(--ui-space-4) 0;
+    border-top: 1px solid var(--ui-divider);
+  }
+
   .design-score-rows {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px 16px;
+    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -158,8 +173,9 @@
   }
 
   .design-score-rows li {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 1fr 28px 28px;
+    text-align: right;
     color: var(--ui-text-2);
   }
 

@@ -1,3 +1,4 @@
+import { reportOf, Screen } from '../../../../packages/site-grade/src/summary';
 import type { Grade } from '../../../../packages/site-grade/src/types';
 import { DesignSeverity, type DesignFinding, type DesignScore } from './design-audit';
 
@@ -12,18 +13,24 @@ export const findingsOf = (grade: Grade): DesignFinding[] =>
     category.findings.map((one) => ({
       rule: `score-${category.id}`,
       name: one.title,
-      description: one.fix ? `${one.why ?? ''} Fix: ${one.fix}`.trim() : (one.why ?? ''),
+      description: [one.value ? `Measured ${one.value}.` : '', one.why ?? '', one.fix ? `Fix: ${one.fix}` : ''].filter(Boolean).join(' '),
       severity: one.penalty >= ERROR_PENALTY ? DesignSeverity.Error : DesignSeverity.Warning,
       category: category.label,
       file: null,
       line: 0,
       selector: elementSelector(one.selector),
-      snippet: one.value
+      snippet: ''
     }))
   );
 
-export const scoreOf = (grade: Grade): DesignScore => ({
-  score: grade.score,
-  letter: grade.letter,
-  categories: grade.categories.map(({ id, label, score, reason }) => ({ id, label, score, reason }))
-});
+export function scoreOf(desktop: Grade, mobile: Grade): DesignScore {
+  const { score, letter, screens } = reportOf(desktop.url, desktop, mobile);
+
+  return {
+    score,
+    letter,
+    desktop: screens[Screen.Desktop].score,
+    mobile: screens[Screen.Mobile].score,
+    categories: desktop.categories.map(({ id, label, score: scored, reason }, i) => ({ id, label, score: scored, mobile: mobile.categories[i]?.score ?? scored, reason }))
+  };
+}

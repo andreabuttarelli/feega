@@ -607,6 +607,7 @@
   let designState = $state(AuditState.Ready);
   let designRunning = $state(false);
   let designScore = $state<DesignScore | null>(null);
+  let designNotice = $state<string | null>(null);
   let checksOpen = $state(false);
   let reportClosed = $state(false);
   const fullReport = $derived(projectReport(siteChecks.problems(pages)));
@@ -1930,7 +1931,7 @@
     designResolved = { ...designResolved, ...found };
   }
 
-  function designFound(m: { scope: AuditScope; state: AuditState; findings: DesignFinding[]; score?: DesignScore }) {
+  function designFound(m: { scope: AuditScope; state: AuditState; findings: DesignFinding[]; score?: DesignScore; notice?: string }) {
     designState = m.state;
     designRunning = false;
     if (m.scope === AuditScope.Source) {
@@ -1939,6 +1940,7 @@
     }
     designBrowser = { route: shownRoute, findings: m.findings };
     designScore = m.score ?? null;
+    designNotice = m.notice ?? null;
     void resolveSelectors(m.findings.flatMap((one) => (one.selector ? [{ selector: one.selector, snippet: one.snippet }] : [])));
   }
 
@@ -3836,7 +3838,7 @@
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BranchMenu label={editView ? BranchLabel.IconOnly : BranchLabel.Name} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), pickSwitch(SwitchMode.Changes))} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
-      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
+      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageStateSwitch active={pageState} onpick={pickPageState} />
