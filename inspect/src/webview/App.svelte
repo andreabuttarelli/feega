@@ -4944,7 +4944,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     display: flex;
     flex: 1 1 360px;
     align-items: center;
-    gap: 2px;
+    gap: var(--ui-space-1);
     min-width: 96px;
     height: var(--topbar-control-h);
     padding: 0 var(--ui-space-2);
