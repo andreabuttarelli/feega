@@ -7,7 +7,7 @@ sidebar:
 
 ## Flows
 
-Flows is the first view when the editor opens. The editor reopens on the mode you left it in, and the single page editor is one click away on Design in the mode rail.
+The editor opens on the page editor: the page you are on, laid out as desktop, tablet and phone frames on the canvas. Opening a page, or leaving a component, always returns there. Flows is the map of your screens and is one click away in the mode rail.
 
 Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows.
 

@@ -188,6 +188,7 @@
   import { readAskOf, withUsage, type Mounted } from './usage-values';
   import { controlsOf, variantsOf, type PropControl, type PropValue, type Variant } from './prop-controls';
 import { FocusMode, type MountStatus } from './page-bridge';
+import { canvasSurface } from './canvas-surface';
   import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
@@ -423,7 +424,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     return card?.querySelector('iframe') ?? null;
   };
   const pagedRoute = () => (flowsPages.some((page) => page.route === shownRoute) ? shownRoute : null);
-  const closePages = () => (pageFocus === null ? showView(ViewKind.Editor) : (pageFocus = null));
+  const closePages = () => (pageFocus = null);
   let seenRoute = shownRoute;
   $effect(() => {
     const now = shownRoute;
@@ -611,7 +612,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   let project = $state('');
   let componentsOpen = $state(false);
   let canvasShown = $state<CanvasKind | null>(null);
-  let opensOnFlows = $state(DEFAULT_EDITOR_MODE === EditorMode.Flows);
+  const PAGE_MODES = new Set([EditorMode.Design, EditorMode.Flows]);
+  let opensOnFlows = $state(PAGE_MODES.has(DEFAULT_EDITOR_MODE));
   let projectRoutes = $state<PageRoute[]>([]);
   let projectComponents = $state<ComponentRow[]>([]);
   let componentsListing = $state(Listing.Loading);
@@ -2252,7 +2254,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   function openPage(path: string) {
     exitFocus();
-    if (flowsPages.some((page) => page.route === path && (pageViewShown || page.dynamic))) {
+    if (PAGE_MODES.has(editorMode) && flowsPages.some((page) => page.route === path)) {
       openFromCanvas({ route: path, size });
       return;
     }
@@ -2345,7 +2347,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   function showTheme() {
     const plain = $state.snapshot(themes);
     bridge.theme(allWaysOf(plain), userScheme === null ? appliesOf(plain, themeName) : schemeAppliesOf(plain, userScheme));
-    bridge.canvas(canvasSchemeOf(userScheme), transparentCanvas);
+    bridge.canvas(canvasSchemeOf(userScheme), transparentCanvas, canvasSurface());
   }
 
   let userScheme = $state<Scheme | null>(null);
@@ -2510,7 +2512,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     sourcesShown = (prefs.problemSources ?? sourcesShown) as ProblemOrigin[];
     badgeVisibility = prefs.problemsHidden ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
     editorMode = editorModeOf(prefs.editorMode);
-    opensOnFlows = editorMode === EditorMode.Flows;
+    opensOnFlows = PAGE_MODES.has(editorMode);
     opensOnFlows && toHost({ kind: ToHost.Routes });
     tab = DEFAULT_TAB;
     editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
@@ -3549,11 +3551,26 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   const TAB_LIST: Record<LeftTab, (() => void) | null> = {
-    [LeftTab.Layers]: () => toHost({ kind: ToHost.Routes }),
+    [LeftTab.Layers]: () => (toHost({ kind: ToHost.Routes }), focus ? exitFocus() : returnToPage()),
     [LeftTab.Pages]: null,
     [LeftTab.Components]: () => toHost({ kind: ToHost.Components }),
     [LeftTab.Comments]: null
   };
+
+  function reloadLiveFrame() {
+    const key = pickedCard ?? (pageFocus === null ? null : frameKey(pageFocus, Size.Desktop));
+    if (key !== null) {
+      reloads = { ...reloads, [key]: (reloads[key] ?? 0) + 1 };
+    }
+  }
+
+  function returnToPage() {
+    const target = pageFocus ?? pagedRoute();
+    if (target === null || !PAGE_MODES.has(editorMode) || shown === ViewKind.PagesCanvas) {
+      return;
+    }
+    openFromCanvas({ route: target, size });
+  }
 
   const listTab = (tab: string) => TAB_LIST[tab as LeftTab]?.();
 
@@ -3636,6 +3653,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     bridge.focus(null);
     savePrefs();
     if (wasFocused) {
+      returnToPage();
+      void tick().then(() => (bridge.focus(null), reloadLiveFrame()));
       syncView();
     }
   }

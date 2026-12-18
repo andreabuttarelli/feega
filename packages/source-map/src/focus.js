@@ -64,11 +64,17 @@ function isDark(bg) {
 
 const paletteOf = (scheme) => SCHEMES[scheme] ?? SCHEMES[DEFAULT_SCHEME];
 
-function surfaceOf({ scheme, transparent }) {
-  const { base, fill, checker } = paletteOf(scheme);
+const DOT_PX = 24;
+
+function surfaceOf({ scheme, transparent, base: own, dot }) {
+  const { base: paletteBase, fill, checker } = paletteOf(scheme);
+  const base = own ?? paletteBase;
   if (transparent) {
     const size = `${CHECKER_PX * 2}px ${CHECKER_PX * 2}px`;
     return `background-color:${fill}!important;background-image:conic-gradient(${checker} 25%,transparent 0 50%,${checker} 0 75%,transparent 0)!important;background-size:${size}!important`;
+  }
+  if (dot) {
+    return `background-color:${base}!important;background-image:radial-gradient(circle,${dot} 1px,transparent 1px)!important;background-size:${DOT_PX}px ${DOT_PX}px!important`;
   }
   return `background-color:${base}!important;background-image:${NO_IMAGE}!important`;
 }
@@ -251,6 +257,7 @@ export function focusTab(win, { install, prepare, report }) {
   let chosen = null;
   let transparent = false;
   let bg = null;
+  let surface = {};
   let zoomNow = NO_ZOOM;
   let visible = true;
   let why = null;
@@ -300,9 +307,9 @@ export function focusTab(win, { install, prepare, report }) {
     win.document.documentElement.append(frame);
   }
 
-  const canvasNow = () => ({ scheme: chosen ?? (isDark(bg) ? 'dark' : DEFAULT_SCHEME), bg, transparent });
+  const canvasNow = () => ({ scheme: chosen ?? (isDark(bg) ? 'dark' : DEFAULT_SCHEME), bg, transparent, ...surface });
 
-  const surfaceColor = () => paletteOf(canvasNow().scheme).base;
+  const surfaceColor = () => canvasNow().base ?? paletteOf(canvasNow().scheme).base;
 
   function putSurface(inner) {
     const style = inner.getElementById(SURFACE_ID) ?? inner.head.appendChild(inner.createElement('style'));
@@ -443,6 +450,7 @@ export function focusTab(win, { install, prepare, report }) {
     },
     canvas(next) {
       chosen = next.scheme ?? null;
+      surface = { base: next.base ?? undefined, dot: next.dot ?? undefined };
       transparent = Boolean(next.transparent);
       paintCanvas();
     },
