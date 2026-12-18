@@ -3,15 +3,22 @@ import { CONTROL_STREAM, FrameType, MAX_STREAM_ID, bytesFrame, decodeFrame, empt
 import { AGENT_PRESENT_MS, AGENT_RULES, Asker, UNKNOWN_QUESTION, answeredOf, isAskKind, questionOf, type Answered } from '../../packages/share-protocol/src/ask';
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
-import { AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
+import { ANSWER_MS, Outcome, randomKey, sdpCheck, type OfferReply, type PeerAnswerBody, type PeerEndBody, type PeerOfferBody, type PeerReportBody } from '../../packages/share-protocol/src/p2p';
+import { AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
 import { takeToken, type Bucket } from './bucket';
 import { guestAdmittable } from './guest-rate';
 import { refusalOf } from './guards';
-import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_RESPONSE_BYTES, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
+import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_PEERS_PER_USER, MAX_PENDING_OFFERS, MAX_RESPONSE_BYTES, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, OFFERS_PER_SECOND, OFFER_BURST, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
+import { Offers } from './offers';
 import { forwardHeaders, isPageVisit, isUpgrade, offlineUrl, snapshotUrl } from './routing';
 import { Wanted, failure, pendingResponse, type Pending } from './streams';
 
 const HTTP_BAD_REQUEST = 400;
+const HTTP_NO_CONTENT = 204;
+const HTTP_CONFLICT = 409;
+const HTTP_BAD_GATEWAY = 502;
+const HTTP_NOT_IMPLEMENTED = 501;
+const MAX_OFFER_BODY_BYTES = 40 * 1024;
 const HTTP_FORBIDDEN = 403;
 const HTTP_GONE = 410;
 const HTTP_OK = 200;
@@ -45,10 +52,27 @@ enum Key {
   Closed = 'closed',
   NoGuests = 'noGuests',
   Block = 'streamBlock',
-  HostSub = 'hostSub'
+  HostSub = 'hostSub',
+  Peers = 'peers'
 }
 
-type Attachment = { host: true; replaced?: true } | { host: false; streamId: number; visitor: VisitorInfo; editor: boolean };
+enum Admission {
+  Request = 'request',
+  Peer = 'peer'
+}
+
+type Grant = { userId: string; guest: boolean; expMs: number };
+
+type Attachment = { host: true; replaced?: true; p2p?: true } | { host: false; streamId: number; visitor: VisitorInfo; editor: boolean };
+
+const jsonObject = (raw: string): Record<string, unknown> | null => {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
 
 const streamTag = (id: number) => `s:${id}`;
 const userTag = (id: string) => `u:${id}`;
@@ -62,6 +86,8 @@ export class Session extends DurableObject<Env> {
   private buckets = new Map<string, Bucket>();
   private requestBuckets = new Map<string, Bucket>();
   private sent = new Map<number, number>();
+  private offers = new Offers();
+  private offerBuckets = new Map<string, Bucket>();
   private guestsSeen = new Map<string, number>();
   private next = 1;
 
@@ -79,7 +105,10 @@ export class Session extends DurableObject<Env> {
       [Intent.Host]: () => this.acceptHost(request),
       [Intent.Ask]: () => this.askHost(request),
       [Intent.Visitor]: () => this.admitVisitor(request),
-      [Intent.Close]: () => this.closeNow()
+      [Intent.Close]: () => this.closeNow(),
+      [Intent.PeerConfig]: async () => this.peerConfig(),
+      [Intent.PeerOffer]: () => this.offerPeer(request),
+      [Intent.PeerReport]: () => this.reportPeer(request)
     };
     return intents[(request.headers.get(INTENT_HEADER) as Intent) ?? Intent.Visitor]?.() ?? this.admitVisitor(request);
   }
@@ -218,7 +247,7 @@ export class Session extends DurableObject<Env> {
     await this.ctx.storage.put(Key.HostSub, request.headers.get(HOST_SUB_HEADER) ?? '');
     previous?.serializeAttachment({ host: true, replaced: true } satisfies Attachment);
     previous?.close(CloseCode.Replaced, 'replaced by a newer host connection');
-    await this.markPresence(this.visitorSockets().length > 0);
+    await this.markPresence(await this.occupied());
     this.announce();
     return new Response(null, { status: WS_SWITCHING, webSocket: client });
   }
@@ -243,7 +272,7 @@ export class Session extends DurableObject<Env> {
     if (await this.isClosed()) {
       return isUpgrade(request) ? failure(HTTP_GONE, 'the session ended') : Response.redirect(snapshotUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND);
     }
-    const admitted = await this.admission(request, decoded);
+    const admitted = await this.admission(request, decoded, Admission.Request);
     if (admitted.refusal) {
       return admitted.refusal;
     }
@@ -252,15 +281,15 @@ export class Session extends DurableObject<Env> {
     return isUpgrade(request) ? this.openSocket(request, visitor, headers) : this.proxy(request, headers);
   }
 
-  private async admission(request: Request, decoded: VisitorInfo): Promise<{ refusal: Response; visitor?: never; host?: never } | { refusal?: never; visitor: VisitorInfo; host: WebSocket }> {
+  private async admission(request: Request, decoded: VisitorInfo, kind: Admission): Promise<{ refusal: Response; visitor?: never; host?: never } | { refusal?: never; visitor: VisitorInfo; host: WebSocket }> {
     const visitor = await this.roleOf(decoded);
     if (await this.isKicked(visitor.userId)) {
       return { refusal: failure(HTTP_FORBIDDEN, 'removed from this session') };
     }
-    if (!isUpgrade(request) && this.tooManyRequests(visitor.userId)) {
+    if (kind === Admission.Request && !isUpgrade(request) && this.tooManyRequests(visitor.userId)) {
       return { refusal: failure(HTTP_TOO_MANY, 'too many requests, slow down') };
     }
-    const refusal = refusalOf(request.method, new URL(request.url), visitor.role);
+    const refusal = kind === Admission.Request ? refusalOf(request.method, new URL(request.url), visitor.role) : null;
     if (refusal) {
       return { refusal: failure(refusal.status, refusal.message) };
     }
@@ -272,11 +301,11 @@ export class Session extends DurableObject<Env> {
     }
     const host = this.hostSocket();
     if (!host) {
-      return { refusal: isPageVisit(request.headers) ? Response.redirect(offlineUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND) : failure(HTTP_UNAVAILABLE, 'the host is offline') };
+      return { refusal: kind === Admission.Request && isPageVisit(request.headers) ? Response.redirect(offlineUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND) : failure(HTTP_UNAVAILABLE, 'the host is offline') };
     }
-    const here = this.present();
-    const full = here.length >= MAX_VISITORS || (isGuest(visitor.userId) && here.filter((p) => isGuest(p.userId)).length >= MAX_GUESTS);
-    if (full && !here.some((p) => p.userId === visitor.userId)) {
+    const here = await this.occupants();
+    const full = here.length >= MAX_VISITORS || (isGuest(visitor.userId) && here.filter(isGuest).length >= MAX_GUESTS);
+    if (full && !here.includes(visitor.userId)) {
       return { refusal: failure(HTTP_UNAVAILABLE, 'this session is full') };
     }
     return { visitor, host };
@@ -360,7 +389,7 @@ export class Session extends DurableObject<Env> {
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
     const attachment = socket.deserializeAttachment() as Attachment;
     if (attachment.host) {
-      attachment.replaced || typeof message === 'string' || this.fromHost(message);
+      attachment.replaced || typeof message === 'string' || this.fromHost(message, socket);
       return;
     }
     const { streamId, editor, visitor } = attachment;
@@ -373,7 +402,7 @@ export class Session extends DurableObject<Env> {
     this.sendToHost(typeof message === 'string' ? textFrame(streamId, message) : bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(message)));
   }
 
-  private fromHost(message: ArrayBuffer) {
+  private fromHost(message: ArrayBuffer, sender: WebSocket) {
     const frame = decodeFrame(message);
     if (!frame) {
       return;
@@ -391,7 +420,10 @@ export class Session extends DurableObject<Env> {
       [FrameType.Answer]: () => this.answered(frame),
       [FrameType.Kick]: () => this.kick(jsonOf<Kick>(frame)),
       [FrameType.Role]: () => this.setRole(jsonOf<Roled>(frame)),
-      [FrameType.Close]: () => this.close()
+      [FrameType.Close]: () => this.close(),
+      [FrameType.PeerCaps]: () => sender.serializeAttachment({ host: true, p2p: true } satisfies Attachment),
+      [FrameType.PeerAnswer]: () => this.offers.answer(jsonOf<PeerAnswerBody>(frame) ?? ({} as PeerAnswerBody)),
+      [FrameType.PeerEnd]: () => void this.peerEnded(jsonOf<PeerEndBody>(frame))
     };
     handlers[frame.type]?.();
   }
@@ -439,6 +471,7 @@ export class Session extends DurableObject<Env> {
     const kicked = (await this.ctx.storage.get<string[]>(Key.Kicked)) ?? [];
     await this.ctx.storage.put(Key.Kicked, [...kicked, kick.userId]);
     isGuest(kick.userId) && (await this.ctx.storage.put(Key.NoGuests, true));
+    await this.endGrants((grant) => grant.userId === kick.userId);
     const sockets = this.ctx.getWebSockets(userTag(kick.userId));
     sockets.forEach((socket) => socket.close(CloseCode.Kicked, 'removed by the host'));
   }
@@ -456,9 +489,147 @@ export class Session extends DurableObject<Env> {
     this.announce();
   }
 
+  private hostCapable(): boolean {
+    return ((this.hostSocket()?.deserializeAttachment() as { p2p?: true } | null)?.p2p) === true;
+  }
+
+  private async grants(): Promise<Record<string, Grant>> {
+    const held = (await this.ctx.storage.get<Record<string, Grant>>(Key.Peers)) ?? {};
+    const now = Date.now();
+
+    return Object.fromEntries(Object.entries(held).filter(([, grant]) => grant.expMs > now));
+  }
+
+  private async occupants(): Promise<string[]> {
+    const sockets = this.present().map((p) => p.userId);
+    const peers = Object.values(await this.grants()).map((grant) => grant.userId);
+
+    return [...new Set([...sockets, ...peers])];
+  }
+
+  private async occupied(leaving: WebSocket[] = []): Promise<boolean> {
+    return this.visitorSockets(leaving).length > 0 || Object.keys(await this.grants()).length > 0;
+  }
+
+  private async endGrants(match: (grant: Grant) => boolean) {
+    const held = await this.grants();
+    const kept = Object.fromEntries(Object.entries(held).filter(([, grant]) => !match(grant)));
+    await this.ctx.storage.put(Key.Peers, kept);
+    await this.markPresence(await this.occupied());
+  }
+
+  private async peerEnded(end: PeerEndBody | null) {
+    const peerId = end?.peerId;
+    if (!peerId) {
+      return;
+    }
+    const held = await this.grants();
+    delete held[peerId];
+    await this.ctx.storage.put(Key.Peers, held);
+    await this.markPresence(await this.occupied());
+  }
+
+  private endAllPeers(reason: string) {
+    this.offers.dropAll();
+    void this.ctx.storage.delete(Key.Peers);
+    this.sendToHost(jsonFrame(CONTROL_STREAM, FrameType.PeerEnd, { reason } satisfies PeerEndBody));
+  }
+
+  private peerConfig(): Response {
+    return Response.json({ enabled: this.hostCapable(), stun: stunOf(this.env) });
+  }
+
+  private tooManyOffers(userId: string): boolean {
+    const taken = takeToken(this.offerBuckets.get(userId), Date.now(), Number(this.env.OFFER_BURST ?? OFFER_BURST), Number(this.env.OFFERS_PER_SECOND ?? OFFERS_PER_SECOND));
+    this.offerBuckets.set(userId, taken.bucket);
+
+    return !taken.allowed;
+  }
+
+  private async offerPeer(request: Request): Promise<Response> {
+    const decoded = decodeVisitor(request.headers.get(VISITOR_HEADER));
+    if (!decoded) {
+      return failure(HTTP_BAD_REQUEST, 'visitor missing');
+    }
+    if (await this.isClosed()) {
+      return failure(HTTP_GONE, 'the session ended');
+    }
+    const admitted = await this.admission(request, decoded, Admission.Peer);
+    if (admitted.refusal) {
+      return admitted.refusal;
+    }
+    const { visitor } = admitted;
+    if (!this.hostCapable()) {
+      return failure(HTTP_NOT_IMPLEMENTED, 'the host does not take direct connections');
+    }
+    if (this.tooManyOffers(visitor.userId)) {
+      return failure(HTTP_TOO_MANY, 'too many connection attempts, slow down');
+    }
+    const offered = await this.offerOf(request);
+    if (!offered.ok) {
+      return failure(HTTP_BAD_REQUEST, offered.reason);
+    }
+    const held = await this.grants();
+    const mine = Object.values(held).filter((grant) => grant.userId === visitor.userId).length;
+    if (mine >= MAX_PEERS_PER_USER || this.offers.size >= MAX_PENDING_OFFERS) {
+      return failure(HTTP_TOO_MANY, 'too many direct connections');
+    }
+    return this.relayOffer(request, visitor, offered.sdp, offered.fp);
+  }
+
+  private async offerOf(request: Request): Promise<{ ok: true; sdp: string; fp: string } | { ok: false; reason: string }> {
+    const raw = await request.text();
+    const body = raw.length <= MAX_OFFER_BODY_BYTES ? jsonObject(raw) : null;
+    if (!body) {
+      return { ok: false, reason: 'offer is not json' };
+    }
+    const verdict = sdpCheck(body.sdp);
+
+    return verdict.ok ? { ok: true, sdp: body.sdp as string, fp: verdict.fp } : { ok: false, reason: verdict.reason };
+  }
+
+  private async relayOffer(request: Request, visitor: VisitorInfo, sdp: string, fp: string): Promise<Response> {
+    const peerId = randomKey(16);
+    const bindKey = randomKey();
+    const sessionExp = (await this.ctx.storage.get<number>(Key.Exp)) ?? Infinity;
+    const expMs = Math.min(Number(request.headers.get(VISITOR_EXP_HEADER)), sessionExp);
+    const waiting = this.offers.wait(peerId, Number(this.env.P2P_ANSWER_MS ?? ANSWER_MS));
+    this.sendToHost(jsonFrame(CONTROL_STREAM, FrameType.PeerOffer, { peerId, visitor, sdp, fp, bindKey, expMs, stun: stunOf(this.env) } satisfies PeerOfferBody));
+    const answer = await waiting;
+    if (!answer) {
+      return this.hostSocket() ? failure(HTTP_GATEWAY_TIMEOUT, 'the host did not answer') : failure(HTTP_UNAVAILABLE, 'the host left');
+    }
+    if (answer.reason) {
+      return failure(HTTP_CONFLICT, `the host declined: ${answer.reason}`);
+    }
+    if (!sdpCheck(answer.sdp).ok) {
+      return failure(HTTP_BAD_GATEWAY, 'the host sent a bad answer');
+    }
+    await this.ctx.storage.put(Key.Peers, { ...(await this.grants()), [peerId]: { userId: visitor.userId, guest: isGuest(visitor.userId), expMs } satisfies Grant });
+    await this.markPresence(true);
+
+    return Response.json({ peerId, bindKey, sdp: answer.sdp as string, expMs } satisfies OfferReply);
+  }
+
+  private async reportPeer(request: Request): Promise<Response> {
+    const decoded = decodeVisitor(request.headers.get(VISITOR_HEADER));
+    if (!decoded || (await this.isKicked(decoded.userId))) {
+      return failure(HTTP_FORBIDDEN, 'not allowed');
+    }
+    const body = (await request.json().catch(() => null)) as { outcome?: unknown } | null;
+    const outcome = Object.values(Outcome).find((each) => each === body?.outcome);
+    if (!outcome) {
+      return failure(HTTP_BAD_REQUEST, 'unknown outcome');
+    }
+    this.sendToHost(jsonFrame(CONTROL_STREAM, FrameType.PeerReport, { outcome } satisfies PeerReportBody));
+
+    return new Response(null, { status: HTTP_NO_CONTENT });
+  }
+
   private async close() {
     await this.ctx.storage.put(Key.Closed, true);
     await this.ctx.storage.deleteAlarm();
+    this.endAllPeers('closed');
     this.dropAsks();
     this.pending.forEach((pending) => pending.fail('the session is closed'));
     this.pending.clear();
@@ -484,7 +655,7 @@ export class Session extends DurableObject<Env> {
   private async visitorClosed(socket: WebSocket, streamId: number, code: number, reason: string) {
     this.sendToHost(jsonFrame(streamId, FrameType.WsClose, { code, reason } satisfies WsClose));
     this.announce([socket]);
-    await this.markPresence(this.visitorSockets([socket]).length > 0);
+    await this.markPresence(await this.occupied([socket]));
   }
 
   private hostClosed(socket: WebSocket) {
@@ -492,6 +663,8 @@ export class Session extends DurableObject<Env> {
       return;
     }
     this.dropAsks();
+    this.offers.dropAll();
+    void this.ctx.storage.delete(Key.Peers);
     this.pending.forEach((pending) => pending.fail('the host left'));
     this.pending.clear();
     this.visitorSockets().forEach((visitor) => visitor.close(CloseCode.HostGone, 'the host left'));
@@ -509,6 +682,7 @@ export class Session extends DurableObject<Env> {
       return;
     }
     deadline.why === Deadline.Expired && (await this.ctx.storage.put(Key.Closed, true));
+    this.endAllPeers(deadline.why);
     const hostCode = deadline.why === Deadline.Idle ? CloseCode.Idle : CloseCode.Expired;
     this.ctx.getWebSockets(Tag.Host).forEach((socket) => socket.close(hostCode, deadline.why));
     this.visitorSockets().forEach((socket) => socket.close(deadline.why === Deadline.Expired ? CloseCode.Closed : CloseCode.GoingAway, deadline.why));

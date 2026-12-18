@@ -2,7 +2,8 @@ import { AGENT_RULES, isAskKind, levelAllows } from '../../packages/share-protoc
 import { VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/share-protocol/src/visitor';
 import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../../packages/share-protocol/src/token';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
-import { AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { P2pPath } from '../../packages/share-protocol/src/p2p';
+import { AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
 import { Route, fromOwnPage, isUpgrade, loginUrl, routeOf, safeNext, visitCookie, visitTokenOf } from './routing';
 
 export { Session } from './session';
@@ -103,7 +104,34 @@ async function visitorOf(request: Request, sid: string, env: Env): Promise<Claim
   return verified?.ok && verified.claims.sid === sid && isVisitorRole(verified.claims.role) && audienceOk(verified.claims, Audience.Visitor) ? verified.claims : null;
 }
 
+const P2P_INTENTS: Record<string, Intent> = { [P2pPath.Config]: Intent.PeerConfig, [P2pPath.Offer]: Intent.PeerOffer, [P2pPath.Report]: Intent.PeerReport };
+const P2P_METHODS: Record<string, string> = { [P2pPath.Config]: 'GET', [P2pPath.Offer]: 'POST', [P2pPath.Report]: 'POST' };
+
+const fromOwnOrigin = (request: Request) => {
+  const origin = request.headers.get('origin');
+  return Boolean(origin) && fromOwnPage(origin, new URL(request.url).host);
+};
+
+async function peer(request: Request, sid: string, env: Env): Promise<Response> {
+  const path = new URL(request.url).pathname;
+  const claims = await visitorOf(request, sid, env);
+  if (!claims) {
+    return text(HTTP_UNAUTHORIZED, 'sign in required');
+  }
+  if (request.method !== P2P_METHODS[path]) {
+    return text(HTTP_METHOD_NOT_ALLOWED, `${P2P_METHODS[path].toLowerCase()} required`);
+  }
+  if (request.method === 'POST' && !fromOwnOrigin(request)) {
+    return text(HTTP_FORBIDDEN, 'foreign origin');
+  }
+  const info: VisitorInfo = { userId: claims.sub, name: claims.name ?? FALLBACK_NAME, role: claims.role as VisitorRole, avatar: claims.avatar, guest: claims.guest };
+  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: P2P_INTENTS[path], [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info), [VISITOR_EXP_HEADER]: String(claims.exp * MS) }));
+}
+
 async function visitor(request: Request, sid: string, env: Env): Promise<Response> {
+  if (new URL(request.url).pathname in P2P_METHODS) {
+    return peer(request, sid, env);
+  }
   const claims = await visitorOf(request, sid, env);
   if (!claims) {
     const url = new URL(request.url);

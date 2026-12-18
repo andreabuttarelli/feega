@@ -1,4 +1,5 @@
 import type { SigningKey } from '../../packages/share-protocol/src/token';
+import { DEFAULT_STUN } from '../../packages/share-protocol/src/p2p';
 import type { Session } from './session';
 
 export type Env = {
@@ -16,7 +17,13 @@ export type Env = {
   REQUEST_BURST?: string;
   REQUESTS_PER_SECOND?: string;
   MAX_RESPONSE_BYTES?: string;
+  P2P_STUN?: string;
+  P2P_ANSWER_MS?: string;
+  OFFER_BURST?: string;
+  OFFERS_PER_SECOND?: string;
 };
+
+export const stunOf = (env: Env): string[] => (env.P2P_STUN ? env.P2P_STUN.split(',').map((url) => url.trim()).filter(Boolean) : [...DEFAULT_STUN]);
 
 export const keysOf = (env: Env): SigningKey[] => [
   { kid: env.RELAY_SIGNING_KID ?? '', secret: env.RELAY_SIGNING_SECRET },
@@ -31,12 +38,16 @@ export const SID_HEADER = 'x-feega-sid';
 export const ASK_HEADER = 'x-feega-ask';
 export const AGENT_HEADER = 'x-feega-agent';
 export const HOST_SUB_HEADER = 'x-feega-host-sub';
+export const VISITOR_EXP_HEADER = 'x-feega-visitor-exp';
 
 export enum Intent {
   Host = 'host',
   Visitor = 'visitor',
   Ask = 'ask',
-  Close = 'close'
+  Close = 'close',
+  PeerConfig = 'peer-config',
+  PeerOffer = 'peer-offer',
+  PeerReport = 'peer-report'
 }
 
 export { CloseCode } from '../../packages/share-protocol/src/close';

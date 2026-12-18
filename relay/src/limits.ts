@@ -11,6 +11,10 @@ export const MESSAGES_PER_SECOND = 200;
 export const REQUEST_BURST = 1000;
 export const REQUESTS_PER_SECOND = 100;
 export const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
+export const MAX_PEERS_PER_USER = 4;
+export const MAX_PENDING_OFFERS = 16;
+export const OFFER_BURST = 3;
+export const OFFERS_PER_SECOND = 0.2;
 export const IDLE_MS = 30 * 60 * 1000;
 
 export enum Deadline {

@@ -17,7 +17,13 @@ export enum FrameType {
   Role = 14,
   Close = 15,
   Ask = 16,
-  Answer = 17
+  Answer = 17,
+  PeerCaps = 18,
+  PeerOffer = 19,
+  PeerAnswer = 20,
+  PeerEnd = 21,
+  PeerReport = 22,
+  PeerHello = 23
 }
 
 export enum Payload {
@@ -44,7 +50,13 @@ export const FRAME_PAYLOADS: Record<FrameType, Payload> = {
   [FrameType.Role]: Payload.Json,
   [FrameType.Close]: Payload.Empty,
   [FrameType.Ask]: Payload.Json,
-  [FrameType.Answer]: Payload.Json
+  [FrameType.Answer]: Payload.Json,
+  [FrameType.PeerCaps]: Payload.Empty,
+  [FrameType.PeerOffer]: Payload.Json,
+  [FrameType.PeerAnswer]: Payload.Json,
+  [FrameType.PeerEnd]: Payload.Json,
+  [FrameType.PeerReport]: Payload.Json,
+  [FrameType.PeerHello]: Payload.Json
 };
 
 export type Frame = { streamId: number; type: FrameType; payload: Uint8Array };
