@@ -4972,10 +4972,10 @@ import { canvasSurface } from './canvas-surface';
     width: var(--topbar-control-h);
     height: var(--topbar-control-h);
     padding: 0;
-    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
+    border: 0;
     border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: inherit;
+    background: var(--ui-input);
+    color: var(--ui-text);
     font: inherit;
     font-size: 12px;
     font-weight: 500;
@@ -4983,7 +4983,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .tb-play:hover {
-    background: var(--ui-input);
+    background: var(--ui-input-hover);
   }
 
   .tb-record {

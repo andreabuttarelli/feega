@@ -65,14 +65,18 @@
   .publish-trigger {
     height: var(--topbar-control-h);
     padding: 0 12px;
-    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
+    border: 0;
     border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: inherit;
+    background: var(--ui-input);
+    color: var(--ui-text);
     font: inherit;
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
+  }
+
+  .publish-trigger:hover {
+    background: var(--ui-input-hover);
   }
 
   .panel {
