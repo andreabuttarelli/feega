@@ -54,7 +54,6 @@
     height: var(--topbar-control-h);
     padding: var(--topbar-seg-pad);
     border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
   }
 
   .segments button,
