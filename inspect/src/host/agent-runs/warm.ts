@@ -1,0 +1,60 @@
+export type Listed = { dir: string; working: boolean };
+
+export type WarmDeps<S> = {
+  start: (dir: string) => Promise<S | null>;
+  stop: (server: S) => void;
+};
+
+export function agentWarm<S>({ start, stop }: WarmDeps<S>) {
+  const held = new Map<string, Promise<S | null>>();
+  const begun = new Set<string>();
+
+  function begin(dir: string) {
+    if (begun.has(dir)) {
+      return;
+    }
+
+    begun.add(dir);
+    held.set(dir, start(dir).catch(() => null));
+  }
+
+  async function release(dir: string) {
+    const server = await held.get(dir);
+    held.delete(dir);
+    if (server) {
+      stop(server);
+    }
+  }
+
+  function listed(runs: Listed[]) {
+    runs.filter((run) => run.working).forEach((run) => begin(run.dir));
+
+    const present = new Set(runs.map((run) => run.dir));
+    [...begun].filter((dir) => !present.has(dir)).forEach((dir) => {
+      begun.delete(dir);
+      void release(dir);
+    });
+  }
+
+  async function take(dir: string): Promise<S | null> {
+    const server = (await held.get(dir)) ?? null;
+    held.delete(dir);
+
+    return server;
+  }
+
+  function keep(dir: string, server: S) {
+    held.set(dir, Promise.resolve(server));
+  }
+
+  async function stopAll() {
+    await Promise.all([...held.keys()].map(release));
+    begun.clear();
+  }
+
+  const has = (dir: string) => held.has(dir);
+
+  return { listed, take, keep, has, stopAll };
+}
+
+export type AgentWarm<S> = ReturnType<typeof agentWarm<S>>;

@@ -324,6 +324,7 @@ import { canvasSurface } from './canvas-surface';
   import { checkoutOf } from '../host/agent-runs/checkout';
   import type { Entered } from '../host/agent-runs/entry';
   import WorktreeFrame from './WorktreeFrame.svelte';
+  import SwitchVeil from './SwitchVeil.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
   import { fixPrompt, openOfIssue } from './site-fix';
   import PageHub from './PageHub.svelte';
@@ -2752,6 +2753,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiImageData]: aiHeard,
     [ToView.AgentRuns]: aiHeard,
     [ToView.AgentEntered]: (m) => ((worktreeEntered = m.entered), aiHeard(m)),
+    [ToView.TreeSwitch]: aiHeard,
     [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
     [ToView.Personas]: (m) => personasShared.listed(m.personas, m.unreadable),
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
@@ -4364,6 +4366,7 @@ import { canvasSurface } from './canvas-surface';
     {#if !leftClosed && !cms}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
+    <SwitchVeil switching={ai.switching} />
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
     {#if phone && sheet === Sheet.Open}

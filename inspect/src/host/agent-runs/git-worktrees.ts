@@ -1,4 +1,4 @@
-import { access } from 'node:fs/promises';
+import { access, rm, symlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { runnerOf, type Run } from '../git-runner';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
@@ -8,6 +8,7 @@ const FALLBACK_IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: 'noreply
 const COMMIT_FALLBACK = 'Agent changes';
 const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
+const DEPENDENCIES = 'node_modules';
 
 const nul = (run: Run) => run.out.toString('utf8').split('\0').filter(Boolean);
 
@@ -32,12 +33,28 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
 
   const homeOf = async (id: string) => join(dirname(await top()), HOME_DIR, id);
 
+  async function linkDependencies(from: string, to: string) {
+    const source = join(from, DEPENDENCIES);
+    const target = join(to, DEPENDENCIES);
+    if (!(await exists(source)) || (await exists(target))) {
+      return;
+    }
+
+    await symlink(source, target, 'dir');
+    if ((await run(to, ['check-ignore', '-q', DEPENDENCIES])).code !== 0) {
+      await rm(target);
+    }
+  }
+
   async function add(id: string, rev: string): Promise<Checkout> {
     const home = await homeOf(id);
     const branch = `${branchRoot}${id}`;
     await must(root, ['worktree', 'add', '-q', '-b', branch, home, rev]);
+    const dir = join(home, await prefix());
+    await linkDependencies(await top(), home);
+    await linkDependencies(root, dir);
 
-    return { id, home, dir: join(home, await prefix()), branch, base: rev };
+    return { id, home, dir, branch, base: rev };
   }
 
   async function delta({ home, dir, base: rev }: Checkout, summary?: string): Promise<Delta[]> {

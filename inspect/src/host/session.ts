@@ -90,7 +90,7 @@ import { ignoredProblems } from './ignored-config';
 import { sessions, type Saved } from './git-session/sessions';
 import { AgentCheckout, checkoutOf } from './agent-runs/checkout';
 import { agentEntry } from './agent-runs/entry';
-import { RunStatus } from './agent-runs/run-view';
+import { RunStatus, type RunView } from './agent-runs/run-view';
 import { agentEdit } from './edit-destination/agent-edit';
 import { editDestination, type Saved as SavedDestination } from './edit-destination/controller';
 import { userAsk } from './edit-destination/user-ask';
@@ -138,6 +138,8 @@ import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run'
 import { appSwitch, plannedRoot } from './app-root';
 import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
+import { agentWarm } from './agent-runs/warm';
+import type { TreeSwitch } from './tree-switch';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
 import { install } from './dev-server';
 import { terminalLine } from '../source-missing';
@@ -240,6 +242,7 @@ const ERROR = /error|failed|cannot|exception/i;
 
 const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
 const COMPILE_TIMEOUT_MS = 5000;
+const WARM_COMPILE_TIMEOUT_MS = 60_000;
 const WATCHER_SEES_WRITE_MS = 400;
 
 enum History {
@@ -421,6 +424,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => at().remove(checkout), leftovers: () => at().leftovers() };
   };
+  const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
+  const warmable = (runs: RunView[]) => runs.flatMap((run) => {
+    const found = runsNow?.enterable(run.id);
+
+    return found ? [{ dir: found.dir, working: run.status === RunStatus.Working }] : [];
+  });
   const runsNow = platform.agentWorktrees
     ? agentRuns({
         worktrees: worktreesNow(),
@@ -429,7 +438,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         base: async () => (await book?.tip()) ?? null,
         working: (path) => readFile(join(root, path)).catch(() => null),
         apply: (changes, by) => agentApplied(changes, by),
-        post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
+        post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
       })
     : undefined;
@@ -438,7 +447,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     find: (id) => runsNow?.enterable(id) ?? null,
     where: () => workspace,
     useRoot: useTree,
-    post: (entered) => void post({ kind: ToView.AgentEntered, entered })
+    post: (entered) => void post({ kind: ToView.AgentEntered, entered }),
+    moving: (state: TreeSwitch) => void post({ kind: ToView.TreeSwitch, state })
   });
   const destination = platform.editWorktrees && platform.editTrees
     ? editDestination({
@@ -1596,12 +1606,29 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await platform.store(Stored.App, next);
   }
 
+  async function warmServer(dir: string): Promise<Running | null> {
+    const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: (pid: number) => remember(pids, pid, dir), declined: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
+    const started = await startDev(dir, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, app);
+    if ('refused' in started) {
+      return null;
+    }
+
+    await fetch(new URL('/', started.upstream), { signal: AbortSignal.timeout(WARM_COMPILE_TIMEOUT_MS) }).then((page) => page.text(), () => undefined);
+
+    return started;
+  }
+
   async function useTree(dir: string | null) {
+    const serving = running !== null;
+    if (running && !running.attached) {
+      warm.keep(workspace, running);
+      running = null;
+    }
     workspace = dir ?? project;
     reviews.clear();
     blasts.clear();
     rebind(History.Fresh);
-    running && (await startServer(Attach.Never));
+    serving && (await startServer(Attach.Never));
     designRead && (await showDesign());
     await Promise.all([personasNow.show(), flowsNow.show()]);
     await postHistory();
@@ -1686,6 +1713,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return parked;
     }
     const current = () => starts === mine;
+    const warmed = warm.has(workspace) ? await warm.take(workspace) : null;
+    if (warmed) {
+      running?.stop();
+      running = null;
+      adopt(warmed, current);
+      await showApp();
+      return warmed;
+    }
     const restarting = running !== null;
     running?.stop();
     running = null;
@@ -1829,6 +1864,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function close() {
+    void warm.stopAll();
     projects.stop();
     cancel?.abort();
     starts++;

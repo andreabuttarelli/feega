@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BranchOutcome, GitState, ToView, type BranchView, type ViewMessage } from '../../messages';
+import { IDLE, SwitchPhase } from '../tree-switch';
 import { branchHost } from './branch-host';
 import type { GitBranches, Outcome } from './git-branches';
 
@@ -31,7 +32,7 @@ describe('the branch host', () => {
     const out = await host[name]('x');
 
     expect(out).toEqual(DONE);
-    expect(sent).toEqual([
+    expect(sent.filter((m) => m.kind !== ToView.TreeSwitch)).toEqual([
       { kind: ToView.GitBranchResult, outcome: BranchOutcome.Done, text: DONE.text },
       { kind: ToView.GitBranches, view: VIEW }
     ]);
@@ -42,7 +43,7 @@ describe('the branch host', () => {
     const { host, sent, reloads } = rig(DIRTY);
 
     expect(await host[name]('x')).toEqual(DIRTY);
-    expect(sent[0]).toEqual({ kind: ToView.GitBranchResult, outcome: BranchOutcome.Dirty, text: DIRTY.text });
+    expect(sent.find((m) => m.kind === ToView.GitBranchResult)).toEqual({ kind: ToView.GitBranchResult, outcome: BranchOutcome.Dirty, text: DIRTY.text });
     expect(reloads).toEqual([]);
   });
 
@@ -63,5 +64,32 @@ describe('the branch host', () => {
     await Promise.all([host.switchBranch('a'), host.switchBranch('b')]);
 
     expect(order).toEqual(['a:start', 'a:end', 'b:start', 'b:end']);
+  });
+
+  it('shows the move as pending from the first moment until the preview is back', async () => {
+    const { host, sent } = rig(DONE);
+
+    await host.switchBranch('x');
+
+    expect(sent[0]).toEqual({ kind: ToView.TreeSwitch, state: { phase: SwitchPhase.Moving, run: null, error: null } });
+    expect(sent.at(-1)).toEqual({ kind: ToView.TreeSwitch, state: IDLE });
+  });
+
+  it('shows the error when the reload fails instead of staying silent', async () => {
+    const sent: ViewMessage[] = [];
+    const branches: GitBranches = { view: async () => VIEW, switchBranch: async () => DONE, createBranch: async () => DONE, checkoutCommit: async () => DONE, openWorktree: async () => DONE };
+    const host = branchHost({ branches, post: (message) => void sent.push(message), moved: async () => Promise.reject(new Error('dev server stopped')) });
+
+    await host.switchBranch('x');
+
+    expect(sent.at(-1)).toEqual({ kind: ToView.TreeSwitch, state: { phase: SwitchPhase.Failed, run: null, error: 'dev server stopped' } });
+  });
+
+  it('does not show a pending state for opening a worktree', async () => {
+    const { host, sent } = rig(DONE);
+
+    await host.openWorktree('/work/app');
+
+    expect(sent.some((m) => m.kind === ToView.TreeSwitch)).toBe(false);
   });
 });

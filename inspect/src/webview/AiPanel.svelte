@@ -38,7 +38,8 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, MessageOrigin, ToHost, ToView, type HostMessage } from '../messages';
+  import { AiState, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { SwitchPhase } from '../host/tree-switch';
   import { request } from './host';
   import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
   import { ChipIcon, chipView } from './ai-chip';
@@ -179,7 +180,8 @@
     [BannerAction.Back]: ToView.AgentEntered,
     [BannerAction.Apply]: ToView.AgentRuns
   };
-  const bannerAct = (action: BannerAction) => run && request(BANNER_MESSAGES[action](run.id), [BANNER_REPLIES[action]]);
+  const switchFailure = (reply: ViewMessage) => (reply.kind === ToView.TreeSwitch && reply.state.phase === SwitchPhase.Failed ? reply.state.error : null);
+  const bannerAct = (action: BannerAction) => run && request(BANNER_MESSAGES[action](run.id), [BANNER_REPLIES[action], ToView.TreeSwitch], { done: (reply) => reply.kind !== ToView.TreeSwitch || switchFailure(reply) !== null, failure: switchFailure });
   const RUN_NOTE = 'The agent edits a copy of your project. Nothing lands until you approve.';
 
   $effect(() => {

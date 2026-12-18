@@ -2022,3 +2022,11 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## Selection on the canvas device frames
 
 - Signal: selecting gets slow on a page with many issue badges, and a CPU profile shows `follow` → `observeSizes` → `querySelectorAll` in `track.js` as the top cost. Move: the three device frames share the panel's main thread, and every followed slot used to re-query every other slot on each follow and each DOM mutation (N² lookups per sync). Element lookups belong only in the per-frame `measure`. Measure click to outline and to right bar with `inspect/test/select-perf.mts` (`APP_ROOT`, `PROFILE=1`, `COUNT=1` for bridge messages per frame).
+
+### Follow lento: il worktree riparte da zero a ogni clic
+Segnale: clic su Follow, nessun feedback e 10-60 s prima della vista del worktree. Cause: il worktree non ha
+`node_modules` (ignorata da git), quindi ogni Follow lancia install e un vite freddo, e `useTree` aspetta il dev
+server prima di rispondere. Mossa: `git-worktrees` collega `node_modules` del progetto nel worktree (solo se git
+la ignora, `check-ignore`), la sessione avvia il dev server del worktree appena il run parte (`agent-runs/warm.ts`)
+e parcheggia quello principale invece di fermarlo, così Follow e Back lo riprendono già acceso. La misura vera sta in
+`inspect/test/follow-real-timing.mts` (sessione reale); l'harness con `useRoot` finto non vede nulla.

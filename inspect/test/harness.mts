@@ -266,7 +266,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         newId: () => randomUUID().slice(0, 8)
       })
     : undefined;
-  const entry = agentEntry({ find: (id) => runs?.enterable(id) ?? null, where: () => appRoot, useRoot: async () => undefined, post: (entered) => void reply({ kind: ToView.AgentEntered, entered }) });
+  const entry = agentEntry({ find: (id) => runs?.enterable(id) ?? null, where: () => appRoot, useRoot: () => new Promise((done) => setTimeout(done, Number(process.env.USE_ROOT_DELAY_MS ?? 0))), post: (entered) => void reply({ kind: ToView.AgentEntered, entered }), moving: (state) => void reply({ kind: ToView.TreeSwitch, state }) });
   const wanted = options.destination ?? (options.session ? { project: appRoot } : undefined);
   let kept = wanted?.saved;
   const destination = wanted

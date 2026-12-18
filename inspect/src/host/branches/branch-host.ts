@@ -1,4 +1,5 @@
 import { BranchOutcome, ToView, type ViewMessage } from '../../messages';
+import { switching } from '../tree-switch';
 import type { GitBranches, Outcome } from './git-branches';
 
 type Ports = { branches: GitBranches; post: (message: ViewMessage) => unknown; moved: () => Promise<unknown> };
@@ -25,14 +26,25 @@ export function branchHost({ branches, post, moved }: Ports) {
     return view;
   };
 
+  const settle = async (after: After, work: () => Promise<Outcome>) => {
+    const result = await work();
+    await post({ kind: ToView.GitBranchResult, outcome: result.outcome, text: result.text });
+    if (result.outcome === BranchOutcome.Done && after === After.Reload) {
+      await moved();
+    }
+    await show();
+
+    return result;
+  };
+
   const act = (after: After, work: () => Promise<Outcome>) =>
     inTurn(async () => {
-      const result = await work();
-      await post({ kind: ToView.GitBranchResult, outcome: result.outcome, text: result.text });
-      if (result.outcome === BranchOutcome.Done && after === After.Reload) {
-        await moved();
+      if (after === After.Stay) {
+        return settle(after, work);
       }
-      await show();
+
+      let result: Outcome | undefined;
+      await switching((state) => post({ kind: ToView.TreeSwitch, state }), null, async () => void (result = await settle(after, work)));
 
       return result;
     });

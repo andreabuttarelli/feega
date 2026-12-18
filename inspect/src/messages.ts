@@ -5,6 +5,7 @@ import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
 import type { Entered } from './host/agent-runs/entry';
 import type { RunView } from './host/agent-runs/run-view';
+import type { TreeSwitch } from './host/tree-switch';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
@@ -864,6 +865,7 @@ export enum ToView {
   Visual = 'visual',
   AgentRuns = 'agent-runs',
   AgentEntered = 'agent-entered',
+  TreeSwitch = 'tree-switch',
   Alert = 'alert',
   AlertClear = 'alert-clear',
   ShowChat = 'show-chat',
@@ -1324,6 +1326,7 @@ export type ViewMessage =
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AgentRuns; runs: RunView[] }
   | { kind: ToView.AgentEntered; entered: Entered | null }
+  | { kind: ToView.TreeSwitch; state: TreeSwitch }
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }

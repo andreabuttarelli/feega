@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -129,5 +129,42 @@ describe('gitWorktrees', () => {
 
     expect(sh(one.home, 'log', '-1', '--format=%s')).toBe('Made a one');
     expect(sh(two.home, 'log', '-1', '--format=%s')).toBe('Agent changes');
+  });
+
+  it('links the installed dependencies into the worktree so no install runs there', async () => {
+    const { top, root } = repo();
+    writeFileSync(join(top, '.gitignore'), 'node_modules\n');
+    sh(top, 'commit', '-qam', 'ignore dependencies');
+    const base = sh(top, 'rev-parse', 'HEAD');
+    mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
+
+    const checkout = await gitWorktrees(root, ENV).add('one', base);
+
+    expect(lstatSync(join(checkout.dir, 'node_modules')).isSymbolicLink()).toBe(true);
+    expect(existsSync(join(checkout.dir, 'node_modules/pkg'))).toBe(true);
+  });
+
+  it('keeps the dependency link out of the agent changes', async () => {
+    const { top, root } = repo();
+    writeFileSync(join(top, '.gitignore'), 'node_modules\n');
+    sh(top, 'commit', '-qam', 'ignore dependencies');
+    const base = sh(top, 'rev-parse', 'HEAD');
+    mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
+    const worktrees = gitWorktrees(root, ENV);
+    const checkout = await worktrees.add('one', base);
+    writeFileSync(join(checkout.dir, 'src/c.txt'), 'c\n');
+
+    const changes = await worktrees.delta(checkout);
+
+    expect(changes.map((change) => change.path)).toEqual(['src/c.txt']);
+  });
+
+  it('does not link dependencies when git would track the link', async () => {
+    const { root, base } = repo();
+    mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
+
+    const checkout = await gitWorktrees(root, ENV).add('one', base);
+
+    expect(existsSync(join(checkout.dir, 'node_modules'))).toBe(false);
   });
 });

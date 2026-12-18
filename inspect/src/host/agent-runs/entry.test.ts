@@ -1,18 +1,27 @@
 import { describe, expect, it } from 'vitest';
+import { SwitchPhase, type TreeSwitch } from '../tree-switch';
 import { agentEntry, type Entered } from './entry';
 
-function setup(found: Record<string, { dir: string; agent: string; working: boolean }> = { abc12345: { dir: '/tree/abc12345', agent: 'Claude Code', working: false } }) {
+function setup(found: Record<string, { dir: string; agent: string; working: boolean }> = { abc12345: { dir: '/tree/abc12345', agent: 'Claude Code', working: false } }, fail: Error | null = null) {
+  const moves: TreeSwitch[] = [];
   const roots: (string | null)[] = [];
   const posts: (Entered | null)[] = [];
   let workspace = '/site';
   const entry = agentEntry({
     find: (id) => found[id] ?? null,
     where: () => workspace,
-    useRoot: async (dir) => void (roots.push(dir), (workspace = dir ?? '/site')),
+    useRoot: async (dir) => {
+      if (fail) {
+        throw fail;
+      }
+      roots.push(dir);
+      workspace = dir ?? '/site';
+    },
+    moving: (state) => void moves.push(state),
     post: (entered) => void posts.push(entered)
   });
 
-  return { entry, roots, posts };
+  return { entry, roots, posts, moves };
 }
 
 describe('entering an agent worktree', () => {
@@ -50,6 +59,8 @@ describe('entering an agent worktree', () => {
 
     await t.entry.enter('nope');
     await t.entry.leave();
+
+    expect(t.moves.at(-1)).toEqual({ phase: SwitchPhase.Idle, run: null, error: null });
 
     expect(t.roots).toEqual([]);
     expect(t.posts).toEqual([]);
@@ -93,5 +104,36 @@ describe('entering an agent worktree', () => {
     await t.entry.listed([{ id: 'abc12345', working: false }]);
 
     expect(t.roots).toEqual(['/tree/abc12345']);
+  });
+
+  it('shows it is opening the copy the moment Follow is pressed', async () => {
+    const t = setup();
+
+    const entering = t.entry.enter('abc12345');
+
+    expect(t.moves).toEqual([{ phase: SwitchPhase.Moving, run: 'abc12345', error: null }]);
+    await entering;
+    expect(t.moves.at(-1)).toEqual({ phase: SwitchPhase.Idle, run: null, error: null });
+  });
+
+  it('shows the failure and stays where it was when the copy cannot open', async () => {
+    const t = setup(undefined, new Error('no dev server'));
+
+    await t.entry.enter('abc12345');
+
+    expect(t.moves.at(-1)).toEqual({ phase: SwitchPhase.Failed, run: 'abc12345', error: 'no dev server' });
+    expect(t.posts).toEqual([]);
+  });
+
+  it('shows it is moving back as well', async () => {
+    const t = setup();
+    await t.entry.enter('abc12345');
+    t.moves.length = 0;
+
+    const leaving = t.entry.leave();
+
+    expect(t.moves).toEqual([{ phase: SwitchPhase.Moving, run: null, error: null }]);
+    await leaving;
+    expect(t.moves.at(-1)).toEqual({ phase: SwitchPhase.Idle, run: null, error: null });
   });
 });
