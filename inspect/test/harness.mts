@@ -47,6 +47,10 @@ import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import { searchIcons } from '../src/host/icon-search.ts';
 import { dataHost } from '../src/host/data/data-host.ts';
 import { Audience } from '../src/host/data/data-model.ts';
+import { profileHost, type AnswerInput, type ProfileView } from '../src/host/onboarding-profile.ts';
+import { memoryProfileStore } from '../src/host/profile-store.ts';
+import { profileChoices } from '../src/host/profile-usage.ts';
+import { startFor } from '../../src/lib/onboarding/profile.ts';
 import { Decision } from '../src/host/content/publish-policy.ts';
 import { realPg } from '../src/host/data/pg-port.ts';
 import { realHttp } from '../src/host/data/source-http.ts';
@@ -192,6 +196,27 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
   });
   const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
+  const profileServer = { signedIn: false, answers: null as AnswerInput | null, skipped: false, sent: [] as AnswerInput[], usage: [] as string[] };
+  const profileStore = memoryProfileStore();
+  const profileView = (): ProfileView => ({ pending: !profileServer.answers && !profileServer.skipped, answered: profileServer.answers !== null, ask: false, orgId: 'org1', canInvite: true, roles: ['developer'], start: startFor(null), max: 5 });
+  const profile = profileHost({
+    api: {
+      onboarding: async () => profileView(),
+      answerOnboarding: async (input) => (profileServer.sent.push(input), (profileServer.answers = input), profileView()),
+      skipOnboarding: async () => ((profileServer.skipped = true), profileView())
+    },
+    signedIn: async () => profileServer.signedIn,
+    store: profileStore,
+    now: Date.now,
+    shown: (view) => void reply({ kind: ToView.Profile, profile: view }),
+    invited: () => undefined,
+    onanswered: (answers) => void profileServer.usage.push(...profileChoices(answers)),
+    onskipped: () => void profileServer.usage.push('skipped')
+  });
+  const signInProfile = async () => {
+    profileServer.signedIn = true;
+    await profile.show();
+  };
   const reply = (m: unknown) => {
     if (!visitor) {
       return deliver(m);
@@ -459,6 +484,12 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.DictateStop) {
       voice.stop();
     }
+    if (m.kind === ToHost.ProfileAnswer) {
+      await profile.answer({ role: m.role, setting: m.setting, teamSize: m.teamSize, foundVia: m.foundVia });
+    }
+    if (m.kind === ToHost.ProfileSkip) {
+      await profile.skip();
+    }
     if (m.kind === ToHost.Ready) {
       await destination?.resume();
       await showApp();
@@ -467,6 +498,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       running.onLogin?.(() => void browserSession?.loginSeen());
       await comments.show();
       await settingsShown();
+      await profile.show();
     }
     if (m.kind === ToHost.SignInSync) {
       await browserSession?.sync((m as unknown as { browser: Browser }).browser);
@@ -856,7 +888,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { applied, talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, peer, startAs };
+  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

@@ -15,11 +15,17 @@ If the browser does not reach your computer within 90 seconds, or you run `npx f
 
 The session is stored on your machine in `~/.config/feega/session.json`, readable only by you. The desktop app, the editor, the VS Code extension and `npx feega` use that file, so signing in or out on any of them shows up on the others immediately.
 
-## Right after your first sign-in
+## Two quick questions
 
-Two questions appear, each answered with one tap: **What do you do?** (Developer, Designer, Marketing, Product, Founder or Other) and **Where do you work?** (Freelance, Agency, Startup, Company or Personal project). For an agency or a company a third tap asks the team size. An optional last question asks how you found Feega. The answers decide where you start: freelancers and agencies are pointed to [Invite a client](/more/invite-client/) and Feega Studio, everyone else to the editor basics.
+The editor asks everyone, signed in or not, with a card in the corner. **What do you do?** (Developer, Designer, Marketing, Product, Founder or Other) and **Where do you work?** (Freelance, Agency, Startup, Company or Personal project) take one tap each. For an agency or a company a third tap asks the team size. An optional last question asks how you found Feega. The answers decide where you start: freelancers and agencies are pointed to [Invite a client](/more/invite-client/) and Feega Studio, everyone else to the editor basics.
 
-An **Invite your team** step follows, with up to five email addresses. Invitees join as Developers. If you are a freelancer or an agency you can invite them as Content editors instead. Both steps appear in the browser and in the editor tour, and both can be skipped. Signing in stays optional.
+Skip is always there. If you skip, Feega asks once more after a week and never again. Answers are saved on your machine in `~/.feega/profile.json`. When you sign in they are sent to your account, unless the account already has answers: those are never overwritten.
+
+With telemetry on, the answers are also sent as anonymous usage events, tied to the install and never to a name or an email. `FEEGA_TELEMETRY=0` or `DO_NOT_TRACK=1` turns that off and the answers stay local. See [Telemetry](/integrations/telemetry/).
+
+## Invite your team
+
+After sign-in, the editor tour offers to invite up to five people by email. Invitees join as Developers. If you are a freelancer or an agency you can invite them as Content editors instead. It can be skipped. Signing in stays optional.
 
 ## Your name and picture
 

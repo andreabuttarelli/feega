@@ -186,6 +186,8 @@ import { githubHost } from './github-account';
 import { figmaHost } from './figma-import';
 import { appsHost } from './apps-host';
 import { profileHost } from './onboarding-profile';
+import { memoryProfileStore } from './profile-store';
+import { profileChoices } from './profile-usage';
 import { teamsHost } from './teams-host';
 import { CLOUD_BASE } from './cloud-api';
 import { diskFiles } from './invite/disk-files';
@@ -571,7 +573,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     device: deviceNameOf(hostname())
   });
   const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list, manageUrl: platform.teams?.teamUrl ?? null }), openExternal: platform.openExternal, reseen: projects.reseen });
-  const profile = profileHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (view) => post({ kind: ToView.Profile, profile: view }), invited: (results) => post({ kind: ToView.TeamInvited, results }) });
+  const profile = profileHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), store: platform.profile ?? memoryProfileStore(), now: Date.now, shown: (view) => post({ kind: ToView.Profile, profile: view }), invited: (results) => post({ kind: ToView.TeamInvited, results }), onanswered: (answers) => profileChoices(answers).forEach((choice) => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'completed', choice })), onskipped: () => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'skipped' }) });
   const github = githubHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (menu) => post({ kind: ToView.Github, menu }), openExternal: platform.openExternal });
   let lastImpact: string | undefined;
   let onboardingStep: string | undefined;

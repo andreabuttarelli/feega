@@ -8,6 +8,7 @@ import { Collection } from '../../../packages/library/src/collections';
 import { OnboardingOutcome, OnboardingStep, ToHost, type HostMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
+import { memoryProfileStore } from './profile-store';
 import { StartCause } from './start-cause';
 import { Stored, type Platform } from './platform';
 import { inspectSession } from './session';
@@ -111,6 +112,43 @@ describe('onboarding in the usage stream', () => {
 
   it('keeps the step ids the server accepts', () => {
     expect(Object.values(OnboardingStep)).toEqual(['welcome', 'agent', 'local_agents', 'agents', 'sign_in', 'profile', 'team', 'live_share', 'relay', 'support', 'chat']);
+  });
+});
+
+describe('profile answers in the usage stream', () => {
+  const INSTALL_ID = '3f1c9a52-5b0e-4c1d-9a54-0d2f6f1e7a10';
+  const profileEvents = (t: ReturnType<typeof setup>) => t.sent.filter((e) => e.event === 'onboarding_step' && e.step === 'profile');
+
+  it('reports the answers of a signed-out user as choices on the install id, with no free text', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.ProfileAnswer, role: 'designer', setting: 'company', teamSize: '200+', foundVia: 'ai' });
+    await t.session.stop();
+
+    expect(profileEvents(t).map((e) => [e.outcome, e.choice])).toEqual([
+      ['completed', 'role:designer'],
+      ['completed', 'setting:company'],
+      ['completed', 'team_size:200_plus'],
+      ['completed', 'found_via:ai']
+    ]);
+    expect(new Set(profileEvents(t).map((e) => e.install_id))).toEqual(new Set([INSTALL_ID]));
+  });
+
+  it('reports a skip', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.ProfileSkip });
+    await t.session.stop();
+
+    expect(profileEvents(t).map((e) => [e.outcome, e.choice])).toEqual([['skipped', undefined]]);
+  });
+
+  it('sends nothing when telemetry is off, and still keeps the answers', async () => {
+    const profile = memoryProfileStore();
+    const t = setup(SVELTEKIT, { profile, usage: { identity: () => ({ installId: INSTALL_ID, version: '1.0.0', editor: Editor.Npx, os: 'linux', arch: 'x64', device: Device.Cli }), enabled: () => false, send: async () => undefined, every: () => () => undefined } });
+    await t.send({ kind: ToHost.ProfileAnswer, role: 'designer', setting: 'personal' });
+    await t.session.stop();
+
+    expect(profileEvents(t)).toEqual([]);
+    expect((await profile.read()).answers).toMatchObject({ role: 'designer', setting: 'personal' });
   });
 });
 

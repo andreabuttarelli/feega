@@ -8,8 +8,7 @@
   import { AGENT_LOGOS } from './agent-logos';
   import { CLAUDE_CONNECTOR_LINK, CLAUDE_ROWS, LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, PEERS, SLIDES, slidesShown } from './onboarding-slides';
     import { ROLE_LABEL as ORG_ROLE_LABEL } from '../../../src/lib/org-roles';
-  import type { AnswerInput, InviteResult, ProfileView } from '../host/onboarding-profile';
-  import ProfileQuestions from './ProfileQuestions.svelte';
+  import type { InviteResult, ProfileView } from '../host/onboarding-profile';
   import { PROVIDER_BUTTONS, SKIP_LABEL } from './signin-providers';
   import { SNACKBAR_TEXT, copyFeedback, type Feedback } from './onboarding-copy';
   import Pixel from '@feega/pixel-icons/Pixel.svelte';
@@ -17,24 +16,17 @@
   import type { AcpAgent } from '../host/ai/acp-agents';
   import SupportList from './SupportList.svelte';
 
-  let { start = OnboardingStep.Welcome, account, profile = null, invited = null, support, agents, local, adapters, onaccount, onprofile = () => {}, onskipprofile = () => {}, oninvite = () => {}, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; profile?: ProfileView | null; invited?: InviteResult[] | null; onprofile?: (answer: AnswerInput) => void; onskipprofile?: () => void; oninvite?: (invite: { emails: string; role: string }) => void; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn, provider?: SignInProvider) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
+  let { start = OnboardingStep.Welcome, account, profile = null, invited = null, support, agents, local, adapters, onaccount, oninvite = () => {}, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; profile?: ProfileView | null; invited?: InviteResult[] | null; oninvite?: (invite: { emails: string; role: string }) => void; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn, provider?: SignInProvider) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
 
   const STATUS: Record<AdapterState, string> = { [AdapterState.Installing]: 'Downloading…', [AdapterState.Ready]: 'Ready', [AdapterState.Failed]: 'Could not download' };
 
   const MCP_KEY = 'mcp';
   const SKILL_KEY = 'skill';
 
-  let asked = $state(false);
   let emails = $state('');
   let inviteRole = $state('');
 
-  $effect(() => {
-    if (profile?.pending) {
-      asked = true;
-    }
-  });
-
-  const slides = $derived(slidesShown(asked));
+  const slides = $derived(slidesShown(Boolean(profile?.canInvite)));
   let index = $state(SLIDES.findIndex((slide) => slide.step === start));
   let feedback = $state<Feedback>({ copied: null, snackbar: false });
   let faqOpen = $state(false);
@@ -55,19 +47,8 @@
   const signing = $derived(slide.step === OnboardingStep.SignIn);
   const gated = $derived(signing && account.state !== AccountState.SignedIn);
   const together = $derived(slide.step === OnboardingStep.LiveShare);
-  const asking = $derived(slide.step === OnboardingStep.Profile);
   const inviting = $derived(slide.step === OnboardingStep.Team);
   const roleChoices = $derived(profile?.roles ?? []);
-
-  function answer(input: AnswerInput) {
-    onprofile(input);
-    index += 1;
-  }
-
-  function skipQuestions() {
-    onskipprofile();
-    index += 1;
-  }
 
   function focusables() {
     return [...(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
@@ -219,10 +200,6 @@
             {#if account.state === AccountState.Cancelled}<p class="hint">Sign-in cancelled or timed out.</p>{/if}
           {/if}
         </div>
-      {/if}
-
-      {#if asking}
-        <ProfileQuestions onanswer={answer} onskip={skipQuestions} />
       {/if}
 
       {#if inviting}

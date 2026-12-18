@@ -12,6 +12,7 @@ import type { SharePort } from './share/share-port-factory';
 import type { ProjectsApi } from './projects-sync';
 import type { TeamsApi } from './teams';
 import type { OnboardingStore } from './onboarding';
+import type { ProfileStore } from './profile-store';
 import type { SupportStore } from './support';
 import type { PluginsHost } from './plugins-session';
 import type { UsageHost } from './usage';
@@ -96,6 +97,7 @@ export type Platform = Transport & {
   teams?: TeamsApi;
   share?: SharePort;
   onboarding: OnboardingStore;
+  profile?: ProfileStore;
   notices?: NoticeHost;
   support?: SupportStore;
   plugins?: PluginsHost;

@@ -48,13 +48,6 @@ export const SLIDES: Slide[] = [
     body: 'Feega works with the coding agent you already use.'
   },
   {
-    step: OnboardingStep.Profile,
-    icon: PixelIcon.Components,
-    title: 'tell us about you',
-    body: 'Two taps. We use them to show you the right place to start.',
-    afterSignIn: true
-  },
-  {
     step: OnboardingStep.Team,
     icon: PixelIcon.Grid,
     title: 'invite your team',
@@ -112,6 +105,6 @@ export const PEERS = [
   { name: 'Luca', side: 'right' }
 ];
 
-export const slidesShown = (signedInPending: boolean): Slide[] => SLIDES.filter((slide) => !slide.afterSignIn || signedInPending);
+export const slidesShown = (canInvite: boolean): Slide[] => SLIDES.filter((slide) => !slide.afterSignIn || canInvite);
 
 export const slideIndexOf = (step: OnboardingStep): number => SLIDES.findIndex((slide) => slide.step === step);

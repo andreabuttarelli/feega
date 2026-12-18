@@ -43,7 +43,6 @@ describe('SLIDES order', () => {
       OnboardingStep.SignIn,
       OnboardingStep.LocalAgents,
       OnboardingStep.Agents,
-      OnboardingStep.Profile,
       OnboardingStep.Team,
       OnboardingStep.LiveShare,
       OnboardingStep.Relay,
@@ -62,13 +61,12 @@ describe('SLIDES order', () => {
 });
 
 describe('slidesShown', () => {
-  it('hides the profile and team steps until the account is signed in with the questions pending', async () => {
+  it('hides the team step until the account can invite', async () => {
     const { slidesShown } = await import('./onboarding-slides');
     const { OnboardingStep } = await import('../messages');
 
-    expect(slidesShown(false).map((slide) => slide.step)).not.toContain(OnboardingStep.Profile);
     expect(slidesShown(false).map((slide) => slide.step)).not.toContain(OnboardingStep.Team);
-    expect(slidesShown(true).map((slide) => slide.step)).toEqual(expect.arrayContaining([OnboardingStep.Profile, OnboardingStep.Team]));
+    expect(slidesShown(true).map((slide) => slide.step)).toEqual(expect.arrayContaining([OnboardingStep.Team]));
   });
 });
 
