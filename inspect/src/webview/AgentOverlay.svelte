@@ -102,7 +102,7 @@
     position: fixed;
     z-index: 31;
     top: 0;
-    left: 48px;
+    left: var(--rail-w, 44px);
     bottom: 0;
     width: min(var(--overlay-w, 640px), calc(100vw - 56px));
     max-width: 100%;
