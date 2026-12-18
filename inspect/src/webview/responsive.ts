@@ -1,6 +1,7 @@
 import { ALL_SIZES, Direction, activeAt, overriddenAt, type Breakpoint, type Breakpoints } from '@feega/live-edit/breakpoints';
 import { CLASS_RULE, LiveProp, Side, familyRule, type ClassRule, type StyleProp } from '@feega/live-edit/live-fields';
 import type { Row } from './controls';
+import { SIZES, Size } from './sizes';
 
 export const FOLLOW = 'follow';
 
@@ -23,12 +24,32 @@ export function writeTarget(choice: string, fixedSize: boolean, set: Breakpoints
   return fixedSize ? (activeAt(set, width)?.name ?? ALL_SIZES) : undefined;
 }
 
-export function badgeText(set: Breakpoints, target: string | undefined, width: number): string {
+export function badgeText(set: Breakpoints, target: string | undefined, width: number, device?: string): string {
   if (target === undefined) {
     return `editing: auto · ${width}px`;
   }
   const point = pointOf(set, target);
-  return `editing: ${point ? reach(set, point) : 'all sizes'}`;
+  const range = point ? reach(set, point) : 'all sizes';
+
+  return `editing: ${device ? `${device} · ` : ''}${range}`;
+}
+
+export type FrameScope = { target: string; device: string };
+
+const DESKTOP_WIDTH = SIZES[Size.Desktop].width!;
+
+const deviceOf = (width: number): string => Object.values(Size).map((size) => SIZES[size]).find((spec) => spec.width === width)?.label ?? `${width}px`;
+
+export function frameTarget(choice: string, width: number | null, set: Breakpoints): FrameScope | null {
+  if (width === null) {
+    return null;
+  }
+  const device = deviceOf(width);
+  if (choice === ALL_SIZES || (choice !== FOLLOW && pointOf(set, choice))) {
+    return { target: choice, device };
+  }
+
+  return { target: width >= DESKTOP_WIDTH ? ALL_SIZES : (activeAt(set, width)?.name ?? ALL_SIZES), device };
 }
 
 export const reachItems = (set: Breakpoints): { id: string; label: string }[] => [

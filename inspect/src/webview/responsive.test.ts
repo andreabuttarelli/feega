@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction } from '@feega/live-edit/breakpoints';
-import { FOLLOW, badgeText, overrideTitle, reachItems, rowOverrides, writeTarget } from './responsive';
+import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction, targetOf } from '@feega/live-edit/breakpoints';
+import { FOLLOW, badgeText, frameTarget, overrideTitle, reachItems, rowOverrides, writeTarget } from './responsive';
 import { ROWS } from './controls';
 
 const FIXED = true;
@@ -78,5 +78,51 @@ describe('rowOverrides', () => {
 describe('overrideTitle', () => {
   it('lists where the value is overridden', () => {
     expect(overrideTitle(['md', 'lg'], DEFAULT_BREAKPOINTS)).toBe('Overridden at md ≥ 768px, lg ≥ 1024px');
+  });
+});
+
+describe('frameTarget', () => {
+  const desktopFirst = { direction: Direction.DesktopFirst, points: [{ name: 'phone', px: 480 }, { name: 'tablet', px: 768 }] };
+
+  it('writes the base for the desktop frame', () => {
+    expect(frameTarget(FOLLOW, 1440, DEFAULT_BREAKPOINTS)).toEqual({ target: ALL_SIZES, device: 'Desktop' });
+  });
+
+  it('writes the tablet breakpoint for the tablet frame', () => {
+    expect(frameTarget(FOLLOW, 768, DEFAULT_BREAKPOINTS)).toEqual({ target: 'md', device: 'Tablet' });
+  });
+
+  it('writes the phone query for the phone frame on a desktop-first project', () => {
+    expect(frameTarget(FOLLOW, 390, desktopFirst)).toEqual({ target: 'phone', device: 'Phone' });
+  });
+
+  it('follows the real frame width, not the preset name', () => {
+    expect(frameTarget(FOLLOW, 1100, DEFAULT_BREAKPOINTS)).toEqual({ target: 'lg', device: '1100px' });
+  });
+
+  it('keeps a manual choice and still names the device', () => {
+    expect(frameTarget('lg', 768, DEFAULT_BREAKPOINTS)).toEqual({ target: 'lg', device: 'Tablet' });
+    expect(frameTarget(ALL_SIZES, 768, DEFAULT_BREAKPOINTS)).toEqual({ target: ALL_SIZES, device: 'Tablet' });
+  });
+
+  it('has no frame scope without a selection', () => {
+    expect(frameTarget(FOLLOW, null, DEFAULT_BREAKPOINTS)).toBeNull();
+  });
+});
+
+describe('badgeText with a device', () => {
+  it('prefixes the device', () => {
+    expect(badgeText(DEFAULT_BREAKPOINTS, 'md', 768, 'Tablet')).toBe('editing: Tablet · md ≥ 768px');
+    expect(badgeText(DEFAULT_BREAKPOINTS, ALL_SIZES, 1440, 'Desktop')).toBe('editing: Desktop · all sizes');
+  });
+});
+
+describe('frame scope to written place', () => {
+  it('tablet lands in a media query, desktop in the base rule', () => {
+    const tablet = frameTarget(FOLLOW, 768, DEFAULT_BREAKPOINTS)!;
+    const desktop = frameTarget(FOLLOW, 1440, DEFAULT_BREAKPOINTS)!;
+
+    expect(targetOf(DEFAULT_BREAKPOINTS, tablet.target)).toEqual({ variant: 'md', media: expect.anything() });
+    expect(targetOf(DEFAULT_BREAKPOINTS, desktop.target)).toEqual({ variant: '', media: null });
   });
 });

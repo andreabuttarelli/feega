@@ -53,7 +53,7 @@
   import { stillThere, themeBadge, writtenTheme } from './theme-pick';
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import type { Scales } from '@feega/live-edit/theme-scales';
-  import { FOLLOW, badgeText, reachItems, writeTarget } from './responsive';
+  import { FOLLOW, badgeText, frameTarget, reachItems, writeTarget } from './responsive';
   import { badgeOf } from './states';
   import Interactions from './Interactions.svelte';
   import Attributes from './Attributes.svelte';
@@ -1418,8 +1418,9 @@ import { canvasSurface } from './canvas-surface';
 
     return () => (current = false);
   });
-  const target = $derived(writeTarget(reach, size !== Size.Full, breakpoints, fit.width));
-  const reachBadge = $derived(badgeText(breakpoints, target, fit.width));
+  const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(reach, picked?.viewport ?? null, breakpoints) : null);
+  const target = $derived(frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width));
+  const reachBadge = $derived(badgeText(breakpoints, target, fit.width, frameScope?.device));
   $effect(() => {
     fit.width;
     untrack(() => {
@@ -3828,6 +3829,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function pickedInCanvas(pick: Pick | null, card: string | null) {
+    card && card !== pickedCard && (reach = FOLLOW);
     pickedCard = card ?? pickedCard;
     setSingle(pick);
   }
