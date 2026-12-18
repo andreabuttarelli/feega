@@ -122,7 +122,32 @@ await page.keyboard.up('Control');
 await page.waitForTimeout(SETTLE_MS);
 await page.screenshot({ path: join(OUT, `${TAG}-ready.png`) });
 
+const IDLE_MS = 4000;
+const idleFloor = () =>
+  page.evaluate(
+    (ms) =>
+      new Promise<{ fps: number; worstGap: number }>((resolve) => {
+        const t0 = performance.now();
+        let prev = t0;
+        let frames = 0;
+        let worst = 0;
+        const step = (now: number) => {
+          frames++;
+          worst = Math.max(worst, now - prev);
+          prev = now;
+          now - t0 < ms ? requestAnimationFrame(step) : resolve({ fps: Math.round((frames * 1000) / (now - t0)), worstGap: Math.round(worst) });
+        };
+        requestAnimationFrame(step);
+      }),
+    IDLE_MS
+  );
 const cdp = await page.context().newCDPSession(page);
+await cdp.send('Performance.enable');
+const busy = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration')?.value ?? 0;
+await page.mouse.move(430, 1080);
+const busyBefore = await busy();
+const floor = await idleFloor();
+const idleBusy = Math.round(((await busy()) - busyBefore) * 1000 / (IDLE_MS / 1000));
 const profile = process.env.PROFILE === '1';
 if (profile) {
   await cdp.send('Profiler.enable');
@@ -190,6 +215,7 @@ if (profile) {
 }
 
 console.log(`RESULT ${TAG}`);
+console.log(`idle floor: ${floor.fps} fps, worst frame gap ${floor.worstGap} ms, main thread busy ${idleBusy} ms/s`);
 console.log(['where', 'n', 'outline.median', 'outline.worst', 'bar.median', 'bar.worst', 'jank.median', 'jank.worst'].join('\t'));
 for (const [where, list] of Object.entries(results)) {
   console.log([where, list.length, median(list.map((t) => t.outline)), worst(list.map((t) => t.outline)), median(list.map((t) => t.bar)), worst(list.map((t) => t.bar)), median(list.map((t) => t.jank ?? null)), worst(list.map((t) => t.jank ?? null))].join('\t'));
