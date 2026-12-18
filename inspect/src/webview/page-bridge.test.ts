@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_READY, CAPTURED, FOCUSED, KEY, LINKS, OPEN_EXTERNAL, TEXT_CANCEL, TRACKED, TREE_RESULT } from '../messages';
+import { BRIDGE_READY, CAPTURED, FOCUSED, KEY, LINKS, OPEN_EXTERNAL, PREVIEW, PREVIEW_SETTLE, TEXT_CANCEL, TRACKED, TREE_RESULT } from '../messages';
 import { CAPTURE_TIMEOUT_MS, pageBridge } from './page-bridge';
 
 const ORIGIN = 'http://localhost:5173';
@@ -278,5 +278,24 @@ describe('typing preview', () => {
     bridge.previewSrc({ file: 'index.html', line: 5, col: 3 }, 'blob:x');
 
     expect(sent).toEqual([{ type: 'feega:preview', source: 'index.html:5:3', src: 'blob:x' }]);
+  });
+});
+
+describe('a style preview shown in every device frame', () => {
+  it('settles in every device frame, so undo can show in tablet and phone', () => {
+    pageWindow();
+    const sent = (into: unknown[]) => ({ postMessage: (message: unknown) => into.push(message) });
+    const active: unknown[] = [];
+    const sibling: unknown[] = [];
+    const frameOf = (win: unknown) => ({ src: `${ORIGIN}/`, contentWindow: win }) as unknown as HTMLIFrameElement;
+    const desktop = frameOf(sent(active));
+    const tablet = frameOf(sent(sibling));
+    const bridge = pageBridge(() => desktop, {} as never, undefined, () => [desktop, tablet]);
+    const source = { file: 'src/routes/+page.svelte', line: 3, col: 2 };
+
+    bridge.preview(source, { 'padding-left': '80px' });
+    bridge.settle(source);
+
+    expect(sibling.map((m) => (m as { type: string }).type)).toEqual([PREVIEW, PREVIEW_SETTLE]);
   });
 });

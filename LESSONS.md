@@ -1807,6 +1807,10 @@ prova si elimina con `deleteOrphanSnapshots`. Lo stato sta in `/app/admin/stats/
 
 **Signal:** after an edit the device frames keep the element missing or old, while the dev server serves the new code and a plain tab updates. **Cause:** `feega:freeze` pauses CSS animations; an element remounted by HMR with an entrance animation stays at its first keyframe (often `opacity: 0`). **Move:** the page editor never freezes (`Freezing.Never`) and thaws frames on entry; the Flows map thaws a frame when its files change. Reproduce with `inspect/test/page-frames-live.mts`, which adds an entrance animation to the fixture.
 
+### Undo shows in Desktop and not in Tablet or Phone
+
+**Signal:** after a right-bar edit, undo or redo updates Desktop while the other device frames keep the edited value. **Cause:** the style preview reached every frame but `settle` only the active one, so the preview stayed inline in the others. **Move:** a preview message and the message that removes it must have the same reach in `page-bridge.ts`.
+
 ### A canvas frame off screen never says it painted
 
 **Signal:** a live frame beside the viewport (the phone in the page view) shows only after `PAINT_FALLBACK_MS`, while the visible ones show at once. **Move:** Chromium throttles `requestAnimationFrame` in off-screen cross-origin iframes, so the bridge's `feega:painted` never fires there. A frame without a trusted picture is revealed on `load`; time page switches with `inspect/test/page-frames-perf.mts`, which marks off-screen frames with `*`.

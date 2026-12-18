@@ -765,7 +765,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.Undo || m.kind === ToHost.Revert || m.kind === ToHost.Redo) {
       const out = await (m.kind === ToHost.Redo ? edits.redo() : edits.undo());
       await history();
-      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '' } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '', fromHistory: m.kind !== ToHost.Revert } : { kind: ToView.Edited, ok: false, reason: out.reason });
     }
     if (m.kind === ToHost.SessionApply) {
       notes.push(JSON.stringify(await book?.apply()));
