@@ -9,6 +9,8 @@ sidebar:
 
 Click **Talk** and work as you normally do, saying what you want: "make this one bigger, then move that one up". A red dot and a timer show it is recording. Click again to send. Press Esc to throw the recording away.
 
+What you say appears above the button as you speak, grey while Feega is still listening and solid once it is sure. A final pass over the whole recording corrects it when you stop.
+
 While you talk, Feega notes with timestamps from the start of the audio:
 
 - the elements you select (file, line and label)

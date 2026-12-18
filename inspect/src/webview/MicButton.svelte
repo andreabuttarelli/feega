@@ -4,6 +4,7 @@
   import { DictationState, ToHost, type HostMessage } from '../messages';
   import { dictation } from './dictation.svelte';
   import { withDictated } from './dictation-text';
+  import { clearLive, live } from './live-text.svelte';
 
   type Props = { text: string; tohost: (message: HostMessage) => void };
 
@@ -28,10 +29,10 @@
   onMount(() => tohost({ kind: ToHost.DictateProbe }));
 
   $effect(() => {
-    dictation.heard;
-    if (waiting && dictation.text) {
-      waiting = false;
-      text = withDictated(before, dictation.text);
+    const { text: spoken, final } = live;
+    if (waiting && spoken) {
+      waiting = !final;
+      text = withDictated(before, spoken);
     }
   });
 
@@ -51,6 +52,7 @@
     }
     before = text;
     dictation.text = '';
+    clearLive();
     waiting = true;
     tohost({ kind: ToHost.DictateStart });
   }

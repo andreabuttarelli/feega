@@ -3,6 +3,7 @@
   import Mic from '@lucide/svelte/icons/mic';
   import { DictationState, TalkState, ToHost, type HostMessage } from '../messages';
   import { dictation } from './dictation.svelte';
+  import { clearLive, live } from './live-text.svelte';
   import { endTalk, talk } from './talk.svelte';
 
   type Props = { tohost: (message: HostMessage) => void };
@@ -51,6 +52,7 @@
       tohost({ kind: ToHost.TalkStop, events: endTalk() });
       return;
     }
+    clearLive();
     tohost({ kind: ToHost.TalkStart });
   }
 
@@ -69,6 +71,7 @@
 
 {#if dictation.state !== DictationState.Unavailable}
   <span class="talk">
+    {#if recording && live.text}<span class="live" class:partial={!live.final} role="status" data-testid="talk-live">{live.text}</span>{/if}
     {#if NOTICES[talk.state]}<span class="notice" role="status" data-testid="talk-notice">{NOTICES[talk.state]}</span>{/if}
     <button type="button" class="wide" class:on={recording} aria-pressed={recording} aria-label={recording ? 'Stop talking' : 'Talk to the Designer'} title={recording ? 'Stop and send to the Designer (Esc cancels)' : 'Talk to the Designer while you work'} data-testid="talk-button" onclick={toggle}>
       {#if recording}
@@ -134,6 +137,24 @@
     background: var(--ui-input-hover);
     color: var(--ui-text);
     font-size: var(--ui-text-xs);
+  }
+
+  .live {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    width: max-content;
+    max-width: 320px;
+    padding: 4px 8px;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input-hover);
+    color: var(--ui-text);
+    font-size: var(--ui-text-xs);
+    text-align: left;
+  }
+
+  .live.partial {
+    color: var(--ui-text-2);
   }
 
   @keyframes pulse {

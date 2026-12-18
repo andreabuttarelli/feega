@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findWhisper, transcriberOf, transcriptOf, type WhisperPort } from './whisper';
+import { findWhisper, partialOf, transcriberOf, transcriptOf, type WhisperPort } from './whisper';
 
 const json = (rows: { from: number; to: number; text: string }[]) => JSON.stringify({ transcription: rows.map((r) => ({ offsets: { from: r.from, to: r.to }, text: r.text })) });
 
@@ -65,5 +65,24 @@ describe('transcribing a recording', () => {
 
   it('gives null when the recognizer is missing', async () => {
     expect(await transcriberOf(rig([]).port)('/p/audio.caf')).toBeNull();
+  });
+});
+
+describe('reading the tail of a growing recording', () => {
+  it('starts from the offset it is given, in auto language, and returns only the words', async () => {
+    const t = rig();
+    const text = await partialOf(t.port)('/p/audio.caf', 9000);
+    const whisper = t.calls.find(([command]) => command.endsWith('whisper-cli'))!;
+
+    expect(whisper.slice(whisper.indexOf('-ot'), whisper.indexOf('-ot') + 2)).toEqual(['-ot', '9000']);
+    expect(whisper).toContain('auto');
+    expect(text).toBe('make this one bigger');
+  });
+
+  it('reads from the start when there is no offset', async () => {
+    const t = rig();
+    await partialOf(t.port)('/p/audio.caf', 0);
+
+    expect(t.calls.find(([command]) => command.endsWith('whisper-cli'))).not.toContain('-ot');
   });
 });

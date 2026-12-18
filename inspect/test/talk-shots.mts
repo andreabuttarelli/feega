@@ -44,6 +44,9 @@ await talkButton.click();
 await dot.waitFor({ timeout: 10_000 });
 await clickIn('h1');
 await page.waitForTimeout(1500);
+await page.locator('[data-testid=talk-live]').waitFor({ timeout: 5000 });
+assert.match(await page.locator('[data-testid=talk-live]').innerText(), /^make/, 'the words show while recording');
+await page.waitForTimeout(1500);
 await shot('3b-talk-recording');
 assert.match(await page.locator('[data-testid=talk-timer]').innerText(), /^0:0\d$/, 'the timer runs');
 

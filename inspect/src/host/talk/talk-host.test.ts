@@ -11,11 +11,15 @@ function rig() {
   const spawned: { recordTo: string }[] = [];
   const transcribed: string[] = [];
   const stops: number[] = [];
+  const streamed: string[] = [];
+  let streamStops = 0;
+  let partial: (text: string) => void = () => undefined;
   let emit: (event: HelperEvent) => void = () => undefined;
   const host = talkHost({
     root: () => '/project',
     clock: () => new Date('2026-12-18T10:15:00Z'),
     transcribe: async (audio) => (transcribed.push(audio), { text: 'make this one bigger', segments: [{ text: 'make this one bigger', t: 2000, d: 1500 }] }),
+    stream: (audio, on) => (streamed.push(audio), (partial = on), () => void streamStops++),
     spawn: async (on, recordTo) => {
       spawned.push({ recordTo });
       emit = on;
@@ -25,7 +29,7 @@ function rig() {
     post: (message) => void posted.push(message)
   });
 
-  return { host, posted, files, removed, spawned, transcribed, stops, emit: (event: HelperEvent) => emit(event), states: () => posted.map((m) => (m.kind === ToView.Talk ? m.state : null)) };
+  return { host, streamed, streamStops: () => streamStops, speak: (text: string) => partial(text), posted, files, removed, spawned, transcribed, stops, emit: (event: HelperEvent) => emit(event), states: () => posted.map((m) => (m.kind === ToView.Talk ? m.state : null)) };
 }
 
 const heardSelection = { t: 1500, kind: TalkKind.Select as const, source: 'src/Hero.svelte:12', label: 'h1 Plan your launch' };
@@ -84,6 +88,7 @@ describe('a talk on the host', () => {
       root: () => '/p',
       clock: () => new Date(),
       transcribe: async () => null,
+      stream: () => () => undefined,
       spawn: async () => Promise.reject(new Error('no compiler')),
       files: { ensure: async () => undefined, write: async () => undefined, remove: async () => undefined },
       post: (m) => void posted.push(m)
@@ -91,5 +96,25 @@ describe('a talk on the host', () => {
     await host.start();
 
     expect(posted.at(-1)).toMatchObject({ kind: ToView.Talk, state: TalkState.Failed });
+  });
+
+  it('shows the words while they are spoken', async () => {
+    const t = rig();
+    await t.host.start();
+    t.emit({ kind: HelperEventKind.Ready });
+    t.speak('make this');
+
+    expect(t.streamed).toEqual(['/project/.feega/talks/2026-12-18-101500/audio.caf']);
+    expect(t.posted.at(-1)).toEqual({ kind: ToView.Partial, text: 'make this' });
+  });
+
+  it('stops reading the recording once the helper is done', async () => {
+    const t = rig();
+    await t.host.start();
+    t.emit({ kind: HelperEventKind.Ready });
+    t.host.stop([]);
+    t.emit({ kind: HelperEventKind.Exit });
+
+    expect(t.streamStops()).toBe(1);
   });
 });

@@ -1,5 +1,6 @@
 import { DictationState, ToView, type ViewMessage } from '../../messages';
 import { HelperError, HelperEventKind, type HelperEvent } from './dictation-events';
+import type { Streamer } from './streamer';
 import type { Transcript } from './whisper';
 
 export type Helper = { stop: () => void };
@@ -9,6 +10,7 @@ export type DictationPort = {
   recordingPath: () => string;
   spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<Helper>;
   transcribe: (audio: string) => Promise<Transcript | null>;
+  stream: Streamer;
   post: (message: ViewMessage) => void;
 };
 
@@ -21,6 +23,7 @@ export function dictation(port: DictationPort) {
   let helper: Helper | null = null;
   let starting = false;
   let outcome = DictationState.Ready;
+  let unstream: () => void = () => undefined;
 
   const say = (state: DictationState, rest: { text?: string; final?: boolean; level?: number } = {}) => port.post({ kind: ToView.Dictation, state, ...rest });
 
@@ -37,12 +40,14 @@ export function dictation(port: DictationPort) {
   function heard(event: HelperEvent, audio: string) {
     if (event.kind === HelperEventKind.Ready) {
       say(DictationState.Listening);
+      unstream = port.stream(audio, (text) => port.post({ kind: ToView.Partial, text }));
     } else if (event.kind === HelperEventKind.Level) {
       say(DictationState.Listening, { level: event.level });
     } else if (event.kind === HelperEventKind.Error) {
       outcome = OUTCOME[event.code] ?? DictationState.Failed;
     } else if (event.kind === HelperEventKind.Exit) {
       helper = null;
+      unstream();
       const result = outcome;
       outcome = DictationState.Ready;
       if (result !== DictationState.Ready) {

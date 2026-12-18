@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DictationState, TalkState, ToHost, ToView, type HostMessage } from '../messages';
 import { TalkKind } from '../talk/timeline';
 import { dictation, dictationHeard } from './dictation.svelte';
+import { clearLive, liveHeard } from './live-text.svelte';
 import { noteTalk, talk, talkHeard } from './talk.svelte';
 import TalkButton from './TalkButton.svelte';
 
@@ -20,6 +21,7 @@ beforeEach(() => {
   sent = [];
   Object.assign(dictation, { state: DictationState.Unavailable, text: '', level: 0, heard: 0 });
   talk.state = TalkState.Idle;
+  clearLive();
   mounted = mount(TalkButton, { target: document.body, props: { tohost: (m: HostMessage) => void sent.push(m) } });
   dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready });
   flushSync();
@@ -68,5 +70,22 @@ describe('the Talk button', () => {
 
     expect(sent).toContainEqual({ kind: ToHost.TalkCancel });
     expect(sent.some((m) => m.kind === ToHost.TalkStop)).toBe(false);
+  });
+
+  it('shows the words while they are spoken, grey until they are final', () => {
+    heard(TalkState.Recording);
+    liveHeard({ kind: ToView.Partial, text: 'make this' });
+    flushSync();
+    const line = () => document.querySelector('[data-testid="talk-live"]');
+
+    expect(line()?.textContent).toBe('make this');
+    expect(line()?.classList.contains('partial')).toBe(true);
+  });
+
+  it('shows nothing when no one is recording', () => {
+    liveHeard({ kind: ToView.Partial, text: 'make this' });
+    flushSync();
+
+    expect(document.querySelector('[data-testid="talk-live"]')).toBeNull();
   });
 });

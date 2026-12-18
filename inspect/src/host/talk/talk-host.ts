@@ -4,6 +4,7 @@ import { TALKS_DIR, talkMessage } from '../../talk/talk-message';
 import type { TalkEvent } from '../../talk/timeline';
 import { HelperError, HelperEventKind, type HelperEvent } from '../dictation/dictation-events';
 import type { Helper } from '../dictation/dictation';
+import type { Streamer } from '../dictation/streamer';
 import type { Transcript } from '../dictation/whisper';
 
 export type TalkFiles = {
@@ -17,6 +18,7 @@ export type TalkPort = {
   clock: () => Date;
   spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<Helper>;
   transcribe: (audio: string) => Promise<Transcript | null>;
+  stream: Streamer;
   files: TalkFiles;
   post: (message: ViewMessage) => void;
 };
@@ -34,6 +36,7 @@ type Take = {
   id: string;
   dir: string;
   helper: Helper | null;
+  unstream: () => void;
   startedAt: number;
   events: TalkEvent[];
   outcome: TalkState;
@@ -69,9 +72,11 @@ export function talkHost(port: TalkPort) {
     if (event.kind === HelperEventKind.Ready) {
       current.startedAt = port.clock().getTime();
       say(TalkState.Recording);
+      current.unstream = port.stream(join(current.dir, AUDIO_FILE), (text) => port.post({ kind: ToView.Partial, text }));
     } else if (event.kind === HelperEventKind.Error) {
       current.outcome = OUTCOME[event.code] ?? TalkState.Failed;
     } else if (event.kind === HelperEventKind.Exit) {
+      current.unstream();
       void finish(current);
     }
   }
@@ -83,7 +88,7 @@ export function talkHost(port: TalkPort) {
       }
       const id = idOf(port.clock());
       const dir = join(port.root(), TALKS_DIR, id);
-      const current: Take = { id, dir, helper: null, startedAt: port.clock().getTime(), events: [], outcome: TalkState.Idle, cancelled: false };
+      const current: Take = { id, dir, helper: null, unstream: () => undefined, startedAt: port.clock().getTime(), events: [], outcome: TalkState.Idle, cancelled: false };
       take = current;
       say(TalkState.Preparing);
       try {

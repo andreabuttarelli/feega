@@ -348,6 +348,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
   import { dictationHeard } from './dictation.svelte';
+  import { liveHeard } from './live-text.svelte';
   import { noteTalk, talk, talkHeard } from './talk.svelte';
   import TalkButton from './TalkButton.svelte';
   import { TalkKind } from '../talk/timeline';
@@ -2663,7 +2664,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
-    [ToView.Dictation]: dictationHeard,
+    [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
+    [ToView.Partial]: liveHeard,
     [ToView.Talk]: talkHeard,
     [ToView.TalkDone]: (m) => sendTalk(m.text),
     [ToView.AgentDefs]: rosterHeard,

@@ -18,6 +18,7 @@ import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
 import { dictation } from '../src/host/dictation/dictation.ts';
 import { talkHost } from '../src/host/talk/talk-host.ts';
+import { streamerOf, type Streamer } from '../src/host/dictation/streamer.ts';
 import { HelperEventKind, type HelperEvent } from '../src/host/dictation/dictation-events.ts';
 import { Browser, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
@@ -157,7 +158,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
     return { stop: () => void setTimeout(() => on({ kind: HelperEventKind.Exit }), 100) };
   };
-  const voice = dictation({ supported: async () => true, recordingPath: () => '/tmp/harness.caf', spawn: fakeMic, transcribe: heardAloud, post: (m) => void deliver(m) });
+  const spokenWords = 'make this one bigger'.split(' ');
+  let wordsSoFar = 0;
+  const streamed = streamerOf({ partial: async () => spokenWords.slice(0, ++wordsSoFar).join(' '), every: (run) => { const timer = setInterval(run, 500); return () => clearInterval(timer); }, clock: () => Date.now() });
+  const stream: Streamer = (audio, on) => ((wordsSoFar = 0), streamed(audio, on));
+  const voice = dictation({ supported: async () => true, recordingPath: () => '/tmp/harness.caf', spawn: fakeMic, transcribe: heardAloud, stream, post: (m) => void deliver(m) });
   const talkFiles = new Map<string, string>();
   const talkSent: string[] = [];
   const talk = talkHost({
@@ -165,6 +170,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     clock: () => new Date(),
     spawn: fakeMic,
     transcribe: heardAloud,
+    stream,
     files: { ensure: async () => undefined, write: async (path, text) => void talkFiles.set(path, text), remove: async (path) => void talkFiles.delete(path) },
     post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
   });

@@ -107,7 +107,7 @@ The agent runs in your project folder. It can only read and write files inside i
 
 ## Dictation
 
-On a Mac with Xcode command line tools and the free [whisper.cpp](https://github.com/ggml-org/whisper.cpp) installed, a mic button sits next to send. Click it, speak, click again or press Esc to stop. After a moment of transcribing, the words land in the input for you to edit before sending.
+On a Mac with Xcode command line tools and the free [whisper.cpp](https://github.com/ggml-org/whisper.cpp) installed, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
 
 The language is detected from your voice, so you can speak Italian, English or a mix without choosing anything. There is no language setting.
 

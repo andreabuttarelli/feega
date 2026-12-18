@@ -8,6 +8,9 @@ function rig(supported = true, transcript: Transcript | null = { text: 'sposta q
   const posted: ViewMessage[] = [];
   const stops: number[] = [];
   const transcribed: string[] = [];
+  const streamed: string[] = [];
+  let streamStops = 0;
+  let partial: (text: string) => void = () => undefined;
   let emit: (event: HelperEvent) => void = () => undefined;
   const helper: Helper = { stop: () => void stops.push(1) };
   const d = dictation({
@@ -18,12 +21,13 @@ function rig(supported = true, transcript: Transcript | null = { text: 'sposta q
       return helper;
     },
     transcribe: async (audio) => (transcribed.push(audio), transcript),
+    stream: (audio, on) => (streamed.push(audio), (partial = on), () => void streamStops++),
     post: (message) => void posted.push(message)
   });
   const states = () => posted.map((m) => (m.kind === ToView.Dictation ? m.state : null));
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-  return { d, posted, stops, states, transcribed, settle, emit: (event: HelperEvent) => emit(event) };
+  return { d, posted, stops, states, transcribed, settle, streamed, streamStops: () => streamStops, speak: (text: string) => partial(text), emit: (event: HelperEvent) => emit(event) };
 }
 
 describe('dictation on the host', () => {
@@ -96,8 +100,27 @@ describe('dictation on the host', () => {
 
   it('reports a failure when the helper cannot start', async () => {
     const posted: ViewMessage[] = [];
-    const d = dictation({ supported: async () => true, recordingPath: () => '/tmp/x.caf', spawn: async () => Promise.reject(new Error('no compiler')), transcribe: async () => null, post: (m) => void posted.push(m) });
+    const d = dictation({ supported: async () => true, recordingPath: () => '/tmp/x.caf', spawn: async () => Promise.reject(new Error('no compiler')), transcribe: async () => null, stream: () => () => undefined, post: (m) => void posted.push(m) });
     await d.start();
     expect(posted.at(-1)).toEqual({ kind: ToView.Dictation, state: DictationState.Failed });
+  });
+
+  it('shows the words while they are spoken', async () => {
+    const t = rig();
+    await t.d.start();
+    t.emit({ kind: HelperEventKind.Ready });
+    t.speak('sposta questo');
+
+    expect(t.streamed).toEqual(['/tmp/take.caf']);
+    expect(t.posted.at(-1)).toEqual({ kind: ToView.Partial, text: 'sposta questo' });
+  });
+
+  it('stops reading the recording once the helper is done, before the final pass', async () => {
+    const t = rig();
+    await t.d.start();
+    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Exit });
+
+    expect(t.streamStops()).toBe(1);
   });
 });
