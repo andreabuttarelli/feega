@@ -4,9 +4,9 @@ import { LinkAction, matching, NOTHING_MATCHES, type LinkAsk, type Linked, Drift
 import { driftExceptions, ExceptionOp } from './design-config';
 import { driftOf } from './design-view';
 import { withSelectors } from './rule-selector';
-import type { fileEdits } from './file-edits';
+import type { DesignPass, fileEdits } from './file-edits';
 
-type Edits = Pick<ReturnType<typeof fileEdits>, 'colourDrift' | 'textDrift' | 'buttonScan' | 'typeScan' | 'driftLink' | 'driftExceptions' | 'designScan'>;
+type Edits = Pick<ReturnType<typeof fileEdits>, 'colourDrift' | 'textDrift' | 'buttonScan' | 'driftLink' | 'driftExceptions'>;
 
 type Written = Awaited<ReturnType<Edits['driftLink']>>;
 
@@ -31,13 +31,12 @@ export function driftHost({ root, edits, post, written, designShown }: Deps) {
     return { ...view, styles };
   }
 
-  async function show() {
+  async function show({ colour, text, buttons, types }: DesignPass) {
     const exceptions = await driftExceptions(root);
-    post({ kind: ToView.Drift, ...(await located(driftOf(await scans[DriftScope.Colour]([]), exceptions))) });
-    const text = await edits.textDrift([]);
+    post({ kind: ToView.Drift, ...(await located(driftOf(colour, exceptions))) });
     post({ kind: ToView.TextDrift, ...(await located(driftOf(text, exceptions))), repeated: text.repeated });
-    post({ kind: ToView.Buttons, report: await edits.buttonScan(exceptions) });
-    post({ kind: ToView.Typography, rows: await edits.typeScan() });
+    post({ kind: ToView.Buttons, report: buttons });
+    post({ kind: ToView.Typography, rows: types });
   }
 
   async function link(scope: DriftScope, token: string, at?: DriftPlace) {
@@ -51,7 +50,7 @@ export function driftHost({ root, edits, post, written, designShown }: Deps) {
     if (found) {
       await written(await edits.driftExceptions(ExceptionOp.Add, [exceptionOf(found)]));
     }
-    await show();
+    await designShown();
   }
 
   async function restore(scope: DriftScope, token: string, at: DriftPlace) {
@@ -59,7 +58,7 @@ export function driftHost({ root, edits, post, written, designShown }: Deps) {
     if (found) {
       await written(await edits.driftExceptions(ExceptionOp.Restore, [exceptionOf(found)]));
     }
-    await show();
+    await designShown();
   }
 
   async function exceptButton(at: DriftPlace) {
@@ -67,7 +66,7 @@ export function driftHost({ root, edits, post, written, designShown }: Deps) {
     if (found) {
       await written(await edits.driftExceptions(ExceptionOp.Add, [{ file: found.file, context: found.context, literal: `<${found.tag}` }]));
     }
-    await show();
+    await designShown();
   }
 
   async function apply(ask: LinkAsk): Promise<Linked> {

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { gitWorktrees } from './agent-runs/git-worktrees';
@@ -21,6 +21,14 @@ import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 
+const projectScans = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('./project-scan', async (original) => {
+  const real = await original<typeof import('./project-scan')>();
+
+  return { ...real, scanProject: (...args: Parameters<typeof real.scanProject>) => (projectScans.count++, real.scanProject(...args)) };
+});
+
 const FAKE = fileURLToPath(new URL('./ai/fake-acp-agent.mjs', import.meta.url));
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const ENV = { ...process.env, ...IDENTITY };
@@ -29,6 +37,7 @@ const WAIT_MS = 8000;
 const PAGE = '<h1>Hi</h1>\n';
 const AGENT_TEXT = 'written by the agent\n';
 const SCANNED_SOURCES = 4000;
+const SETTLE_MS = 3000;
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -379,6 +388,41 @@ describe('an agent run from the panel to the working tree', () => {
     expect(enteredAt).toBeGreaterThan(-1);
     expect(designAt === -1 || designAt > enteredAt).toBe(true);
     await eventually(() => t.sent.findIndex((m, at) => at >= start && m.kind === ToView.Design) > -1);
+    await t.session.stop();
+  });
+
+  it('reads the project once for the whole design view of a new tree', async () => {
+    const t = setup({ sources: SCANNED_SOURCES });
+    await t.ask('disk src/Other.svelte');
+    await t.reviewed();
+    const [run] = t.runs();
+    await t.send({ kind: ToHost.DesignRead });
+    await eventually(() => t.sent.some((m) => m.kind === ToView.Typography));
+    const start = t.sent.length;
+    projectScans.count = 0;
+
+    await t.send({ kind: ToHost.AgentRunEnter, id: run.id });
+    await eventually(() => t.sent.slice(start).some((m) => m.kind === ToView.Typography));
+
+    expect(projectScans.count).toBe(1);
+    await t.session.stop();
+  });
+
+  it('drops the design view of a tree that was left before it finished', async () => {
+    const t = setup({ sources: SCANNED_SOURCES });
+    await t.ask('disk src/Other.svelte');
+    await t.reviewed();
+    const [run] = t.runs();
+    await t.send({ kind: ToHost.DesignRead });
+    await eventually(() => t.sent.some((m) => m.kind === ToView.Typography));
+    const start = t.sent.length;
+
+    await t.send({ kind: ToHost.AgentRunEnter, id: run.id });
+    await t.send({ kind: ToHost.AgentRunLeave });
+    await eventually(() => t.sent.slice(start).some((m) => m.kind === ToView.Typography));
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+
+    expect(t.sent.slice(start).filter((m) => m.kind === ToView.Typography)).toHaveLength(1);
     await t.session.stop();
   });
 

@@ -2064,8 +2064,12 @@ Segnale: flow rotti con "Element not found" o fermi sullo stesso passo. Cause tr
 
 ### Follow aspetta la scansione del design, non il worktree
 Segnale: nell'app desktop il velo "Switching…" resta 6-15 s dopo che il frame del worktree è già visibile, su un progetto grande (radice di questo repo); l'harness con sessione reale non lo vede perché `designRead` è falso. Causa: `useTree` attendeva `showDesign` (una scansione completa del progetto più quattro scansioni di drift) prima di postare `AgentEntered`. Mossa: `useTree` non attende più `showDesign`; il test `shows the worktree before the design scan of the new tree is done` usa 4000 sorgenti perché la scansione sia sempre più lenta del resto. Misura nell'app vera (`desktop/dist`, Playwright `_electron`, `userData` con `settings.json`: `openDirs`, `skipped`): non cliccare "skip" nel pannello profilo, avvia le run proattive e sporca la misura; un Follow subito dopo un Back sente ancora la scansione in corso (2 s con 25 s di pausa, 5-8 s senza).
+
 ### playwright-core impacchettato cerca package.json e browsers.json accanto al bundle
 Segnale: `Cannot find module '.../dist/package.json'` al primo require del bundle. Il pacchetto calcola la
 radice come `__dirname/..`. Mossa: il bundle sta in `launcher/playwright/lib/shot.cjs`, con `package.json` e
 `browsers.json` copiati in `launcher/playwright/` da `build.mjs`. Il binario di Electron non e un Chromium per
 Playwright: `executablePath` verso Electron si blocca, niente fallback.
+
+### Un cambio di albero legge il progetto una volta sola
+Segnale: dopo ogni Follow, Back o cambio di branch la scansione del design resta occupata 6-12 s e un Follow subito dopo un Back la sente ancora. Causa: `showDesign` lanciava `designScan` più quattro scansioni di drift, ciascuna con la propria `projectSources` (5 letture dell'intero progetto), e una scansione di un albero già lasciato continuava a girare. Mossa: `designPass` legge i sorgenti una volta e calcola design e drift insieme; `showDesign` annulla il passaggio precedente con un `AbortController` e scarta quello obsoleto. I test `reads the project once for the whole design view of a new tree` e `drops the design view of a tree that was left before it finished` (4000 sorgenti) lo tengono. Misura con 4000 sorgenti da 60 righe: Follow 3,6 s a 2,9 s, Back 3,4 s a 2,7 s, Follow-Back-Follow a raffica 8,5 s a 3,2 s, letture da 5 a 1 per passaggio.

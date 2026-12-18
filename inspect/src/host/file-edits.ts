@@ -86,6 +86,8 @@ export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: numbe
 
 export type Written = { ok: true; path: string; written: string; note?: string; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
+export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
+
 type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
 type CssWriter = { write: (read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope?: Scope, inner?: string, state?: ElementState, media?: string | null, within?: string | null) => Promise<Changes>; note?: string };
@@ -370,12 +372,22 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
 
-  async function projectSources(): Promise<{ path: string; text: string }[]> {
+  async function projectSources(signal?: AbortSignal): Promise<{ path: string; text: string }[]> {
     const scan = await scanProject(root, Infinity);
     const paths = [...new Set([...scan.sheets, ...scan.sources].map((full) => relative(root, full)).concat(FONT_CONFIGS))];
-    const read = readNow();
+    const live = readNow();
+    const read: ReadFile = async (path) => (signal?.aborted ? null : live(path));
     const files = await Promise.all(paths.map(async (path) => ({ path, text: await read(path) })));
     return files.filter((f): f is { path: string; text: string } => f.text !== null);
+  }
+
+  async function designPassed(exceptions: Exception[], signal: AbortSignal): Promise<DesignPass | null> {
+    const sources = await projectSources(signal);
+    if (signal.aborted) {
+      return null;
+    }
+
+    return { items: scanDesign(sources), colour: scanUnlinked(sources, []), text: scanUnlinkedText(sources, []), buttons: scanButtons(sources, exceptions), types: scanTypography(sources) };
   }
 
   async function designApplied(edit: DesignEdit): Promise<Written> {
@@ -913,6 +925,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     edit: (ask: EditAsk) => inTurn(() => edited(ask)),
     editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
     designScan: (): Promise<Item[]> => inTurn(async () => scanDesign(await projectSources())),
+    designPass: (exceptions: Exception[], signal: AbortSignal) => inTurn(() => designPassed(exceptions, signal)),
     motionScan: () => inTurn(motionScanned),
     motion: (edit: MotionEdit) => inTurn(() => motionWritten(edit)),
     motionAdd: (at: string) => inTurn(() => motionAdded(at)),

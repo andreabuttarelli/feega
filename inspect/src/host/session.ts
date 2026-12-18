@@ -92,6 +92,7 @@ import { SignedIn, shareSession } from './share/share-session';
 import { copyImage, previewImage } from './image-copy';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
+import { driftExceptions } from './design-config';
 import { ignoredProblems } from './ignored-config';
 import { sessions, type Saved } from './git-session/sessions';
 import { AgentCheckout, checkoutOf } from './agent-runs/checkout';
@@ -1548,7 +1549,20 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const drift = driftHost({ root, edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
   let designRead = false;
-  const showDesign = () => ((designRead = true), edits.designScan().then((items) => post({ kind: ToView.Design, items: viewOf(items) })).then(drift.show));
+  let designPass = new AbortController();
+
+  async function showDesign() {
+    designRead = true;
+    designPass.abort();
+    const mine = (designPass = new AbortController());
+    const pass = await edits.designPass(await driftExceptions(root), mine.signal);
+    if (!pass || mine.signal.aborted) {
+      return;
+    }
+
+    post({ kind: ToView.Design, items: viewOf(pass.items) });
+    await drift.show(pass);
+  }
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
   async function revert(id: number | null) {
