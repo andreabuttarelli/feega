@@ -4,7 +4,7 @@ No third-party source code is vendored in this repository. The extension build b
 
 ## node-datachannel and libdatachannel
 
-`npx feega` lists `node-datachannel` 0.33.x as an optional dependency: N-API bindings for libdatachannel, used for direct share connections. The desktop app ships the prebuilt binary of its platform next to the bundled CLI. Both are released under the Mozilla Public License 2.0 (https://github.com/murat-dogan/node-datachannel, https://github.com/paullouisageneau/libdatachannel). Feega uses them unmodified, installed from npm, at the version and checksum the lockfile pins. Their source is available at those addresses.
+`npx feega` lists `node-datachannel` 0.33.x as an optional dependency: N-API bindings for libdatachannel, used for direct share connections. The desktop app and each platform build of the VS Code extension ship the prebuilt binary of their platform. Both are released under the Mozilla Public License 2.0 (https://github.com/murat-dogan/node-datachannel, https://github.com/paullouisageneau/libdatachannel). Feega uses them unmodified, installed from npm, at the version and checksum the lockfile pins. Their source is available at those addresses.
 
 ## Inter Bold
 

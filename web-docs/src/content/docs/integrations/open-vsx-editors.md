@@ -18,8 +18,8 @@ codium --install-extension AndreaButtarelli.feega
 
 ## Trae
 
-If Trae does not list Feega in its Extensions view, download the `.vsix` from the Open VSX page
-and run **Extensions: Install from VSIX...** in the command palette.
+If Trae does not list Feega in its Extensions view, download the `.vsix` for your platform from the
+Open VSX page (for example `darwin-arm64`, `win32-x64` or `linux-x64`) and run **Extensions: Install from VSIX...** in the command palette.
 
 ## Then
 

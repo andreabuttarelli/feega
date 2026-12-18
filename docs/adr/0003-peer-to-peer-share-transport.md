@@ -90,7 +90,14 @@ surfaces while they package a native addon on their own schedule:
   asar, so nothing needs unpacking. `scripts/p2p-addon.mjs` downloads the tarballs the root
   lockfile pins and refuses any whose integrity differs. Targets: macOS arm64 and x64, Windows and
   Linux x64 and arm64 (glibc). A signed build is still to be checked on each OS.
-- VS Code extension: needs one VSIX per platform. Not wired: relay only.
+- VS Code extension: one VSIX per platform (`vsce package --target`), each carrying the binary
+  package of its target in `dist/node_modules`, where the bundled host already resolves it. Targets:
+  darwin, win32, linux and alpine, x64 and arm64. A universal VSIX without the addon stays
+  published for every other platform (relay only). `scripts/package-vsix.mjs` builds them all and
+  the release workflow publishes them with the same version as `npx` and the desktop app. Chosen
+  over downloading the binary at first use: no network or extra host at activation, nothing to pin
+  separately from the lockfile, works offline and behind proxies, and the marketplace picks the
+  right file. The cost is about 9 MB per package.
 
 The host stays the enforcer of what the Worker no longer sees. The relay's request guards
 (`refusalOf`: blocked paths, viewers read only) move to `packages/share-protocol` and run on the

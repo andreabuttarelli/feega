@@ -25,7 +25,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
-      - run: npx vitest run inspect/src npx/src packages
+      - run: npx vitest run inspect/src npx/src packages scripts/p2p-addon.test.ts scripts/package-vsix.test.ts
 
   build:
     runs-on: ubuntu-24.04
@@ -46,11 +46,13 @@ jobs:
         run: node npx/build.mjs
       - run: npx -y @vscode/vsce@3 package --no-dependencies -o feega.vsix --baseImagesUrl "https://raw.githubusercontent.com/andreabuttarelli/feega/${GITHUB_REF_NAME}/inspect"
         working-directory: inspect
+      - name: One package per platform, with the direct-connection addon
+        run: node scripts/package-vsix.mjs -- --baseImagesUrl "https://raw.githubusercontent.com/andreabuttarelli/feega/${GITHUB_REF_NAME}/inspect"
       - uses: actions/upload-artifact@v4
         with:
           name: feega-build
           path: |
-            inspect/feega.vsix
+            inspect/*.vsix
             npx/dist
           retention-days: 7
 
@@ -84,7 +86,7 @@ jobs:
       - name: Visual Studio Marketplace
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx -y @vscode/vsce@3 publish --no-dependencies --packagePath inspect/feega.vsix --skip-duplicate
+        run: npx -y @vscode/vsce@3 publish --no-dependencies --packagePath inspect/feega.vsix inspect/feega-*.vsix --skip-duplicate
 
   openvsx:
     needs: [test, e2e]
@@ -107,7 +109,9 @@ jobs:
           fi
           PUBLISHER=$(node -p "require('./inspect/package.json').publisher")
           npx -y ovsx create-namespace "$PUBLISHER" -p "$OVSX_PAT" || echo "namespace $PUBLISHER already exists"
-          npx -y ovsx publish inspect/feega.vsix -p "$OVSX_PAT" --skip-duplicate
+          for VSIX in inspect/feega.vsix inspect/feega-*.vsix; do
+            npx -y ovsx publish "$VSIX" -p "$OVSX_PAT" --skip-duplicate
+          done
 
   npm:
     needs: [test, e2e]
@@ -153,7 +157,7 @@ jobs:
           awk -v head="## $V" '$0 == head { on = 1; next } /^## / { on = 0 } on' inspect/CHANGELOG.md > notes.md
           PREV=$(git tag -l 'release-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -1)
           [ -s notes.md ] || node scripts/release-notes.mjs "$PREV" "$GITHUB_REF_NAME" > notes.md
-          gh release create "$GITHUB_REF_NAME" inspect/feega.vsix --title "Feega $V" --notes-file notes.md || gh release upload "$GITHUB_REF_NAME" inspect/feega.vsix --clobber
+          gh release create "$GITHUB_REF_NAME" inspect/*.vsix --title "Feega $V" --notes-file notes.md || gh release upload "$GITHUB_REF_NAME" inspect/*.vsix --clobber
       - name: Refresh the landing version
         env:
           GH_TOKEN: ${{ github.token }}

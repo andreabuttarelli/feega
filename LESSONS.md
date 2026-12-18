@@ -2088,3 +2088,6 @@ Segnale: `docs/adr/0002-*` esiste due volte dopo due merge paralleli. Mossa: pri
 
 ### `extraResources` di electron-builder scarta ogni cartella `node_modules`
 Segnale: nell'app impacchettata una risorsa extra manca delle sue dipendenze native, anche con `filter: ["**/*"]`; `Resources/npx` ha il CLI ma non `node_modules`. Mossa: non copiarla come risorsa; scrivila in `afterPack` dentro `getResourcesDir(appOutDir)` (`desktop/scripts/after-pack.cjs`). Prima di firmare, perché il binario nativo entra nella firma.
+
+### Un VSIX per piattaforma: il binario nativo va in `dist/node_modules`, non nella root
+Segnale: l'addon nativo va dentro un VSIX per piattaforma e `.vscodeignore` ha `node_modules/**`. Mossa: `scripts/package-vsix.mjs` mette l'addon in `inspect/dist/node_modules`, che il bundle `dist/extension.cjs` risolve da solo e che `.vscodeignore` non tocca, poi lo rimuove dopo ogni target. Un VSIX universale senza addon resta pubblicato per le piattaforme senza binario.
