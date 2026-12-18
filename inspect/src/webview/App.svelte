@@ -4149,7 +4149,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     </div>
     <div class="tb-right">
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
-    {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={13} />Play</button>{/if}
+    {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" aria-label="Play" onclick={() => pageCommand.play++}><Play size={14} /></button>{/if}
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
@@ -4875,9 +4875,10 @@ import { FocusMode, type MountStatus } from './page-bridge';
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    width: var(--topbar-control-h);
     height: var(--topbar-control-h);
-    padding: 0 12px;
+    padding: 0;
     border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
     border-radius: var(--ui-radius-sm);
     background: transparent;
