@@ -1784,10 +1784,6 @@
     overflow-wrap: anywhere;
   }
 
-  .composer:focus-within {
-    border-color: var(--ui-accent);
-  }
-
   textarea {
     width: 100%;
     box-sizing: border-box;

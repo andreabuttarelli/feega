@@ -34,9 +34,9 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 10px 12px;
-    border: 1px solid var(--ui-accent);
+    border: 1px solid var(--ui-field-border);
     border-radius: var(--ui-radius-md);
-    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    background: var(--ui-input);
     color: var(--ui-text);
     font-size: var(--ui-text-sm, 13px);
     font-weight: 600;
