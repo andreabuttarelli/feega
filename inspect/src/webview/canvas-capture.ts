@@ -26,7 +26,6 @@ const loaded = (frame: HTMLIFrameElement) =>
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-<<<<<<< HEAD
 const paintedIn = (frame: HTMLIFrameElement) =>
   new Promise<void>((resolve) => {
     const done = () => (clearTimeout(timer), window.removeEventListener('message', heard), resolve());
@@ -34,9 +33,9 @@ const paintedIn = (frame: HTMLIFrameElement) =>
     const timer = setTimeout(done, LOAD_TIMEOUT_MS);
     window.addEventListener('message', heard);
   });
-=======
+
+const DRESS_SETTLE_MS = 300;
 export type Appearance = () => Record<string, unknown>[];
->>>>>>> 8ae1ae00d (Apply theme and previews to every device frame)
 
 const DEFAULT_STATE = 'default';
 export const DATA_PREFIX = 'feega-data:';
@@ -47,34 +46,25 @@ const targetOf = (job: SnapJob) => (job.state?.way === StateWay.Visit ? NOT_FOUN
 
 const tell = (frame: HTMLIFrameElement, state: string) => frame.contentWindow?.postMessage({ type: PAGE_STATE, state }, new URL(frame.src).origin);
 
-<<<<<<< HEAD
-async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>, painted: Promise<unknown>): Promise<Snap | null> {
-=======
-async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>, appearance: Appearance): Promise<Snap | null> {
->>>>>>> 8ae1ae00d (Apply theme and previews to every device frame)
+async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>, painted: Promise<unknown>, appearance: Appearance): Promise<Snap | null> {
   if (!(await ready)) {
     console.warn(`[feega] Pages canvas: ${job.target} did not finish loading`);
     return null;
   }
-<<<<<<< HEAD
-  let settled = Promise.race([painted, pause(SETTLE_MS)]);
-=======
   const dress = () => appearance().forEach((message) => frame.contentWindow?.postMessage(message, new URL(frame.src).origin));
   dress();
->>>>>>> 8ae1ae00d (Apply theme and previews to every device frame)
+  let settled = Promise.race([painted, pause(SETTLE_MS)]);
   if (job.state?.way === StateWay.Force) {
     const again = loaded(frame);
     tell(frame, job.state.kind);
     await again;
     settled = pause(SETTLE_MS);
   }
-<<<<<<< HEAD
   await settled;
-=======
-  await pause(SETTLE_MS / 2);
-  dress();
-  await pause(SETTLE_MS / 2);
->>>>>>> 8ae1ae00d (Apply theme and previews to every device frame)
+  if (appearance().length > 0) {
+    dress();
+    await pause(DRESS_SETTLE_MS);
+  }
   const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths });
   if ('reason' in shot) {
@@ -102,11 +92,7 @@ function capture(base: string, job: SnapJob, appearance: Appearance): Promise<Sn
   frame.src = urlIn(pageUrlOf(targetOf(job), base), job.context ?? Context.Open);
   document.body.appendChild(frame);
 
-<<<<<<< HEAD
-  return draw(frame, job, ready, painted).finally(() => frame.remove());
-=======
-  return draw(frame, job, ready, appearance).finally(() => frame.remove());
->>>>>>> 8ae1ae00d (Apply theme and previews to every device frame)
+  return draw(frame, job, ready, painted, appearance).finally(() => frame.remove());
 }
 
 export function capturer(base: string, appearance: Appearance = () => []) {
