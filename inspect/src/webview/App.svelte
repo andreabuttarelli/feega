@@ -495,6 +495,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const barShown = $derived(barSelection(mode, { picked, several }));
 
   function setSingle(pick: Pick | null) {
+    editing = editing && pick !== null && picked !== null && sourceText(pick.source) === sourceText(picked.source);
     picked = pick;
     tab = pick ? Tab.Properties : tab;
     selection = pick ? only(refOf(pick.source, pick.instanceIndex)) : NONE;
