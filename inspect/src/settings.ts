@@ -19,6 +19,7 @@ export enum SettingKey {
   NotifyReport = 'feegaInspect.notifyReport',
   RouteGenerators = 'feegaInspect.routeGenerators',
   Motion = 'feegaInspect.motion',
+  AutoReplayFlows = 'feegaInspect.autoReplayFlows',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
   AgentCheckout = 'feegaInspect.agentCheckout'
@@ -144,6 +145,12 @@ export const SETTINGS: SettingRow[] = [
     hint: 'Default for new projects. Current branch: edits change the files of your checked-out branch. Separate worktree: edits go to a Feega worktree on a new feega/edit branch, so your branch and uncommitted work are never touched; merge it, open a pull request or discard it from the top bar. Each project remembers its own choice.',
     fallback: DEFAULT_DESTINATION,
     choices: Object.values(EditDestination).map((value) => ({ value, label: EDIT_DESTINATIONS[value].label }))
+  },
+  {
+    key: SettingKey.AutoReplayFlows, group: SettingGroup.General,
+    label: 'Replay flows after edits',
+    hint: 'After you edit, Feega replays the recorded flows the edit touches in the background and warns you when one breaks.',
+    fallback: true
   },
   {
     key: SettingKey.Motion, group: SettingGroup.General,

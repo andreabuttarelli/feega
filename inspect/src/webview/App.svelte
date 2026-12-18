@@ -250,6 +250,7 @@ import { canvasSurface } from './canvas-surface';
   import type { CanvasOpen } from './canvas-open';
   import { RecordPhase, flowsState } from './flows-state.svelte';
   import { marksOf } from './flow-status';
+  import { autoReplay, type BrokenNotice } from './flow-auto-replay';
   import { FocusKind, type FlowsFocus } from './flows-focus';
   import { matchRoute } from '../route-match';
   import type { SnapTarget } from './snapshot-target';
@@ -542,6 +543,7 @@ import { canvasSurface } from './canvas-surface';
     toastTimer = setTimeout(() => (toast = null), TOAST_MS);
   }
   let remoteWrite = $state<{ path: string; agent: string } | null>(null);
+  let flowBroken = $state<BrokenNotice | null>(null);
   const undoRemoteWrite = () => {
     toHost({ kind: ToHost.Undo });
     remoteWrite = null;
@@ -1464,6 +1466,17 @@ import { canvasSurface } from './canvas-surface';
     }
   });
   const flowMarks = $derived(marksOf(flows.state.flows.map((f) => f.flow), flows.state.results, new Set(flows.state.stale)));
+  const autoReplayOn = $derived(settings?.[SettingKey.AutoReplayFlows] !== false);
+  const autoFlows = autoReplay({ flows, enabled: () => autoReplayOn, paused: () => server !== ServerState.Running, notify: (notice) => (flowBroken = notice) });
+  $effect(() => {
+    const idle = server === ServerState.Running && flows.state.phase === RecordPhase.Idle && autoReplayOn;
+    untrack(() => idle && autoFlows.poke());
+  });
+  const showBrokenFlow = (slug: string) => {
+    pageFocus = null;
+    landing = { kind: FocusKind.Flow, slug };
+    showView(ViewKind.PagesCanvas);
+  };
   let lastPath = '/';
 
   const bridge = pageBridge(() => pageFrame() ?? frame, {
@@ -2656,7 +2669,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (flows.touch(m.files), (filesChanged = { files: m.files }))),
+    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm)),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
@@ -4290,6 +4303,13 @@ import { canvasSurface } from './canvas-surface';
     {#if shown !== ViewKind.PagesCanvas && url}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
+    {#if flowBroken}
+      <div class="notice bad flow-broken" role="status" data-testid="flow-broken">
+        <span>Flow '{flowBroken.name}' broke at step {flowBroken.step}</span>
+        <button type="button" class="link" data-testid="flow-broken-show" onclick={() => showBrokenFlow(flowBroken!.slug)}>Show</button>
+        <CloseButton onclose={() => (flowBroken = null)} />
+      </div>
+    {/if}
     {#if flows.state.phase !== RecordPhase.Idle && shown !== ViewKind.PagesCanvas}<RecordingBar phase={flows.state.phase} steps={flows.state.rec?.actions.length ?? 0} onstop={() => flows.stop()} onsave={saveFlowAs} ondiscard={() => flows.discard()} />{/if}
     <ForcedStateFrame active={pageState} onreset={() => pickPageState(PageStateChoice.Default)} />
     <div class="backdrop" role="presentation" bind:this={stageEl} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
@@ -5688,6 +5708,17 @@ import { canvasSurface } from './canvas-surface';
     color: inherit;
     font: inherit;
     font-size: var(--ui-text-sm);
+  }
+
+  .flow-broken {
+    position: absolute;
+    right: var(--ui-space-3);
+    bottom: 64px;
+    z-index: 30;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--ui-space-2);
+    max-width: 360px;
   }
 
   .notice.bad {

@@ -120,7 +120,15 @@ Each step ends as passed, broken or not run. A broken step has a red outline, an
 
 The replay stops at the first broken step, and the steps after it stay not run. A flow row carries a badge: Passed, Broken, or Needs recheck. Results are kept until you close the editor.
 
-When you save a change to a page a flow passes through, or to a file holding an element the flow clicked, that flow gets a Needs recheck badge. Nothing is replayed for you: the badge stays until you replay the flow.
+When you save a change to a page a flow passes through, or to a file holding an element the flow clicked, that flow gets a Needs recheck badge and Feega replays it for you in the background.
+
+### Automatic replay
+
+Feega waits a second and a half after your last change, then replays the flows that need a recheck, one at a time. A flow that goes stale again while it replays is cancelled and started over. Nothing replays while the dev server reloads or while you record a flow. A removed button a flow clicks turns that flow Broken, with the broken step and the reason.
+
+When a flow that was passing breaks because of an edit, a small notice appears in the editor, in any view: `Flow 'Sign up' broke at step 2`, with a Show button that opens Flows on that flow. The notice clears by itself when the flow passes again.
+
+Turn it off with the setting `feegaInspect.autoReplayFlows`, or Replay flows after edits in the editor settings. The badge then stays until you replay the flow.
 
 Click a step to open its page in Design.
 

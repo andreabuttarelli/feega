@@ -27,6 +27,8 @@ export type FlowsDeps = {
   signIn: (account: TestAccount) => Promise<boolean>;
 };
 
+const CANCELLED = 'cancelled';
+
 const PASSWORD_FIELD = /pass/i;
 
 const secretFor = (account: TestAccount, name: string | undefined): string => (PASSWORD_FIELD.test(name ?? '') ? account.password : account.email);
@@ -49,11 +51,15 @@ export function flowsState(deps: FlowsDeps) {
     return account === null ? driver : { ...driver, act: (step) => driver.act(step.value === MASK ? { ...step, value: secretFor(account, step.name) } : step) };
   };
 
-  async function run(flow: Flow): Promise<Replayed> {
+  let replayToken = 0;
+
+  const abortable = (driver: ReplayDriver, token: number): ReplayDriver => ({ ...driver, act: async (step) => (token === replayToken ? driver.act(step) : { ok: false, error: CANCELLED }) });
+
+  async function run(flow: Flow, token: number): Promise<Replayed> {
     const attempt = () => {
       const driver = deps.driver(flow.viewport);
 
-      return replayFlow(flow, typing(driver)).finally(() => driver.close());
+      return replayFlow(flow, abortable(typing(driver), token)).finally(() => driver.close());
     };
     const result = await attempt();
     if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {
@@ -81,10 +87,12 @@ export function flowsState(deps: FlowsDeps) {
       return;
     }
     state.replaying = slug;
+    const token = ++replayToken;
+    const runOne = (flow: Flow) => run(flow, token);
     const all = state.flows.map((f) => f.flow);
     const parent = parentOf(found.flow, all);
-    const outcomes = parent ? [{ flow: found.flow, replayed: await replayBranch(parent, found.flow, run) }] : await replayFamily(found.flow, branchesOf(found.flow, all), run);
-    for (const outcome of outcomes) {
+    const outcomes = parent ? [{ flow: found.flow, replayed: await replayBranch(parent, found.flow, runOne) }] : await replayFamily(found.flow, branchesOf(found.flow, all), runOne);
+    for (const outcome of token === replayToken ? outcomes : []) {
       await keep(outcome);
     }
     state.replaying = null;
@@ -169,6 +177,9 @@ export function flowsState(deps: FlowsDeps) {
       deps.saveNotes(notes);
     },
     replay,
+    cancel() {
+      replayToken++;
+    },
     touch(files: string[]) {
       const touched = touchedFlows(state.flows.map((f) => f.flow), files);
       state.stale = [...new Set([...state.stale, ...touched])];
