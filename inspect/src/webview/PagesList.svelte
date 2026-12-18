@@ -120,7 +120,7 @@
       {/if}
       {@render glyph(PAGE_ICON[kindOf(node)])}
       <span class="tree-name">{@render marked(node.label)}</span>
-      {#if hasNoExample(node.row)}<span class="no-example" data-testid="no-example">no example</span>{/if}
+      {#if hasNoExample(node.row)}<span class="no-example" data-testid={node.row?.finding ? 'finding-example' : 'no-example'}>{node.row?.finding ? 'finding example…' : 'no example'}</span>{/if}
       {#if node.row && problemsOf(node.row.route)}<button type="button" class="issues" tabindex="-1" onclick={(e) => (e.stopPropagation(), onissue(problemsOf(node.row!.route)!))}><IssueBadge problems={problemsOf(node.row.route)!} /></button>{/if}
     </div>
   {:else}

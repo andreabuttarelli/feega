@@ -57,7 +57,8 @@ import { impeccableAudit } from '../src/host/design-audit/impeccable.ts';
 import { filesIn } from '../src/host/wiring.ts';
 import type { CommentDraft } from '../src/host/cloud-api.ts';
 import { entriesOf, insertAskOf } from '../src/host/library.ts';
-import { listRoutes } from '../src/host/project-routes.ts';
+import { listRoutes, listedFiles } from '../src/host/project-routes.ts';
+import { generatorPages, routeRuntime } from '../src/host/route-runtime.ts';
 import { listComponents } from '../src/host/component-list.ts';
 import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
@@ -182,6 +183,12 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     const seen = viewForVisitor(JSON.stringify(m), running.url.replace(/\/$/, ''), visitor, WEB).text;
     return seen ? deliver(JSON.parse(seen)) : undefined;
   };
+  const pageRoutes = routeRuntime({
+    base: () => running.upstream,
+    enabled: () => true,
+    files: async () => generatorPages(await listedFiles(appRoot)),
+    shown: async (routes) => void reply({ kind: ToView.Routes, routes })
+  });
   const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback]));
   const settingsShown = () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
   let closed = false;
@@ -671,7 +678,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await reply({ kind: ToView.Library, items: entriesOf(catalog) });
     }
     if (m.kind === ToHost.Routes) {
-      await reply({ kind: ToView.Routes, routes: await listRoutes(appRoot) });
+      const routes = await listRoutes(appRoot);
+      await reply({ kind: ToView.Routes, routes: pageRoutes.overlay(routes) });
+      void pageRoutes.run(routes);
     }
     if (m.kind === ToHost.Components) {
       await reply({ kind: ToView.Components, components: await listComponents(appRoot, async (file) => (await usageIndex(appRoot).usersOf(file)).map((site) => site.file)) });

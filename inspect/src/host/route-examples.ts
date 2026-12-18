@@ -6,6 +6,7 @@ import { linksOf } from './route-links';
 import { entriesOf, hasGenerator } from './route-entries';
 import { pageOfFile, type PageRoute } from './page-route';
 import { listFiles } from './project-scan';
+import { Verdict, matcherNames, matchersOf } from './route-matchers';
 import { dataPaths } from './route-data';
 import { contentFilesOf, contentPaths } from './route-content';
 import { NOISY_FILE, isPlaceholder } from './route-noise';
@@ -74,18 +75,22 @@ export async function withSourced(appRoot: string, files: string[], routes: Page
     return routes;
   }
   const declared = new Set(routes.map((page) => page.route));
+  const concrete = (await linkedPaths(appRoot)).filter((path) => !declared.has(path));
   const linked = assignExamples(
     dynamic.map((page) => page.route),
-    (await linkedPaths(appRoot)).filter((path) => !declared.has(path))
+    concrete
   );
+  const verdictOf = await matchersOf(appRoot);
+  const allowed = (route: string, paths: string[]) => paths.filter((path) => verdictOf(route, path) !== Verdict.Rejects);
+  const linkedTo = (route: string) => (Object.keys(matcherNames(route)).length > 0 ? allowed(route, concrete) : linked[route]);
   const withExamples = new Map<string, string[]>();
   const content = await contentFilesOf(appRoot);
 
   for (const page of dynamic) {
     const own = files.filter((file) => pageOfFile(file)?.route === page.route);
-    const found = [...new Set([...(await entryPaths(appRoot, page.route, own)), ...linked[page.route].filter((path) => !isPlaceholder(page.route, path))])];
-    const fromContent = found.length > 0 ? found : contentPaths(page.route, content);
-    const paths = (fromContent.length > 0 ? fromContent : await dataPaths(appRoot, page.route, own.flatMap(generatorFiles))).slice(0, EXAMPLES_PER_ROUTE);
+    const found = [...new Set([...(await entryPaths(appRoot, page.route, own)), ...linkedTo(page.route).filter((path) => !isPlaceholder(page.route, path))])];
+    const fromContent = found.length > 0 ? found : allowed(page.route, contentPaths(page.route, content));
+    const paths = (fromContent.length > 0 ? fromContent : allowed(page.route, await dataPaths(appRoot, page.route, own.flatMap(generatorFiles)))).slice(0, EXAMPLES_PER_ROUTE);
     if (paths.length > 0) {
       withExamples.set(page.route, paths);
     }

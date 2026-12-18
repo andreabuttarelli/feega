@@ -10,6 +10,7 @@ import { PROVIDERS_QUERY } from './mount-page.ts';
 import { isMountModule, mountRoutes } from './mount-routes.ts';
 import { providersOf } from './providers-module.ts';
 import { routeEntries } from './route-entries-endpoint.ts';
+import { routeMatch } from './route-match-endpoint.ts';
 import { variantServing } from './variants-serve.ts';
 
 const BRIDGE_PATH = fileURLToPath(new URL('./bridge.js', import.meta.url));
@@ -49,6 +50,7 @@ export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: S
     configureServer(server) {
       mount = mountRoutes(server, { root: () => root, runtimeDir: MOUNT_RUNTIME_DIR });
       routeEntries(server, () => root);
+      routeMatch(server, () => root);
       variants = variantServing(server, { root: () => root });
     },
 

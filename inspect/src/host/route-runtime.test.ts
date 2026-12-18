@@ -188,6 +188,55 @@ describe('generatorPages', () => {
   });
 });
 
+describe('runtime matchers', () => {
+  const TEMPLATE = '/t/[id=ab]';
+  const HUB = '/t/[slug=cd]';
+  const files = new Map([
+    [TEMPLATE, 'src/routes/t/[id=ab]/+page.svelte'],
+    [HUB, 'src/routes/t/[slug=cd]/+page.svelte']
+  ]);
+  const accepted: Record<string, string[]> = { ab: ['a'], cd: ['c'] };
+
+  it('keeps for each route only the examples the dev server says its matcher accepts', async () => {
+    const runtime = routeRuntime({
+      base: () => 'http://127.0.0.1:5173',
+      enabled: () => true,
+      files: async () => files,
+      shown: async () => undefined,
+      fetcher: async (url) => {
+        const target = new URL(String(url));
+        const matcher = target.searchParams.get('matcher');
+        const html = target.pathname === '/t' ? '<a href="/t/a">a</a><a href="/t/c">c</a>' : '';
+
+        return { ok: true, status: 200, json: async () => (matcher ? { match: accepted[matcher].includes(target.searchParams.get('value')!) } : { entries: [] }), text: async () => html } as Response;
+      }
+    });
+    const routes = [dynamic(TEMPLATE), dynamic(HUB)];
+    await runtime.run(routes);
+
+    expect([sourcedOf(runtime.overlay(routes), TEMPLATE), sourcedOf(runtime.overlay(routes), HUB)]).toEqual([['/t/a'], ['/t/c']]);
+  });
+});
+
+describe('runtime pending state', () => {
+  const finding = (routes: PageRoute[], route: string) => routes.find((r) => r.route === route)?.finding;
+
+  it('marks a route as being resolved until the server has answered', async () => {
+    const { runtime } = setup({ [FILES.get(BLOG)!]: { entries: [{ slug: 'hello' }] } });
+    const routes = [dynamic(BLOG)];
+    const before = finding(runtime.overlay(routes), BLOG);
+    await runtime.run(routes);
+
+    expect([before, finding(runtime.overlay(routes), BLOG)]).toEqual([true, undefined]);
+  });
+
+  it('does not mark anything without a dev server', () => {
+    const { runtime } = setup({}, { base: null });
+
+    expect(finding(runtime.overlay([dynamic(BLOG)]), BLOG)).toBeUndefined();
+  });
+});
+
 describe('runtime probing', () => {
   it('drops a source example the server answers 404 and takes a listed one that works', async () => {
     const runtime = routeRuntime({

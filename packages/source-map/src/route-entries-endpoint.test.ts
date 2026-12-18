@@ -22,7 +22,9 @@ const FILES: Record<string, string> = {
   'src/routes/slow/[x]/+page.ts': 'export const entries = () => new Promise(() => undefined);',
   'src/routes/plain/[x]/+page.svelte': '',
   'src/routes/plain/[x]/+page.ts': 'export const prerender = true;',
-  'src/routes/+page.svelte': ''
+  'src/routes/+page.svelte': '',
+  'src/params/template.ts': "import { known } from '../lib/known.ts';\nexport const match = (param: string) => known.includes(param);",
+  'src/lib/known.ts': "export const known = ['glitch'];"
 };
 
 let root: string;
@@ -31,6 +33,8 @@ let http: Server;
 let base: string;
 
 const ask = async (file: string) => (await fetch(`${base}/__feega/route-entries?${new URLSearchParams({ file })}`)).json();
+
+const askMatch = async (matcher: string, value: string) => (await fetch(`${base}/__feega/route-match?${new URLSearchParams({ matcher, value })}`)).json();
 
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'feega-entries-'));
@@ -84,5 +88,17 @@ describe('the route entries route', () => {
 
   it('refuses a path outside the project', async () => {
     expect((await fetch(`${base}/__feega/route-entries?file=../x.ts`)).status).toBe(400);
+  });
+});
+
+describe('the route match route', () => {
+  it('runs a param matcher that imports app code', async () => {
+    expect([await askMatch('template', 'glitch'), await askMatch('template', 'lovable')]).toEqual([{ match: true }, { match: false }]);
+  });
+
+  it('answers 404 for a matcher that does not exist and refuses paths outside params', async () => {
+    const replies = await Promise.all([fetch(`${base}/__feega/route-match?matcher=nope&value=x`), fetch(`${base}/__feega/route-match?matcher=../routes/x&value=x`)]);
+
+    expect(replies.map((reply) => reply.status)).toEqual([404, 400]);
   });
 });
