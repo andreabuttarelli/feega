@@ -303,7 +303,7 @@ describe('a style preview shown in every device frame', () => {
 describe('switching to another device frame of the same page', () => {
   it('rebinds the view to that frame instead of reloading the page', () => {
     pageWindow();
-    const frame = { src: `${ORIGIN}/pricing`, contentWindow: { postMessage: () => undefined } } as unknown as HTMLIFrameElement;
+    const frame = { src: `${ORIGIN}/pricing`, dataset: {}, contentWindow: { postMessage: () => undefined } } as unknown as HTMLIFrameElement;
     const ready: string[] = [];
     const adopted: string[] = [];
     const bridge = pageBridge(() => frame, { ready: (path: string) => ready.push(path), adopted: (path: string) => adopted.push(path) } as never);
@@ -311,5 +311,18 @@ describe('switching to another device frame of the same page', () => {
     bridge.adopt(frame);
 
     expect({ ready, adopted }).toEqual({ ready: [], adopted: ['/pricing'] });
+  });
+});
+
+describe('adopting a device frame that navigated in place', () => {
+  it('takes the page it shows, not the page it first loaded', () => {
+    pageWindow();
+    const frame = { src: `${ORIGIN}/pricing`, dataset: { url: `${ORIGIN}/changelog` }, contentWindow: { postMessage: () => undefined } } as unknown as HTMLIFrameElement;
+    const adopted: string[] = [];
+    const bridge = pageBridge(() => frame, { adopted: (path: string) => adopted.push(path) } as never);
+
+    bridge.adopt(frame);
+
+    expect(adopted).toEqual(['/changelog']);
   });
 });

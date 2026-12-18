@@ -10,7 +10,8 @@
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
-  import { FREEZE, PAGE_HEIGHT, PAINTED, THAW } from '../messages';
+  import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, THAW } from '../messages';
+  import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
   import { TICK_MS, meter } from './canvas-meter';
@@ -33,6 +34,7 @@
     frameLabel: (frame: F) => string;
     titleRow?: Snippet<[F]>;
     srcOf?: (frame: F) => string | null;
+    slotOf?: (frame: F) => string;
     nameOf?: (frame: F) => string | undefined;
     holdBack?: (frame: F) => boolean;
     hitOf: (frame: F) => Hit;
@@ -74,7 +76,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -83,6 +85,7 @@
   const FIRST_SHOT_DELAY_MS = 800;
   const RECAPTURE_DELAY_MS = 1200;
   const FREEZE_DELAY_MS = 1500;
+  const NAVIGATE_WAIT_MS = 4000;
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
@@ -107,6 +110,12 @@
   const painted: Record<string, Geometry> = {};
   const paintedAt: Record<string, number> = {};
   const frameEls: Record<string, HTMLIFrameElement | undefined> = {};
+  const bridged = new Set<string>();
+  const navigating: Record<string, { id: number; path: string; timer: ReturnType<typeof setTimeout> }> = {};
+  let homes = $state<Record<string, { src: string; drawn: string; natural: string }>>({});
+  let retries = $state<Record<string, number>>({});
+  let slotted: Record<string, string> = {};
+  let navigations = 0;
   let queue: Promise<void> = Promise.resolve();
 
   const labels = $derived(labelMetrics(view.scale, 0));
@@ -115,6 +124,10 @@
   const liveShown = (frame: F) => live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame);
   const revalidating = (frame: F) => refreshing.includes(frame.key) && !liveShown(frame);
   const cannotRender = (key: string) => failed.includes(key) || unrendered.includes(key);
+  const naturalOf = (key: string, src: string | null) => `${reload[key] ?? 0}|${retries[key] ?? 0}|${src}`;
+  const homeOf = (frame: F) => (homes[frame.key]?.natural === naturalOf(frame.key, srcOf(frame)) ? homes[frame.key] : null);
+  const drawnOf = (frame: F) => homeOf(frame)?.drawn ?? naturalOf(frame.key, srcOf(frame));
+  const srcAttrOf = (frame: F) => homeOf(frame)?.src ?? srcOf(frame);
   const mounted = $derived(new Set([...pool, ...retiring].filter((key) => !failed.includes(key))));
   const settle = settler(() => (settledView = view), SETTLE_MS);
 
@@ -315,11 +328,97 @@
     }
   }
 
-  function tell(key: string, type: string) {
+  function post(key: string, message: Record<string, unknown>) {
     const win = frameEls[key]?.contentWindow;
     if (win && frameEls[key]?.src) {
-      win.postMessage({ type }, new URL(frameEls[key]!.src).origin);
+      win.postMessage(message, new URL(frameEls[key]!.src).origin);
     }
+  }
+
+  const tell = (key: string, type: string) => post(key, { type });
+
+  function reloadFrame(key: string) {
+    clearTimeout(navigating[key]?.timer);
+    delete navigating[key];
+    delete homes[key];
+    retries[key] = (retries[key] ?? 0) + 1;
+  }
+
+  function handOver(from: string, frame: F) {
+    const el = frameEls[from];
+    const to = srcOf(frame);
+    clearTimeout(navigating[from]?.timer);
+    delete navigating[from];
+    if (!el || to === null || frameEls[frame.key] || openingOf({ at: el?.dataset.url ?? null, to, bridged: bridged.has(from), failed: failed.includes(from) }) === Opening.Reload) {
+      return;
+    }
+
+    const drawn = homes[from]?.drawn ?? `${reload[from] ?? 0}|${retries[from] ?? 0}|${el.getAttribute('src')}`;
+    frameEls[frame.key] = el;
+    delete frameEls[from];
+    homes[frame.key] = { src: el.getAttribute('src')!, drawn, natural: naturalOf(frame.key, to) };
+    delete homes[from];
+    el.dataset.url = to;
+    bridged.delete(from);
+    bridged.add(frame.key);
+    forget(from);
+    forget(frame.key);
+    pool = pool.map((key) => (key === from ? frame.key : key));
+
+    steer(frame.key, pathOf(to));
+  }
+
+  function steer(key: string, path: string) {
+    const id = ++navigations;
+    navigating[key] = { id, path, timer: setTimeout(() => reloadFrame(key), NAVIGATE_WAIT_MS) };
+    post(key, { type: NAVIGATE, id, path });
+  }
+
+  function arrive(key: string) {
+    clearTimeout(navigating[key]?.timer);
+    delete navigating[key];
+    settled(key);
+    reveal(key);
+  }
+
+  function readyWhileSteering(key: string, path: string) {
+    const steering = navigating[key];
+    if (!steering) {
+      return;
+    }
+    if (path === steering.path) {
+      arrive(key);
+      return;
+    }
+    post(key, { type: NAVIGATE, id: steering.id, path: steering.path });
+  }
+
+  $effect.pre(() => {
+    const now = new Map(frames.map((frame) => [slotOf(frame), frame]));
+    untrack(() => {
+      now.forEach((frame, slot) => slotted[slot] !== undefined && slotted[slot] !== frame.key && handOver(slotted[slot], frame));
+      slotted = Object.fromEntries([...now].map(([slot, frame]) => [slot, frame.key]));
+    });
+  });
+
+  function onsteered(event: MessageEvent) {
+    const key = keyOfWindow(frameEls, event.source);
+    if (key === null) {
+      return;
+    }
+    if (event.data?.type === BRIDGE_READY) {
+      bridged.add(key);
+      readyWhileSteering(key, event.data.path);
+      return;
+    }
+    if (event.data?.type !== NAVIGATED || navigating[key]?.id !== event.data.id) {
+      return;
+    }
+    if (event.data.ok) {
+      arrive(key);
+      return;
+    }
+    reloadFrame(key);
   }
 
   function freeze(key: string) {
@@ -335,7 +434,7 @@
   });
 
   function reveal(key: string) {
-    if (!ready.has(key)) {
+    if (!ready.has(key) && navigating[key] === undefined) {
       ready = new Set([...ready, key]);
     }
   }
@@ -394,14 +493,19 @@
   onMount(() => {
     window.addEventListener('message', onpainted);
     window.addEventListener('message', onpageheight);
+    window.addEventListener('message', onsteered);
 
     return () => {
       window.removeEventListener('message', onpainted);
       window.removeEventListener('message', onpageheight);
+      window.removeEventListener('message', onsteered);
     };
   });
 
   function onload(key: string) {
+    if (navigating[key]) {
+      return;
+    }
     settled(key);
     setTimeout(() => painted[key] === undefined && reveal(key), trusted(key) ? PAINT_FALLBACK_MS : 0);
     setTimeout(() => freeze(key), FREEZE_DELAY_MS);
@@ -409,11 +513,27 @@
   }
 
   function register(node: HTMLIFrameElement, key: string) {
+    let current = key;
     frameEls[key] = node;
+    node.dataset.url = node.getAttribute('src')!;
+    bridged.delete(key);
     forget(key);
-    const giveUp = setTimeout(() => settled(key), LOAD_TIMEOUT_MS);
+    const giveUp = setTimeout(() => settled(current), LOAD_TIMEOUT_MS);
+    const update = (next: string) => {
+      frameEls[current] === node && current !== next && delete frameEls[current];
+      current = next;
+      frameEls[next] = node;
+    };
 
-    return { destroy: () => (clearTimeout(giveUp), frameEls[key] === node && delete frameEls[key]) };
+    const destroy = () => {
+      clearTimeout(giveUp);
+      if (frameEls[current] === node) {
+        delete frameEls[current];
+        delete homes[current];
+      }
+    };
+
+    return { update, destroy };
   }
 
   const pointOf = (e: { clientX: number; clientY: number }): Point => {
@@ -568,7 +688,7 @@
   <div class="world" style={`transform:translate(${view.x}px,${view.y}px) scale(${view.scale});--zoom:${view.scale};--tag-scale:${tagScale(view.scale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
     {@render world?.()}
 
-    {#each frames as frame (frame.key)}
+    {#each frames as frame (slotOf(frame))}
       {@const hit = hitOf(frame)}
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
         {#if titleRow}<div class="frame-label row" data-testid="frame-title">{@render titleRow(frame)}</div>{:else}<span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>{/if}
@@ -577,7 +697,7 @@
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key `${reload[frame.key] ?? 0}${srcOf(frame)}`}<iframe use:register={frame.key} src={srcOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:blend={imageOf(frame.key) !== undefined} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:blend={imageOf(frame.key) !== undefined} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
         <button type="button" class="hit" disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>

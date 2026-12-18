@@ -45,7 +45,7 @@ async function visit(page: Page, route: string): Promise<Times & { wrong?: strin
       const times: Times = {};
       const wrong: string[] = [];
       const t0 = performance.now();
-      devices.forEach((d) => ((times[`${d}.first`] = null), (times[`${d}.fresh`] = null)));
+      devices.forEach((d) => ((times[`${d}.first`] = null), (times[`${d}.fresh`] = null), (times[`${d}.live`] = null)));
       w.__t = times;
       w.__wrong = wrong;
       const at = () => Math.round(performance.now() - t0);
@@ -84,6 +84,9 @@ async function visit(page: Page, route: string): Promise<Times & { wrong?: strin
             const canvas = document.querySelector('[data-testid=pages-canvas]')!.getBoundingClientRect();
             times[`${d}.offscreen`] = box.left >= canvas.right || box.right <= canvas.left ? 1 : 0;
             times[`${d}.first`] = at();
+          }
+          if (times[`${d}.live`] === null && live) {
+            times[`${d}.live`] = at();
           }
           if (times[`${d}.fresh`] === null && (live || (pictured && !img!.classList.contains('refreshing')))) {
             times[`${d}.fresh`] = at();
@@ -178,9 +181,9 @@ const swr = process.env.STALE && nextShown.length > 0 ? await staleThenFresh(pag
 
 console.log(`RESULT ${TAG}`);
 swr && console.log(`stale picture at ${swr.stale} ms, fresh at ${swr.fresh} ms`);
-console.log(['kind', 'route', 'old-editor', ...DEVICES.flatMap((d) => [`${d}.first`, `${d}.fresh`]), 'wrong'].join('\t'));
+console.log(['kind', 'route', 'old-editor', ...DEVICES.flatMap((d) => [`${d}.first`, `${d}.fresh`, `${d}.live`]), 'wrong'].join('\t'));
 rows.forEach((r) => process.env.DEBUG_TIMES && console.log(JSON.stringify(r.times)));
 const shown = (r: (typeof rows)[number], d: string, at: string) => `${r.times[`${d}.${at}`]}${r.times[`${d}.offscreen`] ? '*' : ''}`;
-rows.forEach((r) => console.log([r.kind, r.route, alone[r.route], ...DEVICES.flatMap((d) => [shown(r, d, 'first'), shown(r, d, 'fresh')]), (r.times.wrong ?? []).join(',')].join('\t')));
+rows.forEach((r) => console.log([r.kind, r.route, alone[r.route], ...DEVICES.flatMap((d) => [shown(r, d, 'first'), shown(r, d, 'fresh'), shown(r, d, 'live')]), (r.times.wrong ?? []).join(',')].join('\t')));
 await panel.close();
 process.exit(0);

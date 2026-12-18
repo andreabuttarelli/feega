@@ -23,6 +23,7 @@ import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
 import { REST, restable } from './rest.js';
+import { NAVIGATE, NAVIGATED, navigateTo, steered } from './client-route.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -135,6 +136,14 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     }, CHECKED_REFRESH_MS);
   }
 
+  function arrived(id, result) {
+    if (result.ok) {
+      toParent({ type: READY, path: result.path, restored: false, lang: doc.documentElement.lang });
+      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: doc.documentElement.scrollHeight });
+    }
+    toParent({ type: NAVIGATED, id, ...result });
+  }
+
   function sendTree() {
     stampSources(doc);
     const tree = treeOf(doc, { bare: nested });
@@ -212,6 +221,12 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
     [REST]: (request) => resting.rest(request.on === true),
+    [NAVIGATE]: (request) => {
+      const was = mode;
+      mode = Mode.Navigate;
+      navigateTo(win, request.path, (result) => arrived(request.id, result));
+      mode = was;
+    },
     [CAPTURE]: (request) => {
       const answer = reply;
       captured(win, request, render).then(
@@ -361,7 +376,7 @@ async function captured(win, request, render) {
 }
 
 function reportRoutes(win) {
-  const report = () => win.parent?.postMessage({ type: LOCATION, path: win.location.pathname + win.location.search }, '*');
+  const report = () => steered(win) || win.parent?.postMessage({ type: LOCATION, path: win.location.pathname + win.location.search }, '*');
   for (const name of ['pushState', 'replaceState']) {
     const original = win.history[name].bind(win.history);
     win.history[name] = (...args) => {

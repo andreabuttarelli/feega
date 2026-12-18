@@ -254,7 +254,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     capture,
     appearance: () => [...remembered.values()],
     adopt: (target: HTMLIFrameElement) => {
-      const where = new URL(target.src);
+      const where = new URL(target.dataset.url ?? target.src);
       heardFrom = where.origin;
       on.adopted(routeFromFrame(where.origin, where.pathname + where.search));
     },

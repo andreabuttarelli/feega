@@ -269,6 +269,8 @@
     return () => clearTimeout(timer);
   });
 
+  const deviceSlot = (f: CanvasFrame) => (f.route === focus && f.variant === undefined && pageKeys(f.route).includes(f.key) ? `device:${f.size}` : f.key);
+
   const awaitsLive = (f: CanvasFrame) => f.route === livening && snapFor(snaps, f.key, f.target) === undefined;
   const nearby = $derived(focus === null || livening !== null ? [] : prefetchFrames(rowsIn, focus));
 
@@ -1403,9 +1405,10 @@
   titleRow={focus === null ? undefined : deviceRow}
   snapshots={shown}
   srcOf={cards.srcOf}
+  slotOf={deviceSlot}
   nameOf={cards.nameOf}
   holdBack={cards.holdBack}
-  pinned={selected ? [...pinned, selected] : pinned}
+  pinned={[...(focus === null ? [] : pageKeys(focus)), ...pinned, ...(selected ? [selected] : [])]}
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}

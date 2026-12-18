@@ -1803,6 +1803,16 @@ prova si elimina con `deleteOrphanSnapshots`. Lo stato sta in `/app/admin/stats/
 **Signal:** a panel resets its draft, sort or open sheet each time the host re-posts the same view; or the page freezes (an `$effect` that reads and writes the same `$state` through a function that returns a fresh object each time). **Cause:** `result.id` inside `$effect` tracks `result`, and so does anything else the body reads from it, so a refresh with the same id still re-runs the effect. **Move:** read the id through a `$derived` (it only changes when the value does), wrap the body in `untrack`, and make a settling function return its input when nothing changed.
 ## Inspect harness
 
+### A landing run where no page frame ever hears the bridge
+
+- **Signal:** on `landing/` copies the bridge never answers (no READY, no PAINTED), and the page has no client JS: `@fs/.../node_modules/.feega-inspect/bridge.js` returns 500.
+- **Move:** a new module imported by `bridge.js` is missing from `inspect/src/host/bridge-files.json`; add it (`bridge-files.test.ts` names it).
+
+### A device frame that navigated in place reports the old page
+
+- **Signal:** after a page switch the panel jumps back to the previous page, or a frame shows the old page under the new key.
+- **Move:** the iframe `src` stays the first page it loaded; read the page it shows from `data-url`, never from `src`.
+
 ### An edit that never shows in a page frame
 
 **Signal:** after an edit the device frames keep the element missing or old, while the dev server serves the new code and a plain tab updates. **Cause:** `feega:freeze` pauses CSS animations; an element remounted by HMR with an entrance animation stays at its first keyframe (often `opacity: 0`). **Move:** the page editor never freezes (`Freezing.Never`) and thaws frames on entry; the Flows map thaws a frame when its files change. Reproduce with `inspect/test/page-frames-live.mts`, which adds an entrance animation to the fixture.
