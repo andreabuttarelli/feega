@@ -7,11 +7,26 @@
   let shown = $state(false);
   let expanded = $state(false);
   let covering = $state(false);
+  let tucked = $state(false);
+  let lastY = 0;
+
+  const TUCK_AFTER_PX = 120;
+
+  function onScroll() {
+    const y = window.scrollY;
+    tucked = y > TUCK_AFTER_PX && y > lastY && !expanded;
+    lastY = y;
+  }
 
   onMount(() => {
     shown = !inFrame(window) && !isDismissed(browserStorage());
+    const stopCovering = whileCovering(document, IntersectionObserver, (value) => (covering = value));
+    window.addEventListener('scroll', onScroll, { passive: true });
 
-    return whileCovering(document, IntersectionObserver, (value) => (covering = value));
+    return () => {
+      stopCovering();
+      window.removeEventListener('scroll', onScroll);
+    };
   });
 
   function close() {
@@ -21,7 +36,7 @@
 </script>
 
 {#if shown}
-  <aside class="ask" class:expanded class:covering aria-label="Ask your AI what Feega is">
+  <aside class="ask" class:expanded class:covering class:tucked aria-label="Ask your AI what Feega is">
     <span class="label">ask your ai what feega is</span>
     <button class="toggle" type="button" aria-expanded={expanded} aria-controls="ask-ai-links" onclick={() => (expanded = !expanded)}>
       ask ai
@@ -63,6 +78,10 @@
   .covering {
     visibility: hidden;
     opacity: 0;
+  }
+
+  .tucked {
+    transform: translateY(calc(100% + 24px));
   }
 
   .label::before {
@@ -133,6 +152,7 @@
   @media (prefers-reduced-motion: no-preference) {
     .ask {
       animation: rise 240ms ease-out;
+      transition: transform 240ms ease-out;
     }
 
     a {

@@ -14,14 +14,14 @@
   .outer {
     padding: 14px;
     border-radius: 16px;
-    background: #17181c;
+    background: #2a2d36;
     box-shadow: 0 10px 26px rgb(0 0 0 / 0.6);
   }
 
   .inner {
     padding: 14px;
     border-radius: 12px;
-    background: #22252d;
+    background: #3a3f4c;
     box-shadow: 0 6px 16px rgb(0 0 0 / 0.5);
   }
 
@@ -30,7 +30,7 @@
     gap: 8px;
     padding: 14px;
     border-radius: 8px;
-    background: rgb(255 255 255 / 0.1);
+    background: rgb(255 255 255 / 0.18);
     box-shadow: 0 3px 8px rgb(0 0 0 / 0.4);
   }
 

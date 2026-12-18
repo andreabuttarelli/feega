@@ -22,14 +22,14 @@
     gap: 8px;
     padding: 16px 8px;
     border-radius: 8px;
-    background: #17181c;
+    background: #2a2d36;
   }
 
   .icon {
     width: 26px;
     height: 26px;
     border-radius: 8px;
-    background: #24407a;
+    background: #4a7cff;
   }
 
   .line {
