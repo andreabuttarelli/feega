@@ -1,14 +1,29 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
   import Maximize from '@lucide/svelte/icons/maximize';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import { onDestroy, onMount } from 'svelte';
   import { browseHistory } from './history';
-  import { PlayMove, pathOf, playNav, withPath } from './play-nav.svelte';
+  import { PlayMove, pathOf, playNav, sendPlay, withPath } from './play-nav.svelte';
+  import DeviceBar from './DeviceBar.svelte';
+  import PageAddress from './PageAddress.svelte';
+  import { portal } from './portal';
+  import { SIZES, Size, snapped } from './sizes';
   import { KEY } from '../messages';
 
-  type Props = { src: string; title: string; width: number; onexit: () => void };
+  type Props = { src: string; title: string; size: Size; width: number; onexit: () => void };
 
-  let { src, title, width, onexit }: Props = $props();
+  let { src, title, size, width: framed, onexit }: Props = $props();
+
+  let device = $state(size);
+  let custom = $state<number | null>(SIZES[size].width === null && size !== Size.Full ? framed : null);
+  let address = $state(pathOf(src));
+
+  $effect(() => {
+    address = playNav.route;
+  });
 
   const history = browseHistory();
   let current = $state(src);
@@ -78,35 +93,105 @@
 
   const synced = () => !document.fullscreenElement && full && root && (full = false);
   onDestroy(() => (clearTimeout(idleTimer), document.fullscreenElement === root && void document.exitFullscreen().catch(() => undefined)));
-  const scale = $derived(stage.w > 0 ? Math.min(1, stage.w / width) : 1);
+  const fixed = $derived(device === Size.Custom ? custom : SIZES[device].width);
+  const width = $derived(fixed ?? stage.w);
+  const scale = $derived(fixed !== null && stage.w > 0 ? Math.min(1, stage.w / fixed) : 1);
+  const fit = $derived({ width: Math.round(width), height: Math.round(stage.h), scale });
+
+  function pickWidth(next: number) {
+    custom = snapped(next);
+    device = Size.Custom;
+  }
 </script>
 
 <svelte:document onfullscreenchange={synced} />
 <svelte:window onmessage={(e) => full && e.data?.type === KEY && e.data.code === 'Escape' && leaveFull()} />
 
-<div class="play" class:full bind:this={root} data-testid="play-view" data-full={full} onpointermove={() => full && wake()} bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
-  <div class="device" style={`width:${width * scale}px;height:${stage.h}px`}>
-    {#key reloads}<iframe src={current} {title} data-testid="play-frame" style={`width:${width}px;height:${stage.h / scale}px;transform:scale(${scale})`}></iframe>{/key}
+<div class="play" use:portal class:full bind:this={root} data-testid="play-view" data-full={full} onpointermove={() => full && wake()}>
+  {#if !full}
+    <header class="bar" data-testid="play-bar">
+      <button type="button" class="icon" title="Back (⌘[)" aria-label="Back" disabled={!playNav.canBack} onclick={() => sendPlay(PlayMove.Back)}><ArrowLeft size={15} /></button>
+      <button type="button" class="icon" title="Forward (⌘])" aria-label="Forward" disabled={!playNav.canForward} onclick={() => sendPlay(PlayMove.Forward)}><ArrowRight size={15} /></button>
+      <button type="button" class="icon" title="Reload (⌘R)" aria-label="Reload" onclick={() => sendPlay(PlayMove.Reload)}><RotateCw size={14} /></button>
+      <form class="address" onsubmit={(e) => (e.preventDefault(), sendPlay(PlayMove.Go, address))}>
+        <PageAddress bar={null} bind:address path={playNav.route} onopen={(path) => sendPlay(PlayMove.Go, path)} onadd={() => undefined} />
+      </form>
+      <DeviceBar size={device} {fit} onsize={(next) => (device = next)} onwidth={pickWidth} />
+      <button type="button" class="exit" data-testid="play-full" title="Full screen" onclick={enterFull}><Maximize size={14} strokeWidth={1.5} />Full screen</button>
+      <button type="button" class="exit" data-testid="play-exit" title="Back to editing (Esc)" onclick={onexit}><X size={14} strokeWidth={1.5} />Back to edit</button>
+    </header>
+  {/if}
+  <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
+    <div class="device" style={`width:${width * scale}px;height:${stage.h}px`}>
+      {#key reloads}<iframe src={current} {title} data-testid="play-frame" style={`width:${width}px;height:${stage.h / scale}px;transform:scale(${scale})`}></iframe>{/key}
+    </div>
   </div>
   {#if full}
     <div class="corner" role="presentation" onpointermove={wake}></div>
     <button type="button" class="close-full" class:idle data-testid="play-full-exit" aria-label="Exit full screen" title="Exit full screen (Esc)" onfocus={wake} onclick={leaveFull}><X size={16} strokeWidth={1.5} /></button>
-  {:else}
-    <div class="actions">
-      <button type="button" class="exit" data-testid="play-full" title="Full screen" onclick={enterFull}><Maximize size={14} strokeWidth={1.5} />Full screen</button>
-      <button type="button" class="exit" data-testid="play-exit" title="Back to editing (Esc)" onclick={onexit}><X size={14} strokeWidth={1.5} />Back to edit</button>
-    </div>
   {/if}
 </div>
 
 <style>
   .play {
     position: fixed;
-    inset: var(--top-row, 40px) 0 0 0;
+    inset: 0;
     z-index: 60;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
     background: var(--ui-backdrop);
+  }
+
+  .bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--ui-space-2);
+    height: var(--ui-header-h);
+    padding: 0 var(--ui-space-3);
+    background: var(--ui-panel);
+    border-bottom: 1px solid var(--ui-divider);
+  }
+
+  .address {
+    display: flex;
+    flex: 1 1 360px;
+    align-items: center;
+    min-width: 96px;
+    height: var(--topbar-control-h);
+    padding: 0 var(--ui-space-2);
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+  }
+
+  .icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .icon:hover:not(:disabled) {
+    color: var(--ui-text);
+  }
+
+  .icon:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .stage {
+    display: flex;
+    flex: 1;
+    justify-content: center;
+    min-height: 0;
   }
 
   .device {
@@ -125,14 +210,6 @@
   .play.full {
     inset: 0;
     z-index: 100;
-  }
-
-  .actions {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    display: flex;
-    gap: 8px;
   }
 
   .corner {
@@ -177,11 +254,14 @@
     padding: 0 12px;
     border: 0;
     border-radius: var(--ui-radius-full);
-    background: var(--ui-panel);
+    background: none;
     color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-sm);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 12%, transparent), 0 4px 16px color-mix(in srgb, #000 30%, transparent);
     cursor: pointer;
+  }
+
+  .exit:hover {
+    background: var(--ui-input);
   }
 </style>

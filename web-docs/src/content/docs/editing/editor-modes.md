@@ -13,7 +13,7 @@ The editor opens on the page view of your current page, and reopens on the mode 
 
 ### Play
 
-Press P, or the Play button above a device, to run it across the whole window, fully interactive: real scrolling, clicks and links. Full screen hides the top bar too; the round × (or Esc) comes back. Esc or Back to edit returns to editing. One device plays at a time.
+Press P, or the Play button above a device, to run it across the whole window, fully interactive: real scrolling, clicks and links. Play has its own bar: back, forward, reload, the address, the device menu, Full screen and Back to edit. Picking a device resizes the page. Full screen hides that bar and fills the window edge to edge; the round × (or Esc) comes back. Esc or Back to edit returns to editing. One device plays at a time.
 
 ## CMS
 
