@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -10,6 +11,9 @@ export default function Login() {
         <Input name="email" type="email" aria-label="Email" placeholder="Email" />
         <Input name="password" type="password" aria-label="Password" placeholder="Password" />
         <Button type="submit">Sign in</Button>
+        <Link href="/forgot-password" className="text-center text-sm text-slate-500 underline">
+          Forgot password?
+        </Link>
       </form>
     </main>
   );

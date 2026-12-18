@@ -45,19 +45,23 @@ await page.waitForTimeout(8000);
 await page.screenshot({ path: join(SHOTS, '00-start.png') });
 await app.getByRole('heading', { name: 'Sign in' }).waitFor({ state: 'attached', timeout: 180_000 });
 const ONLY = process.env.ONLY;
-const record = async (name: string, startPath: string, play: () => Promise<void>) => {
+const record = async (name: string, startPath: string | null, play: () => Promise<void>, forkKey?: string) => {
   if (ONLY && !name.toLowerCase().includes(ONLY)) {
     return { count: 'skipped', saved: null };
   }
-  const frame = page.frames().find((f) => f !== page.mainFrame() && f.url().startsWith(origin()))!;
-  await frame.goto(`${origin()}${startPath}`);
-  await pause(2500);
-  await pause(3000);
-  if ((await page.locator('[data-testid=canvas-record]').count()) === 0) {
-    await page.locator('[data-testid=flows-mode]').click();
+  if (forkKey) {
+    await page.locator(`[data-testid=flow-snap][data-key="${forkKey}"] [data-testid=flow-branch-from]`).evaluate((el) => (el as HTMLElement).click());
+  } else {
+    const frame = page.frames().find((f) => f !== page.mainFrame() && f.url().startsWith(origin()))!;
+    await frame.goto(`${origin()}${startPath}`);
+    await pause(2500);
+    await pause(3000);
+    if ((await page.locator('[data-testid=canvas-record]').count()) === 0) {
+      await page.locator('[data-testid=flows-mode]').click();
+    }
+    await page.locator('[data-testid=canvas-record]').click();
   }
-  await page.locator('[data-testid=canvas-record]').click();
-  await page.locator('[data-testid=record-bar]').waitFor();
+  await page.locator('[data-testid=record-bar]').waitFor({ timeout: 120_000 });
   await pause();
   await play();
   const count = await page.locator('[data-testid=record-count]').innerText();
@@ -144,11 +148,28 @@ flows.usermenu = await record('User menu logout', '/dashboard', async () => {
   await menuShot();
 });
 
+const forgotShot = keep('forgot');
+flows.forgot = await record(
+  'Forgot password',
+  null,
+  async () => {
+    await forgotShot();
+    await app.getByRole('link', { name: 'Forgot password?' }).click();
+    await app.getByRole('heading', { name: 'Reset your password' }).waitFor({ timeout: 90_000 });
+    await pause(3000);
+    await forgotShot();
+  },
+  'login#0'
+);
+await page.keyboard.press('0');
+await pause(1500);
+await page.screenshot({ path: join(SHOTS, '01-branch-canvas.png') });
+
 results.flows = flows;
 
 const diffs: Record<string, number[]> = {};
 for (const [slug, shots] of Object.entries(live)) {
-  const slugName = { login: 'login', sidebar: 'sidebar-to-team', calendar: 'calendar-event', usermenu: 'user-menu-logout' }[slug]!;
+  const slugName = { login: 'login', sidebar: 'sidebar-to-team', calendar: 'calendar-event', usermenu: 'user-menu-logout', forgot: 'forgot-password' }[slug]!;
   const saved = (flows[slug] as { saved: { steps: { image: string }[] } | null }).saved;
   diffs[slug] = [];
   for (let i = 0; i < (saved?.steps.length ?? 0); i++) {

@@ -253,7 +253,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import type { SnapTarget } from './snapshot-target';
   import { uniqueSlug } from '../host/flow-record';
   import RecordingBar from './RecordingBar.svelte';
-  import { hiddenDriver } from './flow-driver';
+  import { frameDriver, hiddenDriver } from './flow-driver';
   import { webpOf } from './flow-image';
   import { replayOnFrame, shotOf } from './canvas-shot';
   import AgentCursors from './AgentCursors.svelte';
@@ -1401,6 +1401,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     saveNotes: (notes) => toHost({ kind: ToHost.NotesSave, notes }),
     saveLayout: (layout) => toHost({ kind: ToHost.LayoutSave, layout }),
     driver: (viewport) => hiddenDriver(url, viewport),
+    pageDriver: () => frameDriver(frame as HTMLIFrameElement, url),
     signIn: async (account) => {
       const login = loginRouteOf(projectRoutes.map((r) => r.route));
 
@@ -1887,6 +1888,23 @@ import { FocusMode, type MountStatus } from './page-bridge';
     showView(ViewKind.Editor);
     setMode(Mode.Navigate);
     flows.start(routeOf(lastPath, url), { w: pageBox.width, h: pageBox.height });
+  }
+
+  async function branchFrom(slug: string, step: number) {
+    const refusal = flows.refusal(slug, step);
+    if (refusal) {
+      showToast(refusal);
+
+      return;
+    }
+    showView(ViewKind.Editor);
+    setMode(Mode.Navigate);
+    await tick();
+    const failed = await flows.branch(slug, step);
+    if (failed) {
+      showToast(failed);
+      showView(ViewKind.PagesCanvas);
+    }
   }
 
   function saveFlowAs(name: string) {
@@ -4185,7 +4203,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas focus={pageFocus} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} current={picked} layerHover={hover} onedit={editInCanvas} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas focus={pageFocus} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} current={picked} layerHover={hover} onedit={editInCanvas} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => void flows.replay(slug)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} />{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}

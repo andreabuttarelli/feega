@@ -82,6 +82,16 @@ Each flow is a row on the canvas, left to right. Every snapshot has its step num
 
 Flows are plain files, so a team shares them through git: `.feega/flows/<name>.json` holds the steps (address, kind of action, source file and line of the element, label, position, picture) and `.feega/flows/<name>/01.webp` and the following files hold the pictures.
 
+## Branch a flow
+
+A journey rarely has one road. Hover a snapshot and click **Branch from here** under it. Feega replays the flow up to that step in the preview, opens that state, and starts a recording. Do the other thing, such as opening Forgot password instead of signing in, press Stop and name the branch like any flow.
+
+A branch is drawn inside the panel of its flow, in its own row below it. Its first snapshot sits in the column after the fork, and an elbow arrow comes out of the element you used on the fork snapshot. The panel grows with its branches.
+
+A branch file stores only its own steps and the place it forks from, as `"from": { "flow": "login", "step": 1 }` in `.feega/flows/<name>.json`. Flows recorded before branches stay valid. A branch can fork from a main flow only: branching from a branch is refused for now.
+
+Replaying the main flow replays the shared steps once, then every branch from its fork. If a shared step breaks, each branch shows `Broken at shared step N` and is not run again. Replay on a branch alone replays the shared steps up to the fork first.
+
 ## Web pages from other apps
 
 A journey often crosses apps: the landing on one dev server, the web app on another. In the Pages list, click **New page** and choose **Web page from URL**. Type an address or pick a dev server Feega found running:

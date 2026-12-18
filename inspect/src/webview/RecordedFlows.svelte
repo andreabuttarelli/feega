@@ -1,10 +1,10 @@
 <script lang="ts">
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
-  import { RECORDED_PANEL_PAD, type RecordedCard, type RecordedRow } from './recorded-layout';
+  import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onsignin: () => void; signinIcon?: string };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string };
 
-  let { cards, rows, replaying, onopen, onreplay, onsignin, signinIcon }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onbranch = () => undefined, onsignin, signinIcon }: Props = $props();
 </script>
 
 {#each rows as row (row.slug)}
@@ -17,12 +17,21 @@
   </h2>
 {/each}
 
+{#each branches as branch (branch.slug)}
+  <h3 class="branch-label" style={`left:${branch.x}px;top:${branch.y}px`} data-testid="flow-branch">
+    <span class="pid">{branch.id}</span>{branch.name}
+    {#if branch.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={branch.mark}>{MARK_LABELS[branch.mark]}</span>{/if}
+    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} onclick={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Replaying…' : 'Replay'}</button>
+  </h3>
+{/each}
+
 {#each cards as card (card.key)}
   <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
     <figcaption><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
       {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">No picture</span>{/if}
     </button>
+    <div class="tail"><button type="button" class="branch" data-testid="flow-branch-from" onclick={() => onbranch(card.flow, card.step)}>Branch from here</button></div>
   </figure>
 {/each}
 
@@ -86,6 +95,49 @@
   }
 
   .replay:hover:not(:disabled) {
+    background: var(--ui-input-hover);
+  }
+
+  .branch-label {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    margin: 0;
+    color: var(--ui-text);
+    font-size: max(var(--label), 26px);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .tail {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    padding-top: calc(10px / var(--zoom));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .snap:hover .tail,
+  .tail:focus-within {
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  .branch {
+    padding: 0.1em 0.8em;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: max(var(--label), 22px);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .branch:hover {
     background: var(--ui-input-hover);
   }
 

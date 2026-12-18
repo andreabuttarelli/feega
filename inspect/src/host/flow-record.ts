@@ -18,7 +18,9 @@ export type Step = { url: string; kind: StepKind; label: string; src: string | n
 
 export type Viewport = { w: number; h: number };
 
-export type Flow = { name: string; slug: string; start: string; viewport: Viewport; steps: Step[] };
+export type FlowFork = { flow: string; step: number };
+
+export type Flow = { name: string; slug: string; start: string; viewport: Viewport; steps: Step[]; from?: FlowFork };
 
 export type FlowImage = { path: string; data: string };
 
@@ -120,6 +122,8 @@ function isStep(value: unknown): value is Step {
   return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isText(step.image) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth)) && (step.name === undefined || isText(step.name));
 }
 
+const isFork = (value: unknown): value is FlowFork => typeof value === 'object' && value !== null && isText((value as FlowFork).flow) && Number.isInteger((value as FlowFork).step) && (value as FlowFork).step >= 1;
+
 function jsonOf(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -130,11 +134,11 @@ function jsonOf(text: string): unknown {
 
 export function parseFlow(text: string): Flow | null {
   const found = jsonOf(text) as Flow | null;
-  if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !isViewport(found.viewport) || !Array.isArray(found.steps) || !found.steps.every(isStep)) {
+  if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !isViewport(found.viewport) || !Array.isArray(found.steps) || !found.steps.every(isStep) || (found.from !== undefined && !isFork(found.from))) {
     return null;
   }
 
-  return { name: found.name, slug: found.slug, start: found.start, viewport: found.viewport, steps: found.steps };
+  return { name: found.name, slug: found.slug, start: found.start, viewport: found.viewport, steps: found.steps, ...(found.from === undefined ? {} : { from: { flow: found.from.flow, step: found.from.step } }) };
 }
 
 export const newNote = (id: string, at: { x: number; y: number }): Note => ({ id, x: at.x, y: at.y, ...NOTE_SIZE, text: '', tone: NoteTone.Neutral });

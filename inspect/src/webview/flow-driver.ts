@@ -33,13 +33,7 @@ function arrival(frame: HTMLIFrameElement) {
   return { route, stop: () => stop() };
 }
 
-export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & { close: () => void } {
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  frame.tabIndex = -1;
-  frame.style.cssText = `position:fixed;left:0;top:0;width:${viewport.w}px;height:${viewport.h}px;border:0;opacity:0;pointer-events:none;z-index:-1`;
-  document.body.appendChild(frame);
-
+export function frameDriver(frame: HTMLIFrameElement, base: string): ReplayDriver {
   return {
     async open(url) {
       const ready = loaded(frame);
@@ -64,7 +58,16 @@ export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & {
 
       return done.url ? { ...done, url: routeOf(done.url, base) } : done;
     },
-    shot: () => shotOf(frame),
-    close: () => frame.remove()
+    shot: () => shotOf(frame)
   };
+}
+
+export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & { close: () => void } {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  frame.style.cssText = `position:fixed;left:0;top:0;width:${viewport.w}px;height:${viewport.h}px;border:0;opacity:0;pointer-events:none;z-index:-1`;
+  document.body.appendChild(frame);
+
+  return { ...frameDriver(frame, base), close: () => frame.remove() };
 }

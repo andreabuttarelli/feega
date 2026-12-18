@@ -10,7 +10,8 @@ export enum StepStatus {
 export enum Fault {
   NotFound = 'not-found',
   WrongRoute = 'wrong-route',
-  Error = 'error'
+  Error = 'error',
+  Shared = 'shared'
 }
 
 export enum FlowMark {
@@ -20,7 +21,7 @@ export enum FlowMark {
   Recheck = 'recheck'
 }
 
-export type Failure = { index: number; fault: Fault; expected?: string; got?: string };
+export type Failure = { index: number; fault: Fault; expected?: string; got?: string; shared?: number };
 
 export type StepResult = { status: StepStatus; reason?: string; login?: boolean };
 
@@ -29,7 +30,8 @@ export type Results = Record<string, StepResult>;
 const REASONS: Record<Fault, (failure: Failure) => string> = {
   [Fault.NotFound]: () => 'Element not found',
   [Fault.WrongRoute]: ({ got, expected }) => `Reached ${got} instead of ${expected}`,
-  [Fault.Error]: () => 'The page did not answer'
+  [Fault.Error]: () => 'The page did not answer',
+  [Fault.Shared]: ({ shared }) => `Broken at shared step ${shared}`
 };
 
 export const MARK_LABELS: Record<FlowMark, string> = {

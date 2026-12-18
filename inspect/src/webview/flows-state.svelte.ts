@@ -1,8 +1,9 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import { MASK, type Flow, type FlowImage, type LoadedFlow, type Note, type Viewport } from '../host/flow-record';
+import { MASK, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type Viewport } from '../host/flow-record';
+import { BranchKind, branchPlan, branchesOf, parentOf, replayBranch, replayFamily, unreachable, type Outcome } from './flow-branch';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
-import { replayFlow, type ReplayDriver } from './flow-replay';
+import { replayFlow, type Replayed, type ReplayDriver } from './flow-replay';
 import { Fault, resultsOf, type Failure, type Results } from './flow-status';
 import { isLoginPath } from '../login-page';
 import { touchedFlows } from './flow-stale';
@@ -22,6 +23,7 @@ export type FlowsDeps = {
   saveNotes: (notes: Note[]) => void;
   saveLayout: (layout: FlowLayout) => void;
   driver: (viewport: Viewport) => ReplayDriver & { close: () => void };
+  pageDriver: () => ReplayDriver;
   signIn: (account: TestAccount) => Promise<boolean>;
 };
 
@@ -41,41 +43,81 @@ export function flowsState(deps: FlowsDeps) {
     }
   }
 
+  const typing = (driver: ReplayDriver): ReplayDriver => {
+    const account = state.account;
+
+    return account === null ? driver : { ...driver, act: (step) => driver.act(step.value === MASK ? { ...step, value: secretFor(account, step.name) } : step) };
+  };
+
+  async function run(flow: Flow): Promise<Replayed> {
+    const attempt = () => {
+      const driver = deps.driver(flow.viewport);
+
+      return replayFlow(flow, typing(driver)).finally(() => driver.close());
+    };
+    const result = await attempt();
+    if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {
+      return attempt();
+    }
+
+    return result;
+  }
+
+  async function keep({ flow, replayed }: Outcome) {
+    const slugKey = `${flow.slug}#`;
+    const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
+    state.results = { ...Object.fromEntries(kept), ...resultsOf(flow, replayed.failure) };
+    state.stale = state.stale.filter((one) => one !== flow.slug);
+    const images: FlowImage[] = [];
+    for (const [index, png] of Object.entries(replayed.images)) {
+      images.push({ path: flow.steps[Number(index)].image, data: await deps.convert(png) });
+    }
+    deps.save(flow, images);
+  }
+
   async function replay(slug: string) {
     const found = state.flows.find((f) => f.flow.slug === slug);
     if (!found || state.replaying) {
       return;
     }
     state.replaying = slug;
-    const run = () => {
-      const driver = deps.driver(found.flow.viewport);
-      const account = state.account;
-      const typing: ReplayDriver = account === null ? driver : { ...driver, open: (url) => driver.open(url), act: (step) => driver.act(step.value === MASK ? { ...step, value: secretFor(account, step.name) } : step), shot: () => driver.shot() };
-
-      return replayFlow(found.flow, typing).finally(() => driver.close());
-    };
-    let result = await run();
-    if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {
-      result = await run();
+    const all = state.flows.map((f) => f.flow);
+    const parent = parentOf(found.flow, all);
+    const outcomes = parent ? [{ flow: found.flow, replayed: await replayBranch(parent, found.flow, run) }] : await replayFamily(found.flow, branchesOf(found.flow, all), run);
+    for (const outcome of outcomes) {
+      await keep(outcome);
     }
-    const slugKey = `${slug}#`;
-    const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
-    state.results = { ...Object.fromEntries(kept), ...resultsOf(found.flow, result.failure) };
-    state.stale = state.stale.filter((one) => one !== slug);
-    const images: FlowImage[] = [];
-    for (const [index, png] of Object.entries(result.images)) {
-      images.push({ path: found.flow.steps[Number(index)].image, data: await deps.convert(png) });
-    }
-    deps.save(found.flow, images);
     state.replaying = null;
+  }
+
+  function start(path: string, viewport: Viewport, from?: FlowFork) {
+    state.rec = begin(path, viewport, from);
+    state.phase = RecordPhase.Recording;
+    deps.record(true);
+  }
+
+  async function branch(slug: string, step: number): Promise<string | null> {
+    const plan = branchPlan(state.flows.map((f) => f.flow), slug, step);
+    if (plan.kind === BranchKind.Refused) {
+      return plan.message;
+    }
+    const reached = await replayFlow(plan.shared, typing(deps.pageDriver()));
+    if (reached.failure) {
+      return unreachable(reached.failure);
+    }
+    start(plan.shared.start, plan.shared.viewport, plan.from);
+
+    return null;
   }
 
   return {
     state,
-    start(path: string, viewport: Viewport) {
-      state.rec = begin(path, viewport);
-      state.phase = RecordPhase.Recording;
-      deps.record(true);
+    start,
+    branch,
+    refusal(slug: string, step: number): string | null {
+      const plan = branchPlan(state.flows.map((f) => f.flow), slug, step);
+
+      return plan.kind === BranchKind.Refused ? plan.message : null;
     },
     resume: () => state.phase === RecordPhase.Recording && deps.record(true),
     step(step: StepEvent) {
