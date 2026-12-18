@@ -1,0 +1,27 @@
+{
+  "name": "Sign in to Studio",
+  "slug": "sign-in-to-studio",
+  "start": "/",
+  "viewport": {
+    "w": 1440,
+    "h": 900
+  },
+  "steps": [
+    {
+      "url": "/",
+      "kind": "click",
+      "label": "Click 'sign in'",
+      "src": "src/lib/site/SiteHeader.svelte",
+      "rect": null,
+      "image": ""
+    },
+    {
+      "url": "https://oh.feega.app/login",
+      "kind": "navigate",
+      "label": "Go to oh.feega.app/login",
+      "src": null,
+      "rect": null,
+      "image": ""
+    }
+  ]
+}

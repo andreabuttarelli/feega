@@ -1,0 +1,43 @@
+{
+  "name": "Browse a template",
+  "slug": "browse-a-template",
+  "start": "/",
+  "viewport": {
+    "w": 1440,
+    "h": 900
+  },
+  "steps": [
+    {
+      "url": "/",
+      "kind": "click",
+      "label": "Click 'templates'",
+      "src": "src/lib/site/links.ts",
+      "rect": null,
+      "image": ""
+    },
+    {
+      "url": "/templates",
+      "kind": "open",
+      "label": "Open /templates",
+      "src": "src/routes/templates/+page.svelte",
+      "rect": null,
+      "image": ""
+    },
+    {
+      "url": "/templates/hero-centered",
+      "kind": "open",
+      "label": "Open template",
+      "src": "src/routes/templates/[id=template]/+page.svelte",
+      "rect": null,
+      "image": ""
+    },
+    {
+      "url": "/templates/hero-centered",
+      "kind": "click",
+      "label": "Click 'how it works'",
+      "src": "src/routes/templates/[id=template]/+page.svelte",
+      "rect": null,
+      "image": ""
+    }
+  ]
+}

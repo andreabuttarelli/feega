@@ -1,0 +1,43 @@
+{
+  "name": "Compare with an alternative",
+  "slug": "compare-with-an-alternative",
+  "start": "/",
+  "viewport": {
+    "w": 1440,
+    "h": 900
+  },
+  "steps": [
+    {
+      "url": "/",
+      "kind": "click",
+      "label": "Click 'alternatives'",
+      "src": "src/lib/site/SiteFooter.svelte",
+      "rect": null,
+      "image": ""
+    },
+    {
+      "url": "/alternatives",
+      "kind": "open",
+      "label": "Open /alternatives",
+      "src": "src/routes/alternatives/+page.svelte",
+      "rect": null,
+      "image": ""
+    },
+    {
+      "url": "/alternatives/framer",
+      "kind": "open",
+      "label": "Open Framer alternative",
+      "src": "src/routes/alternatives/[slug=alternative]/+page.svelte",
+      "rect": null,
+      "image": ""
+    },
+    {
+      "url": "/alternatives/framer",
+      "kind": "click",
+      "label": "Click 'download for free'",
+      "src": "src/lib/site/desktop-download.ts",
+      "rect": null,
+      "image": ""
+    }
+  ]
+}
