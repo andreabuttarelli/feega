@@ -1,6 +1,7 @@
 import { access, lstat, mkdir, readdir, rm, symlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { runnerOf, type Run } from '../git-runner';
+import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
@@ -17,7 +18,7 @@ enum Source {
   Made = 'made'
 }
 
-const SHARED = [...SKILL_DIRS.map((path) => ({ path, source: Source.Found })), { path: PROPOSED_DIR, source: Source.Made }];
+const SHARED = [...[...SKILL_DIRS, ...MCP_FILES].map((path) => ({ path, source: Source.Found })), { path: PROPOSED_DIR, source: Source.Made }];
 
 const nul = (run: Run) => run.out.toString('utf8').split('\0').filter(Boolean);
 

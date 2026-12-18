@@ -53,6 +53,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
   const cleared: string[] = [];
   const installs: AcpId[] = [];
   const launched: Launch[] = [];
+  const mcpFor: AcpId[] = [];
   const present = new Set<AcpId>(ready);
   let reason = failing;
   let release: () => void = () => undefined;
@@ -98,7 +99,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     configured: (category, value) => void configured.push([category, value]),
     alerts: { raise: async (alert) => void raised.push(alert), clear: (id) => void cleared.push(id) },
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
-    mcp: () => [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }],
+    mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
     agents: async () => [],
     skills,
     projects: projects ? () => [root, ...projects] : undefined,
@@ -107,7 +108,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -245,6 +246,17 @@ describe('what the agent can see', () => {
     await done(t, 2);
 
     expect(said(t).split('SKILLS FOR opencode')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('asks for the tool servers of the provider the chat uses', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.mcpFor).toEqual([AcpId.OpenCode]);
     t.chat.close();
   });
 

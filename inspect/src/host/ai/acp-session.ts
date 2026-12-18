@@ -51,7 +51,16 @@ const modelsOf = (models: SessionModels | null | undefined): ConfigView | null =
     ? { id: SESSION_MODEL_ID, name: 'Model', category: ConfigCategory.Model, current: models.currentModelId, values: models.availableModels.map((m) => ({ id: m.modelId, name: m.name, description: m.description ?? '' })) }
     : null;
 
-const mcpOf = (servers: McpServerSpec[]) => servers.map(({ env, ...server }) => ({ ...server, env: Object.entries(env).map(([name, value]) => ({ name, value })) }));
+const pairs = (values: Record<string, string>) => Object.entries(values).map(([name, value]) => ({ name, value }));
+
+const mcpOf = (servers: McpServerSpec[], takes: { http?: boolean; sse?: boolean }) =>
+  servers.flatMap((server) => {
+    if (!('type' in server)) {
+      return [{ ...server, env: pairs(server.env) }];
+    }
+
+    return takes[server.type] ? [{ ...server, headers: pairs(server.headers) }] : [];
+  });
 
 const OUTPUT_TAIL_CHARS = 2000;
 const CLOSE_GRACE_MS = 500;
@@ -191,11 +200,13 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
 
   const takesImages = hello.agentCapabilities?.promptCapabilities?.image === true;
 
+  const takesMcp = (hello.agentCapabilities as { mcpCapabilities?: { http?: boolean; sse?: boolean } } | undefined)?.mcpCapabilities ?? {};
+
   const takesDirectories = (hello.agentCapabilities as { sessionCapabilities?: { additionalDirectories?: object } } | undefined)?.sessionCapabilities?.additionalDirectories !== undefined;
 
   const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
 
-  const newSession = () => connection.agent.request(methods.agent.session.new, { cwd: deps.cwd, mcpServers: mcpOf(deps.mcp), ...directoriesOf() });
+  const newSession = () => connection.agent.request(methods.agent.session.new, { cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf() });
 
   const signedIn = async () => {
     for (const method of hello.authMethods ?? []) {
@@ -218,7 +229,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
   const loaded = async (id: string) => {
     replaying = true;
     try {
-      const response = await connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp), ...directoriesOf() });
+      const response = await connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf() });
       return { sessionId: id, modes: response.modes, configOptions: response.configOptions, models: (response as { models?: SessionModels }).models };
     } catch {
       return null;

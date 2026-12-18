@@ -327,6 +327,23 @@ describe('the ACP session', () => {
     });
   });
 
+  describe('remote tool servers', () => {
+    const REMOTE = [
+      { name: 'web', type: 'http' as const, url: 'https://web.dev/mcp', headers: { Authorization: 'Bearer t' } },
+      { name: 'old', type: 'sse' as const, url: 'https://old.dev/sse', headers: {} }
+    ];
+
+    it('hands over the http servers with their headers and drops the kinds the agent does not take', async () => {
+      const { events, session } = await open(Policy.Ask, [], null, {}, [SHOT_SERVER, ...REMOTE]);
+      sessions.push(session);
+
+      await session.send('mcp');
+
+      expect(JSON.parse(said(events)).map((s: { name: string }) => s.name)).toEqual(['feega', 'web']);
+      expect(JSON.parse(said(events))[1]).toEqual({ type: 'http', name: 'web', url: 'https://web.dev/mcp', headers: [{ name: 'Authorization', value: 'Bearer t' }] });
+    });
+  });
+
   describe('the other projects of a workspace', () => {
     it('adds them to the session so the agent loads their skills', async () => {
       const { events, session } = await open(Policy.Ask, [], null, {}, [SHOT_SERVER], ['/work/landing']);

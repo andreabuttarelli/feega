@@ -174,6 +174,8 @@ import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
+import { loadMcp } from './ai/mcp/mcp-sources';
+import { planMcp } from './ai/mcp/mcp-plan';
 import { editorMcp } from './ai/editor-mcp';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
@@ -511,6 +513,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       })
     : undefined;
 
+  const userHome = platform.ai?.home ?? homedir();
+
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
   const ai = aiChat({
@@ -533,8 +537,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     configured: (category, value) => aiStats?.configured(category, value),
     projects: () => [root],
     reviewSkills: () => void skillsAsked.refresh(),
-    skills: (agent, project) => briefFor(agent, homedir(), [project]),
-    mcp: (chat) => [editorMcp(platform.launcher, runsNow?.dirOf(chat) ?? root, chat, [root])],
+    skills: (agent, project) => briefFor(agent, userHome, [project]),
+    mcp: async (chat, agent) => {
+      const workdir = runsNow?.dirOf(chat) ?? null;
+      const loaded = await loadMcp(userHome, root);
+
+      return [editorMcp(platform.launcher, workdir ?? root, chat, [root]), ...planMcp(agent, loaded.entries, loaded.approvals)];
+    },
     runs: runsNow,
     agents: () => loadAgents(root),
     policy: {

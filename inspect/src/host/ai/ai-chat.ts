@@ -101,7 +101,7 @@ export type AiChatDeps = {
   newId: () => string;
   created: (chats: number, live: number) => void;
   configured: (category: string, value: string) => void;
-  mcp: (chat: string) => McpServerSpec[];
+  mcp: (chat: string, agent: AcpId) => McpServerSpec[] | Promise<McpServerSpec[]>;
   agents: () => Promise<AgentDef[]>;
   projects?: () => string[];
   reviewSkills?: () => void;
@@ -369,7 +369,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: deps.mcp(record.id), directories: otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
+      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {

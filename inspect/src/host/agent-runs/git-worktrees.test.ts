@@ -244,6 +244,20 @@ describe('gitWorktrees', () => {
     });
   });
 
+  describe('tool server configs', () => {
+    it.each(['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json'])('shows an untracked %s inside the worktree and keeps it out of the agent changes', async (path) => {
+      const { root, base } = repo();
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), '{}\n');
+      const worktrees = gitWorktrees(root, ENV);
+      const checkout = await worktrees.add('one', base);
+      writeFileSync(join(checkout.dir, 'src/c.txt'), 'c\n');
+
+      expect(readFileSync(join(checkout.dir, path), 'utf8')).toBe('{}\n');
+      expect((await worktrees.delta(checkout)).map((change) => change.path)).toEqual(['src/c.txt']);
+    });
+  });
+
   it('gives the worktree its own vite cache and leaves the project one alone', async () => {
     const { top, root, base } = repo();
     writeFileSync(join(top, '.gitignore'), 'node_modules\n');

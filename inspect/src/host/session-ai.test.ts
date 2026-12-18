@@ -55,7 +55,7 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags:
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     chatImagesDir: imagesDir,
-    ai: { env: () => env, open, adapters }
+    ai: { env: () => env, open, adapters, home: mkdtempSync(join(tmpdir(), 'session-ai-home-')) }
   } as unknown as Platform;
   const session = inspectSession(platform, dir);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));

@@ -115,6 +115,15 @@ Every agent can use the skills you already have: the ones in your home folder an
 
 When an agent finds a capability no skill covers, it can draft one in `.feega/skills-proposed/<name>/SKILL.md`. Feega shows **Agent proposes a skill** above the chat. **Accept** moves it to `.claude/skills`; **Dismiss** deletes the draft. Feega never installs a skill without your click and never downloads one.
 
+## Tool servers (MCP)
+
+Every agent gets Feega's own tools plus the MCP servers you already set up.
+
+- Claude Code reads its own configs: `~/.claude.json`, the project `.mcp.json` with the approvals you gave, and your claude.ai connectors. Feega adds nothing and overrides nothing. In an agent's worktree, a `.mcp.json` that git does not track is linked in, so it still applies.
+- Other agents get the servers translated for them, stdio, http and sse, with env and headers: project `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json`, and your user configs from Claude Desktop, Cursor, Windsurf, Gemini CLI, Zed, VS Code and Codex. Codex keeps reading its own `~/.codex/config.toml`.
+- A server in a project file is passed only if you approved it in Claude Code, or approved all project servers, and did not disable it. A server you disabled for the project is dropped.
+- A server found twice, by name or by command, is passed once. Env values and headers go to the agent as they are and are never logged or shown.
+
 ## Dictation
 
 On macOS, Windows and Linux, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.

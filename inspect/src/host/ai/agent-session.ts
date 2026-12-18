@@ -74,7 +74,7 @@ export type AgentFiles = {
 
 export type Launch = { command: string; args: string[]; env?: Record<string, string> };
 
-export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> };
+export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> } | { name: string; type: 'http' | 'sse'; url: string; headers: Record<string, string> };
 
 export type AgentDeps = { cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Policy; emit: (event: AgentEvent) => void };
 
