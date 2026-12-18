@@ -1570,7 +1570,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
     await externalsNow.sync(prefs?.flowsView?.externals ?? []);
     const origin = shown.url;
-    const start = await startRouteOf(route ?? '/', await routesNow().catch(() => []), (path) => statusOf(origin, path));
+    const start = await startRouteOf(route ?? '/', routesNow, (path) => statusOf(origin, path));
     if (running !== shown) {
       return;
     }

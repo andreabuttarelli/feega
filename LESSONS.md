@@ -2030,3 +2030,11 @@ server prima di rispondere. Mossa: `git-worktrees` collega `node_modules` del pr
 la ignora, `check-ignore`), la sessione avvia il dev server del worktree appena il run parte (`agent-runs/warm.ts`)
 e parcheggia quello principale invece di fermarlo, così Follow e Back lo riprendono già acceso. La misura vera sta in
 `inspect/test/follow-real-timing.mts` (sessione reale); l'harness con `useRoot` finto non vede nulla.
+
+### Il cambio branch aspetta la scansione delle rotte, non il git
+Segnale: dopo il cambio branch il velo "Switching…" resta 10-30 s su un progetto con molte rotte, mentre git ha finito in
+meno di un secondo. Causa: `showApp` elencava tutte le rotte (`listRoutes`, legge ogni file) prima di postare l'app, per
+decidere una rotta di partenza che serve solo se `/` risponde 404. Mossa: `startRouteOf` riceve l'elenco come funzione e lo
+chiama solo a `/` mancante. Misura nell'app vera con `desktop/test/real-branch.mts` (Playwright `_electron`, `REAL_PROJ`),
+non con l'harness. Resta: il primo Follow aspetta ~25 s la prima compilazione di vite nel worktree, perché `node_modules`
+condiviso porta con sé la stessa `.vite` e ogni radice la riottimizza.
