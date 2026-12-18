@@ -469,7 +469,7 @@ import { canvasSurface } from './canvas-surface';
   let loaderShown = false;
 
   function noteLoader(event: MessageEvent) {
-    if (event.source === frame?.contentWindow && !loadedPage(event.data)) {
+    if (event.source === liveFrame?.contentWindow && !loadedPage(event.data)) {
       loaderShown = true;
     }
   }
@@ -542,7 +542,7 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.Undo });
     remoteWrite = null;
   };
-  let frame = $state<HTMLIFrameElement | null>(null);
+  let liveFrame = $state<HTMLIFrameElement | null>(null);
   let saved = $state<Source | null>(null);
   let problem = $state<{ text: string; at?: Source } | null>(null);
   let warning = $state('');
@@ -1406,7 +1406,7 @@ import { canvasSurface } from './canvas-surface';
       return null;
     }
     const selector = targetSelector(spot);
-    const rect = frame && selector ? (await replayOnFrame(frame, LOCATE_IN_VIEW(selector))).rect : undefined;
+    const rect = liveFrame && selector ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
 
     return rect ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } : { x: pageBox.width - AGENT_CORNER_PX, y: AGENT_CORNER_PX };
   }
@@ -1445,14 +1445,14 @@ import { canvasSurface } from './canvas-surface';
   });
 
   const flows = flowsState({
-    shot: () => (frame ? shotOf(frame) : Promise.resolve(null)),
+    shot: () => (liveFrame ? shotOf(liveFrame) : Promise.resolve(null)),
     convert: webpOf,
     record: (on) => bridge.record(on),
     save: (flow, images) => toHost({ kind: ToHost.FlowSave, flow, images }),
     saveNotes: (notes) => toHost({ kind: ToHost.NotesSave, notes }),
     saveLayout: (layout) => toHost({ kind: ToHost.LayoutSave, layout }),
     driver: (viewport) => hiddenDriver(url, viewport),
-    pageDriver: () => frameDriver(frame as HTMLIFrameElement, url),
+    pageDriver: () => frameDriver(liveFrame as HTMLIFrameElement, url),
     signIn: async (account) => {
       const login = loginRouteOf(projectRoutes.map((r) => r.route));
 
@@ -1473,7 +1473,7 @@ import { canvasSurface } from './canvas-surface';
   };
   let lastPath = '/';
 
-  const bridge = pageBridge(() => pageFrame() ?? frame, {
+  const bridge = pageBridge(() => pageFrame() ?? liveFrame, {
     step: (step) => flows.step(step),
     stepQuiet: (at, size) => void flows.quiet(at, size),
     ready: (path, restored) => {
@@ -1844,11 +1844,11 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function reloadAfterRestart() {
-    if (!url || !frame) {
+    if (!url || !liveFrame) {
       return;
     }
     pageLoaded = false;
-    frame.src = pageUrlOf(route, url);
+    liveFrame.src = pageUrlOf(route, url);
   }
 
   let injected: { source: Source; css: Record<string, string>; inner?: string; state?: ElementState } | null = null;
@@ -2283,7 +2283,7 @@ import { canvasSurface } from './canvas-surface';
     bridged = false;
     pageLoaded = false;
     server = ServerState.Reloading;
-    frame!.src = pageUrlOf(path, url);
+    liveFrame!.src = pageUrlOf(path, url);
   }
 
   $effect(() => {
@@ -3040,7 +3040,7 @@ import { canvasSurface } from './canvas-surface';
     editing = true;
     seeing = false;
     bridge.track(WRITING_SLOT, source);
-    frame?.focus();
+    liveFrame?.focus();
     'source' in target ? bridge.editBlock(target.source) : bridge.editText(target.x, target.y, true);
   }
 
@@ -3147,7 +3147,7 @@ import { canvasSurface } from './canvas-surface';
   function onDouble(e: MouseEvent) {
     const { x, y } = pagePoint(e);
     editing = true;
-    frame?.focus();
+    liveFrame?.focus();
     bridge.editText(x, y);
   }
 
@@ -4313,7 +4313,7 @@ import { canvasSurface } from './canvas-surface';
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
         <div class="screen">
         <div class="page" style={`left:${pageBox.left * fit.scale}px;top:${pageBox.top * fit.scale}px;width:${pageBox.width * fit.scale}px;height:${pageBox.height * fit.scale}px`}>
-        {#if url}<iframe bind:this={frame} src={start} title="App" data-testid="app-frame" onload={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
+        {#if url}<iframe bind:this={liveFrame} src={start} title="App" data-testid="app-frame" onload={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
         {#if mode === Mode.Design && bridged && shown !== ViewKind.PagesCanvas}<AgentCursors cursors={agentCursorsScaled} clock={spots.clock} />{/if}
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
