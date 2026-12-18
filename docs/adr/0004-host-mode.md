@@ -121,11 +121,11 @@ A Cloud host is one machine per team, not per developer or per project. It is th
 
 | Plan | Machine |
 |---|---|
-| Pro | 2 vCPU / 4 GB |
+| Pro | 2 vCPU / 4 GB, 1 concurrent sandbox |
 | Studio | 4 / 8, 2 concurrent sandboxes |
 | Business | 4 / 16, 4 concurrent sandboxes |
 
-The machine size follows the workspace plan, not the number of developers. Compute upgrades: +€25, +€50, +€100, then Enterprise custom. The machine auto-sleeps.
+The machine size follows the workspace plan, not the number of developers. The limit is concurrent sandboxes and agents per workspace: Pro 1, Studio 2, Business 4, Enterprise custom. There is no member limit; viewers, commenters and content editors consume nothing. Compute upgrades: +€25, +€50, +€100, then Enterprise custom. The machine auto-sleeps.
 
 ### Pricing
 

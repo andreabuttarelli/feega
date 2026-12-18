@@ -43,7 +43,8 @@ All labelled `ready-for-human`.
 - Pricing: no seats; per workspace, unlimited members and clients free. Software: Free €0 (own machine); Pro €15 (€12 annual, €5 compute, 7-day trial); Studio €49 (€39, €20 compute); Business €99 (€79, €50 compute). Compute upgrades +€25, +€50, +€100, then Enterprise custom, shown as machine hours, CPU/RAM, concurrent sandboxes and storage, not euros. Compute billing waits for cloud host mode; until then only software and AI credits sell.
 - AI credits, optional second subscription: Starter €20, Creator €50, Power €100, Ultra €200 per month. Vercel AI Gateway at list price, no token markup (https://vercel.com/docs/ai-gateway/pricing, /faq); margin comes from software. Open decision: Stripe fee (about 1.5 to 3%): grant slightly less than face value, or absorb in software margin. Own Claude/ChatGPT subscriptions stay the default.
 - One machine per team, not per developer or project. Everyone connects to the same host session (presence, cursors, selections, edits, one dev server); each person's agents use separate worktrees. A solo user is a team of one.
-- Machine by plan, not developers: Pro 2 vCPU / 4 GB; Studio 4 / 8, 2 concurrent sandboxes; Business 4 / 16, 4 concurrent. Compute upgrades +€25, +€50, +€100, then Enterprise custom. Auto-sleep.
+- Limit: concurrent sandboxes and agents per workspace, Pro 1, Studio 2, Business 4, Enterprise custom. No member limit; viewers, commenters and content editors consume nothing.
+- Machine by plan, not developers: Pro 2 vCPU / 4 GB, 1 concurrent; Studio 4 / 8, 2 concurrent sandboxes; Business 4 / 16, 4 concurrent. Compute upgrades +€25, +€50, +€100, then Enterprise custom. Auto-sleep.
 - Provider candidates: Agent37 (notes in the research page). Vercel stays until a real Agent37 trial passes; the owner creates the account.
 
 ## Open questions for the owner
