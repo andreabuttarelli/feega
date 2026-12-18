@@ -16,8 +16,6 @@ const SEPARATOR = '/';
 
 const normal = (query: string) => query.trim().toLowerCase();
 
-const matches = (row: ComponentRow, needle: string) => row.name.toLowerCase().includes(needle) || row.folder.toLowerCase().includes(needle);
-
 const branch = (): Branch => ({ folders: new Map(), rows: [] });
 
 function place(root: Branch, row: ComponentRow) {
@@ -50,25 +48,24 @@ function childrenOf(path: string, at: Branch): TreeNode[] {
   return [...folders, ...rows];
 }
 
-export function buildTree(rows: ComponentRow[], query: string): TreeNode[] {
-  const needle = normal(query);
+export function buildTree(rows: ComponentRow[]): TreeNode[] {
   const root = branch();
 
-  for (const row of rows.filter((r) => matches(r, needle))) {
+  for (const row of rows) {
     place(root, row);
   }
 
   return childrenOf('', root);
 }
 
-export function visibleNodes(nodes: TreeNode[], collapsed: ReadonlySet<string>, expandAll: boolean, depth = 0, parent: string | null = null): VisibleNode[] {
+export function visibleNodes(nodes: TreeNode[], collapsed: ReadonlySet<string>, depth = 0, parent: string | null = null): VisibleNode[] {
   return nodes.flatMap((node) => {
     const here: VisibleNode = { node, depth, parent };
-    if (node.kind === NodeKind.Component || !expandAll && collapsed.has(node.id)) {
+    if (node.kind === NodeKind.Component || collapsed.has(node.id)) {
       return [here];
     }
 
-    return [here, ...visibleNodes(node.children, collapsed, expandAll, depth + 1, node.id)];
+    return [here, ...visibleNodes(node.children, collapsed, depth + 1, node.id)];
   });
 }
 

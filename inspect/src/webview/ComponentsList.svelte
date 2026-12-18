@@ -4,10 +4,9 @@
   import ActionBanner from './ActionBanner.svelte';
   import { keyOfComponent } from './components';
   import { Listing, emptyText } from './components-load';
-  import { NodeKind, buildTree, highlight, visibleNodes } from './components-tree';
+  import { NodeKind, buildTree, visibleNodes } from './components-tree';
   import { freshKeys } from './fresh-keys.svelte';
   import { ICON_SVG, LayerIcon } from './layer-icons';
-  import SearchField from './SearchField.svelte';
   import './tree-rows.css';
 
   type Props = { rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void };
@@ -16,17 +15,15 @@
 
   const INDENT_PX = 12;
 
-  let query = $state('');
   let tree = $state<HTMLElement>();
 
-  const searching = $derived(query.trim() !== '');
   const collapsed = $derived(new Set(closed));
-  const shown = $derived(visibleNodes(buildTree(rows, query), collapsed, searching));
+  const shown = $derived(visibleNodes(buildTree(rows), collapsed));
   const fresh = freshKeys(() => rows.map(keyOfComponent));
 
   const treeRows = () => [...(tree?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
   const focusId = (id: string | null) => treeRows().find((el) => el.dataset.node === id)?.focus();
-  const isOpen = (id: string) => searching || !collapsed.has(id);
+  const isOpen = (id: string) => !collapsed.has(id);
   const setOpen = (id: string, on: boolean) => onfolders(on ? closed.filter((c) => c !== id) : [...new Set([...closed, id])]);
 
   function onKey(e: KeyboardEvent, at: (typeof shown)[number]) {
@@ -38,7 +35,7 @@
       ArrowUp: () => list[index - 1]?.focus(),
       ArrowDown: () => list[index + 1]?.focus(),
       ArrowRight: () => (folder ? (isOpen(node.id) ? list[index + 1]?.focus() : setOpen(node.id, true)) : undefined),
-      ArrowLeft: () => (folder && isOpen(node.id) && !searching ? setOpen(node.id, false) : focusId(at.parent)),
+      ArrowLeft: () => (folder && isOpen(node.id) ? setOpen(node.id, false) : focusId(at.parent)),
       Enter: () => (folder ? setOpen(node.id, !isOpen(node.id)) : onopen(node.row)),
       ' ': () => (folder ? setOpen(node.id, !isOpen(node.id)) : onopen(node.row))
     };
@@ -49,18 +46,13 @@
   }
 </script>
 
-{#snippet marked(text: string)}
-  {@const part = highlight(text, query)}
-  {part.before}{#if part.hit}<mark data-testid="component-match">{part.hit}</mark>{/if}{part.after}
-{/snippet}
-
 {#snippet glyph(icon: LayerIcon)}
   <svg class="tree-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICON_SVG[icon]}</svg>
 {/snippet}
 
 <div class="components" data-testid="components">
   {#if oncanvas}<ActionBanner testid="canvas-open-components" onopen={oncanvas} />{/if}
-  <div class="search"><SearchField label="Search components" value={query} placeholder="Search components" onsearch={(text) => (query = text)} /></div>
+  <div class="head"><h3 class="title">Components</h3></div>
 
   {#if shown.length}
     <div role="tree" aria-label="Components" bind:this={tree}>
@@ -82,7 +74,7 @@
           >
             <button type="button" class="tree-twist" class:open={isOpen(node.id)} tabindex="-1" aria-label={isOpen(node.id) ? 'Collapse' : 'Expand'} onclick={(e) => (e.stopPropagation(), setOpen(node.id, !isOpen(node.id)))}><ChevronRight size={12} /></button>
             {@render glyph(LayerIcon.Folder)}
-            <span class="tree-name">{@render marked(node.label)}</span>
+            <span class="tree-name">{node.label}</span>
           </div>
         {:else}
           <div
@@ -101,7 +93,7 @@
           >
             <span class="tree-twist"></span>
             {@render glyph(LayerIcon.Component)}
-            <span class="tree-name">{@render marked(node.row.name)}</span>
+            <span class="tree-name">{node.row.name}</span>
             {#if node.row.uses > 0}<span class="uses" data-testid="component-uses" title={`Used in ${node.row.uses} ${node.row.uses === 1 ? 'file' : 'files'}`}>{node.row.uses}</span>{/if}
           </div>
         {/if}
@@ -113,13 +105,19 @@
 </div>
 
 <style>
-  .search {
+  .head {
     display: flex;
-    padding: 0 8px 4px;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 8px 4px 12px;
   }
 
-  .search :global(input) {
+  .title {
     flex: 1;
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+    font-weight: 500;
   }
 
   .component {
@@ -134,12 +132,6 @@
     from {
       background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
     }
-  }
-
-  mark {
-    background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
-    color: inherit;
-    border-radius: var(--ui-radius-xs);
   }
 
   .uses {
