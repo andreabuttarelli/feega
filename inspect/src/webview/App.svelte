@@ -101,7 +101,6 @@
   import { runMessage } from './run-verdict';
   import type { ProposalOverview } from '../host/proposals/overview';
   import type { Proposal } from '../host/proposals/proposal';
-  import VariantNote from './VariantNote.svelte';
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
   import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
@@ -180,9 +179,8 @@
   import { NO_PUBLISH, type Publish } from './publish-button';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
-  import FocusControls from './FocusControls.svelte';
   import TabBar from './TabBar.svelte';
-  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, besideOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
+  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, chromeOf, besideOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
@@ -190,7 +188,7 @@
   import { controlsOf, variantsOf, type PropControl, type PropValue, type Variant } from './prop-controls';
 import { FocusMode, type MountStatus } from './page-bridge';
 import { canvasSurface } from './canvas-surface';
-  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
+  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
     import DeviceBar from './DeviceBar.svelte';
@@ -201,7 +199,6 @@ import { canvasSurface } from './canvas-surface';
   import { DropdownMenu, Tabs } from 'bits-ui';
   import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL } from './tabs';
   import { tabCount } from './tab-badge';
-  import TabComments from '@lucide/svelte/icons/message-square';
   import AgentOverlay from './AgentOverlay.svelte';
   import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
@@ -369,8 +366,6 @@ import { canvasSurface } from './canvas-surface';
   import PeerLayer from './PeerLayer.svelte';
   import PeerAvatars from './PeerAvatars.svelte';
   import { selfAvatar } from './avatars';
-  import RuntimeBadge from './RuntimeBadge.svelte';
-  import { runtimeBadgeOf } from './runtime-badge';
   import { peerIdOf, peerSlot, peerSourceOf, strangersOf } from './peers';
   import { jumpToPeer as jumpTo, viewOfState, viewSender, type JumpEnv } from './peer-view';
   import { ViewKind as SharedView, type ViewState } from '../../../packages/share-protocol/src/view';
@@ -391,7 +386,6 @@ import { canvasSurface } from './canvas-surface';
   import { toggled } from './section-folds';
   import PluginOverlay from './PluginOverlay.svelte';
   import QuickAsk from './QuickAsk.svelte';
-  import QuickAskRunning from './QuickAskRunning.svelte';
   import { unionOf } from './quick-ask';
   import { createPlugins } from './plugins.svelte';
   import { selectionOf, sourceOfText } from './plugin-editor';
@@ -729,7 +723,6 @@ import { canvasSurface } from './canvas-surface';
   const cloudOn = $derived(commentsOn({ shareAvailable: Boolean(share?.available), sessionShared: cloud.enabled }));
   const commentsAccess = $derived(commentsAccessOf(account));
   const mayComment = $derived(cloudOn && commentsAccess !== CommentsAccess.Guest);
-  const runtimeBadge = $derived(runtimeBadgeOf({ inCloud, account, share: share && { state: share.state, visitors: strangersOf(share.visitors, HOST_PEER) } }));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
   const bottomPanel = $derived(shownPanel({ motion: motionOn && motion.open, logs: logs.open }));
 
@@ -1526,12 +1519,11 @@ import { canvasSurface } from './canvas-surface';
       applyInitialProps();
     },
     zoomed: (zoom) => ((zoomNow = zoom), moved()),
-    focused: (count, mode, reason, detail) => {
+    focused: (count, mode) => {
       if (thumbing) {
         thumbFocused?.(count > 0 && mode === FocusMode.Mount);
         return;
       }
-      snapshotNotice = mode === FocusMode.Snapshot ? snapshotNoticeOf(reason, detail) : null;
       if (mode === FocusMode.Snapshot) {
         mount = null;
       }
@@ -2366,11 +2358,6 @@ import { canvasSurface } from './canvas-surface';
       chooseTheme(name);
       return;
     }
-    showTheme();
-  }
-
-  function toggleTransparent() {
-    transparentCanvas = !transparentCanvas;
     showTheme();
   }
 
@@ -3475,7 +3462,6 @@ import { canvasSurface } from './canvas-surface';
   let mount = $state<Mounted | null>(null);
   let usageAsked = false;
   let showGrid = $state(false);
-  let snapshotNotice = $state<string | null>(null);
   const variants = $derived(variantsOf(mount?.controls ?? []));
 
   function askUsageProps() {
@@ -3628,7 +3614,6 @@ import { canvasSurface } from './canvas-surface';
     reopening = false;
     mount = null;
     showGrid = false;
-    snapshotNotice = null;
     usageAsked = false;
     transparentCanvas = false;
     setSingle(null);
@@ -3647,7 +3632,6 @@ import { canvasSurface } from './canvas-surface';
     focus = null;
     mount = null;
     showGrid = false;
-    snapshotNotice = null;
     usageAsked = false;
     transparentCanvas = false;
     viewing = View.Page;
@@ -4179,7 +4163,7 @@ import { canvasSurface } from './canvas-surface';
   <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} />
   {/snippet}
   {#snippet top()}
-  <RailTip label="Feega menu: settings and account"><FeegaMenu branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
+  <RailTip label="Feega menu: settings and account"><FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
   {/snippet}
   <ConnectorsButton />
 </ModeRail>
@@ -4453,13 +4437,6 @@ import { canvasSurface } from './canvas-surface';
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {/if}
-    </footer>
-    <footer class="canvas-tools" data-testid="canvas-tools">
-      {#if inBottom(BottomItem.QuickAsk)}<QuickAskRunning tohost={toHost} onopenchat={() => !hides(Part.Agent) && openAgents()} />{/if}
-      {#if inBottom(BottomItem.Variant)}<VariantNote view={pageVariantView} />{/if}
-      {#if inBottom(BottomItem.Runtime) && runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
-      {#if inBottom(BottomItem.Focus) && barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
-      {#if inBottom(BottomItem.Comments) && cloudOn}<button type="button" class="icon logs-toggle" class:on={leftTab === LeftTab.Comments} title="Comments" aria-label="Toggle Comments" aria-pressed={leftTab === LeftTab.Comments} data-testid="comments-toggle" onclick={() => ((leftTab = leftTab === LeftTab.Comments ? LeftTab.Layers : LeftTab.Comments), savePrefs())}><TabComments size={13} />{#if tabCount(unreadComments, COMMENTS_BADGE_CAP)}{@const badge = tabCount(unreadComments, COMMENTS_BADGE_CAP)}<span class="badge" data-testid="comments-badge">{badge?.text}</span>{/if}</button>{/if}
     </footer>
   </section>
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
@@ -5431,8 +5408,7 @@ import { canvasSurface } from './canvas-surface';
     --strip-height: 36px;
   }
 
-  .strip,
-  .canvas-tools {
+  .strip {
     --strip-icon: 24px;
     --mode-segment: 28px;
     --mode-height: 20px;
@@ -5491,16 +5467,7 @@ import { canvasSurface } from './canvas-surface';
     filter: brightness(1.1);
   }
 
-  .canvas-tools {
-    right: var(--ui-space-3);
-  }
-
-  .canvas-tools:not(:has(*)) {
-    display: none;
-  }
-
-  .strip > :global(*),
-  .canvas-tools > :global(*) {
+  .strip > :global(*) {
     flex: none;
   }
 
@@ -5549,7 +5516,6 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .strip .icon,
-  .canvas-tools .icon,
   .strip :global(.more-toggle) {
     width: var(--strip-icon);
     height: var(--strip-icon);
@@ -6187,7 +6153,6 @@ import { canvasSurface } from './canvas-surface';
   main.phone .edge,
   main.phone .edge-right,
   main.phone .strip,
-  main.phone .canvas-tools,
   main.phone .pill,
   main.phone .notice,
   main.phone :global(.add-bar),

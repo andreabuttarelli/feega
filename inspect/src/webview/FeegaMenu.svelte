@@ -15,7 +15,7 @@
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined }: { branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
+  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined }: { comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
   const team = $derived(teamMenuOf(teams));
@@ -104,6 +104,10 @@
         {#if githubRow}
           <DropdownMenu.Item class="dropdown-item fm-item" data-testid="github-account" onSelect={() => ongithub()}>{githubRow}</DropdownMenu.Item>
           <DropdownMenu.Separator class="dropdown-sep" />
+        {/if}
+
+        {#if comments}
+          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-comments" onSelect={() => oncomments()}>Comments{#if comments.unread}<span class="badge inline" data-testid="comments-badge">{comments.unread}</span>{/if}</DropdownMenu.Item>
         {/if}
 
         <DropdownMenu.Item class="dropdown-item fm-item" data-testid="connect-agent" onSelect={() => onconnect()}>Connect your agent</DropdownMenu.Item>

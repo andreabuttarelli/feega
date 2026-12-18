@@ -10,7 +10,7 @@ describe('bottomItemsOf', () => {
   it('gives the CMS no terminal, motion, comments or design switch', () => {
     const items = bottomItemsOf(EditorMode.Cms);
 
-    for (const gone of [BottomItem.Logs, BottomItem.Motion, BottomItem.Comments, BottomItem.DesignSwitch]) {
+    for (const gone of [BottomItem.Logs, BottomItem.Motion, BottomItem.DesignSwitch]) {
       expect(items).not.toContain(gone);
     }
   });
@@ -28,7 +28,7 @@ describe('bottomItemsOf', () => {
   });
 
   it('keeps every tool in Design', () => {
-    expect(bottomItemsOf(EditorMode.Design)).toEqual(expect.arrayContaining([BottomItem.Logs, BottomItem.Motion, BottomItem.Comments, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo]));
+    expect(bottomItemsOf(EditorMode.Design)).toEqual(expect.arrayContaining([BottomItem.Logs, BottomItem.Motion, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo]));
   });
 
   it('has no session controls: they live in the top bar menu', () => {

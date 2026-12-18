@@ -169,7 +169,6 @@ assert.equal(await page.locator('[data-testid=canvas-frame][data-key*="::state:"
 const lost = page.locator('[data-testid=canvas-row]', { hasText: 'feega-not-found' });
 if ((await lost.count()) > 0) {
   await lost.hover();
-  await page.locator('[data-testid=canvas-tools]').waitFor();
   assert.equal(await page.locator('[data-testid=canvas-comment]').count(), 0, 'no comment button on the not found page');
 }
 await page.locator('[data-testid=canvas-frame][data-key="/pricing::desktop"]').hover();
