@@ -243,34 +243,43 @@ export class Session extends DurableObject<Env> {
     if (await this.isClosed()) {
       return isUpgrade(request) ? failure(HTTP_GONE, 'the session ended') : Response.redirect(snapshotUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND);
     }
+    const admitted = await this.admission(request, decoded);
+    if (admitted.refusal) {
+      return admitted.refusal;
+    }
+    const { visitor } = admitted;
+    const headers = withVisitor(forwardHeaders(request.headers), visitor);
+    return isUpgrade(request) ? this.openSocket(request, visitor, headers) : this.proxy(request, headers);
+  }
+
+  private async admission(request: Request, decoded: VisitorInfo): Promise<{ refusal: Response; visitor?: never; host?: never } | { refusal?: never; visitor: VisitorInfo; host: WebSocket }> {
     const visitor = await this.roleOf(decoded);
     if (await this.isKicked(visitor.userId)) {
-      return failure(HTTP_FORBIDDEN, 'removed from this session');
+      return { refusal: failure(HTTP_FORBIDDEN, 'removed from this session') };
     }
     if (!isUpgrade(request) && this.tooManyRequests(visitor.userId)) {
-      return failure(HTTP_TOO_MANY, 'too many requests, slow down');
+      return { refusal: failure(HTTP_TOO_MANY, 'too many requests, slow down') };
     }
     const refusal = refusalOf(request.method, new URL(request.url), visitor.role);
     if (refusal) {
-      return failure(refusal.status, refusal.message);
+      return { refusal: failure(refusal.status, refusal.message) };
     }
     if (isGuest(visitor.userId) && (await this.ctx.storage.get<boolean>(Key.NoGuests)) === true) {
-      return failure(HTTP_FORBIDDEN, 'the host closed this session to guests');
+      return { refusal: failure(HTTP_FORBIDDEN, 'the host closed this session to guests') };
     }
     if (isGuest(visitor.userId) && !guestAdmittable(this.guestsSeen, visitor.userId, Date.now())) {
-      return failure(HTTP_TOO_MANY, 'too many guests are joining, try again in a minute');
+      return { refusal: failure(HTTP_TOO_MANY, 'too many guests are joining, try again in a minute') };
     }
     const host = this.hostSocket();
     if (!host) {
-      return isPageVisit(request.headers) ? Response.redirect(offlineUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND) : failure(HTTP_UNAVAILABLE, 'the host is offline');
+      return { refusal: isPageVisit(request.headers) ? Response.redirect(offlineUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND) : failure(HTTP_UNAVAILABLE, 'the host is offline') };
     }
     const here = this.present();
     const full = here.length >= MAX_VISITORS || (isGuest(visitor.userId) && here.filter((p) => isGuest(p.userId)).length >= MAX_GUESTS);
     if (full && !here.some((p) => p.userId === visitor.userId)) {
-      return failure(HTTP_UNAVAILABLE, 'this session is full');
+      return { refusal: failure(HTTP_UNAVAILABLE, 'this session is full') };
     }
-    const headers = withVisitor(forwardHeaders(request.headers), visitor);
-    return isUpgrade(request) ? this.openSocket(request, visitor, headers) : this.proxy(request, headers);
+    return { visitor, host };
   }
 
   private async openSocket(request: Request, visitor: VisitorInfo, headers: Record<string, string>): Promise<Response> {
