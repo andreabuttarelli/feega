@@ -145,9 +145,22 @@ const cdp = await page.context().newCDPSession(page);
 await cdp.send('Performance.enable');
 const busy = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration')?.value ?? 0;
 await page.mouse.move(430, 1080);
-const busyBefore = await busy();
-const floor = await idleFloor();
-const idleBusy = Math.round(((await busy()) - busyBefore) * 1000 / (IDLE_MS / 1000));
+const IDLE_WINDOWS = Number(process.env.IDLE_WINDOWS ?? 5);
+const idleProfile = process.env.PROFILE === 'idle';
+if (idleProfile) {
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.start');
+}
+const windows: { fps: number; worstGap: number; busy: number }[] = [];
+for (let i = 0; i < IDLE_WINDOWS; i++) {
+  const busyBefore = await busy();
+  const one = await idleFloor();
+  windows.push({ ...one, busy: Math.round((((await busy()) - busyBefore) * 1000) / (IDLE_MS / 1000)) });
+}
+if (idleProfile) {
+  writeFileSync(join(OUT, `${TAG}-idle.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
+}
+const floor = { fps: median(windows.map((w) => w.fps)), worstGap: median(windows.map((w) => w.worstGap)), busy: median(windows.map((w) => w.busy)) };
 const profile = process.env.PROFILE === '1';
 if (profile) {
   await cdp.send('Profiler.enable');
@@ -215,7 +228,7 @@ if (profile) {
 }
 
 console.log(`RESULT ${TAG}`);
-console.log(`idle floor: ${floor.fps} fps, worst frame gap ${floor.worstGap} ms, main thread busy ${idleBusy} ms/s`);
+console.log(`idle floor (median of ${IDLE_WINDOWS} x ${IDLE_MS} ms): ${floor.fps} fps, worst frame gap ${floor.worstGap} ms, main thread busy ${floor.busy} ms/s`);
 console.log(['where', 'n', 'outline.median', 'outline.worst', 'bar.median', 'bar.worst', 'jank.median', 'jank.worst'].join('\t'));
 for (const [where, list] of Object.entries(results)) {
   console.log([where, list.length, median(list.map((t) => t.outline)), worst(list.map((t) => t.outline)), median(list.map((t) => t.bar)), worst(list.map((t) => t.bar)), median(list.map((t) => t.jank ?? null)), worst(list.map((t) => t.jank ?? null))].join('\t'));

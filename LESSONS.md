@@ -2022,6 +2022,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## Selection on the canvas device frames
 
 - Signal: selecting gets slow on a page with many issue badges, and a CPU profile shows `follow` → `observeSizes` → `querySelectorAll` in `track.js` as the top cost. Move: the three device frames share the panel's main thread, and every followed slot used to re-query every other slot on each follow and each DOM mutation (N² lookups per sync). Element lookups belong only in the per-frame `measure`. Measure click to outline and to right bar with `inspect/test/select-perf.mts` (`APP_ROOT`, `PROFILE=1`, `COUNT=1` for bridge messages per frame).
+- Signal: a CPU profile of the page editor is dominated by the app's own animation loops, three times over. Move: frames that are neither active nor hovered rest (`feega:rest`): the bridge holds the page's `requestAnimationFrame` callbacks and the bridge itself uses `nextFrame(win)`. Never pause CSS animations to save work: an element HMR remounts stays at its first keyframe.
 
 ### Follow lento: il worktree riparte da zero a ogni clic
 Segnale: clic su Follow, nessun feedback e 10-60 s prima della vista del worktree. Cause: il worktree non ha
