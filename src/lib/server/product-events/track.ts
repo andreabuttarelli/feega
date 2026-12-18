@@ -32,7 +32,7 @@ export type ProductProps = {
   [ProductEvent.PlanCancelled]: Money;
   [ProductEvent.RevenueRecognized]: Money & { invoice_id: string };
   [ProductEvent.RevenueRefunded]: Money & { charge_id: string };
-  [ProductEvent.ProfileAnswered]: { role: string; audience: string };
+  [ProductEvent.ProfileAnswered]: { role: string; setting: string; team_size: string | null; found_via: string | null };
   [ProductEvent.ProfileSkipped]: Nothing;
   [ProductEvent.ReferralQualified]: { inviter_id: string };
 };

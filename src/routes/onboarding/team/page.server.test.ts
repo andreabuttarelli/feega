@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isRedirect } from '@sveltejs/kit';
 
 const mocks = vi.hoisted(() => ({
-  answers: vi.fn(async () => ({ role: 'designer', audience: 'clients', roleOther: null }) as unknown),
+  answers: vi.fn(async () => ({ role: 'designer', setting: 'freelance', teamSize: null, foundVia: null }) as unknown),
   run: vi.fn(async () => ({ ok: true, data: {} }) as unknown),
   role: vi.fn(async () => 'owner' as string | null)
 }));
@@ -62,7 +62,7 @@ describe('team step load', () => {
   });
 
   it('offers developer only to everyone else, and the editor start', async () => {
-    mocks.answers.mockResolvedValueOnce({ role: 'developer', audience: 'me', roleOther: null });
+    mocks.answers.mockResolvedValueOnce({ role: 'developer', setting: 'personal', teamSize: null, foundVia: null });
 
     const data = await (load as any)(event('/onboarding/team'));
 

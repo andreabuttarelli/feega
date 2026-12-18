@@ -35,9 +35,9 @@ export const load: PageServerLoad = async (event) => {
     throw redirect(SEE_OTHER, next);
   }
 
-  const audience = answers?.audience ?? null;
+  const setting = answers?.setting ?? null;
 
-  return { next, roles: inviteRoles(audience), start: startFor(audience), max: MAX_TEAM_INVITES };
+  return { next, roles: inviteRoles(setting), start: startFor(setting), max: MAX_TEAM_INVITES };
 };
 
 export const actions: Actions = {
@@ -50,7 +50,7 @@ export const actions: Actions = {
       return fail(BAD_REQUEST, { error: 'no_emails' });
     }
 
-    const roles = inviteRoles(answers?.audience ?? null);
+    const roles = inviteRoles(answers?.setting ?? null);
     const sent = String(form.get('role') ?? '');
     const role = roles.find((candidate) => candidate === sent) ?? OrgRoleName.Developer;
     const ctx = await teamContext(event);

@@ -68,16 +68,16 @@ describe('profile step load', () => {
 
 describe('profile step answer', () => {
   it('saves both answers and moves on to the team step, keeping next', async () => {
-    const result = await redirected(() => (actions.answer as any)(event('/onboarding/profile?next=/cli/callback%3Fx%3D1', { role: 'designer', audience: 'clients' })));
+    const result = await redirected(() => (actions.answer as any)(event('/onboarding/profile?next=/cli/callback%3Fx%3D1', { role: 'designer', setting: 'freelance' })));
 
-    expect(mocks.save).toHaveBeenCalledWith({}, { userId: 'u1', orgId: 'org1' }, { role: 'designer', audience: 'clients', other: '' });
+    expect(mocks.save).toHaveBeenCalledWith({}, { userId: 'u1', orgId: 'org1' }, { role: 'designer', setting: 'freelance', teamSize: '', foundVia: '' });
     expect(result).toEqual({ status: 303, location: '/onboarding/team?next=%2Fcli%2Fcallback%3Fx%3D1' });
   });
 
-  it('passes the Other free text', async () => {
-    await redirected(() => (actions.answer as any)(event('/onboarding/profile', { role: 'other', audience: 'me', other: 'Copywriter' })));
+  it('passes the team size and how they found Feega', async () => {
+    await redirected(() => (actions.answer as any)(event('/onboarding/profile', { role: 'product', setting: 'agency', teamSize: '11-50', foundVia: 'search' })));
 
-    expect(mocks.save).toHaveBeenCalledWith({}, expect.anything(), { role: 'other', audience: 'me', other: 'Copywriter' });
+    expect(mocks.save).toHaveBeenCalledWith({}, expect.anything(), { role: 'product', setting: 'agency', teamSize: '11-50', foundVia: 'search' });
   });
 
   it('asks again when an answer is missing', async () => {
@@ -91,11 +91,11 @@ describe('profile step answer', () => {
   it('moves on even while the columns do not exist yet', async () => {
     mocks.save.mockResolvedValue('unavailable');
 
-    expect((await redirected(() => (actions.answer as any)(event('/onboarding/profile', { role: 'designer', audience: 'me' }))))?.location).toContain('/onboarding/team');
+    expect((await redirected(() => (actions.answer as any)(event('/onboarding/profile', { role: 'designer', setting: 'personal' }))))?.location).toContain('/onboarding/team');
   });
 
   it('never redirects off site', async () => {
-    const result = await redirected(() => (actions.answer as any)(event('/onboarding/profile?next=//evil.example', { role: 'designer', audience: 'me' })));
+    const result = await redirected(() => (actions.answer as any)(event('/onboarding/profile?next=//evil.example', { role: 'designer', setting: 'personal' })));
 
     expect(decodeURIComponent(result?.location ?? '')).toBe('/onboarding/team?next=/app');
   });

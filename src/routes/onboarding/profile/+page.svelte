@@ -1,15 +1,18 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import { AUDIENCES, AUDIENCE_LABEL, OTHER_MAX_CHARS, Role, ROLES, ROLE_LABEL } from '$lib/onboarding/profile';
+  import { asksTeamSize, FOUND_VIA_LABEL, FOUND_VIA_QUESTION, FOUND_VIAS, ROLE_LABEL, ROLE_QUESTION, ROLES, SETTING_LABEL, SETTING_QUESTION, SETTINGS, TEAM_SIZE_LABEL, TEAM_SIZE_QUESTION, TEAM_SIZES, settingOf } from '$lib/onboarding/profile';
   import Step from '../Step.svelte';
 
   let { data, form } = $props();
 
   let role = $state<string>(form?.role ?? '');
-  let audience = $state<string>(form?.audience ?? '');
+  let setting = $state<string>(form?.setting ?? '');
+  let teamSize = $state<string>(form?.teamSize ?? '');
+  let foundVia = $state<string>(form?.foundVia ?? '');
   let saving = $state(false);
 
-  const ready = $derived(Boolean(role && audience));
+  const ready = $derived(Boolean(role && setting));
+  const sized = $derived(asksTeamSize(settingOf(setting)));
   const action = $derived(`?/answer&next=${encodeURIComponent(data.next)}`);
   const skipAction = $derived(`?/skip&next=${encodeURIComponent(data.next)}`);
 </script>
@@ -33,7 +36,7 @@
     }}
   >
     <fieldset>
-      <legend>What do you do?</legend>
+      <legend>{ROLE_QUESTION}</legend>
       <div class="cards">
         {#each ROLES as option (option)}
           <label class="card-option" class:on={role === option}>
@@ -42,25 +45,47 @@
           </label>
         {/each}
       </div>
-      {#if role === Role.Other}
-        <input class="text" name="other" maxlength={OTHER_MAX_CHARS} placeholder="What do you do? (optional)" value={form?.other ?? ''} />
-      {/if}
     </fieldset>
 
     <fieldset>
-      <legend>Who do you build for?</legend>
+      <legend>{SETTING_QUESTION}</legend>
       <div class="cards">
-        {#each AUDIENCES as option (option)}
-          <label class="card-option" class:on={audience === option}>
-            <input type="radio" name="audience" value={option} bind:group={audience} />
-            <span class="title">{AUDIENCE_LABEL[option].title}</span>
-            <span class="hint">{AUDIENCE_LABEL[option].hint}</span>
+        {#each SETTINGS as option (option)}
+          <label class="card-option" class:on={setting === option}>
+            <input type="radio" name="setting" value={option} bind:group={setting} />
+            <span class="title">{SETTING_LABEL[option]}</span>
           </label>
         {/each}
       </div>
     </fieldset>
 
-    {#if form?.error}<p class="err" role="alert">pick one answer in each question, or skip</p>{/if}
+    {#if sized}
+      <fieldset>
+        <legend>{TEAM_SIZE_QUESTION}</legend>
+        <div class="cards">
+          {#each TEAM_SIZES as option (option)}
+            <label class="card-option" class:on={teamSize === option}>
+              <input type="radio" name="teamSize" value={option} bind:group={teamSize} />
+              <span class="title">{TEAM_SIZE_LABEL[option]}</span>
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+    {/if}
+
+    <fieldset>
+      <legend>{FOUND_VIA_QUESTION}</legend>
+      <div class="cards">
+        {#each FOUND_VIAS as option (option)}
+          <label class="card-option" class:on={foundVia === option}>
+            <input type="radio" name="foundVia" value={option} bind:group={foundVia} />
+            <span class="title">{FOUND_VIA_LABEL[option]}</span>
+          </label>
+        {/each}
+      </div>
+    </fieldset>
+
+    {#if form?.error}<p class="err" role="alert">pick a role and where you work, or skip</p>{/if}
 
     <button type="submit" class="cta" disabled={!ready || saving} data-testid="profile-continue">continue</button>
   </form>
@@ -129,24 +154,6 @@
   .title {
     font-size: 15px;
     font-weight: var(--ui-weight-medium);
-  }
-  .hint {
-    font-size: 12px;
-    color: var(--ui-text-tertiary);
-  }
-  .text {
-    height: 40px;
-    padding: 0 12px;
-    box-sizing: border-box;
-    border: 0;
-    outline: none;
-    font-size: 16px;
-    background: var(--ui-wash);
-    color: var(--ui-text);
-    border-radius: var(--ui-radius-md);
-  }
-  .text:focus {
-    box-shadow: var(--ui-ring);
   }
   .cta {
     height: 40px;

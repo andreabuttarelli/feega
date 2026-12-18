@@ -17,9 +17,9 @@ The session is stored on your machine in `~/.config/feega/session.json`, readabl
 
 ## Right after your first sign-in
 
-Two questions appear, each answered with one tap: **What do you do?** (Developer, Designer, Founder or Other) and **Who do you build for?** (Just me, Clients, A startup or A larger company). The answers decide where you start: Clients point you to [Invite a client](/more/invite-client/) and Feega Studio, everyone else to the editor basics.
+Two questions appear, each answered with one tap: **What do you do?** (Developer, Designer, Marketing, Product, Founder or Other) and **Where do you work?** (Freelance, Agency, Startup, Company or Personal project). For an agency or a company a third tap asks the team size. An optional last question asks how you found Feega. The answers decide where you start: freelancers and agencies are pointed to [Invite a client](/more/invite-client/) and Feega Studio, everyone else to the editor basics.
 
-An **Invite your team** step follows, with up to five email addresses. Invitees join as Developers. If you build for clients you can invite them as Content editors instead. Both steps appear in the browser and in the editor tour, and both can be skipped. Signing in stays optional.
+An **Invite your team** step follows, with up to five email addresses. Invitees join as Developers. If you are a freelancer or an agency you can invite them as Content editors instead. Both steps appear in the browser and in the editor tour, and both can be skipped. Signing in stays optional.
 
 ## Your name and picture
 

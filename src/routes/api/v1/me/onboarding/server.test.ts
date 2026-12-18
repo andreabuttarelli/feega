@@ -41,17 +41,17 @@ describe('GET /api/v1/me/onboarding', () => {
   it('says the questions are pending, with the org to invite into', async () => {
     const body = await (await call(GET, 'GET')).json();
 
-    expect(body).toMatchObject({ pending: true, canInvite: true, orgId: 'org1', roles: ['developer'], max: 5 });
+    expect(body).toMatchObject({ pending: true, answered: false, canInvite: true, orgId: 'org1', roles: ['developer'], max: 5 });
     expect(body.start.kind).toBe('editor');
   });
 
   it('personalizes the start and the roles from the saved answers', async () => {
     mocks.pending.mockResolvedValue(false);
-    mocks.answers.mockResolvedValue({ role: 'designer', audience: 'clients', roleOther: null });
+    mocks.answers.mockResolvedValue({ role: 'designer', setting: 'freelance', teamSize: null, foundVia: null });
 
     const body = await (await call(GET, 'GET')).json();
 
-    expect(body).toMatchObject({ pending: false, roles: ['developer', 'content_editor'] });
+    expect(body).toMatchObject({ pending: false, answered: true, roles: ['developer', 'content_editor'] });
     expect(body.start.kind).toBe('handoff');
   });
 
@@ -69,18 +69,18 @@ describe('GET /api/v1/me/onboarding', () => {
 describe('PUT /api/v1/me/onboarding', () => {
   it('saves the answers and returns the personalized view', async () => {
     mocks.pending.mockResolvedValue(false);
-    mocks.answers.mockResolvedValue({ role: 'designer', audience: 'clients', roleOther: null });
+    mocks.answers.mockResolvedValue({ role: 'designer', setting: 'freelance', teamSize: null, foundVia: null });
 
-    const res = await call(PUT, 'PUT', { role: 'designer', audience: 'clients' });
+    const res = await call(PUT, 'PUT', { role: 'designer', setting: 'agency', teamSize: '11-50', foundVia: 'ai' });
 
-    expect(mocks.save).toHaveBeenCalledWith({}, { userId: 'u1', orgId: 'org1' }, { role: 'designer', audience: 'clients', other: undefined });
+    expect(mocks.save).toHaveBeenCalledWith({}, { userId: 'u1', orgId: 'org1' }, { role: 'designer', setting: 'agency', audience: undefined, teamSize: '11-50', foundVia: 'ai' });
     expect((await res.json()).start.kind).toBe('handoff');
   });
 
   it('refuses answers that are not on the list', async () => {
     mocks.save.mockResolvedValue('invalid');
 
-    expect((await call(PUT, 'PUT', { role: 'x', audience: 'y' })).status).toBe(400);
+    expect((await call(PUT, 'PUT', { role: 'x', setting: 'y' })).status).toBe(400);
   });
 
   it('goes on while the columns do not exist yet', async () => {

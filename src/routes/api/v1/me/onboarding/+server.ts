@@ -11,9 +11,9 @@ const BAD_REQUEST = 400;
 
 async function viewOf({ db, user }: Bearer, orgId: string) {
   const [pending, answers, role] = await Promise.all([profilePending(db, user.id), readAnswers(db, user.id), memberRole(db, { userId: user.id, orgId })]);
-  const audience = answers?.audience ?? null;
+  const setting = answers?.setting ?? null;
 
-  return { pending, orgId, canInvite: Boolean(role && can(role, OrgAction.Invite)), roles: inviteRoles(audience), start: startFor(audience), max: MAX_TEAM_INVITES };
+  return { pending, answered: answers !== null, orgId, canInvite: Boolean(role && can(role, OrgAction.Invite)), roles: inviteRoles(setting), start: startFor(setting), max: MAX_TEAM_INVITES };
 }
 
 async function callerOf(request: Request): Promise<{ bearer: Bearer; orgId: string } | Response> {
@@ -42,10 +42,10 @@ export const PUT: RequestHandler = async ({ request }) => {
     return caller;
   }
 
-  const body = (await request.json().catch(() => ({}))) as { role?: unknown; audience?: unknown; other?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { role?: unknown; setting?: unknown; audience?: unknown; teamSize?: unknown; foundVia?: unknown };
   const { bearer, orgId } = caller;
 
-  const outcome = await saveAnswers(bearer.db, { userId: bearer.user.id, orgId }, { role: body.role, audience: body.audience, other: body.other });
+  const outcome = await saveAnswers(bearer.db, { userId: bearer.user.id, orgId }, { role: body.role, setting: body.setting, audience: body.audience, teamSize: body.teamSize, foundVia: body.foundVia });
   if (outcome === SaveAnswers.Invalid) {
     return json({ error: 'invalid_answers' }, { status: BAD_REQUEST });
   }

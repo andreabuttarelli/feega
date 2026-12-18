@@ -2061,7 +2061,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ChooseTeam]: (m) => teams.choose(m.id),
     [ToHost.ManageTeam]: teams.manage,
     [ToHost.ManageGithub]: github.open,
-    [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, audience: m.audience, other: m.other }),
+    [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, setting: m.setting, teamSize: m.teamSize, foundVia: m.foundVia }),
     [ToHost.ProfileSkip]: profile.skip,
     [ToHost.TeamInvite]: (m) => profile.invite({ emails: m.emails, role: m.role }),
     [ToHost.OnboardingStep]: (m) => ((onboardingStep = m.step), usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),

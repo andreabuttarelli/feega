@@ -44,7 +44,7 @@ import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
 import type { FigmaView } from './host/figma-view';
 import type { AppFilter, AppsView } from './host/apps-view';
-import type { InviteResult, ProfileView } from './host/onboarding-profile';
+import type { AnswerInput, InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
@@ -1058,7 +1058,7 @@ export type HostMessage =
   | { kind: ToHost.ChooseTeam; id: string }
   | { kind: ToHost.ManageTeam }
   | { kind: ToHost.ManageGithub }
-  | { kind: ToHost.ProfileAnswer; role: string; audience: string; other?: string }
+  | ({ kind: ToHost.ProfileAnswer } & AnswerInput)
   | { kind: ToHost.ProfileSkip }
   | { kind: ToHost.TeamInvite; emails: string; role: string }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }

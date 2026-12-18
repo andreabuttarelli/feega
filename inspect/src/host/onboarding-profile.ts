@@ -1,11 +1,11 @@
 import { emailsOf, type StartCard } from '../../../src/lib/onboarding/profile';
 import { OrgRoleName, type OrgRole } from '../../../src/lib/org-roles';
 
-export type ProfileView = { pending: boolean; orgId: string; canInvite: boolean; roles: OrgRole[]; start: StartCard; max: number };
+export type ProfileView = { pending: boolean; answered: boolean; orgId: string; canInvite: boolean; roles: OrgRole[]; start: StartCard; max: number };
 
 export type InviteResult = { email: string; ok: boolean; message?: string };
 
-export type AnswerInput = { role: string; audience: string; other?: string };
+export type AnswerInput = { role: string; setting: string; teamSize?: string; foundVia?: string };
 
 export type ProfileApi = {
   onboarding: () => Promise<ProfileView>;
@@ -30,7 +30,7 @@ export function profileHost({ api, signedIn, shown, invited }: ProfileHostDeps) 
   }
 
   async function answer(input: AnswerInput): Promise<void> {
-    current = (await api?.answerOnboarding?.({ role: input.role, audience: input.audience, other: input.other }).catch(() => null)) ?? current;
+    current = (await api?.answerOnboarding?.(input).catch(() => null)) ?? current;
     await shown(current);
   }
 

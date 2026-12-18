@@ -36,7 +36,7 @@ export const actions: Actions = {
   answer: async (event) => {
     const { db, actor } = await actorOf(event);
     const form = await event.request.formData();
-    const input = { role: text(form, 'role'), audience: text(form, 'audience'), other: text(form, 'other') };
+    const input = { role: text(form, 'role'), setting: text(form, 'setting'), teamSize: text(form, 'teamSize'), foundVia: text(form, 'foundVia') };
 
     const outcome = await saveAnswers(db, actor, input);
     if (outcome === SaveAnswers.Invalid) {

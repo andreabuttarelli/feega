@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { startFor } from '../../../src/lib/onboarding/profile';
 import { profileHost, type InviteResult, type ProfileApi, type ProfileView } from './onboarding-profile';
 
-const view = (over: Partial<ProfileView> = {}): ProfileView => ({ pending: true, orgId: 'org1', canInvite: true, roles: ['developer', 'content_editor'], start: startFor(null), max: 5, ...over });
+const view = (over: Partial<ProfileView> = {}): ProfileView => ({ pending: true, answered: false, orgId: 'org1', canInvite: true, roles: ['developer', 'content_editor'], start: startFor(null), max: 5, ...over });
 
 function setup(over: { signedIn?: boolean; api?: Partial<ProfileApi>; noApi?: boolean } = {}) {
   const shown: (ProfileView | null)[] = [];
@@ -58,9 +58,9 @@ describe('profileHost answers', () => {
   it('sends the answers and shows the personalized view', async () => {
     const { host, shown, api } = setup();
 
-    await host.answer({ role: 'designer', audience: 'clients' });
+    await host.answer({ role: 'designer', setting: 'agency', teamSize: '11-50', foundVia: 'ai' });
 
-    expect(api.answerOnboarding).toHaveBeenCalledWith({ role: 'designer', audience: 'clients', other: undefined });
+    expect(api.answerOnboarding).toHaveBeenCalledWith({ role: 'designer', setting: 'agency', teamSize: '11-50', foundVia: 'ai' });
     expect(shown.at(-1)?.pending).toBe(false);
   });
 

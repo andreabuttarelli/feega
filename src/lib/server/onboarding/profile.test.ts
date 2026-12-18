@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Audience, Role } from '$lib/onboarding/profile';
+import { FoundVia, Role, Setting, TeamSize } from '$lib/onboarding/profile';
 import { ProductEvent } from '$lib/server/product-events/track';
 import { profilePending, readAnswers, saveAnswers, SaveAnswers, skipProfile } from './profile';
 
@@ -39,31 +39,39 @@ describe('saveAnswers', () => {
   const ctx = { userId: 'u1', orgId: 'o1' };
   const sink = () => vi.fn(async () => {});
 
-  it('writes role, audience and the stamp on the profile of that user', async () => {
+  it('writes the answers and the stamp on the profile of that user', async () => {
     const { db, updates, eq } = fakeDb({});
     const events = sink();
 
-    const outcome = await saveAnswers(db, ctx, { role: 'other', audience: 'clients', other: 'Copywriter' }, events);
+    const outcome = await saveAnswers(db, ctx, { role: 'marketing', setting: 'agency', teamSize: '11-50', foundVia: 'ai' }, events);
 
     expect(outcome).toBe(SaveAnswers.Saved);
-    expect(updates[0]).toMatchObject({ work_role: 'other', audience: 'clients', role_other: 'Copywriter' });
+    expect(updates[0]).toMatchObject({ work_role: 'marketing', work_setting: 'agency', team_size: '11-50', found_via: 'ai' });
     expect(updates[0].onboarding_profile_at).toEqual(expect.any(String));
     expect(eq).toHaveBeenCalledWith('id', 'u1');
+  });
+
+  it('keeps the old audience answers of an older editor', async () => {
+    const { db, updates } = fakeDb({});
+
+    await saveAnswers(db, ctx, { role: 'founder', audience: 'clients' }, sink());
+
+    expect(updates[0]).toMatchObject({ work_role: 'founder', work_setting: 'freelance', team_size: null, found_via: null });
   });
 
   it('records the answers as a product event with no free text', async () => {
     const events = sink();
 
-    await saveAnswers(fakeDb({}).db, ctx, { role: 'other', audience: 'me', other: 'Copywriter' }, events);
+    await saveAnswers(fakeDb({}).db, ctx, { role: 'other', setting: 'company', teamSize: '200+', foundVia: 'friend', ...{ other: 'Copywriter' } }, events);
 
-    expect(events).toHaveBeenCalledWith(ProductEvent.ProfileAnswered, { userId: 'u1', orgId: 'o1' }, { role: Role.Other, audience: Audience.Me });
+    expect(events).toHaveBeenCalledWith(ProductEvent.ProfileAnswered, { userId: 'u1', orgId: 'o1' }, { role: Role.Other, setting: Setting.Company, team_size: TeamSize.Huge, found_via: FoundVia.Friend });
   });
 
   it('refuses an unknown answer and writes nothing', async () => {
     const { db, updates } = fakeDb({});
     const events = sink();
 
-    expect(await saveAnswers(db, ctx, { role: 'x', audience: 'me' }, events)).toBe(SaveAnswers.Invalid);
+    expect(await saveAnswers(db, ctx, { role: 'x', setting: 'personal' }, events)).toBe(SaveAnswers.Invalid);
     expect(updates).toEqual([]);
     expect(events).not.toHaveBeenCalled();
   });
@@ -72,7 +80,7 @@ describe('saveAnswers', () => {
     const events = sink();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    expect(await saveAnswers(fakeDb({ error: MISSING_COLUMN }).db, ctx, { role: 'developer', audience: 'me' }, events)).toBe(SaveAnswers.Unavailable);
+    expect(await saveAnswers(fakeDb({ error: MISSING_COLUMN }).db, ctx, { role: 'developer', setting: 'personal' }, events)).toBe(SaveAnswers.Unavailable);
     expect(events).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
@@ -99,11 +107,15 @@ describe('skipProfile', () => {
 
 describe('readAnswers', () => {
   it('reads what was saved', async () => {
-    expect(await readAnswers(fakeDb({ data: { work_role: 'founder', audience: 'startup' } }).db, 'u1')).toEqual({ role: Role.Founder, audience: Audience.Startup, roleOther: null });
+    expect(await readAnswers(fakeDb({ data: { work_role: 'founder', work_setting: 'startup', team_size: null, found_via: 'search' } }).db, 'u1')).toEqual({ role: Role.Founder, setting: Setting.Startup, teamSize: null, foundVia: FoundVia.Search });
+  });
+
+  it('reads an answer saved before the new questions', async () => {
+    expect(await readAnswers(fakeDb({ data: { work_role: 'founder', audience: 'me' } }).db, 'u1')).toMatchObject({ setting: Setting.Personal });
   });
 
   it('is null before any answer and while the columns do not exist', async () => {
-    expect(await readAnswers(fakeDb({ data: { work_role: null, audience: null } }).db, 'u1')).toBeNull();
+    expect(await readAnswers(fakeDb({ data: { work_role: null, work_setting: null } }).db, 'u1')).toBeNull();
     expect(await readAnswers(fakeDb({ error: MISSING_COLUMN }).db, 'u1')).toBeNull();
   });
 });
