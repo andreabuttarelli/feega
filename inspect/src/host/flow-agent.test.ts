@@ -1,3 +1,4 @@
+import { PICTURE_DATA } from './test-picture';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadFlows, saveFlow } from './flow-files';
 import { parseAgentFlow, replayVia, saveForAgent, type ReplayReport } from './flow-agent';
 
-const PNG = 'data:image/webp;base64,iVBORw0KGgo=';
+const PNG = PICTURE_DATA;
 const raw = { name: 'Sign up', start: '/', steps: [{ url: '/', kind: 'click', label: "Click 'Go'" }, { url: '/next', kind: 'navigate', label: 'Go to /next' }] };
 
 let root = '';
@@ -80,7 +81,7 @@ describe('saveForAgent', () => {
 
     const saved = await saveForAgent(deps(silent), raw);
 
-    expect(saved).toEqual({ ok: false, error: "Step 1 (Click 'Go') has no picture. Fix that step and save the flow again." });
+    expect(saved).toEqual({ ok: false, error: "Step 1 (Click 'Go') has no valid picture. Fix that step and save the flow again." });
   });
 
   it('reports why the view could not replay', async () => {

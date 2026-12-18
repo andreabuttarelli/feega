@@ -17,6 +17,18 @@ function driver(failing: string[] = [], landing: Record<string, string> = {}): R
   };
 }
 
+describe('replayFlow up to one step', () => {
+  it('takes the picture of that step and goes no further', async () => {
+    const d = driver();
+
+    const replayed = await replayFlow(flow(), d, 1);
+
+    expect(Object.keys(replayed.images)).toEqual(['0', '1']);
+    expect(d.log).toEqual(['open /', 'act a.svelte:1:1']);
+    expect(replayed.failure).toBeNull();
+  });
+});
+
 describe('replayFlow', () => {
   it('hands the repeated-element index to the page when it acts', async () => {
     const seen: unknown[] = [];

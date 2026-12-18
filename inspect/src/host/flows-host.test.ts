@@ -1,3 +1,4 @@
+import { PICTURE_DATA } from './test-picture';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,9 +51,9 @@ describe('flowsHost', () => {
   it('saves a flow and tells the view what is on disk now', async () => {
     const { host: h, posted } = await host();
 
-    await h.save(flow, [{ path: 'f/01.webp', data: 'data:image/webp;base64,AAAA' }]);
+    await h.save(flow, [{ path: 'f/01.webp', data: PICTURE_DATA }]);
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow, images: { 'f/01.webp': 'data:image/webp;base64,AAAA' } }], notes: [], layout: emptyFlowLayout(), swarm: null, account: null }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow, images: { 'f/01.webp': PICTURE_DATA } }], notes: [], layout: emptyFlowLayout(), swarm: null, account: null }]);
   });
 
   it('keeps notes for the next time', async () => {

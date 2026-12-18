@@ -1,5 +1,5 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import { MASK, imagePath, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
+import { MASK, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
 import { BranchKind, branchPlan, branchesOf, parentOf, replayBranch, replayFamily, unreachable, type Outcome } from './flow-branch';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
@@ -18,6 +18,7 @@ export enum RecordPhase {
 export type FlowsDeps = {
   shot: () => Promise<string | null>;
   convert: (png: string) => Promise<string>;
+  usable: (png: string) => Promise<boolean>;
   record: (on: boolean) => void;
   save: (flow: Flow, images: FlowImage[]) => void;
   saveNotes: (notes: Note[]) => void;
@@ -67,11 +68,11 @@ export function flowsState(deps: FlowsDeps) {
 
   const abortable = (driver: ReplayDriver, token: number): ReplayDriver => ({ ...driver, act: async (step) => (token === replayToken ? driver.act(step) : { ok: false, error: CANCELLED }) });
 
-  async function run(flow: Flow, token: number): Promise<Replayed> {
+  async function run(flow: Flow, token: number, stopAt?: number): Promise<Replayed> {
     const attempt = () => {
       const driver = deps.driver(flow.viewport);
 
-      return replayFlow(flow, abortable(typing(driver), token)).finally(() => driver.close());
+      return replayFlow(flow, abortable(typing(driver), token), stopAt).finally(() => driver.close());
     };
     const result = await attempt();
     if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {
@@ -81,17 +82,33 @@ export function flowsState(deps: FlowsDeps) {
     return result;
   }
 
-  async function keep({ flow, replayed }: Outcome) {
+  const blankPage = (index: number) => `Step ${index + 1} shows a blank page.`;
+
+  async function usablePictures(flow: Flow, taken: Record<number, string>): Promise<{ images: FlowImage[]; blank: number | null }> {
+    const images: FlowImage[] = [];
+    let blank: number | null = null;
+    for (const [key, png] of Object.entries(taken)) {
+      const index = Number(key);
+      if (await deps.usable(png)) {
+        images.push({ path: flow.steps[index].image, data: await deps.convert(png) });
+      } else {
+        blank ??= index;
+      }
+    }
+
+    return { images, blank };
+  }
+
+  async function keep({ flow, replayed }: Outcome): Promise<number | null> {
     const slugKey = `${flow.slug}#`;
     const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
     state.results = { ...Object.fromEntries(kept), ...resultsOf(flow, replayed.failure) };
     state.stale = state.stale.filter((one) => one !== flow.slug);
-    const pictured: Flow = { ...flow, steps: flow.steps.map((step, i) => ({ ...step, image: step.image || imagePath(flow.slug, i) })) };
-    const images: FlowImage[] = [];
-    for (const [index, png] of Object.entries(replayed.images)) {
-      images.push({ path: pictured.steps[Number(index)].image, data: await deps.convert(png) });
-    }
+    const pictured = withImagePaths(flow);
+    const { images, blank } = await usablePictures(pictured, replayed.images);
     deps.save(pictured, images);
+
+    return blank;
   }
 
   async function replayFound(found: LoadedFlow): Promise<ReplayReport> {
@@ -103,12 +120,18 @@ export function flowsState(deps: FlowsDeps) {
     const parent = parentOf(found.flow, all);
     const outcomes = parent ? [{ flow: found.flow, replayed: await replayBranch(parent, found.flow, runOne) }] : await replayFamily(found.flow, branchesOf(found.flow, all), runOne);
     const live = token === replayToken;
+    const blanks: Record<string, number | null> = {};
     for (const outcome of live ? outcomes : []) {
-      await keep(outcome);
+      blanks[outcome.flow.slug] = await keep(outcome);
     }
     state.replaying = null;
+    if (!live) {
+      return { failure: null, error: CANCELLED_REPLAY };
+    }
+    const report = reportOf(found.flow, outcomes.find((outcome) => outcome.flow.slug === slug)?.replayed.failure ?? null);
+    const blank = blanks[slug];
 
-    return live ? reportOf(found.flow, outcomes.find((outcome) => outcome.flow.slug === slug)?.replayed.failure ?? null) : { failure: null, error: CANCELLED_REPLAY };
+    return report.failure || blank === null || blank === undefined ? report : { failure: null, error: blankPage(blank) };
   }
 
   let running: { slug: string; done: Promise<ReplayReport> } | null = null;
@@ -128,6 +151,37 @@ export function flowsState(deps: FlowsDeps) {
     running = { slug, done };
 
     return done;
+  }
+
+  async function retake(slug: string, index: number): Promise<ReplayReport> {
+    const found = state.flows.find((f) => f.flow.slug === slug);
+    if (!found || index < 0 || index >= found.flow.steps.length) {
+      return { failure: null, error: `No step ${index + 1} in flow ${slug}.` };
+    }
+    if (found.flow.from) {
+      return replay(slug);
+    }
+    if (state.replaying) {
+      return { failure: null, error: BUSY_REPLAY };
+    }
+    state.replaying = slug;
+    const token = ++replayToken;
+    const flow = withImagePaths(found.flow);
+    const replayed = await run(flow, token, index);
+    state.replaying = null;
+    if (token !== replayToken) {
+      return { failure: null, error: CANCELLED_REPLAY };
+    }
+    if (replayed.failure) {
+      return reportOf(flow, replayed.failure);
+    }
+    const { images, blank } = await usablePictures(flow, { [index]: replayed.images[index] });
+    if (blank !== null) {
+      return { failure: null, error: blankPage(blank) };
+    }
+    deps.save(flow, images);
+
+    return { failure: null, error: null };
   }
 
   async function replayWhenFree(slug: string): Promise<ReplayReport> {
@@ -217,6 +271,7 @@ export function flowsState(deps: FlowsDeps) {
       deps.saveNotes(notes);
     },
     replay,
+    retake,
     replayWhenFree,
     cancel() {
       replayToken++;

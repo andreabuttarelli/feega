@@ -1,3 +1,4 @@
+import { PICTURE_DATA } from './test-picture';
 import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,7 @@ import { newNote } from './flow-record';
 import { StepKind, type Flow } from './flow-record';
 import { loadFlows, loadNotes, saveFlow, saveNotes } from './flow-files';
 
-const PNG = 'iVBORw0KGgo=';
+const PNG = PICTURE_DATA.replace('data:image/webp;base64,', '');
 const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Go'", src: null, rect: null, image: 'onboarding/01.webp' }] });
 
 let root = '';
@@ -47,10 +48,46 @@ describe('saveFlow and loadFlows', () => {
     expect(loaded.images).toEqual({});
   });
 
+  it('does not show a picture that is empty or not an image', async () => {
+    await fresh();
+    const two = flow();
+    two.steps.push({ ...two.steps[0], image: 'onboarding/02.webp' }, { ...two.steps[0], image: 'onboarding/03.webp' });
+    await saveFlow(root, two, [
+      { path: 'onboarding/01.webp', data: `data:image/webp;base64,${PNG}` },
+      { path: 'onboarding/02.webp', data: 'data:image/webp;base64,' },
+      { path: 'onboarding/03.webp', data: `data:image/webp;base64,${Buffer.from('<html>').toString('base64')}` }
+    ]);
+
+    const [loaded] = await loadFlows(root);
+
+    expect(Object.keys(loaded.images)).toEqual(['onboarding/01.webp']);
+  });
+
   it('is empty when the project has no flows', async () => {
     await fresh();
 
     expect(await loadFlows(root)).toEqual([]);
+  });
+
+  it('refuses a step without a picture path', async () => {
+    await fresh();
+    const bare = flow();
+    bare.steps[0].image = '';
+
+    await expect(saveFlow(root, bare, [])).rejects.toThrow(/picture/i);
+    expect(await loadFlows(root)).toEqual([]);
+  });
+
+  it('gives an older file without picture paths the path of each step', async () => {
+    await fresh();
+    await mkdir(join(root, '.feega/flows'), { recursive: true });
+    const old = JSON.parse(JSON.stringify(flow()));
+    delete old.steps[0].image;
+    await writeFile(join(root, '.feega/flows/onboarding.json'), JSON.stringify(old));
+
+    const [loaded] = await loadFlows(root);
+
+    expect(loaded.flow.steps[0].image).toBe('onboarding/01.webp');
   });
 
   it('refuses a picture path that climbs out of the flows folder', async () => {

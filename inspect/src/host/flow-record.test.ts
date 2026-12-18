@@ -89,6 +89,23 @@ describe('a flow file', () => {
   });
 });
 
+describe('a flow file from before pictures were required', () => {
+  it('gets the picture path of every step that has none', () => {
+    const old = JSON.parse(serializeFlow(flow()));
+    delete old.steps[0].image;
+    old.steps.push({ ...old.steps[0], image: '' });
+
+    expect(parseFlow(JSON.stringify(old))?.steps.map((step) => step.image)).toEqual(['onboarding/01.webp', 'onboarding/02.webp']);
+  });
+
+  it('refuses a picture path that is not text', () => {
+    const odd = JSON.parse(serializeFlow(flow()));
+    odd.steps[0].image = 7;
+
+    expect(parseFlow(JSON.stringify(odd))).toBeNull();
+  });
+});
+
 describe('notes', () => {
   it('makes a note at a point, neutral by default', () => {
     expect(newNote('n1', { x: 100, y: 50 })).toEqual({ id: 'n1', x: 100, y: 50, w: 240, h: 160, text: '', tone: NoteTone.Neutral });

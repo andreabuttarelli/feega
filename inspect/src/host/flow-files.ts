@@ -1,8 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, normalize, sep } from 'node:path';
 import { writeAtomic } from './settings-safe/atomic-write';
+import { pictureFault } from './picture-check';
 import { flowLayoutFile, parseFlowLayout, serializeFlowLayout, type FlowLayout } from './flow-layout-file';
-import { flowFile, notesFile, parseFlow, parseNotes, serializeFlow, serializeNotes, type Flow, type FlowImage, type LoadedFlow, type Note } from './flow-record';
+import { flowFile, notesFile, parseFlow, parseNotes, serializeFlow, serializeNotes, stepWithoutPicture, type Flow, type FlowImage, type LoadedFlow, type Note } from './flow-record';
 
 const FLOWS_DIR = join('.feega', 'flows');
 const DATA_URL = /^data:[^;]+;base64,/;
@@ -25,6 +26,10 @@ async function write(file: string, content: string | Buffer) {
 }
 
 export async function saveFlow(root: string, flow: Flow, images: FlowImage[]): Promise<void> {
+  const bare = stepWithoutPicture(flow);
+  if (bare >= 0) {
+    throw new Error(`Step ${bare + 1} of ${flow.slug} has no picture path`);
+  }
   for (const image of images) {
     await write(insideFlows(root, image.path), Buffer.from(image.data.replace(DATA_URL, ''), 'base64'));
   }
@@ -40,11 +45,9 @@ async function readText(file: string): Promise<string | null> {
 }
 
 async function imageOf(root: string, path: string): Promise<string | null> {
-  try {
-    return `data:${IMAGE_TYPE};base64,${(await readFile(insideFlows(root, path))).toString('base64')}`;
-  } catch {
-    return null;
-  }
+  const bytes = await readFile(insideFlows(root, path)).catch(() => null);
+
+  return pictureFault(bytes) === null ? `data:${IMAGE_TYPE};base64,${bytes!.toString('base64')}` : null;
 }
 
 export async function loadFlows(root: string): Promise<LoadedFlow[]> {

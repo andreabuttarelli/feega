@@ -18,6 +18,7 @@ function setup(failing: string[] = []) {
   const flows = flowsState({
     shot: async () => 'data:png',
     convert: async (png) => `${png}:webp`,
+    usable: async (png) => png !== 'flat',
     record,
     save: (flow, images) => void saved.push({ flow, images }),
     saveNotes: () => undefined,

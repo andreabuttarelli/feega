@@ -26,7 +26,7 @@ const nameOf = (step: Flow['steps'][number]) => step.name ?? QUOTED_NAME.exec(st
 
 const pathOf = (url: string) => url.replace(QUERY_OR_HASH, '');
 
-export async function replayFlow(flow: Flow, driver: ReplayDriver): Promise<Replayed> {
+export async function replayFlow(flow: Flow, driver: ReplayDriver, stopAt = flow.steps.length): Promise<Replayed> {
   const images: Record<number, string> = {};
   const landed = await driver.open(flow.start);
   if (landed && isLoginPath(landed) && !isLoginPath(flow.start)) {
@@ -39,6 +39,9 @@ export async function replayFlow(flow: Flow, driver: ReplayDriver): Promise<Repl
       return { images, failure: { index: Math.max(i - 1, 0), fault: Fault.Error } };
     }
     images[i] = picture;
+    if (i === stopAt) {
+      break;
+    }
     const step = flow.steps[i];
     if (ARRIVALS.has(step.kind)) {
       continue;

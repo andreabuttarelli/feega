@@ -28,6 +28,7 @@ function setup(slugs = ['a']) {
   const flows = flowsState({
     shot: async () => 'data:png',
     convert: async (png) => png,
+    usable: async (png) => png !== 'flat',
     record: () => undefined,
     save: () => undefined,
     saveNotes: () => undefined,

@@ -6,10 +6,12 @@ import { RecordPhase, flowsState } from './flows-state.svelte';
 const VIEWPORT = { w: 1280, h: 800 };
 const click = { kind: StepKind.Click, text: 'Go', src: 'a.svelte:1:1', rect: null, url: '/' };
 
-const acts = { ok: true, signedIn: false, landing: undefined as string | undefined, typed: [] as (string | undefined)[] };
+const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, typed: [] as (string | undefined)[] };
 
 function setup() {
   acts.ok = true;
+  acts.flat = false;
+  acts.shots = 0;
   acts.signedIn = false;
   acts.landing = undefined;
   acts.typed = [];
@@ -18,12 +20,13 @@ function setup() {
   const flows = flowsState({
     shot: async () => 'data:png',
     convert: async (png) => `${png}:webp`,
+    usable: async (png) => png !== 'flat',
     record,
     save: (flow, images) => void saved.push({ flow, images }),
     saveNotes: () => undefined,
     saveLayout: () => undefined,
     signIn: async () => (acts.signedIn = true),
-    driver: () => ({ open: async () => undefined, act: async (step) => (acts.typed.push(step.value), { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing }), shot: async () => 'data:png', close: () => undefined })
+    driver: () => ({ open: async () => undefined, act: async (step) => (acts.typed.push(step.value), { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing }), shot: async () => (acts.shots++, acts.flat ? 'flat' : 'data:png'), close: () => undefined })
   });
 
   return { flows, saved, record };
@@ -85,6 +88,40 @@ describe('flowsState', () => {
     expect(Object.values(flows.state.results).map((r) => r.status)).toEqual([StepStatus.Passed, StepStatus.Passed]);
     expect(saved.at(-1)?.images.map((i) => i.path)).toEqual(['f/01.webp', 'f/02.webp']);
     expect(flows.state.replaying).toBeNull();
+  });
+
+  it('does not keep a blank picture and names the step that shows it', async () => {
+    const { flows, saved } = setup();
+    acts.flat = true;
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    const report = await flows.replay('f');
+
+    expect(saved.at(-1)?.images).toEqual([]);
+    expect(report.error).toBe('Step 1 shows a blank page.');
+  });
+
+  it('retakes the picture of one step and leaves the others and the results alone', async () => {
+    const { flows, saved } = setup();
+    flows.show([{ flow: flowOf('f'), images: { 'f/01.webp': 'data:old' } }], []);
+
+    const report = await flows.retake('f', 1);
+
+    expect(report).toEqual({ failure: null, error: null });
+    expect(saved.at(-1)?.images).toEqual([{ path: 'f/02.webp', data: 'data:png:webp' }]);
+    expect(acts.typed).toEqual([undefined]);
+    expect(flows.state.results).toEqual({});
+  });
+
+  it('says why a retake gave no picture', async () => {
+    const { flows, saved } = setup();
+    acts.flat = true;
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    const report = await flows.retake('f', 0);
+
+    expect(report.error).toBe('Step 1 shows a blank page.');
+    expect(saved).toEqual([]);
   });
 
   it('gives a path to the pictures of a flow committed without any', async () => {

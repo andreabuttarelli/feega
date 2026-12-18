@@ -19,16 +19,26 @@ function show(results = {}, marks = {}, replaying: string | null = null, shown =
   const laid = layoutRecorded([{ flow: shown, images: {} }], { x: 0, y: 0 }, results, marks);
   const onopen = vi.fn();
   const onreplay = vi.fn();
+  const onretake = vi.fn();
   const onsignin = vi.fn();
-  mounted = mount(RecordedFlows, { target: document.body, props: { cards: laid.cards, rows: laid.rows, replaying, onopen, onreplay, onsignin, signinIcon, hasAccount } });
+  mounted = mount(RecordedFlows, { target: document.body, props: { cards: laid.cards, rows: laid.rows, replaying, onopen, onreplay, onretake, onsignin, signinIcon, hasAccount } });
   flushSync();
 
-  return { onopen, onreplay, onsignin };
+  return { onopen, onreplay, onretake, onsignin };
 }
 
 const snaps = () => [...document.querySelectorAll<HTMLElement>('[data-testid="flow-snap"]')];
 
 describe('RecordedFlows', () => {
+  it('says a step needs a picture, and retakes only that step', () => {
+    const { onretake } = show();
+
+    expect(snaps().map((s) => s.querySelector('.empty')?.textContent)).toEqual(['Needs picture', 'Needs picture', 'Needs picture']);
+    snaps()[1].querySelector<HTMLButtonElement>('[data-testid="flow-retake"]')?.click();
+
+    expect(onretake).toHaveBeenCalledWith('signup', 1);
+  });
+
   it('draws a flow as one row of its steps, in order', () => {
     show();
 

@@ -82,7 +82,7 @@ export async function saveForAgent({ root, replay, show, settleMs = SETTLE_MS }:
   }
   const missing = await missingStep(root(), flow, settleMs);
   if (missing >= 0) {
-    return { ok: false, error: `${stepName(flow, missing)} has no picture. ${FIX_AND_SAVE}` };
+    return { ok: false, error: `${stepName(flow, missing)} has no valid picture. ${FIX_AND_SAVE}` };
   }
 
   return { ok: true, slug: flow.slug, pictures: flow.steps.length };

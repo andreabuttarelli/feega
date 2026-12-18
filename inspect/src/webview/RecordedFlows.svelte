@@ -3,9 +3,9 @@
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
 
-  let { cards, rows, branches = [], replaying, onopen, onreplay, onbranch = () => undefined, onsignin, signinIcon, hasAccount = false }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, onsignin, signinIcon, hasAccount = false }: Props = $props();
 </script>
 
 {#each rows as row (row.slug)}
@@ -30,9 +30,9 @@
   <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
     <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
-      {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">No picture</span>{/if}
+      {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">Needs picture</span>{/if}
     </button>
-    <div class="tail"><button type="button" class="branch" data-testid="flow-branch-from" onclick={() => onbranch(card.flow, card.step)}>Branch from here</button></div>
+    <div class="tail" class:needs={!card.image}>{#if !card.image}<button type="button" class="branch" data-testid="flow-retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>Retake</button>{/if}<button type="button" class="branch" data-testid="flow-branch-from" onclick={() => onbranch(card.flow, card.step)}>Branch from here</button></div>
   </figure>
 {/each}
 
@@ -120,7 +120,13 @@
     pointer-events: none;
   }
 
+  .tail {
+    display: flex;
+    gap: 0.5em;
+  }
+
   .snap:hover .tail,
+  .tail.needs,
   .tail:focus-within {
     pointer-events: auto;
     opacity: 1;
