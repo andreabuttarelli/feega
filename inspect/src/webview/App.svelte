@@ -3601,6 +3601,9 @@ import { canvasSurface } from './canvas-surface';
     trackPins();
     tracking.clear();
     trackPeers();
+    problemTrack.drop();
+    reviewTrack.drop();
+    untrack(() => (problemTrack.sync(problemList), reviewTrack.sync(reviewPins)));
   }
 
   function showTab(next: View) {
