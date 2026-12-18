@@ -1,5 +1,5 @@
 import { isLoginPath } from '../login-page';
-import type { LoadedFlow, StepRect, Viewport } from '../host/flow-record';
+import { StepKind, type LoadedFlow, type Step, type StepRect, type Viewport } from '../host/flow-record';
 import type { Bounds } from './canvas-layout';
 import { crossOrigin } from './external-pages';
 import { parentOf } from './flow-branch';
@@ -15,8 +15,8 @@ const RECORDED_FLOW_SPACE = 200;
 export const RECORDED_CAPTION = 200;
 const RECORDED_BRANCH_GAP = RECORDED_CAPTION + 200;
 export const RECORDED_BRANCH_PITCH = RECORDED_CARD.h + RECORDED_BRANCH_GAP;
-const BRANCH_LABEL_RISE = 90;
-const BRANCH_DROP_SHARE = 0.75;
+const BRANCH_LABEL_RISE = 130;
+const FORK_FROM_SHARE = 0.5;
 const PHONE_MAX_WIDTH = 600;
 const TITLE_SHARE = 2;
 const CURVE_REACH_MIN = 80;
@@ -41,9 +41,11 @@ type Placement = { loaded: LoadedFlow; first: number; column: number; top: numbe
 
 const branchColumns = (loaded: LoadedFlow): number => loaded.flow.from!.step + loaded.flow.steps.length - 1;
 
+const firstLabel = (departure: Step, own: Step): string => (own.kind === StepKind.Navigate ? departure.label : `${departure.label} then ${own.label}`);
+
 function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin: { x: number; y: number }, results: Results): RecordedCard[] {
   const { flow, images } = loaded;
-  const fromStep = first > 0 ? flow.from!.step - 1 : 0;
+  const branched = first > 0;
 
   return flow.steps.flatMap((step, index) => {
     if (index < first) {
@@ -53,7 +55,7 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
     const result = results[key];
     const at = column + index - first;
 
-    return [{ key, flow: flow.slug, index, step: fromStep + index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), rect: step.rect, viewport: flow.viewport, fork: index === first ? fork : null }];
+    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), rect: step.rect, viewport: flow.viewport, fork: index === first ? fork : null }];
   });
 }
 
@@ -101,14 +103,21 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
   return { cards, rows, branches, bounds: { x: left, y: top, width: right - left, height: bottom - top } };
 }
 
-function arrowBetween(card: RecordedCard, to: RecordedCard, rect: StepRect | null, label: string, elbowAt: number | null): Arrow {
+function arrowBetween(card: RecordedCard, to: RecordedCard, rect: StepRect | null, label: string): Arrow {
   const { k, dx } = coverOf(card);
   const source = rect ? { x: card.x + dx + rect.x * k, y: card.y + rect.y * k, w: rect.w * k, h: rect.h * k } : null;
   const from = source ? { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 } : { x: card.x + card.width, y: card.y + card.height / 2 };
   const end = { x: to.x, y: to.y + to.height / 2 };
-  const mid = elbowAt === null ? from.x + Math.max(CURVE_REACH_MIN, (end.x - from.x) / 2) : Math.max(elbowAt, from.x + CURVE_REACH_MIN);
+  const mid = from.x + Math.max(CURVE_REACH_MIN, (end.x - from.x) / 2);
 
   return { key: `${card.key}>${to.key}`, from, to: end, d: `M ${from.x} ${from.y} H ${mid} V ${end.y} H ${end.x}`, heading: { x: 1, y: 0 }, dot: from, source, links: [{ label, source }], target: to.key, nav: null, tree: false, ...(crossOrigin(card.url, to.url) ? { cross: true } : {}) };
+}
+
+function forkArrow(fork: RecordedCard, to: RecordedCard): Arrow {
+  const from = { x: fork.x + fork.width * FORK_FROM_SHARE, y: fork.y + fork.height };
+  const end = { x: to.x, y: to.y + to.height / 2 };
+
+  return { key: `${fork.key}>${to.key}`, from, to: end, d: `M ${from.x} ${from.y} V ${end.y} H ${end.x}`, heading: { x: 1, y: 0 }, dot: from, source: null, links: [{ label: to.fork!.label, source: null }], target: to.key, nav: null, tree: false, ...(crossOrigin(fork.url, to.url) ? { cross: true } : {}) };
 }
 
 export function recordedArrows(cards: RecordedCard[]): Arrow[] {
@@ -117,11 +126,11 @@ export function recordedArrows(cards: RecordedCard[]): Arrow[] {
   for (const card of cards) {
     const next = cards.find((c) => c.flow === card.flow && c.index === card.index + 1);
     if (next) {
-      arrows.push(arrowBetween(card, next, card.rect, next.label, null));
+      arrows.push(arrowBetween(card, next, card.rect, next.label));
     }
     const forked = card.fork && cards.find((c) => c.key === card.fork!.key);
     if (forked && card.fork) {
-      arrows.push(arrowBetween(forked, card, card.fork.rect, card.fork.label, forked.x + forked.width + RECORDED_GAP * BRANCH_DROP_SHARE));
+      arrows.push(forkArrow(forked, card));
     }
   }
 

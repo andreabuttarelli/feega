@@ -1316,7 +1316,7 @@
 >
   {#snippet world()}
     <SectionLabels sections={auto.sections} login={auto.login} />
-    <RecordedFlows cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} {replaying} onopen={openRecorded} {onreplay} {onbranch} {onsignin} {signinIcon} />
+    <RecordedFlows cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} {replaying} onopen={openRecorded} {onreplay} {onbranch} {onsignin} {signinIcon} hasAccount={account !== null} />
     <StickyNotes notes={focus === null ? notes : []} scale={view.scale} onchange={onnotes} />
     <VariantBand cards={band.cards} active={pageVariants?.active ?? null} onpick={pickedVariant} />
     {#each focus === null ? layout.rows : [] as row (row.route)}

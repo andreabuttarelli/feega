@@ -2,9 +2,9 @@
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
 
-  let { cards, rows, branches = [], replaying, onopen, onreplay, onbranch = () => undefined, onsignin, signinIcon }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onbranch = () => undefined, onsignin, signinIcon, hasAccount = false }: Props = $props();
 </script>
 
 {#each rows as row (row.slug)}
@@ -12,7 +12,7 @@
   <h2 class="row-label" style={`left:${row.x - RECORDED_PANEL_PAD / 2}px;top:${row.y + RECORDED_PANEL_PAD / 2}px`} data-testid="flow-row">
     <span class="pid">{row.id}</span>{row.name}
     {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
-    {#if cards.some((card) => card.flow === row.slug && card.login)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
+    {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
     <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} onclick={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
   </h2>
 {/each}

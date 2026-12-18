@@ -19,7 +19,7 @@ describe('branches in the layout', () => {
     const { cards } = world();
     const drawn = cards.filter((c) => c.flow === 'b');
 
-    expect(drawn.map((c) => [c.index, c.step, c.x])).toEqual([[1, 3, columnX(2)], [2, 4, columnX(3)]]);
+    expect(drawn.map((c) => [c.index, c.step, c.x])).toEqual([[1, 1, columnX(2)], [2, 2, columnX(3)]]);
     expect(drawn.every((c) => c.y === cards[0].y + RECORDED_BRANCH_PITCH)).toBe(true);
   });
 
@@ -67,8 +67,26 @@ describe('branches in the layout', () => {
   });
 });
 
+describe('branch captions', () => {
+  it('names the first card of a branch after the action that left the fork, then its own', () => {
+    const { cards } = world();
+    const [first, second] = cards.filter((c) => c.flow === 'b');
+
+    expect(first.label).toBe("Click 'Step 1' then Click 'Step 2'");
+    expect(second.label).toBe("Click 'Step 3'");
+  });
+
+  it('names the first card after the fork action alone when its own step is only a page change', () => {
+    const made = branchOf('b', 'a', 2, 2);
+    made.flow.steps[1].kind = StepKind.Navigate;
+    const [first] = layoutRecorded([flow('a', 4), made], ORIGIN, {}, {}).cards.filter((c) => c.flow === 'b');
+
+    expect(first.label).toBe("Click 'Step 1'");
+  });
+});
+
 describe('branch arrows', () => {
-  it('joins the fork card to the first card of the branch with an elbow that leaves the acted element', () => {
+  it('joins the fork card to the first card of the branch with an elbow that leaves from under the fork card', () => {
     const { cards } = world();
     const arrow = recordedArrows(cards).find((a) => a.target === 'b#1')!;
     const fork = cards.find((c) => c.key === 'a#1')!;
@@ -76,9 +94,9 @@ describe('branch arrows', () => {
 
     expect(arrow.key).toBe('a#1>b#1');
     expect(arrow.to).toEqual({ x: first.x, y: first.y + first.height / 2 });
-    expect(arrow.from.y).toBeGreaterThan(fork.y);
-    expect(arrow.from.y).toBeLessThan(fork.y + fork.height);
-    expect(arrow.d).toMatch(/^M [\d.]+ [\d.]+ H [\d.]+ V [\d.]+ H [\d.]+$/);
+    expect(arrow.from).toEqual({ x: fork.x + fork.width / 2, y: fork.y + fork.height });
+    expect(arrow.d).toBe(`M ${arrow.from.x} ${arrow.from.y} V ${arrow.to.y} H ${arrow.to.x}`);
+    expect(arrow.source).toBeNull();
   });
 
   it('keeps joining the cards of a branch to each other, and none for the hidden first step', () => {

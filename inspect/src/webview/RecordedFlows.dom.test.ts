@@ -15,12 +15,12 @@ afterEach(() => {
 
 const flow = { name: 'Sign up', slug: 'signup', start: '/', viewport: { w: 1280, h: 800 }, steps: [1, 2, 3].map((n) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Step ${n}`, src: null, rect: null, image: `signup/0${n}.webp` })) };
 
-function show(results = {}, marks = {}, replaying: string | null = null, shown = flow, signinIcon?: string) {
+function show(results = {}, marks = {}, replaying: string | null = null, shown = flow, signinIcon?: string, hasAccount = false) {
   const laid = layoutRecorded([{ flow: shown, images: {} }], { x: 0, y: 0 }, results, marks);
   const onopen = vi.fn();
   const onreplay = vi.fn();
   const onsignin = vi.fn();
-  mounted = mount(RecordedFlows, { target: document.body, props: { cards: laid.cards, rows: laid.rows, replaying, onopen, onreplay, onsignin, signinIcon } });
+  mounted = mount(RecordedFlows, { target: document.body, props: { cards: laid.cards, rows: laid.rows, replaying, onopen, onreplay, onsignin, signinIcon, hasAccount } });
   flushSync();
 
   return { onopen, onreplay, onsignin };
@@ -84,9 +84,24 @@ describe('RecordedFlows', () => {
     expect((document.querySelector('[data-testid="flow-replay"]') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('offers to sign in with the browser on a card that landed on a login page', () => {
-    const onLogin = { ...flow, steps: flow.steps.map((st, i) => (i === 1 ? { ...st, url: '/login' } : st)) };
-    const { onsignin } = show({}, {}, null, onLogin);
+  const onLogin = { ...flow, steps: flow.steps.map((st, i) => (i === 1 ? { ...st, url: '/login' } : st)) };
+  const sentToLogin = resultsOf(onLogin, { index: 0, fault: Fault.WrongRoute, expected: '/s2', got: '/login' });
+  const BROKEN = { signup: FlowMark.Broken };
+
+  it('hides the sign-in button while the flow passed, even when it visits a login page', () => {
+    show(resultsOf(onLogin, null), { signup: FlowMark.Passed }, null, onLogin);
+
+    expect(document.querySelectorAll('[data-testid="flow-signin"]')).toHaveLength(0);
+  });
+
+  it('hides the sign-in button when the project has a test account', () => {
+    show(sentToLogin, BROKEN, null, onLogin, undefined, true);
+
+    expect(document.querySelectorAll('[data-testid="flow-signin"]')).toHaveLength(0);
+  });
+
+  it('offers to sign in with the browser when the flow broke on a login page and there is no test account', () => {
+    const { onsignin } = show(sentToLogin, BROKEN, null, onLogin);
 
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="flow-signin"]')];
     buttons[0].click();
@@ -97,8 +112,7 @@ describe('RecordedFlows', () => {
   });
 
   it('draws the real browser icon in the sign-in button', () => {
-    const onLogin = { ...flow, steps: flow.steps.map((st, i) => (i === 1 ? { ...st, url: '/login' } : st)) };
-    show({}, {}, null, onLogin, 'data:image/png;base64,AAA');
+    show(sentToLogin, BROKEN, null, onLogin, 'data:image/png;base64,AAA');
 
     expect(document.querySelector('[data-testid="flow-signin"] img')?.getAttribute('src')).toBe('data:image/png;base64,AAA');
   });
