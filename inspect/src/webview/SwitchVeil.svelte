@@ -19,11 +19,12 @@
   .veil {
     position: absolute;
     inset: 0;
-    z-index: 40;
+    z-index: 29;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    align-items: flex-start;
+    justify-content: flex-end;
     gap: 10px;
+    padding: 16px 24px;
     background: color-mix(in srgb, var(--ui-bg, #111) 45%, transparent);
     color: var(--ui-text);
     font-size: var(--ui-text-sm, 13px);
@@ -49,7 +50,7 @@
     position: absolute;
     top: 8px;
     left: 50%;
-    z-index: 41;
+    z-index: 29;
     transform: translateX(-50%);
     padding: 6px 12px;
     border: 1px solid var(--ui-danger, #d33);
