@@ -93,7 +93,7 @@
 
   const synced = () => !document.fullscreenElement && full && root && (full = false);
   onDestroy(() => (clearTimeout(idleTimer), document.fullscreenElement === root && void document.exitFullscreen().catch(() => undefined)));
-  const fixed = $derived(device === Size.Custom ? custom : SIZES[device].width);
+  const fixed = $derived(full ? null : device === Size.Custom ? custom : SIZES[device].width);
   const width = $derived(fixed ?? stage.w);
   const scale = $derived(fixed !== null && stage.w > 0 ? Math.min(1, stage.w / fixed) : 1);
   const fit = $derived({ width: Math.round(width), height: Math.round(stage.h), scale });
