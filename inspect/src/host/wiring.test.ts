@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_BREAKPOINTS } from '@feega/live-edit/breakpoints';
+import { TextStyle } from '@feega/live-edit/text-variant';
 import { routesIn, wiringOf } from './wiring';
+
+const RESPONSIVE = { set: DEFAULT_BREAKPOINTS, style: TextStyle.Css };
 
 function project(files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), 'feega-wiring-'));
@@ -63,6 +67,28 @@ describe('wiringOf', () => {
   it('answers empty for a place outside the workspace', async () => {
     const root = project({ 'src/A.jsx': `<button>Go</button>` });
 
-    expect(await wiringOf(root, '../x.jsx:1:1')).toEqual({ link: null, events: [], routes: [], offsets: [] });
+    expect(await wiringOf(root, '../x.jsx:1:1')).toEqual({ link: null, events: [], routes: [], offsets: [], layers: [], variants: null });
+  });
+});
+
+describe('wiringOf responsive', () => {
+  const PAGE = `<h1 class="title">Plan</h1>\n<style>\n  .title {\n    font-size: 48px;\n  }\n  @media (max-width: 767px) {\n    .title {\n      font-size: 28px;\n    }\n  }\n</style>`;
+
+  it('reports the width overrides the stylesheet sets for the picked element', async () => {
+    const root = project({ 'src/A.svelte': PAGE });
+
+    expect((await wiringOf(root, 'src/A.svelte:1:1', undefined, RESPONSIVE)).layers).toEqual([{ property: 'font-size', range: { low: null, high: 768 } }]);
+  });
+
+  it('reports the device texts of a variant group', async () => {
+    const root = project({ 'src/A.svelte': `<h1 class="title"><span class="title-base">Plan your launch</span><span class="title-phone">Plan</span></h1>` });
+
+    expect((await wiringOf(root, 'src/A.svelte:1:1', undefined, RESPONSIVE)).variants).toEqual({ base: 'Plan your launch', devices: [{ device: 'phone', text: 'Plan' }] });
+  });
+
+  it('reports nothing without the responsive context', async () => {
+    const root = project({ 'src/A.svelte': PAGE });
+
+    expect((await wiringOf(root, 'src/A.svelte:1:1')).layers).toEqual([]);
   });
 });

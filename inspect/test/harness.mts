@@ -57,7 +57,8 @@ import { driftHost } from '../src/host/drift-host.ts';
 import { viewOf } from '../src/host/design-view.ts';
 import { auditedPaths } from '../src/audit.ts';
 import { impeccableAudit } from '../src/host/design-audit/impeccable.ts';
-import { filesIn } from '../src/host/wiring.ts';
+import { filesIn, wiringOf } from '../src/host/wiring.ts';
+import { textStyleOf } from '../src/host/text-style.ts';
 import type { CommentDraft } from '../src/host/cloud-api.ts';
 import { entriesOf, insertAskOf } from '../src/host/library.ts';
 import { listRoutes, listedFiles } from '../src/host/project-routes.ts';
@@ -604,6 +605,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const ask = (m as unknown as { ask: EditAsk }).ask;
       const found = ask.cls ? classImpactOf(classOf(await classes.snapshot(), ask.cls)) : await impactOf(appRoot, ask, edits.targets, usages);
       await reply({ kind: ToView.Impact, id: m.id as number, impact: found });
+    }
+    if (m.kind === ToHost.Wiring) {
+      const wired = m as unknown as { at: string; instance?: number };
+      await reply({ kind: ToView.Wiring, at: wired.at, instance: wired.instance, wiring: await wiringOf(appRoot, wired.at, wired.instance, { set: await breakpointsOf(appRoot), style: textStyleOf(styling) }) });
     }
     if (m.kind === ToHost.Edit) {
       classes.invalidate();

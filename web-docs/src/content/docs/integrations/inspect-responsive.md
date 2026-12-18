@@ -57,9 +57,33 @@ cannot hold a breakpoint rule and the edit is refused with the reason.
 
 ## Overrides
 
-With Tailwind, a small blue dot on a property means a class sets it at a breakpoint. Hover the
-dot to see which ones. Values shown in the controls are the ones the page computes at the
-current preview width, so they already include the overrides that apply there.
+A small blue dot next to a property label means the value on the frame you are editing comes from
+an override, not from the base: a Tailwind prefix such as `max-md:` or a media query rule in the
+component's stylesheet. Hover it to read `Override for Tablet`. Click the dot to remove the
+override. The property goes back to the base value.
+
+On the Desktop frame a hollow dot marks a property that is overridden on another device. Hover it
+to read `Overridden on Phone`.
+
+## Different text per device
+
+Double-click a text in the Desktop frame and the new text applies to every device. Double-click in
+a Tablet, Phone or XL frame and the new text applies to that device only. Feega Inspect writes
+sibling spans inside the element, each shown on its own range:
+
+```html
+<h1><span class="max-md:hidden">Plan your launch</span><span class="hidden max-md:inline">Plan fast</span></h1>
+```
+
+In a project with a stylesheet it writes classes such as `title-base` and `title-phone` and the
+matching media queries in the component's `<style>` block. Editing a device again updates its own
+span. Editing on Desktop changes the base text and keeps the other devices. A device text that
+becomes equal to the base text is removed. The right bar shows a blue dot next to **Text** on a
+frame that has its own text; click it to go back to the base text.
+
+The text must be plain text in the source. Text that comes from an expression, a translation or
+a component prop is not split. CSS-based device text needs a `.svelte`, `.vue` or `.astro` file
+with a `<style>` block.
 
 ## Hidden layers
 
@@ -68,4 +92,4 @@ in the Layers panel.
 
 ## Not covered yet
 
-Overrides written in CSS rules are not marked with a dot, and container queries are not read.
+Overrides in global stylesheets and CSS modules are not marked with a dot, and container queries are not read.

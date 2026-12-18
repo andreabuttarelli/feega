@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction, activeAt, overriddenAt, rangeName, rangeOf, readBreakpoints, targetOf } from './breakpoints';
+import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction, activeAt, classRanges, deviceOfRange, inRange, rangeName, rangeOf, rangeOfMedia, rangeOfVariant, readBreakpoints, targetOf } from './breakpoints';
 
 const names = (b: { points: { name: string }[] }) => b.points.map((p) => p.name);
 
@@ -132,24 +132,72 @@ describe('range targets', () => {
   });
 });
 
-describe('overriddenAt', () => {
+describe('rangeOfVariant', () => {
+  it('reads a named breakpoint as a lower bound', () => {
+    expect(rangeOfVariant(DEFAULT_BREAKPOINTS, 'md')).toEqual({ low: 768, high: null });
+  });
+
+  it('reads max- as an upper bound and stacks a pair into a range', () => {
+    expect(rangeOfVariant(DEFAULT_BREAKPOINTS, 'max-md')).toEqual({ low: null, high: 768 });
+    expect(rangeOfVariant(DEFAULT_BREAKPOINTS, 'md:max-lg')).toEqual({ low: 768, high: 1024 });
+  });
+
+  it('reads bracketed widths', () => {
+    expect(rangeOfVariant(DEFAULT_BREAKPOINTS, 'min-[700px]:max-[900px]')).toEqual({ low: 700, high: 900 });
+  });
+
+  it('treats the empty variant as the base and refuses states', () => {
+    expect(rangeOfVariant(DEFAULT_BREAKPOINTS, '')).toEqual({ low: null, high: null });
+    expect(rangeOfVariant(DEFAULT_BREAKPOINTS, 'hover:md')).toBeNull();
+    expect(rangeOfVariant(DEFAULT_BREAKPOINTS, 'dark')).toBeNull();
+  });
+});
+
+describe('rangeOfMedia', () => {
+  it('reads min and max width', () => {
+    expect(rangeOfMedia('(min-width: 768px) and (max-width: 1023px)')).toEqual({ low: 768, high: 1024 });
+    expect(rangeOfMedia('@media (max-width: 767px)')).toEqual({ low: null, high: 768 });
+  });
+
+  it('refuses queries that are not about width alone', () => {
+    expect(rangeOfMedia('(prefers-color-scheme: dark)')).toBeNull();
+    expect(rangeOfMedia('(min-width: 768px) and (orientation: portrait)')).toBeNull();
+  });
+
+  it('round-trips a range target', () => {
+    const media = targetOf(DEFAULT_BREAKPOINTS, rangeName(768, 1024))!.media!;
+    expect(rangeOfMedia(media)).toEqual({ low: 768, high: 1024 });
+  });
+});
+
+describe('inRange', () => {
+  it('includes the low bound and excludes the high one', () => {
+    expect(inRange({ low: 768, high: 1024 }, 768)).toBe(true);
+    expect(inRange({ low: 768, high: 1024 }, 1024)).toBe(false);
+    expect(inRange({ low: null, high: 768 }, 390)).toBe(true);
+    expect(inRange({ low: 1536, high: null }, 1600)).toBe(true);
+  });
+});
+
+describe('deviceOfRange', () => {
+  it('names the device a range belongs to', () => {
+    expect(deviceOfRange({ low: null, high: 768 })).toBe('phone');
+    expect(deviceOfRange({ low: 768, high: 1024 })).toBe('tablet');
+    expect(deviceOfRange({ low: 1536, high: null })).toBe('xl');
+  });
+});
+
+describe('classRanges', () => {
   const owns = (utility: string) => utility.startsWith('p-');
 
-  it('finds a bracketed arbitrary width', () => {
-    const up = { direction: Direction.MobileFirst, points: [{ name: '720px', px: 720 }] };
-    expect(overriddenAt(up, 'p-2 min-[720px]:p-4', owns)).toEqual(['720px']);
+  it('lists the ranges that override the property', () => {
+    expect(classRanges(DEFAULT_BREAKPOINTS, 'p-2 md:max-lg:p-4 max-md:p-1 md:flex', owns)).toEqual([
+      { low: 768, high: 1024 },
+      { low: null, high: 768 }
+    ]);
   });
 
-  it('lists the breakpoints that override the property', () => {
-    expect(overriddenAt(DEFAULT_BREAKPOINTS, 'p-2 md:p-4 lg:p-8 md:flex', owns)).toEqual(['md', 'lg']);
-  });
-
-  it('ignores the base value and other properties', () => {
-    expect(overriddenAt(DEFAULT_BREAKPOINTS, 'p-2 md:flex', owns)).toEqual([]);
-  });
-
-  it('reads max- variants', () => {
-    const desk = { direction: Direction.DesktopFirst, points: [{ name: 'md', px: 768 }] };
-    expect(overriddenAt(desk, 'max-md:p-4', owns)).toEqual(['md']);
+  it('ignores the base, other properties and states', () => {
+    expect(classRanges(DEFAULT_BREAKPOINTS, 'p-2 md:flex hover:md:p-4', owns)).toEqual([]);
   });
 });

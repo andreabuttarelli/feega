@@ -103,7 +103,7 @@ async function classPatch(read: ReadFile, at: LiveAt, change: LiveChange, rule: 
 
   const side = change.side ?? Side.All;
   const state = change.state ?? ElementState.Default;
-  const reset = change.value === '' && state !== ElementState.Default;
+  const reset = change.value === '';
   const made = reset ? '' : rule.make(change.value, side);
   if (slot) {
     const current = open.slice(slot.start, slot.end);

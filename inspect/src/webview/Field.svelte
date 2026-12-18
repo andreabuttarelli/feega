@@ -21,14 +21,13 @@
     min?: number;
     max?: number;
     title?: string;
-    override?: string;
     steps?: Step[] | null;
     radius?: boolean;
     onchange: (value: string) => void;
     onpreview?: (value: string) => void;
   };
 
-  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, override = '', steps = null, radius = false, onchange, onpreview = () => undefined }: Props = $props();
+  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, steps = null, radius = false, onchange, onpreview = () => undefined }: Props = $props();
 
   const COARSE = 10;
   const DRAG_PX_PER_STEP = 2;
@@ -195,20 +194,9 @@
       {#each ticks as offset (offset)}<span class="tick" class:locked={locked !== null && offset === 0} style={`left: calc(50% + ${(offset / step) * DRAG_PX_PER_STEP}px)`}></span>{/each}
     </span>
   {/if}
-  {#if override}<span class="override-dot" title={override} aria-label={override} data-override></span>{/if}
 </label>
 
 <style>
-  .override-dot {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    width: 6px;
-    height: 6px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-accent);
-  }
-
   .off-theme-dot {
     position: absolute;
     bottom: 3px;

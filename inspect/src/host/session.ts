@@ -111,6 +111,7 @@ import type { KeptServers } from './kept-servers';
 import { forget, remember, type Memo } from './orphans';
 import { Stored, type Platform } from './platform';
 import { stylingOf } from './styling';
+import { textStyleOf } from './text-style';
 import { breakpointsOf } from './breakpoints';
 import { scalesOf } from './scales';
 import { themesOf } from './themes';
@@ -1307,7 +1308,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function wiringShown(at: string, instance?: number) {
-    await post({ kind: ToView.Wiring, at, instance, wiring: await wiringOf(root, at, instance) });
+    await post({ kind: ToView.Wiring, at, instance, wiring: await wiringOf(root, at, instance, { set: await breakpointsOf(root), style: textStyleOf(await stylingOf(root, stylingChoice())) }) });
   }
 
   const syncSelection = selectionSync({

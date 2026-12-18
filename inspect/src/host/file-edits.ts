@@ -17,6 +17,8 @@ import { seoWritten, type SeoAsk } from './content/seo';
 import type { Edit as TextEdit } from '@feega/site-text/apply';
 import type { CellWrite } from '@feega/site-text/i18n-table';
 import { literalText } from '@feega/live-edit/literal-text';
+import { rangeOf } from '@feega/live-edit/breakpoints';
+import { textVariant, type RuleWriter } from '@feega/live-edit/text-variant';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
 import { detachComponent, type Which } from '@feega/live-edit/detach-component';
 import { globalSheetOf, googleFontImport, googleFontLink } from '@feega/live-edit/font-wiring';
@@ -44,7 +46,7 @@ import { pageRule } from '@feega/live-edit/page-rule';
 import { ElementState } from '@feega/live-edit/element-state';
 import { markupFirst } from '@feega/live-edit/markup-first';
 import { classRule } from '@feega/live-edit/class-rule';
-import { scopedRule, type Scope } from '@feega/live-edit/scoped-rule';
+import { Scope, scopedRule } from '@feega/live-edit/scoped-rule';
 import { styleAttr, type Css } from '@feega/live-edit/style-attr';
 import { targetOf } from '@feega/live-edit/breakpoints';
 import { DEFAULT_THEME, combinedMedia, themeTarget } from '@feega/live-edit/themes';
@@ -66,6 +68,7 @@ import { ownsStyles, withComponentRules } from './figma-paste/style-block';
 import { Styling, type ApplyAsk, type EditAsk, type ImpactAsk } from '../messages';
 import { StylingChoice } from '../settings';
 import { stylingOf } from './styling';
+import { textStyleOf } from './text-style';
 import { breakpointsOf } from './breakpoints';
 import { themesOf } from './themes';
 import { proposalChanges } from './proposal';
@@ -293,7 +296,10 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (ask.prop === LiveProp.Text) {
       const formatted = ask.format ? await formatWritten(root, ask.at, ask.format) : null;
       const translated = formatted ?? (ask.locale ? await translatedText(root, ask.at, ask.value ?? '', ask.locale, ask.was) : null);
-      const out = translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
+      const range = ask.breakpoint === undefined ? null : rangeOf(ask.breakpoint);
+      const rules: RuleWriter = (read, where, css, mediaText) => cssWriterOf(where.file).write(read, where, css, undefined, Scope.Class, undefined, undefined, mediaText ?? null);
+      const variant = range && !translated ? await textVariant(view, { at, value: ask.value ?? '', was: ask.was ?? '', range, set: await breakpointsOf(root), style: textStyleOf(await stylingOf(root, choice())), rules }) : null;
+      const out = variant ?? translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;
       }

@@ -75,6 +75,8 @@ import type { PageTarget } from '@feega/live-edit/page-rule';
 import type { TypeRow } from '@feega/live-edit/type-styles';
 import type { ButtonReport } from '@feega/live-edit/detached-buttons';
 import type { Repeated } from '@feega/live-edit/unlinked-text';
+import type { StyleLayer } from '@feega/live-edit/css-layers';
+import type { TextVariants } from '@feega/live-edit/text-variant';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { EventHandler } from '@feega/live-edit/event-handlers';
 import type { GoAsk } from '@feega/live-edit/go-action';
@@ -248,7 +250,7 @@ export type DevStop = { headline: string; detail: string; output: string; action
 
 export type ServerInfo ={ url: string; framework: string; command: string; pid: number | null; port: number; attached: boolean; startedAt: number; lastError: string; keptMinutes: number };
 
-export type Wiring = { link: LinkRead | null; events: EventHandler[]; routes: string[]; offsets: OffsetSide[] };
+export type Wiring = { link: LinkRead | null; events: EventHandler[]; routes: string[]; offsets: OffsetSide[]; layers: StyleLayer[]; variants: TextVariants | null };
 
 export type ColourPick = { css: string; token?: string };
 

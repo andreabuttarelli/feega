@@ -41,7 +41,6 @@ const SCREEN_PAIR = /(?:['"]([^'"]+)['"]|(\w+))\s*:\s*['"]([^'"]+)['"]/g;
 const EXTEND = /extend\s*:\s*\{/g;
 const TAILWIND_SHEET = /@import\s+(?:url\()?['"]tailwindcss|@tailwind\b|@theme\b/;
 const PIXEL_NAME = /^[\d.]+px$/;
-const ARBITRARY = /^(?:min|max)-\[([^\]]+)\]$/;
 const MEDIA_WIDTH = /@media[^{]*\(\s*(min|max)-width\s*:\s*([\d.]+)(px|em|rem)/g;
 
 function pxOf(text: string): number | null {
@@ -185,14 +184,67 @@ export function targetOf(set: Breakpoints, name: string): Target | null {
   return { variant: PIXEL_NAME.test(name) ? `${MIN_PREFIX}${label}` : name, media: `(min-width: ${point.px}px)` };
 }
 
-const breakpointName = (variant: string) => variant.replace(ARBITRARY, '$1').replace(new RegExp(`^${MAX_PREFIX}`), '');
+const BRACKET_WIDTH = /^(min|max)-\[([\d.]+)px\]$/;
+const MEDIA_PREFIX = /^@media\s*/;
+const MEDIA_JOIN = /\s+and\s+/;
+const MEDIA_ANY_SCREEN = /^(screen|all)$/;
+const MEDIA_WIDTH_ONLY = /^\(\s*(min|max)-width\s*:\s*([\d.]+(?:px|rem|em))\s*\)$/;
+const PHONE_DEVICE = 'phone';
+const TABLET_DEVICE = 'tablet';
+const XL_DEVICE = 'xl';
 
-export function overriddenAt(set: Breakpoints, classes: string, owns: (utility: string) => boolean): string[] {
-  const names = new Set(
-    classes
-      .split(/\s+/)
-      .filter((token) => token && owns(utilityOf(token)))
-      .map((token) => breakpointName(variantOf(token)))
-  );
-  return set.points.filter((p) => names.has(p.name)).map((p) => p.name);
+export const BASE_RANGE: Range = { low: null, high: null };
+
+const narrowed = (a: Range, b: Range): Range => ({
+  low: a.low === null ? b.low : b.low === null ? a.low : Math.max(a.low, b.low),
+  high: a.high === null ? b.high : b.high === null ? a.high : Math.min(a.high, b.high)
+});
+
+function boundOf(set: Breakpoints, token: string): Range | null {
+  const bracket = token.match(BRACKET_WIDTH);
+  if (bracket) {
+    return bracket[1] === 'min' ? { low: Number(bracket[2]), high: null } : { low: null, high: Number(bracket[2]) };
+  }
+  const point = (name: string) => set.points.find((p) => p.name === name)?.px;
+  const above = token.startsWith(MIN_PREFIX) ? point(token.slice(MIN_PREFIX.length)) : point(token);
+  if (above !== undefined) {
+    return { low: above, high: null };
+  }
+  const below = token.startsWith(MAX_PREFIX) ? point(token.slice(MAX_PREFIX.length)) : undefined;
+  return below === undefined ? null : { low: null, high: below };
+}
+
+export function rangeOfVariant(set: Breakpoints, variant: string): Range | null {
+  const bounds = variant ? variant.split(RANGE_JOIN).map((token) => boundOf(set, token)) : [];
+  return bounds.some((b) => b === null) ? null : bounds.reduce((all, b) => narrowed(all, b!), BASE_RANGE);
+}
+
+export function rangeOfMedia(query: string): Range | null {
+  const parts = query.replace(MEDIA_PREFIX, '').trim().split(MEDIA_JOIN).filter((part) => !MEDIA_ANY_SCREEN.test(part));
+  const bounds = parts.map((part): Range | null => {
+    const found = part.match(MEDIA_WIDTH_ONLY);
+    const px = found ? pxOf(found[2]) : null;
+    if (!found || px === null) {
+      return null;
+    }
+    return found[1] === 'min' ? { low: px, high: null } : { low: null, high: px + 1 };
+  });
+  return !parts.length || bounds.some((b) => b === null) ? null : bounds.reduce((all, b) => narrowed(all, b!), BASE_RANGE);
+}
+
+export const inRange = ({ low, high }: Range, width: number) => (low === null || width >= low) && (high === null || width < high);
+
+export const sameRange = (a: Range, b: Range) => a.low === b.low && a.high === b.high;
+
+export const isBase = (range: Range) => sameRange(range, BASE_RANGE);
+
+export const deviceOfRange = ({ low, high }: Range): string => (low === null ? PHONE_DEVICE : high === null ? XL_DEVICE : TABLET_DEVICE);
+
+export function classRanges(set: Breakpoints, classes: string, owns: (utility: string) => boolean): Range[] {
+  const ranges = classes
+    .split(/\s+/)
+    .filter((token) => token && owns(utilityOf(token)))
+    .map((token) => rangeOfVariant(set, variantOf(token)))
+    .filter((range) => range !== null && !isBase(range));
+  return ranges.filter((range, i) => ranges.findIndex((r) => sameRange(r, range)) === i);
 }

@@ -29,7 +29,7 @@ export const sharedValue = (row: Row, list: Styles[]): Shared<string | number> =
 
 export const commonOf = (list: Styles[]): Record<string, Shared<string | number>> => Object.fromEntries(MULTI_ROW_NAMES.map((name) => [name, sharedValue(rowOf(name), list)]));
 
-const kebab = (style: Record<string, string>) => Object.fromEntries(Object.entries(style).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v]));
+export const kebab = (style: Record<string, string>) => Object.fromEntries(Object.entries(style).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v]));
 
 export function askOf(target: Target, row: Row, value: string, token: string | undefined, context: AskContext): EditAsk {
   const { prop, side, family, value: written } = row.change(value);

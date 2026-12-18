@@ -1,6 +1,10 @@
-import { ALL_SIZES, Direction, activeAt, overriddenAt, rangeName, rangeOf, type Breakpoint, type Breakpoints, type Range } from '@feega/live-edit/breakpoints';
+import { ALL_SIZES, Direction, activeAt, classRanges, inRange, rangeName, rangeOf, sameRange, type Breakpoint, type Breakpoints, type Range } from '@feega/live-edit/breakpoints';
+import { matches, type StyleLayer } from '@feega/live-edit/css-layers';
 import { CLASS_RULE, LiveProp, Side, familyRule, type ClassRule, type StyleProp } from '@feega/live-edit/live-fields';
 import type { Row } from './controls';
+import { askOf, kebab, type AskContext, type Target } from './multi-props';
+import type { TextVariants } from '@feega/live-edit/text-variant';
+import type { EditAsk } from '../messages';
 import { SIZES, Size } from './sizes';
 
 export const FOLLOW = 'follow';
@@ -91,10 +95,66 @@ const ruleOf = (row: Row): { rule: ClassRule | null; side: Side } => {
   return { rule: prop === LiveProp.Class ? familyRule(family ?? '') : CLASS_RULE[prop as StyleProp], side: side ?? Side.All };
 };
 
-export function rowOverrides(row: Row, classes: string, set: Breakpoints): string[] {
+export function rowRanges(row: Row, classes: string, layers: StyleLayer[], set: Breakpoints): Range[] {
   const { rule, side } = ruleOf(row);
-  return rule ? overriddenAt(set, classes, (utility) => rule.owns(utility, side)) : [];
+  const properties = Object.keys(kebab(row.preview('0')));
+  const authored = layers.filter((l) => properties.some((p) => matches(l.property, p))).map((l) => l.range);
+  const ranges = [...(rule ? classRanges(set, classes, (utility) => rule.owns(utility, side)) : []), ...authored];
+
+  return ranges.filter((range, i) => ranges.findIndex((r) => sameRange(r, range)) === i);
 }
 
-export const overrideTitle = (names: string[], set: Breakpoints): string =>
-  `Overridden at ${names.map((n) => reach(set, pointOf(set, n)!)).join(', ')}`;
+export enum Mark {
+  None = 'none',
+  Override = 'override',
+  Elsewhere = 'elsewhere'
+}
+
+export type Marker = { kind: Mark; title: string; ranges: Range[] };
+
+const PHONE_WIDTH = SIZES[Size.Phone].width!;
+const DESKTOP_LABEL = SIZES[Size.Desktop].label;
+
+const devicesOf = (set: Breakpoints): { label: string; width: number }[] => {
+  const above = set.points.find((p) => p.px > DESKTOP_WIDTH);
+  return [
+    { label: SIZES[Size.Phone].label, width: PHONE_WIDTH },
+    { label: SIZES[Size.Tablet].label, width: TABLET_WIDTH },
+    ...(above ? [{ label: XL_LABEL, width: above.px }] : [])
+  ];
+};
+
+export function markerOf(ranges: Range[], width: number, device: string, set: Breakpoints): Marker {
+  const here = ranges.filter((range) => inRange(range, width));
+  if (here.length) {
+    return { kind: Mark.Override, title: `Override for ${device} · click to remove`, ranges: here };
+  }
+  const elsewhere = device === DESKTOP_LABEL ? devicesOf(set).filter((d) => ranges.some((range) => inRange(range, d.width))) : [];
+
+  return elsewhere.length ? { kind: Mark.Elsewhere, title: `Overridden on ${elsewhere.map((d) => d.label).join(', ')}`, ranges: [] } : { kind: Mark.None, title: '', ranges: [] };
+}
+
+export function resetAsks(target: Target, row: Row, ranges: Range[], context: AskContext, layers: StyleLayer[] = []): EditAsk[] {
+  const properties = Object.keys(kebab(row.preview('0')));
+  const blank = (names: string[]) => Object.fromEntries(names.map((name) => [name, '']));
+  const declared = (range: Range) => layers.filter((l) => sameRange(l.range, range) && properties.some((p) => matches(l.property, p))).map((l) => l.property);
+
+  return ranges.map((range) => {
+    const own = declared(range);
+    const css = blank(own.length ? own : properties);
+
+    return { ...askOf(target, row, '', undefined, { ...context, breakpoint: rangeName(range.low, range.high) }), value: '', css };
+  });
+}
+
+const VARIANT_LABELS: Record<string, string> = { phone: SIZES[Size.Phone].label, tablet: SIZES[Size.Tablet].label, xl: XL_LABEL };
+
+export function textMarker(variants: TextVariants, device: string): Marker & { text: string } {
+  const own = variants.devices.find((d) => VARIANT_LABELS[d.device] === device);
+  if (own) {
+    return { kind: Mark.Override, title: `Override for ${device} · click to remove`, ranges: [], text: own.text };
+  }
+  const elsewhere = device === DESKTOP_LABEL ? variants.devices.map((d) => VARIANT_LABELS[d.device]) : [];
+
+  return { kind: elsewhere.length ? Mark.Elsewhere : Mark.None, title: elsewhere.length ? `Overridden on ${elsewhere.join(', ')}` : '', ranges: [], text: variants.base };
+}
