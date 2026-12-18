@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GitAfter, GitFix, GitScope, GitState, type GitView } from '../messages';
-import { copyOf, expandedOf, fixLabel, gitUi } from './git-view';
+import { copyOf, expandedOf, fixLabel, gitUi, SyncKind, syncOf } from './git-view';
 
 const READY: GitView = { state: GitState.Ready, branch: 'main', upstream: 'origin/main', remote: 'origin', ahead: 0, behind: 0, feega: ['src/Hero.svelte'], others: ['src/Other.css'], message: 'Update padding in Hero', open: false };
 const ui = (patch: Partial<GitView> = {}, scope = GitScope.Feega, message = 'msg', changes = 2) => gitUi({ ...READY, ...patch }, scope, message, changes);
@@ -52,10 +52,18 @@ describe('gitUi', () => {
     expect(ui({ branch: null, ahead: 1 }).canPush).toBe(false);
   });
 
-  it('shows the Push button only when commits wait to be pushed', () => {
-    expect(ui().showPush).toBe(false);
-    expect(ui({ upstream: null }).showPush).toBe(false);
-    expect(ui({ ahead: 1 }).showPush).toBe(true);
+  it('syncs only when the branch is purely behind or purely ahead of its remote', () => {
+    expect(syncOf({ ...READY })).toBeNull();
+    expect(syncOf({ ...READY, upstream: null, ahead: 1 })).toBeNull();
+    expect(syncOf({ ...READY, behind: 1 })).toEqual({ text: 'main is 1 commit behind origin/main', kind: SyncKind.Pull });
+    expect(syncOf({ ...READY, ahead: 2 })).toEqual({ text: 'main is 2 commits ahead of origin/main', kind: SyncKind.Push });
+    expect(syncOf({ ...READY, ahead: 1, behind: 1 })).toBeNull();
+  });
+
+  it('is idle only with no edits and no changed files at all', () => {
+    expect(ui({ feega: [], others: [] }, GitScope.Feega, '', 0).idle).toBe(true);
+    expect(ui({ feega: [], others: ['a.css'] }, GitScope.Feega, '', 0).idle).toBe(false);
+    expect(ui({ feega: [], others: [] }, GitScope.Feega, '', 1).idle).toBe(false);
   });
 
   it('makes Commit & push the primary action when there is a remote', () => {
@@ -67,8 +75,8 @@ describe('gitUi', () => {
     expect(ui({ remote: null, upstream: null })).toMatchObject({ canPush: false, notice: { text: expect.stringContaining('no remote'), fix: GitFix.CopyRemote } });
   });
 
-  it('offers a pull when behind and a sync when diverged', () => {
-    expect(ui({ behind: 3 }).notice).toEqual({ text: 'main is 3 commits behind origin/main.', fix: GitFix.Pull });
+  it('leaves a plain pull to the sync notice and offers a sync when diverged', () => {
+    expect(ui({ behind: 3 }).notice).toBeNull();
     expect(ui({ behind: 1, ahead: 1 }).notice).toEqual({ text: 'main and origin/main have diverged.', fix: GitFix.Sync });
   });
 });
@@ -109,8 +117,8 @@ describe('collapsed summary', () => {
 });
 
 describe('what needs attention', () => {
-  it('flags a behind or diverged branch and a repository to create, not a plain state', () => {
-    expect(ui({ behind: 1 }).attention).toBe(true);
+  it('flags a diverged branch and a repository to create, not a plain state', () => {
+    expect(ui({ behind: 1 }).attention).toBe(false);
     expect(ui({ behind: 1, ahead: 1 }).attention).toBe(true);
     expect(ui({ state: GitState.NotRepo }).attention).toBe(true);
     expect(ui().attention).toBe(false);

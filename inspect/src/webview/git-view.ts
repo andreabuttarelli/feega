@@ -2,7 +2,14 @@ import { GitAfter, GitFix, GitScope, GitState, type GitView } from '../messages'
 
 export type GitNotice = { text: string; fix: GitFix };
 
-export type GitUi = { header: string; summary: string; attention: boolean; notice: GitNotice | null; branchLine: string; files: string[]; primary: GitAfter; canCommit: boolean; canPush: boolean; showPush: boolean };
+export enum SyncKind {
+  Pull = 'pull',
+  Push = 'push'
+}
+
+export type SyncNotice = { text: string; kind: SyncKind };
+
+export type GitUi = { idle: boolean; header: string; summary: string; attention: boolean; notice: GitNotice | null; branchLine: string; files: string[]; primary: GitAfter; canCommit: boolean; canPush: boolean };
 
 const NO_GIT = 'Git is not installed or not on your PATH. Install it to commit from Feega.';
 const NOT_A_REPO = 'This folder is not a git repository.';
@@ -59,7 +66,7 @@ function headerOf(scope: GitScope, files: number, changes: number): string {
   return `Commit ${plural(changes, 'change')} in ${plural(files, 'file')}`;
 }
 
-const ATTENTION = new Set([GitFix.Pull, GitFix.Sync, GitFix.CopyInit]);
+const ATTENTION = new Set([GitFix.Sync, GitFix.CopyInit]);
 
 export const expandedOf = (open: boolean, attention: boolean, failed: boolean) => open || attention || failed;
 
@@ -74,10 +81,23 @@ function behindNotice(view: GitView): GitNotice | null {
   if (view.ahead) {
     return { text: `${view.branch} and ${view.upstream} have diverged.`, fix: GitFix.Sync };
   }
-  return { text: `${view.branch} is ${plural(view.behind, 'commit')} behind ${view.upstream}.`, fix: GitFix.Pull };
+  return null;
 }
 
-const OFF: Omit<GitUi, 'notice' | 'attention'> = { header: '', summary: '', branchLine: '', files: [], primary: GitAfter.Stay, canCommit: false, canPush: false, showPush: false };
+export function syncOf(view: GitView): SyncNotice | null {
+  if (view.state !== GitState.Ready || !view.branch || !view.upstream) {
+    return null;
+  }
+  if (view.behind && !view.ahead) {
+    return { text: `${view.branch} is ${plural(view.behind, 'commit')} behind ${view.upstream}`, kind: SyncKind.Pull };
+  }
+  if (view.ahead && !view.behind) {
+    return { text: `${view.branch} is ${plural(view.ahead, 'commit')} ahead of ${view.upstream}`, kind: SyncKind.Push };
+  }
+  return null;
+}
+
+const OFF: Omit<GitUi, 'notice' | 'attention'> = { idle: false, header: '', summary: '', branchLine: '', files: [], primary: GitAfter.Stay, canCommit: false, canPush: false };
 
 export function gitUi(view: GitView, scope: GitScope, message: string, changes: number): GitUi {
   if (view.state === GitState.Off) {
@@ -93,6 +113,7 @@ export function gitUi(view: GitView, scope: GitScope, message: string, changes: 
   const canPush = Boolean(view.branch && view.remote && (view.ahead > 0 || !view.upstream));
   const notice = behindNotice(view) ?? (!view.remote ? { text: NO_REMOTE, fix: GitFix.CopyRemote } : null) ?? (!files.length ? { text: NOTHING, fix: GitFix.None } : null);
   return {
+    idle: changes === 0 && !view.feega.length && !view.others.length,
     header: headerOf(scope, files.length, changes),
     summary: summaryOf(scope, files.length, changes),
     attention: notice !== null && ATTENTION.has(notice.fix),
@@ -101,7 +122,6 @@ export function gitUi(view: GitView, scope: GitScope, message: string, changes: 
     files,
     primary: view.remote ? GitAfter.Push : GitAfter.Stay,
     canCommit: files.length > 0 && message.trim().length > 0,
-    canPush,
-    showPush: canPush && view.ahead > 0
+    canPush
   };
 }

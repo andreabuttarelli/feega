@@ -4,8 +4,11 @@ import { DiffLineKind, GitHost, GitState, ToHost, type ChangeRow } from '../mess
 import ChangesList from './ChangesList.svelte';
 import { git } from './git-state.svelte';
 
+const sent: { kind: ToHost }[] = [];
+
 vi.mock('./host', () => ({
   toHost: (message: { kind: ToHost; open?: boolean }) => {
+    sent.push(message);
     if (message.kind === 'git-open' && git.view) {
       git.view = { ...git.view, open: message.open ?? false };
     }
@@ -24,6 +27,7 @@ beforeEach(() => {
   git.view = { state: GitState.Ready, branch: 'main', upstream: 'origin/main', remote: 'origin', ahead: 0, behind: 0, feega: ['src/Hero.svelte', 'src/Nav.svelte'], others: [], message: 'Update padding', open: false, host: GitHost.Other };
   git.result = null;
   git.pending = false;
+  sent.length = 0;
 });
 
 afterEach(() => {
@@ -32,9 +36,9 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const show = () => {
+const show = (changes: ChangeRow[] = ROWS) => {
   const handlers = { onselect: vi.fn(), onopen: vi.fn(), ondiff: vi.fn(), onrevert: vi.fn(), onrevertall: vi.fn(), onscm: vi.fn(), onai: vi.fn(), oncopy: vi.fn() };
-  mounted = mount(ChangesList, { target: document.body, props: { changes: ROWS, ...handlers } });
+  mounted = mount(ChangesList, { target: document.body, props: { changes, ...handlers } });
   flushSync();
 
   return handlers;
@@ -133,6 +137,61 @@ describe('the changes panel', () => {
     expect(list.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(dock.contains(byId('git-commit'))).toBe(true);
     expect(dock.contains(byId('discard-all'))).toBe(true);
+  });
+});
+
+const setView = (patch: Partial<NonNullable<typeof git.view>>) => (git.view = { ...git.view!, ...patch });
+
+describe('the sync notice', () => {
+  it('asks for a pull under the branch when behind, once', () => {
+    setView({ behind: 1, feega: [], others: [] });
+    show([]);
+
+    expect(byId('sync-text')!.textContent).toBe('main is 1 commit behind origin/main');
+    expect(document.body.textContent!.match(/behind origin\/main/g)).toHaveLength(1);
+    expect(byId('git-commit')!.textContent).not.toContain('behind');
+
+    click('git-pull');
+
+    expect(sent.map((m) => m.kind)).toContain(ToHost.GitPull);
+  });
+
+  it('asks for a push when ahead', () => {
+    setView({ ahead: 2 });
+    show();
+
+    expect(byId('sync-text')!.textContent).toBe('main is 2 commits ahead of origin/main');
+
+    click('git-push');
+
+    expect(sent.map((m) => m.kind)).toContain(ToHost.GitPush);
+  });
+
+  it('is absent when the branch is level with its remote', () => {
+    show();
+
+    expect(byId('sync-notice')).toBeNull();
+  });
+});
+
+describe('the commit area without changes', () => {
+  it('collapses to one muted line and locks', () => {
+    setView({ feega: [], others: [] });
+    show([]);
+
+    expect(byId('git-idle')!.textContent).toBe('No changes to commit');
+    for (const id of ['git-message', 'git-scope', 'git-toggle', 'git-quick', 'git-commit-button', 'discard-all', 'copy-session']) {
+      expect(byId(id)).toBeNull();
+    }
+  });
+
+  it('expands to the message, scope and commit buttons with changes', () => {
+    show();
+
+    expect(byId('git-idle')).toBeNull();
+    for (const id of ['git-message', 'git-toggle', 'git-quick', 'discard-all', 'copy-session']) {
+      expect(byId(id)).not.toBeNull();
+    }
   });
 });
 

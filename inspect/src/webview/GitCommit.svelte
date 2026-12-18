@@ -25,6 +25,7 @@
   const failed = $derived(git.result !== null && !git.result.ok);
   const forced = $derived(ui !== null && (ui.attention || failed));
   const expanded = $derived(git.view !== null && ui !== null && expandedOf(git.view.open, ui.attention, failed));
+  const idleNotice = $derived(ui?.notice && ui.notice.fix !== GitFix.None ? ui.notice : null);
   const others = $derived(git.view?.others.length ?? 0);
   const agent = $derived(ai.agents.find((a) => a.installed && a.id === ai.agent) ?? ai.agents.find((a) => a.installed) ?? null);
 
@@ -102,13 +103,8 @@
 
 {#if ui && git.view && git.view.state !== GitState.Off}
   <section class="git" data-testid="git-commit">
-    {#if expanded}
+    {#if expanded && !ui.idle}
       <div class="body">
-        {#if ui.notice || git.view.ahead || git.view.behind}<div class="branchline">
-          {#if ui.notice}<span class="branch" data-testid="git-branch">{ui.notice.text}</span>{/if}
-          {#if git.view.behind}<span class="count" title="Commits on the remote you don't have yet">{git.view.behind} to pull</span>{/if}
-          {#if git.view.ahead}<span class="count" title="Commits not on the remote yet">{git.view.ahead} to push</span>{/if}
-        </div>{/if}
         {#if git.view.state === GitState.Ready}
           <h3 data-testid="git-header">{ui.header}</h3>
           <textarea bind:value={message} oninput={() => (typed = true)} rows="3" placeholder="Commit message" aria-label="Commit message" data-testid="git-message"></textarea>
@@ -121,7 +117,6 @@
           {/if}
           <div class="buttons">
             {#if ui.primary === GitAfter.Push}<button type="button" data-testid="git-commit-button" disabled={!ui.canCommit || git.pending} onclick={() => commit(GitAfter.Stay)}>Commit only</button>{/if}
-            {#if ui.showPush}<button type="button" data-testid="git-push" disabled={git.pending} onclick={() => toHost({ kind: ToHost.GitPush })}>Push</button>{/if}
             <button type="button" class="link" data-testid="git-scm" onclick={onscm}>Open in Source Control</button>
           </div>
         {/if}
@@ -131,8 +126,13 @@
         {#if ui.notice}{@render alert(ui.notice.text, ui.notice.fix, false)}{/if}
       </div>
     {/if}
+    {#if ui.idle}
+      <p class="idle" data-testid="git-idle">No changes to commit</p>
+      {#if failed && git.result}<div class="body">{@render alert(git.result.text, git.result.fix, true)}</div>{/if}
+      {#if idleNotice}<div class="body">{@render alert(idleNotice.text, idleNotice.fix, false)}</div>{/if}
+    {/if}
     {#if git.result?.ok}<p class="ok" role="status" data-testid="git-result">{git.result.text}</p>{/if}
-    <div class="bar">
+    {#if !ui.idle}<div class="bar">
       {#if git.view.state === GitState.Ready}
         {#if !expanded}<input class="line" bind:value={message} oninput={() => (typed = true)} onkeydown={(e) => e.key === 'Enter' && ui.canCommit && !git.pending && commit(ui.primary)} placeholder="Commit message" aria-label="Commit message" data-testid="git-message" />{:else}<span class="spacer"></span>{/if}
         <button type="button" class="primary" data-testid="git-quick" disabled={!ui.canCommit || git.pending} onclick={() => commit(ui.primary)}>{ui.primary === GitAfter.Push ? 'Commit & push' : 'Commit'}</button>
@@ -141,7 +141,7 @@
         <span class="spacer"></span>
       {/if}
       <button type="button" class="icon" class:open={expanded} aria-expanded={expanded} aria-label={expanded ? 'Collapse commit area' : 'Expand commit area'} data-testid="git-toggle" disabled={forced} onclick={toggle}><ChevronDown size={14} /></button>
-    </div>
+    </div>{/if}
   </section>
 {/if}
 
@@ -158,10 +158,11 @@
     padding: 6px 8px 6px 12px;
   }
 
-  .branchline {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .idle {
+    margin: 0;
+    padding: 10px 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
   }
 
   .line {
@@ -182,12 +183,6 @@
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .count {
-    flex: none;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
   }
 
   .spacer {

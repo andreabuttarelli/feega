@@ -6262,6 +6262,21 @@ import { canvasSurface } from './canvas-surface';
   .grow {
     flex: 1;
   }
+  .right :global(.tabs:has(.changes-tab)),
+  .right :global(.tabs:has(.changes-tab) > [role='tabpanel']) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .changes-tab {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .changes-branch {
     display: flex;
     flex: none;

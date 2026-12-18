@@ -12,6 +12,7 @@
   import DiffView from './DiffView.svelte';
   import GitCommit from './GitCommit.svelte';
   import { git } from './git-state.svelte';
+  import SyncNotice from './SyncNotice.svelte';
   import { visual } from './visual-state.svelte';
 
   let { changes, asking = null, copyable = false, onselect, onopen, ondiff, onrevert, onrevertall, onscm, onai, onvisual = () => undefined, onreview = () => undefined, onfix = () => undefined, oncopy = () => undefined }: { changes: ChangeRow[]; asking?: number | null; copyable?: boolean; onselect: (source: Source) => void; onopen: (source: Source) => void; ondiff: (id: number) => void; onrevert: (id: number) => void; onrevertall: () => void; onscm: () => void; onai: () => void; onvisual?: (id: number) => void; onreview?: (id: number) => void; onfix?: (id: number) => void; oncopy?: () => void } = $props();
@@ -142,6 +143,7 @@
 {#snippet spinner()}<span class="spinner" aria-hidden="true"></span>{/snippet}
 
 <div class="changes" data-testid="changes">
+  <SyncNotice />
   <div class="list" data-testid="changes-list">
     {#if !changes.length}<p class="empty">No edits yet in this workspace.</p>{:else}<h4 class="list-title" data-testid="changes-title">{git.view?.feega.length ? 'Included in this commit' : 'Edits'}</h4>{/if}
     {#each changes as change (change.id)}
@@ -244,7 +246,7 @@
   </div>
   <div class="dock" data-testid="changes-dock">
     <GitCommit {changes} {onai} {onscm} />
-    <div class="footer">
+    {#if changes.length || copyable}<div class="footer">
       {#if confirming === ALL}
         <div class="confirm" role="alertdialog" aria-label="Discard all changes" data-testid="discard-confirm">
           <p>Discard changes in {fileCount} {fileCount === 1 ? 'file' : 'files'}? This can't be undone.</p>
@@ -254,10 +256,10 @@
           </div>
         </div>
       {:else}
-        <button type="button" class="copy-session" data-testid="copy-session" disabled={!changes.length && !copyable} onclick={oncopy}>Copy for agent</button>
-        <button type="button" class="discard" data-testid="discard-all" disabled={!changes.length || reverting !== null} aria-busy={reverting === ALL} onclick={() => (confirming = ALL)}>{#if reverting === ALL}{@render spinner()}Discarding…{:else}Discard all changes{/if}</button>
+        <button type="button" class="copy-session" data-testid="copy-session" onclick={oncopy}>Copy for agent</button>
+        {#if changes.length}<button type="button" class="discard" data-testid="discard-all" disabled={reverting !== null} aria-busy={reverting === ALL} onclick={() => (confirming = ALL)}>{#if reverting === ALL}{@render spinner()}Discarding…{:else}Discard all changes{/if}</button>{/if}
       {/if}
-    </div>
+    </div>{/if}
   </div>
 </div>
 
