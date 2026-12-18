@@ -10,7 +10,6 @@
   import type { PageRow } from './pages';
   import type { PageProblems } from './site-issues';
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
-  import SearchField from './SearchField.svelte';
   import './tree-rows.css';
 
   type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => void; problems?: PageProblems[]; onissue?: (page: PageProblems) => void };
@@ -84,7 +83,7 @@
 {/snippet}
 
 <div class="search">
-  <SearchField label="Search pages" value={query} placeholder="Search pages" onsearch={(text) => (query = text)} />
+  <h3 class="title">Pages</h3>
   <NewPageCta onblank={toggleNew} {onweb} />
 </div>
 {#if withProblems > 0 || onlyProblems}<button type="button" class="filter" class:on={onlyProblems} aria-pressed={onlyProblems} data-testid="pages-problems-filter" onclick={() => (onlyProblems = !onlyProblems)}>With problems · {withProblems}</button>{/if}
@@ -128,16 +127,25 @@
 <style>
   .search {
     display: flex;
+    align-items: center;
     gap: 6px;
-    padding: 8px 8px 4px;
+    padding: 12px 8px 4px 12px;
   }
 
-  .search :global(input) {
+  .title {
     flex: 1;
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+    font-weight: 500;
   }
 
   .page {
     cursor: pointer;
+  }
+
+  .page.picked {
+    background: var(--ui-input);
   }
 
   .filter {

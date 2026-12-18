@@ -16,7 +16,7 @@
 <svelte:window onclick={() => (shown = false)} />
 
 <div class="cta">
-  <button type="button" class="new" data-testid="new-page" aria-haspopup="menu" aria-expanded={shown} onclick={(e) => (e.stopPropagation(), (shown = !shown))}><Plus size={12} />New page</button>
+  <button type="button" class="new" data-testid="new-page" aria-haspopup="menu" aria-expanded={shown} aria-label="New page" title="New page" onclick={(e) => (e.stopPropagation(), (shown = !shown))}><Plus size={16} /></button>
   {#if shown}
     <div class="menu" role="menu">
       <button type="button" role="menuitem" data-testid="new-page-blank" onclick={() => pick(onblank)}>Blank / from library</button>
@@ -34,14 +34,15 @@
   .new {
     display: flex;
     align-items: center;
-    gap: 4px;
+    justify-content: center;
     box-sizing: border-box;
+    width: 28px;
     height: 28px;
-    padding: 0 10px;
+    padding: 0;
     border: 0;
     border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent);
-    color: var(--ui-accent-fg, #fff);
+    background: none;
+    color: var(--ui-text-2);
     font: inherit;
     font-size: var(--ui-text-xs);
     white-space: nowrap;
@@ -49,7 +50,7 @@
   }
 
   .new:hover {
-    filter: brightness(1.1);
+    color: var(--ui-text);
   }
 
   .menu {
