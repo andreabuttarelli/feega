@@ -14,6 +14,7 @@
   import SideToggle from './SideToggle.svelte';
   import { Side } from './side-toggle';
   import AppWindow from '@lucide/svelte/icons/app-window';
+  import Tick from '@lucide/svelte/icons/check';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, Pane, Sheet, layoutOf, shiftOf, tapOutside } from './phone';
   import Undo2 from '@lucide/svelte/icons/undo-2';
@@ -197,7 +198,7 @@ import { canvasSurface } from './canvas-surface';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Plus from '@lucide/svelte/icons/plus';
   import { Scope } from '@feega/live-edit/scoped-rule';
-  import { Tabs } from 'bits-ui';
+  import { DropdownMenu, Tabs } from 'bits-ui';
   import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL } from './tabs';
   import { tabCount } from './tab-badge';
   import TabComments from '@lucide/svelte/icons/message-square';
@@ -4430,19 +4431,26 @@ import { canvasSurface } from './canvas-surface';
     {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<div class="bottom-panel" data-testid="bottom-panel"><Panel /></div>{/if}
     <footer class="strip" data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
-      {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask agent</span></button>{/if}
+      {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
       <span class="sep" aria-hidden="true"></span>
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       <span class="sep" aria-hidden="true"></span>
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
       <span class="sep" aria-hidden="true"></span>
-      {#if inBottom(BottomItem.Motion)}<button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>{/if}
-      {#if inBottom(BottomItem.Logs)}
-      <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
-        <TerminalIcon size={13} />
-        {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
-      </button>
+      {#if inBottom(BottomItem.Motion) || inBottom(BottomItem.Logs)}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger class={`more-toggle${motionOn || logs.open ? " on" : ""}`} title="More" aria-label="More" data-testid="more-toggle">
+          <Ellipsis size={13} />
+          {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content class="dropdown-menu" side="top" sideOffset={8} data-testid="more-menu">
+            {#if inBottom(BottomItem.Motion)}<DropdownMenu.Item class="dropdown-item" data-testid="motion-toggle" aria-checked={motionOn} onSelect={toggleMotion}><Clapperboard size={13} /><span>Motion</span>{#if motionOn}<Tick size={13} />{/if}</DropdownMenu.Item>{/if}
+            {#if inBottom(BottomItem.Logs)}<DropdownMenu.Item class="dropdown-item" data-testid="logs-toggle" aria-checked={logs.open} onSelect={() => openLogs(!logs.open)}><TerminalIcon size={13} /><span>Logs</span>{#if logs.open}<Tick size={13} />{/if}{#if logs.unseen}<span class="badge inline">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}</DropdownMenu.Item>{/if}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
       {/if}
     </footer>
     <footer class="canvas-tools" data-testid="canvas-tools">
@@ -5540,9 +5548,37 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .strip .icon,
-  .canvas-tools .icon {
+  .canvas-tools .icon,
+  .strip :global(.more-toggle) {
     width: var(--strip-icon);
     height: var(--strip-icon);
+  }
+
+  .strip :global(.more-toggle) {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .strip :global(.more-toggle:hover),
+  .strip :global(.more-toggle.on) {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  :global(.dropdown-item .badge.inline) {
+    position: static;
+    margin-left: auto;
+  }
+
+  :global(.dropdown-item[aria-checked='true']) {
+    color: var(--ui-text);
   }
 
   .pill {
