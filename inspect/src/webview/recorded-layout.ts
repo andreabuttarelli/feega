@@ -7,9 +7,10 @@ import { DOT_GAP, type Arrow } from './flows';
 
 export const RECORDED_CARD = { w: 960, h: 600 };
 export const PHONE_CARD_W = 420;
-export const RECORDED_GAP = 200;
+export const RECORDED_GAP = 260;
 export const RECORDED_ROW_GAP = 620;
 export const RECORDED_PANEL_PAD = 80;
+const RECORDED_FLOW_SPACE = 200;
 export const RECORDED_CAPTION = 200;
 const PHONE_MAX_WIDTH = 600;
 const TITLE_SHARE = 2;
@@ -42,7 +43,7 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
       const result = results[key];
       cards.push({ key, flow: flow.slug, index, step: index + 1, x: origin.x + index * (shape.w + RECORDED_GAP), y: rowTop + RECORDED_ROW_GAP / TITLE_SHARE, width: shape.w, height: cardHeight, label: step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), rect: step.rect, viewport: flow.viewport });
     });
-    rowTop += cardHeight + RECORDED_ROW_GAP;
+    rowTop += cardHeight + RECORDED_ROW_GAP + RECORDED_FLOW_SPACE;
   }
   if (cards.length === 0) {
     return { cards, rows, bounds: null };
