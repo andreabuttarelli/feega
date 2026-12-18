@@ -37,7 +37,10 @@ function setup(slugs = ['a'], first: string[] = []) {
     pageDriver: () => ({ open: async () => undefined, act: async () => ({ ok: true }), shot: async () => 'data:png' }),
     driver: () => ({
       open: async (url) => void world.opened.push(url),
-      act: async () => {
+      act: async (step) => {
+        if (step.kind === 'peek') {
+          return { ok: true };
+        }
         await new Promise((resolve) => setTimeout(resolve, STEP_MS));
 
         return { ok: world.found };

@@ -101,4 +101,36 @@ describe('flow session', () => {
 
     expect(finish(rec, 'F', [])?.flow.steps.map((s) => s.label)).toEqual(["Click 'One'", 'Go to /one']);
   });
+
+  it('adds a scroll step, with its own picture, before an action on an element below the first screen', () => {
+    let rec = begin('/', VIEWPORT);
+    rec = onImage(onQuiet(rec, '/').rec, 0, 'data:top');
+    rec = onStep(rec, { ...click('Prova Pro'), rect: { x: 100, y: 100, w: 120, h: 40 }, scroll: 1100 });
+    const quiet = onQuiet(rec, '/signup');
+    rec = onImage(quiet.rec, quiet.capture!, 'data:signup');
+
+    const done = finish(rec, 'Pricing', []);
+
+    expect(done?.flow.steps.map((s) => [s.kind, s.label, s.scroll ?? null])).toEqual([
+      ['scroll', "Scroll to 'Prova Pro'", 1000],
+      ['click', "Click 'Prova Pro'", null],
+      ['navigate', 'Go to /signup', null]
+    ]);
+    expect(done?.flow.steps[1].box).toEqual({ x: 0.0781, y: 0.25, w: 0.0938, h: 0.05 });
+    expect(done?.flow.steps.map((s) => s.image)).toEqual(['pricing/01.webp', 'pricing/02.webp', 'pricing/03.webp']);
+    expect(done?.images).toEqual([{ path: 'pricing/01.webp', data: 'data:top' }, { path: 'pricing/03.webp', data: 'data:signup' }]);
+  });
+
+  it('adds no scroll step for an element on the first screen', () => {
+    let rec = begin('/', VIEWPORT);
+    rec = onImage(onQuiet(rec, '/').rec, 0, 'data:top');
+    rec = onStep(rec, { ...click('Go'), rect: { x: 100, y: 100, w: 120, h: 40 }, scroll: 300 });
+    const quiet = onQuiet(rec, '/next');
+    rec = onImage(quiet.rec, quiet.capture!, 'data:next');
+
+    const done = finish(rec, 'Go', []);
+
+    expect(done?.flow.steps.map((s) => s.kind)).toEqual(['click', 'navigate']);
+    expect(done?.flow.steps[0].box?.y).toBe(0.5);
+  });
 });

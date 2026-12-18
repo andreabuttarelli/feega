@@ -13,7 +13,7 @@ const flows: ShotWorld = {
     { key: 'flow:b#0', flow: 'other', label: 'Other', x: 0, y: 1500, width: 100, height: 100, url: null }
   ],
   arrows: [
-    { between: ['flow:a#0', 'flow:a#1'], d: 'M 90 950 H 400', head: 'M 400 950 Z', ring: { x: 20, y: 920, w: 60, h: 20 }, dot: { x: 80, y: 930 } }
+    { between: ['flow:a#0', 'flow:a#1'], d: 'M 90 950 H 400', head: 'M 400 950 Z', ring: { x: 20, y: 920, w: 60, h: 20 }, scrollMark: null, dot: { x: 80, y: 930 } }
   ]
 };
 

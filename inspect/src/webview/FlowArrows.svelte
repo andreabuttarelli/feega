@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countLabelsOf, headPath, navLabelsOf, sourcesOf, type Arrow, type Rect } from './flows';
+  import { countLabelsOf, ArrowMark, headPath, navLabelsOf, scrollMarkPath, sourcesOf, type Arrow, type Rect } from './flows';
 
   type Props = { lit?: Record<string, string[]>; arrows: Arrow[]; scale: number; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
@@ -22,6 +22,9 @@
     <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:cross={arrow.cross} class:active={arrow.key === active?.key} class:lit={lit[arrow.key] !== undefined} style={lit[arrow.key] ? `--lit:${lit[arrow.key].at(-1)}` : undefined}>
       {#if arrow.anchored && arrow.source}
         <rect class="ring" data-testid="flow-ring" x={arrow.source.x} y={arrow.source.y} width={arrow.source.w} height={arrow.source.h} />
+      {/if}
+      {#if arrow.mark === ArrowMark.Scroll}
+        <path class="scroll-mark" data-testid="flow-scroll-mark" d={scrollMarkPath(arrow.from, scale)} />
       {/if}
       <path class="line" d={arrow.d} />
       <path class="head" d={headPath(arrow, scale)} />
@@ -136,6 +139,15 @@
     vector-effect: non-scaling-stroke;
     pointer-events: all;
     cursor: default;
+  }
+
+  .scroll-mark {
+    fill: none;
+    stroke: var(--ui-accent);
+    stroke-width: 2px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
 
   .dot.anchored {

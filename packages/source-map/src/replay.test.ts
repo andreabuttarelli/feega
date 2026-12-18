@@ -423,3 +423,65 @@ describe('replayStep and where the element stood', () => {
     vi.useRealTimers();
   });
 });
+
+describe('replayStep on a scroll step', () => {
+  it('scrolls to the saved offset at once and answers', async () => {
+    vi.useFakeTimers();
+    const { win } = page('<p>long</p>');
+    const scrolled: unknown[] = [];
+    win.scrollTo = ((options: unknown) => scrolled.push(options)) as never;
+    const answers: { ok?: boolean }[] = [];
+
+    replayStep(win, { kind: 'scroll', scroll: 900 }, (result: { ok?: boolean }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+
+    expect(scrolled).toEqual([{ top: 900, behavior: 'instant' }]);
+    expect(answers).toMatchObject([{ ok: true }]);
+    vi.useRealTimers();
+  });
+});
+
+describe('replayStep peeking at a target', () => {
+  const SRC = 'data-feega-src="links.ts:1:1"';
+  const STEP = { kind: 'peek', src: 'links.ts:1:1', name: 'pricing' };
+  const MENU = `<a id="wide" ${SRC} style="display:none">pricing</a><details id="menu"><summary id="sum" data-feega-src="nav.ts:2:2" aria-label="Menu">menu</summary><nav><a id="narrow" ${SRC}>pricing</a></nav></details>`;
+
+  async function peek(html: string, scrollY = 0) {
+    vi.useFakeTimers();
+    const { win, doc } = page(html);
+    Object.defineProperty(win, 'scrollY', { value: scrollY });
+    const clicked: string[] = [];
+    doc.addEventListener('click', (e) => clicked.push((e.target as Element).id));
+    const answers: Record<string, unknown>[] = [];
+
+    replayStep(win, STEP, (result: Record<string, unknown>) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+    vi.useRealTimers();
+
+    return { clicked, answer: answers[0] };
+  }
+
+  it('names the toggle a hidden target needs, without pressing it', async () => {
+    const { clicked, answer } = await peek(MENU);
+
+    expect(clicked).toEqual([]);
+    expect(answer).toMatchObject({ ok: true, toggle: { src: 'nav.ts:2:2', name: 'Menu' } });
+  });
+
+  it('says where a showing target stands, and how far the page is scrolled', async () => {
+    const html = `<a id="x" ${SRC}>pricing</a>`;
+    const { win } = page(html);
+    void win;
+    const shown = page(html);
+    shown.doc.getElementById('x')!.getBoundingClientRect = () => ({ x: 5, y: 600, left: 5, top: 600, right: 65, bottom: 640, width: 60, height: 40, toJSON: () => ({}) });
+    vi.useFakeTimers();
+    Object.defineProperty(shown.win, 'scrollY', { value: 250 });
+    const answers: Record<string, unknown>[] = [];
+
+    replayStep(shown.win, STEP, (result: Record<string, unknown>) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+    vi.useRealTimers();
+
+    expect(answers[0]).toEqual({ ok: true, url: '/', hit: { x: 5, y: 600, w: 60, h: 40 }, scrollY: 250 });
+  });
+});

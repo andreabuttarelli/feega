@@ -6,7 +6,7 @@ import { RecordPhase, flowsState } from './flows-state.svelte';
 const VIEWPORT = { w: 1280, h: 800 };
 const click = { kind: StepKind.Click, text: 'Go', src: 'a.svelte:1:1', rect: null, url: '/' };
 
-const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, hit: undefined as { x: number; y: number; w: number; h: number } | undefined, typed: [] as (string | undefined)[] };
+const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, hit: undefined as { x: number; y: number; w: number; h: number } | undefined, peeks: [] as object[], typed: [] as (string | undefined)[] };
 
 function setup() {
   acts.ok = true;
@@ -15,6 +15,7 @@ function setup() {
   acts.signedIn = false;
   acts.landing = undefined;
   acts.hit = undefined;
+  acts.peeks = [];
   acts.typed = [];
   const saved: { flow: Flow; images: FlowImage[] }[] = [];
   const record = vi.fn();
@@ -27,7 +28,14 @@ function setup() {
     saveNotes: () => undefined,
     saveLayout: () => undefined,
     signIn: async () => (acts.signedIn = true),
-    driver: () => ({ open: async () => undefined, act: async (step) => (acts.typed.push(step.value), { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing, hit: acts.hit }), shot: async () => (acts.shots++, acts.flat ? 'flat' : 'data:png'), close: () => undefined })
+    driver: () => ({ open: async () => undefined, act: async (step) => {
+      if (step.kind === 'peek') {
+        return { ok: true, ...(acts.peeks.shift() ?? {}) };
+      }
+      acts.typed.push(step.value);
+
+      return { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing, hit: acts.hit };
+    }, shot: async () => (acts.shots++, acts.flat ? 'flat' : 'data:png'), close: () => undefined })
   });
 
   return { flows, saved, record };
@@ -111,6 +119,30 @@ describe('flowsState', () => {
     await flows.replay('f');
 
     expect(saved.at(-1)?.flow.steps[0].box).toEqual(box);
+  });
+
+  it('writes the menu a replay had to open into the flow as a step of its own', async () => {
+    const { flows, saved } = setup();
+    acts.peeks = [{ toggle: { src: 'nav.svelte:1:1', name: 'Menu' } }];
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    await flows.replay('f');
+
+    expect(saved.at(-1)?.flow.steps.map((s) => s.label)).toEqual(["Open 'Menu'", 'l', 'n']);
+    expect(saved.at(-1)?.flow.steps.map((s) => s.kind)).toEqual(['open', 'click', 'navigate']);
+    expect(Object.values(flows.state.results)).toHaveLength(3);
+  });
+
+  it('does not touch the steps of a flow that has branches, which count on their numbers', async () => {
+    const { flows, saved } = setup();
+    acts.peeks = [{ toggle: { src: 'nav.svelte:1:1', name: 'Menu' } }];
+    const branch = { ...flowOf('g'), from: { flow: 'f', step: 1 } };
+    flows.show([{ flow: flowOf('f'), images: {} }, { flow: branch, images: {} }], []);
+
+    await flows.replay('f');
+
+    expect(acts.peeks).toHaveLength(1);
+    expect(saved.find((one) => one.flow.slug === 'f')?.flow.steps).toHaveLength(2);
   });
 
   it('does not keep a blank picture and names the step that shows it', async () => {

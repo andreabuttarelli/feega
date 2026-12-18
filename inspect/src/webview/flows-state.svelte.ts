@@ -1,5 +1,5 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import { MASK, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
+import { MASK, Reveal, insertedFlow, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
 import { BranchKind, branchPlan, branchesOf, parentOf, replayBranch, replayFamily, unreachable, type Outcome } from './flow-branch';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
@@ -68,11 +68,14 @@ export function flowsState(deps: FlowsDeps) {
 
   const abortable = (driver: ReplayDriver, token: number): ReplayDriver => ({ ...driver, act: async (step) => (token === replayToken ? driver.act(step) : { ok: false, error: CANCELLED }) });
 
+  const hasBranches = (flow: Flow) => flow.from !== undefined || state.flows.some((one) => one.flow.from?.flow === flow.slug);
+
   async function run(flow: Flow, token: number, stopAt?: number): Promise<Replayed> {
     const attempt = () => {
       const driver = deps.driver(flow.viewport);
+      const reveal = hasBranches(flow) ? Reveal.Hidden : Reveal.Step;
 
-      return replayFlow(flow, abortable(typing(driver), token), stopAt).finally(() => driver.close());
+      return replayFlow(flow, abortable(typing(driver), token), stopAt, undefined, reveal).finally(() => driver.close());
     };
     const result = await attempt();
     if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {
@@ -99,7 +102,8 @@ export function flowsState(deps: FlowsDeps) {
     return { images, blank };
   }
 
-  async function keep({ flow, replayed }: Outcome): Promise<number | null> {
+  async function keep({ flow: replayedFlow, replayed }: Outcome): Promise<number | null> {
+    const flow = insertedFlow(replayedFlow, replayed.inserted ?? []);
     const slugKey = `${flow.slug}#`;
     const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
     state.results = { ...Object.fromEntries(kept), ...resultsOf(flow, replayed.failure, replayed.external) };

@@ -2099,3 +2099,6 @@ Segnale: dopo aver cambiato progetto, Changes mostra il diff dell'altro progetto
 
 ### Undo e redo sono uno solo, ma lo stack è per progetto
 Segnale: `Cmd+Z` dopo un cambio progetto non fa niente o scrive nel progetto sbagliato (lo snapshot salvato era dell'altro). Mossa: una `fileEdits` per root, scelta da `nextOf` (undo: l'ultima modifica per `time`; redo: la più vecchia tra quelle annullate); lo snapshot porta la `root` e si ripristina solo nella sua.
+
+### Un campo nuovo della risposta del replay sparisce prima di arrivare al flusso
+Segnale: il test del replay passa con un driver finto, ma nel pannello il campo (`toggle`, `scrollY`) non c'è mai. Mossa: la risposta della pagina passa da `replayOnFrame` in `canvas-shot.ts`, che ricopia solo i campi che conosce; aggiungi il campo lì con un test, e ogni modulo nuovo di `packages/source-map` va anche in `inspect/src/host/bridge-files.json` (`bridge-files.test.ts` lo controlla).

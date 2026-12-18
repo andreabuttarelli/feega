@@ -21,7 +21,11 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 export type ArrowLink = { label: string; source: Rect | null };
 
-export type Arrow = { key: string; from: Point; to: Point; d: string; heading: Point; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[]; cross?: boolean; anchored?: boolean };
+export enum ArrowMark {
+  Scroll = 'scroll'
+}
+
+export type Arrow = { key: string; from: Point; to: Point; d: string; heading: Point; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[]; cross?: boolean; anchored?: boolean; mark?: ArrowMark };
 
 export type Anchors = Record<string, SnapAnchor[]>;
 
@@ -164,6 +168,18 @@ export function headOf(tip: Point, travel: Point, size: number): string {
 
   return `M ${tip.x} ${tip.y} L ${a.x} ${a.y} L ${b.x} ${b.y} Z`;
 }
+
+const SCROLL_MARK_LENGTH = 44;
+
+const SCROLL_MARK_WING = 9;
+
+export const scrollMarkPath = (from: Point, scale: number): string => {
+  const length = SCROLL_MARK_LENGTH / scale;
+  const wing = SCROLL_MARK_WING / scale;
+  const tip = { x: from.x, y: from.y + length };
+
+  return `M ${from.x} ${from.y} V ${tip.y} M ${tip.x - wing} ${tip.y - wing} L ${tip.x} ${tip.y} L ${tip.x + wing} ${tip.y - wing}`;
+};
 
 export const headPath = (arrow: Pick<Arrow, 'to' | 'heading'>, scale: number): string => headOf(arrow.to, arrow.heading, ARROW_HEAD / scale);
 

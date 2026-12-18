@@ -1,13 +1,14 @@
 import { isLoginPath } from '../login-page';
 import { StepKind, type LoadedFlow, type Step, type StepBox, type Viewport } from '../host/flow-record';
 import type { Bounds } from './canvas-layout';
+import { PHONE_MAX_WIDTH, RECORDED_CARD } from './flow-fold';
 import { crossOrigin } from './external-pages';
 import { parentOf } from './flow-branch';
 import { FlowMark, StepStatus, stepKey, type Results } from './flow-status';
-import { SPINE_RADIUS, type Arrow, type Point, type Rect } from './flows';
+import { ArrowMark, SPINE_RADIUS, type Arrow, type Point, type Rect } from './flows';
 import { roundedPath } from './flow-route';
 
-export const RECORDED_CARD = { w: 960, h: 600 };
+export { RECORDED_CARD };
 export const PHONE_CARD_W = 420;
 export const RECORDED_GAP = 260;
 export const RECORDED_ROW_GAP = 620;
@@ -18,13 +19,12 @@ const RECORDED_BRANCH_GAP = RECORDED_CAPTION + 200;
 export const RECORDED_BRANCH_PITCH = RECORDED_CARD.h + RECORDED_BRANCH_GAP;
 const BRANCH_LABEL_RISE = 130;
 const FORK_FROM_SHARE = 0.5;
-const PHONE_MAX_WIDTH = 600;
 const TITLE_SHARE = 2;
 export const FRAME_GAP = 24;
 
 export type RecordedFork = { key: string; label: string; box: StepBox | null };
 
-export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; viewport: Viewport; fork: RecordedFork | null };
+export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null };
 
 const shapeOf = (viewport: Viewport) => (viewport.w <= PHONE_MAX_WIDTH ? { w: PHONE_CARD_W, h: Math.round((PHONE_CARD_W * viewport.h) / viewport.w) } : RECORDED_CARD);
 
@@ -56,7 +56,7 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
     const result = results[key];
     const at = column + index - first;
 
-    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, viewport: flow.viewport, fork: index === first ? fork : null }];
+    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null }];
   });
 }
 
@@ -111,10 +111,8 @@ function sourceOf(card: RecordedCard): Rect | null {
   const { k, dx } = coverOf(card);
   const { w, h } = card.viewport;
   const source = { x: card.x + dx + card.box.x * w * k, y: card.y + card.box.y * h * k, w: card.box.w * w * k, h: card.box.h * h * k };
-  const middle = { x: source.x + source.w / 2, y: source.y + source.h / 2 };
-  const within = middle.x >= card.x && middle.x <= card.x + card.width && middle.y >= card.y && middle.y <= card.y + card.height;
 
-  return within ? source : null;
+  return source;
 }
 
 const meets = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -134,13 +132,16 @@ function routeOf(start: Point, end: Point, card: RecordedCard, to: RecordedCard,
   return route(free ?? candidates[0]);
 }
 
+const SCROLL_FROM_SHARE = 0.18;
+
 function arrowBetween(card: RecordedCard, to: RecordedCard, others: RecordedCard[]): Arrow {
-  const source = sourceOf(card);
-  const from = source ? { x: source.x + source.w, y: source.y + source.h / 2 } : { x: card.x + card.width + FRAME_GAP, y: card.y + card.height / 2 };
+  const source = card.scrolls ? null : sourceOf(card);
+  const scrollFrom = { x: card.x + card.width / 2, y: card.y + card.height * SCROLL_FROM_SHARE };
+  const from = card.scrolls ? scrollFrom : source ? { x: source.x + source.w, y: source.y + source.h / 2 } : { x: card.x + card.width + FRAME_GAP, y: card.y + card.height / 2 };
   const end = { x: to.x - FRAME_GAP, y: to.y + to.height / 2 };
   const label = to.label;
 
-  return { key: `${card.key}>${to.key}`, from, to: end, d: roundedPath(routeOf(from, end, card, to, others), SPINE_RADIUS), heading: { x: 1, y: 0 }, dot: from, source, links: [{ label, source }], target: to.key, nav: null, tree: false, ...(source ? { anchored: true } : {}), ...(crossOrigin(card.url, to.url) ? { cross: true } : {}) };
+  return { key: `${card.key}>${to.key}`, from, to: end, d: roundedPath(routeOf(from, end, card, to, others), SPINE_RADIUS), heading: { x: 1, y: 0 }, dot: from, source, links: [{ label, source }], target: to.key, nav: null, tree: false, ...(source ? { anchored: true } : {}), ...(card.scrolls ? { mark: ArrowMark.Scroll } : {}), ...(crossOrigin(card.url, to.url) ? { cross: true } : {}) };
 }
 
 function forkArrow(fork: RecordedCard, to: RecordedCard): Arrow {

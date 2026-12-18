@@ -63,7 +63,7 @@ describe('recorderOf', () => {
     vi.advanceTimersByTime(QUIET_MS + 10);
 
     expect(sent).toEqual([
-      { type: STEP, step: { kind: 'click', text: 'Sign up', src: 'src/a.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, url: '/' } },
+      { type: STEP, step: { kind: 'click', text: 'Sign up', src: 'src/a.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, scroll: 0, url: '/' } },
       { type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }
     ]);
   });
@@ -235,5 +235,17 @@ describe('recorderOf', () => {
     vi.advanceTimersByTime(QUIET_MS + 10);
 
     expect(sent).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }]);
+  });
+});
+
+describe('recorderOf on a scrolled page', () => {
+  it('reports how far the page was scrolled when the element was used', () => {
+    const { win, sent, recorder, doc } = page('<a href="/signup" data-feega-src="a.svelte:1:1">Sign up</a>');
+    Object.defineProperty(win, 'scrollY', { value: 640.4 });
+    recorder.start();
+
+    doc.querySelector('a')!.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(sent[0]).toMatchObject({ type: STEP, step: { scroll: 640 } });
   });
 });

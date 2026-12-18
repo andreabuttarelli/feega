@@ -228,4 +228,13 @@ describe('replayOnFrame', () => {
 
     expect(await acted).toEqual({ ok: true, url: '/', hit: { x: 4, y: 8, w: 40, h: 20 } });
   });
+
+  it('hands back the menu a peek found and how far the page was scrolled', async () => {
+    const { frame, posted, reply } = setup();
+    const peeked = replayOnFrame(frame, { kind: 'peek', src: 'a:1' });
+
+    reply({ type: REPLAYED, id: posted[0].id, ok: true, url: '/', toggle: { src: 'n:1', name: 'Menu' }, scrollY: 300 });
+
+    expect(await peeked).toEqual({ ok: true, url: '/', toggle: { src: 'n:1', name: 'Menu' }, scrollY: 300 });
+  });
 });

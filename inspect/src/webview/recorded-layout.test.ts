@@ -150,6 +150,28 @@ describe('layoutRecorded and login pages', () => {
   });
 });
 
+describe('recordedArrows from a scroll step', () => {
+  const scrolling = (): LoadedFlow => ({ flow: { name: 's', slug: 's', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ ...step(1, null), kind: StepKind.Scroll, scroll: 900, label: "Scroll to 'Go'" }, step(2), { ...step(3, null), kind: StepKind.Navigate }] }, images: {} });
+
+  it('starts in the top area of the card with a scroll mark, not at the card edge', () => {
+    const { cards } = layoutRecorded([scrolling()], ORIGIN, {}, {});
+    const [first] = recordedArrows(cards);
+
+    expect(first.from.x).toBe(cards[0].x + cards[0].width / 2);
+    expect(first.from.y).toBeLessThan(cards[0].y + cards[0].height / 3);
+    expect(first.mark).toBeTruthy();
+    expect(first.anchored).toBeUndefined();
+  });
+
+  it('starts the arrow of the step after it at the element, on the scrolled picture', () => {
+    const { cards } = layoutRecorded([scrolling()], ORIGIN, {}, {});
+    const arrows = recordedArrows(cards);
+
+    expect(arrows[1].anchored).toBe(true);
+    expect(arrows[1].mark).toBeUndefined();
+  });
+});
+
 describe('recordedArrows routing', () => {
   const at = (key: string, x: number, y: number) => ({ ...layoutRecorded([flow('a')], ORIGIN, {}, {}).cards[0], key, x, y });
   const points = (d: string) => [...d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
@@ -172,14 +194,6 @@ describe('recordedArrows routing', () => {
     expect(first.d).toContain('Q');
     expect(Math.max(...points(first.d).map((p) => p.x))).toBeLessThanOrEqual(cards[1].x);
     expect(points(first.d).some((p) => p.x > cards[0].x + cards[0].width)).toBe(true);
-  });
-
-  it('has no element anchor when the element sits below the cropped picture', () => {
-    const { cards } = layoutRecorded([flow('a', 2)], ORIGIN, {}, {});
-    const [first] = recordedArrows(cards.map((c) => ({ ...c, box: { x: 0.1, y: 0.95, w: 0.1, h: 0.05 }, viewport: { w: 1280, h: 1600 } })));
-
-    expect(first.source).toBeNull();
-    expect(first.anchored).toBeUndefined();
   });
 
   it('keeps clear of a card that stands in the gap between two snapshots', () => {

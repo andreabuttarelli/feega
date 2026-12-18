@@ -36,6 +36,9 @@ function drawArrow(context: CanvasRenderingContext2D, arrow: ShotArrow, plan: Sh
     context.strokeRect(arrow.ring.x, arrow.ring.y, arrow.ring.w, arrow.ring.h);
   }
   context.lineWidth = ARROW_PX / scale;
+  if (arrow.scrollMark) {
+    context.stroke(new Path2D(arrow.scrollMark));
+  }
   context.stroke(new Path2D(arrow.d));
   context.fill(new Path2D(arrow.head));
   context.stroke(new Path2D(arrow.head));

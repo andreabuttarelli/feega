@@ -1,5 +1,5 @@
 import { CanvasTarget, type CanvasShotAsk, type CanvasShotReply } from '../agents/canvas-shot';
-import { headPath, type Arrow } from './flows';
+import { ArrowMark, headPath, scrollMarkPath, type Arrow } from './flows';
 
 const CARD_PREFIX = 'flow:';
 
@@ -9,12 +9,12 @@ export type ShotFrame = ShotTile & { route: string; size: string };
 
 export type ShotCard = ShotTile & { flow: string };
 
-export type ShotArrow = { between: [string, string]; d: string; head: string; ring: { x: number; y: number; w: number; h: number } | null; dot: { x: number; y: number } };
+export type ShotArrow = { between: [string, string]; d: string; head: string; ring: { x: number; y: number; w: number; h: number } | null; scrollMark: string | null; dot: { x: number; y: number } };
 
 export const shotArrowOf = (arrow: Arrow, scale: number): ShotArrow => {
   const [from, to] = arrow.key.split('>');
 
-  return { between: [`${CARD_PREFIX}${from}`, `${CARD_PREFIX}${to}`], d: arrow.d, head: headPath(arrow, scale), ring: arrow.anchored ? arrow.source : null, dot: arrow.dot };
+  return { between: [`${CARD_PREFIX}${from}`, `${CARD_PREFIX}${to}`], d: arrow.d, head: headPath(arrow, scale), ring: arrow.anchored ? arrow.source : null, scrollMark: arrow.mark === ArrowMark.Scroll ? scrollMarkPath(arrow.from, scale) : null, dot: arrow.dot };
 };
 
 export type ShotWorld = { frames: ShotFrame[]; cards: ShotCard[]; arrows: ShotArrow[]; focusedRoute: string | null };

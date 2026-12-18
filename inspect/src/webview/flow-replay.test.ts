@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { StepKind, type Flow } from '../host/flow-record';
-import { NO_EXTERNAL_BROWSER, replayFlow, type ExternalPicture, type ReplayDriver } from './flow-replay';
+import { Reveal, StepKind, type Flow } from '../host/flow-record';
+import { NO_EXTERNAL_BROWSER, ReplayKind, replayFlow, type ExternalPicture, type ReplayDriver } from './flow-replay';
 import { Fault } from './flow-status';
 
 const step = (n: number, kind = StepKind.Click, src: string | null = `a.svelte:${n}:1`) => ({ url: `/s${n}`, kind, label: `Step ${n}`, src, box: null, image: `f/0${n}.webp` });
@@ -18,7 +18,7 @@ function driver(failing: string[] = [], landing: Record<string, string> = {}): R
 }
 
 describe('replayFlow on a step that starts on another page', () => {
-  const at = (url: string, kind: StepKind, n: number) => ({ ...step(n, kind), url });
+  const at = (url: string, kind: StepKind, n: number) => ({ ...step(n, kind, kind === StepKind.Open ? null : undefined), url });
   const journey = (): Flow => ({ name: 'J', slug: 'j', start: '/', viewport: { w: 1, h: 1 }, steps: [at('/', StepKind.Click, 1), at('/a', StepKind.Open, 2), at('/b', StepKind.Click, 3)] });
 
   it('opens the page the step starts on, since the last step left the visitor elsewhere', async () => {
@@ -266,6 +266,8 @@ describe('replayFlow across the projects of a workspace', () => {
     const replayed = await replayFlow(flow, d, undefined, hosted);
 
     expect(replayed.external).toEqual([1]);
+  });
+});
 
 describe('replayFlow and element boxes', () => {
   const wide = (): Flow => ({ ...flow(), viewport: { w: 1000, h: 500 } });
@@ -281,5 +283,80 @@ describe('replayFlow and element boxes', () => {
     const replayed = await replayFlow(wide(), driver());
 
     expect(replayed.boxes).toEqual({});
+  });
+});
+
+describe('replayFlow and the steps that bring an element into view', () => {
+  const stepOf = (n: number, kind: StepKind, extra: object = {}) => ({ ...step(n, kind), ...extra });
+  const scrolling = (): Flow => ({ name: 'S', slug: 's', start: '/', viewport: { w: 1000, h: 500 }, steps: [stepOf(1, StepKind.Scroll, { src: null, scroll: 900 }), stepOf(2, StepKind.Click), stepOf(3, StepKind.Navigate, { src: null })] });
+
+  it('scrolls the page to the saved offset, so the next picture shows the element', async () => {
+    const acted: { kind: StepKind; scroll?: number }[] = [];
+    const d: ReplayDriver = { ...driver(), act: async (s) => (acted.push({ kind: s.kind, scroll: s.scroll }), { ok: true }) };
+
+    await replayFlow(scrolling(), d);
+
+    expect(acted).toEqual([{ kind: StepKind.Scroll, scroll: 900 }, { kind: StepKind.Click, scroll: undefined }]);
+  });
+
+  it('acts on an Open step that points at a control, and passes over one that only names a page', async () => {
+    const control = { ...flow(), steps: [stepOf(1, StepKind.Open, { src: 'nav.svelte:1:1', name: 'Menu' }), stepOf(2, StepKind.Open, { src: null }), stepOf(3, StepKind.Navigate, { src: null })] };
+    const d = driver();
+
+    await replayFlow(control, d);
+
+    expect(d.log.filter((line) => line.startsWith('act'))).toEqual(['act nav.svelte:1:1']);
+  });
+
+  const peeking = (looks: Record<string, object>): ReplayDriver & { log: string[] } => {
+    const d = driver();
+    const left = { ...looks };
+    const look = (key: string) => {
+      const found = left[key] ?? {};
+      delete left[key];
+
+      return found;
+    };
+
+    return { ...d, act: async (s) => (d.log.push(`${s.kind} ${s.src ?? s.name ?? ''}`), s.kind === ReplayKind.Peek ? { ok: true, ...look(s.src ?? '') } : { ok: true, hit: { x: 10, y: 20, w: 30, h: 40 } }) };
+  };
+
+  it('adds the menu a hidden target needs as its own step, with its own picture and box', async () => {
+    const d = peeking({ 'a.svelte:2:1': { toggle: { src: 'nav.svelte:3:1', name: 'Menu', hit: { x: 900, y: 10, w: 50, h: 30 } } } });
+    const flowOf = (): Flow => ({ name: 'M', slug: 'm', start: '/', viewport: { w: 1000, h: 500 }, steps: [stepOf(1, StepKind.Click), stepOf(2, StepKind.Click), stepOf(3, StepKind.Navigate, { src: null })] });
+
+    const replayed = await replayFlow(flowOf(), d, undefined, undefined, Reveal.Step);
+
+    expect(replayed.inserted).toEqual([{ index: 1, step: expect.objectContaining({ kind: StepKind.Open, src: 'nav.svelte:3:1', name: 'Menu', label: "Open 'Menu'", box: { x: 0.9, y: 0.02, w: 0.05, h: 0.06 } }) }]);
+    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2', '3']);
+    expect(d.log).toContain('open nav.svelte:3:1');
+  });
+
+  it('adds a scroll step when the target lies below what the picture shows', async () => {
+    const d = peeking({ 'a.svelte:1:1': { scrollY: 0, hit: { x: 10, y: 900, w: 30, h: 40 } } });
+    const flowOf = (): Flow => ({ name: 'B', slug: 'b', start: '/', viewport: { w: 1000, h: 500 }, steps: [stepOf(1, StepKind.Click), stepOf(2, StepKind.Navigate, { src: null })] });
+
+    const replayed = await replayFlow(flowOf(), d, undefined, undefined, Reveal.Step);
+
+    expect(replayed.inserted).toEqual([{ index: 0, step: expect.objectContaining({ kind: StepKind.Scroll, scroll: 775, label: expect.stringContaining('Scroll to') }) }]);
+  });
+
+  it('leaves a hidden target to the page when told not to add steps, and does not even look', async () => {
+    const d = peeking({ 'a.svelte:2:1': { toggle: { src: 'nav.svelte:3:1', name: 'Menu' } } });
+
+    const replayed = await replayFlow(flow(), d);
+
+    expect(replayed.inserted ?? []).toEqual([]);
+    expect(d.log.some((line) => line.startsWith('peek'))).toBe(false);
+  });
+
+  it('keeps the box a peek saw when the click leaves the page before it can answer', async () => {
+    const d = peeking({ 'a.svelte:1:1': { hit: { x: 100, y: 50, w: 200, h: 25 } } });
+    const leaving: ReplayDriver = { ...d, act: async (s) => (s.kind === ReplayKind.Peek ? d.act(s) : { ok: true, url: '/s2' }) };
+    const flowOf = (): Flow => ({ name: 'L', slug: 'l', start: '/', viewport: { w: 1000, h: 500 }, steps: [stepOf(1, StepKind.Click), stepOf(2, StepKind.Navigate, { src: null })] });
+
+    const replayed = await replayFlow(flowOf(), leaving, undefined, undefined, Reveal.Step);
+
+    expect(replayed.boxes).toEqual({ 0: { x: 0.1, y: 0.1, w: 0.2, h: 0.05 } });
   });
 });

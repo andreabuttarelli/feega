@@ -3,7 +3,8 @@ export enum StepKind {
   Submit = 'submit',
   Navigate = 'navigate',
   Input = 'input',
-  Open = 'open'
+  Open = 'open',
+  Scroll = 'scroll'
 }
 
 export enum NoteTone {
@@ -16,7 +17,7 @@ export type StepRect = { x: number; y: number; w: number; h: number };
 
 export type StepBox = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string };
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number };
 
 export type Viewport = { w: number; h: number };
 
@@ -53,7 +54,8 @@ const LABELS: Record<StepKind, (text: string) => string> = {
   [StepKind.Submit]: (text) => `Submit ${text}`,
   [StepKind.Input]: (text) => `Type in ${text}`,
   [StepKind.Open]: (text) => `Open ${text}`,
-  [StepKind.Navigate]: (text) => `Go to ${text}`
+  [StepKind.Navigate]: (text) => `Go to ${text}`,
+  [StepKind.Scroll]: (text) => `Scroll to ${text}`
 };
 
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}${ELLIPSIS}` : text);
@@ -88,6 +90,25 @@ export const imagePath = (slug: string, index: number) => `${slug}/${String(inde
 export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, image: step.image || imagePath(flow.slug, index) })) });
 
 export const withBoxes = (flow: Flow, boxes: Record<number, StepBox>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, box: boxes[index] ?? step.box })) });
+
+export enum Reveal {
+  Hidden = 'hidden',
+  Step = 'step'
+}
+
+export type Inserted = { index: number; step: Step };
+
+const pictureNumber = (image: string) => Number(/(\d+)\.webp$/.exec(image)?.[1] ?? 0);
+
+export function insertedFlow(flow: Flow, inserted: Inserted[]): Flow {
+  const steps = [...flow.steps];
+  for (const { index, step } of [...inserted].sort((a, b) => a.index - b.index)) {
+    const latest = Math.max(steps.length, ...steps.map((one) => pictureNumber(one.image)));
+    steps.splice(index, 0, { ...step, image: imagePath(flow.slug, latest) });
+  }
+
+  return { ...flow, steps };
+}
 
 export const stepWithoutPicture = (flow: Flow): number => flow.steps.findIndex((step) => !step.image);
 
@@ -163,7 +184,7 @@ type SavedStep = Omit<Step, 'box'> & { box?: StepBox | null; rect?: StepRect | n
 function isStep(value: unknown): value is SavedStep {
   const step = value as SavedStep;
 
-  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isBox(step.box) && (step.image === undefined || isText(step.image)) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth)) && (step.name === undefined || isText(step.name));
+  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isBox(step.box) && (step.image === undefined || isText(step.image)) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth)) && (step.name === undefined || isText(step.name)) && (step.scroll === undefined || isNumber(step.scroll));
 }
 
 const isFork = (value: unknown): value is FlowFork => typeof value === 'object' && value !== null && isText((value as FlowFork).flow) && Number.isInteger((value as FlowFork).step) && (value as FlowFork).step >= 1;

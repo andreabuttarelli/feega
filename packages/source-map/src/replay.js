@@ -2,7 +2,7 @@ import { stampSources } from './framework-meta.js';
 import { hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
-import { describeStep, matchCandidates, matchStep } from './step-match.js';
+import { describeStep, matchCandidates, matchStep, nameOf } from './step-match.js';
 import { isRendered, menuToggleFor } from './rendered.js';
 import { leavesPage, otherSiteOf, waitArrival } from './navigation.js';
 
@@ -17,7 +17,7 @@ const FORCED_MARK = / data-feega-force="[^"]*"/g;
 
 export const signatureOf = (doc) => doc.body.innerHTML.replace(FORCED_MARK, '');
 
-const Kind = { Click: 'click', Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Locate: 'locate', Observe: 'observe', Go: 'go' };
+const Kind = { Click: 'click', Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Peek: 'peek', Locate: 'locate', Observe: 'observe', Go: 'go' };
 
 const MAX_ELEMENTS = 60;
 
@@ -222,7 +222,34 @@ function openMenuFor(win, step, then) {
   waitQuiet(win, then);
 }
 
+const srcOf = (element) => element.closest(`[${SOURCE_ATTR}]`)?.getAttribute(SOURCE_ATTR) ?? null;
+
+function peekAt(win, step, done) {
+  const toggle = menuToOpen(win, step);
+  const target = toggle === null ? elementFor(win.document, step) : null;
+  const url = `${win.location.pathname}${win.location.search}`;
+  if (toggle) {
+    done({ ok: true, url, toggle: { src: srcOf(toggle), name: nameOf(toggle), hit: hitOf(toggle) } });
+    return;
+  }
+  const hit = target === null ? null : hitOf(target);
+  done({ ok: true, url, ...(hit ? { hit } : {}), scrollY: Math.round(win.scrollY) });
+}
+
+function scrollTo(win, step, done) {
+  win.scrollTo({ top: step.scroll ?? 0, behavior: 'instant' });
+  waitQuiet(win, () => done({ ok: true, url: `${win.location.pathname}${win.location.search}` }));
+}
+
 export function replayStep(win, step, done) {
+  if (step.kind === Kind.Peek) {
+    peekAt(win, step, done);
+    return;
+  }
+  if (step.kind === Kind.Scroll && step.scroll !== undefined) {
+    scrollTo(win, step, done);
+    return;
+  }
   openMenuFor(win, step, () => replayOpened(win, step, done));
 }
 

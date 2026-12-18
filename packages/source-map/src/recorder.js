@@ -116,7 +116,7 @@ export function recorderOf(win, report) {
 
   function step(kind, text, element, value, wait = Wait.Quiet) {
     flushArrival();
-    const found = { kind, text, src: srcOf(element), ...repeatOf(element), rect: rectOf(element), url: urlOf() };
+    const found = { kind, text, src: srcOf(element), ...repeatOf(element), rect: rectOf(element), scroll: Math.round(win.scrollY), url: urlOf() };
     report({ type: STEP, step: value === undefined ? found : { ...found, value } });
     wait === Wait.Arrival ? awaitArrival() : awaitQuiet();
   }
