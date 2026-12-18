@@ -1373,7 +1373,7 @@
   {/snippet}
   {#snippet hud()}
     {#if focus === null && flows.length === 0 && swarm === null}<FlowsEmpty {onask} />{/if}
-    {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} width={SIZES[playFrame.size].width ?? playFrame.width} onexit={() => (playing = null)} />{/if}
+    {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} size={playFrame.size} width={playFrame.width} onexit={() => (playing = null)} />{/if}
     {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
   {/snippet}
   {#snippet deviceRow(frame: CanvasFrame)}

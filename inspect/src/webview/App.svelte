@@ -3,7 +3,6 @@
   import { loginRouteOf } from './flow-gates';
   import Play from '@lucide/svelte/icons/play';
   import { escapeHeldByLayer, noteEscape } from './escape-layer';
-  import { PlayMove, playNav, sendPlay } from './play-nav.svelte';
   import { BrowserWhere, browserUrlOf, pageUrlOf, routeOf } from './app-address';
   import { ACTION_LABEL, actionsOf, serverLook } from './server-look';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -124,6 +123,7 @@
   import { outlineKey, outlineOf } from './content-outline';
   import { BottomItem, PAGE_VIEW_ITEMS, bottomItemsOf } from './bottom-bar';
   import EditDestinationMenu from './EditDestinationMenu.svelte';
+  import { EditDestination } from '../host/edit-destination/destination';
   import type { SessionView } from '../host/git-session/view';
   import type { EditConfirm, EditView } from '../host/edit-destination/destination';
   import { probeOutline } from './outline-probe';
@@ -3642,9 +3642,9 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const pageViewShown = $derived(canvasShown === CanvasKind.Pages && pageFocus !== null);
-  const navShown = $derived(!pageViewShown || playNav.active);
+  const navShown = $derived(!pageViewShown);
   $effect(() => {
-    address = playNav.active ? playNav.route : shownRoute;
+    address = shownRoute;
   });
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
@@ -4141,7 +4141,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 {#snippet changesTab()}
   <div class="changes-tab" data-testid="changes-tab">
-    <div class="changes-branch"><BranchMenu bind:open={changesPanel} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} />{#if editView}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}</div>
+    <div class="changes-branch"><BranchMenu bind:open={changesPanel} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} />{#if editView && editView.choice === EditDestination.Worktree}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}</div>
     <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
   </div>
 {/snippet}
@@ -4176,18 +4176,18 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#if !hides(Part.Navigation)}
     <div class="nav">
       {#if navShown}
-      <button type="button" class="icon" title="Back (⌘[)" disabled={!(playNav.active ? playNav.canBack : canBack)} onclick={() => (playNav.active ? sendPlay(PlayMove.Back) : go(history.back()))}><ArrowLeft size={15} /></button>
-      <button type="button" class="icon" title="Forward (⌘])" disabled={!(playNav.active ? playNav.canForward : canForward)} onclick={() => (playNav.active ? sendPlay(PlayMove.Forward) : go(history.forward()))}><ArrowRight size={15} /></button>
+      <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
+      <button type="button" class="icon" title="Forward (⌘])" disabled={!canForward} onclick={() => go(history.forward())}><ArrowRight size={15} /></button>
       {/if}
-      <button type="button" class="icon" title="Reload (⌘R)" onclick={() => (playNav.active ? sendPlay(PlayMove.Reload) : go(route))}><RotateCw size={14} /></button>
+      <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
     </div>
     {/if}
     {#if !hides(Part.Address)}
-    <form class="address" onsubmit={(e) => (e.preventDefault(), playNav.active ? sendPlay(PlayMove.Go, address) : goTyped(address))}>
+    <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
       <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
-      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else if playNav.active}<PageAddress bar={null} bind:address path={playNav.route} onopen={(path) => sendPlay(PlayMove.Go, path)} onadd={typedExample} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
+      {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageMenu pageState={pageState} personas={personasShared.personas} {proposals} {proposalRefused} variantView={pageVariantView} variantRefused={pageVariantRefused} onstate={pickPageState} onreview={(persona) => askAiAbout(reviewAsPrompt(shownRoute, persona.slug, persona.device))} onproposalopen={openProposal} onproposalaccept={(id) => toHost({ kind: ToHost.ProposalAccept, id })} onproposaldiscard={(id) => toHost({ kind: ToHost.ProposalDiscard, id })} onvariantuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onvariantnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onvariantapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} onvariantdiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onvariantshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onvariantsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
@@ -4195,7 +4195,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {/if}
     {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
     <div class="tb-optional">
-    {#if !hides(Part.DeviceSize) && (!pageViewShown || playNav.active)}<DeviceBar {size} {fit} onsize={shown === ViewKind.PagesCanvas ? focusDevice : pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
+    {#if !hides(Part.DeviceSize) && !pageViewShown}<DeviceBar {size} {fit} onsize={shown === ViewKind.PagesCanvas ? focusDevice : pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
     </div>
@@ -4203,8 +4203,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {/if}
     </div>
     <div class="tb-right">
-    {#if pageViewShown}<button type="button" class="tb-record tb-play" title="Play the page (P)" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={14} />Play</button>{/if}
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
+    {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" aria-label="Play" onclick={() => pageCommand.play++}><Play size={14} /></button>{/if}
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
@@ -4406,7 +4406,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
       </div>
     </div>
     {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
-    <footer class="strip" class:playing={playNav.active} data-testid="strip">
+    <footer class="strip" data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask agent</span></button>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
@@ -4889,7 +4889,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .toolbar {
-    --toolbar-center-max: 880px;
+    --toolbar-center-max: 600px;
     --topbar-control-h: 28px;
     --topbar-seg-pad: 2px;
     container: toolbar / inline-size;
@@ -4925,6 +4925,28 @@ import { FocusMode, type MountStatus } from './page-bridge';
     display: flex;
     flex: none;
     align-items: center;
+  }
+
+  .tb-play {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--topbar-control-h);
+    height: var(--topbar-control-h);
+    padding: 0;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .tb-play:hover {
+    background: var(--ui-input);
   }
 
   .tb-record {
@@ -4975,7 +4997,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .tb-right {
-    flex: 1 0 auto;
+    flex: 1 1 0;
+    min-width: max-content;
     justify-content: flex-end;
   }
 
@@ -5391,10 +5414,6 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .strip :global(.track button span) {
-    display: none;
-  }
-
-  .strip.playing {
     display: none;
   }
 
