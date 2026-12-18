@@ -29,6 +29,7 @@ import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
+import type { Layout, Project } from './host/workspace-model';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { ExternalShot } from './host/external-shot';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
@@ -808,6 +809,7 @@ export enum ToView {
   ClientPreview = 'client-preview-answer',
   App = 'app',
   Apps = 'apps',
+  Workspace = 'workspace',
   Status = 'status',
   Edited = 'edited',
   Design = 'design',
@@ -1255,6 +1257,7 @@ export type Authored = HostMessage & { by?: Author };
 export type ViewMessage =
   | { kind: ToView.App; startNote?: string; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
+  | { kind: ToView.Workspace; layout: Layout; projects: Project[]; current: string | null }
   | { kind: ToView.BrowserSignIn; sign: SignInView }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }

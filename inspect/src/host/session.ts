@@ -114,9 +114,11 @@ import { reviewOf } from './change-diff';
 import { captureRegistry, diskShotStore } from './visual/capture-registry';
 import { reviewHost } from './visual/review-host';
 import { blastOf, tokenImpactOf } from './blast';
-import type { KeptServers } from './kept-servers';
+import { keptServers, type KeptServers } from './kept-servers';
+import { detectWorkspace } from './workspace';
+import type { Workspace } from './workspace-model';
 import { forget, remember, type Memo } from './orphans';
-import { Stored, type Platform } from './platform';
+import { ProjectChoice, Stored, type Platform } from './platform';
 import { stylingOf } from './styling';
 import { textStyleOf } from './text-style';
 import { breakpointsOf } from './breakpoints';
@@ -256,6 +258,7 @@ enum Install {
 const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.astro'];
 const ERROR_LINES = 6;
 const MINUTE_MS = 60_000;
+const PARKED_MS = 12 * 60 * MINUTE_MS;
 const ERROR = /error|failed|cannot|exception/i;
 
 const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
@@ -461,6 +464,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
   };
+  const parked = keptServers<Running>();
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
   const warmable = (runs: RunView[]) => runs.flatMap((run) => {
     const found = runsNow?.enterable(run.id);
@@ -1742,14 +1746,50 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await post(offered);
   }
 
+  let workspaceRead: { dir: string; found: Promise<Workspace | null> } | null = null;
+
+  function workspaceNow(): Promise<Workspace | null> {
+    if (workspaceRead?.dir !== workspace) {
+      workspaceRead = { dir: workspace, found: platform.projectChoice === ProjectChoice.Host ? Promise.resolve(null) : factsOf(workspace).then((facts) => detectWorkspace(workspace, facts)) };
+    }
+
+    return workspaceRead.found;
+  }
+
+  async function showProjects() {
+    const found = await workspaceNow();
+    if (found) {
+      await post({ kind: ToView.Workspace, layout: found.layout, projects: found.projects, current: app });
+    }
+  }
+
+  async function openFirstProject() {
+    const found = await workspaceNow();
+    if (app !== null || !found) {
+      return;
+    }
+    const paths = found.projects.map((project) => project.path);
+    await useApp(rememberedApp(paths) ?? paths[0]);
+  }
+
+  function parkRunning() {
+    if (running && !running.attached) {
+      parked.park(root, running, PARKED_MS);
+      running = null;
+    }
+  }
+
   async function pickApp(picked: string) {
     if (!appsIn(await factsOf(workspace)).includes(picked)) {
       return;
     }
     offered = null;
     await post({ kind: ToView.Apps, apps: [], current: picked });
+    parkRunning();
     await useApp(picked);
+    await showProjects();
     await startServer();
+    await Promise.all([routesShown(), componentsShown()]);
   }
 
   async function chooseApp(apps: string[]) {
@@ -1799,12 +1839,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   async function startServer(attach = Attach.IfRunning, install = Install.Ask, port: number | null = null): Promise<Running | Refused> {
     destination && (await resumed);
-    const parked = attach === Attach.IfRunning && !running ? (kept?.take(root) ?? null) : null;
+    await openFirstProject();
+    await showProjects();
+    const resumable = attach === Attach.IfRunning && !running ? (parked.take(root) ?? kept?.take(root) ?? null) : null;
     const mine = ++starts;
-    if (parked) {
-      adopt(parked, () => starts === mine);
+    if (resumable) {
+      adopt(resumable, () => starts === mine);
       await showApp();
-      return parked;
+      return resumable;
     }
     const current = () => starts === mine;
     const warmed = warm.has(workspace) ? await warm.take(workspace) : null;
@@ -1959,6 +2001,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   function close() {
     void warm.stopAll();
+    parked.stopAll();
     projects.stop();
     cancel?.abort();
     starts++;
@@ -2029,7 +2072,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboardingAgain(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboardingAgain(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),

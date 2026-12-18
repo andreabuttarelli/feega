@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Framework } from '../../packages/dev-run/src/run-plan';
-import { severalChooser, sandboxChooser, startAppOf } from './sandbox-apps';
+import { sandboxChooser, startAppOf } from './sandbox-apps';
 
 describe('the app a Cloud sandbox opens', () => {
   it('is the folder the sandbox names, with or without ./', () => {
@@ -23,17 +23,5 @@ describe('choosing an app in a Cloud sandbox', () => {
 
     expect(await choose(['apps/docs', 'apps/web'], '/vercel/app')).toBeNull();
     expect(said).toEqual(['feega: apps: apps/docs:astro,apps/web:next']);
-  });
-});
-
-describe('a repository with several apps and no package.json at its root', () => {
-  const apps = [{ label: 'a', app: '/w/a' }, { label: 'b', app: '/w/b' }];
-
-  it('opens the workspace in a sandbox, so the host lists the apps to choose from instead of failing', async () => {
-    expect(await severalChooser(true, '/w', async () => '/w/a')(apps)).toBe('/w');
-  });
-
-  it('asks the user outside a sandbox, as before', async () => {
-    expect(await severalChooser(false, '/w', async () => '/w/b')(apps)).toBe('/w/b');
   });
 });

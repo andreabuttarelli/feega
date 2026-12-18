@@ -96,10 +96,7 @@ async function chosenRoot(target?: vscode.Uri): Promise<string | null> {
     return null;
   }
   const workspace = folder.uri.fsPath;
-  return chosenApp(target?.fsPath ?? workspace, workspace, diskTree, async (apps) => {
-    const picked = await vscode.window.showQuickPick(apps, { placeHolder: 'Which app should Feega open?' });
-    return picked?.app ?? null;
-  });
+  return chosenApp(target?.fsPath ?? workspace, workspace, diskTree);
 }
 
 async function open(context: vscode.ExtensionContext, target?: vscode.Uri) {
@@ -169,7 +166,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
   });
 
   const edit = async (dir: string): Promise<EditResult> => {
-    const root = await chosenApp(dir, dir, tree, async () => null);
+    const root = await chosenApp(dir, dir, tree);
     if (!root) {
       return { ok: false, reason: `No web app found in ${dir}.` };
     }
@@ -197,7 +194,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
 }
 
 async function openDir(context: vscode.ExtensionContext, dir: string) {
-  const root = await chosenApp(dir, dir, diskTree, async () => null);
+  const root = await chosenApp(dir, dir, diskTree);
   if (!root) {
     vscode.window.showWarningMessage(`Feega: ${NO_APP_MESSAGE}`);
     return;

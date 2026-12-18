@@ -6,16 +6,13 @@ import type { TeamDetail } from './team-api';
 
 export enum TabStatus {
   Starting = 'starting',
-  Choosing = 'choosing',
   Ready = 'ready',
   Failed = 'failed'
 }
 
-export type AppOption = { label: string; app: string; framework: string };
-
 export type ViewInfo = { id: string; title: string; closable: boolean };
 
-export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; apps: AppOption[]; views: ViewInfo[]; view: string };
+export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; views: ViewInfo[]; view: string };
 
 export type RecentInfo = { dir: string; name: string; framework: string; at: number };
 
@@ -71,7 +68,6 @@ export enum Channel {
   OpenDir = 'open-dir',
   CloseTab = 'close-tab',
   RetryTab = 'retry-tab',
-  ChooseApp = 'choose-app',
   Activate = 'activate',
   SetPreferences = 'set-preferences',
   OpenLink = 'open-link',
