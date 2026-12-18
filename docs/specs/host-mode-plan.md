@@ -40,9 +40,9 @@ All labelled `ready-for-human`.
 - Relay fallback is free under a fair-use cap of 10 GB per month per host, p2p not counted. Free is throttled over the cap, Pro has a higher one. One constant. Final value after ticket 12 measures `share_p2p` and `share_fallback`.
 - First Cloud provider is Vercel Sandbox. Fix `cost.ts` to measure active CPU first (15), then decide on Fly with data.
 
-- Pricing: Free EUR 0 (own machine or host). Pro EUR 24 per developer per month (EUR 19 annual): team cloud machine, team, Studio, sync, EUR 5 per month of AI credits, then prepaid top-ups (EUR 10, 25, 50) at a 20 to 30% markup via OpenRouter, per-user spend cap, alert at 80%. Own subscriptions stay the default. Editors and viewers free. No grandfathered EUR 15; verify no active Stripe subscriptions before launch.
+- Pricing: Free EUR 0 (own machine or host). Pro USD 25 / EUR 25 per developer per month (USD 20 / EUR 20 annual), fixed per currency, not converted: team cloud machine, team, Studio, sync, USD 5 / EUR 5 per month of included AI credits, then prepaid top-ups (EUR 10, 25, 50) at a 20 to 30% markup via OpenRouter, per-user spend cap, alert at 80%. Own subscriptions stay the default. Editors and viewers free. No grandfathered EUR 15; verify no active Stripe subscriptions before launch.
 - One machine per team, not per developer or project. Everyone connects to the same host session (presence, cursors, selections, edits, one dev server); each person's agents use separate worktrees. A solo user is a team of one.
-- Machine by developers: 1 is 2 vCPU / 4 GB; 2-3 is 4 / 8; 4-6 is 4 / 16; 7+ is 8 / 32 or multiple. Upgrades Large +EUR 10, XL +EUR 25. Auto-sleep.
+- Machine by developers: 1 is 2 vCPU / 4 GB; 2-3 is 4 / 8; 4-6 is 4 / 16; 7+ is 8 / 32 or multiple. Upgrades Large +USD 10 / EUR 10, XL +USD 25 / EUR 25. Auto-sleep.
 - Provider candidates: Agent37 (notes in the research page). Vercel stays until a real Agent37 trial passes; the owner creates the account.
 
 ## Open questions for the owner

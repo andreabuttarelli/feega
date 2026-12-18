@@ -126,12 +126,12 @@ A Cloud host is one machine per team, not per developer or per project. It is th
 | 4-6 | 4 / 16 |
 | 7+ | 8 / 32 or multiple |
 
-Optional upgrades: Large +EUR 10, XL +EUR 25 per month. The machine auto-sleeps.
+Optional upgrades: Large +USD 10 / EUR 10, XL +USD 25 / EUR 25 per month. The machine auto-sleeps.
 
 ### Pricing
 
 - Free, EUR 0: the full editor on your own machine or your own host.
-- Pro, EUR 24 per month per developer (EUR 19 per month billed annually): the team cloud machine; team, Studio and sync; EUR 5 per month of Feega AI credits, then prepaid top-ups (EUR 10, 25, 50) at a 20 to 30% markup via OpenRouter, with a per-user spend cap and an alert at 80%. Users' own subscriptions remain the default.
+- Pro, USD 25 / EUR 25 per month per developer (USD 20 / EUR 20 per month billed annually), a fixed price per currency, not converted: the team cloud machine; team, Studio and sync; USD 5 / EUR 5 per month of included Feega AI credits, then prepaid top-ups (EUR 10, 25, 50) at a 20 to 30% markup via OpenRouter, with a per-user spend cap and an alert at 80%. Users' own subscriptions remain the default.
 - Editors and viewers are free.
 - No grandfathered EUR 15 price. Before launch, verify in Stripe that there are no active subscriptions.
 
