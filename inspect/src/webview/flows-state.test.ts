@@ -166,4 +166,46 @@ describe('flowsState', () => {
     expect(saved).toEqual([]);
     expect(flows.state.results).toEqual({});
   });
+
+  it('reports the step a replay failed on and why', async () => {
+    const { flows } = setup();
+    acts.ok = false;
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    const report = await flows.replay('f');
+
+    expect(report).toEqual({ failure: { index: 0, reason: 'Element not found' }, error: null });
+  });
+
+  it('reports a clean replay', async () => {
+    const { flows } = setup();
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    expect(await flows.replay('f')).toEqual({ failure: null, error: null });
+  });
+
+  it('hands the running replay of the same flow to a second caller', async () => {
+    const { flows, saved } = setup();
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    const [first, second] = await Promise.all([flows.replay('f'), flows.replayWhenFree('f')]);
+
+    expect(second).toEqual(first);
+    expect(saved).toHaveLength(1);
+  });
+
+  it('waits for another flow to finish before replaying', async () => {
+    const { flows, saved } = setup();
+    flows.show([{ flow: flowOf('a'), images: {} }, { flow: flowOf('b'), images: {} }], []);
+
+    await Promise.all([flows.replay('a'), flows.replayWhenFree('b')]);
+
+    expect(saved.map((one) => one.flow.slug)).toEqual(['a', 'b']);
+  });
+
+  it('says so when the flow is not on the map', async () => {
+    const { flows } = setup();
+
+    expect(await flows.replayWhenFree('ghost')).toEqual({ failure: null, error: 'No flow ghost on the Flows map.' });
+  });
 });

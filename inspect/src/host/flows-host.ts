@@ -3,7 +3,8 @@ import { loadFlows, loadLayout, loadNotes, loadSwarm, saveFlow, saveLayout, save
 import { runnerOf } from './git-runner';
 import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
-import type { Flow, FlowImage, Note } from './flow-record';
+import { saveForAgent } from './flow-agent';
+import type { Flow, FlowImage, Note, ReplayReport } from './flow-record';
 import { projectTestAccount } from './test-account';
 import { watchFeega } from './feega-watch';
 
@@ -13,9 +14,9 @@ const VIEW_OWNED = ['.feega/flows/notes.json', '.feega/flows/layout.json'];
 
 const fromOutside = (name: string) => name === SWARM_NAME || (name.startsWith(FLOWS_PREFIX) && !VIEW_OWNED.includes(name));
 
-export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; cacheDir?: string; bridgeDir?: () => string };
+export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; replay: (slug: string) => Promise<ReplayReport>; cacheDir?: string; bridgeDir?: () => string };
 
-export function flowsHost({ root, post, cacheDir, bridgeDir }: FlowsHostDeps) {
+export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHostDeps) {
   const show = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
 
   const git = runnerOf('git');
@@ -35,6 +36,7 @@ export function flowsHost({ root, post, cacheDir, bridgeDir }: FlowsHostDeps) {
       await saveFlow(root(), flow, images);
       await show();
     },
+    saveForAgent: (raw: unknown) => saveForAgent({ root, replay, show }, raw),
     async saveNotes(notes: Note[]) {
       await saveNotes(root(), notes);
     },

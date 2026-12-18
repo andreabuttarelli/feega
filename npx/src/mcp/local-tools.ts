@@ -8,6 +8,7 @@ import { personaTools } from './persona-tools';
 import { teamTools } from './team-tools';
 import { appTools } from './app-tools';
 import { editTools } from './edit-tools';
+import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { deployTools } from './deploy-tools';
 import { variantTools } from './variant-tools';
@@ -137,6 +138,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...editTools((path, project, body) => answer(path, wantOf({ project }), body)),
+    ...flowTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...teamTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...appTools({
       findTools: async (query) => (await answer(`/apps/tools?${new URLSearchParams({ query })}`, { cwd })).tools as unknown[],

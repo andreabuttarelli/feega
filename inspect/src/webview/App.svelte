@@ -249,6 +249,7 @@ import { canvasSurface } from './canvas-surface';
   import { PATH_SETTLE_MS, type PathStep } from './branch-path';
   import type { CanvasOpen } from './canvas-open';
   import { RecordPhase, flowsState } from './flows-state.svelte';
+  import { pictureFiller } from './flow-pictures';
   import { marksOf } from './flow-status';
   import { autoReplay, type BrokenNotice } from './flow-auto-replay';
   import { FocusKind, type FlowsFocus } from './flows-focus';
@@ -1475,12 +1476,17 @@ import { canvasSurface } from './canvas-surface';
       return login ? accountLogin(url, login, account) : false;
     }
   });
+  const pictures = pictureFiller({ flows: () => flows.state.flows, replay: flows.replay, ready: () => server === ServerState.Running && flows.state.phase === RecordPhase.Idle });
   const flowMarks = $derived(marksOf(flows.state.flows.map((f) => f.flow), flows.state.results, new Set(flows.state.stale)));
   const autoReplayOn = $derived(settings?.[SettingKey.AutoReplayFlows] !== false);
   const autoFlows = autoReplay({ flows, enabled: () => autoReplayOn, paused: () => server !== ServerState.Running, notify: (notice) => (flowBroken = notice) });
   $effect(() => {
     const idle = server === ServerState.Running && flows.state.phase === RecordPhase.Idle && autoReplayOn;
     untrack(() => idle && autoFlows.poke());
+  });
+  $effect(() => {
+    const idle = server === ServerState.Running && flows.state.phase === RecordPhase.Idle;
+    untrack(() => idle && void pictures.poke());
   });
   const showBrokenFlow = (slug: string) => {
     pageFocus = null;
@@ -2732,7 +2738,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
-    [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm)),
+    [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm), void pictures.poke()),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
@@ -2776,7 +2782,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
     [ToView.DesignFindings]: designFound,
     [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask) }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask), replayFlow: flows.replayWhenFree }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.DevStopped]: (m) => (devStop = m.stop),

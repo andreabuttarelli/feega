@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOTE_CHROME, NOTE_MAX_H, NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, growNote, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, type Flow } from './flow-record';
+import { NOTE_CHROME, NOTE_MAX_H, NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, growNote, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, withImagePaths, type Flow } from './flow-record';
 
 const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, image: 'onboarding/01.webp' }] });
 
@@ -124,5 +124,14 @@ describe('growNote', () => {
 
   it('never shrinks a note the user made taller', () => {
     expect(growNote({ ...note, h: 400 }, 40).h).toBe(400);
+  });
+});
+
+describe('withImagePaths', () => {
+  it('gives every step without a picture its path and keeps the others', () => {
+    const bare = flow();
+    bare.steps = [{ ...bare.steps[0], image: '' }, { ...bare.steps[0], image: 'custom/x.webp' }, { ...bare.steps[0], image: '' }];
+
+    expect(withImagePaths(bare).steps.map((step) => step.image)).toEqual(['onboarding/01.webp', 'custom/x.webp', 'onboarding/03.webp']);
   });
 });

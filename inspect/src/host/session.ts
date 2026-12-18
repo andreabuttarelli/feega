@@ -1,6 +1,7 @@
 import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
+import { replayVia } from './flow-agent';
 import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
 import { randomUUID } from 'node:crypto';
@@ -231,6 +232,7 @@ const NOT_ISOLATED = 'This folder is not a git repository: the agent works in yo
 const INVITE_AGENT = 'Feega invite';
 const VIEW_CONTEXT_MS = 4000;
 const SOURCES_MS = 6000;
+const REPLAY_FLOW_MS = 300000;
 const HOME_ROUTE = '/';
 const CANVAS_SHOT_MS = 30000;
 const NO_PANEL = 'The Feega panel did not answer. Open the Feega panel and wait for the page to load.';
@@ -1147,7 +1149,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       today: () => new Date().toISOString().slice(0, DATE_CHARS),
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
-  const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
+  const flowsNow = flowsHost({ root: () => root, post, replay: replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug)), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
   const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
@@ -1400,6 +1402,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
         return { png: reply?.png ?? null, note: reply ? reply.text : NO_PANEL };
       },
+      flows: { save: flowsNow.saveForAgent },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       apps: platform.teams?.apps,

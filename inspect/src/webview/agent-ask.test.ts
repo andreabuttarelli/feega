@@ -11,7 +11,7 @@ const deps = (png: string | null, text: string | null, changes: ChangeRow[] = []
   const captured: boolean[] = [];
   const files: unknown[] = [];
   const asked: CanvasShotAsk[] = [];
-  return { captured, files, asked, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes, file: async (op: AgentAsk, args: unknown) => (files.push([op, args]), { text: 'from the host', error: null }), sources: async (selectors: string[]) => Object.fromEntries(selectors.map((one) => [one, `src/${one}.svelte:1:1`])), canvasShot: async (ask: CanvasShotAsk) => (asked.push(ask), { png: 'CANVAS', note: null }) } };
+  return { captured, files, asked, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes, file: async (op: AgentAsk, args: unknown) => (files.push([op, args]), { text: 'from the host', error: null }), sources: async (selectors: string[]) => Object.fromEntries(selectors.map((one) => [one, `src/${one}.svelte:1:1`])), canvasShot: async (ask: CanvasShotAsk) => (asked.push(ask), { png: 'CANVAS', note: null }), replayFlow: async (slug: string) => ({ failure: slug === 'broken' ? { index: 1, reason: 'Element not found' } : null, error: null }) } };
 };
 
 describe('answering the agent from the panel', () => {
@@ -97,5 +97,19 @@ describe('answering the agent from the panel', () => {
     expect(answer).toEqual({ kind: ToHost.AgentAnswer, id: 9, png: 'CANVAS', text: null });
     expect(asked).toEqual([{ target: CanvasTarget.Flows, focus: '/about' }]);
     expect(captured).toEqual([]);
+  });
+
+  it('answers a replay ask with the report of the replay', async () => {
+    const { deps: d } = deps(null, null);
+
+    const answer = await answerAsk({ id: 10, ask: AgentAsk.ReplayFlow, selection: false, flow: 'broken' }, d);
+
+    expect(answer).toEqual({ kind: ToHost.AgentAnswer, id: 10, png: null, text: JSON.stringify({ failure: { index: 1, reason: 'Element not found' }, error: null }) });
+  });
+
+  it('refuses a replay ask that names no flow', async () => {
+    const { deps: d } = deps(null, null);
+
+    expect(await answerAsk({ id: 11, ask: AgentAsk.ReplayFlow, selection: false }, d)).toMatchObject({ id: 11, error: 'The question names no flow.' });
   });
 });

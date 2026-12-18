@@ -732,7 +732,8 @@ export enum AgentAsk {
   Read = 'read_file',
   Write = 'write_file',
   Sources = 'design-sources',
-  CanvasShot = 'canvas-shot'
+  CanvasShot = 'canvas-shot',
+  ReplayFlow = 'replay-flow'
 }
 
 export type AgentFileAsk = { path: string; content?: string };
@@ -1344,7 +1345,7 @@ export type ViewMessage =
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
   | { kind: ToView.ShowChat; chat: string }
-  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[]; canvas?: CanvasShotAsk }
+  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[]; canvas?: CanvasShotAsk; flow?: string }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
   | { kind: ToView.SwarmCmd; id: number; cmd: SwarmCmd }

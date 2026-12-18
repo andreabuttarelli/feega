@@ -16,7 +16,7 @@ async function host(cacheDir?: string, bridgeDir?: () => string) {
   root = await mkdtemp(join(tmpdir(), 'flows-host-'));
   const posted: ViewMessage[] = [];
 
-  return { posted, host: flowsHost({ root: () => root, post: (m) => void posted.push(m), cacheDir, bridgeDir }) };
+  return { posted, host: flowsHost({ root: () => root, post: (m) => void posted.push(m), replay: async () => ({ failure: null, error: null }), cacheDir, bridgeDir }) };
 }
 
 describe('flowsHost', () => {

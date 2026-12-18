@@ -82,6 +82,8 @@ Each flow is a row on the canvas, left to right. Every snapshot has its step num
 
 Flows are plain files, so a team shares them through git: `.feega/flows/<name>.json` holds the steps (address, kind of action, source file and line of the element, label, position, picture) and `.feega/flows/<name>/01.webp` and the following files hold the pictures.
 
+A flow always has a picture on every step. When an agent creates one with `feega_flow_save`, Feega replays it and takes the pictures before the call returns. When a flow file without pictures lands in `.feega/flows`, for example written by an agent or pulled from git, Feega gives its steps their picture paths and replays it once to capture them.
+
 ## Branch a flow
 
 A journey rarely has one road. Hover a snapshot and click **Branch from here** under it. Feega replays the flow up to that step in the preview, opens that state, and starts a recording. Do the other thing, such as opening Forgot password instead of signing in, press Stop and name the branch like any flow.

@@ -22,6 +22,8 @@ export type FlowFork = { flow: string; step: number };
 
 export type Flow = { name: string; slug: string; start: string; viewport: Viewport; steps: Step[]; from?: FlowFork };
 
+export type ReplayReport = { failure: { index: number; reason: string } | null; error: string | null };
+
 export type FlowImage = { path: string; data: string };
 
 export type LoadedFlow = { flow: Flow; images: Record<string, string> };
@@ -80,6 +82,8 @@ export const flowFile = (slug: string) => `${FLOWS_DIR}/${slug}.json`;
 export const notesFile = () => `${FLOWS_DIR}/notes.json`;
 
 export const imagePath = (slug: string, index: number) => `${slug}/${String(index + 1).padStart(2, '0')}.webp`;
+
+export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, image: step.image || imagePath(flow.slug, index) })) });
 
 export function labelOf(kind: StepKind, text: string, fallback = 'element'): string {
   const clean = text.trim();

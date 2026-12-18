@@ -6,6 +6,8 @@ import { watchUnder } from '../src/host/variants-watch.ts';
 import { projectLive } from '../src/host/project-live.ts';
 import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
+import { replayVia } from '../src/host/flow-agent.ts';
+import { viewAsker } from '../src/host/view-ask.ts';
 import { externalPages } from '../src/host/external-pages.ts';
 import { externalFront } from '../src/host/external-front.ts';
 import { readFile } from 'node:fs/promises';
@@ -23,7 +25,7 @@ import { talkHost } from '../src/host/talk/talk-host.ts';
 import { voiceSetup } from '../src/host/dictation/voice-setup.ts';
 import { streamerOf, type Streamer } from '../src/host/dictation/streamer.ts';
 import { HelperEventKind, type HelperEvent } from '../src/host/dictation/dictation-events.ts';
-import { Browser, DictationState, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type ViewMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
+import { AgentAsk, Browser, DictationState, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type ViewMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -211,7 +213,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const saves: unknown[] = [];
   const copied: string[] = [];
   const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
-  const flows = flowsHost({ root: () => appRoot, post: reply });
+  const viewAsks = viewAsker((m) => void reply(m));
+  const flows = flowsHost({ root: () => appRoot, post: reply, replay: replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, 300_000, undefined, undefined, slug)) });
+  const flowBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, flows: { save: flows.saveForAgent } });
   const proposalsNow = proposalInbox(() => appRoot, { has: async (id) => (await listVariants(appRoot)).some((v) => v.id === id), apply: variants.apply, discard: variants.discard });
   const proposalsShown = async (refused?: string) => {
     const proposals = await proposalsNow.ready();
@@ -743,6 +747,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.FlowsShow) {
       await flows.show();
     }
+    if (m.kind === ToHost.AgentAnswer) {
+      viewAsks.answer(m as never);
+    }
     if (m.kind === ToHost.FlowSave) {
       await flows.save(m.flow, m.images);
     }
@@ -849,7 +856,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { applied, talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, peer, startAs };
+  return { applied, talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {
