@@ -13,7 +13,7 @@
 
 <DropdownMenu.Sub>
   <DropdownMenu.SubTrigger class="dropdown-item" aria-label="Review as" data-testid="review-as">
-    <UserRound size={14} /><span class="name">Review as…</span><ChevronRight size={12} />
+    <UserRound size={14} /><span class="name">Ask agents to review</span><ChevronRight size={12} />
   </DropdownMenu.SubTrigger>
   <DropdownMenu.Portal>
     <DropdownMenu.SubContent class="dropdown-menu state-menu" sideOffset={4}>
