@@ -23,7 +23,6 @@ contextBridge.exposeInMainWorld('feega', {
   pickFolder: () => call(Channel.PickFolder),
   openDir: (dir: string) => call(Channel.OpenDir, dir),
   closeTab: (id: string) => call(Channel.CloseTab, id),
-  chooseApp: (id: string, app: string) => call(Channel.ChooseApp, id, app),
   retryTab: (id: string) => call(Channel.RetryTab, id),
   activate: (id: string | null) => call(Channel.Activate, id),
   pickView: (id: string, view: string) => call(Channel.PickView, id, view),

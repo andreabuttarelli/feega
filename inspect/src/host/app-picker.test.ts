@@ -74,23 +74,13 @@ afterEach(async () => {
   await Promise.all(sessions.splice(0).map((t) => t.session.stop()));
 });
 
-describe('a repository with several apps opened where nobody can answer a prompt', () => {
-  it('offers the apps in the editor instead of waiting', async () => {
+describe('a repository with several apps opened', () => {
+  it('opens the first app instead of asking', async () => {
     const t = opened();
     await t.session.start();
 
-    expect(t.offered().at(-1)).toMatchObject({ current: null, apps: [expect.objectContaining({ name: 'docs', path: 'apps/docs', framework: 'Astro' }), expect.objectContaining({ name: 'web', path: 'apps/web', framework: 'Next.js' })] });
-    expect(t.sent).toContainEqual(expect.objectContaining({ kind: ToView.Server, state: ServerState.Stopped }));
-  });
-
-  it('offers them again to an editor that connects after the host gave up', async () => {
-    const t = opened();
-    await t.session.start();
-    t.sent.length = 0;
-    await t.send({ kind: ToHost.Ready });
-
-    expect(t.offered()).toHaveLength(1);
-    expect(t.offered()[0].apps).toHaveLength(2);
+    expect(t.offered()).toEqual([]);
+    expect(t.session.root().endsWith(join('apps', 'docs'))).toBe(true);
   });
 
   it('does not offer them again once one is picked', async () => {
@@ -128,8 +118,8 @@ describe('a repository with several apps opened where nobody can answer a prompt
     await t.send({ kind: ToHost.PickApp, app: '../outside' });
     await t.send({ kind: ToHost.PickApp, app: 'packages/ui' });
 
-    expect(t.session.root()).toBe(t.workspace);
-    expect(t.memory.has(Stored.App)).toBe(false);
+    expect(t.session.root()).toBe(join(t.workspace, 'apps', 'docs'));
+    expect(t.memory.get(Stored.App)).toBe('apps/docs');
   });
 });
 
@@ -142,11 +132,11 @@ describe('a repository opened again after its app was picked', () => {
     expect(t.session.root().endsWith(join('apps', 'docs'))).toBe(true);
   });
 
-  it('asks again when the remembered app is gone', async () => {
+  it('opens the first app when the remembered app is gone', async () => {
     const t = opened(TWO_APPS, { [Stored.App]: 'apps/gone' });
     await t.session.start();
 
-    expect(t.offered().at(-1)?.apps).toHaveLength(2);
+    expect(t.session.root().endsWith(join('apps', 'docs'))).toBe(true);
   });
 });
 

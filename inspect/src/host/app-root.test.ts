@@ -34,19 +34,19 @@ describe('the app a click designs', () => {
   it('a Cloudflare project without package.json is the app', async () => {
     const fs = tree([n('/code/landing/wrangler.toml'), n('/code/landing/web/index.html')]);
 
-    expect(await chosenApp(n('/code/landing'), n('/code/landing'), fs, async () => null)).toBe(n('/code/landing'));
+    expect(await chosenApp(n('/code/landing'), n('/code/landing'), fs)).toBe(n('/code/landing'));
   });
 
   it('a folder holding only a built site is the app', async () => {
     const fs = tree([n('/code/site/dist/index.html')]);
 
-    expect(await chosenApp(n('/code/site'), n('/code/site'), fs, async () => null)).toBe(n('/code/site'));
+    expect(await chosenApp(n('/code/site'), n('/code/site'), fs)).toBe(n('/code/site'));
   });
 
   it('a folder with a dot in its name is a folder, not a file', async () => {
     const fs = tree([n('/code/traidue.com/package.json')]);
 
-    expect(await chosenApp(n('/code/traidue.com'), n('/code/traidue.com'), fs, async () => null)).toBe(n('/code/traidue.com'));
+    expect(await chosenApp(n('/code/traidue.com'), n('/code/traidue.com'), fs)).toBe(n('/code/traidue.com'));
   });
 
   it('nothing above the workspace counts', async () => {
@@ -73,48 +73,40 @@ describe('apps without a dev script', () => {
 });
 
 describe('the app a session opens', () => {
-  const never = async () => {
-    throw new Error('asked');
-  };
-
   it('the folder with its own package.json opens without asking', async () => {
     const fs = tree([n('/repo/landing/package.json')]);
 
-    expect(await chosenApp(n('/repo/landing'), n('/repo'), fs, never)).toBe(n('/repo/landing'));
+    expect(await chosenApp(n('/repo/landing'), n('/repo'), fs)).toBe(n('/repo/landing'));
   });
 
   it('a single app under the workspace opens without asking', async () => {
     const fs = tree([n('/repo/apps/web/package.json')]);
 
-    expect(await chosenApp(n('/repo'), n('/repo'), fs, never)).toBe(n('/repo/apps/web'));
+    expect(await chosenApp(n('/repo'), n('/repo'), fs)).toBe(n('/repo/apps/web'));
   });
 
-  it('several apps ask which one, with paths relative to the workspace', async () => {
+  it('several apps open the workspace itself, for the switcher', async () => {
     const fs = tree([n('/repo/apps/web/package.json'), n('/repo/landing/package.json')]);
-    const asked: string[][] = [];
 
-    const app = await chosenApp(n('/repo'), n('/repo'), fs, async (apps) => (asked.push(apps.map((a) => a.label)), apps[1].app));
-
-    expect(asked).toEqual([['apps/web', 'landing']]);
-    expect(app).toBe(n('/repo/landing'));
+    expect(await chosenApp(n('/repo'), n('/repo'), fs)).toBe(n('/repo'));
   });
 
   it('no app is null', async () => {
-    expect(await chosenApp(n('/repo'), n('/repo'), tree([]), never)).toBe(null);
+    expect(await chosenApp(n('/repo'), n('/repo'), tree([]))).toBe(null);
   });
 
   it('a folder of plain pages, with no package.json, is the app', async () => {
-    expect(await chosenApp(n('/site'), n('/site'), tree([n('/site/index.html')]), never)).toBe(n('/site'));
+    expect(await chosenApp(n('/site'), n('/site'), tree([n('/site/index.html')]))).toBe(n('/site'));
   });
 
   it('a folder with a single html page is the app too', async () => {
     const fs = { ...tree([n('/site/tutorial.html')]), html: async () => true };
 
-    expect(await chosenApp(n('/site'), n('/site'), fs, never)).toBe(n('/site'));
+    expect(await chosenApp(n('/site'), n('/site'), fs)).toBe(n('/site'));
   });
 
   it('a package.json app below wins over a plain page at the top', async () => {
-    expect(await chosenApp(n('/repo'), n('/repo'), tree([n('/repo/index.html'), n('/repo/web/package.json')]), never)).toBe(n('/repo/web'));
+    expect(await chosenApp(n('/repo'), n('/repo'), tree([n('/repo/index.html'), n('/repo/web/package.json')]))).toBe(n('/repo/web'));
   });
 });
 

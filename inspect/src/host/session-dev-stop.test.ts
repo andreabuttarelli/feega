@@ -92,7 +92,7 @@ describe('a dev server Feega started that dies', () => {
     t.die({ code: 1, signal: null });
 
     await vi.waitFor(() => expect(dev.calls).toHaveLength(2), { timeout: WAIT_MS });
-    expect(t.stops().at(-1)?.stop).toMatchObject({ detail: 'The dev server exited with code 1. Feega is restarting it.', output: expect.stringContaining('Cannot find module "x"'), action: null });
+    expect(t.stops().find((m) => m.stop)?.stop).toMatchObject({ detail: 'The dev server exited with code 1. Feega is restarting it.', output: expect.stringContaining('Cannot find module "x"'), action: null });
     expect(dev.calls[1].port).toBe(t.port);
     await finish(t.session);
   });

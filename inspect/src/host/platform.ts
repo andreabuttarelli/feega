@@ -57,7 +57,13 @@ export type Transport = {
   receive: (handle: (message: HostMessage) => unknown) => void;
 };
 
+export enum ProjectChoice {
+  Switcher = 'switcher',
+  Host = 'host'
+}
+
 export type Platform = Transport & {
+  projectChoice?: ProjectChoice;
   version: string;
   launcher: string;
   settings: () => Settings;

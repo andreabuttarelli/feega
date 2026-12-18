@@ -28,7 +28,7 @@ A workspace is the opened folder plus N projects. A project is a runnable app: a
 
 ### Editor UX
 
-No new UI style. The Pages section header gets a project switcher built like the branch menu (a popover with a trigger and rows). Pages, Layers, Properties and the canvas show the active project. Picking a project is the existing `PickApp` message. The app picker dialog is removed: the switcher replaces it, and a first open with several apps starts the remembered project or the first one.
+No new UI style. The Pages section header gets a project switcher built like the branch menu (a popover with a trigger and rows). Pages, Layers, Properties and the canvas show the active project. Picking a project is the existing `PickApp` message. A first open with several apps starts the remembered project or the first one: no entry point (npx, desktop, VS Code) asks which app any more. The old picker dialog stays only behind the server popover.
 
 ### Resources
 
@@ -63,7 +63,7 @@ Cross-project flows are contracts. Before a run is offered for merge, the flows 
 
 ## Consequences
 
-- The monorepo dialog and its `ToView.Apps` message go away. Reordering and behaviour changes ship in separate commits.
+- `chosenApp` returns the workspace folder when it holds several apps, so every entry point opens the workspace. The desktop app picker screen is removed. Cloud sandboxes keep choosing the app from the host (`ProjectChoice.Host`).
 - `app` stays the key of a project in the session. No second project concept enters the session; the workspace is a read model on top of it.
 - Phase 1 holds one dev server per visited project, which costs memory until phase 5 adds the idle stop.
 - Flows saved under `.feega/flows` stay per project in phase 1. Where a cross-project flow lives is decided in phase 2.

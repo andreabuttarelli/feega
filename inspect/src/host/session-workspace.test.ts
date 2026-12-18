@@ -1,0 +1,166 @@
+import { createServer, type Server } from 'node:net';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { memoryAccountStore } from './account';
+import { memoryOnboardingStore } from './onboarding';
+import { Stored, type Platform } from './platform';
+import { memorySupportStore } from './support';
+import { Layout } from './workspace-model';
+import { MONOREPO_FILES, SIBLING_FILES, fixture } from './workspace-fixtures';
+
+const dev = vi.hoisted(() => ({ started: [] as (string | null)[], stopped: [] as string[], upstreams: new Map<string, string>() }));
+
+vi.mock('./dev-server', async (original) => ({
+  ...(await original<typeof import('./dev-server')>()),
+  startDev: async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
+    const name = app ?? '';
+    dev.started.push(app);
+    const upstream = dev.upstreams.get(name)!;
+
+    return {
+      url: upstream,
+      upstream,
+      plan: { framework: 'sveltekit', appDir: name },
+      launch: 'vite',
+      attached: false,
+      pid: null,
+      command: 'vite',
+      stop: () => void dev.stopped.push(name),
+      exited: () => undefined
+    };
+  }
+}));
+
+const { inspectSession } = await import('./session');
+
+const open: Server[] = [];
+const sessions: ReturnType<typeof inspectSession>[] = [];
+
+async function listening(): Promise<string> {
+  const server = createServer();
+  open.push(server);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+
+  return `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+}
+
+beforeEach(async () => {
+  dev.started = [];
+  dev.stopped = [];
+  for (const name of ['', 'apps/docs', 'apps/web', 'app.example', 'landing']) {
+    dev.upstreams.set(name, await listening());
+  }
+});
+
+afterEach(async () => {
+  await Promise.all(sessions.splice(0).map((session) => session.stop()));
+  open.splice(0).forEach((server) => server.close());
+});
+
+async function opened(files: Record<string, string>, stored: Record<string, unknown> = {}) {
+  const sent: ViewMessage[] = [];
+  const memory = new Map<string, unknown>(Object.entries(stored));
+  let handle: (m: HostMessage) => unknown = () => undefined;
+  const platform = {
+    version: '1',
+    launcher: '',
+    send: (m: ViewMessage) => void sent.push(m),
+    receive: (h: typeof handle) => void (handle = h),
+    settings: () => ({}),
+    stored: (key: string) => memory.get(key),
+    store: async (key: string, value: unknown) => void memory.set(key, value),
+    log: () => undefined,
+    notify: () => undefined,
+    warn: async () => false,
+    chooseApp: async () => null,
+    account: memoryAccountStore(),
+    onboarding: memoryOnboardingStore(),
+    support: memorySupportStore()
+  } as unknown as Platform;
+  const folder = fixture(files);
+  const session = inspectSession(platform, folder);
+  sessions.push(session);
+  await session.start();
+  const send = async (m: HostMessage) => {
+    await handle(m);
+    await new Promise((r) => setTimeout(r, 30));
+  };
+  const shown = () => sent.filter((m): m is Extract<ViewMessage, { kind: ToView.Workspace }> => m.kind === ToView.Workspace);
+
+  return { session, sent, send, shown, folder, memory };
+}
+
+describe('a monorepo opened with several apps', () => {
+  it('opens the first project without asking and shows the switcher', async () => {
+    const t = await opened(MONOREPO_FILES);
+
+    expect(t.session.root()).toBe(join(t.folder, 'apps/docs'));
+    expect(t.shown().at(-1)).toMatchObject({ layout: Layout.Monorepo, current: 'apps/docs', projects: [expect.objectContaining({ path: 'apps/docs' }), expect.objectContaining({ path: 'apps/web' })] });
+    expect(t.sent.some((m) => m.kind === ToView.Apps && m.apps.length > 0)).toBe(false);
+  });
+
+  it('opens the project it remembers', async () => {
+    const t = await opened(MONOREPO_FILES, { [Stored.App]: 'apps/web' });
+
+    expect(t.session.root()).toBe(join(t.folder, 'apps/web'));
+    expect(t.shown().at(-1)?.current).toBe('apps/web');
+  });
+});
+
+describe('sibling repos opened from their parent folder', () => {
+  it('lists both repos as projects', async () => {
+    const t = await opened(SIBLING_FILES);
+
+    expect(t.shown().at(-1)).toMatchObject({ layout: Layout.Siblings, current: 'app.example' });
+    expect(t.shown().at(-1)?.projects.map((p) => p.path)).toEqual(['app.example', 'landing']);
+  });
+});
+
+describe('one app', () => {
+  it('shows no switcher', async () => {
+    const t = await opened({ 'package.json': JSON.stringify({ name: 'solo', scripts: { dev: 'x' }, dependencies: { next: '15' } }) });
+
+    expect(t.shown()).toEqual([]);
+  });
+});
+
+describe('switching project', () => {
+  it('starts the other project only when it is first viewed', async () => {
+    const t = await opened(SIBLING_FILES);
+    expect(dev.started).toEqual(['app.example']);
+
+    await t.send({ kind: ToHost.PickApp, app: 'landing' });
+
+    expect(dev.started).toEqual(['app.example', 'landing']);
+    expect(t.session.root()).toBe(join(t.folder, 'landing'));
+    expect(t.shown().at(-1)?.current).toBe('landing');
+  });
+
+  it('keeps the first project running and brings it back without a new start', async () => {
+    const t = await opened(SIBLING_FILES);
+    await t.send({ kind: ToHost.PickApp, app: 'landing' });
+    await t.send({ kind: ToHost.PickApp, app: 'app.example' });
+
+    expect(dev.started).toEqual(['app.example', 'landing']);
+    expect(dev.stopped).toEqual([]);
+    expect(t.session.url()).toBe(dev.upstreams.get('app.example'));
+  });
+
+  it('stops every project it started when the session ends', async () => {
+    const t = await opened(SIBLING_FILES);
+    await t.send({ kind: ToHost.PickApp, app: 'landing' });
+    sessions.splice(sessions.indexOf(t.session), 1);
+    await t.session.stop();
+
+    expect(dev.stopped.sort()).toEqual(['app.example', 'landing']);
+  });
+
+  it('shows the switcher again to an editor that connects later', async () => {
+    const t = await opened(MONOREPO_FILES);
+    t.sent.length = 0;
+    await t.send({ kind: ToHost.Ready });
+
+    expect(t.shown()).toHaveLength(1);
+  });
+});

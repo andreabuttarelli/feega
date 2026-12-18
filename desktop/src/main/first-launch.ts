@@ -25,11 +25,9 @@ export function launchCandidates({ argv, cwd, packaged, nowhere }: Where): strin
   return [...given, ...(nowhere.includes(cwd) ? [] : [cwd])];
 }
 
-const firstApp = async (apps: { app: string }[]) => apps[0]?.app ?? null;
-
 export async function launchPlan(candidates: string[], tree: Tree): Promise<LaunchPlan> {
   for (const dir of candidates) {
-    if ((await chosenApp(dir, dir, tree, firstApp)) !== null) {
+    if ((await chosenApp(dir, dir, tree)) !== null) {
       return { step: Launch.Project, dir };
     }
   }

@@ -1,6 +1,6 @@
 import { FolderEntry, MigrateState } from '../../../packages/home-ui/src/host';
 import { migrateProgressView } from '../../../packages/home-ui/src/migrate-view';
-import { art, badge, dashboardView as homeDashboard, emptyDraft, HeadActions, migrateView as homeMigrate, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
+import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, migrateView as homeMigrate, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { desktopHost } from './home-host';
 import library from 'feega:library-items';
@@ -44,7 +44,6 @@ type Bridge = {
   openDir: (dir: string) => Promise<void>;
   closeTab: (id: string) => Promise<void>;
   retryTab: (id: string) => Promise<void>;
-  chooseApp: (id: string, app: string) => Promise<void>;
   activate: (id: string | null) => Promise<void>;
   pickView: (id: string, view: string) => Promise<void>;
   dropView: (id: string, view: string) => Promise<void>;
@@ -86,10 +85,8 @@ const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-
 const BAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>';
 const CROSS = '<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l6 6M7 1L1 7"/></svg>';
 
-const STAGGER_MS = 50;
 
 const FRIENDLY: [RegExp, string][] = [
-  [/several apps here/i, 'this folder holds several apps. open one of them directly.'],
   [/no web app/i, 'no web app (package.json) found in this folder.'],
   [/EADDRINUSE/i, 'a port needed by the dev server is already in use.'],
   [/not found|ENOENT/i, 'something the dev server needs was not found.']
@@ -125,7 +122,7 @@ const tabChip = (tab: TabInfo, active: boolean, fresh: boolean) => {
   close.addEventListener('click', (event) => event.stopPropagation());
   const open = tab.views.length ? () => bridge.pickView(tab.id, ViewKind.Editor) : () => bridge.activate(tab.id);
   const own = projectTabOn(active, tab.view as ViewKind);
-  return el('button', { class: `tab${own ? ' on' : ''}${fresh ? ' fresh' : ''}`, on: run(open) }, el('span', { class: `dot ${tab.status === TabStatus.Choosing ? 'starting' : tab.status}` }), el('span', { class: 'name', text: tab.name }), close);
+  return el('button', { class: `tab${own ? ' on' : ''}${fresh ? ' fresh' : ''}`, on: run(open) }, el('span', { class: `dot ${tab.status}` }), el('span', { class: 'name', text: tab.name }), close);
 };
 
 const viewChip = (tab: TabInfo, view: ViewInfo, active: boolean, fresh: boolean) => {
@@ -650,18 +647,6 @@ const loadingView = (tab: TabInfo): View => ({
   }
 });
 
-const pickerView = (tab: TabInfo): View => ({
-  key: `choosing:${tab.id}`,
-  build: () => {
-    const cards = tab.apps.map((app, index) => {
-      const card = el('button', { class: 'card app', on: run(() => bridge.chooseApp(tab.id, app.app)) }, el('div', { class: 'name', text: app.label }), el('div', { class: 'meta' }, badge(app.framework), el('span', { text: 'start editing' })));
-      card.style.setProperty('animation-delay', `${(index + 1) * STAGGER_MS}ms`);
-      return card;
-    });
-    return el('div', { class: 'dash' }, el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker' }, art('stack', 3), `${tab.name} holds ${tab.apps.length} apps`), el('h1', { class: 'display page-title', text: 'which one?' }))), el('div', { class: 'grid' }, ...cards));
-  }
-});
-
 const failedView = (tab: TabInfo): View => ({
   key: `failed:${tab.id}`,
   build: () => {
@@ -681,7 +666,6 @@ const failedView = (tab: TabInfo): View => ({
 
 const TAB_VIEWS: Record<TabStatus, (tab: TabInfo) => View> = {
   [TabStatus.Starting]: loadingView,
-  [TabStatus.Choosing]: pickerView,
   [TabStatus.Failed]: failedView,
   [TabStatus.Ready]: (tab) => ({ key: `ready:${tab.id}`, build: () => el('div') })
 };
