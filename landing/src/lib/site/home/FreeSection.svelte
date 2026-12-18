@@ -42,7 +42,7 @@
   }
 
   .word {
-    font-size: clamp(180px, 46vw, 520px);
+    font-size: 100px;
     padding-bottom: 0.08em;
   }
 
