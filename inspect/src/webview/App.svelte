@@ -4572,21 +4572,22 @@ import { FocusMode, type MountStatus } from './page-bridge';
 </div>
 
 {#snippet chat()}
-  {#if swipe.open}
-    <SwipeOverlay onclose={() => (swipe.open = false)}>
-      {#snippet children()}
-        <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
-      {/snippet}
-      {#snippet summary()}
-        <AgentSummary rows={agentRows} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
-      {/snippet}
-    </SwipeOverlay>
-  {/if}
   <AgentOverlay scrim={shown !== ViewKind.PagesCanvas} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} def={overlayDef} pinned={agentFocus.pinned} width={agentFocus.pinned ? agentWidth : overlayWidth} onwidth={(px) => ((agentFocus.pinned ? (agentWidth = px) : (overlayWidth = px)), savePrefs())} bind:settings={agentSettings} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onpin={pinOverlay} onclose={() => (agentFocus.overlay = false)} onconnect={() => (reopened = true)} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} />
 {/snippet}
 
 {#if agentFocus.overlay && !agentFocus.pinned}
   {@render chat()}
+{/if}
+
+{#if swipe.open}
+  <SwipeOverlay onclose={() => (swipe.open = false)}>
+    {#snippet children()}
+      <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
+    {/snippet}
+    {#snippet summary()}
+      <AgentSummary rows={agentRows} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
+    {/snippet}
+  </SwipeOverlay>
 {/if}
 
 {#if sessionEnded}<SessionEnded />{/if}
@@ -5435,6 +5436,16 @@ import { FocusMode, type MountStatus } from './page-bridge';
   .strip .wide:hover {
     background: var(--ui-input-hover);
     color: var(--ui-text);
+  }
+
+  main.flows {
+    --canvas-bottom: 28px;
+  }
+
+  main.flows .strip {
+    position: relative;
+    z-index: 25;
+    background: var(--ui-panel);
   }
 
   .strip .icon {

@@ -24,6 +24,7 @@
   const DESKTOP_HEIGHT = 800;
   const FLING_PX = 420;
   const STACK_SHOWN = 3;
+  const EMPTY_PIXELS = [[3, 0], [4, 0], [2, 1], [5, 1], [1, 2], [6, 2], [1, 3], [6, 3], [1, 4], [6, 4], [2, 5], [5, 5], [3, 6], [4, 6], [3, 3], [4, 3]];
   const TILT_DEG_PER_PX = 0.05;
   const TURN_ACTIONS = new Set([Verdict.Edit, Verdict.Redo]);
 
@@ -213,8 +214,10 @@
     </div>
   {:else}
     <div class="empty" data-testid="review-empty">
-      <strong>Nothing to review</strong>
-      <span>Agent changes land here before they touch your code.</span>
+      <svg class="pixels" viewBox="0 0 8 8" width="40" height="40" shape-rendering="crispEdges" aria-hidden="true" data-testid="review-empty-icon">
+        {#each EMPTY_PIXELS as [px, py]}<rect x={px} y={py} width="1" height="1" />{/each}
+      </svg>
+      <strong>Nothing new right now</strong>
     </div>
   {/if}
   {#if lead}
@@ -493,8 +496,8 @@
     text-align: center;
   }
 
-  .empty span {
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
+  .pixels {
+    fill: var(--ui-accent);
+    image-rendering: pixelated;
   }
 </style>

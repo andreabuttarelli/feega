@@ -155,6 +155,8 @@
 <style>
   .motion {
     flex: none;
+    position: relative;
+    z-index: 25;
     height: 240px;
     display: flex;
     flex-direction: column;
