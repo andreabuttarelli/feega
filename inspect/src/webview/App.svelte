@@ -2252,7 +2252,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   function openPage(path: string) {
     exitFocus();
-    if (pageViewShown && flowsPages.some((page) => page.route === path)) {
+    if (flowsPages.some((page) => page.route === path && (pageViewShown || page.dynamic))) {
       openFromCanvas({ route: path, size });
       return;
     }

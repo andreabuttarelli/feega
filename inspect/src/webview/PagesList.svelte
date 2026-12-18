@@ -31,7 +31,7 @@
   const withProblems = $derived(problems.filter((page) => page.count > 0).length);
   const fresh = freshKeys(() => rows.map((row) => row.route));
 
-  const firstPathOf = (row: PageRow) => (row.dynamic ? (row.examples[0]?.path ?? row.notFound?.path ?? row.route) : row.route);
+  const hasNoExample = (row: PageRow | null) => row !== null && row.dynamic && row.examples.length === 0;
   const isCurrent = (row: PageRow | null) => row !== null && (row.current || row.examples.some((example) => example.current) || row.notFound?.current === true);
   const isOpen = (id: string) => searching || opened.has(id);
   const setOpen = (id: string, on: boolean) => onfolders(on ? [...new Set([...open, id])] : open.filter((o) => o !== id));
@@ -39,8 +39,11 @@
   const focusId = (id: string | null) => treeRows().find((el) => el.dataset.node === id)?.focus();
 
   function activate({ node }: VisiblePage) {
+    if (hasNoExample(node.row)) {
+      return;
+    }
     if (node.row) {
-      onopen(firstPathOf(node.row));
+      onopen(node.row.route);
       return;
     }
     setOpen(node.id, !isOpen(node.id));
@@ -117,6 +120,7 @@
       {/if}
       {@render glyph(PAGE_ICON[kindOf(node)])}
       <span class="tree-name">{@render marked(node.label)}</span>
+      {#if hasNoExample(node.row)}<span class="no-example" data-testid="no-example">no example</span>{/if}
       {#if node.row && problemsOf(node.row.route)}<button type="button" class="issues" tabindex="-1" onclick={(e) => (e.stopPropagation(), onissue(problemsOf(node.row!.route)!))}><IssueBadge problems={problemsOf(node.row.route)!} /></button>{/if}
     </div>
   {:else}
@@ -187,6 +191,13 @@
     background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
     color: inherit;
     border-radius: var(--ui-radius-xs);
+  }
+
+  .no-example {
+    margin-left: auto;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    opacity: 0.7;
   }
 
   .empty {
