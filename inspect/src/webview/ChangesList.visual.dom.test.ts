@@ -5,7 +5,7 @@ import ChangesList from './ChangesList.svelte';
 import { git } from './git-state.svelte';
 import { visual } from './visual-state.svelte';
 
-vi.mock('./host', () => ({ toHost: () => undefined }));
+vi.mock('./host', () => ({ toHost: () => undefined, request: () => new Promise(() => undefined) }));
 
 const PX = 'iVBORw0KGgo=';
 

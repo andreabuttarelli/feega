@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
+  import { pending } from './pending';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
   import { avatarUrlOf, isGuest } from '../../../packages/share-protocol/src/visitor';
@@ -18,8 +19,8 @@
     share: ShareView | null;
     account: AccountState;
     onshow: () => void;
-    onstart: (name: string, visibility: ShareVisibility) => void;
-    onstop: () => void;
+    onstart: (name: string, visibility: ShareVisibility) => Promise<unknown>;
+    onstop: () => Promise<unknown>;
     onkick: (userId: string) => void;
     onrole: (userId: string, role: VisitorRole) => void;
     onsignin: () => void;
@@ -120,13 +121,13 @@
           {/each}
         </ul>
         {#if share.error}<p class="error">{share.error}</p>{/if}
-        <button type="button" class="secondary danger" data-testid="share-stop" onclick={() => (onstop(), (open = false))}>Stop sharing</button>
+        <button type="button" class="secondary danger" data-testid="share-stop" use:pending={() => ((open = false), onstop())}>Stop sharing</button>
       {:else if share}
         {#if share.notice}
           <p class="note small" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. Members of your team who sign in can edit, everyone else can only view until you make them an editor, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
         {/if}
         {#if share.error}<p class="error" data-testid="share-error">{share.error}</p>{/if}
-        <button type="button" class="primary big" data-testid="share-go" disabled={share.state === ShareState.Starting || !name.trim()} onclick={() => onstart(name.trim(), chosen)}>{share.notice && share.state !== ShareState.Starting ? 'I understand, share' : cta}</button>
+        <button type="button" class="primary big" data-testid="share-go" disabled={share.state === ShareState.Starting || !name.trim()} use:pending={() => onstart(name.trim(), chosen)}>{share.notice && share.state !== ShareState.Starting ? 'I understand, share' : cta}</button>
         <details class="options" data-testid="share-options">
           <summary>Options</summary>
           <label class="field-label">Project name<input class="text-input" bind:value={name} data-testid="share-name" spellcheck="false" /></label>

@@ -4,9 +4,10 @@
   import GitCommit from '@lucide/svelte/icons/git-commit-horizontal';
   import { DeployTarget } from '../messages';
   import { agoOf } from './page-trail';
+  import { pending } from './pending';
   import { TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
 
-  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => void; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void };
+  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void };
 
   let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen }: Props = $props();
 
@@ -46,7 +47,7 @@
           <pre class="log" data-testid="publish-log">{failure.log.join('\n')}</pre>
           <button type="button" class="fix" data-testid="publish-fix" onclick={() => onagent(fixPrompt(facts, failure))}>Ask your agent to fix it</button>
         {/if}
-        <button type="button" class="primary" data-testid="publish-deploy" disabled={running} onclick={() => ondeploy(tab)}>{running ? 'Deploying…' : 'Deploy'}</button>
+        <button type="button" class="primary" data-testid="publish-deploy" disabled={running} use:pending={() => ondeploy(tab)}>{running ? 'Deploying…' : 'Deploy'}</button>
       {:else if facts}
         <p class="lead">An agent writes the {TAB_LABEL[tab].toLowerCase()} deploy script for this site once. Then Deploy is one click.</p>
         <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>Ask your agent</button>

@@ -12,7 +12,7 @@
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => void; problems?: PageProblems[]; onissue?: (page: PageProblems) => void };
+  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void };
 
   let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined }: Props = $props();
 

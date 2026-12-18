@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pending } from './pending';
   import Send from '@lucide/svelte/icons/send';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Undo2 from '@lucide/svelte/icons/undo-2';
@@ -21,11 +22,11 @@
     finishReady: boolean;
     finished: boolean;
     onundo: (id: number) => void;
-    onfinish: () => void;
+    onfinish: () => unknown;
     onagent: () => void;
     onpublishundo: (commit: string) => void;
-    onapprove: (branch: string) => void;
-    onreject: (branch: string) => void;
+    onapprove: (branch: string) => unknown;
+    onreject: (branch: string) => unknown;
     onpolicy: (policy: PublishPolicy) => void;
     ondeploy: (branch: string) => void;
     history?: HistoryRow[];
@@ -74,7 +75,7 @@
 
   <footer>
     {#if finish}
-      <button type="button" class="finish" data-action="finish" disabled={!finishReady} onclick={onfinish}><Send size={14} />{finished ? 'Sent for review' : finish}</button>
+      <button type="button" class="finish" data-action="finish" disabled={!finishReady} use:pending={onfinish}><Send size={14} />{finished ? 'Sent for review' : finish}</button>
     {/if}
     {#if role === Role.Agency && content && content.fields.length}
       <PublishSettings policy={content.policy} deploy={content.deploy} onchange={onpolicy} {ondeploy} />

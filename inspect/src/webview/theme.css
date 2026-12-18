@@ -151,3 +151,40 @@ select {
   background-position: right 4px center !important;
   background-size: 10px !important;
 }
+
+[aria-busy='true'] {
+  cursor: progress;
+}
+
+input[aria-busy='true'],
+select[aria-busy='true'],
+.switch:has(> input[aria-busy='true']) {
+  opacity: 0.5;
+}
+
+[aria-busy='true'][data-spinning]::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: pending-spin 0.7s linear infinite;
+}
+
+[aria-busy='true'][data-spinning]:has(> svg)::before {
+  margin-right: 0;
+}
+
+[aria-busy='true'][data-spinning] > svg {
+  display: none;
+}
+
+@keyframes pending-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

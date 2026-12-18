@@ -6,10 +6,11 @@
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import GitCommitHorizontal from '@lucide/svelte/icons/git-commit-horizontal';
   import Plus from '@lucide/svelte/icons/plus';
-  import { BranchOutcome, ToHost } from '../messages';
+  import { BranchOutcome, ToHost, ToView } from '../messages';
   import { branch } from './branch-state.svelte';
   import { BranchLabel, commitLine, dirtyLabel, filterBranches, newBranchName, triggerOf, worktreeLabel } from './branch-view';
-  import { toHost } from './host';
+  import { request, toHost } from './host';
+  import { pending } from './pending';
 
   let { edits, oncommit, open = $bindable(false), label = BranchLabel.Name }: { edits: number; oncommit: () => void; open?: boolean; label?: BranchLabel } = $props();
 
@@ -56,7 +57,7 @@
 
   function act(message: Parameters<typeof toHost>[0]) {
     branch.result = null;
-    toHost(message);
+    return request(message, [ToView.GitBranchResult]);
   }
 </script>
 
@@ -87,7 +88,7 @@
         <ul class="list" data-testid="branch-list">
           {#each shown as row (row.name)}
             <li>
-              <button type="button" class="row" class:current={row.current} disabled={row.current} data-testid="branch-item" data-branch={row.name} onclick={() => act({ kind: ToHost.GitSwitch, name: row.name })}>
+              <button type="button" class="row" class:current={row.current} disabled={row.current} data-testid="branch-item" data-branch={row.name} use:pending={() => act({ kind: ToHost.GitSwitch, name: row.name })}>
                 <span class="mark">{#if row.current && !trigger.detached}<Check size={12} />{/if}</span><span class="grow">{row.name}</span>
               </button>
             </li>
@@ -96,7 +97,7 @@
           {/each}
           {#if creatable}
             <li>
-              <button type="button" class="row" data-testid="branch-create" onclick={() => act({ kind: ToHost.GitBranchNew, name: creatable })}>
+              <button type="button" class="row" data-testid="branch-create" use:pending={() => act({ kind: ToHost.GitBranchNew, name: creatable })}>
                 <span class="mark"><Plus size={12} /></span><span class="grow">Create {creatable} from {from}</span>
               </button>
             </li>
@@ -108,7 +109,7 @@
           {#each view.worktrees as tree (tree.path)}
             {@const label = worktreeLabel(tree)}
             <li>
-              <button type="button" class="row" class:current={tree.current} disabled={tree.current || !view.canOpenWorktree} title={tree.path} data-testid="worktree-item" data-path={tree.path} onclick={() => act({ kind: ToHost.GitOpenWorktree, path: tree.path })}>
+              <button type="button" class="row" class:current={tree.current} disabled={tree.current || !view.canOpenWorktree} title={tree.path} data-testid="worktree-item" data-path={tree.path} use:pending={() => act({ kind: ToHost.GitOpenWorktree, path: tree.path })}>
                 <span class="mark">{#if tree.current}<Check size={12} />{:else}<FolderGit2 size={12} />{/if}</span><span class="grow">{label.folder}</span><span class="meta">{label.branch}</span>
               </button>
             </li>
@@ -121,7 +122,7 @@
           {#each view.commits as commit (commit.sha)}
             {@const line = commitLine(commit, now)}
             <li>
-              <button type="button" class="row two" title={`Check out ${commit.short} (detached HEAD)`} data-testid="commit-item" data-sha={commit.sha} onclick={() => act({ kind: ToHost.GitCheckoutCommit, sha: commit.sha })}>
+              <button type="button" class="row two" title={`Check out ${commit.short} (detached HEAD)`} data-testid="commit-item" data-sha={commit.sha} use:pending={() => act({ kind: ToHost.GitCheckoutCommit, sha: commit.sha })}>
                 <span class="mark"><GitCommitHorizontal size={12} /></span><span class="grow"><span class="subject">{line.subject}</span><span class="meta">{commit.short} · {line.meta}</span></span>
               </button>
             </li>

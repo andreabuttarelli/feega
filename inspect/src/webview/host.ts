@@ -4,6 +4,7 @@ import { HostKind } from './views';
 import { activityAnnouncer } from './activity';
 import { reconnectingLink } from './socket-link';
 import { embedderOf, embeddedLink, type Link } from './embedder';
+import { requester } from './host-request';
 import type { ReportSummary } from '../host/report-nudge';
 
 declare const acquireVsCodeApi: undefined | (() => { postMessage: (message: HostMessage) => void });
@@ -75,3 +76,9 @@ export const toHost = (message: HostMessage) => {
 };
 
 export const fromHost = (handle: (message: ViewMessage) => void) => link.listen(handle);
+
+const asker = requester({ send: toHost });
+
+link.listen(asker.heard);
+
+export const request = asker.request;

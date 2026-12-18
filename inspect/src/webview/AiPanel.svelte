@@ -38,7 +38,8 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, MessageOrigin, ToHost, type HostMessage } from '../messages';
+  import { AiState, MessageOrigin, ToHost, ToView, type HostMessage } from '../messages';
+  import { request } from './host';
   import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
   import { ChipIcon, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
@@ -173,7 +174,12 @@
     [BannerAction.Back]: () => ({ kind: ToHost.AgentRunLeave }),
     [BannerAction.Apply]: (id) => ({ kind: ToHost.AgentRunApprove, id })
   };
-  const bannerAct = (action: BannerAction) => run && host(BANNER_MESSAGES[action](run.id));
+  const BANNER_REPLIES: Record<BannerAction, ToView> = {
+    [BannerAction.Follow]: ToView.AgentEntered,
+    [BannerAction.Back]: ToView.AgentEntered,
+    [BannerAction.Apply]: ToView.AgentRuns
+  };
+  const bannerAct = (action: BannerAction) => run && request(BANNER_MESSAGES[action](run.id), [BANNER_REPLIES[action]]);
   const RUN_NOTE = 'The agent edits a copy of your project. Nothing lands until you approve.';
 
   $effect(() => {

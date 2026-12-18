@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pending } from './pending';
   import Check from '@lucide/svelte/icons/check';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import X from '@lucide/svelte/icons/x';
@@ -6,7 +7,7 @@
   import ChangedList from './ChangedList.svelte';
   import { STATUS_LABEL, type Notice } from './content-view';
 
-  type Props = { entries: PublishEntry[]; notice: Notice | null; approving: boolean; onundo: (commit: string) => void; onapprove: (branch: string) => void; onreject: (branch: string) => void };
+  type Props = { entries: PublishEntry[]; notice: Notice | null; approving: boolean; onundo: (commit: string) => unknown; onapprove: (branch: string) => unknown; onreject: (branch: string) => unknown };
 
   let { entries, notice, approving, onundo, onapprove, onreject }: Props = $props();
 
@@ -36,13 +37,13 @@
             </details>
             {#if approving}
               <div class="actions">
-                <button type="button" class="approve" data-action="approve" aria-label={`Approve: ${entry.text}`} onclick={() => onapprove(entry.branch!)}><Check size={13} />Approve</button>
-                <button type="button" class="reject" data-action="reject" aria-label={`Reject: ${entry.text}`} onclick={() => onreject(entry.branch!)}><X size={13} />Reject</button>
+                <button type="button" class="approve" data-action="approve" aria-label={`Approve: ${entry.text}`} use:pending={() => onapprove(entry.branch!)}><Check size={13} />Approve</button>
+                <button type="button" class="reject" data-action="reject" aria-label={`Reject: ${entry.text}`} use:pending={() => onreject(entry.branch!)}><X size={13} />Reject</button>
               </div>
             {/if}
           {:else if entry.status === PublishStatus.Published}
             <div class="actions">
-              <button type="button" class="undo" data-action="undo-publish" aria-label={`Undo publish: ${entry.text}`} onclick={() => onundo(entry.commit!)}><Undo2 size={13} />Undo publish</button>
+              <button type="button" class="undo" data-action="undo-publish" aria-label={`Undo publish: ${entry.text}`} use:pending={() => onundo(entry.commit!)}><Undo2 size={13} />Undo publish</button>
             </div>
           {/if}
         </li>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pending } from './pending';
   import { DropdownMenu } from 'bits-ui';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Check from '@lucide/svelte/icons/check';
@@ -15,7 +16,7 @@
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined }: { comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
+  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined }: { comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => unknown; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
   const team = $derived(teamMenuOf(teams));
@@ -128,15 +129,15 @@
                         <span class="name" title={row.label}>{row.label}</span>
                         {#if typeof row.fallback === 'boolean'}
                           <span class="switch">
-                            <input type="checkbox" role="switch" checked={Boolean(value)} aria-label={row.label} onkeydown={typing} onchange={(e) => onsetting(row.key, e.currentTarget.checked)} />
+                            <input type="checkbox" role="switch" checked={Boolean(value)} aria-label={row.label} onkeydown={typing} use:pending={(e) => onsetting(row.key, (e.currentTarget as HTMLInputElement).checked)} />
                             <span class="track"></span>
                           </span>
                         {:else if row.choices}
-                          <select value={String(value)} onkeydown={typing} onchange={(e) => onsetting(row.key, e.currentTarget.value)}>
+                          <select value={String(value)} onkeydown={typing} use:pending={(e) => onsetting(row.key, (e.currentTarget as HTMLInputElement).value)}>
                             {#each row.choices as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
                           </select>
                         {:else}
-                          <input type="text" value={String(value)} placeholder="auto" onkeydown={typing} onchange={(e) => onsetting(row.key, e.currentTarget.value)} />
+                          <input type="text" value={String(value)} placeholder="auto" onkeydown={typing} use:pending={(e) => onsetting(row.key, (e.currentTarget as HTMLInputElement).value)} />
                         {/if}
                       </label>
                     {/each}

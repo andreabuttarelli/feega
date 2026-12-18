@@ -12,7 +12,8 @@ vi.mock('./host', () => ({
     if (message.kind === 'git-open' && git.view) {
       git.view = { ...git.view, open: message.open ?? false };
     }
-  }
+  },
+  request: (message: { kind: ToHost }) => (sent.push(message), new Promise(() => undefined))
 }));
 
 const ROWS: ChangeRow[] = [

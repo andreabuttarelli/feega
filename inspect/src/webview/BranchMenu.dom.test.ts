@@ -7,7 +7,7 @@ import { BranchLabel } from './branch-view';
 
 const sent = vi.hoisted(() => [] as { kind: string; [key: string]: unknown }[]);
 
-vi.mock('./host', () => ({ toHost: (message: { kind: string }) => void sent.push(message) }));
+vi.mock('./host', () => ({ toHost: (message: { kind: string }) => void sent.push(message), request: (message: { kind: string }) => (sent.push(message), new Promise(() => undefined)) }));
 
 const NOW_SEC = Math.floor(Date.now() / 1000);
 const VIEW: BranchView = {

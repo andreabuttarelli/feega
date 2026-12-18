@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pending } from './pending';
   import Send from '@lucide/svelte/icons/send';
   import type { ContentState } from '../host/content/content-state';
   import ChangedList from './ChangedList.svelte';
@@ -21,7 +22,7 @@
     ondraft: (id: string, value: string) => void;
     oncommit: (id: string, value: string) => void;
     onnote: (value: string) => void;
-    onsend: () => void;
+    onsend: () => unknown;
     onschedule?: (runAt: string) => void;
     onundo?: (commit: string) => void;
   };
@@ -77,7 +78,7 @@
         <p class="sent" data-testid="content-sent">{afterSend(content)}</p>
       {:else}
         <input class="note" type="text" placeholder="Add a note for your agency" value={note} oninput={(e) => onnote(e.currentTarget.value)} disabled={sending === SendState.Nothing} />
-        <button type="button" class="send" data-action="publish" disabled={sending !== SendState.Ready} onclick={onsend}><Send size={14} />Publish</button>
+        <button type="button" class="send" data-action="publish" disabled={sending !== SendState.Ready} use:pending={onsend}><Send size={14} />Publish</button>
         {#if content.team}<ScheduleBox disabled={sending !== SendState.Ready} onschedule={onschedule} />{/if}
       {/if}
     </footer>

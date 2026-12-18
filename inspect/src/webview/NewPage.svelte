@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { pending } from './pending';
   import type { LibraryEntry } from '../messages';
 
-  type Props = { items: LibraryEntry[]; oncreate: (route: string, item: string | null) => void; ondone: () => void };
+  type Props = { items: LibraryEntry[]; oncreate: (route: string, item: string | null) => unknown; ondone: () => void };
 
   const SECTION = 'section';
   const PAGE = 'page';
@@ -16,19 +17,19 @@
   const sections = $derived(items.filter((entry) => entry.category === SECTION && entry.tier === FREE));
   const pages = $derived(items.filter((entry) => entry.category === PAGE));
 
-  function create(event: Event) {
+  async function create(event: Event) {
     event.preventDefault();
     if (!route.trim()) {
       return;
     }
-    oncreate(route, item === BLANK ? null : item);
+    await oncreate(route, item === BLANK ? null : item);
     route = '';
     item = BLANK;
     ondone();
   }
 </script>
 
-<form class="panel" onsubmit={create} data-testid="new-page-form">
+<form class="panel" onsubmit={(event) => event.preventDefault()} data-testid="new-page-form">
   <label>
     <span>Route</span>
     <!-- svelte-ignore a11y_autofocus -->
@@ -48,7 +49,7 @@
       </optgroup>
     </select>
   </label>
-  <button type="submit" class="create" data-testid="new-page-create">Create page</button>
+  <button type="submit" class="create" data-testid="new-page-create" use:pending={create}>Create page</button>
 </form>
 
 <style>

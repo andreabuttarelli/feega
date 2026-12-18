@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { Entered } from '../host/agent-runs/entry';
   import type { RunView } from '../host/agent-runs/run-view';
+  import { pending } from './pending';
   import { BannerAction, bannerOf } from './run-banner';
 
-  type Props = { run: RunView | null; entered: Entered | null; onaction: (action: BannerAction) => void };
+  type Props = { run: RunView | null; entered: Entered | null; onaction: (action: BannerAction) => unknown };
 
   let { run, entered, onaction }: Props = $props();
 
@@ -22,7 +23,7 @@
   <div class="banner" data-testid="run-banner" role="status">
     <span class="text" data-testid="run-banner-text">{banner.text}</span>
     {#each banner.actions as action (action)}
-      <button type="button" class="act" class:primary={PRIMARY.includes(action)} data-testid="run-banner-{action}" onclick={() => onaction(action)}>{LABELS[action]}</button>
+      <button type="button" class="act" class:primary={PRIMARY.includes(action)} data-testid="run-banner-{action}" use:pending={() => onaction(action)}>{LABELS[action]}</button>
     {/each}
   </div>
 {/if}

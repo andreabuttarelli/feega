@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { GitAfter, GitFix, GitScope, GitState, ToHost, type ChangeRow } from '../messages';
+  import { GitAfter, GitFix, GitScope, GitState, ToHost, ToView, type ChangeRow, type HostMessage } from '../messages';
   import { ai } from './ai-state.svelte';
   import { git } from './git-state.svelte';
   import { copyOf, expandedOf, fixLabel, gitUi } from './git-view';
-  import { toHost } from './host';
+  import { request, toHost } from './host';
+  import { pending, reportFailure } from './pending';
   import Segmented from './Segmented.svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
@@ -53,10 +54,12 @@
     git.result = null;
   }
 
+  const settled = () => void (git.pending = false);
+
   function commit(after: GitAfter) {
     begin();
     typed = false;
-    toHost({ kind: ToHost.GitCommit, message, scope, after });
+    return request({ kind: ToHost.GitCommit, message, scope, after }, [ToView.GitResult]).finally(settled);
   }
 
   function fix(kind: GitFix) {
@@ -71,13 +74,18 @@
     }
     begin();
     if (kind === GitFix.Pull) {
-      toHost({ kind: ToHost.GitPull });
-    } else if (kind === GitFix.PullAndPush) {
-      toHost({ kind: ToHost.GitPullPush });
-    } else if (kind === GitFix.Identity) {
-      toHost({ kind: ToHost.GitIdentity, name, email });
+      return gitRequest({ kind: ToHost.GitPull });
     }
+    if (kind === GitFix.PullAndPush) {
+      return gitRequest({ kind: ToHost.GitPullPush });
+    }
+    if (kind === GitFix.Identity) {
+      return gitRequest({ kind: ToHost.GitIdentity, name, email });
+    }
+    settled();
   }
+
+  const gitRequest = (message: HostMessage) => request(message, [ToView.GitResult]).finally(settled);
 
   function agentFix() {
     if (agent) {
@@ -97,7 +105,7 @@
         <input bind:value={email} placeholder="you@example.com" aria-label="Git user email" data-testid="git-email" />
       </div>
     {/if}
-    {#if label}<button type="button" class="fix" data-testid="git-fix" disabled={git.pending} onclick={() => fix(kind)}>{label}</button>{/if}
+    {#if label}<button type="button" class="fix" data-testid="git-fix" disabled={git.pending} use:pending={() => fix(kind)}>{label}</button>{/if}
   </div>
 {/snippet}
 
@@ -116,7 +124,7 @@
             </ul>
           {/if}
           <div class="buttons">
-            {#if ui.primary === GitAfter.Push}<button type="button" data-testid="git-commit-button" disabled={!ui.canCommit || git.pending} onclick={() => commit(GitAfter.Stay)}>Commit only</button>{/if}
+            {#if ui.primary === GitAfter.Push}<button type="button" data-testid="git-commit-button" disabled={!ui.canCommit || git.pending} use:pending={() => commit(GitAfter.Stay)}>Commit only</button>{/if}
             <button type="button" class="link" data-testid="git-scm" onclick={onscm}>Open in Source Control</button>
           </div>
         {/if}
@@ -134,8 +142,8 @@
     {#if git.result?.ok}<p class="ok" role="status" data-testid="git-result">{git.result.text}</p>{/if}
     {#if !ui.idle}<div class="bar">
       {#if git.view.state === GitState.Ready}
-        {#if !expanded}<input class="line" bind:value={message} oninput={() => (typed = true)} onkeydown={(e) => e.key === 'Enter' && ui.canCommit && !git.pending && commit(ui.primary)} placeholder="Commit message" aria-label="Commit message" data-testid="git-message" />{:else}<span class="spacer"></span>{/if}
-        <button type="button" class="primary" data-testid="git-quick" disabled={!ui.canCommit || git.pending} onclick={() => commit(ui.primary)}>{ui.primary === GitAfter.Push ? 'Commit & push' : 'Commit'}</button>
+        {#if !expanded}<input class="line" bind:value={message} oninput={() => (typed = true)} onkeydown={(e) => e.key === 'Enter' && ui.canCommit && !git.pending && commit(ui.primary).catch(reportFailure)} placeholder="Commit message" aria-label="Commit message" data-testid="git-message" />{:else}<span class="spacer"></span>{/if}
+        <button type="button" class="primary" data-testid="git-quick" disabled={!ui.canCommit || git.pending} use:pending={() => commit(ui.primary)}>{ui.primary === GitAfter.Push ? 'Commit & push' : 'Commit'}</button>
       {:else}
         <span class="branch" data-testid="git-branch" title={ui.branchLine}>{ui.notice?.text ?? ui.branchLine}</span>
         <span class="spacer"></span>

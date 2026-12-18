@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Mic from '@lucide/svelte/icons/mic';
-  import { DictationState, TalkState, ToHost, type HostMessage } from '../messages';
+  import { DictationState, TalkState, ToHost, ToView, type HostMessage } from '../messages';
+  import { request } from './host';
+  import type { Ask } from './host-request';
+  import { pending } from './pending';
   import { dictation } from './dictation.svelte';
   import { clearLive, live } from './live-text.svelte';
   import { endTalk, talk } from './talk.svelte';
 
-  type Props = { tohost: (message: HostMessage) => void };
+  type Props = { tohost: (message: HostMessage) => void; ask?: Ask };
 
-  let { tohost }: Props = $props();
+  let { tohost, ask = request }: Props = $props();
 
   const TICK_MS = 250;
 
@@ -52,11 +55,10 @@
     }
     if (recording) {
       sending = true;
-      tohost({ kind: ToHost.TalkStop, events: endTalk() });
-      return;
+      return ask({ kind: ToHost.TalkStop, events: endTalk() }, [ToView.Talk], { done: (reply) => reply.kind === ToView.Talk && reply.state === TalkState.Idle });
     }
     clearLive();
-    tohost({ kind: ToHost.TalkStart });
+    return ask({ kind: ToHost.TalkStart }, [ToView.Talk], { done: (reply) => reply.kind === ToView.Talk && reply.state !== TalkState.Preparing });
   }
 
   function onkey(e: KeyboardEvent) {
@@ -76,7 +78,7 @@
   <span class="talk">
     {#if recording && live.text}<span class="live" class:partial={!live.final} role="status" data-testid="talk-live">{live.text}</span>{/if}
     {#if dictation.notice}<span class="notice" role="status" data-testid="talk-notice">{dictation.notice}</span>{:else if NOTICES[talk.state]}<span class="notice" role="status" data-testid="talk-notice">{NOTICES[talk.state]}</span>{/if}
-    <button type="button" class="wide" class:on={recording} aria-pressed={recording} aria-label={recording ? 'Stop talking' : 'Talk to the Designer'} title={recording ? 'Stop and send to the Designer (Esc cancels)' : 'Talk to the Designer while you work'} data-testid="talk-button" onclick={toggle}>
+    <button type="button" class="wide" class:on={recording} aria-pressed={recording} aria-label={recording ? 'Stop talking' : 'Talk to the Designer'} title={recording ? 'Stop and send to the Designer (Esc cancels)' : 'Talk to the Designer while you work'} data-testid="talk-button" use:pending={toggle}>
       {#if recording}
         <span class="dot" data-testid="talk-dot"></span>
         <span class="time" data-testid="talk-timer">{clock}</span>

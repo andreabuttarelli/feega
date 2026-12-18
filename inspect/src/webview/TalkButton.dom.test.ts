@@ -22,7 +22,7 @@ beforeEach(() => {
   Object.assign(dictation, { state: DictationState.Unavailable, text: '', level: 0, heard: 0 });
   talk.state = TalkState.Idle;
   clearLive();
-  mounted = mount(TalkButton, { target: document.body, props: { tohost: (m: HostMessage) => void sent.push(m) } });
+  mounted = mount(TalkButton, { target: document.body, props: { tohost: (m: HostMessage) => void sent.push(m), ask: (m: HostMessage) => (sent.push(m), Promise.resolve({} as never)) } });
   dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready });
   flushSync();
 });

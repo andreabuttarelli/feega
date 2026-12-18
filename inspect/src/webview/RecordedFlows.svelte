@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { pending } from './pending';
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => void; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
 
   let { cards, rows, branches = [], replaying, onopen, onreplay, onbranch = () => undefined, onsignin, signinIcon, hasAccount = false }: Props = $props();
 </script>
@@ -13,7 +14,7 @@
     <span class="pid">{row.id}</span>{row.name}
     {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
     {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
-    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} onclick={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
+    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
   </h2>
 {/each}
 
@@ -21,7 +22,7 @@
   <h3 class="branch-label" style={`left:${branch.x}px;top:${branch.y}px`} data-testid="flow-branch">
     <span class="pid">{branch.id}</span>{branch.name}
     {#if branch.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={branch.mark}>{MARK_LABELS[branch.mark]}</span>{/if}
-    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} onclick={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Replaying…' : 'Replay'}</button>
+    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Replaying…' : 'Replay'}</button>
   </h3>
 {/each}
 
