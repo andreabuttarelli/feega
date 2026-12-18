@@ -24,7 +24,7 @@ describe('bottomItemsOf', () => {
   });
 
   it('leads the page view bar with Talk and Ask agent, then the mode, then the tools', () => {
-    expect(PAGE_VIEW_ITEMS).toEqual([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Motion, BottomItem.Logs]);
+    expect(PAGE_VIEW_ITEMS).toEqual([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Logs]);
   });
 
   it('keeps every tool in Design', () => {

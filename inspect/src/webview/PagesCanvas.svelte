@@ -363,6 +363,7 @@
   }
 
   const SWARM_SETTLE_MS = 3000;
+  const FRAME_LABEL_CLEARANCE = 24;
   const ARRIVE_MS = 500;
   const ARRIVE_TRIES = 60;
   const EDGE_SAMPLES = 40;
@@ -991,6 +992,7 @@
   onDestroy(bridge.close);
 
   const pickedCard = $derived(cardFrames.find((f) => f.key === picks.list[0]?.card) ?? null);
+  const underFrameLabel = (box: Bounds) => pageFrames.some((f) => box.x >= f.x && box.x < f.x + f.width && box.y - f.y < FRAME_LABEL_CLEARANCE && box.y >= f.y);
   const pickBoxes = $derived(pickedCard ? picks.list.map((one) => ({ id: slotOf(one.pick), pick: one.pick, box: worldRect(pickedCard, one.pick.rect) })) : []);
 
   let aimed = $state<{ card: string; pick: Pick } | null>(null);
@@ -1343,7 +1345,7 @@
     <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
-      <div class="pick outline picked" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}><div class="tags"><span class="label"><Breadcrumb pick={one.pick} onselect={() => undefined} compact /></span>{#if askAgent && pickBoxes.length === 1}<div class="ask-slot"></div>{/if}</div></div>
+      <div class="pick outline picked" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}><div class="tags" class:inside={underFrameLabel(one.box)}><span class="label"><Breadcrumb pick={one.pick} onselect={() => undefined} compact /></span>{#if askAgent && pickBoxes.length === 1}<div class="ask-slot"></div>{/if}</div></div>
     {/each}
     {#if dropBox}<div class="pick drop" class:box={drop?.drop.kind === DropKind.Inside} data-testid="drop-line" style={`left:${dropBox.x}px;top:${dropBox.y}px;width:${dropBox.width}px;height:${dropBox.height}px`}></div>{/if}
     {#if layerBox}<div class="pick aimed outline hover" style={`left:${layerBox.x}px;top:${layerBox.y}px;width:${layerBox.width}px;height:${layerBox.height}px`}></div>{/if}
@@ -1564,6 +1566,11 @@
     height: 18px;
     transform: scale(var(--tag-scale));
     transform-origin: 0 0;
+  }
+
+  .tags.inside {
+    top: calc(2px / var(--zoom));
+    left: calc(2px / var(--zoom));
   }
 
   .label {
