@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { desktopShell } from './host';
   import X from '@lucide/svelte/icons/x';
   import Maximize from '@lucide/svelte/icons/maximize';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -81,18 +82,20 @@
 
   function enterFull() {
     full = true;
+    desktopShell?.immersive?.(true);
     wake();
     void root?.requestFullscreen?.().catch(() => undefined);
   }
 
   function leaveFull() {
     full = false;
+    desktopShell?.immersive?.(false);
     clearTimeout(idleTimer);
     document.fullscreenElement && void document.exitFullscreen().catch(() => undefined);
   }
 
-  const synced = () => !document.fullscreenElement && full && root && (full = false);
-  onDestroy(() => (clearTimeout(idleTimer), document.fullscreenElement === root && void document.exitFullscreen().catch(() => undefined)));
+  const synced = () => !document.fullscreenElement && full && root && leaveFull();
+  onDestroy(() => (clearTimeout(idleTimer), full && desktopShell?.immersive?.(false), document.fullscreenElement === root && void document.exitFullscreen().catch(() => undefined)));
   const fixed = $derived(full ? null : device === Size.Custom ? custom : SIZES[device].width);
   const width = $derived(fixed ?? stage.w);
   const scale = $derived(fixed !== null && stage.w > 0 ? Math.min(1, stage.w / fixed) : 1);

@@ -31,13 +31,15 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let active: string | null = null;
   let next = 0;
   let overlay = false;
+  let immersive = false;
   let quitting = false;
 
   const layout = () => {
     const [width, height] = window.getContentSize();
+    const top = immersive ? 0 : CHROME_HEIGHT;
     for (const [id, tab] of tabs) {
       tab.view.setVisible(!overlay && id === active && tab.info.status === TabStatus.Ready);
-      tab.view.setBounds({ x: 0, y: CHROME_HEIGHT, width, height: Math.max(0, height - CHROME_HEIGHT) });
+      tab.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
     }
   };
 
@@ -61,6 +63,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   };
 
   window.on('resize', layout);
+  window.on('leave-full-screen', () => {
+    immersive = false;
+    layout();
+  });
 
   const returnToPreview = (url: string) => [...tabs.values()].map((tab) => (tab.origins ? inPreview(url, tab.origins) : null)).find(Boolean) ?? null;
 
@@ -232,6 +238,11 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       if (dir) {
         await open(dir);
       }
+    },
+    immersive: (on: boolean) => {
+      immersive = on;
+      window.setFullScreen(on);
+      layout();
     },
     overlay: async (open: boolean) => {
       overlay = open;

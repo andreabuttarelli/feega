@@ -99,6 +99,7 @@ export enum Channel {
   Copy = 'copy',
   DetectAgents = 'detect-agents',
   Views = 'views',
+  Immersive = 'immersive',
   ShowView = 'show-view',
   CloseView = 'close-view',
   PickView = 'pick-view',
