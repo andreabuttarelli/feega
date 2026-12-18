@@ -2421,7 +2421,26 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  function peerSignalled(by: Author, message: HostMessage): boolean {
+    switch (message.kind) {
+      case ToHost.Selected:
+        sharing.peerSelected(by.userId, message.at);
+        return true;
+      case ToHost.Cursor:
+        sharing.peerPointed(by.userId, message.at);
+        return true;
+      case ToHost.View:
+        sharing.peerViewed(by.userId, message.at);
+        return true;
+      default:
+        return false;
+    }
+  }
+
   platform.receive((message: Authored) => {
+    if (message.by && peerSignalled(message.by, message)) {
+      return;
+    }
     const refusal = tagsGuessed && editsElement(message) ? guessedRefusal(running) : null;
     if (refusal) {
       return post({ kind: ToView.Edited, ok: false, reason: refusal });

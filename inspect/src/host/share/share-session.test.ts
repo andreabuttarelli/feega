@@ -205,6 +205,48 @@ describe('shareSession', () => {
     expect(peers.at(-1)?.peers).toEqual([]);
   });
 
+  it('shows the selection and pointer of a guest as theirs, not the host', async () => {
+    const { session, hooks, peers } = rig();
+    await session.start('x');
+    hooks().onPresence([{ userId: 'ada', name: 'Ada', role: 'editor' }]);
+
+    session.peerSelected('ada', { file: 'a.svelte', line: 2, col: 3 });
+    session.peerPointed('ada', { x: 7, y: 8 });
+
+    expect(peers.at(-1)?.peers).toEqual([{ userId: 'ada', name: 'Ada', role: 'editor', selection: 'a.svelte:2:3', cursor: { x: 7, y: 8 } }]);
+  });
+
+  it('shows the page a guest is on', async () => {
+    const { session, hooks, peers } = rig();
+    await session.start('x');
+    hooks().onPresence([{ userId: 'ada', name: 'Ada', role: 'editor' }]);
+
+    session.peerViewed('ada', { route: '/about', kind: 'page' });
+
+    expect(peers.at(-1)?.peers).toMatchObject([{ userId: 'ada', view: { route: '/about', kind: 'page' } }]);
+  });
+
+  it('forgets what a guest pointed at when they leave', async () => {
+    const { session, hooks, peers } = rig();
+    await session.start('x');
+    hooks().onPresence([{ userId: 'ada', name: 'Ada', role: 'editor' }]);
+    session.peerSelected('ada', { file: 'a.svelte', line: 2, col: 3 });
+
+    hooks().onPresence([]);
+    hooks().onPresence([{ userId: 'ada', name: 'Ada', role: 'editor' }]);
+
+    expect(peers.at(-1)?.peers).toEqual([{ userId: 'ada', name: 'Ada', role: 'editor' }]);
+  });
+
+  it('ignores the signal of someone who is not in the session', async () => {
+    const { session, peers } = rig();
+    await session.start('x');
+
+    session.peerSelected('ghost', { file: 'a.svelte', line: 2, col: 3 });
+
+    expect(peers.at(-1)?.peers ?? []).toEqual([]);
+  });
+
   it('shows nobody when the session is not live', async () => {
     const { session, peers } = rig();
 

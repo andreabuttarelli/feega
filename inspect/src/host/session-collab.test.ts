@@ -8,6 +8,8 @@ import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
+import type { Present } from '../../../packages/share-protocol/src/frame';
+import type { ShareHooks } from './share/share-port-factory';
 
 const FIXTURE = join(__dirname, 'impact-fixtures/react');
 const ADA = { userId: 'ada', name: 'Ada' };
@@ -19,6 +21,7 @@ function setup(live = false, startFails = '', failTimes = Infinity) {
   cpSync(FIXTURE, root, { recursive: true });
   const sent: ViewMessage[] = [];
   let deliver: (m: HostMessage) => unknown = () => undefined;
+  let present: (visitors: Present[]) => void = () => undefined;
   const platform = {
     version: '1',
     launcher: '',
@@ -31,12 +34,12 @@ function setup(live = false, startFails = '', failTimes = Infinity) {
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     watchFiles: () => ({ dispose: () => undefined }),
-    share: live ? { editorUrl: async () => 'http://127.0.0.1:1/', control: () => ({ start: async () => (startFails && failed < failTimes && ++failed ? Promise.reject(new Error(startFails)) : { id: 's', url: 'https://x.test', expiresAt: '2026-11-25T00:00:00Z' }), stop: async () => undefined, kick: () => undefined, setRole: async () => undefined, plan: async () => ({ shareOrg: false }) }) } : undefined
+    share: live ? { editorUrl: async () => 'http://127.0.0.1:1/', control: (hooks: ShareHooks) => ((present = hooks.onPresence), { start: async () => (startFails && failed < failTimes && ++failed ? Promise.reject(new Error(startFails)) : { id: 's', url: 'https://x.test', expiresAt: '2026-11-25T00:00:00Z' }), stop: async () => undefined, kick: () => undefined, setRole: async () => undefined, plan: async () => ({ shareOrg: false }) }) } : undefined
   } as unknown as Platform;
   const session = inspectSession(platform, root);
   const text = (file: string) => readFileSync(join(root, file), 'utf8');
   const history = () => [...sent].reverse().find((m) => m.kind === ToView.History) as Extract<ViewMessage, { kind: ToView.History }>;
-  return { sent, text, history, session, failures: () => failed, send: (m: Authored) => deliver(m) };
+  return { sent, text, history, session, failures: () => failed, send: (m: Authored) => deliver(m), present: (visitors: Present[]) => present(visitors) };
 }
 
 const colour = (at: string): EditAsk => ({ at, prop: LiveProp.Color, value: 'blue', css: { color: 'blue' } });
@@ -157,5 +160,31 @@ describe('guest edits in the host session', () => {
     await send({ kind: ToHost.View, at: { route: '/about', kind: 'page' } as never });
 
     expect(sent.filter((m) => m.kind === ToView.Peers).at(-1)).toMatchObject({ peers: [{ userId: 'host', view: { route: '/about', kind: 'page' } }] });
+  });
+
+  it('shows a guest selection and pointer as theirs and leaves the host alone', async () => {
+    const { send, sent, present } = setup(true);
+    await send({ kind: ToHost.ShareStart, name: 'x', visibility: 'link' });
+    present([{ userId: 'ada', name: 'Ada', role: 'editor' }]);
+
+    await send({ kind: ToHost.Selected, at: { file: 'a.tsx', line: 1, col: 2 }, by: ADA });
+    await send({ kind: ToHost.Cursor, at: { x: 3, y: 4 }, by: ADA });
+
+    expect(sent.filter((m) => m.kind === ToView.Peers).at(-1)).toMatchObject({ peers: [{ userId: 'ada', name: 'Ada', selection: 'a.tsx:1:2', cursor: { x: 3, y: 4 } }] });
+  });
+
+  it('keeps the host own selection when a guest selects something else', async () => {
+    const { send, sent, present } = setup(true);
+    await send({ kind: ToHost.ShareStart, name: 'x', visibility: 'link' });
+    present([{ userId: 'ada', name: 'Ada', role: 'editor' }]);
+    await send({ kind: ToHost.Selected, at: { file: 'host.tsx', line: 1, col: 1 } });
+
+    await send({ kind: ToHost.Selected, at: { file: 'a.tsx', line: 1, col: 2 }, by: ADA });
+
+    const peers = (sent.filter((m) => m.kind === ToView.Peers).at(-1) as Extract<ViewMessage, { kind: ToView.Peers }>).peers;
+    expect(peers.map((peer) => [peer.userId, peer.selection])).toEqual([
+      ['ada', 'a.tsx:1:2'],
+      ['host', 'host.tsx:1:1']
+    ]);
   });
 });

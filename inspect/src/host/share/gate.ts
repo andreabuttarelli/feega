@@ -19,7 +19,14 @@ enum Access {
   Members = 'members'
 }
 
-type Rule = { access: Access; element?: (message: Message) => string | null };
+enum Lock {
+  Element = 'element',
+  File = 'file'
+}
+
+const HELD_NOUN: Record<Lock, string> = { [Lock.Element]: 'element', [Lock.File]: 'file' };
+
+type Rule = { access: Access; element?: (message: Message) => string | null; lock?: Lock };
 
 const at = (message: Message) => (typeof message.at === 'string' ? message.at : null);
 const askAt = (message: Message) => ((message.ask as { at?: unknown } | undefined)?.at as string | undefined) ?? null;
@@ -28,7 +35,14 @@ const from = (message: Message) => (typeof message.from === 'string' ? message.f
 const READ: Rule = { access: Access.Anyone };
 const MEMBER: Rule = { access: Access.Members };
 const EDIT: Rule = { access: Access.Editors };
-const onElement = (element: Rule['element']): Rule => ({ access: Access.Editors, element });
+const onElement = (element: Rule['element']): Rule => ({ access: Access.Editors, element, lock: Lock.Element });
+const onFile = (file: Rule['element']): Rule => ({ access: Access.Editors, element: file, lock: Lock.File });
+const WRITES = new Set(['write', 'remove']);
+const entryFile = (message: Message) => {
+  const ask = message.ask as { op?: string; path?: string } | undefined;
+  return ask?.path && WRITES.has(ask.op ?? '') ? ask.path : null;
+};
+const seoRoute = (message: Message) => (typeof message.route === 'string' ? `seo:${message.route}` : null);
 
 const RULES: Partial<Record<string, Rule>> = {
   [ToHost.Ready]: READ,
@@ -78,12 +92,12 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.TranslationsList]: READ,
   [ToHost.TranslationWrite]: EDIT,
   [ToHost.SeoRead]: READ,
-  [ToHost.SeoWrite]: EDIT,
+  [ToHost.SeoWrite]: onFile(seoRoute),
   [ToHost.SeoUpload]: EDIT,
   [ToHost.FormMessages]: READ,
   [ToHost.FormMessageWrite]: EDIT,
   [ToHost.CollectionsList]: READ,
-  [ToHost.Entry]: EDIT,
+  [ToHost.Entry]: onFile(entryFile),
   [ToHost.ContentInsert]: onElement(at),
   [ToHost.ContentMedia]: onElement(at),
   [ToHost.ContentUpload]: onElement(at)
@@ -94,12 +108,13 @@ export type { Verdict };
 export function editGate(now: () => number = Date.now) {
   const locks = new Map<string, { userId: string; name: string; until: number }>();
 
-  function lockFor(visitor: VisitorInfo, element: string): Verdict {
-    const held = locks.get(element);
+  function lockFor(visitor: VisitorInfo, element: string, lock: Lock): Verdict {
+    const key = `${lock}:${element}`;
+    const held = locks.get(key);
     if (held && held.userId !== visitor.userId && held.until > now()) {
-      return refused(`${held.name} is editing this element`);
+      return refused(`${held.name} is editing this ${HELD_NOUN[lock]}`);
     }
-    locks.set(element, { userId: visitor.userId, name: visitor.name, until: now() + EDIT_LOCK_MS });
+    locks.set(key, { userId: visitor.userId, name: visitor.name, until: now() + EDIT_LOCK_MS });
     return ALLOWED;
   }
 
@@ -122,10 +137,10 @@ export function editGate(now: () => number = Date.now) {
         return refused(VIEWERS_CANNOT);
       }
       const element = rule.element?.(message);
-      return element ? lockFor(visitor, element) : ALLOWED;
+      return element ? lockFor(visitor, element, rule.lock!) : ALLOWED;
     },
     release(userId: string) {
-      [...locks].filter(([, lock]) => lock.userId === userId).forEach(([element]) => locks.delete(element));
+      [...locks].filter(([, lock]) => lock.userId === userId).forEach(([key]) => locks.delete(key));
     }
   };
 }

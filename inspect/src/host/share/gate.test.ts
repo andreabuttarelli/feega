@@ -115,6 +115,33 @@ describe('editGate', () => {
     expect(gate.check(bo, { kind: ToHost.Move, from: 'a:1:1', to: 'a:3:1', place: 'before' })).toMatchObject({ ok: false });
   });
 
+  it('locks a file written whole to its editor, so two people never overwrite each other', () => {
+    const gate = editGate(() => 0);
+    const write = (path: string) => ({ kind: ToHost.Entry, id: 1, ask: { op: 'write', path, text: 'x' } });
+
+    expect(gate.check(ada, write('content/a.md'))).toEqual({ ok: true });
+    expect(gate.check(bo, write('content/a.md'))).toEqual({ ok: false, reason: 'Ada is editing this file' });
+    expect(gate.check(bo, write('content/b.md'))).toEqual({ ok: true });
+    expect(gate.check(bo, { kind: ToHost.Entry, id: 2, ask: { op: 'read', path: 'content/a.md' } })).toEqual({ ok: true });
+  });
+
+  it('locks the SEO of a route to the person writing it', () => {
+    const gate = editGate(() => 0);
+    const seo = (route: string) => ({ kind: ToHost.SeoWrite, route, changes: {}, locale: {} });
+
+    expect(gate.check(ada, seo('/'))).toEqual({ ok: true });
+    expect(gate.check(bo, seo('/'))).toEqual({ ok: false, reason: 'Ada is editing this file' });
+    expect(gate.check(bo, seo('/about'))).toEqual({ ok: true });
+  });
+
+  it('keeps an element and a file apart, so editing a file never blocks one of its elements', () => {
+    const gate = editGate(() => 0);
+
+    gate.check(ada, { kind: ToHost.Entry, id: 1, ask: { op: 'write', path: 'a:1:1', text: 'x' } });
+
+    expect(gate.check(bo, edit('a:1:1'))).toEqual({ ok: true });
+  });
+
   it('releases a person locks when they leave', () => {
     const gate = editGate(() => 0);
     gate.check(ada, edit('a:1:1'));
