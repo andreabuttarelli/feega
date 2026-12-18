@@ -1,6 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { asksTeamSize, FOUND_VIA_LABEL, FOUND_VIA_QUESTION, FOUND_VIAS, ROLE_LABEL, ROLE_QUESTION, ROLES, SETTING_LABEL, SETTING_QUESTION, SETTINGS, TEAM_SIZE_LABEL, TEAM_SIZE_QUESTION, TEAM_SIZES, settingOf } from '$lib/onboarding/profile';
+  import { ProfileStep, stepsFor } from '$lib/onboarding/profile-steps';
   import Step from '../Step.svelte';
 
   let { data, form } = $props();
@@ -9,12 +10,42 @@
   let setting = $state<string>(form?.setting ?? '');
   let teamSize = $state<string>(form?.teamSize ?? '');
   let foundVia = $state<string>(form?.foundVia ?? '');
+  let at = $state(0);
   let saving = $state(false);
 
-  const ready = $derived(Boolean(role && setting));
   const sized = $derived(asksTeamSize(settingOf(setting)));
+  const steps = $derived(stepsFor(!setting || sized));
+  const step = $derived(steps[at]);
+  const last = $derived(at === steps.length - 1);
   const action = $derived(`?/answer&next=${encodeURIComponent(data.next)}`);
   const skipAction = $derived(`?/skip&next=${encodeURIComponent(data.next)}`);
+
+  const QUESTION: Record<ProfileStep, string> = {
+    [ProfileStep.Role]: ROLE_QUESTION,
+    [ProfileStep.Setting]: SETTING_QUESTION,
+    [ProfileStep.Team]: TEAM_SIZE_QUESTION,
+    [ProfileStep.Found]: FOUND_VIA_QUESTION
+  };
+
+  function pickRole(next: string) {
+    role = next;
+    at += 1;
+  }
+
+  function pickSetting(next: string) {
+    setting = next;
+    teamSize = '';
+    at += 1;
+  }
+
+  function pickTeam(next: string) {
+    teamSize = next;
+    at += 1;
+  }
+
+  function pickFound(next: string) {
+    foundVia = foundVia === next ? '' : next;
+  }
 </script>
 
 <svelte:head>
@@ -35,59 +66,43 @@
       };
     }}
   >
-    <fieldset>
-      <legend>{ROLE_QUESTION}</legend>
-      <div class="cards">
+    <input type="hidden" name="role" value={role} />
+    <input type="hidden" name="setting" value={setting} />
+    <input type="hidden" name="teamSize" value={sized ? teamSize : ''} />
+    <input type="hidden" name="foundVia" value={foundVia} />
+
+    <p class="count">{at + 1}/{steps.length}</p>
+    <p class="legend">{QUESTION[step]}</p>
+
+    <div class="cards">
+      {#if step === ProfileStep.Role}
         {#each ROLES as option (option)}
-          <label class="card-option" class:on={role === option}>
-            <input type="radio" name="role" value={option} bind:group={role} />
-            <span class="title">{ROLE_LABEL[option]}</span>
-          </label>
+          <button type="button" class="card-option" class:on={role === option} data-testid="profile-role-{option}" onclick={() => pickRole(option)}><span class="title">{ROLE_LABEL[option]}</span></button>
         {/each}
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>{SETTING_QUESTION}</legend>
-      <div class="cards">
+      {:else if step === ProfileStep.Setting}
         {#each SETTINGS as option (option)}
-          <label class="card-option" class:on={setting === option}>
-            <input type="radio" name="setting" value={option} bind:group={setting} />
-            <span class="title">{SETTING_LABEL[option]}</span>
-          </label>
+          <button type="button" class="card-option" class:on={setting === option} data-testid="profile-setting-{option}" onclick={() => pickSetting(option)}><span class="title">{SETTING_LABEL[option]}</span></button>
         {/each}
-      </div>
-    </fieldset>
-
-    {#if sized}
-      <fieldset>
-        <legend>{TEAM_SIZE_QUESTION}</legend>
-        <div class="cards">
-          {#each TEAM_SIZES as option (option)}
-            <label class="card-option" class:on={teamSize === option}>
-              <input type="radio" name="teamSize" value={option} bind:group={teamSize} />
-              <span class="title">{TEAM_SIZE_LABEL[option]}</span>
-            </label>
-          {/each}
-        </div>
-      </fieldset>
-    {/if}
-
-    <fieldset>
-      <legend>{FOUND_VIA_QUESTION}</legend>
-      <div class="cards">
+      {:else if step === ProfileStep.Team}
+        {#each TEAM_SIZES as option (option)}
+          <button type="button" class="card-option" class:on={teamSize === option} data-testid="profile-team-{option}" onclick={() => pickTeam(option)}><span class="title">{TEAM_SIZE_LABEL[option]}</span></button>
+        {/each}
+      {:else}
         {#each FOUND_VIAS as option (option)}
-          <label class="card-option" class:on={foundVia === option}>
-            <input type="radio" name="foundVia" value={option} bind:group={foundVia} />
-            <span class="title">{FOUND_VIA_LABEL[option]}</span>
-          </label>
+          <button type="button" class="card-option" class:on={foundVia === option} aria-pressed={foundVia === option} data-testid="profile-found-{option}" onclick={() => pickFound(option)}><span class="title">{FOUND_VIA_LABEL[option]}</span></button>
         {/each}
-      </div>
-    </fieldset>
+      {/if}
+    </div>
 
     {#if form?.error}<p class="err" role="alert">pick a role and where you work, or skip</p>{/if}
 
-    <button type="submit" class="cta" disabled={!ready || saving} data-testid="profile-continue">continue</button>
+    {#if last}
+      <button type="submit" class="cta" disabled={saving} data-testid="profile-continue">continue</button>
+    {/if}
+
+    {#if at > 0}
+      <button type="button" class="skip" data-testid="profile-back" onclick={() => (at -= 1)}>back</button>
+    {/if}
   </form>
 
   <form method="POST" action={skipAction} use:enhance>
@@ -101,18 +116,13 @@
     flex-direction: column;
     gap: var(--ui-space-6);
   }
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: var(--ui-space-2);
+  .count {
     margin: 0;
-    padding: 0;
-    border: 0;
-    min-width: 0;
+    font-size: 12px;
+    color: var(--ui-text-tertiary);
   }
-  legend {
-    padding: 0;
-    margin-bottom: var(--ui-space-2);
+  .legend {
+    margin: 0;
     font-size: 13px;
     font-weight: var(--ui-weight-medium);
     color: var(--ui-text-tertiary);
@@ -132,6 +142,9 @@
     padding: 10px 14px;
     box-sizing: border-box;
     border-radius: var(--ui-radius-md);
+    border: 0;
+    font: inherit;
+    text-align: left;
     background: var(--ui-wash);
     color: var(--ui-text);
     cursor: pointer;
@@ -143,13 +156,8 @@
   .card-option.on {
     box-shadow: inset 0 0 0 2px var(--ui-accent-solid);
   }
-  .card-option:has(input:focus-visible) {
+  .card-option:focus-visible {
     box-shadow: var(--ui-ring);
-  }
-  .card-option input {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
   }
   .title {
     font-size: 15px;

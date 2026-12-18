@@ -34,10 +34,14 @@ assert.equal(await card.count(), 1, 'a signed-out editor is asked');
 await page.screenshot({ path: join(SHOTS, '1-signed-out-card.png') });
 
 await page.locator('[data-testid=profile-role-designer]').click();
+await page.locator('[data-testid=profile-setting-agency]').waitFor();
+await page.screenshot({ path: join(SHOTS, '2-step-where.png') });
 await page.locator('[data-testid=profile-setting-agency]').click();
+await page.locator('[data-testid=profile-team-11-50]').waitFor();
+await page.screenshot({ path: join(SHOTS, '2b-step-team.png') });
 await page.locator('[data-testid=profile-team-11-50]').click();
 await page.locator('[data-testid=profile-found-ai]').click();
-await page.screenshot({ path: join(SHOTS, '2-answered-agency.png') });
+await page.screenshot({ path: join(SHOTS, '2c-step-found.png') });
 
 await page.locator('[data-testid=profile-done]').click();
 await card.waitFor({ state: 'detached' });

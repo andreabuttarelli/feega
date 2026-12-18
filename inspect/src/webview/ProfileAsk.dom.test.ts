@@ -45,7 +45,7 @@ describe('the profile card', () => {
     expect(id('profile-ask')).toBeNull();
   });
 
-  it('sends the answers after two taps and Done', () => {
+  it('sends the answers after the steps and Done', () => {
     const { onanswer } = card(SIGNED_OUT);
 
     tap('profile-role-founder');

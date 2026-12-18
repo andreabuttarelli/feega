@@ -1,5 +1,6 @@
 <script lang="ts">
   import { asksTeamSize, FOUND_VIA_LABEL, FOUND_VIA_QUESTION, FOUND_VIAS, ROLE_LABEL, ROLE_QUESTION, ROLES, SETTING_LABEL, SETTING_QUESTION, SETTINGS, TEAM_SIZE_LABEL, TEAM_SIZE_QUESTION, TEAM_SIZES, type Setting } from '../../../src/lib/onboarding/profile';
+  import { ProfileStep as Step, stepsFor } from '../../../src/lib/onboarding/profile-steps';
   import type { AnswerInput } from '../host/onboarding-profile';
 
   let { onanswer, onskip }: { onanswer: (answer: AnswerInput) => void; onskip: () => void } = $props();
@@ -8,13 +9,46 @@
   let setting = $state('');
   let teamSize = $state('');
   let foundVia = $state('');
+  let at = $state(0);
 
   const sized = $derived(asksTeamSize(setting as Setting));
-  const ready = $derived(Boolean(role && setting));
+  const steps = $derived(stepsFor(!setting || sized));
+  const step = $derived(steps[at]);
+  const last = $derived(at === steps.length - 1);
 
-  function choose(next: string) {
+  const QUESTION: Record<Step, string> = {
+    [Step.Role]: ROLE_QUESTION,
+    [Step.Setting]: SETTING_QUESTION,
+    [Step.Team]: TEAM_SIZE_QUESTION,
+    [Step.Found]: FOUND_VIA_QUESTION
+  };
+
+  function advance() {
+    at += 1;
+  }
+
+  function pickRole(next: string) {
+    role = next;
+    advance();
+  }
+
+  function pickSetting(next: string) {
     setting = next;
     teamSize = '';
+    advance();
+  }
+
+  function pickTeam(next: string) {
+    teamSize = next;
+    advance();
+  }
+
+  function pickFound(next: string) {
+    foundVia = foundVia === next ? '' : next;
+  }
+
+  function back() {
+    at -= 1;
   }
 
   function submit() {
@@ -23,38 +57,39 @@
 </script>
 
 <div class="ask" data-testid="onboarding-profile">
-  <p class="question">{ROLE_QUESTION}</p>
-  <div class="cards">
-    {#each ROLES as option (option)}
-      <button type="button" class="choice" class:on={role === option} data-testid="profile-role-{option}" aria-pressed={role === option} onclick={() => (role = option)}>{ROLE_LABEL[option]}</button>
-    {/each}
-  </div>
+  <p class="count">{at + 1}/{steps.length}</p>
+  <p class="question">{QUESTION[step]}</p>
 
-  <p class="question">{SETTING_QUESTION}</p>
   <div class="cards">
-    {#each SETTINGS as option (option)}
-      <button type="button" class="choice" class:on={setting === option} data-testid="profile-setting-{option}" aria-pressed={setting === option} onclick={() => choose(option)}>{SETTING_LABEL[option]}</button>
-    {/each}
-  </div>
-
-  {#if sized}
-    <p class="question">{TEAM_SIZE_QUESTION}</p>
-    <div class="cards">
-      {#each TEAM_SIZES as option (option)}
-        <button type="button" class="choice" class:on={teamSize === option} data-testid="profile-team-{option}" aria-pressed={teamSize === option} onclick={() => (teamSize = option)}>{TEAM_SIZE_LABEL[option]}</button>
+    {#if step === Step.Role}
+      {#each ROLES as option (option)}
+        <button type="button" class="choice" class:on={role === option} data-testid="profile-role-{option}" onclick={() => pickRole(option)}>{ROLE_LABEL[option]}</button>
       {/each}
-    </div>
+    {:else if step === Step.Setting}
+      {#each SETTINGS as option (option)}
+        <button type="button" class="choice" class:on={setting === option} data-testid="profile-setting-{option}" onclick={() => pickSetting(option)}>{SETTING_LABEL[option]}</button>
+      {/each}
+    {:else if step === Step.Team}
+      {#each TEAM_SIZES as option (option)}
+        <button type="button" class="choice" class:on={teamSize === option} data-testid="profile-team-{option}" onclick={() => pickTeam(option)}>{TEAM_SIZE_LABEL[option]}</button>
+      {/each}
+    {:else}
+      {#each FOUND_VIAS as option (option)}
+        <button type="button" class="choice" class:on={foundVia === option} data-testid="profile-found-{option}" aria-pressed={foundVia === option} onclick={() => pickFound(option)}>{FOUND_VIA_LABEL[option]}</button>
+      {/each}
+    {/if}
+  </div>
+
+  {#if last}
+    <button type="button" class="primary" data-primary data-testid="profile-done" onclick={submit}>Done</button>
   {/if}
 
-  <p class="question">{FOUND_VIA_QUESTION}</p>
-  <div class="cards">
-    {#each FOUND_VIAS as option (option)}
-      <button type="button" class="choice" class:on={foundVia === option} data-testid="profile-found-{option}" aria-pressed={foundVia === option} onclick={() => (foundVia = foundVia === option ? '' : option)}>{FOUND_VIA_LABEL[option]}</button>
-    {/each}
+  <div class="nav">
+    {#if at > 0}
+      <button type="button" class="ghost" data-testid="profile-back" onclick={back}>Back</button>
+    {/if}
+    <button type="button" class="ghost" data-testid="profile-skip" onclick={onskip}>skip</button>
   </div>
-
-  <button type="button" class="primary" data-primary data-testid="profile-done" disabled={!ready} onclick={submit}>Done</button>
-  <button type="button" class="ghost" data-testid="profile-skip" onclick={onskip}>skip</button>
 </div>
 
 <style>
@@ -64,6 +99,19 @@
     gap: 8px;
     width: 100%;
     margin-top: 12px;
+  }
+  .count {
+    margin: 0;
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground, #9a9a9a);
+    text-align: left;
+  }
+  .nav {
+    display: flex;
+    justify-content: space-between;
+  }
+  .nav :global(.ghost:only-child) {
+    margin-left: auto;
   }
   .question {
     margin: 4px 0 0;

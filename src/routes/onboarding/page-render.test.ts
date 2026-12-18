@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import { FOUND_VIAS, inviteRoles, ROLES, Setting, SETTINGS, startFor } from '$lib/onboarding/profile';
+import { inviteRoles, ROLES, Setting, startFor } from '$lib/onboarding/profile';
 import Profile from './profile/+page.svelte';
 import Team from './team/+page.svelte';
 
 const profile = render(Profile, { props: { data: { next: '/app' }, form: null } as never }).body;
 
 describe('the profile step', () => {
-  it('draws one card per answer, not a dropdown', () => {
+  it('draws one card per answer of the first question, not a dropdown', () => {
     expect(profile).not.toContain('<select');
-    expect((profile.match(/name="role"/g) ?? []).length).toBe(ROLES.length);
-    expect((profile.match(/name="setting"/g) ?? []).length).toBe(SETTINGS.length);
-    expect((profile.match(/name="foundVia"/g) ?? []).length).toBe(FOUND_VIAS.length);
+    expect((profile.match(/data-testid="profile-role-/g) ?? []).length).toBe(ROLES.length);
+    expect(profile).not.toContain('data-testid="profile-setting-');
+    expect(profile).not.toContain('data-testid="profile-found-');
   });
 
-  it('asks the questions, leaves team size for later, and can be skipped', () => {
+  it('asks one question at a time with a step count, and can be skipped', () => {
     expect(profile).toContain('What do you do?');
-    expect(profile).toContain('Where do you work?');
-    expect(profile).toContain('How did you find Feega?');
-    expect(profile).not.toContain('name="teamSize"');
+    expect(profile).not.toContain('Where do you work?');
+    expect(profile).toContain('1/4');
     expect(profile).toContain('data-testid="profile-skip"');
+    expect(profile).not.toContain('data-testid="profile-continue"');
   });
 });
 
