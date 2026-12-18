@@ -54,11 +54,15 @@ for (const mode of ['design', 'flows']) {
   await page.locator(`[data-mode=${mode}]`).first().click();
   await page.waitForTimeout(1200);
   await feed();
-  await shot(`${mode}-1-badge`);
-  await page.locator('[data-testid=branch-button]').click();
+  await page.locator('[data-testid=feega-menu]').click();
+  await page.locator('[data-testid=menu-branch]').waitFor();
+  await shot(`${mode}-1-logo-menu`);
+  await page.locator('[data-testid=menu-branch]').click();
+  await page.locator('[data-testid=branch-popover]').waitFor();
   await feed();
-  await shot(`${mode}-2-menu`);
+  await shot(`${mode}-2-branch-switcher`);
   await page.keyboard.press('Escape');
+  await shot(`${mode}-3-changes-tab`);
 }
 await panel.close();
 process.exit(0);

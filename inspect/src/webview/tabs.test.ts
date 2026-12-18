@@ -16,10 +16,10 @@ describe('right bar tabs', () => {
   });
 
   it('orders the element tabs Style, SEO, Issues on a page', () => {
-    expect(elementTabsFor({ onPage: true }).map((row) => row.tab)).toEqual([ElementTab.Style, ElementTab.Seo, ElementTab.Issues]);
+    expect(elementTabsFor({ onPage: true }).map((row) => row.tab)).toEqual([ElementTab.Style, ElementTab.Seo, ElementTab.Issues, ElementTab.Changes]);
   });
 
   it('leaves SEO out of the element tabs when a component is shown', () => {
-    expect(elementTabsFor({ onPage: false }).map((row) => row.tab)).toEqual([ElementTab.Style, ElementTab.Issues]);
+    expect(elementTabsFor({ onPage: false }).map((row) => row.tab)).toEqual([ElementTab.Style, ElementTab.Issues, ElementTab.Changes]);
   });
 });

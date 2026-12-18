@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { Popover } from 'bits-ui';
+    import { Popover } from 'bits-ui';
   import Check from '@lucide/svelte/icons/check';
   import FolderGit2 from '@lucide/svelte/icons/folder-git-2';
   import GitBranch from '@lucide/svelte/icons/git-branch';
@@ -11,7 +10,7 @@
   import { BranchLabel, commitLine, dirtyLabel, filterBranches, newBranchName, triggerOf, worktreeLabel } from './branch-view';
   import { toHost } from './host';
 
-  let { edits, oncommit, open = $bindable(false), label = BranchLabel.Name, children }: { edits: number; oncommit: () => void; open?: boolean; label?: BranchLabel; children?: Snippet } = $props();
+  let { edits, oncommit, open = $bindable(false), label = BranchLabel.Name }: { edits: number; oncommit: () => void; open?: boolean; label?: BranchLabel } = $props();
 
   let query = $state('');
 
@@ -60,7 +59,7 @@
 {#if trigger && view}
   <Popover.Root bind:open onOpenChange={opened}>
     <Popover.Trigger class="branch-trigger" title="Branch, worktree and commit" aria-label={`Branch ${trigger.text}`} data-detached={trigger.detached} data-dirty={trigger.dirty} data-testid="branch-button">
-      <GitBranch size={12} />{#if label === BranchLabel.Name}<span class="branch-name" data-testid="branch-name">{trigger.text}</span>{/if}{#if edits}<span class="branch-count" title={`${edits} changes`} data-testid="changes-count">{edits}</span>{:else if trigger.dirty}<span class="branch-dot" title={dirtyLabel(view.dirty)} data-testid="branch-dirty"></span>{/if}
+      <GitBranch size={12} />{#if label === BranchLabel.Name}<span class="branch-name" data-testid="branch-name">{trigger.text}</span>{/if}{#if trigger.dirty}<span class="branch-dot" title={dirtyLabel(view.dirty)} data-testid="branch-dirty"></span>{/if}
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content class="review-popover branch-popover" align="start" sideOffset={10} data-testid="branch-popover">
@@ -78,9 +77,6 @@
           </div>
         {/if}
         {#if problem}<p class="problem" role="alert" data-testid="branch-problem">{problem}</p>{/if}
-
-        <h4>Changes</h4>
-        <div class="changes" data-testid="changes-panel">{@render children?.()}</div>
 
         <h4>Branches</h4>
         <input class="search" type="text" placeholder="Search or name a new branch" aria-label="Search branches" data-testid="branch-search" bind:value={query} />
@@ -167,29 +163,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .branch-count {
-    min-width: 14px;
-    height: 14px;
-    flex: none;
-    padding: 0 4px;
-    box-sizing: border-box;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-orange);
-    color: var(--ui-accent-ink);
-    font-size: 10px;
-    line-height: 14px;
-    text-align: center;
-  }
-
-  .changes {
-    margin: 0 -6px;
-    font-size: 13px;
-  }
-
-  .changes :global(.list) {
-    max-height: min(280px, 40vh);
   }
 
   .branch-dot {

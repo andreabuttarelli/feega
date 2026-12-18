@@ -50,9 +50,11 @@ const button = page.locator('[data-testid=branch-button]');
 const popover = page.locator('[data-testid=branch-popover]');
 
 await feed();
+await page.locator('[data-testid=feega-menu]').click();
+await page.locator('[data-testid=menu-branch]').click();
 await button.waitFor();
 assert.equal(await page.locator('[data-testid=branch-name]').textContent(), 'main');
-await page.screenshot({ path: join(SHOTS, '1-topbar.png'), clip: { x: 0, y: 0, width: 1440, height: 56 } });
+await page.screenshot({ path: join(SHOTS, '1-changes-tab.png') });
 
 await button.click();
 await popover.waitFor();

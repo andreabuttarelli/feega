@@ -24,7 +24,8 @@ export enum CanvasKind {
 export enum ElementTab {
   Style = 'style',
   Seo = 'seo',
-  Issues = 'issues'
+  Issues = 'issues',
+  Changes = 'changes'
 }
 
 export type TabContext = { onPage: boolean };
@@ -36,7 +37,8 @@ const ALWAYS = () => true;
 const ELEMENT_TAB_ROWS: ElementTabRow[] = [
   { tab: ElementTab.Style, label: 'Style', testid: 'element-style-tab', shown: ALWAYS },
   { tab: ElementTab.Seo, label: 'SEO', testid: 'element-seo-tab', shown: (context) => context.onPage },
-  { tab: ElementTab.Issues, label: 'Issues', testid: 'element-issues-tab', shown: ALWAYS }
+  { tab: ElementTab.Issues, label: 'Issues', testid: 'element-issues-tab', shown: ALWAYS },
+  { tab: ElementTab.Changes, label: 'Changes', testid: 'element-changes-tab', shown: ALWAYS }
 ];
 
 export const elementTabsFor = (context: TabContext): ElementTabRow[] => ELEMENT_TAB_ROWS.filter((row) => row.shown(context));

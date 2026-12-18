@@ -1,11 +1,11 @@
 ---
 title: Branches and worktrees
-description: See and switch the branch, worktree or commit from the top bar, with the same actions for your agent.
+description: See and switch the branch, worktree or commit from the Feega menu and the Changes tab, with the same actions for your agent.
 sidebar:
   order: 14
 ---
 
-The top bar shows the current branch next to the page checks. When HEAD is detached it shows the short commit hash instead. An orange dot means uncommitted changes. The control is hidden when the folder is not a git repository.
+The Feega menu (the logo at the top left) shows the current branch. Click it to open the Changes tab of the right bar, where the branch selector sits on top. When HEAD is detached it shows the short commit hash instead. An orange dot means uncommitted changes. The control is hidden when the folder is not a git repository.
 
 It runs the `git` already installed on your machine. No AI is involved.
 

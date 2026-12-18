@@ -142,7 +142,7 @@
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
   import BranchMenu from './BranchMenu.svelte';
-  import { BranchLabel } from './branch-view';
+  import { triggerOf } from './branch-view';
   import ChecksMenu from './ChecksMenu.svelte';
   import BadgesToggle from './BadgesToggle.svelte';
   import FeegaMenu from './FeegaMenu.svelte';
@@ -351,7 +351,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
   import { dictationHeard } from './dictation.svelte';
   import { rosterHeard } from './roster.svelte';
-  import { branchHeard } from './branch-state.svelte';
+  import { branch, branchHeard } from './branch-state.svelte';
   import { gitHeard } from './git-state.svelte';
   import { visualHeard } from './visual-state.svelte';
   import { visualShots } from './visual-shots';
@@ -2114,7 +2114,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     picked?.source.file;
     picked?.source.line;
     untrack(() => {
-      elementTab = wantIssues ? ElementTab.Issues : ElementTab.Style;
+      elementTab = wantIssues ? ElementTab.Issues : elementTab === ElementTab.Changes ? ElementTab.Changes : ElementTab.Style;
       wantIssues = false;
     });
   });
@@ -2124,8 +2124,19 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [HubSection.Flow]: () => (pickSwitch(SwitchMode.Flows), (landing = { kind: FocusKind.Card, key: `${hubFacts.route}::${Size.Desktop}` })),
     [HubSection.Checks]: () => ((checksOpen = true), toHost({ kind: ToHost.AuditPaths })),
     [HubSection.Content]: () => (pickSwitch(SwitchMode.Cms), (cmsAt = { kind: CollectionKind.Pages, route: hubFacts.route })),
-    [HubSection.Changes]: () => (changesPanel = true)
+    [HubSection.Changes]: openChanges
   };
+
+  function openChanges() {
+    barClosed = false;
+    elementTab = ElementTab.Changes;
+    savePrefs();
+  }
+
+  function openBranches() {
+    openChanges();
+    changesPanel = true;
+  }
 
   const openHub = (section: HubSection) => HUB_OPEN[section]();
 
@@ -3560,6 +3571,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
+  const branchNow = $derived(branch.view ? (triggerOf(branch.view)?.text ?? null) : null);
   $effect.pre(() => {
     editorMode = modeAfterView(shown, editorMode, pageFocus !== null);
   });
@@ -4049,6 +4061,13 @@ import { FocusMode, type MountStatus } from './page-bridge';
 <svelte:window bind:innerWidth={windowW} onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onpaste={pasted} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
+{#snippet changesTab()}
+  <div class="changes-tab" data-testid="changes-tab">
+    <div class="changes-branch"><BranchMenu bind:open={changesPanel} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} /></div>
+    <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
+  </div>
+{/snippet}
+
 {#snippet seoEditor()}
   {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
@@ -4059,7 +4078,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} />
   {/snippet}
   {#snippet top()}
-  <RailTip label="Feega menu: settings and account"><FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
+  <RailTip label="Feega menu: settings and account"><FeegaMenu branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} /></RailTip>
   {/snippet}
   <ConnectorsButton />
 </ModeRail>
@@ -4072,9 +4091,6 @@ import { FocusMode, type MountStatus } from './page-bridge';
     <SideToggle side={Side.Left} on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
     {#if editView}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}
     {#if !hides(Part.TopBar)}
-    <BranchMenu bind:open={changesPanel} label={editView ? BranchLabel.IconOnly : BranchLabel.Name} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))}>
-      <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
-    </BranchMenu>
     {/if}
     </div>
     {#if shown === ViewKind.PagesCanvas && pageFocus === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{:else if shown === ViewKind.PagesCanvas}<div class="tb-flows"><button type="button" class="icon" title="Play the page (P)" aria-label="Play" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={15} /></button><button type="button" class="icon" class:on={siteChecks.markers} aria-label="Checks" title="Show the problems on the page" data-testid="canvas-checks" onclick={() => (siteChecks.markers = !siteChecks.markers)}><ScanSearch size={15} /></button></div>{/if}
@@ -4380,8 +4396,10 @@ import { FocusMode, type MountStatus } from './page-bridge';
             <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
           {/if}
         {:else if picked}
-          <ElementTabs value={tabShown} issues={pickedProblems.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
-          {#if tabShown === ElementTab.Issues}
+          <ElementTabs value={tabShown} issues={pickedProblems.length} changes={changes.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
+          {#if tabShown === ElementTab.Changes}
+            {@render changesTab()}
+          {:else if tabShown === ElementTab.Issues}
             <ElementIssues items={pickedProblems} ignored={pickedIgnored} onact={act} />
           {:else if tabShown === ElementTab.Seo}
             <div class="element-seo" data-testid="element-seo"><SeoPanel seo={seoShown} route={seoRoute!} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></div>
@@ -4415,7 +4433,10 @@ import { FocusMode, type MountStatus } from './page-bridge';
           <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
           {/if}
         {:else}
-          {#if previewState === Preview.Ready}
+          <ElementTabs value={tabShown} issues={0} changes={changes.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
+          {#if tabShown === ElementTab.Changes}
+            {@render changesTab()}
+          {:else if previewState === Preview.Ready}
             <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipe.open = true)}>{deckCards.length > 0 ? `${deckCards.length} to review in Swipe` : 'Open Swipe'}</button>
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
           {:else}

@@ -5,7 +5,7 @@ sidebar:
   order: 13
 ---
 
-The **Changes** panel (the **Changes · N** button in the top bar) has a commit area above the list of edits. It runs the `git` already installed on your machine in your project folder. No AI is involved.
+The **Changes** panel (the **Changes** tab of the right bar) has a commit area above the list of edits. It runs the `git` already installed on your machine in your project folder. No AI is involved.
 
 ## What you see
 

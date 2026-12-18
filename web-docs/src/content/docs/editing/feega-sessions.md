@@ -15,7 +15,7 @@ git log refs/feega/sessions/<id>
 
 ## The session menu
 
-The branch button at the left of the top bar is visible from every view. It shows the branch you are on and a badge with the number of pending changes, such as `main 3`. Long branch names are cut in the middle; hover for the full name. Its menu opens with **This session**:
+The branch selector at the top of the Changes tab in the right bar shows the branch you are on. The Changes tab carries a badge with the number of pending changes. Long branch names are cut in the middle; hover for the full name. Its menu opens with **This session**:
 
 - **N changes · M files**, counting the files that differ from how the session found them;
 - the state: **On Feega session** after the first edit, **Applied** once you apply;

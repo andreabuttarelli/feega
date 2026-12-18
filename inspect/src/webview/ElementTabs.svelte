@@ -1,9 +1,9 @@
 <script lang="ts">
   import { ElementTab, elementTabsFor } from './tabs';
 
-  type Props = { value: ElementTab; issues: number; onPage: boolean; onpick: (tab: ElementTab) => void };
+  type Props = { value: ElementTab; issues: number; changes: number; onPage: boolean; onpick: (tab: ElementTab) => void };
 
-  let { value, issues, onPage, onpick }: Props = $props();
+  let { value, issues, changes, onPage, onpick }: Props = $props();
 
   const rows = $derived(elementTabsFor({ onPage }));
 </script>
@@ -11,7 +11,7 @@
 <div class="head">
   <div class="list" role="tablist" aria-label="Element">
     {#each rows as row (row.tab)}
-      <button type="button" role="tab" class="seg" aria-selected={value === row.tab} data-state={value === row.tab ? 'active' : 'inactive'} data-testid={row.testid} onclick={() => onpick(row.tab)}>{row.label}{#if row.tab === ElementTab.Issues && issues}<span class="count" data-testid="element-issues-count">{issues}</span>{/if}</button>
+      <button type="button" role="tab" class="seg" aria-selected={value === row.tab} data-state={value === row.tab ? 'active' : 'inactive'} data-testid={row.testid} onclick={() => onpick(row.tab)}>{row.label}{#if row.tab === ElementTab.Issues && issues}<span class="count" data-testid="element-issues-count">{issues}</span>{/if}{#if row.tab === ElementTab.Changes && changes}<span class="count" data-testid="element-changes-count">{changes}</span>{/if}</button>
     {/each}
   </div>
 </div>

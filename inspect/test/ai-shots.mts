@@ -76,8 +76,8 @@ assert.equal(readFileSync(join(APP, TARGET), 'utf8'), 'written by the agent\n');
 await page.locator('[data-testid=ai-tool]').last().locator('summary').click();
 await page.screenshot({ path: join(SHOTS, '7-tool-done.png') });
 
-await page.locator('[data-testid=changes-button]').click();
+await page.locator('[data-testid=element-changes-tab]').click();
 await page.waitForTimeout(300);
-assert.match(await page.locator('[data-testid=changes-button]').innerText(), /Changes\s*1/);
+assert.match(await page.locator('[data-testid=element-changes-tab]').innerText(), /Changes\s*1/);
 await panel.close();
 process.exit(0);
