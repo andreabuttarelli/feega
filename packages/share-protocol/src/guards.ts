@@ -1,6 +1,6 @@
-import { blockedSharePath } from '../../packages/share-protocol/src/file-path';
-import type { VisitorRole } from '../../packages/share-protocol/src/frame';
-import { canEdit } from '../../packages/share-protocol/src/visitor';
+import { blockedSharePath } from './file-path';
+import type { VisitorRole } from './frame';
+import { canEdit } from './visitor';
 
 const HTTP_FORBIDDEN = 403;
 const HTTP_METHOD_NOT_ALLOWED = 405;

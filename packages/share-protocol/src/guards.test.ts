@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refusalOf } from '../src/guards';
+import { refusalOf } from './guards';
 
 const url = (path: string) => new URL(`https://abcdefghij.feega.link${path}`);
 

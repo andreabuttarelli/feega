@@ -5,9 +5,9 @@ import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ANSWER_MS, Outcome, randomKey, sdpCheck, type OfferReply, type PeerAnswerBody, type PeerEndBody, type PeerOfferBody, type PeerReportBody } from '../../packages/share-protocol/src/p2p';
 import { AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
-import { takeToken, type Bucket } from './bucket';
+import { takeToken, type Bucket } from '../../packages/share-protocol/src/bucket';
 import { guestAdmittable } from './guest-rate';
-import { refusalOf } from './guards';
+import { refusalOf } from '../../packages/share-protocol/src/guards';
 import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_PEERS_PER_USER, MAX_PENDING_OFFERS, MAX_RESPONSE_BYTES, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, OFFERS_PER_SECOND, OFFER_BURST, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
 import { Offers } from './offers';
 import { forwardHeaders, isPageVisit, isUpgrade, offlineUrl, snapshotUrl } from './routing';

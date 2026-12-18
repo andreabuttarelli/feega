@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { takeToken, type Bucket } from '../src/bucket';
+import { takeToken, type Bucket } from './bucket';
 
 const BURST = 3;
 const PER_SECOND = 2;
