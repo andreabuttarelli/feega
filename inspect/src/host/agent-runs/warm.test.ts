@@ -87,4 +87,18 @@ describe('agentWarm', () => {
 
     expect(started).toEqual(['/trees/a']);
   });
+
+  it('keeps the server of a run that returns while the old one is still stopping', async () => {
+    const { warm, started, stopped } = setup();
+    warm.listed([{ dir: '/trees/a', working: true }]);
+
+    warm.listed([]);
+    warm.listed([{ dir: '/trees/a', working: true }]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(started).toEqual(['/trees/a', '/trees/a']);
+    expect(stopped).toEqual(['server:/trees/a']);
+    expect(warm.has('/trees/a')).toBe(true);
+  });
 });

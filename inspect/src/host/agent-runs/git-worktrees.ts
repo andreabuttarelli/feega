@@ -1,4 +1,4 @@
-import { access, rm, symlink } from 'node:fs/promises';
+import { access, mkdir, readdir, rm, symlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { runnerOf, type Run } from '../git-runner';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
@@ -9,6 +9,7 @@ const COMMIT_FALLBACK = 'Agent changes';
 const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
 const DEPENDENCIES = 'node_modules';
+const OWN_CACHES = new Set(['.vite']);
 
 const nul = (run: Run) => run.out.toString('utf8').split('\0').filter(Boolean);
 
@@ -40,9 +41,11 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
       return;
     }
 
-    await symlink(source, target, 'dir');
+    await mkdir(target);
+    const entries = (await readdir(source)).filter((entry) => !OWN_CACHES.has(entry));
+    await Promise.all(entries.map((entry) => symlink(join(source, entry), join(target, entry))));
     if ((await run(to, ['check-ignore', '-q', DEPENDENCIES])).code !== 0) {
-      await rm(target);
+      await rm(target, { recursive: true });
     }
   }
 

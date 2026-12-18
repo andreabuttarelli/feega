@@ -140,7 +140,7 @@ describe('gitWorktrees', () => {
 
     const checkout = await gitWorktrees(root, ENV).add('one', base);
 
-    expect(lstatSync(join(checkout.dir, 'node_modules')).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(checkout.dir, 'node_modules/pkg')).isSymbolicLink()).toBe(true);
     expect(existsSync(join(checkout.dir, 'node_modules/pkg'))).toBe(true);
   });
 
@@ -166,5 +166,26 @@ describe('gitWorktrees', () => {
     const checkout = await gitWorktrees(root, ENV).add('one', base);
 
     expect(existsSync(join(checkout.dir, 'node_modules'))).toBe(false);
+  });
+
+  it('gives the worktree its own vite cache and leaves the project one alone', async () => {
+    const { top, root, base } = repo();
+    writeFileSync(join(top, '.gitignore'), 'node_modules\n');
+    mkdirSync(join(root, 'node_modules/.vite/deps'), { recursive: true });
+    mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
+    writeFileSync(join(root, 'node_modules/pkg/index.js'), 'x\n');
+    writeFileSync(join(root, 'node_modules/.vite/deps/main.json'), 'main\n');
+    sh(top, 'add', '-A');
+    sh(top, 'commit', '-q', '-m', 'ignore');
+
+    const { dir } = await gitWorktrees(root, ENV).add('cache', sh(top, 'rev-parse', 'HEAD'));
+    mkdirSync(join(dir, 'node_modules/.vite/deps'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules/.vite/deps/tree.json'), 'tree\n');
+
+    expect(readFileSync(join(dir, 'node_modules/pkg/index.js'), 'utf8')).toBe('x\n');
+    expect(lstatSync(join(dir, 'node_modules')).isSymbolicLink()).toBe(false);
+    expect(existsSync(join(root, 'node_modules/.vite/deps/tree.json'))).toBe(false);
+    expect(readFileSync(join(root, 'node_modules/.vite/deps/main.json'), 'utf8')).toBe('main\n');
+    expect(base).toBeTruthy();
   });
 });

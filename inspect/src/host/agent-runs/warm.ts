@@ -19,8 +19,9 @@ export function agentWarm<S>({ start, stop }: WarmDeps<S>) {
   }
 
   async function release(dir: string) {
-    const server = await held.get(dir);
+    const pending = held.get(dir);
     held.delete(dir);
+    const server = await pending;
     if (server) {
       stop(server);
     }

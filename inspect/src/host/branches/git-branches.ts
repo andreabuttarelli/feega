@@ -19,6 +19,7 @@ const LOG_ARGS = ['log', '-n', String(COMMIT_LIMIT), '--format=%H%x1f%h%x1f%an%x
 const COMMIT_ID = /^[0-9a-f]{7,40}$/i;
 const WORKTREE = 'worktree ';
 const BRANCH_REF = 'branch refs/heads/';
+const FEEGA_OWN = /(^|\/)\.feega\//;
 const FATAL = /^(fatal|error): /;
 
 const done = (text: string): Outcome => ({ outcome: BranchOutcome.Done, text });
@@ -61,7 +62,7 @@ export function gitBranches({ run, open }: Ports) {
     const status = parseStatus((await run(STATUS_ARGS)).out);
     const detached = status.branch ? null : (await run(['rev-parse', '--short', 'HEAD'])).out.trim() || null;
 
-    return { branch: status.branch, detached, dirty: status.paths.length };
+    return { branch: status.branch, detached, dirty: status.paths.filter((path) => !FEEGA_OWN.test(path)).length };
   }
 
   const branches = async (current: string | null) => parseBranches((await run(BRANCH_ARGS)).out, current);

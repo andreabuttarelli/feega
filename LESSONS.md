@@ -2045,3 +2045,6 @@ decidere una rotta di partenza che serve solo se `/` risponde 404. Mossa: `start
 chiama solo a `/` mancante. Misura nell'app vera con Playwright `_electron` sul desktop buildato (`desktop/dist/main.cjs`, `--user-data-dir`, `settings.json` con `openDirs`),
 non con l'harness. Resta: il primo Follow aspetta ~25 s la prima compilazione di vite nel worktree, perché `node_modules`
 condiviso porta con sé la stessa `.vite` e ogni radice la riottimizza.
+
+### Il worktree condivide la cache di vite con il progetto
+Segnale: il primo Follow aspetta ~25 s, il log dice "Re-optimizing dependencies because vite config has changed". Causa: `node_modules` linkato per intero porta con sé `node_modules/.vite`; l'hash della config include la radice, quindi progetto e worktree si invalidano a vicenda. Mossa: `linkDependencies` crea un `node_modules` vero con un link per voce, tranne `.vite` (`OWN_CACHES`). Una riga in più in quella tabella per ogni altra cache da non condividere. Anche: `release` del warm toglie la voce da `held` subito, altrimenti un run che torna in lista durante lo stop perdeva il server nuovo. E `.feega/**` non conta come modifica per il cambio branch (`FEEGA_OWN` in `git-branches.ts`). Misura su `landing/` (piccolo): riottimizzazioni nel worktree 1 -> 0; il guadagno in secondi si vede solo su progetti con molte dipendenze client.

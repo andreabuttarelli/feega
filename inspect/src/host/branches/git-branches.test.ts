@@ -8,6 +8,7 @@ const FS = '\x1f';
 const OK: GitOut = { code: 0, out: '', err: '' };
 const CLEAN = '# branch.oid abc\n# branch.head main\n';
 const DIRTY = `${CLEAN}1 .M N... 100644 100644 100644 a b src/Hero.svelte\n? notes.txt\n`;
+const FEEGA_ONLY = `${CLEAN}? .feega/agents/claude.json\n? landing/.feega/swarm.json\n`;
 const DETACHED = '# branch.oid abc\n# branch.head (detached)\n';
 const BRANCHES = `main${FS}1700000900\nfeat/hero${FS}1700000100\nold${FS}1600000000\n`;
 const WORKTREES = 'worktree /work/app\nHEAD abc\nbranch refs/heads/main\n\nworktree /work/app-hero\nHEAD def\nbranch refs/heads/feat/hero\n\nworktree /work/app-detached\nHEAD 123\ndetached\n';
@@ -84,6 +85,14 @@ describe('the safety table', () => {
 
     expect((await act(git)).outcome).toBe(BranchOutcome.Done);
     expect(moved().length).toBe(1);
+  });
+
+  it('does not count Feega own files as changes', async () => {
+    const { git, moved } = fake(FEEGA_ONLY);
+
+    expect((await git.switchBranch('main')).outcome).toBe(BranchOutcome.Done);
+    expect(moved().length).toBe(1);
+    expect((await git.view()).dirty).toBe(0);
   });
 
   it('never forces, stashes, resets or deletes', async () => {
