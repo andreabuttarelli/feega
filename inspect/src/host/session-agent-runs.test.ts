@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { gitWorktrees } from './agent-runs/git-worktrees';
+import { serializeFlow, StepKind, type Flow } from './flow-record';
 import { AgentCheckout } from './agent-runs/checkout';
 import { RunStatus, type RunView } from './agent-runs/run-view';
 import { SettingKey } from '../settings';
@@ -224,6 +225,26 @@ describe('an agent run from the panel to the working tree', () => {
     expect(t.runs()[0]).toMatchObject({ status: RunStatus.Conflict, conflicts: ['src/Page.svelte'] });
     expect(t.read('src/Page.svelte')).toBe('<h1>User edit</h1>\n');
     expect(t.history()).toEqual([]);
+    await t.session.stop();
+  });
+
+  it('shows the flow and the page an approved run adds, without leaving the view', async () => {
+    const t = setup();
+    await t.ask('disk src/Page.svelte');
+    await t.reviewed();
+    const [run] = t.runs();
+    const tree = join(t.parent, '.feega-worktrees', readdirSync(join(t.parent, '.feega-worktrees'))[0]);
+    const flow: Flow = { name: 'Signup', slug: 'signup', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'go'", src: null, rect: null, image: 'signup/01.webp' }] };
+    mkdirSync(join(tree, '.feega/flows'), { recursive: true });
+    writeFileSync(join(tree, '.feega/flows/signup.json'), serializeFlow(flow));
+    mkdirSync(join(tree, 'src/routes/pricing'), { recursive: true });
+    writeFileSync(join(tree, 'src/routes/pricing/+page.svelte'), '<h1>Pricing</h1>\n');
+    const before = t.sent.length;
+
+    await t.send({ kind: ToHost.AgentRunApprove, id: run.id });
+
+    await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.Flows && m.flows.some((one) => one.flow.slug === 'signup')));
+    await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.FilesChanged && m.files.includes('src/routes/pricing/+page.svelte')));
     await t.session.stop();
   });
 

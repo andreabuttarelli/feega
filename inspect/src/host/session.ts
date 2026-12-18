@@ -700,6 +700,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     agentEdited(out);
     await postHistory();
+    await live.reported(changes.map(({ path }) => posix.relative(running?.plan.appDir ?? '', path)));
 
     return { ok: true };
   }
@@ -1147,6 +1148,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       author: (by) => ({ name: by?.name ?? author?.name ?? CONTENT_AUTHOR, email: CONTENT_EMAIL })
     });
   const flowsNow = flowsHost({ root: () => root, post, cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
+  let flowsWatching = flowsNow.watch();
   const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
   const externalsShown = async (urls: string[]) => {
@@ -1641,6 +1643,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
     personasWatching.dispose();
     personasWatching = personasNow.watch();
+    flowsWatching.dispose();
+    flowsWatching = flowsNow.watch();
   }
 
   async function useApp(next: string) {
@@ -2338,6 +2342,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       proposalsWatching.dispose();
       clearInterval(signalsTimer);
       personasWatching.dispose();
+      flowsWatching.dispose();
       externalsNow.stop();
       externalsFront.stop();
       pluginList?.stop();

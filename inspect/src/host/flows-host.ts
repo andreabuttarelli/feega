@@ -5,6 +5,13 @@ import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import type { Flow, FlowImage, Note } from './flow-record';
 import { projectTestAccount } from './test-account';
+import { watchFeega } from './feega-watch';
+
+const FLOWS_PREFIX = '.feega/flows/';
+const SWARM_NAME = '.feega/swarm.json';
+const VIEW_OWNED = ['.feega/flows/notes.json', '.feega/flows/layout.json'];
+
+const fromOutside = (name: string) => name === SWARM_NAME || (name.startsWith(FLOWS_PREFIX) && !VIEW_OWNED.includes(name));
 
 export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; cacheDir?: string; bridgeDir?: () => string };
 
@@ -33,6 +40,9 @@ export function flowsHost({ root, post, cacheDir, bridgeDir }: FlowsHostDeps) {
     },
     async saveLayout(layout: FlowLayout) {
       await saveLayout(root(), layout);
+    },
+    watch() {
+      return watchFeega(fromOutside)(root(), () => void show());
     }
   };
 }

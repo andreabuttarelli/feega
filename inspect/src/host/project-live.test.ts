@@ -44,6 +44,16 @@ const componentsOf = (posted: ViewMessage[]) => posted.flatMap((m) => (m.kind ==
 const changedOf = (posted: ViewMessage[]) => posted.flatMap((m) => (m.kind === ToView.FilesChanged ? m.files : []));
 
 describe('projectLive', () => {
+  it('lists the page and the changed file at once when told files were written', async () => {
+    const { root, posted, index } = await live(['src/routes/+page.svelte']);
+
+    write(root, 'src/routes/pricing/+page.svelte');
+    await index.reported(['src/routes/pricing/+page.svelte']);
+
+    expect(routesOf(posted).at(-1)).toContain('/pricing');
+    expect(changedOf(posted)).toContain('src/routes/pricing/+page.svelte');
+  });
+
   it('tells the canvas about a file that appears, so its pictures retake', async () => {
     const { root, posted } = await live(['src/routes/+page.svelte']);
 

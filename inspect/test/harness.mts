@@ -218,7 +218,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     return reply({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(appRoot, proposals, await proposalsNow.decided()) });
   };
   const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
-  const filesWatching = projectLive({ appRoot: () => appRoot, routes: async () => [], components: async () => [], post: (m) => void reply(m) });
+  const filesWatching = projectLive({ appRoot: () => appRoot, routes: async () => pageRoutes.overlay(await listRoutes(appRoot)), components: async () => [], post: (m) => void reply(m) });
   filesWatching.watch();
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
@@ -256,16 +256,19 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let aiPolicy = Policy.Ask;
   let aiStored: ChatRecord[] = [];
   const installedAdapters = new Set<string>();
+  const flowsWatching = flows.watch();
+  const applied = async (changes: Parameters<typeof edits.agentApply>[0], by: { agent: string; summary: string }) => {
+    const out = await edits.agentApply(changes, by.agent, by.summary);
+    await history();
+    await filesWatching.reported(changes.map(({ path }) => path));
+    return out.ok ? ({ ok: true } as const) : ({ ok: false, reason: out.reason } as const);
+  };
   const runs = options.runs
     ? agentRuns({
         worktrees: gitWorktrees(appRoot),
         base: async () => (await book?.tip()) ?? null,
         working: (path) => readFile(join(appRoot, path)).catch(() => null),
-        apply: async (changes, by) => {
-          const out = await edits.agentApply(changes, by.agent, by.summary);
-          await history();
-          return out.ok ? { ok: true } : { ok: false, reason: out.reason };
-        },
+        apply: applied,
         post: (list) => void (reply({ kind: ToView.AgentRuns, runs: list }), entry.listed(list.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         newId: () => randomUUID().slice(0, 8)
       })
@@ -708,6 +711,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.Routes) {
       const routes = await listRoutes(appRoot);
+      filesWatching.routesSent(pageRoutes.overlay(routes));
       await reply({ kind: ToView.Routes, routes: pageRoutes.overlay(routes) });
       void pageRoutes.run(routes);
     }
@@ -833,6 +837,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     variantsWatching.dispose();
     proposalsWatching.dispose();
     filesWatching.dispose();
+    flowsWatching.dispose();
     await browser.close();
     server.close();
     running.stop();
@@ -844,7 +849,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, peer, startAs };
+  return { applied, talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

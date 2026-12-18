@@ -1,12 +1,12 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToView, type ViewMessage } from '../messages';
 import { flowsHost } from './flows-host';
 import type { CachedSnap } from './flows-cache';
 import { emptyFlowLayout } from './flow-layout-file';
-import { StepKind, newNote, type Flow } from './flow-record';
+import { StepKind, newNote, serializeFlow, type Flow } from './flow-record';
 
 const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, rect: null, image: 'f/01.webp' }] };
 let root = '';
@@ -99,5 +99,28 @@ describe('flowsHost', () => {
     await h.showCache();
 
     expect(posted).toEqual([{ kind: ToView.FlowsCache, entries: [] }]);
+  });
+
+  it('shows a flow written on disk from outside, such as by an agent', async () => {
+    const { host: h, posted } = await host();
+    await mkdir(join(root, '.feega', 'flows'), { recursive: true });
+    const watching = h.watch();
+
+    const keepWriting = setInterval(() => void writeFile(join(root, '.feega', 'flows', 'f.json'), serializeFlow(flow)), 200);
+    await vi.waitFor(() => expect(posted.some((m) => m.kind === ToView.Flows && m.flows.length === 1)).toBe(true), { timeout: 5000, interval: 100 });
+    clearInterval(keepWriting);
+    watching.dispose();
+  });
+
+  it('does not answer the layout the view just saved', async () => {
+    const { host: h, posted } = await host();
+    await mkdir(join(root, '.feega', 'flows'), { recursive: true });
+    const watching = h.watch();
+
+    await h.saveLayout(emptyFlowLayout());
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    watching.dispose();
+
+    expect(posted).toEqual([]);
   });
 });

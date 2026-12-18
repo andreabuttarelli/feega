@@ -62,6 +62,7 @@ export function projectLive({ appRoot, routes, components, post, touched, deboun
   }
 
   return {
+    reported: (files: string[]) => changed({ structure: files, content: [] }),
     routesSent: (list: PageRoute[]) => (routesSeen = signatureOf(list)),
     componentsSent: (list: ComponentRow[]) => (componentsSeen = signatureOf(list)),
     watch() {
