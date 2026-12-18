@@ -516,6 +516,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const stream = streamerOf({ partial: partialOf(whisperPort), every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.caf`);
   const voiceSetupNow = machineSetup(whisperPort, dictationPort, post);
+  void voiceSetupNow.auto();
   const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: macSpawn(dictationPort), transcribe, stream, post });
   const talk = talkHost({ root: () => root, clock: () => new Date(), spawn: macSpawn(dictationPort), transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });

@@ -1,3 +1,4 @@
+process.env.FEEGA_NO_AUTO_SETUP = '1';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
@@ -166,6 +167,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const streamed = streamerOf({ partial: async () => spokenWords.slice(0, ++wordsSoFar).join(' '), every: (run) => { const timer = setInterval(run, 500); return () => clearInterval(timer); }, clock: () => Date.now() });
   const stream: Streamer = (audio, on) => ((wordsSoFar = 0), streamed(audio, on));
   const setup = options.voiceSetup?.((m) => void deliver(m));
+  void setup?.auto();
   const voice = dictation({ readiness: setup?.readiness ?? (async () => DictationState.Ready), recordingPath: () => '/tmp/harness.caf', spawn: fakeMic, transcribe: heardAloud, stream, post: (m) => void deliver(m) });
   const talkFiles = new Map<string, string>();
   const talkSent: string[] = [];

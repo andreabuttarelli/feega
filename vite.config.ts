@@ -70,6 +70,7 @@ export default defineConfig({
     ],
     alias: { 'bun:test': 'vitest' },
     exclude: [...configDefaults.exclude, '**/*.dom.test.ts'],
+    env: { FEEGA_NO_AUTO_SETUP: '1' },
     setupFiles: ['src/test/no-live-supabase.ts']
   }
 });

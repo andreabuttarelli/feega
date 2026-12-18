@@ -9,7 +9,7 @@ runTests({
   vscodeExecutablePath: process.env.VSCODE_PATH,
   extensionDevelopmentPath: resolve(__dirname, '..'),
   extensionTestsPath: resolve(__dirname, process.env.INSPECT_SUITE ?? 'suite.cjs'),
-  extensionTestsEnv: { INSPECT_TEST_DIR: app },
+  extensionTestsEnv: { INSPECT_TEST_DIR: app, FEEGA_NO_AUTO_SETUP: '1' },
   launchArgs: [app, '--disable-extensions', '--new-window', ...isolation]
 }).catch((error) => {
   console.error(error);

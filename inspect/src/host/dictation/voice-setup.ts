@@ -16,7 +16,14 @@ export type SetupPort = {
   download: (url: string, to: string, onBytes: (received: number) => void) => Promise<Fetched>;
   place: (from: string, to: string) => Promise<unknown>;
   post: (message: ViewMessage) => void;
+  autoSetup: boolean;
+  lock: { take: () => Promise<boolean>; release: () => Promise<void> };
 };
+
+enum SetupMode {
+  Quiet,
+  Loud
+}
 
 const PARTIAL = '.part';
 const FORMULA = 'whisper-cpp';
@@ -28,17 +35,22 @@ const NOTICES = {
   noBrew: `Voice needs Whisper. Install Homebrew (brew.sh), then run: ${BREW_COMMAND}`,
   brewFailed: `Whisper did not install. Run in Terminal: ${BREW_COMMAND}`,
   downloadFailed: 'The voice model download failed. Click Talk to try again.',
+  elsewhere: 'Voice is being set up in another window. Click Talk again when it is done.',
   installing: 'Installing Whisper with Homebrew',
   downloading: 'Downloading the voice model'
 };
 
 export function voiceSetup(port: SetupPort) {
   let running: Promise<void> | null = null;
+  let mode = SetupMode.Quiet;
 
-  const say = (state: DictationState, rest: { notice?: string; percent?: number } = {}) => port.post({ kind: ToView.Dictation, state, ...rest });
+  const say = (state: DictationState, rest: { notice?: string; percent?: number } = {}) => {
+    const { notice, ...kept } = rest;
+    port.post({ kind: ToView.Dictation, state, ...kept, ...(mode === SetupMode.Loud && notice ? { notice } : {}) });
+  };
   const stuck = (notice: string) => say(DictationState.NeedsSetup, { notice });
 
-  async function readiness(): Promise<DictationState> {
+  async function stateNow(): Promise<DictationState> {
     if (port.platform !== 'darwin') {
       return DictationState.Unavailable;
     }
@@ -99,20 +111,50 @@ export function voiceSetup(port: SetupPort) {
     if (!(await findModel(port.whisper)) && !(await fetchModel())) {
       return;
     }
-    say(await readiness());
+    say(await stateNow());
+  }
+
+  async function guarded() {
+    if (!(await port.lock.take())) {
+      stuck(NOTICES.elsewhere);
+      return;
+    }
+    try {
+      await run();
+    } finally {
+      await port.lock.release();
+    }
+  }
+
+  function launch(next: SetupMode): Promise<void> {
+    if (next === SetupMode.Loud) {
+      mode = SetupMode.Loud;
+    }
+    if (!running) {
+      mode = next;
+      running = guarded().finally(() => (running = null));
+    }
+
+    return running;
   }
 
   return {
-    readiness,
+    readiness: async () => (running ? DictationState.SettingUp : stateNow()),
+
+    async auto(): Promise<void> {
+      if (!port.autoSetup || (await stateNow()) !== DictationState.NeedsSetup) {
+        return;
+      }
+      await launch(SetupMode.Quiet);
+    },
 
     async ready(): Promise<boolean> {
-      const state = await readiness();
+      const state = await stateNow();
       if (state === DictationState.Ready) {
         return true;
       }
       if (state === DictationState.NeedsSetup) {
-        running ??= run().finally(() => (running = null));
-        await running;
+        await launch(SetupMode.Loud);
       }
 
       return false;

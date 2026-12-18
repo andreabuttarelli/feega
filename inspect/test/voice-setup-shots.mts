@@ -12,9 +12,11 @@ import { openPanel } from './harness.mts';
 const SHOTS = process.env.SHOTS_DIR!;
 const APP = process.env.INSPECT_APP_ROOT!;
 const NO_TOOLS = process.env.VOICE_CASE === 'tools';
+const AUTO = process.env.VOICE_CASE === 'auto';
+const BREW_MS = AUTO ? 8000 : 1500;
 const MODEL_BYTES = 6_000_000;
 const CHUNK_BYTES = 200_000;
-const CHUNK_MS = 120;
+const CHUNK_MS = AUTO ? 300 : 120;
 const body = Buffer.alloc(MODEL_BYTES, 'ggml');
 await mkdir(SHOTS, { recursive: true });
 
@@ -49,12 +51,14 @@ const panel = await openPanel(APP, undefined, undefined, undefined, {
       brewPath: async () => ((await exists(brew)) ? brew : null),
       exec: async (command, args) => {
         brewCalls.push([command, ...args]);
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await new Promise((resolve) => setTimeout(resolve, BREW_MS));
         await writeFile(cli, '');
       },
       download: fetchTo,
       place: rename,
-      post
+      post,
+      autoSetup: AUTO,
+      lock: { take: async () => true, release: async () => undefined }
     })
 });
 const { page } = panel;
@@ -62,25 +66,54 @@ const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`
 const talkButton = page.locator('[data-testid=talk-button]');
 const notice = page.locator('[data-testid=talk-notice]');
 
-await page.locator('[data-testid="layers-tab"]').click();
-await page.locator('[data-testid="page-row"]').first().waitFor();
-await page.locator('[data-testid=flows-mode]').click();
-await page.locator('[data-testid="pages-canvas"]').waitFor();
-await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"]').length >= 1, undefined, { timeout: 90_000 });
-await page.keyboard.press('0');
-await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="canvas-frame"] iframe')].some((f) => f.getAttribute('data-ready') === 'true'), undefined, { timeout: 90_000 });
-await page.waitForTimeout(2500);
-const firstFrame = page.frameLocator('[data-testid="canvas-frame"] iframe').first().locator('h1, h2, p, a').first();
-const first = (await firstFrame.boundingBox())!;
-await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
-await page.waitForTimeout(1200);
-await page.keyboard.press('Escape');
-await page.locator('[data-testid=frame-edit]').first().click({ force: true });
-await page.waitForTimeout(6000);
-
+if (!AUTO) {
+  await page.locator('[data-testid="layers-tab"]').click();
+  await page.locator('[data-testid="page-row"]').first().waitFor();
+  await page.locator('[data-testid=flows-mode]').click();
+  await page.locator('[data-testid="pages-canvas"]').waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"]').length >= 1, undefined, { timeout: 90_000 });
+  await page.keyboard.press('0');
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="canvas-frame"] iframe')].some((f) => f.getAttribute('data-ready') === 'true'), undefined, { timeout: 90_000 });
+  await page.waitForTimeout(2500);
+  const firstFrame = page.frameLocator('[data-testid="canvas-frame"] iframe').first().locator('h1, h2, p, a').first();
+  const first = (await firstFrame.boundingBox())!;
+  await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-testid=frame-edit]').first().click({ force: true });
+  await page.waitForTimeout(6000);
+}
 await talkButton.waitFor({ timeout: 15_000 });
-assert.equal((await talkButton.innerText()).trim(), 'Talk', 'Talk is visible on a machine with no voice setup');
+if (!AUTO) {
+  assert.equal((await talkButton.innerText()).trim(), 'Talk', 'Talk is visible on a machine with no voice setup');
+}
 await shot('1-fresh-mac-talk-visible');
+
+if (AUTO) {
+  assert.equal(brewCalls.length, 1, 'setup started at open, before any click');
+  await page.waitForFunction(() => document.querySelector('[data-testid=talk-button]')?.textContent?.includes('Setting up'), undefined, { timeout: 10_000 });
+  assert.equal(await notice.count(), 0, 'no notice while it sets up by itself');
+  await shot('5a-auto-setting-up');
+  await page.waitForFunction(() => /Setting up \d+%/.test(document.querySelector('[data-testid=talk-button]')?.textContent ?? ''), undefined, { timeout: 30_000 });
+  await shot('5b-auto-downloading');
+  await talkButton.click();
+  await page.waitForTimeout(500);
+  assert.equal(brewCalls.length, 1, 'a click during setup starts no second one');
+  assert.equal(await page.locator('[data-testid=talk-dot]').count(), 0, 'a click during setup does not record');
+  await page.waitForFunction(() => document.querySelector('[data-testid=talk-button]')?.textContent?.trim() === 'Talk', undefined, { timeout: 60_000 });
+  assert.equal(await notice.count(), 0);
+  assert.deepEqual(brewCalls, [[brew, 'install', 'whisper-cpp']]);
+  await shot('5c-auto-ready');
+  await talkButton.click();
+  await page.locator('[data-testid=talk-dot]').waitFor({ timeout: 10_000 });
+  await shot('5d-auto-records-first-click');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-testid=talk-dot]').waitFor({ state: 'detached', timeout: 5000 });
+  await panel.close();
+  server.close();
+  await rm(fresh, { recursive: true, force: true });
+  process.exit(0);
+}
 
 await talkButton.click();
 

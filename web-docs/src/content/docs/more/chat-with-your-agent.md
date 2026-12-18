@@ -111,7 +111,7 @@ On a Mac, a mic button sits next to send. Click it, speak, click again or press 
 
 The language is detected from your voice, so you can speak Italian, English or a mix without choosing anything. There is no language setting.
 
-Setup runs once, the first time you click Talk or the mic. The button shows "Setting up" with a percentage while Feega:
+Setup runs once, in the background as soon as Feega opens, so Talk is usually ready before you click it (set `FEEGA_NO_AUTO_SETUP=1` to turn this off). Problems are only explained when you click Talk. The button shows "Setting up" with a percentage while Feega:
 
 1. checks for Xcode command line tools. If they are missing it asks you to run `xcode-select --install`.
 2. installs [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with `brew install whisper-cpp`. Without Homebrew it shows the command to run.
