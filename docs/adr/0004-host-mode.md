@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-18. Direction approved by the owner; details below are open to review. Plan and tickets: `docs/specs/host-mode-plan.md`.
+Proposed, 2026-12-18. Direction approved by the owner; team sharing, the fallback cap and the first Cloud provider decided 2026-12-18. Plan and tickets: `docs/specs/host-mode-plan.md`.
 
 ## Context
 
@@ -21,9 +21,9 @@ Already built and reused here:
 
 ## Decision
 
-**A host is a share session that never ends and whose only guest is its owner.**
+**A host is a share session that never ends. Its owner and, when the owner shares it, the org's members are its guests.**
 
-`npx feega host` runs the existing host process headless on a machine the user owns. The owner opens it from `oh.feega.app` in any browser, or from the desktop app. The host does the heavy work: apps, dev servers, agents, worktrees. The client renders the editor and sends edits.
+`npx feega host` runs the existing host process headless on a machine the user owns. The owner and the team open it from `oh.feega.app` in any browser, or from the desktop app. The host does the heavy work: apps, dev servers, agents, worktrees. The client renders the editor and sends edits.
 
 Business model: the same software runs on the user's hardware for free, or on our machines as paid Feega Cloud. We sell machine power, not features. A Cloud host registers in the account exactly like a self-run one.
 
@@ -31,7 +31,7 @@ Business model: the same software runs on the user's hardware for free, or on ou
 
 - `npx feega host` signs in with the device flow already used by the editor (`/cli/callback`), shows a short code in the terminal, and the user confirms it on `oh.feega.app/app/hosts`. The host generates an ed25519 key pair; only the public key is stored.
 - New table `hosts` (new migration, old ones stay immutable): `id`, `org_id`, `owner_user_id`, `name`, `kind` (`own` or `cloud`), `public_key`, `platform`, `version`, `last_seen_at`, `revoked_at`. RLS with `auth_org_ids()`; service-role uses declared in `service-role-uses.ts`. Types generated, not written.
-- The account page lists a user's hosts with state (online, offline, version) and a revoke button. A host appears in the editor's host picker only for its owner.
+- The account page lists a user's hosts with state (online, offline, version) and a revoke button. A host appears in the host picker of its owner and, unless the owner turned sharing off, of the org's members (see Team sharing).
 - Free stays free: pairing needs a sign-in, not a plan. Sign-in remains optional for the local editor.
 
 ### Transport
@@ -39,17 +39,18 @@ Business model: the same software runs on the user's hardware for free, or on ou
 Reuse ADR 0003 as is: the relay is the control plane (authorize, signal, fallback), a WebRTC data channel is the fast path.
 
 - The host holds one outbound WebSocket to the relay, opened with a token signed by its key. No inbound port, no port forwarding, no tunnel software.
-- The relay's per-session Durable Object becomes per-host. The client's admission is the Worker's, as today: Supabase session, then `hosts.owner_user_id = user`, not revoked.
-- 0003 keeps the editor channel and documents on the relay because the visitor is an untrusted browser on a foreign origin. Here the client is the owner's editor on `oh.feega.app`, and the editor protocol (the messages the extension webview and the host already exchange) is plain frames. Decision: in host mode the data channel carries the editor protocol too, with the same `PeerHello` pin. The relay stays the fallback. The preview iframe keeps the 0003 path (service worker on the host origin, static GETs over the channel, the rest on the relay).
-- Always-on hosts behind symmetric NAT will use the relay for everything. ADR 0003 rejected TURN; revisit with relay fallback numbers from the end-to-end ticket before adding it. Fallback traffic needs a monthly quota per host.
+- The relay's per-session Durable Object becomes per-host. The client's admission is the Worker's, as today: Supabase session, then membership of `hosts.org_id` with a role that allows access, host not revoked.
+- 0003 keeps the editor channel and documents on the relay because the visitor is an untrusted browser on a foreign origin. Here the client is a member's editor on `oh.feega.app`, and the editor protocol (the messages the extension webview and the host already exchange) is plain frames. Decision: in host mode the data channel carries the editor protocol too, with the same `PeerHello` pin. The relay stays the fallback. The preview iframe keeps the 0003 path (service worker on the host origin, static GETs over the channel, the rest on the relay).
+- Always-on hosts behind symmetric NAT will use the relay for everything. ADR 0003 rejected TURN; revisit with relay fallback numbers from the end-to-end ticket before adding it. Fallback traffic has a monthly fair-use cap per host (Relay fallback cap).
 - Protocol version in the first frame. The web client ships continuously and a host updates when the user runs `npx`, so the client supports the current and the previous two protocol versions and tells the user to update a host that is older.
 
 ### Many clients at once
 
-The host is the single writer (ADR 0001). A client is a guest with role `owner`.
+The host is the single writer (ADR 0001). A client is a guest with the role of its member.
 
 - State splits in two. Host-wide: workspace, projects, running dev servers, agent runs, change history. Per client: selection, viewport, open panels, cursor. The first is shared and survives; the second dies with the client.
 - Every client sees presence and the soft locks of ADR 0001. Edits go through the host queue in arrival order.
+- Every client is attributed to its org member; presence shows who is where.
 - Phone and laptop can attach together. Both receive the same event stream; neither is primary.
 
 ### Sessions survive disconnects
@@ -72,20 +73,34 @@ The host is a guest in the user's repos. It must be safe to run next to a termin
 - **Locks.** One `.feega/host.lock` per workspace so two hosts do not drive the same folder; a second `npx feega host` refuses with the first one's name.
 - **Terminal.** Agent runs are pty children of the host. Attaching a terminal to a run (a tmux-compatible view) is not in v1; see Not decided.
 
+### Team sharing
+
+- A host belongs to an org (`hosts.org_id`); the owner is the member who paired it. Sharing is on by default for org members and the owner can turn it off per host.
+- Roles follow the existing org roles. Viewers see the editor and the preview but cannot start agent runs or edit. Everyone else acts through the host queue, attributed to their member.
+- The owner and admins can revoke the host and any member's access. Removing a member from the org closes that member's sockets.
+- Client tokens carry the member id and role; the relay stamps both on every offer and the host enforces the role.
+
 ### Security
 
 Remote access to a machine that runs code is remote code execution if the account falls. The design assumes that.
 
 | Threat | Answer |
 |---|---|
-| Someone else opens my host | Admission needs the owner's session and `hosts.owner_user_id`. The host checks the owner id the relay stamps on every offer (0003: identity comes from the Durable Object, never from the client) and drops any other |
-| Stolen account password or session | Remote access is off until the owner turns it on at pairing. A browser or desktop seen for the first time needs approval from the terminal or from an already trusted client. Trusted devices are listed and revocable |
-| Revocation | Revoke on the account page or `npx feega host revoke`. The relay closes the host's room and every client socket at once and rejects the host's key. Client tokens live 10 minutes. A host that loses the relay closes its data channels (0003, Closing) |
+| Someone outside the org opens a host | Admission needs a session of an org member with access to the host. The host checks the member id and role the relay stamps on every offer (0003: identity comes from the Durable Object, never from the client) and drops any other |
+| A member does more than their role | The host enforces the stamped role: viewers cannot run agents or edit. Actions are logged with the member id |
+| Stolen account password or session | Remote access is off until the owner turns it on at pairing. Sharing with the team can be switched off per host. A browser or desktop seen for the first time needs approval from the terminal or from an already trusted client. Trusted devices are listed and revocable |
+| Revocation | The owner or an admin revokes on the account page, or the owner with `npx feega host revoke`; an admin can also revoke one member's access. The relay closes the host's room and every client socket at once and rejects the host's key. Client tokens live 10 minutes. A host that loses the relay closes its data channels (0003, Closing) |
 | Host as a door into the LAN or the disk | No shell and no raw filesystem API in v1. The protocol exposes editor operations, agent runs and dev servers of the workspace roots listed in `~/.feega/host.json`. Paths are checked against those roots |
 | Inbound attack surface | None: outbound connection only |
 | Hostile relay | Same stance as 0003: it can read relayed traffic. The data channel is pinned with DTLS fingerprints, so a direct connection is not readable by the relay |
 | Forgotten host with a valid key | `last_seen_at` shown on the account page; a host unseen for 30 days is revoked by the server and must be paired again |
 | Audit | The host logs pairing, new device approvals, agent runs and revokes locally; the account page shows the same events |
+
+### Relay fallback cap
+
+- Fallback bytes through the relay are free under a fair-use cap per host: **10 GB per month** to start, a single constant (`RELAY_FALLBACK_CAP_BYTES`) in one place, read by the relay and the account page. Direct (p2p) traffic does not count.
+- Over the cap the free plan is throttled, never cut. Pro has a higher cap, set in the same place.
+- The figure is provisional. Ticket 12 measures the real fallback ratio from the `share_p2p` and `share_fallback` telemetry and the number is fixed from that data.
 
 ### Resource limits
 
@@ -102,7 +117,7 @@ Remote access to a machine that runs code is remote code execution if the accoun
 
 ### Cloud is the same host
 
-Feega Cloud hosts run `npx feega host` on our machines, paired to the owner's account by a server-side flow. The sandbox provider port (`cloud-sandbox/provider.ts`) becomes the host provisioner: create machine, start host, stop on idle, resume. `docs/research/sandbox-providers-2026-12.md` prices the options. Today's Cloud session (a browser VM or a Vercel sandbox driven from the page) is a separate runtime and is not replaced by this ADR; Cloud hosts are a third runtime that arrives when tickets 1 to 6 are done.
+Feega Cloud hosts run `npx feega host` on our machines, paired to the owner's account by a server-side flow. The first provider is Vercel Sandbox. `cost.ts` books 100% CPU today; it is fixed to measure real active CPU first, then Fly is decided with that data. The sandbox provider port (`cloud-sandbox/provider.ts`) becomes the host provisioner: create machine, start host, stop on idle, resume. `docs/research/sandbox-providers-2026-12.md` prices the options. Today's Cloud session (a browser VM or a Vercel sandbox driven from the page) is a separate runtime and is not replaced by this ADR; Cloud hosts are a third runtime that arrives when tickets 1 to 6 are done.
 
 ## Consequences
 
@@ -110,13 +125,13 @@ Feega Cloud hosts run `npx feega host` on our machines, paired to the owner's ac
 - Pairing adds a registry (`hosts`) and an admission rule to the relay; everything else is reuse.
 - The always-on host is a long-lived credentialed process on the user's machine. Revocation, approval of new devices and the root allow-list are not optional features.
 - ADR 0001 says the owner of a share needs a Cloud plan. Host mode must not: the owner of a host is not on a plan. Share links created from a host keep the 0001 rule.
-- Relay fallback traffic for dev servers has real cost; quotas ship with the first version.
+- Relay fallback traffic for dev servers has real cost; the fair-use cap ships with the first version.
 - The web editor at `oh.feega.app/app/hosts/<id>` is a new surface: it is the remote editor of ADR 0001 with the owner role, served for a permanent host.
 
 ## Not decided here
 
 - A tmux-compatible terminal view of agent runs.
 - Wake on LAN, power management and "host asleep" handling on laptops.
-- Organisation hosts shared by a team (this ADR is owner only; hosts and integrations are team level elsewhere, so the schema carries `org_id` and `owner_user_id` separately).
-- TURN.
+- TURN, until the fallback numbers are in.
 - Price of Cloud hosts. The research page gives cost per session-month; price is a separate decision.
+- Final value of the fallback cap and the Pro cap.
