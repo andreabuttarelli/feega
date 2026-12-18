@@ -615,6 +615,7 @@ import { canvasSurface } from './canvas-surface';
   let canvasShown = $state<CanvasKind | null>(null);
   const PAGE_MODES = new Set([EditorMode.Design, EditorMode.Flows]);
   let opensOnFlows = $state(PAGE_MODES.has(DEFAULT_EDITOR_MODE));
+  let modePicked = false;
   let projectRoutes = $state<PageRoute[]>([]);
   let projectComponents = $state<ComponentRow[]>([]);
   let componentsListing = $state(Listing.Loading);
@@ -2571,8 +2572,8 @@ import { canvasSurface } from './canvas-surface';
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     sourcesShown = (prefs.problemSources ?? sourcesShown) as ProblemOrigin[];
     badgeVisibility = prefs.problemsHidden ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
-    editorMode = editorModeOf(prefs.editorMode);
-    opensOnFlows = PAGE_MODES.has(editorMode);
+    editorMode = modePicked ? editorMode : editorModeOf(prefs.editorMode);
+    opensOnFlows = !modePicked && PAGE_MODES.has(editorMode);
     opensOnFlows && toHost({ kind: ToHost.Routes });
     tab = DEFAULT_TAB;
     editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
@@ -2810,6 +2811,8 @@ import { canvasSurface } from './canvas-surface';
   let modeSwitching = $state(false);
 
   function pickSwitch(next: SwitchMode) {
+    modePicked = true;
+    opensOnFlows = false;
     pageFocus = next === SwitchMode.Design ? pagedRoute() : null;
     agentFocus.overlay = dockShown;
     modeSwitching = true;

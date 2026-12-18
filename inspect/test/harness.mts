@@ -122,7 +122,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -787,7 +787,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   await page.goto(`http://127.0.0.1:${PANEL_PORT}/${visitor ? '?content' : ''}`);
   const frame = page.frameLocator('[data-testid=app-frame]');
-  await page.locator('[data-testid=pages-canvas], .overlay').and(page.locator(':visible')).first().waitFor({ timeout: 240_000 });
+  if (options.startupSwitch) {
+    await page.locator(`[data-testid=${options.startupSwitch}-mode]`).click();
+  } else {
+    await page.locator('[data-testid=pages-canvas], .overlay').and(page.locator(':visible')).first().waitFor({ timeout: 240_000 });
+  }
 
   let nextPick = 0;
   const CANVAS_FRAME = '[data-testid=pages-canvas] [data-key$="::desktop"] iframe';
