@@ -122,6 +122,10 @@
 
   .tail {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    width: 100%;
     gap: 0.5em;
   }
 
@@ -141,6 +145,7 @@
     font: inherit;
     font-size: max(var(--label), 22px);
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
   }
 
