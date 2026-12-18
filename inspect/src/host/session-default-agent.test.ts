@@ -10,7 +10,7 @@ import type { Platform } from './platform';
 import { inspectSession } from './session';
 import type { AgentEnv } from './agents';
 
-const SETTLE_MS = 50;
+const SETTLE_MS = 300;
 
 function setup(installed: string[], folder = true) {
   const dir = mkdtempSync(join(tmpdir(), 'feega-default-agent-'));

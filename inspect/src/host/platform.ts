@@ -30,6 +30,7 @@ export enum Stored {
   History = 'feegaInspect.history',
   App = 'feegaInspect.app',
   ShareNotice = 'feegaInspect.shareNotice',
+  SettingsNotice = 'feegaInspect.settingsNotice',
   Pids = 'feegaInspect.pids',
   SkillHint = 'feegaInspect.skillHint',
   SkillHintShown = 'feegaInspect.skillHintShown',
@@ -106,6 +107,7 @@ export type Platform = Transport & {
   adapterDir?: string;
   chatImagesDir?: string;
   dictationDir?: string;
+  backupHome?: string;
   flowsCacheDir?: string;
   alerts?: AlertPort;
   report?: NudgePort;

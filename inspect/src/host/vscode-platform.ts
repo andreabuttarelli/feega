@@ -221,6 +221,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     adapterDir: join(context.globalStorageUri.fsPath, 'adapters'),
     chatImagesDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'chat-images'),
     dictationDir: join(context.globalStorageUri.fsPath, 'dictation'),
+    backupHome: homedir(),
     flowsCacheDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'flows-cache'),
     agents: () => machineAgents(vscode.env.appName, vscode.extensions.all.map((extension) => extension.id.toLowerCase())),
     usage: vsCodeUsage(context),

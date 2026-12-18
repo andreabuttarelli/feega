@@ -360,6 +360,7 @@ import { canvasSurface } from './canvas-surface';
   import { rosterHeard } from './roster.svelte';
   import { branch, branchHeard } from './branch-state.svelte';
   import { gitHeard } from './git-state.svelte';
+  import { settingsHeard } from './settings-state.svelte';
   import { visualHeard } from './visual-state.svelte';
   import { visualShots } from './visual-shots';
   import { downscaledPair } from './shot-scale';
@@ -2757,6 +2758,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Adapters]: (m) => (adapters = m.rows),
     [ToView.AiChats]: aiHeard,
     [ToView.Git]: gitHeard,
+    [ToView.SettingsBackups]: settingsHeard,
     [ToView.GitResult]: gitHeard,
     [ToView.GitBranches]: branchHeard,
     [ToView.GitBranchResult]: branchHeard,

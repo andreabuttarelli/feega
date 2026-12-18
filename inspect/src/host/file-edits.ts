@@ -38,6 +38,7 @@ import { scanMotion } from '@feega/live-edit/motion-scan';
 import { planDesign, scanDesign, type DesignEdit, type Item } from '@feega/live-edit/design-system';
 import { scanTypography } from '@feega/live-edit/type-styles';
 import { scanButtons } from '@feega/live-edit/detached-buttons';
+import { isSettings } from './settings-safe/settings-path';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
 import { planLink, scanUnlinked, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
 import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
@@ -658,11 +659,23 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: CHANGED_SINCE };
     }
     from.pop();
-    await Promise.all(step.map((s) => staged(s.full, s[expect], s[write], s.encoding, s.variant)));
-    await Promise.all(step.map((s) => put(s.full, s[write], s.encoding, s.variant)));
+    const touched = step.filter((s) => !(keepSettings && isSettings(relative(root, s.full))));
+    await Promise.all(touched.map((s) => staged(s.full, s[expect], s[write], s.encoding, s.variant)));
+    await Promise.all(touched.map((s) => put(s.full, s[write], s.encoding, s.variant)));
     to.push(step);
     await checkpointed(kind, step, paths.get(step)!, expect, write);
     return { ok: true, path: step[0]?.full ?? '', written: '' };
+  }
+
+  let keepSettings = false;
+
+  async function undoKeepingSettings(): Promise<Written> {
+    keepSettings = true;
+    try {
+      return await undoStep();
+    } finally {
+      keepSettings = false;
+    }
   }
 
   async function undoStep(): Promise<Written> {
@@ -828,7 +841,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   async function sessionDiscarded(): Promise<Written> {
     meta = { at: '', prop: 'discard', value: 'session', scope: '' };
     const plan = await checkpoints!.discardPlan();
-    const changes = plan.restore.map((r) => {
+    const changes = plan.restore.filter((r) => !isSettings(r.path)).map((r) => {
       const before = textOf(r.before);
       const after = textOf(r.after);
 
@@ -933,6 +946,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     go: (at: string, ask: GoAsk) => inTurn(() => goWritten(at, ask)),
     discardSession: () => inTurn(sessionDiscarded),
     undo: () => inTurn(undoStep),
+    undoKeepingSettings: () => inTurn(undoKeepingSettings),
     redo: () => inTurn(redoStep),
     undoThrough: (id: number) => inTurn(() => undoThroughStep(id)),
     later: (id: number): Change[] => {

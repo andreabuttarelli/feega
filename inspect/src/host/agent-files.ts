@@ -1,5 +1,6 @@
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeAtomic } from './settings-safe/atomic-write';
 import { DEFAULT_AGENTS, LEGACY_SEEDS, newAgent, agentFromMarkdown, agentToMarkdown, type AgentDef } from '../agents/agent-def';
 
 const DIR = join('.feega', 'agents');
@@ -16,8 +17,7 @@ const fileOf = (root: string, slug: string): string => {
 
 export async function saveAgent(root: string, agent: AgentDef): Promise<void> {
   const file = fileOf(root, agent.slug);
-  await mkdir(join(root, DIR), { recursive: true });
-  await writeFile(file, agentToMarkdown(agent));
+  await writeAtomic(file, agentToMarkdown(agent));
 }
 
 export async function removeAgent(root: string, slug: string): Promise<void> {
@@ -72,7 +72,7 @@ export async function withTeam(root: string, provider: string | null): Promise<A
   const taken = new Set(agents.map((agent) => agent.slug));
   const team = DEFAULT_AGENTS.filter((agent) => !taken.has(agent.slug)).map((agent) => ({ ...agent, provider }));
   await Promise.all(team.map((agent) => saveAgent(root, agent)));
-  await writeFile(join(root, DIR, TEAM_MARK), '');
+  await writeAtomic(join(root, DIR, TEAM_MARK), '');
 
   return loadAgents(root);
 }

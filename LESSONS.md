@@ -2031,3 +2031,10 @@ server prima di rispondere. Mossa: `git-worktrees` collega `node_modules` del pr
 la ignora, `check-ignore`), la sessione avvia il dev server del worktree appena il run parte (`agent-runs/warm.ts`)
 e parcheggia quello principale invece di fermarlo, così Follow e Back lo riprendono già acceso. La misura vera sta in
 `inspect/test/follow-real-timing.mts` (sessione reale); l'harness con `useRoot` finto non vede nulla.
+
+## Impostazioni di progetto cancellate da Discard all
+
+- Segnale: dopo "Discard all" spariscono `.feega/agents`, `.feega/swarm.json`, `.feega/flows`. Causa: i file `.feega/**` creati da un agente o da Feega entrano nella sessione come file nuovi, e il discard (`discardPlan`) e l'undo (`replay`) rimuovono i file nuovi; essendo untracked, git non ne ha copia. Mossa: `isSettings` esclude `.feega/**` da discard e undo in `file-edits.ts`, e `settingsGuard` salva una copia in `.git/feega-backup/` e in `~/.feega/backups/<progetto>/` prima di ogni azione distruttiva (discard, revert, cambio branch, rimozione worktree, apply) e a ogni modifica, con debounce. Test: `file-edits-settings.test.ts`, `session-settings.test.ts`.
+- Segnale: file in `.feega` troncato dopo un crash. Mossa: le scritture passano da `writeAtomic` (temp + rename), mai da `writeFile` diretto.
+- Un recupero dopo il fatto non esiste per i file untracked: `git fsck` non trova nulla. La copia va fatta prima, e `.feega/` va committata.
+

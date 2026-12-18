@@ -1,5 +1,6 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, normalize, sep } from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { join, normalize, sep } from 'node:path';
+import { writeAtomic } from './settings-safe/atomic-write';
 import { flowLayoutFile, parseFlowLayout, serializeFlowLayout, type FlowLayout } from './flow-layout-file';
 import { flowFile, notesFile, parseFlow, parseNotes, serializeFlow, serializeNotes, type Flow, type FlowImage, type LoadedFlow, type Note } from './flow-record';
 
@@ -20,8 +21,7 @@ function insideFlows(root: string, path: string): string {
 }
 
 async function write(file: string, content: string | Buffer) {
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, content);
+  await writeAtomic(file, content);
 }
 
 export async function saveFlow(root: string, flow: Flow, images: FlowImage[]): Promise<void> {

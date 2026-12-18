@@ -238,6 +238,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     adapterDir: join(cacheRoot(env), ADAPTERS_DIR),
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     dictationDir: join(cacheRoot(env), DICTATION_DIR),
+    backupHome: homedir(),
     flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),
     agents: () => machineAgents(),
     usage: {

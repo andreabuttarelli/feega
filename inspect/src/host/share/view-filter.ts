@@ -169,6 +169,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.StarPrompt]: Show.Nobody,
   [ToView.SkillHint]: Show.Nobody,
   [ToView.Notices]: Show.Nobody,
+  [ToView.SettingsBackups]: Show.Nobody,
   [ToView.Plugin]: Show.Nobody,
   [ToView.Plugins]: Show.Nobody,
   [ToView.ClientPreview]: Show.Nobody,

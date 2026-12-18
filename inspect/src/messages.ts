@@ -49,6 +49,7 @@ import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
 import type { Notices } from './host/whats-new';
+import type { Snapshot as SettingsSnapshot } from './host/settings-safe/snapshot';
 import type { PageRoute } from './host/page-route';
 import type { ComponentRow } from './host/component-list';
 import type { CachedPreview, PreviewVariant } from './host/component-previews';
@@ -422,6 +423,9 @@ export enum ToHost {
   Redo = 'redo',
   SessionApply = 'session-apply',
   SessionDiscard = 'session-discard',
+  SettingsList = 'settings-list',
+  SettingsRestore = 'settings-restore',
+  SettingsNoticeDismiss = 'settings-notice-dismiss',
   EditDestination = 'edit-destination',
   EditEnd = 'edit-end',
   EditAnswer = 'edit-answer',
@@ -713,6 +717,8 @@ export type ReviewRow = { state: ReviewState.Running } | { state: ReviewState.Do
 
 export type TextChange = { was: string; now: string };
 
+export type { SettingsSnapshot };
+
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
 export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
@@ -912,6 +918,7 @@ export enum ToView {
   ComponentPreviews = 'componentPreviews',
   FilesChanged = 'files-changed',
   Notices = 'notices',
+  SettingsBackups = 'settings-backups',
   Logs = 'logs'
 }
 
@@ -1023,6 +1030,9 @@ export type HostMessage =
   | { kind: ToHost.Redo }
   | { kind: ToHost.SessionApply }
   | { kind: ToHost.SessionDiscard }
+  | { kind: ToHost.SettingsList }
+  | { kind: ToHost.SettingsRestore; id: string }
+  | { kind: ToHost.SettingsNoticeDismiss }
   | { kind: ToHost.EditDestination; destination: EditDestination }
   | { kind: ToHost.EditEnd; ending: EditEnding }
   | { kind: ToHost.EditAnswer; id: number; yes: boolean }
@@ -1295,6 +1305,7 @@ export type ViewMessage =
   | { kind: ToView.ComponentPreviews; previews: CachedPreview[] }
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
+  | { kind: ToView.SettingsBackups; snapshots: SettingsSnapshot[]; unsafe: boolean }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
   | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string; notices?: string[] }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
