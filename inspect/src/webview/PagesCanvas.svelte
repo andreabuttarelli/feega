@@ -62,7 +62,7 @@
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
   import { Freezing } from './canvas-pool';
-  import { PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, type Measured } from './page-view';
+  import { PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, loadKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -278,7 +278,7 @@
     if (moving) {
       return;
     }
-    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...nearby.filter(wanted)].map(jobOf), view, viewport, focus === null ? [] : pageKeys(focus));
+    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...nearby.filter(wanted)].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus));
     refreshing = queue.stale();
   });
 
@@ -1408,7 +1408,7 @@
   slotOf={deviceSlot}
   nameOf={cards.nameOf}
   holdBack={cards.holdBack}
-  pinned={[...(focus === null ? [] : pageKeys(focus)), ...pinned, ...(selected ? [selected] : [])]}
+  pinned={[...(focus === null ? [] : loadKeys(focus)), ...pinned, ...(selected ? [selected] : [])]}
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}

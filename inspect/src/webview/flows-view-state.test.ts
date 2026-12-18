@@ -53,9 +53,9 @@ describe('the Flows canvas state kept per project', () => {
   });
 
   it('keeps only real extra devices and string lists', () => {
-    const state = parseFlowsView({ ...saved, devices: { '/': [Size.Phone, 'watch', Size.Desktop], '/a': 'phone' }, open: ['/a', 3], navOpen: 'x' });
+    const state = parseFlowsView({ ...saved, devices: { '/': [Size.Phone, Size.Xl, 'watch', Size.Desktop], '/a': 'phone' }, open: ['/a', 3], navOpen: 'x' });
 
-    expect(state.devices).toEqual({ '/': [Size.Phone] });
+    expect(state.devices).toEqual({ '/': [Size.Phone, Size.Xl] });
     expect(state.open).toEqual(['/a']);
     expect(state.navOpen).toEqual([]);
   });

@@ -33,6 +33,14 @@ function setup(max = 2) {
 }
 
 describe('snapQueue ordering', () => {
+  it('starts the urgent frames in the order given', () => {
+    const { queue, started } = setup(1);
+
+    queue.want([job('xl', 0), job('desktop', 100), job('phone', 200)], VIEW, VIEWPORT, ['desktop', 'phone', 'xl']);
+
+    expect(started).toEqual(['desktop', 'phone', 'xl']);
+  });
+
   it('starts the frames nearest the viewport centre first', () => {
     const { queue, started } = setup();
 

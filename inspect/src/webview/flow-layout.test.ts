@@ -37,6 +37,7 @@ describe('columnsOfPages', () => {
 describe('devices on a card', () => {
   it('shows the desktop card alone until a device is asked for', () => {
     expect(shownDevices({}, '/a')).toEqual([Size.Desktop]);
+    expect(shownDevices({ '/a': [Size.Phone, Size.Xl, Size.Tablet] }, '/a')).toEqual([Size.Desktop, Size.Xl, Size.Tablet, Size.Phone]);
   });
 
   it('adds a device after the desktop and drops it again', () => {

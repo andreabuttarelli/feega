@@ -4,6 +4,7 @@ import { ViewportMode, clampWidth, frameBox } from '@feega/properties-panel/view
 export enum Size {
   Full = 'full',
   Desktop = 'desktop',
+  Xl = 'xl',
   Laptop = 'laptop',
   TabletLandscape = 'tablet-landscape',
   Tablet = 'tablet',
@@ -40,6 +41,7 @@ const device = (label: string, width: number, height: number, frame: DeviceFrame
 export const SIZES: Record<Size, SizeSpec> = {
   [Size.Full]: { label: 'Full', width: null, height: null, key: '1' },
   [Size.Desktop]: { label: 'Desktop', width: DEVICES[Device.Desktop].width, height: 900, key: '2' },
+  [Size.Xl]: { label: 'XL', width: 1920, height: 1080, key: null },
   [Size.Laptop]: { label: 'Laptop', width: 1280, height: 800, key: null },
   [Size.TabletLandscape]: { label: 'Tablet landscape', width: 1024, height: 768, key: null },
   [Size.Tablet]: { label: 'Tablet', width: DEVICES[Device.Tablet].width, height: 1024, key: '3' },

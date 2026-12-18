@@ -5,7 +5,7 @@ import { SIZES, Size } from './sizes';
 export const MIN_SIDE = 320;
 export const NEIGHBOUR_GAP = 360;
 
-export const DEVICE_SIZES = [Size.Desktop, Size.Tablet, Size.Phone];
+export const DEVICE_SIZES = [Size.Desktop, Size.Xl, Size.Tablet, Size.Phone];
 
 export enum Handle {
   North = 'n',

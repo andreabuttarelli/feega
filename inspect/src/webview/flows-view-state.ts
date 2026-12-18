@@ -1,11 +1,11 @@
 import type { CanvasView } from './canvas-view';
-import type { Devices } from './flow-layout';
+import { EXTRA_DEVICES, type Devices } from './flow-layout';
 import { Size } from './sizes';
 import { parseRuns, type PastRun } from './swarm-runs';
 
 export const FLOWS_VIEW_VERSION = 1;
 
-const EXTRA_SIZES = new Set<string>([Size.Tablet, Size.Phone]);
+const EXTRA_SIZES = new Set<string>(EXTRA_DEVICES);
 
 export type FlowsViewState = { v: number; view: CanvasView | null; devices: Devices; open: string[]; navOpen: string[]; externals: string[]; runs: PastRun[]; removed: string[] };
 

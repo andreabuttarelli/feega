@@ -185,7 +185,7 @@ describe('frameTarget', () => {
   it('keeps a frame past desktop on the base when the project has no breakpoint above it', () => {
     const none = { direction: Direction.MobileFirst, points: [{ name: 'md', px: 768 }] };
 
-    expect(frameTarget(FOLLOW, 1920, none)).toEqual({ target: ALL_SIZES, device: '1920px' });
+    expect(frameTarget(FOLLOW, 1920, none)).toEqual({ target: ALL_SIZES, device: 'XL' });
   });
 
   it('follows the real frame width, not the preset name', () => {

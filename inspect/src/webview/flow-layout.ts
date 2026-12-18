@@ -8,7 +8,7 @@ export const FLOW_ROW_HEAD = 180;
 export const BAND_GAP = 640;
 
 const HOME = '/';
-const EXTRA_DEVICES = [Size.Tablet, Size.Phone];
+export const EXTRA_DEVICES = [Size.Xl, Size.Tablet, Size.Phone];
 
 export type Devices = Record<string, Size[]>;
 

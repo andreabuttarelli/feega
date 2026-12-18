@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusedKey, liveKeys, nextPages, pageHeights, pageKeys, prefetchFrames } from './page-view';
+import { focusedKey, liveKeys, loadKeys, nextPages, pageHeights, pageKeys, prefetchFrames } from './page-view';
 
 describe('page heights', () => {
   const targetOf = (key: string) => (key.startsWith('/blog/[slug]') ? '/blog/b' : key.split('::')[0]);
@@ -29,8 +29,8 @@ describe('page heights', () => {
 });
 
 describe('page view', () => {
-  it('shows the page at desktop, tablet and phone', () => {
-    expect(pageKeys('/pricing')).toEqual(['/pricing::desktop', '/pricing::tablet', '/pricing::phone']);
+  it('shows the page at desktop, XL, tablet and phone', () => {
+    expect(pageKeys('/pricing')).toEqual(['/pricing::desktop', '/pricing::xl', '/pricing::tablet', '/pricing::phone']);
   });
 
   it('focuses the desktop frame until another one is selected', () => {
@@ -40,8 +40,16 @@ describe('page view', () => {
   });
 
   it('keeps every device of the page live, the focused one first', () => {
-    expect(liveKeys('/pricing', null)).toEqual(['/pricing::desktop', '/pricing::tablet', '/pricing::phone']);
-    expect(liveKeys('/pricing', '/pricing::phone')).toEqual(['/pricing::phone', '/pricing::desktop', '/pricing::tablet']);
+    expect(liveKeys('/pricing', null)).toEqual(['/pricing::desktop', '/pricing::tablet', '/pricing::phone', '/pricing::xl']);
+    expect(liveKeys('/pricing', '/pricing::phone')).toEqual(['/pricing::phone', '/pricing::desktop', '/pricing::tablet', '/pricing::xl']);
+  });
+
+  it('loads the XL frame last', () => {
+    expect(loadKeys('/pricing')).toEqual(['/pricing::desktop', '/pricing::tablet', '/pricing::phone', '/pricing::xl']);
+  });
+
+  it('keeps the focused XL frame first among the live ones', () => {
+    expect(liveKeys('/pricing', '/pricing::xl')).toEqual(['/pricing::xl', '/pricing::desktop', '/pricing::tablet', '/pricing::phone']);
   });
 
   it('prefetches the pages next to the open one in the list, the following one first', () => {
@@ -64,14 +72,16 @@ describe('page view', () => {
 
     expect(frames.map((f) => [f.key, f.target])).toEqual([
       ['/blog/[slug]::desktop', '/blog/hello'],
+      ['/blog/[slug]::xl', '/blog/hello'],
       ['/blog/[slug]::tablet', '/blog/hello'],
       ['/blog/[slug]::phone', '/blog/hello']
     ]);
     expect(frames.map((f) => [f.width, f.height])).toEqual([
       [1440, 900],
+      [1920, 1080],
       [768, 1024],
       [390, 844]
     ]);
-    expect(prefetchFrames(rows, '/blog/[slug]').map((f) => f.key)).toEqual(['/::desktop', '/::tablet', '/::phone']);
+    expect(prefetchFrames(rows, '/blog/[slug]').map((f) => f.key)).toEqual(['/::desktop', '/::xl', '/::tablet', '/::phone']);
   });
 });

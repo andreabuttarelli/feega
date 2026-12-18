@@ -11,6 +11,14 @@ it('caps live frames at twelve', () => {
   expect(LIVE_CAP).toBe(12);
 });
 
+describe('liveSet pinned order', () => {
+  it('lists the pinned frames in the order given, not the layout order', () => {
+    const [desktop, tablet, phone] = frames.slice(0, 3).map((f) => f.key);
+
+    expect(liveSet(frames, home, viewport, [], 0, LIVE_CAP, [phone, desktop, tablet])).toEqual([phone, desktop, tablet]);
+  });
+});
+
 describe('visibleKeys', () => {
   it('lists the frames that touch the viewport', () => {
     const keys = visibleKeys(frames, home, viewport, 0);

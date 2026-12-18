@@ -27,7 +27,7 @@ export function liveSet(frames: Placed[], view: CanvasView, viewport: Viewport, 
   const held = (f: Placed) => current.includes(f.key);
   const rank = (f: Placed) => gapToCentre(f, view, viewport) - (held(f) ? STICKY_PULL : 0);
 
-  const kept = frames.filter((f) => f.target !== null && pinned.includes(f.key)).map((f) => f.key);
+  const kept = pinned.filter((key) => frames.some((f) => f.key === key && f.target !== null));
   const seen = frames
     .filter((f) => f.target !== null && !pinned.includes(f.key) && (f.width * view.scale >= minWidth || !tiny(f.key)) && touches(f, view, viewport, prefetchMargin(viewport) + (held(f) ? STICKY_MARGIN : 0)))
     .sort((a, b) => rank(a) - rank(b))

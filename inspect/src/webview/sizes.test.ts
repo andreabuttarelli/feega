@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Size, SIZES, Snap, fitOf, frameOf, pageBoxOf, rotated, sizeForKey, snapped } from './sizes';
+import { PRESETS, Size, SIZES, Snap, fitOf, frameOf, pageBoxOf, rotated, sizeForKey, snapped } from './sizes';
 
 describe('preview sizes', () => {
   it('full fills the panel at 100%', () => {
@@ -24,6 +24,11 @@ describe('preview sizes', () => {
 
   it('keys 1 to 4 pick full, desktop, tablet, phone', () => {
     expect(['1', '2', '3', '4'].map(sizeForKey)).toEqual([Size.Full, Size.Desktop, Size.Tablet, Size.Phone]);
+  });
+
+  it('XL is 1920 by 1080, labelled XL, right after desktop in the presets', () => {
+    expect([SIZES[Size.Xl].width, SIZES[Size.Xl].height, SIZES[Size.Xl].label]).toEqual([1920, 1080, 'XL']);
+    expect(PRESETS[PRESETS.indexOf(Size.Desktop) + 1]).toBe(Size.Xl);
   });
 
   it('dragging near a preset snaps to it', () => {
