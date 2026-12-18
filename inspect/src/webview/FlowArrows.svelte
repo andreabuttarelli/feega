@@ -64,7 +64,7 @@
   .line {
     fill: none;
     stroke: var(--ui-accent);
-    stroke-width: 1.5px;
+    stroke-width: 2.5px;
     stroke-linecap: round;
     stroke-opacity: var(--line-alpha);
     vector-effect: non-scaling-stroke;
@@ -96,13 +96,13 @@
   }
 
   .active .line {
-    stroke-width: 2px;
+    stroke-width: 3.5px;
     stroke-opacity: 1;
   }
 
   .lit .line {
     stroke: var(--lit);
-    stroke-width: 3px;
+    stroke-width: 4px;
     stroke-opacity: 1;
   }
 
@@ -114,6 +114,11 @@
   .head {
     fill: var(--ui-accent);
     fill-opacity: 0.9;
+    stroke: var(--ui-accent);
+    stroke-opacity: 0.9;
+    stroke-width: 2.5px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
 
   .active .head {
@@ -168,7 +173,7 @@
     rx: calc(3px / var(--zoom));
     fill: color-mix(in srgb, var(--ui-accent) 12%, transparent);
     stroke: var(--ui-accent);
-    stroke-width: 1.5px;
+    stroke-width: 2.5px;
     vector-effect: non-scaling-stroke;
   }
 
