@@ -1,4 +1,5 @@
 import { SOURCE_ATTR } from './runtime.js';
+import { nextFrame } from './rest.js';
 
 export const MOTION_READ = 'feega:motion:read';
 export const MOTION_STATE = 'feega:motion:state';
@@ -165,7 +166,7 @@ export function motionBridge(win, send) {
         }
       }
       if (win.performance.now() < until) {
-        win.requestAnimationFrame(frame);
+        nextFrame(win)(frame);
         return;
       }
       send(state());

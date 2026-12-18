@@ -42,7 +42,8 @@
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
   import Breadcrumb from './Breadcrumb.svelte';
-  import { KEY, type HostMessage, type Pick } from '../messages';
+  import { BRIDGE_READY, KEY, REST, type HostMessage, type Pick } from '../messages';
+  import { restsNow } from './frame-rest';
   import ExampleField from './ExampleField.svelte';
   import { FocusKind, landingOf, type FlowsFocus } from './flows-focus';
   import RecordedFlows from './RecordedFlows.svelte';
@@ -1294,6 +1295,7 @@
   }
 
   function hoverFrame(frame: CanvasFrame | null) {
+    hoveredKey = frame?.key ?? null;
     if (!frame) {
       aimed = null;
       hover.leave();
@@ -1301,6 +1303,44 @@
     }
     hover.enter(frame.route);
   }
+
+  const WAKE_AFTER_CHANGE_MS = 3000;
+  let hoveredKey = $state<string | null>(null);
+  let waking = $state(false);
+  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected), hovered: hoveredKey, waking });
+  const liveCards = () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')].flatMap((el) => (el.contentWindow && el.src ? [{ key: el.closest('[data-key]')!.getAttribute('data-key')!, win: el.contentWindow, origin: new URL(el.src).origin }] : []));
+  const tellRest = (card: { key: string; win: Window; origin: string }) => card.win.postMessage({ type: REST, on: restsNow(card.key, awake) }, card.origin);
+
+  $effect(() => {
+    void awake;
+    untrack(() => liveCards().forEach(tellRest));
+  });
+
+  $effect(() => {
+    if (!changed) {
+      return;
+    }
+    waking = true;
+    const timer = setTimeout(() => (waking = false), WAKE_AFTER_CHANGE_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  function restOnReady(event: MessageEvent) {
+    if (event.data?.type !== BRIDGE_READY) {
+      return;
+    }
+    const card = liveCards().find((one) => one.win === event.source);
+    if (card) {
+      tellRest(card);
+    }
+  }
+
+  $effect(() => {
+    window.addEventListener('message', restOnReady);
+
+    return () => window.removeEventListener('message', restOnReady);
+  });
   const playFrame = $derived(playing === null ? null : (layout.frames.find((f) => f.key === playing) ?? null));
   const NEXT_FRAME_PEEK = 0.25;
   const TOP_MARGIN_PX = 40;

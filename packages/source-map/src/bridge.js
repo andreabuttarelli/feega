@@ -22,6 +22,7 @@ import { HOLD_RELEASE, holdOpen, releaseHold } from './hold.js';
 import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
+import { REST, restable } from './rest.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -116,6 +117,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const siteErrors = nested ? null : watchErrors(win, () => refreshChecked());
   const recorder = nested ? { start: () => undefined, stop: () => undefined } : recorderOf(win, (message) => toParent(message));
   const motion = nested ? {} : motionBridge(win, (message) => (stampSources(doc), toParent(message)));
+  const resting = restable(win);
   const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }));
 
   function checkedNow(answer) {
@@ -209,6 +211,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [HEAD]: () => reply({ type: HEAD_RESULT, head: headOf(doc) }),
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
+    [REST]: (request) => resting.rest(request.on === true),
     [CAPTURE]: (request) => {
       const answer = reply;
       captured(win, request, render).then(

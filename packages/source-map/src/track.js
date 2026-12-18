@@ -1,4 +1,5 @@
 import { SOURCE_ATTR, pageElementOf, rectOf } from './runtime.js';
+import { nextFrame } from './rest.js';
 
 const FRAME_MS = 16;
 
@@ -71,7 +72,7 @@ export function trackRects(win, send) {
       return;
     }
     queued = true;
-    (win.requestAnimationFrame ?? ((run) => win.setTimeout(run, FRAME_MS)))(measure);
+    (nextFrame(win) ?? ((run) => win.setTimeout(run, FRAME_MS)))(measure);
   }
 
   new win.MutationObserver(schedule).observe(doc.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });

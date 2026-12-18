@@ -1,3 +1,5 @@
+import { nextFrame } from './rest.js';
+
 export const PAINTED = 'feega:painted';
 export const PAGE_HEIGHT = 'feega:height';
 
@@ -15,7 +17,7 @@ const afterFrames = (win, count, done) => {
     return;
   }
 
-  return count === 0 ? done() : win.requestAnimationFrame(() => afterFrames(win, count - 1, done));
+  return count === 0 ? done() : nextFrame(win)(() => afterFrames(win, count - 1, done));
 };
 
 export function whenPainted(win, done, { pollMs = IMAGE_POLL_MS } = {}) {
