@@ -57,6 +57,8 @@
   import { lineDiff } from './ai-diff';
   import ChatFooter from './ChatFooter.svelte';
   import { worktreeOf } from './chat-worktree';
+  import RunBanner from './RunBanner.svelte';
+  import { BannerAction } from './run-banner';
   import { branch } from './branch-state.svelte';
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
@@ -166,6 +168,12 @@
   const run = $derived(runsHere.at(0) ?? null);
   const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
   const placeBranch = $derived(run ? run.branch : (branch.view?.branch ?? null));
+  const BANNER_MESSAGES: Record<BannerAction, (id: string) => HostMessage> = {
+    [BannerAction.Follow]: (id) => ({ kind: ToHost.AgentRunEnter, id }),
+    [BannerAction.Back]: () => ({ kind: ToHost.AgentRunLeave }),
+    [BannerAction.Apply]: (id) => ({ kind: ToHost.AgentRunApprove, id })
+  };
+  const bannerAct = (action: BannerAction) => run && host(BANNER_MESSAGES[action](run.id));
   const RUN_NOTE = 'The agent edits a copy of your project. Nothing lands until you approve.';
 
   $effect(() => {
@@ -639,6 +647,7 @@
         {/if}
       </div>
     {/if}
+    <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
     <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
     <div class="send">
       <div class="tools">

@@ -1999,3 +1999,5 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## Agent chat
 
 - Signal: a message to an agent chat gets no reply and a new chat appears in the list. Move: a send to an existing chat answers in that chat; only a send with no chat may start a worktree run. The harness skips `sentFromPanel`, so cover it in `session-agent-runs.test.ts`.
+- Signal: isolating agents by sending each message to a new chat in a new worktree makes replies vanish. Move: a chat keeps its id when it gets a worktree: bind the worktree to the existing chat (`isolate` in `ai-chat.ts`), reopen the agent session in it, never create a second chat.
+- Signal: an agent error says "exited with code null". Move: null means a signal killed it; the message now names the signal. A kill with no signal named is an external one, not an in-app close.

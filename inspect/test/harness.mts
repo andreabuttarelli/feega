@@ -67,6 +67,8 @@ import type { AddPlace } from '@feega/live-edit/add-node';
 import { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { agentRuns } from '../src/host/agent-runs/runs.ts';
+import { agentEntry } from '../src/host/agent-runs/entry.ts';
+import { RunStatus } from '../src/host/agent-runs/run-view.ts';
 import { gitWorktrees } from '../src/host/agent-runs/git-worktrees.ts';
 import { WorktreeKind } from '../src/host/agent-runs/worktrees.ts';
 import { editDestination, type Saved as SavedDestination } from '../src/host/edit-destination/controller.ts';
@@ -255,10 +257,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
           await history();
           return out.ok ? { ok: true } : { ok: false, reason: out.reason };
         },
-        post: (list) => void reply({ kind: ToView.AgentRuns, runs: list }),
+        post: (list) => void (reply({ kind: ToView.AgentRuns, runs: list }), entry.listed(list.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         newId: () => randomUUID().slice(0, 8)
       })
     : undefined;
+  const entry = agentEntry({ find: (id) => runs?.enterable(id) ?? null, where: () => appRoot, useRoot: async () => undefined, post: (entered) => void reply({ kind: ToView.AgentEntered, entered }) });
   const wanted = options.destination ?? (options.session ? { project: appRoot } : undefined);
   let kept = wanted?.saved;
   const destination = wanted
@@ -288,7 +291,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         images: imageStore({ dir: process.env.CHAT_IMAGES_DIR ?? join(tmpdir(), 'feega-harness-images'), maxBytes: IMAGE_CAP_BYTES }),
         alerts: { raise: async () => undefined, clear: () => undefined },
         confirm: async () => true,
-        where: () => `project: ${appRoot}`,
+        where: (dir) => `project: ${dir}`,
         view: () => null,
         adapters: { ready: (id) => installedAdapters.has(id), install: async (id) => void installedAdapters.add(id), launch: () => ({ command: process.execPath, args: [] }) },
         post: reply,
@@ -538,6 +541,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AiSend) {
       const sending = m as unknown as { context: string | null; images: Picture[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
       const by = sending.origin === MessageOrigin.Feega ? { origin: sending.origin, task: sending.task } : undefined;
+      !sending.run && runs && (await ai?.isolate(sending.chat, m.text!));
       void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images, null, by) : ai?.send(m.text!, sending.context, sending.images, sending.chat, by));
     }
     if (m.kind === ToHost.AgentTasks) {
@@ -546,6 +550,12 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AgentRunApprove) {
       await runs?.approve(m.id as string);
+    }
+    if (m.kind === ToHost.AgentRunEnter) {
+      await entry.enter(m.id as string);
+    }
+    if (m.kind === ToHost.AgentRunLeave) {
+      await entry.leave();
     }
     if (m.kind === ToHost.AgentRunReject) {
       await runs?.reject(m.id as string);

@@ -29,10 +29,15 @@ const capitalized = (text: string): string => `${text[0].toUpperCase()}${text.sl
 
 const EXITED = /^the agent exited \(([^)]*)\)(?:: (.+))?$/s;
 
+const SIGNAL = /^SIG[A-Z0-9]+$/;
+
 const crashed = (reason: string, { label }: AgentHelp): string => {
   const [, code, detail] = reason.match(EXITED) ?? [];
   if (code === undefined) {
     return reason;
+  }
+  if (SIGNAL.test(code)) {
+    return `${label} was killed by ${code}.`;
   }
   return detail ? `${label} exited: ${detail}` : `${label} exited with code ${code}.`;
 };

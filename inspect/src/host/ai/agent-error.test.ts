@@ -55,6 +55,10 @@ describe('agentErrorText', () => {
     expect(agentErrorText(AgentErrorClass.Crashed, 'the agent exited (1): Unknown arguments: acp', agent)).toBe('Claude Code exited: Unknown arguments: acp');
   });
 
+  it('names the signal of an agent that was killed', () => {
+    expect(agentErrorText(AgentErrorClass.Crashed, 'the agent exited (SIGKILL)', agent)).toBe('Claude Code was killed by SIGKILL.');
+  });
+
   it('names the exit code of a crashed agent that said nothing', () => {
     expect(agentErrorText(AgentErrorClass.Crashed, 'the agent exited (1)', agent)).toBe('Claude Code exited with code 1.');
   });

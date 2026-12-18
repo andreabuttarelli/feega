@@ -2736,7 +2736,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
     [ToView.AgentRuns]: aiHeard,
-    [ToView.AgentEntered]: (m) => (worktreeEntered = m.entered),
+    [ToView.AgentEntered]: (m) => ((worktreeEntered = m.entered), aiHeard(m)),
     [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
     [ToView.Personas]: (m) => personasShared.listed(m.personas, m.unreadable),
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),

@@ -83,14 +83,15 @@ function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree
   const history = () => sent.flatMap((m) => (m.kind === ToView.History ? [m.changes] : [])).at(-1) ?? [];
   const ask = (text: string, extra: Partial<Extract<HostMessage, { kind: ToHost.AiSend }>> = {}) => handle({ kind: ToHost.AiSend, text, context: null, images: [], run: AcpId.OpenCode, ...extra });
   const reviewed = (count = 1) => eventually(() => runs().filter((r) => r.status === RunStatus.Review).length >= count);
+  const chats = () => (sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? []).map((row) => row.id);
   const entered = () => sent.flatMap((m) => (m.kind === ToView.AgentEntered ? [m.entered] : [])).at(-1) ?? null;
   const worktrees = () => (existsSync(join(parent, '.feega-worktrees')) ? readdirSync(join(parent, '.feega-worktrees')) : []);
 
-  return { mode, parent, dir, sent, told, session, runs, history, ask, reviewed, worktrees, entered, send: (m: HostMessage) => handle(m), read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)) };
+  return { mode, parent, dir, sent, told, session, runs, history, chats, ask, reviewed, worktrees, entered, send: (m: HostMessage) => handle(m), read: (p: string) => readFileSync(join(dir, p), 'utf8'), exists: (p: string) => existsSync(join(dir, p)) };
 }
 
 describe('an agent run from the panel to the working tree', () => {
-  it('answers a message in the chat it was sent to, even with worktree checkout on', async () => {
+  it('answers a message in the chat it was sent to, and moves that chat into a worktree when checkout switches to it', async () => {
     const t = setup({ checkout: AgentCheckout.Main });
     await t.ask('hello');
     await eventually(() => t.sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Done));
@@ -103,8 +104,44 @@ describe('an agent run from the panel to the working tree', () => {
 
     const heard = t.sent.slice(before).flatMap((m) => (m.kind === ToView.AiEvent ? [m.chat] : []));
     expect(new Set(heard)).toEqual(new Set([chat]));
-    expect(t.runs()).toEqual([]);
-    expect(t.worktrees()).toEqual([]);
+    expect(t.runs().map((run) => run.chat)).toEqual([chat]);
+    await t.session.stop();
+  });
+
+  it('keeps one chat and one worktree across turns and leaves the main checkout alone', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await eventually(() => t.chats().length === 1);
+    const [chat] = t.chats();
+
+    await t.send({ kind: ToHost.AiSend, text: 'disk src/Page.svelte', context: null, images: [], chat });
+    await t.reviewed();
+    const [first] = t.runs();
+    await t.send({ kind: ToHost.AiSend, text: 'disk src/Other.svelte', context: null, images: [], chat });
+    await eventually(() => t.runs()[0]?.files.length === 2);
+
+    expect(t.chats()).toEqual([chat]);
+    expect(t.runs().map((run) => run.chat)).toEqual([chat]);
+    expect(t.runs()[0].id).toBe(first.id);
+    expect(t.worktrees()).toHaveLength(1);
+    expect(readFileSync(join(t.parent, '.feega-worktrees', t.worktrees()[0], 'src/Page.svelte'), 'utf8')).toBe(AGENT_TEXT);
+    expect(t.read('src/Page.svelte')).toBe(PAGE);
+    expect(sh(t.dir, 'status', '--porcelain')).toBe('');
+    await t.session.stop();
+  });
+
+  it('runs the agent of a chat inside that chat worktree, and tells it the worktree path, not the project', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await eventually(() => t.chats().length === 1);
+
+    await t.send({ kind: ToHost.AiSend, text: 'echo', context: 'picked <h1>', images: [], chat: t.chats()[0] });
+    await t.reviewed();
+
+    const tree = join(t.parent, '.feega-worktrees', t.worktrees()[0]);
+    const said = t.sent.flatMap((m) => (m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Text ? [m.event.text] : [])).join('');
+    expect(said).toContain(`project: ${tree}`);
+    expect(said).not.toContain(`project: ${t.dir}`);
     await t.session.stop();
   });
 

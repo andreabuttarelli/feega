@@ -1,0 +1,65 @@
+<script lang="ts">
+  import type { Entered } from '../host/agent-runs/entry';
+  import type { RunView } from '../host/agent-runs/run-view';
+  import { BannerAction, bannerOf } from './run-banner';
+
+  type Props = { run: RunView | null; entered: Entered | null; onaction: (action: BannerAction) => void };
+
+  let { run, entered, onaction }: Props = $props();
+
+  const banner = $derived(bannerOf(run, entered));
+
+  const LABELS: Record<BannerAction, string> = {
+    [BannerAction.Follow]: 'Follow',
+    [BannerAction.Back]: 'Back to main checkout',
+    [BannerAction.Apply]: 'Apply'
+  };
+
+  const PRIMARY = [BannerAction.Follow, BannerAction.Back];
+</script>
+
+{#if banner}
+  <div class="banner" data-testid="run-banner" role="status">
+    <span class="text" data-testid="run-banner-text">{banner.text}</span>
+    {#each banner.actions as action (action)}
+      <button type="button" class="act" class:primary={PRIMARY.includes(action)} data-testid="run-banner-{action}" onclick={() => onaction(action)}>{LABELS[action]}</button>
+    {/each}
+  </div>
+{/if}
+
+<style>
+  .banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-accent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm, 13px);
+    font-weight: 600;
+  }
+
+  .text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .act {
+    padding: 5px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-md);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .act.primary {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent);
+    color: var(--ui-accent-fg, #fff);
+  }
+</style>

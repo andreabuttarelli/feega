@@ -77,14 +77,14 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     output = `${output}${text}\n`.slice(-OUTPUT_TAIL_CHARS);
   };
 
-  const exitReason = (code: number | null): string => {
+  const exitReason = (code: number | null, signal: NodeJS.Signals | null): string => {
     const detail = tellingLine(output);
-    return detail ? `the agent exited (${code}): ${detail}` : `the agent exited (${code})`;
+    return detail ? `the agent exited (${code ?? signal}): ${detail}` : `the agent exited (${code ?? signal})`;
   };
 
   const closed = new Promise<string>((resolve) => {
     child.on('error', (error) => resolve(messageOf(error)));
-    child.on('close', (code) => resolve(exitReason(code)));
+    child.on('close', (code, signal) => resolve(exitReason(code, signal)));
   });
 
   const afterClose = (): Promise<string | null> => Promise.race([closed, new Promise<null>((resolve) => setTimeout(() => resolve(null), CLOSE_GRACE_MS))]);

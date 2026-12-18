@@ -468,7 +468,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     open: platform.ai?.open ?? openAcpAgent,
     confirm: (question, yes) => platform.confirm(question, yes),
     view: () => (viewNow ? viewBlock(viewNow) : null),
-    where: () => [`project: ${root}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
+    where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm }),
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
@@ -663,6 +663,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const authored = ({ origin, task }: { origin?: MessageOrigin; task?: TaskCard }): Sender | undefined => (origin === MessageOrigin.Feega ? { origin, task } : undefined);
 
+  let notIsolatedTold = false;
+
   async function sentFromPanel(m: Extract<HostMessage, { kind: ToHost.AiSend }>) {
     const asked = m.run && !m.chat ? m.run : null;
     const isolate = asked !== null && checkoutNow() === AgentCheckout.Worktree;
@@ -673,6 +675,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     if (asked && !isolate) {
       await ai.start(asked, role);
+    }
+    if (!asked && checkoutNow() === AgentCheckout.Worktree && runsNow && !(await ai.isolate(m.chat, m.text)) && !notIsolatedTold) {
+      notIsolatedTold = true;
+      void platform.notify(NOT_ISOLATED);
     }
     if (!started) {
       await ai.send(m.text, m.context, m.images, m.chat, authored(m));

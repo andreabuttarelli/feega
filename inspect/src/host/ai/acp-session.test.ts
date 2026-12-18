@@ -409,4 +409,14 @@ describe('a misbehaving agent', () => {
 
     expect(failures(events)).toEqual(['the agent exited (1): Segmentation fault']);
   });
+
+  it('names the signal when the agent is killed instead of reporting a null code', async () => {
+    const { events, session } = await open(Policy.Ask, ['kill=SIGKILL']);
+    sessions.push(session);
+
+    await session.send('hello');
+    await eventually(() => failures(events).length > 0);
+
+    expect(failures(events)).toEqual(['the agent exited (SIGKILL)']);
+  });
 });

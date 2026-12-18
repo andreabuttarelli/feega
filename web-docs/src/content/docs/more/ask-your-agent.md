@@ -25,12 +25,14 @@ The setting **Agents work in** (`feegaInspect.agentCheckout`) picks the place:
 
 | Choice | What happens |
 | --- | --- |
-| **A separate worktree** | The default, described above. |
+| **A separate worktree** | The default, described above. Every chat gets its own worktree on its first message and keeps it: later messages in the same chat work in the same copy and the replies stay in the same chat. |
 | **The main checkout** | The agent edits your files directly, like an ordinary chat. Its edits show up in **Changes**, where you can undo them. There is no review card. |
 
 In the main checkout, the fixes Feega starts on its own begin one at a time: the next one waits until no agent is busy.
 
 ## Follow an agent
+
+Above the message box a banner says "Working in its own copy" with a **Follow** button. Follow switches the canvas, Changes and Layers to the agent's worktree so you watch its edits live; the banner then reads "Following" with **Back to main checkout**. When the agent finishes, the banner keeps **Follow** and adds **Apply** to bring the changes into your checkout.
 
 A green dot blinks beside an agent in the rail, the chat header and its run card while it works. A count on the avatar (up to 9+) shows finished runs you have not read; opening that agent's chat clears it, and it survives a reload.
 

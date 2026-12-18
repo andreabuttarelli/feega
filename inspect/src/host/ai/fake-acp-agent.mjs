@@ -221,6 +221,9 @@ const app = agent({ name: 'fake' })
     return { configOptions: configOptions() };
   })
   .onRequest(methods.agent.session.prompt, async (cx) => {
+    if (flagValue('kill')) {
+      process.kill(process.pid, flagValue('kill'));
+    }
     if (flagValue('die')) {
       dieWith(flagValue('die'));
     }

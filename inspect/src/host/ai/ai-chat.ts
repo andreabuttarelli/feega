@@ -85,7 +85,7 @@ export type AiChatDeps = {
   env: () => AgentEnv;
   open: OpenAgent;
   confirm: (question: string, yes: string) => Promise<boolean>;
-  where: () => string;
+  where: (dir: string) => string;
   view: () => string | null;
   adapters: Adapters;
   post: (message: ViewMessage) => unknown;
@@ -500,6 +500,31 @@ export function aiChat(deps: AiChatDeps) {
     return true;
   }
 
+  async function isolate(id: string | undefined, prompt: string): Promise<boolean> {
+    const chat = target(id);
+    if (!chat || !deps.runs) {
+      return false;
+    }
+    if (workdirOf(chat)) {
+      return true;
+    }
+    if (chat.busy || chat.opening) {
+      return false;
+    }
+
+    const checkout = await deps.runs.begin(labelOf(chat.record.agent), prompt);
+    if (!checkout) {
+      return false;
+    }
+
+    deps.runs.attach(checkout.id, chat.record.id);
+    chat.live?.close();
+    chat.live = null;
+    chat.record.sessionId = null;
+
+    return true;
+  }
+
   const freshTurn = (chat: Chat): Turn => ({ run: { messages: 0, stopped: false }, chain: [chat.record.slug ?? chat.record.id] });
 
   async function framed(chat: Chat, body: string): Promise<string> {
@@ -539,7 +564,7 @@ export function aiChat(deps: AiChatDeps) {
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };
     }
-    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where()}` : null, deps.view(), await deps.review?.(), text].filter((part) => part !== null).join('\n\n');
+    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), text].filter((part) => part !== null).join('\n\n');
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
@@ -861,6 +886,7 @@ export function aiChat(deps: AiChatDeps) {
     switchAgent,
     send,
     sendRun,
+    isolate,
     image,
     open,
     rename,
