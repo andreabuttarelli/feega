@@ -4412,9 +4412,12 @@ import { FocusMode, type MountStatus } from './page-bridge';
     <footer class="strip" data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask agent</span></button>{/if}
+      <span class="sep" aria-hidden="true"></span>
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
+      <span class="sep" aria-hidden="true"></span>
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
+      <span class="sep" aria-hidden="true"></span>
       {#if inBottom(BottomItem.Motion)}<button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>{/if}
       {#if inBottom(BottomItem.Logs)}
       <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
@@ -5422,7 +5425,38 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   .strip {
     left: 50%;
+    gap: 6px;
+    padding: 5px 8px 5px 5px;
     transform: translateX(-50%);
+  }
+
+  .sep {
+    flex: none;
+    width: 1px;
+    height: 18px;
+    margin: 0 2px;
+    background: var(--ui-divider);
+  }
+
+  .strip > .sep:first-child,
+  .strip > .sep + .sep,
+  .strip > .sep:last-child {
+    display: none;
+  }
+
+  .strip :global(.talk .wide) {
+    height: 30px;
+    padding: 0 14px 0 12px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    font-weight: 500;
+  }
+
+  .strip :global(.talk .wide:hover) {
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+    filter: brightness(1.1);
   }
 
   .canvas-tools {
@@ -5459,6 +5493,14 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   .strip .wide:hover {
     background: var(--ui-input-hover);
+    color: var(--ui-text);
+  }
+
+  .strip > .wide {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
     color: var(--ui-text);
   }
 

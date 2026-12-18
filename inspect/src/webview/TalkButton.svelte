@@ -79,7 +79,7 @@
         <span class="time" data-testid="talk-timer">{clock}</span>
       {:else}
         <Mic size={13} />
-        <span>{sending ? 'Sending' : 'Talk'}</span>
+        <span>{sending ? 'Sending' : 'Talk to agent'}</span>
       {/if}
     </button>
   </span>
