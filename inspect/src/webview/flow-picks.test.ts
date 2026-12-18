@@ -91,7 +91,9 @@ describe('picking in a card', () => {
     const at = vi.fn(async () => found);
     const follow = vi.fn();
 
-    return { at, follow, picks: flowPicks({ at, follow }) };
+    const find = vi.fn(async () => found);
+
+    return { at, find, follow, picks: flowPicks({ at, find, follow }) };
   };
 
   it('selects the element under the point and follows it', async () => {
@@ -101,6 +103,15 @@ describe('picking in a card', () => {
     expect(at).toHaveBeenCalledWith('/::desktop', { x: 40, y: 30 });
     expect(picks.list.map((one) => one.pick.source.line)).toEqual([5]);
     expect(follow).toHaveBeenCalledWith('/::desktop', slotOf(pickAt(5)), pickAt(5).source, 0);
+  });
+
+  it('selects the html of a card by its name', async () => {
+    const { find, follow, picks } = setup(pickAt(0, undefined, '(html)'));
+
+    expect(await picks.chooseRoot('/::desktop')).toBe(true);
+    expect(find).toHaveBeenCalledWith('/::desktop', 'html');
+    expect(picks.list.map((one) => one.card)).toEqual(['/::desktop']);
+    expect(follow).toHaveBeenCalledTimes(1);
   });
 
   it('selects nothing on the empty page', async () => {

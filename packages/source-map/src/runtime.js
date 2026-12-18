@@ -99,7 +99,7 @@ function pageTargetOf(element) {
   return element === element.ownerDocument[tag === 'html' ? 'documentElement' : 'body'] && PAGE_SOURCES[tag] ? tag : null;
 }
 
-function pageElementOf(doc, source) {
+export function pageElementOf(doc, source) {
   return { [PAGE_SOURCE]: doc.body, [HTML_SOURCE]: doc.documentElement }[source] ?? null;
 }
 

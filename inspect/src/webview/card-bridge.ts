@@ -32,6 +32,20 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
     return frameOf(card);
   }
 
+  async function ask(card: string, query: Point | { selector: string }): Promise<Pick | null> {
+    const frame = await liveFrame(card);
+    if (!frame) {
+      return null;
+    }
+    const id = ++next;
+
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => (waiting.delete(id), resolve(null)), timeoutMs);
+      waiting.set(id, (pick) => (clearTimeout(timer), resolve(pick)));
+      frame.win.postMessage({ type: INSPECT, id, ...query }, frame.origin);
+    });
+  }
+
   const stop = listen((event) => {
     const data = event.data;
     if (data?.type === INSPECT_RESULT && frames().some((one) => one.win === event.source) && data.id !== undefined) {
@@ -48,19 +62,9 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
   return {
     ready: (card: string) => frameOf(card) !== null,
 
-    async at(card: string, point: Point): Promise<Pick | null> {
-      const frame = await liveFrame(card);
-      if (!frame) {
-        return null;
-      }
-      const id = ++next;
+    at: (card: string, point: Point): Promise<Pick | null> => ask(card, point),
 
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => (waiting.delete(id), resolve(null)), timeoutMs);
-        waiting.set(id, (pick) => (clearTimeout(timer), resolve(pick)));
-        frame.win.postMessage({ type: INSPECT, id, x: point.x, y: point.y }, frame.origin);
-      });
-    },
+    find: (card: string, selector: string): Promise<Pick | null> => ask(card, { selector }),
 
     follow(card: string, slot: string, source: Source | null, index: number) {
       const frame = frameOf(card);

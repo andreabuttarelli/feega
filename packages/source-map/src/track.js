@@ -1,4 +1,4 @@
-import { SOURCE_ATTR, rectOf } from './runtime.js';
+import { SOURCE_ATTR, pageElementOf, rectOf } from './runtime.js';
 
 const FRAME_MS = 16;
 
@@ -12,6 +12,10 @@ export function trackRects(win, send) {
   let sizes = null;
 
   const matching = (source) => {
+    const page = pageElementOf(doc, source);
+    if (page) {
+      return [page];
+    }
     const exact = doc.querySelectorAll(`[${SOURCE_ATTR}=${JSON.stringify(source)}]`);
     if (exact.length > 0) {
       return exact;

@@ -1,14 +1,17 @@
 import type { Pick, Rect, Source } from '../messages';
 import { isElement, picksAfter, slotOf, type CardPick, type PickMode, type Point } from './flow-picks';
 
+const ROOT_SELECTOR = 'html';
+
 export type PickPorts = {
   at: (card: string, point: Point) => Promise<Pick | null>;
+  find: (card: string, selector: string) => Promise<Pick | null>;
   follow: (card: string, slot: string, source: Source | null, index: number) => void;
 };
 
 const idOf = (one: CardPick) => `${one.card}|${slotOf(one.pick)}`;
 
-export function flowPicks({ at, follow }: PickPorts) {
+export function flowPicks({ at, find, follow }: PickPorts) {
   let list = $state<CardPick[]>([]);
 
   function set(next: CardPick[]) {
@@ -34,6 +37,16 @@ export function flowPicks({ at, follow }: PickPorts) {
         return false;
       }
       set(picksAfter(list, { card, pick: found }, mode));
+
+      return true;
+    },
+
+    async chooseRoot(card: string): Promise<boolean> {
+      const found = await find(card, ROOT_SELECTOR);
+      if (!found) {
+        return false;
+      }
+      set([{ card, pick: found }]);
 
       return true;
     },

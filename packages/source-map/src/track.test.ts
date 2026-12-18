@@ -119,4 +119,15 @@ describe('a source without a column', () => {
 
     expect(sent).toEqual([20]);
   });
+
+  it.each([['(page):0:0'], ['(html):0:0']])('the %s root is followed, not reported as gone', (source) => {
+    const { win, flushFrame } = pageWithLayout();
+    const sent: ({ height: number } | null)[] = [];
+    const tracker = trackRects(win, (_, rect) => sent.push(rect));
+    tracker.follow('selected', source);
+    flushFrame();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toBeNull();
+  });
 });
