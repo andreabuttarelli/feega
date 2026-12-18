@@ -10,6 +10,7 @@ import { roundedPath } from './flow-route';
 
 export { RECORDED_CARD };
 export const PHONE_CARD_W = 420;
+const PHONE_RADIUS_SHARE = 0.07;
 export const RECORDED_GAP = 260;
 export const RECORDED_ROW_GAP = 620;
 export const RECORDED_PANEL_PAD = 80;
@@ -24,9 +25,11 @@ export const FRAME_GAP = 24;
 
 export type RecordedFork = { key: string; label: string; box: StepBox | null };
 
-export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null };
+export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null };
 
 const shapeOf = (viewport: Viewport) => (viewport.w <= PHONE_MAX_WIDTH ? { w: PHONE_CARD_W, h: Math.round((PHONE_CARD_W * viewport.h) / viewport.w) } : RECORDED_CARD);
+
+const radiusOf = (viewport: Viewport) => (viewport.w <= PHONE_MAX_WIDTH ? Math.round(PHONE_CARD_W * PHONE_RADIUS_SHARE) : null);
 
 const coverOf = (card: RecordedCard) => {
   const k = Math.max(card.width / card.viewport.w, card.height / card.viewport.h);
@@ -56,7 +59,7 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
     const result = results[key];
     const at = column + index - first;
 
-    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null }];
+    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport) }];
   });
 }
 

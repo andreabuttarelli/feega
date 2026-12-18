@@ -27,7 +27,7 @@
 {/each}
 
 {#each cards as card (card.key)}
-  <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
+  <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px${card.radius === null ? '' : `;--card-radius:${card.radius}px`}`}>
     <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
       {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">Needs picture</span>{/if}
@@ -151,7 +151,7 @@
   .snap {
     position: absolute;
     margin: 0;
-    border-radius: calc(12px / var(--zoom));
+    border-radius: var(--card-radius, calc(12px / var(--zoom)));
     box-shadow:
       0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 8%, transparent),
       0 calc(4px / var(--zoom)) calc(18px / var(--zoom)) color-mix(in srgb, #000 12%, transparent);

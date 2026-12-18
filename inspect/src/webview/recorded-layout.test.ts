@@ -26,6 +26,21 @@ describe('layoutRecorded', () => {
     expect([card.width, card.height]).toEqual([PHONE_CARD_W, PHONE_CARD_W * 2]);
   });
 
+  it('rounds a phone card in proportion to its width', () => {
+    const tall = flow('a');
+    tall.flow.viewport = { w: 400, h: 800 };
+    const [card] = layoutRecorded([tall], ORIGIN, {}, {}).cards;
+
+    expect(card.radius).toBeGreaterThanOrEqual(PHONE_CARD_W * 0.06);
+    expect(card.radius).toBeLessThanOrEqual(PHONE_CARD_W * 0.08);
+  });
+
+  it('leaves the desktop card radius to the stylesheet', () => {
+    const [card] = layoutRecorded([flow('a')], ORIGIN, {}, {}).cards;
+
+    expect(card.radius).toBeNull();
+  });
+
   it('gives a desktop snapshot a wide 16:10 card whatever the viewport recorded', () => {
     const square = flow('a');
     square.flow.viewport = { w: 916, h: 932 };
