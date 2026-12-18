@@ -12,6 +12,8 @@ export const begin = (url: string, viewport: Viewport): Recording => ({ start: u
 
 export const onStep = (rec: Recording, action: Action): Recording => ({ ...rec, actions: [...rec.actions, action], waiting: true });
 
+const movedLate = (rec: Recording): boolean => rec.screens.length >= 2 && rec.screens.at(-1)?.url === rec.screens.at(-2)?.url && rec.actions.at(-1)?.kind === StepKind.Click;
+
 export function onQuiet(rec: Recording, url: string, viewport?: Viewport): { rec: Recording; capture: number | null } {
   const last = rec.screens.at(-1);
   if (viewport && rec.screens.length === 0) {
@@ -21,6 +23,11 @@ export function onQuiet(rec: Recording, url: string, viewport?: Viewport): { rec
     return { rec, capture: null };
   }
   const redirected = !rec.waiting && last !== undefined;
+  if (redirected && movedLate(rec)) {
+    const screens = [...rec.screens.slice(0, -1), { url, image: null }];
+
+    return { rec: { ...rec, screens, waiting: false }, capture: screens.length - 1 };
+  }
   const actions = redirected ? [...rec.actions, { kind: StepKind.Navigate, text: url, src: null, rect: null, url: last.url }] : rec.actions;
   const screens = [...rec.screens, { url, image: null }];
 
@@ -44,7 +51,7 @@ export function finish(rec: Recording, name: string, taken: string[]): Finished 
     const action = rec.actions[i];
     const path = imagePath(slug, i);
     const base = { url: screen.url, image: path };
-    steps.push(i < count ? { ...base, kind: action.kind, label: labelOf(action.kind, action.text), src: action.src, rect: action.rect, ...(action.value === undefined ? {} : { value: action.value }), ...(action.nth === undefined ? {} : { nth: action.nth }) } : { ...base, kind: StepKind.Navigate, label: labelOf(StepKind.Navigate, screen.url), src: null, rect: null });
+    steps.push(i < count ? { ...base, kind: action.kind, label: labelOf(action.kind, action.text), src: action.src, rect: action.rect, ...(action.value === undefined ? {} : { value: action.value }), ...(action.nth === undefined ? {} : { nth: action.nth }), ...(action.text ? { name: action.text } : {}) } : { ...base, kind: StepKind.Navigate, label: labelOf(StepKind.Navigate, screen.url), src: null, rect: null });
     images.push({ path, data: screen.image as string });
   }
 

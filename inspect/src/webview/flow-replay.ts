@@ -2,7 +2,7 @@ import { StepKind, type Flow } from '../host/flow-record';
 import { Fault, type Failure } from './flow-status';
 import { isLoginPath } from '../login-page';
 
-export type ReplayAction = { kind: StepKind; src: string | null; value?: string; nth?: number };
+export type ReplayAction = { kind: StepKind; src: string | null; value?: string; nth?: number; name?: string; until?: string };
 
 export type PageRect = { x: number; y: number; w: number; h: number };
 
@@ -37,7 +37,7 @@ export async function replayFlow(flow: Flow, driver: ReplayDriver): Promise<Repl
     if (step.kind === StepKind.Navigate) {
       continue;
     }
-    const done = await driver.act({ kind: step.kind, src: step.src, value: step.value, nth: step.nth });
+    const done = await driver.act({ kind: step.kind, src: step.src, value: step.value, nth: step.nth, name: step.name, until: flow.steps[i + 1]?.url });
     if (!done.ok) {
       return { images, failure: { index: i, fault: done.error ? Fault.Error : Fault.NotFound } };
     }

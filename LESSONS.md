@@ -1988,3 +1988,6 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 - Signal: replay pictures are all the login page. Move: replay signs in with the test account, then runs again.
 - Signal: replay clicks the wrong repeated element. Move: keep its index among elements with the same source.
 - Signal: dev proxy crashes with ERR_HTTP_HEADERS_SENT. Move: destroy the reply when the upstream errors after headers.
+- Signal: replay of a menu click does nothing. Move: press pointerdown, mousedown, pointerup, mouseup before click; Radix opens on pointerdown.
+- Signal: replayed click hits a layout container. Move: record the control name and find the named control inside the source element.
+- Signal: login replay fails with masked fields. Move: type the test account email and password where the recording masked them.

@@ -14,7 +14,7 @@ export enum NoteTone {
 
 export type StepRect = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string; value?: string; nth?: number };
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string; value?: string; nth?: number; name?: string };
 
 export type Viewport = { w: number; h: number };
 
@@ -32,7 +32,7 @@ const FLOWS_DIR = '.feega/flows';
 const EMPTY_SLUG = 'flow';
 const LABEL_MAX = 40;
 const VALUE_MAX = 60;
-const MASK = '••••';
+export const MASK = '••••';
 const NOTE_SIZE = { w: 240, h: 160 };
 const NOTE_MIN = { w: 160, h: 112 };
 export const NOTE_CHROME = 64;
@@ -117,7 +117,7 @@ const isViewport = (value: unknown): value is Viewport => typeof value === 'obje
 function isStep(value: unknown): value is Step {
   const step = value as Step;
 
-  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isText(step.image) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth));
+  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isText(step.image) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth)) && (step.name === undefined || isText(step.name));
 }
 
 function jsonOf(text: string): unknown {

@@ -44,9 +44,8 @@ const origin = () => new URL(page.frames().find((f) => f !== page.mainFrame() &&
 await page.waitForTimeout(8000);
 await page.screenshot({ path: join(SHOTS, '00-start.png') });
 await app.getByRole('heading', { name: 'Sign in' }).waitFor({ state: 'attached', timeout: 180_000 });
-results.firstPicture = {};
 const ONLY = process.env.ONLY;
-const record = async (name: string, startPath: string, play: () => Promise<void>, expected: { url: string; image: string }[]) => {
+const record = async (name: string, startPath: string, play: () => Promise<void>) => {
   if (ONLY && !name.toLowerCase().includes(ONLY)) {
     return { count: 'skipped', saved: null };
   }
@@ -74,7 +73,6 @@ const record = async (name: string, startPath: string, play: () => Promise<void>
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const file = join(flowsDir, `${slug}.json`);
   const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
-  void expected;
 
   return { count, saved };
 };
@@ -109,7 +107,7 @@ flows.login = await record('Login', '/login', async () => {
   await app.getByRole('heading', { name: 'Dashboard' }).waitFor({ timeout: 90_000 });
   await pause(3000);
   await loginShot();
-}, []);
+});
 
 const sideShot = keep('sidebar');
 flows.sidebar = await record('Sidebar to Team', '/dashboard', async () => {
@@ -121,7 +119,7 @@ flows.sidebar = await record('Sidebar to Team', '/dashboard', async () => {
   await app.getByRole('heading', { name: 'Team' }).waitFor({ timeout: 90_000 });
   await pause(3000);
   await sideShot();
-}, []);
+});
 
 const calShot = keep('calendar');
 flows.calendar = await record('Calendar event', '/calendar', async () => {
@@ -132,7 +130,7 @@ flows.calendar = await record('Calendar event', '/calendar', async () => {
   await app.getByRole('button', { name: 'Close' }).click();
   await pause();
   await calShot();
-}, []);
+});
 
 const menuShot = keep('usermenu');
 flows.usermenu = await record('User menu logout', '/dashboard', async () => {
@@ -144,14 +142,13 @@ flows.usermenu = await record('User menu logout', '/dashboard', async () => {
   await app.getByRole('heading', { name: 'Sign in' }).waitFor({ timeout: 90_000 });
   await pause(3000);
   await menuShot();
-}, []);
+});
 
 results.flows = flows;
 
 const diffs: Record<string, number[]> = {};
 for (const [slug, shots] of Object.entries(live)) {
   const slugName = { login: 'login', sidebar: 'sidebar-to-team', calendar: 'calendar-event', usermenu: 'user-menu-logout' }[slug]!;
-  const dir = join(flowsDir, slugName);
   const saved = (flows[slug] as { saved: { steps: { image: string }[] } | null }).saved;
   diffs[slug] = [];
   for (let i = 0; i < (saved?.steps.length ?? 0); i++) {
@@ -161,7 +158,6 @@ for (const [slug, shots] of Object.entries(live)) {
       diffs[slug].push(await diffPercent(stepFile, shots[i]));
     }
   }
-  void dir;
 }
 results.diffs = diffs;
 await page.keyboard.press('0');

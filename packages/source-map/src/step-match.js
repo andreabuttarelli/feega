@@ -47,8 +47,19 @@ function bySource(doc, step) {
     return null;
   }
   const same = [...doc.querySelectorAll(`[${SOURCE_ATTR}="${step.src}"]`)];
+  const found = (Number.isInteger(step.nth) ? same[step.nth] : same.find(shown)) ?? null;
 
-  return (Number.isInteger(step.nth) ? same[step.nth] : same.find(shown)) ?? null;
+  return found && step.name ? (controlNamed(found, step.name) ?? found) : found;
+}
+
+function controlNamed(element, name) {
+  const wanted = name.toLowerCase();
+  const own = (candidate) => nameOf(candidate).toLowerCase() === wanted;
+  if (element.matches(TEXTUAL) && own(element)) {
+    return element;
+  }
+
+  return [...element.querySelectorAll(TEXTUAL)].find((inner) => shown(inner) && own(inner)) ?? null;
 }
 
 const lower = (text) => text.toLowerCase();

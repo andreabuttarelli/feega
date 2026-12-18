@@ -69,6 +69,22 @@ describe('matchStep', () => {
   });
 });
 
+describe('matchStep on a source that belongs to a container', () => {
+  it('finds the named control inside it', () => {
+    const doc = page('<nav data-feega-src="s.tsx:1:1"><a href="/p" id="p">Profile</a><a href="/t" id="t">Team</a></nav>');
+
+    const found = matchStep(doc, { src: 's.tsx:1:1', name: 'Team' });
+
+    expect(found?.element.id).toBe('t');
+  });
+
+  it('keeps the element at the source when it is the named control', () => {
+    const doc = page('<button data-feega-src="s.tsx:2:1" id="b">Add</button>');
+
+    expect(matchStep(doc, { src: 's.tsx:2:1', name: 'Add' })?.element.id).toBe('b');
+  });
+});
+
 describe('describeStep', () => {
   it('names the role and the name', () => {
     expect(describeStep({ role: 'button', name: 'Add' })).toBe("button 'Add'");

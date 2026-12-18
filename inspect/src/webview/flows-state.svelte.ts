@@ -1,5 +1,5 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import type { Flow, FlowImage, LoadedFlow, Note, Viewport } from '../host/flow-record';
+import { MASK, type Flow, type FlowImage, type LoadedFlow, type Note, type Viewport } from '../host/flow-record';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
 import { replayFlow, type ReplayDriver } from './flow-replay';
@@ -25,6 +25,10 @@ export type FlowsDeps = {
   signIn: (account: TestAccount) => Promise<boolean>;
 };
 
+const PASSWORD_FIELD = /pass/i;
+
+const secretFor = (account: TestAccount, name: string | undefined): string => (PASSWORD_FIELD.test(name ?? '') ? account.password : account.email);
+
 const sentToLogin = (failure: Failure | null): boolean => failure?.fault === Fault.WrongRoute && isLoginPath(failure.got ?? '');
 
 export function flowsState(deps: FlowsDeps) {
@@ -45,8 +49,10 @@ export function flowsState(deps: FlowsDeps) {
     state.replaying = slug;
     const run = () => {
       const driver = deps.driver(found.flow.viewport);
+      const account = state.account;
+      const typing: ReplayDriver = account === null ? driver : { ...driver, open: (url) => driver.open(url), act: (step) => driver.act(step.value === MASK ? { ...step, value: secretFor(account, step.name) } : step), shot: () => driver.shot() };
 
-      return replayFlow(found.flow, driver).finally(() => driver.close());
+      return replayFlow(found.flow, typing).finally(() => driver.close());
     };
     let result = await run();
     if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {

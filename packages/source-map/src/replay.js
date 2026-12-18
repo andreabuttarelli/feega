@@ -120,6 +120,15 @@ export function typeInto(win, element, value) {
   element.dispatchEvent(new win.Event('change', { bubbles: true }));
 }
 
+const PRESS_EVENTS = [['pointerdown', 'PointerEvent'], ['mousedown', 'MouseEvent'], ['pointerup', 'PointerEvent'], ['mouseup', 'MouseEvent']];
+
+function pressDown(win, element) {
+  for (const [type, constructor] of PRESS_EVENTS) {
+    const Event = win[constructor] ?? win.MouseEvent;
+    element.dispatchEvent(new Event(type, { bubbles: true, cancelable: true, button: 0, view: win }));
+  }
+}
+
 export function performStep(win, step) {
   if (step.kind === Kind.Navigate) {
     return true;
@@ -144,6 +153,7 @@ export function performStep(win, step) {
     hoverOn(win, element);
     return true;
   }
+  pressDown(win, element);
   element.click();
 
   return true;

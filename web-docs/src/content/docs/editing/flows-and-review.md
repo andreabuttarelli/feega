@@ -100,6 +100,8 @@ Cookies of an added origin stay inside Feega, one jar per origin, and nothing is
 
 Replay runs the recorded steps again in a hidden copy of your running app and refreshes the pictures. Click Replay next to a flow name to replay that flow.
 
+Replay waits for a link or form to land on its page before it judges the step, and finds a clicked control by its name when the recorded element belongs to a component library. If the replay is sent to your login page and the project has a test account in `.env.example`, Feega signs in with it and replays again. A password field is recorded masked, and replay types the test account password there. Without a test account the flow stays broken at the login step.
+
 Each step ends as passed, broken or not run. A broken step has a red outline, and hovering it shows why:
 
 - `Element not found`: the element the step used is no longer on the page.

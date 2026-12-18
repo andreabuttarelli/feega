@@ -6,12 +6,13 @@ import { RecordPhase, flowsState } from './flows-state.svelte';
 const VIEWPORT = { w: 1280, h: 800 };
 const click = { kind: StepKind.Click, text: 'Go', src: 'a.svelte:1:1', rect: null, url: '/' };
 
-const acts = { ok: true, signedIn: false, landing: undefined as string | undefined };
+const acts = { ok: true, signedIn: false, landing: undefined as string | undefined, typed: [] as (string | undefined)[] };
 
 function setup() {
   acts.ok = true;
   acts.signedIn = false;
   acts.landing = undefined;
+  acts.typed = [];
   const saved: { flow: Flow; images: FlowImage[] }[] = [];
   const record = vi.fn();
   const flows = flowsState({
@@ -22,7 +23,7 @@ function setup() {
     saveNotes: () => undefined,
     saveLayout: () => undefined,
     signIn: async () => (acts.signedIn = true),
-    driver: () => ({ open: async () => undefined, act: async () => ({ ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing }), shot: async () => 'data:png', close: () => undefined })
+    driver: () => ({ open: async () => undefined, act: async (step) => (acts.typed.push(step.value), { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing }), shot: async () => 'data:png', close: () => undefined })
   });
 
   return { flows, saved, record };
@@ -96,6 +97,17 @@ describe('flowsState', () => {
     expect(acts.signedIn).toBe(true);
     expect(Object.values(flows.state.results).map((r) => r.status)).toEqual([StepStatus.Passed, StepStatus.Passed]);
     expect(saved).toHaveLength(1);
+  });
+
+  it('types the test account email and password where the recording masked them', async () => {
+    const { flows } = setup();
+    const masked = { ...flowOf('f') };
+    masked.steps = [{ ...masked.steps[0], kind: StepKind.Input, value: '••••', name: 'Email' }, { ...masked.steps[0], kind: StepKind.Input, value: '••••', name: 'Password' }, masked.steps[1]];
+    flows.show([{ flow: masked, images: {} }], [], undefined, { email: 'demo@example.com', password: 'pw' });
+
+    await flows.replay('f');
+
+    expect(acts.typed).toEqual(['demo@example.com', 'pw']);
   });
 
   it('leaves the login step broken when the project has no test account', async () => {

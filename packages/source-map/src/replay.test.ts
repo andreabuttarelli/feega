@@ -256,6 +256,20 @@ describe('go step', () => {
   });
 });
 
+describe('performStep on a click', () => {
+  it('presses the control down before it clicks, as menus that open on pointerdown expect', () => {
+    const { win, doc } = page('<button id="b" data-feega-src="a.tsx:1:1">Menu</button>');
+    const seen: string[] = [];
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      doc.getElementById('b')!.addEventListener(type, () => seen.push(type));
+    }
+
+    performStep(win, { kind: 'click', src: 'a.tsx:1:1' });
+
+    expect(seen).toEqual(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+  });
+});
+
 describe('replayStep on a click that loads another page', () => {
   const link = '<a id="a" href="/next" data-feega-src="a.tsx:1:1">Next</a>';
 

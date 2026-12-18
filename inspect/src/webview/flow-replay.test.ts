@@ -46,6 +46,15 @@ describe('replayFlow', () => {
     expect(result.failure).toBeNull();
   });
 
+  it('tells the driver which page the recording saw next', async () => {
+    const seen: (string | undefined)[] = [];
+    const d: ReplayDriver = { open: async () => undefined, act: async (step) => (seen.push(step.until), { ok: true, url: step.until }), shot: async () => 'x' };
+
+    await replayFlow(flow(), d);
+
+    expect(seen).toEqual(['/s2', '/s3']);
+  });
+
   it('accepts a page that arrives later than the recorded picture of the step', async () => {
     const d = driver([], { 'a.svelte:1:1': '/s3' });
 

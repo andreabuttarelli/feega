@@ -37,6 +37,22 @@ describe('flow session', () => {
     expect(onQuiet(first.rec, '/').capture).toBeNull();
   });
 
+  it('shows the page a click ends up on, not the one it left, when the page only moves later', () => {
+    let rec = begin('/dashboard', VIEWPORT);
+    rec = onQuiet(rec, '/dashboard').rec;
+    rec = onImage(rec, 0, 'data:dash');
+    rec = onStep(rec, click('Log out', '/dashboard'));
+    const same = onQuiet(rec, '/dashboard');
+    rec = onImage(same.rec, same.capture!, 'data:menu-closed');
+    const moved = onQuiet(rec, '/login');
+    rec = onImage(moved.rec, moved.capture!, 'data:login');
+
+    const done = finish(rec, 'Logout', [])!;
+
+    expect(done.flow.steps.map((step) => [step.kind, step.url])).toEqual([[StepKind.Click, '/dashboard'], [StepKind.Navigate, '/login']]);
+    expect(done.images.map((image) => image.data)).toEqual(['data:dash', 'data:login']);
+  });
+
   it('records a redirect that nobody asked for as a navigation', () => {
     const first = onQuiet(begin('/', VIEWPORT), '/');
     const redirected = onQuiet(onImage(first.rec, 0, 'data:a'), '/login');
