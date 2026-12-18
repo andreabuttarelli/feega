@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LOAD_TIMEOUT_MS, MAX_SNAP_HEIGHT, THUMB_WIDTH, capturer, liveSnap, scaleOf } from './canvas-capture';
+import { LOAD_TIMEOUT_MS, MAX_SNAP_HEIGHT, SETTLE_MS, THUMB_WIDTH, capturer, liveSnap, scaleOf } from './canvas-capture';
+import { PAINTED } from '../messages';
 import { fullShotOf } from './canvas-shot';
 import type { SnapJob } from './canvas-snaps';
 import { Context } from './flow-context';
@@ -28,6 +29,7 @@ describe('capturer', () => {
     const frame = { style: {}, src: '', setAttribute: () => undefined, addEventListener: () => undefined, remove: () => undefined };
     vi.stubGlobal('document', { createElement: () => frame, body: { appendChild: () => undefined } });
     vi.stubGlobal('console', { ...console, warn: () => undefined });
+    vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
 
     const done = capturer('http://localhost:4700/preview/5173/')({ target: '/about', device: { w: 390, h: 800 } } as SnapJob);
     await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
@@ -45,12 +47,36 @@ describe('capturer in a context', () => {
     const frame = { style: {}, src: '', setAttribute: () => undefined, addEventListener: () => undefined, remove: () => undefined };
     vi.stubGlobal('document', { createElement: () => frame, body: { appendChild: () => undefined } });
     vi.stubGlobal('console', { ...console, warn: () => undefined });
+    vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
 
     const done = capturer('http://127.0.0.1:5173/')({ target: '/pricing', device: { w: 390, h: 800 }, context: Context.SignedOut } as SnapJob);
     await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
     await done;
 
     expect(frame.src).toBe('http://localhost:5173/pricing');
+  });
+});
+
+describe('capturer timing', () => {
+  afterEach(() => (vi.unstubAllGlobals(), vi.useRealTimers()));
+
+  it('draws the page as soon as it says it painted, without waiting the fixed settle time', async () => {
+    vi.useFakeTimers();
+    let onload = () => undefined as void;
+    let onmessage = (_: object) => undefined as void;
+    const win = {};
+    const frame = { style: {}, src: '', contentWindow: win, setAttribute: () => undefined, addEventListener: (_: string, run: () => void) => (onload = run), remove: () => undefined };
+    vi.stubGlobal('document', { createElement: () => frame, body: { appendChild: () => undefined } });
+    vi.stubGlobal('window', { addEventListener: (_: string, run: (e: object) => void) => (onmessage = run), removeEventListener: () => undefined });
+    vi.mocked(fullShotOf).mockResolvedValue({ snap: { url: 'png:fast', height: 900, capped: false } });
+
+    const done = capturer('http://localhost:5173/')({ target: '/about', device: { w: 390, h: 800 } } as SnapJob);
+    onmessage({ source: win, data: { type: PAINTED } });
+    onload();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS / 4);
+
+    expect(fullShotOf).toHaveBeenCalled();
+    expect(await done).toMatchObject({ url: 'png:fast' });
   });
 });
 

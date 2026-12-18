@@ -46,7 +46,7 @@ for (const key of KEYS) {
   assert.equal(await frameOf(key).count(), 1, `${key} is on the canvas`);
 }
 const live = await page.locator('[data-testid=pages-canvas] iframe[data-ready=true]').count();
-assert.ok(live <= 2, `only the focused and hovered frames are live, found ${live}`);
+assert.ok(live <= 3, `only the devices of the page are live, found ${live}`);
 await still('02-page-three-devices');
 await hold(2000);
 

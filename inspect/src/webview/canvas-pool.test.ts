@@ -83,6 +83,12 @@ describe('planPool', () => {
     expect(result.pool).toContain('new');
   });
 
+  it('does not let a frame still loading for the page left behind hold back the one now wanted', () => {
+    const result = planPool({ pool: ['old'], wanted: ['new'], settled: none, cap: POOL_CAP, maxLoading: 1 });
+
+    expect(result.pool).toContain('new');
+  });
+
   it('does not reload a frame that is already in the pool', () => {
     const result = plan(['a'], ['a'], new Set(['a']));
 

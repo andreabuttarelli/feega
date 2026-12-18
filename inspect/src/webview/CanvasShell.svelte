@@ -42,6 +42,7 @@
     stale?: { keys: string[] } | null;
     snug?: boolean;
     liveCap?: number;
+    maxLoading?: number;
     pinned?: string[];
     liveOnly?: string[] | null;
     adaptive?: boolean;
@@ -72,7 +73,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -109,6 +110,7 @@
 
   const labels = $derived(labelMetrics(view.scale, 0));
   const imageOf = (key: string) => (snapshots ? snapshots[key]?.url : shots[key]);
+  const trusted = (key: string) => imageOf(key) !== undefined && !refreshing.includes(key);
   const cannotRender = (key: string) => failed.includes(key) || unrendered.includes(key);
   const mounted = $derived(new Set([...pool, ...retiring].filter((key) => !failed.includes(key))));
   const settle = settler(() => (settledView = view), SETTLE_MS);
@@ -297,7 +299,7 @@
   }
 
   $effect(() => {
-    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading: MAX_LOADING });
+    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading });
     if (plan.pool.join() !== untrack(() => pool).join()) {
       pool = plan.pool;
     }
@@ -335,7 +337,7 @@
       return;
     }
     const picture = snapshots?.[key];
-    const verdict = revealOf({ picture: picture !== undefined, snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0), visible: onScreen(key), moving: touched && view !== settledView });
+    const verdict = revealOf({ picture: trusted(key), snapshot: picture?.geometry, live: geometry, waitedMs: performance.now() - (paintedAt[key] ?? 0), visible: onScreen(key), moving: touched && view !== settledView });
     if (verdict === Reveal.Now) {
       reveal(key);
     }
@@ -370,7 +372,7 @@
 
   function onload(key: string) {
     settled(key);
-    setTimeout(() => painted[key] === undefined && reveal(key), PAINT_FALLBACK_MS);
+    setTimeout(() => painted[key] === undefined && reveal(key), trusted(key) ? PAINT_FALLBACK_MS : 0);
     if (snapshots) {
       setTimeout(() => freeze(key), FREEZE_DELAY_MS);
     }

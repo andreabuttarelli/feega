@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentRow } from '../host/component-list';
-import { componentKeysOf, forgetPages, pageKeysOf } from './canvas-stale';
+import { changedPictures, componentKeysOf, forgetPages, pageKeysOf } from './canvas-stale';
 import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
 
 const frames = layoutCanvas(
@@ -26,6 +26,18 @@ describe('pageKeysOf', () => {
 
   it('takes every page when a route file and a shared file changed together', () => {
     expect(pageKeysOf(frames, ['src/routes/about/+page.svelte', 'src/app.css'])).toEqual(frames.map((f) => f.key));
+  });
+});
+
+describe('changedPictures', () => {
+  const kept = ['/::desktop', '/about::desktop', '/about::phone', '/blog/[slug]::tablet'];
+
+  it('takes the kept pictures of a page off the canvas whose route file changed', () => {
+    expect(changedPictures(kept, ['src/routes/about/+page.svelte'])).toEqual(['/about::desktop', '/about::phone']);
+  });
+
+  it('takes every kept picture when a shared file changed', () => {
+    expect(changedPictures(kept, ['src/lib/Card.svelte'])).toEqual(kept);
   });
 });
 

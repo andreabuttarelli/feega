@@ -13,11 +13,14 @@ export function pageKeysOf(frames: CanvasFrame[], files: string[]): string[] {
 
 export const componentKeysOf = (rows: ComponentRow[], files: string[]): string[] => rows.filter((row) => files.includes(row.file)).map(keyOfComponent);
 
-export function forgetPages(store: Map<string, unknown>, files: string[]) {
+const routeOfKey = (key: string) => key.slice(0, key.lastIndexOf('::'));
+
+export function changedPictures(keys: string[], files: string[]): string[] {
   const routes = new Set(files.flatMap((file) => pageOfFile(file)?.route ?? []));
-  for (const key of [...store.keys()]) {
-    if (sharesFiles(files) || routes.has(key.slice(0, key.lastIndexOf('::')))) {
-      store.delete(key);
-    }
-  }
+
+  return keys.filter((key) => sharesFiles(files) || routes.has(routeOfKey(key)));
+}
+
+export function forgetPages(store: Map<string, unknown>, files: string[]) {
+  changedPictures([...store.keys()], files).forEach((key) => store.delete(key));
 }

@@ -1,4 +1,4 @@
-import { PAGE_STATE } from '../messages';
+import { PAGE_STATE, PAINTED } from '../messages';
 import { branchesOfFrame, fullShotOf } from './canvas-shot';
 import { NOT_FOUND_ROUTE } from './page-states';
 import { pageUrlOf } from './app-address';
@@ -26,6 +26,14 @@ const loaded = (frame: HTMLIFrameElement) =>
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const paintedIn = (frame: HTMLIFrameElement) =>
+  new Promise<void>((resolve) => {
+    const done = () => (clearTimeout(timer), window.removeEventListener('message', heard), resolve());
+    const heard = (event: MessageEvent) => event.source === frame.contentWindow && event.data?.type === PAINTED && done();
+    const timer = setTimeout(done, LOAD_TIMEOUT_MS);
+    window.addEventListener('message', heard);
+  });
+
 const DEFAULT_STATE = 'default';
 export const DATA_PREFIX = 'feega-data:';
 
@@ -35,17 +43,19 @@ const targetOf = (job: SnapJob) => (job.state?.way === StateWay.Visit ? NOT_FOUN
 
 const tell = (frame: HTMLIFrameElement, state: string) => frame.contentWindow?.postMessage({ type: PAGE_STATE, state }, new URL(frame.src).origin);
 
-async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>): Promise<Snap | null> {
+async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>, painted: Promise<unknown>): Promise<Snap | null> {
   if (!(await ready)) {
     console.warn(`[feega] Pages canvas: ${job.target} did not finish loading`);
     return null;
   }
+  let settled = Promise.race([painted, pause(SETTLE_MS)]);
   if (job.state?.way === StateWay.Force) {
     const again = loaded(frame);
     tell(frame, job.state.kind);
     await again;
+    settled = pause(SETTLE_MS);
   }
-  await pause(SETTLE_MS);
+  await settled;
   const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths });
   if ('reason' in shot) {
@@ -69,10 +79,11 @@ function capture(base: string, job: SnapJob): Promise<Snap | null> {
     frame.name = `${DATA_PREFIX}${job.state.kind}`;
   }
   const ready = loaded(frame);
+  const painted = paintedIn(frame);
   frame.src = urlIn(pageUrlOf(targetOf(job), base), job.context ?? Context.Open);
   document.body.appendChild(frame);
 
-  return draw(frame, job, ready).finally(() => frame.remove());
+  return draw(frame, job, ready, painted).finally(() => frame.remove());
 }
 
 export function capturer(base: string) {

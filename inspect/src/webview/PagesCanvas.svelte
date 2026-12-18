@@ -38,7 +38,7 @@
   import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
   import { retakeNeeded, type Geometry } from './canvas-geometry';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
-  import { pageKeysOf } from './canvas-stale';
+  import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
   import Breadcrumb from './Breadcrumb.svelte';
   import { KEY, type HostMessage, type Pick } from '../messages';
@@ -59,7 +59,7 @@
   import Play from '@lucide/svelte/icons/play';
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
-  import { PLAY_KEY, focusedKey, liveKeys, pageDevices, pageKeys, snugPage } from './page-view';
+  import { PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, pageDevices, pageKeys, prefetchFrames, snugPage } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -119,7 +119,6 @@
   let touched = $state(false);
   let activeKey = $state<string | null>(null);
   let hovered = $state<string | null>(null);
-  let hoverKey = $state<string | null>(null);
   let playing = $state<string | null>(null);
   let failed = $state<string[]>([]);
   let refreshing = $state<string[]>([]);
@@ -132,9 +131,11 @@
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let snapTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const rowOf = (route: string) => rows.find((r) => r.route === route) ?? rowsIn.find((r) => r.route === route);
+
   const filesOfKey = (key: string): string[] => {
     const route = layout.frames.find((f) => f.key === key)?.route ?? key.split('::')[0];
-    const row = rows.find((r) => r.route === route);
+    const row = rowOf(route);
 
     return [...new Set([...(row?.file ? [row.file] : []), ...(row?.sourced ?? [])])];
   };
@@ -197,9 +198,9 @@
   const problemsOf = $derived(Object.fromEntries(siteChecks.problems(rows).map((page) => [page.route, page])));
   const checkPages = $derived(focus === null && !swarm ? rowsIn.map((row) => ({ route: row.route, target: row.dynamic ? (row.examples[0]?.path ?? null) : row.route })) : layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })));
 
-  const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.file))] : []);
+  const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rowOf(f.route)?.refs?.map((ref) => ref.file))] : []);
 
-  const pathsOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rows.find((r) => r.route === f.route)?.refs?.map((ref) => ref.to))] : []);
+  const pathsOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rowOf(f.route)?.refs?.map((ref) => ref.to))] : []);
   const deviceOf = (f: CanvasFrame) => (boxes[f.key] && f.width !== SIZES[f.size].width ? { w: f.width, h: f.height } : { w: SIZES[f.size].width ?? f.width, h: SIZES[f.size].height ?? f.height });
   const jobOf = (f: CanvasFrame): SnapJob => ({ key: f.key, target: f.target!, x: f.x, y: f.y, width: f.width, height: f.height, device: deviceOf(f), context: cards.contextOf(f), sources: sourcesOf(f), paths: pathsOf(f), ...extrasOf(f) });
 
@@ -225,11 +226,24 @@
 
   const wanted = (f: CanvasFrame) => f.target !== null && !cards.needsSignIn(f) && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
 
+  const LIVE_GRACE_MS = 3000;
+  let livening = $state<string | null>(null);
+
+  $effect(() => {
+    livening = focus;
+    const timer = setTimeout(() => (livening = null), LIVE_GRACE_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  const awaitsLive = (f: CanvasFrame) => f.route === livening && snapFor(snaps, f.key, f.target) === undefined;
+  const nearby = $derived(focus === null || livening !== null ? [] : prefetchFrames(rowsIn, focus));
+
   $effect(() => {
     if (moving) {
       return;
     }
-    queue.want(layout.frames.filter(wanted).map(jobOf), view, viewport, focus === null ? [] : pageKeys(focus));
+    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...nearby.filter(wanted)].map(jobOf), view, viewport, focus === null ? [] : pageKeys(focus));
     refreshing = queue.stale();
   });
 
@@ -239,7 +253,7 @@
     if (changed && changed !== seen) {
       seen = changed;
       const keys = pageKeysOf(layout.frames, changed.files);
-      queue.invalidate(keys);
+      queue.invalidate([...new Set([...keys, ...changedPictures([...queue.snaps.keys()], changed.files)])]);
       refreshing = queue.stale();
       rerun(keys.filter((key) => layout.frames.some((f) => f.key === key && f.variant && cards.isCard(f))));
     }
@@ -1226,18 +1240,13 @@
       toggleEvery();
     }
   }
-  const HOVER_LIVE_MS = 150;
-  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
   function hoverFrame(frame: CanvasFrame | null) {
     if (!frame) {
-      clearTimeout(hoverTimer);
       aimed = null;
       hover.leave();
       return;
     }
-    clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(() => (hoverKey = frame.key), HOVER_LIVE_MS);
     hover.enter(frame.route);
   }
   const playFrame = $derived(playing === null ? null : (layout.frames.find((f) => f.key === playing) ?? null));
@@ -1292,7 +1301,8 @@
   frames={layout.frames}
   {bounds}
   startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : topOf(bounds)}
-  liveOnly={focus === null ? null : liveKeys(focus, selected, hoverKey)}
+  liveOnly={focus === null ? null : liveKeys(focus, selected)}
+  maxLoading={focus === null ? undefined : PAGE_LOADING}
   label="Flows"
   frameLabels="hover"
   testid="pages-canvas"

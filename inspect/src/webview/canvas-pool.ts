@@ -9,7 +9,7 @@ type PoolAsk = { pool: string[]; wanted: string[]; settled: Set<string>; cap: nu
 export type PoolPlan = { pool: string[]; evicted: string[] };
 
 export function planPool({ pool, wanted, settled, cap, maxLoading }: PoolAsk): PoolPlan {
-  const loading = pool.filter((key) => !settled.has(key)).length;
+  const loading = pool.filter((key) => wanted.includes(key) && !settled.has(key)).length;
   const fresh = wanted.filter((key) => !pool.includes(key)).slice(0, Math.max(0, maxLoading - loading));
   const next = [...pool.filter((key) => !wanted.includes(key)), ...pool.filter((key) => wanted.includes(key)), ...fresh];
   const evicted: string[] = [];

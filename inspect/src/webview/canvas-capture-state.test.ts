@@ -13,6 +13,7 @@ type Frame = { name: string; style: Record<string, string>; src: string; content
 function stage() {
   const frame: Frame = { name: '', style: {}, src: '', contentWindow: { postMessage: vi.fn() }, setAttribute: () => undefined, addEventListener: (_name, fn) => queueMicrotask(fn), remove: vi.fn() };
   vi.stubGlobal('document', { createElement: () => frame, body: { appendChild: () => undefined } });
+  vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
 
   return frame;
 }

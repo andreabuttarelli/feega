@@ -1,10 +1,13 @@
+import type { CanvasFrame } from './canvas-layout';
 import { frameKey } from './flow-boxes';
 import type { Devices } from './flow-layout';
-import { Size } from './sizes';
+import { SIZES, Size } from './sizes';
 
 const EXTRA_DEVICES = [Size.Tablet, Size.Phone];
 
 export const PLAY_KEY = 'KeyP';
+
+export const PAGE_LOADING = 1;
 
 export const pageKeys = (route: string): string[] => [Size.Desktop, ...EXTRA_DEVICES].map((size) => frameKey(route, size));
 
@@ -12,7 +15,41 @@ export const pageDevices = (route: string): Devices => ({ [route]: EXTRA_DEVICES
 
 export const focusedKey = (route: string, selected: string | null): string => (selected !== null && pageKeys(route).includes(selected) ? selected : frameKey(route, Size.Desktop));
 
-export const liveKeys = (route: string, selected: string | null, hovered: string | null): string[] => [...new Set([focusedKey(route, selected), ...(hovered !== null && pageKeys(route).includes(hovered) ? [hovered] : [])])];
+export const liveKeys = (route: string, selected: string | null): string[] => [...new Set([focusedKey(route, selected), ...pageKeys(route)])];
+
+export function nextPages(routes: string[], route: string): string[] {
+  const at = routes.indexOf(route);
+  if (at < 0) {
+    return [];
+  }
+
+  return [routes[at + 1], routes[at - 1]].filter((one) => one !== undefined);
+}
+
+const OFF_CANVAS = -1e6;
+
+type Listed = { route: string; dynamic: boolean; examples: { path: string }[] };
+
+const targetOf = (row: Listed): string | null => (row.dynamic ? (row.examples[0]?.path ?? null) : row.route);
+
+const framesOf = (row: Listed, target: string): CanvasFrame[] =>
+  [Size.Desktop, ...EXTRA_DEVICES].map((size) => {
+    const width = SIZES[size].width!;
+    const height = SIZES[size].height!;
+
+    return { key: frameKey(row.route, size), route: row.route, size, dynamic: row.dynamic, target, x: OFF_CANVAS, y: OFF_CANVAS, width, height, pageHeight: height };
+  });
+
+export function prefetchFrames(rows: Listed[], route: string): CanvasFrame[] {
+  const near = nextPages(rows.map((row) => row.route), route);
+
+  return near.flatMap((one) => {
+    const row = rows.find((r) => r.route === one)!;
+    const target = targetOf(row);
+
+    return target === null ? [] : framesOf(row, target);
+  });
+}
 
 export const PAGE_GAP = 80;
 
