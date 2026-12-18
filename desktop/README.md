@@ -34,6 +34,8 @@ Output goes to `release/`. The launcher (`npx/dist`) is copied into the app as `
 
 Packaging settings live in `electron-builder.config.cjs`.
 
+`afterPack` (`scripts/after-pack.cjs`) also copies the prebuilt `node-datachannel` binary for the arch being packed into `Resources/npx/node_modules`, so share links can use direct connections. The tarballs come from npm and are checked against the root `package-lock.json`. If the addon does not load, sharing uses the relay. The e2e that launches a packaged app and loads assets over the channel is `relay/e2e/desktop-p2p.e2e.test.ts`, run with `FEEGA_DESKTOP_APP` set to the unpacked app.
+
 ## Release
 
 `.github/workflows/desktop-release.yml` builds all targets on a `desktop-v*` tag or a manual run with `publish` on, and uploads them to the `desktop-latest` release plus a release named after the tag.

@@ -84,8 +84,12 @@ announces p2p and every visitor uses the relay. This is what lets one code path 
 surfaces while they package a native addon on their own schedule:
 
 - `npx feega`: the published manifest lists it as an optional dependency. Wired.
-- Desktop: the embedded `npx` needs the addon copied next to it as an extra resource. Not wired:
-  relay only until a signed build is checked on each OS.
+- Desktop: the embedded `npx` runs in Electron's Node, and N-API loads the same `.node` there, so
+  nothing is rebuilt. `afterPack` stages `node-datachannel`, `detect-libc` and the one binary
+  package of the arch being packed next to the bundled CLI (`Resources/npx/node_modules`), outside
+  asar, so nothing needs unpacking. `scripts/p2p-addon.mjs` downloads the tarballs the root
+  lockfile pins and refuses any whose integrity differs. Targets: macOS arm64 and x64, Windows and
+  Linux x64 and arm64 (glibc). A signed build is still to be checked on each OS.
 - VS Code extension: needs one VSIX per platform. Not wired: relay only.
 
 The host stays the enforcer of what the Worker no longer sees. The relay's request guards

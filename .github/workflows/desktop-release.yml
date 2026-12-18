@@ -5,7 +5,7 @@ on:
     tags: ['desktop-v*']
   pull_request:
     branches: [main]
-    paths: ['desktop/**', '.github/workflows/desktop-release.yml']
+    paths: ['desktop/**', 'scripts/p2p-addon.*', '.github/workflows/desktop-release.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -46,6 +46,7 @@ jobs:
         shell: bash
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
       - run: npx vitest run --root . --dir desktop desktop/src
+      - run: npx vitest run scripts/p2p-addon.test.ts
       - run: npm run build
         working-directory: desktop
       - name: Import the Developer ID certificate

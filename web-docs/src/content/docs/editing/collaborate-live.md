@@ -49,7 +49,7 @@ On your own computer, with no link shared, nothing shows.
 
 When a visitor's browser and your computer can reach each other, the visitor's static files (scripts, styles, images, fonts, media) travel straight between the two instead of through Feega's relay. The relay still checks who may enter, and a connection closes when you remove the visitor, the link ends, or the relay connection drops. If a direct connection cannot be made within a few seconds, everything goes through the relay as before. Nothing changes for the visitor.
 
-A direct connection shows your public IP address to the visitors you let in. To keep every visit on the relay, start Feega with `FEEGA_SHARE_P2P=0`. It is on in `npx feega`. The VS Code extension and the desktop app use the relay for now.
+A direct connection shows your public IP address to the visitors you let in. To keep every visit on the relay, start Feega with `FEEGA_SHARE_P2P=0`. It is on in `npx feega` and the desktop app. The VS Code extension uses the relay for now.
 
 ## Find your links again
 

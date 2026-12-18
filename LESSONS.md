@@ -2085,3 +2085,6 @@ Segnale: nell'e2e con uno STUN irraggiungibile il visitatore segnalava `fallback
 
 ### Due agenti numerano lo stesso ADR
 Segnale: `docs/adr/0002-*` esiste due volte dopo due merge paralleli. Mossa: prima di numerare un ADR, `git fetch` e `ls docs/adr` su `origin/dev`; se c'è già, rinomina con `git mv` nello stesso PR.
+
+### `extraResources` di electron-builder scarta ogni cartella `node_modules`
+Segnale: nell'app impacchettata una risorsa extra manca delle sue dipendenze native, anche con `filter: ["**/*"]`; `Resources/npx` ha il CLI ma non `node_modules`. Mossa: non copiarla come risorsa; scrivila in `afterPack` dentro `getResourcesDir(appOutDir)` (`desktop/scripts/after-pack.cjs`). Prima di firmare, perché il binario nativo entra nella firma.

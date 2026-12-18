@@ -21,7 +21,7 @@ const config = {
     "buildResources": "build/icons",
     "output": "release"
   },
-  "afterPack": "scripts/ad-hoc-sign.cjs",
+  "afterPack": "scripts/after-pack.cjs",
   "protocols": [
     {
       "name": "Feega",
@@ -112,6 +112,5 @@ const config = {
 
 module.exports = {
   ...config,
-  afterPack: signed ? undefined : config.afterPack,
   mac: { ...config.mac, identity: signed ? undefined : null, hardenedRuntime: signed, notarize: notarized, entitlements: 'build/entitlements.mac.plist', entitlementsInherit: 'build/entitlements.mac.plist' }
 };
