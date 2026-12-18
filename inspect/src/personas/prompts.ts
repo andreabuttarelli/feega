@@ -1,6 +1,6 @@
 import type { ReviewNote } from './reviews';
 
-export const reviewAsPrompt = (route: string, persona: string, device: string): string => `Review ${route} as the persona ${persona} on ${device}: call feega_review screen with route ${route}, persona ${persona} and device ${device}, then leave notes with feega_review note.`;
+export const reviewPagePrompt = (route: string): string => `Review ${route} with your own AI testers: call feega_swarm start with a few testers you choose for this page, then leave notes with feega_review note.`;
 
 export function fixNotePrompt(note: ReviewNote, file: string | null): string {
   const device = note.device ?? 'desktop';

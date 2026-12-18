@@ -61,14 +61,14 @@ export function buildTree(rows: ComponentRow[], query: string): TreeNode[] {
   return childrenOf('', root);
 }
 
-export function visibleNodes(nodes: TreeNode[], open: ReadonlySet<string>, expandAll: boolean, depth = 0, parent: string | null = null): VisibleNode[] {
+export function visibleNodes(nodes: TreeNode[], collapsed: ReadonlySet<string>, expandAll: boolean, depth = 0, parent: string | null = null): VisibleNode[] {
   return nodes.flatMap((node) => {
     const here: VisibleNode = { node, depth, parent };
-    if (node.kind === NodeKind.Component || !(expandAll || open.has(node.id))) {
+    if (node.kind === NodeKind.Component || !expandAll && collapsed.has(node.id)) {
       return [here];
     }
 
-    return [here, ...visibleNodes(node.children, open, expandAll, depth + 1, node.id)];
+    return [here, ...visibleNodes(node.children, collapsed, expandAll, depth + 1, node.id)];
   });
 }
 

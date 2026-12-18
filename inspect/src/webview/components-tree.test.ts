@@ -70,17 +70,23 @@ describe('visibleNodes', () => {
   const tree = buildTree([row('Button', 'lib/ui'), row('Card', 'lib'), row('Hero', '')], '');
 
   it('shows only the top level while every folder is collapsed', () => {
-    expect(visibleNodes(tree, new Set(), false).map((v) => [v.depth, v.node.id])).toEqual([[0, 'lib'], [0, 'src//Hero.svelte::Hero']]);
+    expect(visibleNodes(tree, new Set(['lib']), false).map((v) => [v.depth, v.node.id])).toEqual([[0, 'lib'], [0, 'src//Hero.svelte::Hero']]);
+  });
+
+  it('expands every folder unless it is collapsed', () => {
+    const shown = visibleNodes(tree, new Set(), false);
+
+    expect(shown.map((v) => v.node.id)).toEqual(['lib', 'lib/ui', 'src/lib/ui/Button.svelte::Button', 'src/lib/Card.svelte::Card', 'src//Hero.svelte::Hero']);
   });
 
   it('shows the children of an expanded folder, one level deeper', () => {
-    const shown = visibleNodes(tree, new Set(['lib']), false);
+    const shown = visibleNodes(tree, new Set(['lib/ui']), false);
 
     expect(shown.map((v) => [v.depth, v.node.id])).toEqual([[0, 'lib'], [1, 'lib/ui'], [1, 'src/lib/Card.svelte::Card'], [0, 'src//Hero.svelte::Hero']]);
   });
 
   it('records the parent folder of every row', () => {
-    const shown = visibleNodes(tree, new Set(['lib']), false);
+    const shown = visibleNodes(tree, new Set(['lib/ui']), false);
 
     expect(shown.map((v) => v.parent)).toEqual([null, 'lib', 'lib', null]);
   });

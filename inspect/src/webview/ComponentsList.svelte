@@ -10,9 +10,9 @@
   import SearchField from './SearchField.svelte';
   import './tree-rows.css';
 
-  type Props = { rows: ComponentRow[]; listing: Listing; open: string[]; onopen: (row: ComponentRow) => void; onfolders: (open: string[]) => void; oncanvas?: () => void };
+  type Props = { rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void };
 
-  let { rows, listing, open, onopen, onfolders, oncanvas }: Props = $props();
+  let { rows, listing, closed, onopen, onfolders, oncanvas }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -20,14 +20,14 @@
   let tree = $state<HTMLElement>();
 
   const searching = $derived(query.trim() !== '');
-  const opened = $derived(new Set(open));
-  const shown = $derived(visibleNodes(buildTree(rows, query), opened, searching));
+  const collapsed = $derived(new Set(closed));
+  const shown = $derived(visibleNodes(buildTree(rows, query), collapsed, searching));
   const fresh = freshKeys(() => rows.map(keyOfComponent));
 
   const treeRows = () => [...(tree?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
   const focusId = (id: string | null) => treeRows().find((el) => el.dataset.node === id)?.focus();
-  const isOpen = (id: string) => searching || opened.has(id);
-  const setOpen = (id: string, on: boolean) => onfolders(on ? [...new Set([...open, id])] : open.filter((o) => o !== id));
+  const isOpen = (id: string) => searching || !collapsed.has(id);
+  const setOpen = (id: string, on: boolean) => onfolders(on ? closed.filter((c) => c !== id) : [...new Set([...closed, id])]);
 
   function onKey(e: KeyboardEvent, at: (typeof shown)[number]) {
     const { node } = at;

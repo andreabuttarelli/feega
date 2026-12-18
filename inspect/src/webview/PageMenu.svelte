@@ -4,24 +4,22 @@
   import type { VariantsView } from '../host/page-variants';
   import type { DynamicChoice, SharedChoice } from '../host/variant-choice';
   import type { Proposal } from '../host/proposals/proposal';
-  import type { BuyerPersona } from '../personas/persona';
   import { activeRow } from './page-variant-menu';
   import { PageStateChoice } from './page-states';
   import PageStateSwitch from './PageStateSwitch.svelte';
   import PageVariantDialogs from './PageVariantDialogs.svelte';
   import PageVariantSwitch from './PageVariantSwitch.svelte';
   import ProposalsMenu from './ProposalsMenu.svelte';
-  import ReviewAs from './ReviewAs.svelte';
+  import UserRound from '@lucide/svelte/icons/user-round';
 
   type Props = {
     pageState: PageStateChoice;
-    personas: BuyerPersona[];
     proposals: Proposal[];
     proposalRefused?: string | null;
     variantView: VariantsView | null;
     variantRefused?: string | null;
     onstate: (state: PageStateChoice) => void;
-    onreview: (persona: BuyerPersona) => void;
+    onreview: () => void;
     onproposalopen: (proposal: Proposal) => void;
     onproposalaccept: (id: string) => void;
     onproposaldiscard: (id: string) => void;
@@ -33,7 +31,7 @@
     onvariantsave: (id: string, route: string, shared: SharedChoice, dynamic: DynamicChoice) => void;
   };
 
-  let { pageState, personas, proposals, proposalRefused = null, variantView, variantRefused = null, onstate, onreview, onproposalopen, onproposalaccept, onproposaldiscard, onvariantuse, onvariantnew, onvariantapply, onvariantdiscard, onvariantshare, onvariantsave }: Props = $props();
+  let { pageState, proposals, proposalRefused = null, variantView, variantRefused = null, onstate, onreview, onproposalopen, onproposalaccept, onproposaldiscard, onvariantuse, onvariantnew, onvariantapply, onvariantdiscard, onvariantshare, onvariantsave }: Props = $props();
 
   let saving = $state(false);
   let confirming = $state(false);
@@ -48,7 +46,7 @@
   <DropdownMenu.Portal>
     <DropdownMenu.Content class="dropdown-menu state-menu more-menu" sideOffset={4} align="end">
       <PageStateSwitch active={pageState} onpick={onstate} />
-      <ReviewAs {personas} onpick={onreview} />
+      <DropdownMenu.Item class="dropdown-item" onSelect={onreview} data-testid="review-page"><UserRound size={14} />Ask agents to review</DropdownMenu.Item>
       <PageVariantSwitch view={variantView} bind:saving bind:confirming onuse={onvariantuse} onnew={onvariantnew} onapply={onvariantapply} ondiscard={onvariantdiscard} onshare={onvariantshare} />
       <ProposalsMenu {proposals} onopen={onproposalopen} onaccept={onproposalaccept} ondiscard={onproposaldiscard} />
     </DropdownMenu.Content>

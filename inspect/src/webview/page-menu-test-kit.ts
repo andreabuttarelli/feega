@@ -9,7 +9,7 @@ export type Mounted = ReturnType<typeof mount>;
 export function showMenu(extra: Record<string, unknown> = {}) {
   const on = { onstate: vi.fn(), onreview: vi.fn(), onproposalopen: vi.fn(), onproposalaccept: vi.fn(), onproposaldiscard: vi.fn(), onvariantuse: vi.fn(), onvariantnew: vi.fn(), onvariantapply: vi.fn(), onvariantdiscard: vi.fn(), onvariantshare: vi.fn(), onvariantsave: vi.fn() };
   const variantView: VariantsView | null = null;
-  const props = { pageState: PageStateChoice.Default, personas: [], proposals: [], variantView, ...on, ...extra };
+  const props = { pageState: PageStateChoice.Default, proposals: [], variantView, ...on, ...extra };
   const mounted = mount(PageMenu, { target: document.body, props });
   flushSync();
 
