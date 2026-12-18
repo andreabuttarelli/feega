@@ -1585,7 +1585,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
 
     post({ kind: ToView.Design, items: viewOf(pass.items) });
-    await drift.show(pass);
+    await drift.show(pass, mine.signal);
   }
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
@@ -1727,10 +1727,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     blasts.clear();
     rebind(History.Fresh);
     serving && (await startServer(Attach.Never));
-    designRead && void showDesign();
     await Promise.all([personasNow.show(), flowsNow.show()]);
     await postHistory();
     await destination?.show();
+    designRead && void showDesign();
   }
 
   const rememberedApp = (apps: string[]): string | null => {

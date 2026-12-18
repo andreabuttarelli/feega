@@ -1,3 +1,4 @@
+import { linkedShared } from '../agent-runs/git-worktrees';
 import { MISSING, runnerOf } from '../git-runner';
 import type { EditTrees, Merged, Opened, Tree } from './trees';
 
@@ -30,7 +31,8 @@ export function gitEditTrees(root: string, base: NodeJS.ProcessEnv = process.env
   }
 
   async function commitAll({ home }: Tree, message: string) {
-    await git.must(home, ['add', '-A']);
+    const linked = (await linkedShared(home, await git.text(root, ['rev-parse', '--show-prefix']))).map((path) => `:(exclude)${path}`);
+    await git.must(home, ['add', '-A', '--', '.', ...linked]);
     if ((await git.run(home, ['diff', '--cached', '--quiet'])).code === 0) {
       return;
     }

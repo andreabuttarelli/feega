@@ -379,6 +379,7 @@ describe('an agent run from the panel to the working tree', () => {
     await t.reviewed();
     const [run] = t.runs();
     await t.send({ kind: ToHost.DesignRead });
+    await eventually(() => t.sent.some((m) => m.kind === ToView.Typography));
     const start = t.sent.length;
 
     await t.send({ kind: ToHost.AgentRunEnter, id: run.id });

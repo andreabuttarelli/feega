@@ -31,10 +31,10 @@ describe('top bar layout', () => {
     expect(app.match(/<SchemeToggle /g)).toHaveLength(1);
   });
 
-  it('mounts the branch menu once, in the left slot, and never hides the whole bar', () => {
-    expect(toolbar.match(/<EditDestinationMenu/g)).toHaveLength(1);
-    expect(toolbar.indexOf('<EditDestinationMenu')).toBeGreaterThan(toolbar.indexOf('class="tb-left"'));
-    expect(toolbar.indexOf('<EditDestinationMenu')).toBeLessThan(toolbar.indexOf('class="tb-center"'));
+  it('mounts the edit destination menu once, beside the branch menu in Changes, and never hides the whole bar', () => {
+    expect(app.match(/<EditDestinationMenu/g)).toHaveLength(1);
+    expect(toolbar).not.toContain('<EditDestinationMenu');
+    expect(app.match(/<div class="changes-branch">.*<BranchMenu.*<EditDestinationMenu/)).not.toBeNull();
     expect(app).not.toMatch(/main\.(no-bar|slim-bar|bare[^{]*)\s\.toolbar\s*\{\s*display:\s*none/);
   });
 });

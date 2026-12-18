@@ -8,7 +8,7 @@ describe('flow layout file', () => {
   });
 
   it('keeps boxes, devices and hidden frames through a round trip', () => {
-    const layout = { v: 1, boxes: { '/::desktop': { x: 10, y: 20, w: 800, h: 600 } }, devices: { '/': ['phone'] }, hidden: ['/about::desktop'], copies: ['/about::copy-1'] };
+    const layout = { v: 1, boxes: { '/::desktop': { x: 10, y: 20, w: 800, h: 600 } }, devices: { '/': ['phone'] }, hidden: ['/about::desktop'], copies: ['/about::copy-1'], full: ['/::desktop'] };
 
     expect(parseFlowLayout(serializeFlowLayout(layout))).toEqual(layout);
   });

@@ -23,6 +23,19 @@ const nul = (run: Run) => run.out.toString('utf8').split('\0').filter(Boolean);
 
 const exists = (path: string) => access(path).then(() => true, () => false);
 
+export async function linkedShared(home: string, where: string): Promise<string[]> {
+  const bases = where ? ['', where] : [''];
+  const found: string[] = [];
+  for (const path of bases.flatMap((base) => SHARED.map((entry) => join(base, entry.path)))) {
+    const stat = await lstat(join(home, path)).catch(() => null);
+    if (stat?.isSymbolicLink()) {
+      found.push(path);
+    }
+  }
+
+  return found;
+}
+
 export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env, kind: WorktreeKind = WorktreeKind.Agent): Worktrees {
   const { run, must, text } = runnerOf('git', base);
   const branchRoot = WORKTREE_KINDS[kind].branchRoot;
@@ -78,19 +91,7 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     }
   }
 
-  async function sharedLinks(home: string): Promise<string[]> {
-    const where = await prefix();
-    const bases = where ? ['', where] : [''];
-    const found: string[] = [];
-    for (const path of bases.flatMap((base) => SHARED.map((entry) => join(base, entry.path)))) {
-      const stat = await lstat(join(home, path)).catch(() => null);
-      if (stat?.isSymbolicLink()) {
-        found.push(path);
-      }
-    }
-
-    return found;
-  }
+  const sharedLinks = async (home: string) => linkedShared(home, await prefix());
 
   async function linkSiblings(origin: string, shelf: string) {
     const skipped = new Set([HOME_DIR, basename(origin)]);

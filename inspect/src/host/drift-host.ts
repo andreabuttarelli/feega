@@ -31,10 +31,16 @@ export function driftHost({ root: rootNow, edits: editsNow, post, written, desig
     return { ...view, styles };
   }
 
-  async function show({ colour, text, buttons, types }: DesignPass) {
+  async function show({ colour, text, buttons, types }: DesignPass, signal?: AbortSignal) {
     const exceptions = await driftExceptions(rootNow());
-    post({ kind: ToView.Drift, ...(await located(driftOf(colour, exceptions))) });
-    post({ kind: ToView.TextDrift, ...(await located(driftOf(text, exceptions))), repeated: text.repeated });
+    const colourView = await located(driftOf(colour, exceptions));
+    const textView = await located(driftOf(text, exceptions));
+    if (signal?.aborted) {
+      return;
+    }
+
+    post({ kind: ToView.Drift, ...colourView });
+    post({ kind: ToView.TextDrift, ...textView, repeated: text.repeated });
     post({ kind: ToView.Buttons, report: buttons });
     post({ kind: ToView.Typography, rows: types });
   }

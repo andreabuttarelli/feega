@@ -14,6 +14,7 @@ import { BOOT_MS, LOOPBACK, WAIT_MS, bootRelay, listening, sleep, ticket, token,
 const E2E_ENV = { FEEGA_SHARE_P2P: '1' };
 const UNREACHABLE_STUN = 'stun:127.0.0.1:9';
 const PAGE = '<!doctype html><html><head><title>shared app</title></head><body><h1>shared</h1></body></html>';
+const PAGE_PATH = '/app.html';
 const SCRIPT = 'window.lateLoaded = (window.lateLoaded || 0) + 1;';
 const P2P_WAIT_MS = 20_000;
 const WRONG_FINGERPRINT = Array.from({ length: 32 }, () => 'EE').join(':');
@@ -60,7 +61,7 @@ function spied(inner: PeerRuntime): Spy {
 
 function app(): Server {
   return createServer((req, res) => {
-    const html = req.url === '/';
+    const html = req.url === PAGE_PATH;
     res.setHeader('content-type', html ? 'text/html; charset=utf-8' : 'text/javascript');
     res.end(html ? PAGE : SCRIPT);
   });
@@ -104,7 +105,7 @@ const stop = (run: Run | undefined) => {
 async function enter(browser: Browser, run: Run): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto(`${run.origin}/__feega/auth?token=${await ticket(run.sid, 'viewer')}&next=${encodeURIComponent('/')}`);
+  await page.goto(`${run.origin}/__feega/auth?token=${await ticket(run.sid, 'viewer')}&next=${encodeURIComponent(PAGE_PATH)}`);
 
   return page;
 }
