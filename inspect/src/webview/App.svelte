@@ -423,7 +423,7 @@ import { canvasSurface } from './canvas-surface';
     return card?.querySelector('iframe') ?? null;
   };
   const canvasFrames = () => (shown === ViewKind.PagesCanvas ? [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')] : []);
-  const pagedRoute = () => (flowsPages.some((page) => page.route === shownRoute) ? shownRoute : null);
+  const pagedRoute = () => flowsPages.find((page) => page.route === shownRoute)?.route ?? pageBarOf(listedPages, shownRoute)?.row.route ?? null;
   const closePages = () => (pageFocus = null);
   let seenRoute = shownRoute;
   $effect(() => {
