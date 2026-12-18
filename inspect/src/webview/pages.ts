@@ -76,7 +76,7 @@ export function withErrorPage(rows: PageRow[], current: string): PageRow[] {
 }
 
 function pickedFor(row: PageRow, chosen: Record<string, string>): PageExample | undefined {
-  const known = (path: string | undefined) => row.examples.find((example) => example.path === path);
+  const known = (path: string | undefined) => [...row.examples, ...(row.notFound ? [row.notFound] : [])].find((example) => example.path === path);
 
   return known(chosen[row.route]) ?? row.examples.find((example) => row.sourced?.includes(example.path)) ?? row.examples[0];
 }

@@ -175,6 +175,12 @@ describe('withChosen', () => {
     expect(firstOf(withChosen(rowsOf(), { '/blog/[slug]': '/blog/a' }))).toEqual(['/blog/a', '/blog/s']);
   });
 
+  it('puts the not-found value first when it is the one picked', () => {
+    const notFound = rowsOf()[1].notFound!.path;
+
+    expect(firstOf(withChosen(rowsOf(), { '/blog/[slug]': notFound }))[0]).toBe(notFound);
+  });
+
   it('ignores a pick that is no longer known', () => {
     expect(firstOf(withChosen(rowsOf(), { '/blog/[slug]': '/blog/gone' }))[0]).toBe('/blog/s');
   });
