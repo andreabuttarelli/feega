@@ -31,6 +31,26 @@
   let confirming = $state<number | null>(null);
   let expanded = $state<number | null>(null);
 
+  function lazyShots(node: HTMLElement, change: ChangeRow) {
+    const fetchOnce = () => {
+      if (visual.shots[change.id] === undefined) {
+        onvisual(change.id);
+      }
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      fetchOnce();
+      return;
+    }
+    const watcher = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        watcher.disconnect();
+        fetchOnce();
+      }
+    });
+    watcher.observe(node);
+    return { destroy: () => watcher.disconnect() };
+  }
+
   const toggle = (id: number) => (expanded = expanded === id ? null : id);
 
   const NO_PREVIEW = 'No preview';
@@ -136,6 +156,18 @@
             <span class="value">{change.value}</span>
           {/if}
         </button>
+        {#if change.shots}
+          {@const thumb = visual.shots[change.id]}
+          <div class="thumbs" data-testid="change-thumbs" use:lazyShots={change}>
+            {#if thumb}
+              {#each [['before', thumb.before], ['after', thumb.after]] as [side, png] (side)}
+                <span class="thumb" data-testid="thumb-{side}" title={side === 'before' ? 'Before' : 'After'}>
+                  {#if png}<img src={srcOf(png)} alt="{side} the edit" loading="lazy" />{/if}
+                </span>
+              {/each}
+            {/if}
+          </div>
+        {/if}
         <div class="review">
           {#if change.agent}<span class="agent-badge" data-testid="agent-badge">by agent</span>{/if}
           <span class="meta">{shortAt(change.at)}{change.scope ? ` · ${change.scope}` : ''}</span>
@@ -405,6 +437,34 @@
   .visual-toggle[aria-expanded='true'] {
     background: color-mix(in srgb, var(--ui-text) 16%, transparent);
     color: var(--ui-text);
+  }
+
+  .thumbs {
+    display: flex;
+    gap: var(--ui-space-2);
+    min-height: var(--thumb-h);
+    margin: 2px 0;
+    --thumb-w: 48px;
+    --thumb-h: 32px;
+  }
+
+  .thumb {
+    display: block;
+    box-sizing: border-box;
+    width: var(--thumb-w);
+    height: var(--thumb-h);
+    overflow: hidden;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+  }
+
+  .thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
   }
 
   .visual {

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Popover } from 'bits-ui';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
   import FolderGit2 from '@lucide/svelte/icons/folder-git-2';
   import GitBranch from '@lucide/svelte/icons/git-branch';
@@ -13,6 +14,8 @@
   let { edits, oncommit, open = $bindable(false), label = BranchLabel.Name }: { edits: number; oncommit: () => void; open?: boolean; label?: BranchLabel } = $props();
 
   let query = $state('');
+  let anchor = $state<HTMLElement | null>(null);
+  let anchorWidth = $state(0);
 
   const view = $derived(branch.view);
   const trigger = $derived(view ? triggerOf(view) : null);
@@ -39,6 +42,7 @@
     if (!next) {
       return;
     }
+    anchorWidth = anchor?.getBoundingClientRect().width ?? 0;
     branch.result = null;
     query = '';
     toHost({ kind: ToHost.GitBranches });
@@ -58,11 +62,11 @@
 
 {#if trigger && view}
   <Popover.Root bind:open onOpenChange={opened}>
-    <Popover.Trigger class="branch-trigger" title="Branch, worktree and commit" aria-label={`Branch ${trigger.text}`} data-detached={trigger.detached} data-dirty={trigger.dirty} data-testid="branch-button">
-      <GitBranch size={12} />{#if label === BranchLabel.Name}<span class="branch-name" data-testid="branch-name">{trigger.text}</span>{/if}{#if trigger.dirty}<span class="branch-dot" title={dirtyLabel(view.dirty)} data-testid="branch-dirty"></span>{/if}
+    <Popover.Trigger bind:ref={anchor} class="branch-trigger" title="Branch, worktree and commit" aria-label={`Branch ${trigger.text}`} data-detached={trigger.detached} data-dirty={trigger.dirty} data-testid="branch-button">
+      <GitBranch size={12} />{#if label === BranchLabel.Name}<span class="branch-name" data-testid="branch-name">{trigger.text}</span>{/if}{#if trigger.dirty}<span class="branch-dot" title={dirtyLabel(view.dirty)} data-testid="branch-dirty"></span>{/if}{#if label === BranchLabel.Name}<ChevronDown size={12} class="branch-chevron" />{/if}
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content class="review-popover branch-popover" align="start" sideOffset={10} data-testid="branch-popover">
+      <Popover.Content class="review-popover branch-popover" align="start" sideOffset={4} style={anchorWidth ? `width:${anchorWidth}px` : undefined} data-testid="branch-popover">
         <p class="state" data-dirty={trigger.dirty} data-testid="branch-state">{dirtyLabel(view.dirty)}</p>
         {#if trigger.detached}
           <p class="notice" data-testid="branch-detached">HEAD is detached at {trigger.text}. New commits belong to no branch until you create one.</p>
@@ -135,24 +139,34 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 20px;
-    max-width: 160px;
-    flex: none;
-    padding: 0 6px;
-    border: 0;
-    border-radius: var(--ui-radius-full);
-    background: transparent;
-    color: var(--ui-text-3);
+    box-sizing: border-box;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-xs);
-    font-weight: 600;
+    font-size: var(--ui-text-sm);
     cursor: pointer;
   }
 
   :global(.branch-trigger:hover),
   :global(.branch-trigger[data-state='open']) {
-    background: var(--ui-hover, rgba(127, 127, 127, 0.18));
-    color: var(--ui-text);
+    border-color: var(--ui-field-border-hover);
+    background: var(--ui-input-hover);
+  }
+
+  :global(.branch-trigger:focus-visible) {
+    outline: 1px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
+
+  :global(.branch-chevron) {
+    flex: none;
+    margin-left: auto;
+    color: var(--ui-text-3);
   }
 
   :global(.branch-trigger[data-detached='true']) {
@@ -160,6 +174,7 @@
   }
 
   .branch-name {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -174,7 +189,9 @@
   }
 
   :global(.branch-popover) {
+    box-sizing: border-box;
     width: 360px;
+    max-width: calc(100vw - 16px);
     max-height: min(640px, calc(100vh - 80px));
     overflow-y: auto;
     gap: 4px;

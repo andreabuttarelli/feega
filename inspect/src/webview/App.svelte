@@ -6015,4 +6015,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   .grow {
     flex: 1;
   }
+  .changes-branch {
+    flex: none;
+    padding: var(--ui-space-2) var(--ui-space-3);
+  }
 </style>
