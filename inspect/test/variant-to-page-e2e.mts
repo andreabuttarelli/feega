@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { SharedChoice } from '../src/host/variant-choice.ts';
-import { openPanel } from './harness.mts';
+import { openPanel, pageMenu } from './harness.mts';
 import { createVariant, writeOverride } from '../../packages/source-map/src/variants-store.ts';
 
 const ROOT = process.env.INSPECT_APP_ROOT!;
@@ -21,9 +21,9 @@ const file = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 const html = async (route: string) => (await fetch(`${panel.url.replace(/\/$/, '')}${route}`)).text();
 
 step('new');
-await page.locator('[data-testid=variant-switch]').click();
+await pageMenu(page, 'variant-switch');
 await page.locator('[data-testid=variant-new]').click();
-await page.locator('[data-testid=variant-current]').waitFor();
+await page.locator('[data-testid=page-more].customised').waitFor();
 
 await panel.frame.locator('h1').waitFor();
 await page.waitForTimeout(2500);
@@ -34,7 +34,7 @@ assert.ok(out.ok, JSON.stringify(out));
 assert.match(file('src/routes/+page.svelte'), new RegExp(OLD_TITLE));
 
 step('save');
-await page.locator('[data-testid=variant-switch]').click();
+await pageMenu(page, 'variant-switch');
 await page.locator('[data-testid=variant-save-page]').click();
 const route = page.locator('[data-testid=variant-page-route]');
 await route.waitFor();
@@ -43,7 +43,7 @@ await route.fill('/home-b');
 await page.screenshot({ path: join(SHOTS, '11-save-as-page.png') });
 await page.locator('[data-testid=variant-page-save]').click();
 
-await page.waitForFunction(() => !document.querySelector('[data-testid=variant-current]'), undefined, { timeout: 20_000 });
+await page.waitForFunction(() => !document.querySelector('[data-testid=page-more].customised'), undefined, { timeout: 20_000 });
 await page.waitForTimeout(1500);
 assert.ok(existsSync(join(ROOT, 'src/routes/home-b/+page.svelte')));
 assert.match(await html('/home-b'), new RegExp(NEW_TITLE));

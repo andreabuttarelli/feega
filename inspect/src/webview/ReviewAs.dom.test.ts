@@ -1,22 +1,21 @@
-import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import ReviewAs from './ReviewAs.svelte';
+import { openMenu, showMenu } from './page-menu-test-kit';
 
-let mounted: ReturnType<typeof mount> | null = null;
+let mounted: { unmount: () => void } | null = null;
 
 afterEach(() => {
-  mounted && unmount(mounted);
+  mounted?.unmount();
   mounted = null;
   document.body.innerHTML = '';
 });
 
-describe('review as', () => {
-  it('shows a button in the page bar that opens the persona picker', () => {
-    mounted = mount(ReviewAs, { target: document.body, props: { personas: [], onpick: () => undefined } });
-    flushSync();
+describe('review as entry in the page menu', () => {
+  it('is a labelled entry that opens the persona picker', async () => {
+    mounted = showMenu();
+    await openMenu();
 
-    const trigger = document.querySelector('[data-testid="review-as"]');
-    expect(trigger?.getAttribute('aria-label')).toBe('Review as');
-    expect(trigger?.getAttribute('aria-haspopup')).toBe('menu');
+    const entry = document.querySelector('[data-testid="review-as"]');
+    expect(entry?.textContent).toContain('Review as…');
+    expect(entry?.getAttribute('aria-haspopup')).toBe('menu');
   });
 });

@@ -1,26 +1,18 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
   import Check from '@lucide/svelte/icons/check';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Layers from '@lucide/svelte/icons/layers';
   import Plus from '@lucide/svelte/icons/plus';
   import Users from '@lucide/svelte/icons/users';
-  import Dialog from './Dialog.svelte';
-  import { DialogSize } from './dialog';
   import type { VariantsView } from '../host/page-variants';
-  import type { DynamicChoice, SharedChoice } from '../host/variant-choice';
-  import { BASE_LABEL, activeRow, labelOf, nextName } from './page-variant-menu';
-  import PageVariantSave from './PageVariantSave.svelte';
+  import { BASE_LABEL, activeRow, nextName } from './page-variant-menu';
 
-  type Props = { view: VariantsView | null; refused?: string | null; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void; onshare: (id: string, shared: boolean) => void; onsave: (id: string, route: string, shared: SharedChoice, dynamic: DynamicChoice) => void };
+  type Props = { view: VariantsView | null; saving: boolean; confirming: boolean; onuse: (id: string | null) => void; onnew: (name: string) => void; onapply: (id: string) => void; ondiscard: (id: string) => void; onshare: (id: string, shared: boolean) => void };
 
-  let { view, refused = null, onuse, onnew, onapply, ondiscard, onshare, onsave }: Props = $props();
-
-  let saving = $state(false);
+  let { view, saving = $bindable(), confirming = $bindable(), onuse, onnew, onapply, ondiscard, onshare }: Props = $props();
 
   const active = $derived(activeRow(view));
-
-  let confirming = $state(false);
 
   function discard(id: string) {
     if (active?.shared) {
@@ -29,20 +21,15 @@
     }
     ondiscard(id);
   }
-
-  function discardForEveryone(id: string) {
-    confirming = false;
-    ondiscard(id);
-  }
 </script>
 
 {#if view?.supported}
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger class={active ? 'variant-pill editing' : 'variant-pill'} title="Design variants of this page" aria-label={`Design variant: ${labelOf(view)}`} data-testid="variant-switch">
-      <Layers size={14} />{#if active}<span data-testid="variant-current">{active.name}</span><ChevronDown size={12} />{/if}
-    </DropdownMenu.Trigger>
+  <DropdownMenu.Sub>
+    <DropdownMenu.SubTrigger class="dropdown-item" aria-label="Variants" data-testid="variant-switch">
+      <Layers size={14} /><span class="name">Variants</span>{#if active}<span class="current" data-testid="variant-current">{active.name}</span>{/if}<ChevronRight size={12} />
+    </DropdownMenu.SubTrigger>
     <DropdownMenu.Portal>
-      <DropdownMenu.Content class="dropdown-menu variant-menu" sideOffset={4} align="end">
+      <DropdownMenu.SubContent class="dropdown-menu variant-menu" sideOffset={4}>
         <DropdownMenu.Item class="dropdown-item" onSelect={() => onuse(null)} data-testid="variant-item" data-variant="base">
           <span class="check">{#if !active}<Check size={12} />{/if}</span>{BASE_LABEL}
         </DropdownMenu.Item>
@@ -65,45 +52,12 @@
           <DropdownMenu.Item class="dropdown-item" onSelect={() => (saving = true)} data-testid="variant-save-page"><span class="check"></span>Save as new page…</DropdownMenu.Item>
           <DropdownMenu.Item class="dropdown-item" onSelect={() => discard(active.id)} data-testid="variant-discard"><span class="check"></span>Discard this variant</DropdownMenu.Item>
         {/if}
-      </DropdownMenu.Content>
+      </DropdownMenu.SubContent>
     </DropdownMenu.Portal>
-  </DropdownMenu.Root>
+  </DropdownMenu.Sub>
 {/if}
-{#if saving && active}<PageVariantSave row={active} onsave={(id, route, shared, dynamic) => ((saving = false), onsave(id, route, shared, dynamic))} oncancel={() => (saving = false)} />{/if}
-{#if confirming && active}
-  <Dialog label="Discard for everyone?" testid="discard-shared-dialog" size={DialogSize.Small} onescape={() => (confirming = false)} onclose={() => (confirming = false)}>
-    <h2>Discard for everyone?</h2>
-    <p>{active.name} is shared with the team. Discarding deletes its folder, and the deletion shows in Git for everyone once you commit it.</p>
-    <footer>
-      <button type="button" class="cancel" data-testid="discard-shared-cancel" onclick={() => (confirming = false)}>Cancel</button>
-      <button type="button" class="confirm" data-testid="discard-shared-confirm" onclick={() => discardForEveryone(active.id)}>Discard for everyone</button>
-    </footer>
-  </Dialog>
-{/if}
-{#if refused}<span class="variant-refused" role="alert" data-testid="variant-refused">{refused}</span>{/if}
 
 <style>
-  :global(.variant-pill) {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    gap: 4px;
-    height: 22px;
-    padding: 0 6px;
-    border: 1px solid transparent;
-    border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: var(--ui-text-muted, var(--ui-text));
-    font: inherit;
-    font-size: var(--ui-text-sm);
-    cursor: pointer;
-  }
-
-  :global(.variant-pill.editing) {
-    border-color: var(--ui-orange, var(--ui-accent));
-    color: var(--ui-orange, var(--ui-accent));
-  }
-
   :global(.variant-menu) {
     z-index: 20;
     min-width: 200px;
@@ -156,55 +110,16 @@
     color: var(--ui-text-3, var(--ui-text-2));
   }
 
-  h2 {
-    margin: 0;
-    font-size: var(--ui-text-md, 14px);
-    font-weight: 600;
-  }
-
-  p {
-    margin: 0;
-    color: var(--ui-text-2, var(--ui-text));
-  }
-
-  footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--ui-space-3);
-  }
-
-  footer button {
-    height: 30px;
-    padding: 0 var(--ui-space-4);
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .cancel {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .confirm {
-    background: var(--ui-text);
-    color: var(--ui-panel);
-    font-weight: 500;
-  }
-
   .check {
     display: inline-grid;
     width: 12px;
   }
 
-  .variant-refused {
-    flex: none;
-    max-width: 320px;
-    overflow: hidden;
-    color: var(--ui-danger, #d33);
-    font-size: var(--ui-text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .name {
+    flex: 1;
+  }
+
+  .current {
+    color: var(--ui-text-3);
   }
 </style>

@@ -1,20 +1,21 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Inbox from '@lucide/svelte/icons/inbox';
   import type { Proposal } from '../host/proposals/proposal';
 
-  type Props = { proposals: Proposal[]; refused?: string | null; onopen: (proposal: Proposal) => void; onaccept: (id: string) => void; ondiscard: (id: string) => void };
+  type Props = { proposals: Proposal[]; onopen: (proposal: Proposal) => void; onaccept: (id: string) => void; ondiscard: (id: string) => void };
 
-  let { proposals, refused = null, onopen, onaccept, ondiscard }: Props = $props();
+  let { proposals, onopen, onaccept, ondiscard }: Props = $props();
 </script>
 
 {#if proposals.length > 0}
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="proposals-pill" title="Proposals ready to accept" aria-label={`Proposals: ${proposals.length} ready`} data-testid="proposals-pill">
-      <Inbox size={14} /><span data-testid="proposals-count">{proposals.length}</span>
-    </DropdownMenu.Trigger>
+  <DropdownMenu.Sub>
+    <DropdownMenu.SubTrigger class="dropdown-item" aria-label={`Proposals: ${proposals.length} ready`} data-testid="proposals-pill">
+      <Inbox size={14} /><span class="name">Proposals (<span data-testid="proposals-count">{proposals.length}</span>)</span><ChevronRight size={12} />
+    </DropdownMenu.SubTrigger>
     <DropdownMenu.Portal>
-      <DropdownMenu.Content class="dropdown-menu proposals-menu" sideOffset={4} align="end">
+      <DropdownMenu.SubContent class="dropdown-menu proposals-menu" sideOffset={4}>
         {#each proposals as proposal (proposal.id)}
           <div class="proposal-row" data-testid="proposal-row" data-proposal={proposal.id}>
             <div class="proposal-text">
@@ -26,27 +27,14 @@
             <DropdownMenu.Item class="dropdown-item proposal-act" onSelect={() => ondiscard(proposal.id)} data-testid="proposal-discard">Discard</DropdownMenu.Item>
           </div>
         {/each}
-      </DropdownMenu.Content>
+      </DropdownMenu.SubContent>
     </DropdownMenu.Portal>
-  </DropdownMenu.Root>
+  </DropdownMenu.Sub>
 {/if}
-{#if refused}<span class="proposal-refused" role="alert" data-testid="proposal-refused">{refused}</span>{/if}
 
 <style>
-  :global(.proposals-pill) {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    gap: 4px;
-    height: 22px;
-    padding: 0 6px;
-    border: 1px solid var(--ui-orange, var(--ui-accent));
-    border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: var(--ui-orange, var(--ui-accent));
-    font: inherit;
-    font-size: var(--ui-text-sm);
-    cursor: pointer;
+  .name {
+    flex: 1;
   }
 
   :global(.proposals-menu) {
@@ -98,15 +86,5 @@
 
   :global(.proposals-menu .proposal-act[data-highlighted]) {
     background: var(--ui-input);
-  }
-
-  .proposal-refused {
-    flex: none;
-    max-width: 320px;
-    overflow: hidden;
-    color: var(--ui-danger, #d33);
-    font-size: var(--ui-text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

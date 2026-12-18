@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DynamicChoice, SharedChoice } from '../src/host/variant-choice.ts';
-import { openPanel } from './harness.mts';
+import { openPanel, pageMenu } from './harness.mts';
 import { createVariant, writeOverride } from '../../packages/source-map/src/variants-store.ts';
 
 enum Scenario {
@@ -43,10 +43,10 @@ const shot = async (name: string) => page.screenshot({ path: join(SHOTS, name) }
 
 async function openSave(id: string) {
   await refresh();
-  await page.locator('[data-testid=variant-switch]').click();
+  await pageMenu(page, 'variant-switch');
   await page.locator(`[data-testid=variant-item][data-variant="${id}"]`).click();
   await page.waitForTimeout(SETTLE_MS);
-  await page.locator('[data-testid=variant-switch]').click();
+  await pageMenu(page, 'variant-switch');
   await page.locator('[data-testid=variant-save-page]').click();
   await page.locator('[data-testid=variant-page-route]').waitFor();
 }

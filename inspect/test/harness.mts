@@ -747,5 +747,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   return { notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, peer, startAs };
 }
 
+export async function pageMenu(page: Page, entry: string) {
+  await page.locator('[data-testid=page-more]').click();
+  await page.locator(`[data-testid=${entry}]`).click();
+}
+
 export type Panel = Awaited<ReturnType<typeof openPanel>>;
 export type { Page };

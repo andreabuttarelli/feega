@@ -9,9 +9,9 @@ A page variant is a copy of a page you can edit freely. The real files stay unto
 
 ## Create and switch
 
-The layers button next to the page address shows Base, every variant and New variant. Pick New variant to start one from the page you are on. Switching reloads the preview with that variant.
+The more button (three dots) next to the page address opens a menu. Its Variants entry shows Base, every variant and New variant. Pick New variant to start one from the page you are on. Switching reloads the preview with that variant.
 
-While a variant is active the button turns orange and the bar says Editing Variant A: a copy, not the real file. Every edit you make in Design goes to the variant. Undo stays inside it.
+While a variant is active the more button turns orange and the bar says Editing Variant A: a copy, not the real file. Every edit you make in Design goes to the variant. Undo stays inside it.
 
 ## Compare
 
@@ -63,11 +63,11 @@ The whole save is one change: it shows in Changes and can be undone. The variant
 
 ## Share with your team
 
-A new variant is only on your machine. Open the layers menu and pick Share with team next to a variant. The row then reads Shared and shows a small people icon, here and in Flows. Pick it again to take the variant back.
+A new variant is only on your machine. Open Variants in the more menu and pick Share with team next to a variant. The row then reads Shared and shows a small people icon, here and in Flows. Pick it again to take the variant back.
 
 While a variant is active the bottom bar says shared or only you.
 
-Feega never commits for you. A shared variant is a folder like any other: it appears in Changes, you commit and push it, and teammates see it in their layers menu a moment after they pull. A variant an agent creates appears the same way, without a reload.
+Feega never commits for you. A shared variant is a folder like any other: it appears in Changes, you commit and push it, and teammates see it in their Variants menu a moment after they pull. A variant an agent creates appears the same way, without a reload.
 
 ## Where variants live
 

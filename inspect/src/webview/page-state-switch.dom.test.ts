@@ -1,34 +1,34 @@
-import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { PageStateChoice } from './page-states';
-import PageStateSwitch from './PageStateSwitch.svelte';
+import { openMenu, showMenu } from './page-menu-test-kit';
 
-let mounted: ReturnType<typeof mount> | null = null;
+let mounted: { unmount: () => void } | null = null;
 
 afterEach(() => {
-  mounted && unmount(mounted);
+  mounted?.unmount();
   mounted = null;
   document.body.innerHTML = '';
 });
 
-const shown = (active: PageStateChoice) => {
-  mounted = mount(PageStateSwitch, { target: document.body, props: { active, onpick: vi.fn() } });
-  flushSync();
+const shown = async (pageState: PageStateChoice) => {
+  mounted = showMenu({ pageState });
+  await openMenu();
 };
 
 const label = () => document.querySelector('[data-testid="page-state-current"]');
 
-describe('page state switch', () => {
-  it('shows only the icon in the default state', () => {
-    shown(PageStateChoice.Default);
+describe('page state entry in the page menu', () => {
+  it('names no state in the default state', async () => {
+    await shown(PageStateChoice.Default);
 
     expect(label()).toBeNull();
     expect(document.querySelector('[data-testid="page-state"]')?.getAttribute('aria-label')).toBe('Page state: Default');
   });
 
-  it('names a forced state', () => {
-    shown(PageStateChoice.Loading);
+  it('names a forced state and marks the menu button', async () => {
+    await shown(PageStateChoice.Loading);
 
     expect(label()?.textContent).toBe('Loading');
+    expect(document.querySelector('[data-testid="page-more"]')?.classList.contains('customised')).toBe(true);
   });
 });

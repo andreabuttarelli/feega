@@ -9,7 +9,7 @@ A proposal is an agent's finished work on one page, kept as a [page variant](/ed
 
 ## The inbox
 
-When a proposal is ready, an inbox button with a count appears next to the page address. With nothing ready the button is not there.
+When a proposal is ready, a Proposals (N) entry appears in the more menu (three dots) next to the page address. With nothing ready the entry is not there.
 
 Each row shows one line about the change, the agent that made it and the page. Three actions:
 

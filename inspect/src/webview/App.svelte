@@ -89,9 +89,6 @@
   import { Hold, MessageOrigin } from '../messages';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import { formMessageEdits, formMessageItems } from './form-message-items';
-  import PageStateSwitch from './PageStateSwitch.svelte';
-  import PageVariantSwitch from './PageVariantSwitch.svelte';
-  import ProposalsMenu from './ProposalsMenu.svelte';
   import ReviewDeck from './ReviewDeck.svelte';
   import SwipeOverlay from './SwipeOverlay.svelte';
   import { swipe } from './swipe-state.svelte';
@@ -211,7 +208,6 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { QUICK_ASK_SLUG, newAgent, type AgentDef } from '../agents/agent-def';
   import { ItemKind } from '../host/ai/transcript';
   import { roster } from './roster.svelte';
-  import ReviewAs from './ReviewAs.svelte';
   import ReviewPins from './ReviewPins.svelte';
   import { personasShared } from './personas-view.svelte';
   import { reviewTracking } from './review-tracking.svelte';
@@ -306,6 +302,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { detachState } from './detach';
   import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
+  import PageMenu from './PageMenu.svelte';
   import PageAddress from './PageAddress.svelte';
   import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
@@ -4112,10 +4109,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
       <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else if playNav.active}<PageAddress bar={null} bind:address path={playNav.route} onopen={(path) => sendPlay(PlayMove.Go, path)} onadd={typedExample} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={goTyped} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
-      <PageStateSwitch active={pageState} onpick={pickPageState} />
-      <ReviewAs personas={personasShared.personas} onpick={(persona) => askAiAbout(reviewAsPrompt(shownRoute, persona.slug, persona.device))} />
-      <ProposalsMenu {proposals} refused={proposalRefused} onopen={openProposal} onaccept={(id) => toHost({ kind: ToHost.ProposalAccept, id })} ondiscard={(id) => toHost({ kind: ToHost.ProposalDiscard, id })} />
-      <PageVariantSwitch view={pageVariantView} refused={pageVariantRefused} onuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} ondiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
+      <PageMenu pageState={pageState} personas={personasShared.personas} {proposals} {proposalRefused} variantView={pageVariantView} variantRefused={pageVariantRefused} onstate={pickPageState} onreview={(persona) => askAiAbout(reviewAsPrompt(shownRoute, persona.slug, persona.device))} onproposalopen={openProposal} onproposalaccept={(id) => toHost({ kind: ToHost.ProposalAccept, id })} onproposaldiscard={(id) => toHost({ kind: ToHost.ProposalDiscard, id })} onvariantuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onvariantnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onvariantapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} onvariantdiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onvariantshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onvariantsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}

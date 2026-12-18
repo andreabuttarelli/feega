@@ -5,7 +5,7 @@ sidebar:
   order: 23
 ---
 
-A page often shows different things depending on who looks at it and what has loaded. The State menu in the top bar forces one of those states in the preview, so the texts of that branch are on the page and you can select and edit them. Nothing is written to your code: the state is a preview setting.
+A page often shows different things depending on who looks at it and what has loaded. Page state in the more menu (three dots) next to the page address forces one of those states in the preview, so the texts of that branch are on the page and you can select and edit them. Nothing is written to your code: the state is a preview setting.
 
 ## The states
 

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Framework, Origin, SeoKey } from '@feega/site-text/seo/index';
 import { ToView } from '../src/messages.ts';
-import { DARK, LIGHT, openPanel } from './harness.mts';
+import { DARK, LIGHT, openPanel, pageMenu } from './harness.mts';
 
 const SHOTS = process.env.SHOTS_DIR!;
 const SUFFIX = process.env.LIGHT ? 'light' : 'dark';
@@ -112,7 +112,7 @@ await button.click();
 await popover.waitFor();
 await shot('5-popover-clean');
 await page.keyboard.press('Escape');
-await page.locator('[data-testid=page-state]').click();
+await pageMenu(page, 'page-state');
 await shot('10-state-menu');
 await page.locator('[data-testid=page-state-item][data-state=loading]').click();
 await page.waitForTimeout(SETTLE_MS);

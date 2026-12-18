@@ -7,7 +7,7 @@ import { ToView } from '../src/messages.ts';
 import { Device, type BuyerPersona } from '../src/personas/persona.ts';
 import { ReviewStatus, type ReviewNote } from '../src/personas/reviews.ts';
 import { Severity } from '../src/webview/swarm-scenario.ts';
-import { DARK, openPanel } from './harness.mts';
+import { DARK, openPanel, pageMenu } from './harness.mts';
 
 const SHOTS = process.env.SHOTS_DIR!;
 const SITE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
@@ -51,7 +51,8 @@ await page.waitForTimeout(300);
 assert.equal(await page.locator('[data-testid=review-card]').count(), 1, 'the pin opens its note');
 await shot('2-design-pin-open');
 
-assert.equal(await page.locator('[data-testid=review-as]').count(), 1, 'Review as is in the page bar');
+await page.locator('[data-testid=page-more]').click();
+assert.equal(await page.locator('[data-testid=review-as]').count(), 1, 'Review as is in the page menu');
 await page.locator('[data-testid=review-as]').click();
 await page.waitForTimeout(300);
 assert.equal(await page.locator('[data-testid=review-as-item]').count(), 3, 'one entry per persona');

@@ -1,12 +1,12 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VariantsView } from '../host/page-variants';
-import PageVariantSwitch from './PageVariantSwitch.svelte';
+import { openMenu, openSub, showMenu } from './page-menu-test-kit';
 
-let mounted: ReturnType<typeof mount> | null = null;
+let mounted: { unmount: () => void } | null = null;
 
 afterEach(() => {
-  mounted && unmount(mounted);
+  mounted?.unmount();
   mounted = null;
   document.body.innerHTML = '';
 });
@@ -18,26 +18,22 @@ const ROWS = [
   { id: 'variant-b', name: 'Variant B', routes: ['/'], files: 0, components: 0, url: 'http://p/b/', shared: true, page: PAGE }
 ];
 
-const handlers = () => ({ onuse: vi.fn(), onnew: vi.fn(), onapply: vi.fn(), ondiscard: vi.fn(), onshare: vi.fn(), onsave: vi.fn() });
+function show(view: VariantsView | null, extra: Partial<{ variantRefused: string }> = {}) {
+  const shown = showMenu({ variantView: view, ...extra });
+  mounted = shown;
 
-function show(view: VariantsView | null, extra: Partial<{ refused: string }> = {}) {
-  const on = handlers();
-  mounted = mount(PageVariantSwitch, { target: document.body, props: { view, ...on, ...extra } });
-  flushSync();
-
-  return on;
+  return { onuse: shown.on.onvariantuse, onnew: shown.on.onvariantnew, onapply: shown.on.onvariantapply, ondiscard: shown.on.onvariantdiscard, onshare: shown.on.onvariantshare, onsave: shown.on.onvariantsave };
 }
 
 const open = async () => {
-  const trigger = document.querySelector('[data-testid="variant-switch"]') as HTMLButtonElement;
-  trigger.focus();
-  trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await openSub('variant-switch');
   await vi.waitFor(() => expect(document.querySelector('[data-testid="variant-item"]')).not.toBeNull());
 };
 
 describe('the page variant switch in the editor top bar', () => {
-  it('stays out of the way when the app cannot serve variants', () => {
+  it('lists no Variants entry when the app cannot serve variants', async () => {
     show({ rows: [], active: null, supported: false });
+    await openMenu();
 
     expect(document.querySelector('[data-testid="variant-switch"]')).toBeNull();
   });
@@ -45,13 +41,14 @@ describe('the page variant switch in the editor top bar', () => {
   it('shows plain on the base', () => {
     show({ rows: ROWS, active: null, supported: true });
 
-    expect(document.querySelector('[data-testid="variant-switch"]')?.classList.contains('editing')).toBe(false);
+    expect(document.querySelector('[data-testid="page-more"]')?.classList.contains('customised')).toBe(false);
   });
 
-  it('marks the switch while a variant is being edited, and leaves the note to the bottom bar', () => {
+  it('marks the switch while a variant is being edited, and leaves the note to the bottom bar', async () => {
     show({ rows: ROWS, active: 'variant-b', supported: true });
+    await openMenu();
 
-    expect(document.querySelector('[data-testid="variant-switch"]')?.classList.contains('editing')).toBe(true);
+    expect(document.querySelector('[data-testid="page-more"]')?.classList.contains('customised')).toBe(true);
     expect(document.querySelector('[data-testid="variant-current"]')?.textContent).toBe('Variant B');
     expect(document.querySelector('[data-testid="variant-note"]')).toBeNull();
   });
@@ -84,7 +81,7 @@ describe('the page variant switch in the editor top bar', () => {
   });
 
   it('shows why an apply was refused', () => {
-    show({ rows: ROWS, active: 'variant-a', supported: true }, { refused: 'src/a.svelte changed since this variant began.' });
+    show({ rows: ROWS, active: 'variant-a', supported: true }, { variantRefused: 'src/a.svelte changed since this variant began.' });
 
     expect(document.querySelector('[data-testid="variant-refused"]')?.textContent).toContain('changed since');
   });
