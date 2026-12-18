@@ -4238,10 +4238,10 @@ import { FocusMode, type MountStatus } from './page-bridge';
       {/snippet}
     </PagesAndLayers>
     </Tabs.Content>
-    <Tabs.Content value={LeftTab.Components}>
+    <Tabs.Content value={LeftTab.Components} class="scroll-tab">
       <ComponentsList rows={projectComponents} listing={componentsListing} closed={componentFoldersClosed} onfolders={(closed) => ((componentFoldersClosed = closed), savePrefs())} onopen={openComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
-    <Tabs.Content value={LeftTab.Comments}>
+    <Tabs.Content value={LeftTab.Comments} class="scroll-tab">
       <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
     </Tabs.Content>
     </Tabs.Root>
@@ -4406,18 +4406,13 @@ import { FocusMode, type MountStatus } from './page-bridge';
         {/each}
       </div>
     </div>
-    {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
+    {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<div class="bottom-panel" data-testid="bottom-panel"><Panel /></div>{/if}
     <footer class="strip" data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask agent</span></button>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
-      {#if inBottom(BottomItem.QuickAsk)}<QuickAskRunning tohost={toHost} onopenchat={() => !hides(Part.Agent) && openAgents()} />{/if}
-      {#if inBottom(BottomItem.Variant)}<VariantNote view={pageVariantView} />{/if}
-      {#if inBottom(BottomItem.Runtime) && runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
-      {#if inBottom(BottomItem.Focus) && barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
-      {#if inBottom(BottomItem.Comments) && cloudOn}<button type="button" class="icon logs-toggle" class:on={leftTab === LeftTab.Comments} title="Comments" aria-label="Toggle Comments" aria-pressed={leftTab === LeftTab.Comments} data-testid="comments-toggle" onclick={() => ((leftTab = leftTab === LeftTab.Comments ? LeftTab.Layers : LeftTab.Comments), savePrefs())}><TabComments size={13} />{#if tabCount(unreadComments, COMMENTS_BADGE_CAP)}{@const badge = tabCount(unreadComments, COMMENTS_BADGE_CAP)}<span class="badge" data-testid="comments-badge">{badge?.text}</span>{/if}</button>{/if}
       {#if inBottom(BottomItem.Motion)}<button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>{/if}
       {#if inBottom(BottomItem.Logs)}
       <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
@@ -4425,6 +4420,13 @@ import { FocusMode, type MountStatus } from './page-bridge';
         {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
       </button>
       {/if}
+    </footer>
+    <footer class="canvas-tools" data-testid="canvas-tools">
+      {#if inBottom(BottomItem.QuickAsk)}<QuickAskRunning tohost={toHost} onopenchat={() => !hides(Part.Agent) && openAgents()} />{/if}
+      {#if inBottom(BottomItem.Variant)}<VariantNote view={pageVariantView} />{/if}
+      {#if inBottom(BottomItem.Runtime) && runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
+      {#if inBottom(BottomItem.Focus) && barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
+      {#if inBottom(BottomItem.Comments) && cloudOn}<button type="button" class="icon logs-toggle" class:on={leftTab === LeftTab.Comments} title="Comments" aria-label="Toggle Comments" aria-pressed={leftTab === LeftTab.Comments} data-testid="comments-toggle" onclick={() => ((leftTab = leftTab === LeftTab.Comments ? LeftTab.Layers : LeftTab.Comments), savePrefs())}><TabComments size={13} />{#if tabCount(unreadComments, COMMENTS_BADGE_CAP)}{@const badge = tabCount(unreadComments, COMMENTS_BADGE_CAP)}<span class="badge" data-testid="comments-badge">{badge?.text}</span>{/if}</button>{/if}
     </footer>
   </section>
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
@@ -5157,7 +5159,9 @@ import { FocusMode, type MountStatus } from './page-bridge';
     min-height: 0;
     justify-content: center;
     overflow: hidden;
-    background: var(--ui-backdrop);
+    background-color: var(--ui-canvas-bg);
+    background-image: radial-gradient(circle, var(--ui-canvas-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
   }
 
   .frame {
@@ -5390,13 +5394,17 @@ import { FocusMode, type MountStatus } from './page-bridge';
     color: var(--ui-accent-ink);
   }
 
-  .strip {
+  main {
+    --strip-height: 36px;
+  }
+
+  .strip,
+  .canvas-tools {
     --strip-icon: 24px;
     --mode-segment: 28px;
     --mode-height: 20px;
     position: absolute;
     bottom: var(--ui-space-3);
-    left: 50%;
     z-index: 25;
     display: flex;
     align-items: center;
@@ -5408,10 +5416,23 @@ import { FocusMode, type MountStatus } from './page-bridge';
     border-radius: var(--ui-radius-full);
     background: var(--ui-panel);
     box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+  }
+
+  .strip {
+    left: 50%;
     transform: translateX(-50%);
   }
 
-  .strip > :global(*) {
+  .canvas-tools {
+    right: var(--ui-space-3);
+  }
+
+  .canvas-tools:not(:has(*)) {
+    display: none;
+  }
+
+  .strip > :global(*),
+  .canvas-tools > :global(*) {
     flex: none;
   }
 
@@ -5439,17 +5460,20 @@ import { FocusMode, type MountStatus } from './page-bridge';
     color: var(--ui-text);
   }
 
-  main.flows {
-    --canvas-bottom: 28px;
+  .bottom-panel {
+    position: absolute;
+    right: var(--ui-space-3);
+    bottom: calc(var(--ui-space-3) + var(--strip-height) + var(--ui-space-2));
+    left: var(--ui-space-3);
+    z-index: 26;
+    overflow: hidden;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-md);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
   }
 
-  main.flows .strip {
-    position: relative;
-    z-index: 25;
-    background: var(--ui-panel);
-  }
-
-  .strip .icon {
+  .strip .icon,
+  .canvas-tools .icon {
     width: var(--strip-icon);
     height: var(--strip-icon);
   }
@@ -5746,8 +5770,19 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   .left :global(.left-root) {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
-    height: 100%;
+    min-height: 0;
+  }
+
+  .left-head {
+    flex: none;
+  }
+
+  .left :global(.scroll-tab) {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden auto;
   }
 
   .left :global(.pages-layers-tab) {
@@ -5776,8 +5811,10 @@ import { FocusMode, type MountStatus } from './page-bridge';
 
   .left {
     position: relative;
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    overflow: hidden auto;
+    overflow: hidden;
     border-right: 1px solid var(--ui-divider);
     background: var(--ui-panel);
   }
@@ -6046,6 +6083,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   main.phone .edge,
   main.phone .edge-right,
   main.phone .strip,
+  main.phone .canvas-tools,
   main.phone .pill,
   main.phone .notice,
   main.phone :global(.add-bar),

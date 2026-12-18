@@ -1394,8 +1394,8 @@
 
 <style>
   :global(.canvas[data-testid='pages-canvas']) {
-    --canvas-bg: color-mix(in srgb, #9a8a6a 9%, var(--vscode-editor-background, #fff));
-    --canvas-dot: color-mix(in srgb, var(--ui-text) 11%, transparent);
+    --canvas-bg: var(--ui-canvas-bg);
+    --canvas-dot: var(--ui-canvas-dot);
   }
 
 

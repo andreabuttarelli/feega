@@ -30,7 +30,7 @@
 </script>
 
 {#if kinds.length}
-  <div class="stack" data-testid="notice-stack" style:top={`calc(100% - ${stackHeight}px)`} style:height={`${stackHeight}px`}>
+  <div class="stack" data-testid="notice-stack" style:height={`${stackHeight}px`}>
     {#each kinds as kind, depth (kind)}
       {@const peek = peekOf(depth)}
       <div
@@ -77,7 +77,8 @@
 
 <style>
   .stack {
-    position: sticky;
+    position: relative;
+    flex: none;
     z-index: 3;
     margin: 0 8px 8px;
     transition: height 200ms cubic-bezier(0.16, 1, 0.3, 1);
