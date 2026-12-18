@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
-import { REST_ATTR, nextFrame, restable } from './rest.js';
+import { nextFrame, restable } from './rest.js';
 
 function pageWindow() {
   const win = new JSDOM('<body><canvas></canvas></body>').window;
@@ -47,15 +47,11 @@ describe('a resting frame', () => {
     expect(ran).toBe(true);
   });
 
-  it('pauses CSS animations while resting and resumes them on wake', () => {
+  it('leaves CSS animations running, so an element remounted by HMR still finishes its entrance', () => {
     const { win } = pageWindow();
-    const frame = restable(win);
+    restable(win).rest(true);
 
-    frame.rest(true);
-    const paused = win.document.querySelectorAll(`style[${REST_ATTR}]`).length;
-    frame.rest(false);
-
-    expect({ paused, awake: win.document.querySelectorAll(`style[${REST_ATTR}]`).length }).toEqual({ paused: 1, awake: 0 });
+    expect(win.document.querySelectorAll('style')).toHaveLength(0);
   });
 
   it('forgets a held frame the page cancels', () => {

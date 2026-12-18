@@ -1,7 +1,4 @@
 export const REST = 'feega:rest';
-export const REST_ATTR = 'data-feega-rest';
-
-const RULES = '*,*::before,*::after{animation-play-state:paused!important}';
 
 const natives = new WeakMap();
 
@@ -33,15 +30,7 @@ export function restable(win) {
     }
   };
 
-  function pauseStyles() {
-    const style = win.document.createElement('style');
-    style.setAttribute(REST_ATTR, '');
-    style.textContent = RULES;
-    (win.document.head ?? win.document.documentElement).appendChild(style);
-  }
-
   function wake() {
-    win.document.querySelectorAll(`style[${REST_ATTR}]`).forEach((style) => style.remove());
     const runs = [...held.values()];
     held.clear();
     runs.forEach((run) => native(run));
@@ -53,11 +42,9 @@ export function restable(win) {
         return;
       }
       resting = on;
-      if (on) {
-        pauseStyles();
-        return;
+      if (!on) {
+        wake();
       }
-      wake();
     }
   };
 }
