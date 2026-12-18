@@ -4437,12 +4437,11 @@ import { canvasSurface } from './canvas-surface';
     <footer class="strip" data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
-      <span class="sep" aria-hidden="true"></span>
+      {#if inBottom(BottomItem.DesignSwitch)}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
-      <span class="sep" aria-hidden="true"></span>
+      {#if inBottom(BottomItem.Undo) || inBottom(BottomItem.Redo)}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
-      <span class="sep" aria-hidden="true"></span>
       {#if inBottom(BottomItem.Motion) || inBottom(BottomItem.Logs)}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger class={`more-toggle${motionOn || logs.open ? " on" : ""}`} title="More" aria-label="More" data-testid="more-toggle">
@@ -5449,8 +5448,8 @@ import { canvasSurface } from './canvas-surface';
 
   .strip {
     --strip-icon: 28px;
-    --mode-segment: 30px;
-    --mode-height: 24px;
+    --mode-segment: 28px;
+    --mode-height: 28px;
     left: 50%;
     width: max-content;
     gap: 6px;
@@ -5493,6 +5492,28 @@ import { canvasSurface } from './canvas-surface';
 
   .strip :global(.track button span) {
     display: none;
+  }
+
+  .strip :global(.track) {
+    padding: 0;
+    gap: 2px;
+    background: none;
+  }
+
+  .strip :global(.track .thumb) {
+    display: none;
+  }
+
+  .strip :global(.track button) {
+    border-radius: var(--ui-radius-sm);
+  }
+
+  .strip :global(.track button:hover) {
+    background: var(--ui-input);
+  }
+
+  .strip :global(.track button.on) {
+    color: var(--ui-text);
   }
 
   .strip .wide {

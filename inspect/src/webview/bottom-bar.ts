@@ -12,10 +12,11 @@ export enum BottomItem {
 
 const EVERY_TOOL = Object.values(BottomItem);
 const CONTENT = [BottomItem.Undo, BottomItem.Redo];
+const FLOWS = EVERY_TOOL.filter((item) => ![BottomItem.DesignSwitch, ...CONTENT, BottomItem.Motion, BottomItem.Logs].includes(item));
 
 const TABLE: Record<EditorMode, BottomItem[]> = {
   [EditorMode.Design]: EVERY_TOOL,
-  [EditorMode.Flows]: EVERY_TOOL,
+  [EditorMode.Flows]: FLOWS,
   [EditorMode.Cms]: CONTENT,
   [EditorMode.DesignSystem]: EVERY_TOOL,
   [EditorMode.Changes]: EVERY_TOOL
