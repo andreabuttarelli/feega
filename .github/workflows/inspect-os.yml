@@ -165,6 +165,7 @@ jobs:
         working-directory: relay
       - run: npm test
         working-directory: relay
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         working-directory: relay
 

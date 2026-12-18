@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { buildVisitorAssets } from './scripts/build-visitor.mjs';
 
 export function deployArgs(env) {
   const domain = env.SESSION_DOMAIN;
@@ -10,6 +11,7 @@ export function deployArgs(env) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  await buildVisitorAssets();
   const run = spawnSync('npx', deployArgs(process.env), { stdio: 'inherit' });
   process.exit(run.status ?? 1);
 }

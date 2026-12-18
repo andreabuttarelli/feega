@@ -52,16 +52,20 @@ The visitor is a browser on `<sid>.<relay domain>`. `RTCPeerConnection` does not
 worker, so the connection lives in a page and a service worker on the visitor origin hands it
 requests.
 
-- **Loader and bridge** (page): hold the peer connection, speak frames, and shim
-  `window.WebSocket` for same-origin URLs. An iframe on the same origin reuses the top window's
-  bridge, so one tab holds one connection.
+- **Loader and bridge** (page): hold the peer connection and speak frames. Only the top window
+  holds one, so a tab holds one connection and frames never open their own.
 - **Service worker** (`/__feega/p2p/sw.js`, `Service-Worker-Allowed: /`): sends `GET` requests
   for static destinations (`script`, `style`, `image`, `font`, `audio`, `video`, `track`,
   `manifest`, `worker`) to a ready bridge over a `MessageChannel`, and lets everything else go to
   the network, which is the relay.
-- **WebSockets** (editor channel, HMR): opened over the channel once the attempt resolves,
-  waiting at most 3 s, then natively. A failure is remembered in `sessionStorage` for 10 minutes
-  so the wait is paid once.
+- **WebSockets** (editor channel, HMR) stay on the relay. Moving them needs a `window.WebSocket`
+  shim that every page would pay for, and the bytes are in the static files.
+
+Gathering is capped at 1.5 s on the visitor and 3 s on the host. The 4 s attempt budget starts when
+the answer is applied, so a slow STUN server delays the attempt, never the page. A failed attempt
+is remembered in `sessionStorage` for 10 minutes. The service worker remembers the ready bridge in
+memory only: when the browser stops an idle worker, requests use the relay until the page says
+ready again.
 
 Documents, `fetch` and XHR, forms and every non-`GET` stay on the relay. A response synthesized in
 a service worker cannot set cookies and a service worker cannot attach `HttpOnly` cookies to a

@@ -4,6 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "build:visitor": "node scripts/build-visitor.mjs",
+    "predev": "npm run build:visitor",
+    "pretest": "npm run build:visitor",
+    "pretest:e2e": "npm run build:visitor",
     "dev": "wrangler dev --local --infer-origin-from-routes false --var VISITOR_BASE:localhost:8787 --var WEB_ORIGIN:http://localhost:5173",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",

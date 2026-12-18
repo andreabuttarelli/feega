@@ -126,3 +126,6 @@ dist-tools/
 # site extension
 site-extension/dist-tools/
 site-extension/*.zip
+
+# relay visitor bundles built from packages/share-visitor
+relay/src/generated/

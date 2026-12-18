@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, request, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { buildVisitorAssets } from '../scripts/build-visitor.mjs';
 import WebSocket, { WebSocketServer } from 'ws';
 import { Audience, signToken, type Claims } from '../../packages/share-protocol/src/token';
 import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
@@ -46,9 +47,10 @@ export function localApp() {
 
 export type Relay = { port: number; stop: () => void };
 
-export async function bootRelay(): Promise<Relay> {
+export async function bootRelay(vars: string[] = []): Promise<Relay> {
+  await buildVisitorAssets();
   const port = await freePort();
-  const args = ['wrangler', 'dev', '--local', '--ip', LOOPBACK, '--port', String(port), '--inspector-port', '0', '--infer-origin-from-routes', 'false', '--var', `VISITOR_BASE:localhost:${port}`, '--var', `WEB_ORIGIN:${WEB_ORIGIN}`, '--var', `RELAY_SIGNING_SECRET:${SECRET}`];
+  const args = ['wrangler', 'dev', '--local', '--ip', LOOPBACK, '--port', String(port), '--inspector-port', '0', '--infer-origin-from-routes', 'false', '--var', `VISITOR_BASE:localhost:${port}`, '--var', `WEB_ORIGIN:${WEB_ORIGIN}`, '--var', `RELAY_SIGNING_SECRET:${SECRET}`, ...vars.flatMap((entry) => ["--var", entry])];
   const child: ChildProcess = spawn('npx', args, { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] });
   const log: string[] = [];
   child.stdout?.on('data', (chunk) => log.push(String(chunk)));
