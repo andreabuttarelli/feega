@@ -5447,6 +5447,7 @@ import { canvasSurface } from './canvas-surface';
     --mode-segment: 30px;
     --mode-height: 24px;
     left: 50%;
+    width: max-content;
     gap: 6px;
     padding: 4px;
     transform: translateX(-50%);
