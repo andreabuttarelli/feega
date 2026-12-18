@@ -619,6 +619,8 @@
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
   </div>
 
+  <div class="dock">
+  <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
   <div class="composer" role="group" aria-label="Message composer" {ondragover} {ondrop}>
     <input type="file" class="file" accept={ACCEPT} multiple tabindex="-1" aria-hidden="true" data-testid="ai-file" bind:this={fileInput} onchange={onfiles} />
     {#if isolated}
@@ -647,7 +649,6 @@
         {/if}
       </div>
     {/if}
-    <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
     <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
     <div class="send">
       <div class="tools">
@@ -759,6 +760,7 @@
         {/if}
       </div>
     </div>
+  </div>
   </div>
   <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
 </div>
@@ -1736,9 +1738,15 @@
     }
   }
 
-  .composer {
+  .dock {
     position: sticky;
     bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .composer {
     --landing-orange: #ff5100;
     display: flex;
     flex-direction: column;
