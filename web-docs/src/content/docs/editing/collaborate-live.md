@@ -45,6 +45,12 @@ The bottom bar of the editor says where the app runs, next to the zoom controls:
 
 On your own computer, with no link shared, nothing shows.
 
+## Direct connections
+
+When a visitor's browser and your computer can reach each other, the visitor's static files (scripts, styles, images, fonts, media) travel straight between the two instead of through Feega's relay. The relay still checks who may enter, and a connection closes when you remove the visitor, the link ends, or the relay connection drops. If a direct connection cannot be made within a few seconds, everything goes through the relay as before. Nothing changes for the visitor.
+
+A direct connection shows your public IP address to the visitors you let in. To keep every visit on the relay, start Feega with `FEEGA_SHARE_P2P=0`. It is on in `npx feega`. The VS Code extension and the desktop app use the relay for now.
+
 ## Find your links again
 
 There are two kinds of link. A **Live link** runs your app on your computer: others see and edit it live while your editor is open, and it works with every app Feega supports. A **Cloud link** runs the app in the browser in Feega Cloud, with no computer needed. It is in beta and works with some apps only. The Share panel creates Live links.

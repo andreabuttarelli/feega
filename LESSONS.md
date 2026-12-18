@@ -2076,3 +2076,12 @@ Segnale: dopo ogni Follow, Back o cambio di branch la scansione del design resta
 
 ### `openPanel` resta appeso in un worktree nuovo
 Segnale: lo script dell'harness non stampa nulla per 240 s (attesa di `pages-canvas`) e poi cade; il server sulla `PANEL_PORT` risponde 200. Causa: `inspect/dist/webview` manca perché `node build.mjs` è fallito (nessun `.svelte-kit/tsconfig.json`), e il codice d'uscita di `npm run build | tail` nasconde l'errore. Non è una regressione di dev. Mossa: nel worktree `npx svelte-kit sync`, poi `node inspect/build.mjs`, controlla che `inspect/dist/webview/panel.js` esista; `node_modules` va collegato alla radice del worktree (`ln -s ../../../node_modules node_modules`).
+
+### Il service worker non può sostituire una richiesta che dipende dai cookie
+Segnale: un trasporto p2p che serve anche documenti e `fetch` rompe il login dell'app condivisa. Causa: una risposta fabbricata da un service worker non può impostare cookie, e il worker non può allegare i cookie `HttpOnly` a una richiesta. Mossa: il worker prende solo `GET` statici (`script`, `style`, `image`, `font`, media); documenti, fetch, XHR, form e socket restano sul relay. `routable` in `packages/share-visitor/src/worker.ts` è la tabella, con il suo test.
+
+### Il budget di un tentativo WebRTC parte dalla risposta, non dall'offerta
+Segnale: nell'e2e con uno STUN irraggiungibile il visitatore segnalava `fallback` anche se ICE sarebbe riuscito. Causa: la raccolta dei candidati (visitatore 1,5 s, host 3 s) consumava i 4 s. Mossa: il budget dei 4 s parte quando la risposta è applicata; la firma ha un suo limite. Il test `offers what it has gathered when candidate gathering drags on` e l'e2e `relay/e2e/p2p.e2e.test.ts` lo tengono.
+
+### Due agenti numerano lo stesso ADR
+Segnale: `docs/adr/0002-*` esiste due volte dopo due merge paralleli. Mossa: prima di numerare un ADR, `git fetch` e `ls docs/adr` su `origin/dev`; se c'è già, rinomina con `git mv` nello stesso PR.
