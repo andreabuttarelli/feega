@@ -28,10 +28,10 @@ All labelled `ready-for-human`.
 | 8 | #3792 Coexistence with the user's repos and terminals | 2 |
 | 9 | #3793 Resource limits and idle parking | 2 |
 | 10 | #3794 Security hardening | 3, 4 |
-| 11 | #3795 Feega Cloud hosts (Vercel Sandbox first) | 2, 3, 9, 15 |
+| 11 | #3795 Feega Cloud team hosts (Vercel Sandbox first, Agent37 trial) | 2, 3, 9, 15 |
 | 12 | #3796 End-to-end test and relay fallback numbers (fixes the cap) | 4, 5, 6 |
 | 13 | #3797 Docs and changelog | 2 |
-| 14 | #3801 Share a host with the team | 1, 3 |
+| 14 | #3801 Share a host with the team (one team host, realtime) | 1, 3 |
 | 15 | #3802 Measure active CPU in `cost.ts` | none |
 
 ## Decided 2026-12-18
@@ -40,6 +40,12 @@ All labelled `ready-for-human`.
 - Relay fallback is free under a fair-use cap of 10 GB per month per host, p2p not counted. Free is throttled over the cap, Pro has a higher one. One constant. Final value after ticket 12 measures `share_p2p` and `share_fallback`.
 - First Cloud provider is Vercel Sandbox. Fix `cost.ts` to measure active CPU first (15), then decide on Fly with data.
 
+- Pricing: Free EUR 0 (own machine or host). Pro EUR 24 per developer per month (EUR 19 annual): team cloud machine, team, Studio, sync, EUR 5 per month of AI credits, then prepaid top-ups (EUR 10, 25, 50) at a 20 to 30% markup via OpenRouter, per-user spend cap, alert at 80%. Own subscriptions stay the default. Editors and viewers free. No grandfathered EUR 15; verify no active Stripe subscriptions before launch.
+- One machine per team, not per developer or project. Everyone connects to the same host session (presence, cursors, selections, edits, one dev server); each person's agents use separate worktrees. A solo user is a team of one.
+- Machine by developers: 1 is 2 vCPU / 4 GB; 2-3 is 4 / 8; 4-6 is 4 / 16; 7+ is 8 / 32 or multiple. Upgrades Large +EUR 10, XL +EUR 25. Auto-sleep.
+- Provider candidates: Agent37 (notes in the research page). Vercel stays until a real Agent37 trial passes; the owner creates the account.
+
 ## Open questions for the owner
 
-- Pro cap value.
+- Pro fallback cap value.
+- Agent37 trial account.

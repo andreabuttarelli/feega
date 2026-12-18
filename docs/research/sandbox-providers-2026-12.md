@@ -125,6 +125,17 @@ Notes on the computation:
 - Pricing page lists GPU instances and Postgres only; no CPU-only instance or sandbox price appears. Pro $29/mo (+$10 compute), 1 TB egress, startups up to $30k credits. Cannot be costed from the page.
 - Source: https://www.koyeb.com/pricing (read 2026-12-18).
 
+### Agent37
+
+Numbers supplied by the owner, not yet checked against the provider's pages.
+
+- $0.80 per vCPU-month, $0.70 per GB-month, billed per minute.
+- Sleep bills the disk only.
+- One preview URL per port.
+- US only. No SDK. Shared cores.
+- Auto-sleep ignores running processes: Feega must stop the host itself.
+- Candidate for team hosts. Vercel stays until a real Agent37 trial passes; the owner creates the account.
+
 ### Hetzner Cloud (baseline)
 
 - Regular Performance, EU: CPX22 2 vCPU / 4 GB / 80 GB EUR 16.99/mo (EUR 0.0272/h), 20 TB traffic. CPX42 8 vCPU / 16 GB EUR 59.49. Dedicated vCPU CCX13 2 vCPU / 8 GB EUR 36.99. US plans cost more with 1-5 TB traffic (CPX21 3 vCPU / 4 GB EUR 32.49).

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-18. Direction approved by the owner; team sharing, the fallback cap and the first Cloud provider decided 2026-12-18. Plan and tickets: `docs/specs/host-mode-plan.md`.
+Proposed, 2026-12-18. Direction approved by the owner; team sharing, the fallback cap, pricing and the machine model decided 2026-12-18. Plan and tickets: `docs/specs/host-mode-plan.md`.
 
 ## Context
 
@@ -115,9 +115,29 @@ Remote access to a machine that runs code is remote code execution if the accoun
 - A remote host that is offline is shown as offline. The app never falls back to the local host by itself, because the user would edit a different checkout without noticing.
 - Signed out, the desktop app is local only, as today.
 
+### One machine per team
+
+A Cloud host is one machine per team, not per developer or per project. It is the team host: everyone who opens a project connects to the same host session and sees presence, cursors, selections and edits in realtime, with one dev server. Each person's agents run in their own worktrees on it. A solo user is a team of one.
+
+| Developers | Machine |
+|---|---|
+| 1 | 2 vCPU / 4 GB |
+| 2-3 | 4 / 8 |
+| 4-6 | 4 / 16 |
+| 7+ | 8 / 32 or multiple |
+
+Optional upgrades: Large +EUR 10, XL +EUR 25 per month. The machine auto-sleeps.
+
+### Pricing
+
+- Free, EUR 0: the full editor on your own machine or your own host.
+- Pro, EUR 24 per month per developer (EUR 19 per month billed annually): the team cloud machine; team, Studio and sync; EUR 5 per month of Feega AI credits, then prepaid top-ups (EUR 10, 25, 50) at a 20 to 30% markup via OpenRouter, with a per-user spend cap and an alert at 80%. Users' own subscriptions remain the default.
+- Editors and viewers are free.
+- No grandfathered EUR 15 price. Before launch, verify in Stripe that there are no active subscriptions.
+
 ### Cloud is the same host
 
-Feega Cloud hosts run `npx feega host` on our machines, paired to the owner's account by a server-side flow. The first provider is Vercel Sandbox. `cost.ts` books 100% CPU today; it is fixed to measure real active CPU first, then Fly is decided with that data. The sandbox provider port (`cloud-sandbox/provider.ts`) becomes the host provisioner: create machine, start host, stop on idle, resume. `docs/research/sandbox-providers-2026-12.md` prices the options. Today's Cloud session (a browser VM or a Vercel sandbox driven from the page) is a separate runtime and is not replaced by this ADR; Cloud hosts are a third runtime that arrives when tickets 1 to 6 are done.
+Feega Cloud hosts run `npx feega host` on our machines, paired to the owner's account by a server-side flow. The first provider is Vercel Sandbox; Agent37 is a candidate and replaces it only after a real trial passes (the owner creates the account). `cost.ts` books 100% CPU today; it is fixed to measure real active CPU first, then Fly is decided with that data. The sandbox provider port (`cloud-sandbox/provider.ts`) becomes the host provisioner: create machine, start host, stop on idle, resume. `docs/research/sandbox-providers-2026-12.md` prices the options. Today's Cloud session (a browser VM or a Vercel sandbox driven from the page) is a separate runtime and is not replaced by this ADR; Cloud hosts are a third runtime that arrives when tickets 1 to 6 are done.
 
 ## Consequences
 
@@ -133,5 +153,5 @@ Feega Cloud hosts run `npx feega host` on our machines, paired to the owner's ac
 - A tmux-compatible terminal view of agent runs.
 - Wake on LAN, power management and "host asleep" handling on laptops.
 - TURN, until the fallback numbers are in.
-- Price of Cloud hosts. The research page gives cost per session-month; price is a separate decision.
 - Final value of the fallback cap and the Pro cap.
+- Provider: Agent37 versus Vercel Sandbox, after the trial.
