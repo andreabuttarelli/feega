@@ -59,7 +59,7 @@
   import Play from '@lucide/svelte/icons/play';
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
-  import { PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, pageDevices, pageKeys, prefetchFrames, snugPage } from './page-view';
+  import { PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -163,13 +163,19 @@
     }
   });
 
-  let liveHeights = $state<Record<string, number>>({});
-  const heights = $derived.by(() => {
-    const known = Object.fromEntries(Object.entries(snaps).filter(([, snap]) => snap.height > 0).map(([key, snap]) => [key, snap.height]));
+  let liveHeights = $state<Record<string, Measured>>({});
+  const targetOfKey = (key: string) => {
+    const row = rowOf(key.split('::')[0]);
 
-    return focus === null ? known : { ...known, ...Object.fromEntries(Object.entries(liveHeights).map(([key, tall]) => [key, Math.max(tall, known[key] ?? 0)])) };
-  });
-  const grew = (key: string, tall: number) => tall > (liveHeights[key] ?? 0) && (liveHeights[key] = tall);
+    return row ? (row.dynamic ? (row.examples[0]?.path ?? null) : row.route) : null;
+  };
+  const heights = $derived(pageHeights(snaps, liveHeights, targetOfKey));
+  const grew = (key: string, tall: number) => {
+    const target = targetOfKey(key);
+    if (target !== null && (liveHeights[key]?.target !== target || liveHeights[key].height !== tall)) {
+      liveHeights[key] = { target, height: tall };
+    }
+  };
   const treeOfRow = (route: string, states: PageRow['states']) => treeOf(route, states, snaps[`${route}::${Size.Desktop}`]?.branches);
   const cards = flowStates({ frames: () => layout.frames, routes: () => rows.map((r) => r.route), base: () => base, synced: () => synced, account: () => account, removed: () => removed, moving: () => moving, rerun });
   onDestroy(cards.close);

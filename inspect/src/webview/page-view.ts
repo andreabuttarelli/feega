@@ -74,3 +74,20 @@ export function snugPage<T extends Boxed, B extends { x: number; width: number }
 
   return { frames, bounds: { ...placed.bounds, width: right - placed.bounds.x } };
 }
+
+export type Measured = { target: string; height: number };
+
+export function pageHeights(snaps: Record<string, Measured>, live: Record<string, Measured>, targetOf: (key: string) => string | null): Record<string, number> {
+  const heights: Record<string, number> = {};
+
+  for (const source of [snaps, live]) {
+    for (const [key, measured] of Object.entries(source)) {
+      const target = targetOf(key);
+      if (measured.height > 0 && (target === null || measured.target === target)) {
+        heights[key] = measured.height;
+      }
+    }
+  }
+
+  return heights;
+}

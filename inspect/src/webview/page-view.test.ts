@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { focusedKey, liveKeys, nextPages, pageKeys, prefetchFrames } from './page-view';
+import { focusedKey, liveKeys, nextPages, pageHeights, pageKeys, prefetchFrames } from './page-view';
+
+describe('page heights', () => {
+  const targetOf = (key: string) => (key.startsWith('/blog/[slug]') ? '/blog/b' : key.split('::')[0]);
+  const KEY = '/blog/[slug]::desktop';
+
+  it('ignores the picture of another example', () => {
+    const snaps = { [KEY]: { target: '/blog/a', height: 9000 } };
+
+    expect(pageHeights(snaps, {}, targetOf)).toEqual({});
+  });
+
+  it('uses the picture of the example on show', () => {
+    const snaps = { [KEY]: { target: '/blog/b', height: 3000 } };
+
+    expect(pageHeights(snaps, {}, targetOf)).toEqual({ [KEY]: 3000 });
+  });
+
+  it('follows the live height of the example once it loads, taller or shorter', () => {
+    const snaps = { [KEY]: { target: '/blog/b', height: 3000 } };
+
+    expect(pageHeights(snaps, { [KEY]: { target: '/blog/b', height: 1200 } }, targetOf)).toEqual({ [KEY]: 1200 });
+  });
+
+  it('drops a live height measured on another example', () => {
+    expect(pageHeights({}, { [KEY]: { target: '/blog/a', height: 8000 } }, targetOf)).toEqual({});
+  });
+});
 
 describe('page view', () => {
   it('shows the page at desktop, tablet and phone', () => {

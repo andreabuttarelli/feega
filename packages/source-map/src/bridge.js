@@ -4,7 +4,7 @@ import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
-import { PAINTED, geometryOf, whenPainted } from './paint-signal.js';
+import { PAGE_HEIGHT, PAINTED, geometryOf, whenPainted } from './paint-signal.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
@@ -25,6 +25,8 @@ import { FREEZE, freezePage } from './freeze.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
+
+const HEIGHT_POLL_MS = 500;
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
@@ -306,6 +308,14 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     refreshLinks();
   }
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
+  if (!nested) {
+    let reported = 0;
+    win.setInterval(() => {
+      const documentHeight = doc.documentElement.scrollHeight;
+      documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight });
+      reported = documentHeight;
+    }, HEIGHT_POLL_MS);
+  }
   if (!nested) {
     whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: doc.documentElement.scrollHeight }));
   }

@@ -1,11 +1,12 @@
 export const PAINTED = 'feega:painted';
+export const PAGE_HEIGHT = 'feega:height';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 const IMAGE_POLL_MS = 50;
 const FRAMES_AFTER_SETTLE = 2;
 
-const imagesLoaded = (doc) => [...(doc.images ?? [])].every((image) => image.complete);
+const imagesLoaded = (doc) => [...(doc.images ?? [])].every((image) => image.complete || image.loading === 'lazy');
 
 const gone = (win) => typeof win.requestAnimationFrame !== 'function';
 

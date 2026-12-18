@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from './bridge.js';
 import { captureFull, captureTab } from './capture.js';
 
@@ -254,7 +254,25 @@ describe('the bridge answering a capture', () => {
     const { up } = bridged(render);
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    expect(up).toContainEqual({ type: 'feega:painted', geometry: expect.objectContaining({ dpr: 1, scrollY: 0, scheme: 'light' }) });
+    expect(up).toContainEqual({ type: 'feega:painted', documentHeight: expect.any(Number), geometry: expect.objectContaining({ dpr: 1, scrollY: 0, scheme: 'light' }) });
+  });
+
+  it('tells the parent the document height as it changes, even in a frame that never paints', async () => {
+    vi.useFakeTimers();
+    const { render } = renderer();
+    const win = page();
+    const up: Record<string, unknown>[] = [];
+    let height = 900;
+    Object.defineProperty(win, 'parent', { value: { postMessage: (data: Record<string, unknown>) => up.push(data) } });
+    Object.defineProperty(win.document.documentElement, 'scrollHeight', { configurable: true, get: () => height });
+    installBridge(win, { render } as never);
+
+    vi.advanceTimersByTime(1000);
+    height = 5400;
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
+
+    expect(up.filter((m) => m.type === 'feega:height')).toEqual([{ type: 'feega:height', documentHeight: 900 }, { type: 'feega:height', documentHeight: 5400 }]);
   });
 
   it('replies with the picture and the id it was asked for', async () => {

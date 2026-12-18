@@ -10,7 +10,7 @@
   import { LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
-  import { FREEZE, PAINTED } from '../messages';
+  import { FREEZE, PAGE_HEIGHT, PAINTED } from '../messages';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
   import { TICK_MS, meter } from './canvas-meter';
@@ -351,16 +351,24 @@
 
   const TIMER_SLACK_MS = 50;
 
+  function onpageheight(event: MessageEvent) {
+    if (event.data?.type !== PAGE_HEIGHT || !(event.data.documentHeight > 0)) {
+      return;
+    }
+    const key = keyOfWindow(frameEls, event.source);
+    key !== null && onheight(key, event.data.documentHeight);
+  }
+
   function onpainted(event: MessageEvent) {
     if (event.data?.type !== PAINTED) {
       return;
     }
     const key = keyOfWindow(frameEls, event.source);
+    key !== null && event.data.documentHeight > 0 && onheight(key, event.data.documentHeight);
     if (key === null || !event.data.geometry) {
       key !== null && reveal(key);
       return;
     }
-    event.data.documentHeight > 0 && onheight(key, event.data.documentHeight);
     painted[key] = event.data.geometry;
     paintedAt[key] = performance.now();
     tryReveal(key);
@@ -368,7 +376,15 @@
     onpaint(key, frameEls[key]!, event.data.geometry);
   }
 
-  onMount(() => (window.addEventListener('message', onpainted), () => window.removeEventListener('message', onpainted)));
+  onMount(() => {
+    window.addEventListener('message', onpainted);
+    window.addEventListener('message', onpageheight);
+
+    return () => {
+      window.removeEventListener('message', onpainted);
+      window.removeEventListener('message', onpageheight);
+    };
+  });
 
   function onload(key: string) {
     settled(key);
@@ -384,7 +400,7 @@
     forget(key);
     const giveUp = setTimeout(() => settled(key), LOAD_TIMEOUT_MS);
 
-    return { destroy: () => (clearTimeout(giveUp), delete frameEls[key]) };
+    return { destroy: () => (clearTimeout(giveUp), frameEls[key] === node && delete frameEls[key]) };
   }
 
   const pointOf = (e: { clientX: number; clientY: number }): Point => {

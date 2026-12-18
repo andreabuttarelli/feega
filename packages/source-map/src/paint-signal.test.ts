@@ -59,6 +59,17 @@ describe('when a page has painted', () => {
     page.flush();
     expect(done).toBe(true);
   });
+
+  it('does not wait for a lazy image below the fold, which never loads in a frame', async () => {
+    const page = fakePage([{ complete: false, loading: 'lazy' } as never], Promise.resolve());
+    let done = false;
+    whenPainted(page.win, () => (done = true), { pollMs: 1 });
+    await settle();
+    page.flush();
+    page.flush();
+
+    expect(done).toBe(true);
+  });
 });
 
 describe('the geometry a page paints at', () => {
