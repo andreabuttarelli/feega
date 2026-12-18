@@ -2006,3 +2006,8 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 
 - Signal: a prebuilt `.node` fails with "code signature invalid" inside a hardened Electron binary. Move: run it in a host with `disable-library-validation` (the VS Code `Code Helper (Plugin)` has it, the main `Code` binary does not); the Feega desktop signed build needs `build/entitlements.mac.plist`. Test with `ELECTRON_RUN_AS_NODE=1` on the helper.
 - Signal: `@fugood/whisper.node` loads but `initWhisper` says "fallback to local build". Move: the platform package failed to dlopen and the error was swallowed; require `@fugood/node-whisper-<platform>-<arch>` directly to see why.
+
+
+## Agents never start on their own in the page editor
+
+**Signal:** project shows "N to fix" but no agent runs and Swipe stays empty. **Move:** the proactive run waits for a complete report (every page checked); the page editor only probed the focused page, so it never completed. Probe `rowsIn` always (`page-checks.dom.test.ts`); onboarding `Pending` also holds runs on purpose.

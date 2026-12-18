@@ -30,7 +30,7 @@
   import { cardLinks } from './canvas-links';
     import { pageUrlOf } from './app-address';
   import { externalLabel, frameIsExternal, isExternal } from './external-pages';
-  import { startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
+  import { probePagesOf, startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { unsavedSnaps } from './canvas-cache';
   import { sessionSnaps } from './canvas-session';
@@ -196,7 +196,7 @@
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null && !cards.isCard(f)).map((f) => f.key)]);
 
   const problemsOf = $derived(Object.fromEntries(siteChecks.problems(rows).map((page) => [page.route, page])));
-  const checkPages = $derived(focus === null && !swarm ? rowsIn.map((row) => ({ route: row.route, target: row.dynamic ? (row.examples[0]?.path ?? null) : row.route })) : layout.frames.filter((f) => f.size === Size.Desktop && !f.variant).map((f) => ({ route: f.route, target: f.target })));
+  const checkPages = $derived(probePagesOf(rowsIn));
 
   const sourcesOf = (f: CanvasFrame): string[] => (f.size === Size.Desktop && !f.variant ? [...new Set(rowOf(f.route)?.refs?.map((ref) => ref.file))] : []);
 
