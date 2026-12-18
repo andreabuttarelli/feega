@@ -124,7 +124,8 @@ import { projectMetaOf } from './project-meta';
 import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
-import { acpAgents, type AcpId } from './ai/acp-agents';
+import { acpAgents, AcpId } from './ai/acp-agents';
+import { codexListed } from './ai/listed-models';
 import { aiUsage } from './ai/ai-usage';
 import { viewBlock } from './ai/view-block';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
@@ -498,6 +499,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     root: () => root,
     env: platform.ai?.env ?? (() => machineEnv()),
     open: platform.ai?.open ?? openAcpAgent,
+    listed: platform.ai ? undefined : (agent) => (agent === AcpId.Codex ? codexListed() : null),
     confirm: (question, yes) => platform.confirm(question, yes),
     view: () => (viewNow ? viewBlock(viewNow) : null),
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),

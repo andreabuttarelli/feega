@@ -17,6 +17,7 @@ import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
+import { listedSwitch, onlyListed } from './listed-models';
 import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 
 const OUTSIDE = 'is outside the workspace';
@@ -105,6 +106,7 @@ export type AiChatDeps = {
   alerts: AlertSink;
   runs?: ChatRuns;
   idleMs: number;
+  listed?: (agent: AcpId) => string[] | null;
 };
 
 const FALLBACK_LOGIN = 'sign in to it in a terminal';
@@ -289,7 +291,7 @@ export function aiChat(deps: AiChatDeps) {
       record.mode = event.current;
     }
     if (event.kind === AgentEventKind.Config) {
-      record.configs = event.options;
+      record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
     }
     if (event.kind === AgentEventKind.Usage) {
       record.usage = { used: event.used, size: event.size };
@@ -363,6 +365,10 @@ export function aiChat(deps: AiChatDeps) {
     try {
       const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: deps.mcp(record.id), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
       chat.live = session;
+      const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
+      if (listedModel) {
+        await session.setConfig(listedModel.id, listedModel.value);
+      }
       if (record.items.length && !session.resumed && !record.handoff) {
         record.handoff = agent.label;
       }
