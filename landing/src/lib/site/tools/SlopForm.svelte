@@ -3,12 +3,13 @@
 
   let { value = '' }: { value?: string } = $props();
 
+  let typed = $derived(value);
   let busy = $state(false);
 </script>
 
 <form class="form" method="get" action={SLOP_REPORT_PATH} onsubmit={() => (busy = true)}>
   <label class="sr" for="slop-url">{SLOP_HERO.label}</label>
-  <input id="slop-url" name="url" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder={SLOP_HERO.placeholder} {value} required />
+  <input id="slop-url" name="url" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder={SLOP_HERO.placeholder} bind:value={typed} required />
   <button class="primary" type="submit" disabled={busy}>{busy ? SLOP_HERO.busy : SLOP_HERO.button}</button>
 </form>
 
