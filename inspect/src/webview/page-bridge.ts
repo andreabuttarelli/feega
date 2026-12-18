@@ -71,19 +71,37 @@ enum Target {
   Focus
 }
 
-export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents) {
+export enum Hearing {
+  Anyone,
+  ActiveFrameOnly
+}
+
+enum Reach {
+  Active,
+  Every
+}
+
+export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents, hearing = Hearing.Anyone, siblings: () => HTMLIFrameElement[] = () => []) {
   const waiting = new Map<number, (pick: Pick | null) => void>();
   const drawing = new Map<number, (png: string | null) => void>();
   let next = 0;
   let inFocus = false;
   let lang = '';
   let heardFrom: string | null = null;
+  const remembered = new Map<string, Record<string, unknown>>();
 
   window.addEventListener('message', (event) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
       return;
     }
+    if (event.data?.type === BRIDGE_READY && siblings().some((other) => other.contentWindow === event.source)) {
+      remembered.forEach((message) => (event.source as Window).postMessage(message, event.origin));
+      return;
+    }
     const mine = frame()?.contentWindow;
+    if (!mine && hearing === Hearing.ActiveFrameOnly) {
+      return;
+    }
     if (mine && event.source && event.source !== mine) {
       return;
     }
@@ -195,12 +213,23 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     waiting.delete(event.data.id);
   });
 
-  function send(message: Record<string, unknown>, to: Target = inFocus ? Target.Focus : Target.Page) {
-    const target = frame();
+  function deliver(target: HTMLIFrameElement | null, message: Record<string, unknown>) {
     const origin = heardFrom ?? (target?.src ? new URL(target.src).origin : null);
     if (target?.contentWindow && origin) {
-      target.contentWindow.postMessage(to === Target.Focus ? { ...message, focus: true } : message, origin);
+      target.contentWindow.postMessage(message, origin);
     }
+  }
+
+  function send(message: Record<string, unknown>, to: Target = inFocus ? Target.Focus : Target.Page, reach = Reach.Active) {
+    deliver(frame(), to === Target.Focus ? { ...message, focus: true } : message);
+    if (reach === Reach.Every) {
+      siblings().filter((other) => other !== frame()).forEach((other) => deliver(other, message));
+    }
+  }
+
+  function sticky(message: Record<string, unknown>, to?: Target) {
+    remembered.set(String(message.type), message);
+    send(message, to, Reach.Every);
   }
 
   function inspect(query: { x: number; y: number } | { selector: string; index?: number } | { from: string; move: Move }): Promise<Pick | null> {
@@ -222,20 +251,26 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
 
   return {
     capture,
+    appearance: () => [...remembered.values()],
+    adopt: (target: HTMLIFrameElement) => {
+      const where = new URL(target.src);
+      heardFrom = where.origin;
+      on.ready(routeFromFrame(where.origin, where.pathname + where.search), false);
+    },
     at: (x: number, y: number) => inspect({ x, y }),
     move: (from: Source, move: Move) => inspect({ from: sourceText(from), move }),
     find: (selector: string, index = 0) => inspect({ selector, index }),
     again: (source: Source, index?: number) => inspect({ selector: selectorOf(source), index }),
-    preview: (source: Source, style: Record<string, string>, inner?: string, state?: ElementState) => send({ type: PREVIEW, source: sourceText(source), inner, style, state }),
+    preview: (source: Source, style: Record<string, string>, inner?: string, state?: ElementState) => send({ type: PREVIEW, source: sourceText(source), inner, style, state }, undefined, Reach.Every),
     previewText: (source: Source, text: string) => send({ type: PREVIEW, source: sourceText(source), text }),
     previewSrc: (source: Source, src: string) => send({ type: PREVIEW, source: sourceText(source), src }),
-    clear: (source: Source, state?: ElementState) => send({ type: PREVIEW_CLEAR, source: sourceText(source), state }),
-    clearAll: () => send({ type: PREVIEW_CLEAR_ALL }),
+    clear: (source: Source, state?: ElementState) => send({ type: PREVIEW_CLEAR, source: sourceText(source), state }, undefined, Reach.Every),
+    clearAll: () => send({ type: PREVIEW_CLEAR_ALL }, undefined, Reach.Every),
     token: (name: string, value: string | null) => send({ type: TOKEN, name, value }),
     settleToken: (name: string, value: string) => send({ type: TOKEN_SETTLE, name, value }),
     settle: (source: Source, state?: ElementState) => send({ type: PREVIEW_SETTLE, source: sourceText(source), state }),
     force: (source: Source | null, state: ElementState) => send({ type: FORCE, source: source ? sourceText(source) : '', state }),
-    theme: (themes: Apply[], active: Apply[]) => send({ type: THEME, themes, active: active[0] ?? null, also: active.slice(1) }),
+    theme: (themes: Apply[], active: Apply[]) => sticky({ type: THEME, themes, active: active[0] ?? null, also: active.slice(1) }),
     tree: () => send({ type: TREE }),
     head: () => send({ type: HEAD }),
     record: (on: boolean) => send({ type: RECORD, on }, Target.Page),
@@ -245,7 +280,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     mode: (mode: Mode) => send({ type: MODE, mode }),
     reveal: (source: Source, index = 0) => send({ type: REVEAL, source: sourceText(source), index }),
     focus: (source: Source | null, shown = true, index?: number, alone?: boolean) => send({ type: FOCUS, source: source ? sourceText(source) : null, shown, index, alone }, Target.Page),
-    canvas: (scheme: string | null, transparent: boolean, surface: CanvasSurface) => send({ type: FOCUS_CANVAS, scheme, transparent, ...surface }, Target.Page),
+    canvas: (scheme: string | null, transparent: boolean, surface: CanvasSurface) => sticky({ type: FOCUS_CANVAS, scheme, transparent, ...surface }, Target.Page),
     zoom: (request: ZoomRequest) => send({ type: FOCUS_ZOOM, ...request }, Target.Page),
     mountProps: (props: Record<string, unknown>, variants: Variant[] | null) => send({ type: MOUNT_PROPS, props, variants }, Target.Focus),
     useFocus: (on: boolean) => (inFocus = on),
