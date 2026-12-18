@@ -5,7 +5,7 @@ export type Helper = { stop: () => void };
 
 export type DictationPort = {
   supported: () => Promise<boolean>;
-  locale: () => string;
+  language: () => string;
   spawn: (locale: string, on: (event: HelperEvent) => void) => Promise<Helper>;
   post: (message: ViewMessage) => void;
 };
@@ -19,8 +19,9 @@ export function dictation(port: DictationPort) {
   let helper: Helper | null = null;
   let starting = false;
   let outcome = DictationState.Ready;
+  let state = DictationState.Ready;
 
-  const say = (state: DictationState, rest: { text?: string; final?: boolean; level?: number } = {}) => port.post({ kind: ToView.Dictation, state, ...rest });
+  const say = (next: DictationState, rest: { text?: string; final?: boolean; level?: number } = {}) => (state = next, port.post({ kind: ToView.Dictation, state: next, ...rest, language: port.language() }));
 
   function heard(event: HelperEvent) {
     if (event.kind === HelperEventKind.Ready) {
@@ -50,11 +51,15 @@ export function dictation(port: DictationPort) {
       starting = true;
       say(DictationState.Preparing);
       try {
-        helper = await port.spawn(port.locale(), heard);
+        helper = await port.spawn(port.language(), heard);
       } catch {
         say(DictationState.Failed);
       }
       starting = false;
+    },
+
+    announce() {
+      say(state);
     },
 
     stop() {

@@ -16,6 +16,7 @@ import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
+import { dictation } from '../src/host/dictation/dictation.ts';
 import { Browser, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
@@ -148,6 +149,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const visitor = options.content === 'client' ? CLIENT : null;
   const gate = editGate();
   const refusals: string[] = [];
+  let spoken = 'en-US';
+  const voice = dictation({ supported: async () => true, language: () => spoken, spawn: async () => ({ stop: () => undefined }), post: (m) => void deliver(m) });
   const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
   const reply = (m: unknown) => {
     if (!visitor) {
@@ -382,6 +385,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.EditEnd) {
       await destination?.end((m as unknown as { ending: EditEnding }).ending);
+    }
+    if (m.kind === ToHost.DictateProbe) {
+      await voice.probe();
+    }
+    if (m.kind === ToHost.DictateLanguage) {
+      spoken = m.language;
+      voice.announce();
     }
     if (m.kind === ToHost.Ready) {
       await destination?.resume();

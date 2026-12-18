@@ -106,6 +106,7 @@ export type Platform = Transport & {
   adapterDir?: string;
   chatImagesDir?: string;
   dictationDir?: string;
+  uiLanguage?: () => string;
   flowsCacheDir?: string;
   alerts?: AlertPort;
   report?: NudgePort;

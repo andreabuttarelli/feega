@@ -4,7 +4,9 @@ vi.hoisted(() => {
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DictationState, ToHost, ToView, type HostMessage } from '../messages';
 import AskAgentPill from './AskAgentPill.svelte';
+import { dictationHeard } from './dictation.svelte';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -30,5 +32,24 @@ describe('the Ask agent pill on the selection', () => {
     expect(pill.textContent).toContain('Ask agent');
     expect(onask).toHaveBeenCalledOnce();
     expect(down).not.toHaveBeenCalled();
+  });
+
+  it('asks with the words spoken into the mic when it stops', () => {
+    const onask = vi.fn();
+    const sent: HostMessage[] = [];
+    mounted = mount(AskAgentPill, { target: document.body, props: { onask, tohost: (m: HostMessage) => void sent.push(m) } });
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready, language: 'en-US' });
+    flushSync();
+
+    (document.querySelector('[data-testid=ai-mic]') as HTMLButtonElement).click();
+    expect(sent).toContainEqual({ kind: ToHost.DictateStart });
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.Listening, text: 'make it blue', language: 'en-US' });
+    flushSync();
+    expect(document.querySelector('[data-testid=ask-pill-live]')?.textContent).toBe('make it blue');
+
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready, language: 'en-US' });
+    flushSync();
+
+    expect(onask).toHaveBeenCalledWith('make it blue');
   });
 });

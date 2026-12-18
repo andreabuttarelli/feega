@@ -64,3 +64,7 @@ If you changed one of those files yourself after the run started, Feega lists it
 An approved run is one commit on the session ref, titled `Feega by agent: <your request>`, with the trailer `Co-authored-by: <agent> (via Feega) <noreply@feega.app>`. [Apply](/editing/feega-sessions/) carries the same trailer into the commit on your branch.
 
 Feega removes the copy and its branch when you approve or reject, and removes any left over by a crash the next time it opens. It never uses `git stash`, `git reset --hard` or `git clean`.
+
+## Ask by voice
+
+On the canvas, a pill with a mic sits beside the selection tags. Click the mic, say what you want, click it again: the words are sent with the element attached, and a live transcript shows while you speak. The chip beside the mic is the language you speak; click it to switch.

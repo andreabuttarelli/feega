@@ -107,6 +107,8 @@ The agent runs in your project folder. It can only read and write files inside i
 
 ## Dictation
 
-On a Mac with Xcode command line tools, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words land in the input, in your system language, for you to edit before sending.
+On a Mac with Xcode command line tools, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words land in the input, for you to edit before sending.
+
+The language you speak is set by `feegaInspect.voiceLanguage`. Automatic follows the editor display language. A small chip next to the mic shows it (`EN`, `IT`) and switches it in one click, so words are never recognised in a language you are not speaking.
 
 Recognition runs on your computer with Apple's on-device speech. No audio leaves it. The first time, macOS asks to allow "Feega Dictation" microphone and speech access. The button is hidden where dictation is not available, such as Feega Cloud, Windows and Linux.

@@ -8,10 +8,11 @@ function rig(supported = true) {
   const stops: number[] = [];
   let emit: (event: HelperEvent) => void = () => undefined;
   let locale = '';
+  let language = 'it-IT';
   const helper: Helper = { stop: () => void stops.push(1) };
   const d = dictation({
     supported: async () => supported,
-    locale: () => 'it-IT',
+    language: () => language,
     spawn: async (wanted, on) => {
       locale = wanted;
       emit = on;
@@ -20,7 +21,7 @@ function rig(supported = true) {
     post: (message) => void posted.push(message)
   });
   const states = () => posted.map((m) => (m.kind === ToView.Dictation ? m.state : null));
-  return { d, posted, stops, states, emit: (event: HelperEvent) => emit(event), locale: () => locale };
+  return { d, posted, stops, states, emit: (event: HelperEvent) => emit(event), locale: () => locale, choose: (next: string) => void (language = next) };
 }
 
 describe('dictation on the host', () => {
@@ -44,11 +45,25 @@ describe('dictation on the host', () => {
     t.emit({ kind: HelperEventKind.Level, level: 0.5 });
     t.emit({ kind: HelperEventKind.Text, text: 'ciao', final: false });
     expect(t.posted).toEqual([
-      { kind: ToView.Dictation, state: DictationState.Preparing },
-      { kind: ToView.Dictation, state: DictationState.Listening },
-      { kind: ToView.Dictation, state: DictationState.Listening, level: 0.5 },
-      { kind: ToView.Dictation, state: DictationState.Listening, text: 'ciao', final: false }
+      { kind: ToView.Dictation, state: DictationState.Preparing, language: 'it-IT' },
+      { kind: ToView.Dictation, state: DictationState.Listening, language: 'it-IT' },
+      { kind: ToView.Dictation, state: DictationState.Listening, level: 0.5, language: 'it-IT' },
+      { kind: ToView.Dictation, state: DictationState.Listening, text: 'ciao', final: false, language: 'it-IT' }
     ]);
+  });
+
+  it('listens in the language chosen when it starts, never a cached one', async () => {
+    const t = rig();
+    t.choose('fr-FR');
+    await t.d.start();
+    expect(t.locale()).toBe('fr-FR');
+  });
+
+  it('tells the view which language it listens in', async () => {
+    const t = rig();
+    t.choose('de-DE');
+    await t.d.probe();
+    expect(t.posted).toEqual([{ kind: ToView.Dictation, state: DictationState.Ready, language: 'de-DE' }]);
   });
 
   it('goes back to ready when the helper exits', async () => {
@@ -93,8 +108,8 @@ describe('dictation on the host', () => {
 
   it('reports a failure when the helper cannot start', async () => {
     const posted: ViewMessage[] = [];
-    const d = dictation({ supported: async () => true, locale: () => 'en-US', spawn: async () => Promise.reject(new Error('no compiler')), post: (m) => void posted.push(m) });
+    const d = dictation({ supported: async () => true, language: () => 'en-US', spawn: async () => Promise.reject(new Error('no compiler')), post: (m) => void posted.push(m) });
     await d.start();
-    expect(posted.at(-1)).toEqual({ kind: ToView.Dictation, state: DictationState.Failed });
+    expect(posted.at(-1)).toEqual({ kind: ToView.Dictation, state: DictationState.Failed, language: 'en-US' });
   });
 });

@@ -3,7 +3,7 @@ export enum PillSide {
   Above = 'above'
 }
 
-export const PILL = { w: 112, h: 28 };
+export const PILL = { w: 200, h: 28 };
 
 export const PILL_GAP = 8;
 

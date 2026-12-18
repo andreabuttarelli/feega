@@ -561,6 +561,7 @@ export enum ToHost {
   DictateProbe = 'dictate-probe',
   DictateStart = 'dictate-start',
   DictateStop = 'dictate-stop',
+  DictateLanguage = 'dictate-language',
   AiAnswer = 'ai-answer',
   AiMode = 'ai-mode',
   AiConfig = 'ai-config',
@@ -1145,6 +1146,7 @@ export type HostMessage =
   | { kind: ToHost.DictateProbe }
   | { kind: ToHost.DictateStart }
   | { kind: ToHost.DictateStop }
+  | { kind: ToHost.DictateLanguage; language: string }
   | { kind: ToHost.Usage; event: WebviewUsage; dims?: WebviewUsageDims }
   | { kind: ToHost.AiAnswer; id: string; optionId: string | null; chat?: string }
   | { kind: ToHost.AiMode; id: string; chat?: string }
@@ -1289,7 +1291,7 @@ export type ViewMessage =
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }
-  | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number }
+  | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; language: string }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }

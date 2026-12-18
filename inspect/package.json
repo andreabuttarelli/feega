@@ -192,6 +192,12 @@
           "default": true,
           "description": "Run route generators (entries, getStaticPaths) through the dev server to find example pages of dynamic routes. SvelteKit and Astro. This runs your project code."
         },
+        "feegaInspect.voiceLanguage": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "en-US", "it-IT", "es-ES", "fr-FR", "de-DE", "pt-BR", "nl-NL", "ru-RU", "ja-JP", "ko-KR", "zh-CN"],
+          "description": "The language you speak when you dictate or press Talk. Auto follows the editor language."
+        },
         "feegaInspect.chatDetail": {
           "type": "string",
           "default": "conversation",

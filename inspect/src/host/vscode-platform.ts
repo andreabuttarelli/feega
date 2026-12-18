@@ -176,6 +176,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     send: (message) => panel.webview.postMessage(message),
     receive: (handle) => void panel.webview.onDidReceiveMessage((message: HostMessage) => handle(message)),
     settings: () => settingsWith((row) => config().get(row.key, row.fallback)),
+    uiLanguage: () => vscode.env.language,
     setSetting: async (key, value) => config().update(key, value, vscode.ConfigurationTarget.Global),
     stored: (key) => context.workspaceState.get(key),
     store: async (key, value) => context.workspaceState.update(key, value),

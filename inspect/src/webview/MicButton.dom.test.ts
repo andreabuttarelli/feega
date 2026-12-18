@@ -8,7 +8,7 @@ let mounted: ReturnType<typeof mount> | null = null;
 let sent: HostMessage[] = [];
 
 const heard = (state: DictationState, rest: { text?: string; final?: boolean; level?: number } = {}) => {
-  dictationHeard({ kind: ToView.Dictation, state, ...rest });
+  dictationHeard({ kind: ToView.Dictation, state, language: 'en-US', ...rest });
   flushSync();
 };
 
@@ -23,7 +23,7 @@ const notice = () => document.querySelector('[data-testid="ai-mic-notice"]')?.te
 
 beforeEach(() => {
   sent = [];
-  Object.assign(dictation, { state: DictationState.Unavailable, text: '', level: 0, heard: 0 });
+  Object.assign(dictation, { state: DictationState.Unavailable, text: '', level: 0, heard: 0, language: '' });
 });
 
 afterEach(() => {
@@ -107,5 +107,18 @@ describe('the mic button', () => {
     mic()!.click();
     heard(DictationState.Preparing);
     expect(notice()).toBe('Preparing dictation…');
+  });
+
+  it('shows the language and switches it from the mic', () => {
+    open();
+    heard(DictationState.Ready, { language: 'it-IT' });
+    const chip = document.querySelector('[data-testid="ai-mic-language"]') as HTMLSelectElement;
+    expect(chip.value).toBe('it-IT');
+    expect(document.querySelector('[data-testid="ai-mic-language-label"]')?.textContent).toBe('IT');
+
+    chip.value = 'fr-FR';
+    chip.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(sent).toContainEqual({ kind: ToHost.DictateLanguage, language: 'fr-FR' });
   });
 });
