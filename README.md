@@ -167,6 +167,7 @@ And to the people whose feedback shaped Feega:
 
 - [@Mayhopar](https://github.com/Mayhopar), maker of [Starquix](https://github.com/Mayhopar/Starquix): a 40-minute video review in our first days, which we worked through point by point
 - [@Teygeta](https://github.com/Teygeta): reported Node and pnpm not found with nvm and Homebrew ([#3269](https://github.com/andreabuttarelli/feega/pull/3269))
+- [@lestolo](https://github.com/lestolo): hands-on feedback on monorepos, multi-repo workspaces, worktrees and agent setups, which led to workspaces and agent import
 - [@cvqprs](https://github.com/cvqprs): reported the login toggle label, the AI slop checker stuck state and the template preview ([#3559](https://github.com/andreabuttarelli/feega/issues/3559), [#3558](https://github.com/andreabuttarelli/feega/issues/3558), [#3557](https://github.com/andreabuttarelli/feega/issues/3557))
 - [@venx-ecosystem](https://github.com/venx-ecosystem): reported agents missing on Windows and proposed the session handoff prompt ([#3429](https://github.com/andreabuttarelli/feega/issues/3429), [#3430](https://github.com/andreabuttarelli/feega/issues/3430))
 
