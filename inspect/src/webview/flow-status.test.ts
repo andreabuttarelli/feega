@@ -23,7 +23,14 @@ describe('resultsOf', () => {
     expect(reason({ index: 0, fault: Fault.NotFound })).toBe('Element not found');
     expect(reason({ index: 0, fault: Fault.WrongRoute, expected: '/a', got: '/b' })).toBe('Reached /b instead of /a');
     expect(reason({ index: 0, fault: Fault.Error })).toBe('The page did not answer');
-    expect(reason({ index: 0, fault: Fault.External, got: 'https://oh.feega.app/login' })).toBe('https://oh.feega.app/login is on another site, so it cannot be pictured');
+    expect(reason({ index: 0, fault: Fault.External, got: 'https://oh.feega.app/login', detail: 'No browser found.' })).toBe('https://oh.feega.app/login is on another site and cannot be pictured. No browser found.');
+  });
+
+  it('marks the steps pictured on another site as passed and external', () => {
+    const results = resultsOf(flow(), null, [1]);
+
+    expect(results[stepKey('f', 0)]).toEqual({ status: StepStatus.Passed });
+    expect(results[stepKey('f', 1)]).toEqual({ status: StepStatus.Passed, external: true });
   });
 });
 

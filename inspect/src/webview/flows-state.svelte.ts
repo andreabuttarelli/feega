@@ -102,7 +102,7 @@ export function flowsState(deps: FlowsDeps) {
   async function keep({ flow, replayed }: Outcome): Promise<number | null> {
     const slugKey = `${flow.slug}#`;
     const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
-    state.results = { ...Object.fromEntries(kept), ...resultsOf(flow, replayed.failure) };
+    state.results = { ...Object.fromEntries(kept), ...resultsOf(flow, replayed.failure, replayed.external) };
     state.stale = state.stale.filter((one) => one !== flow.slug);
     const pictured = withImagePaths(flow);
     const { images, blank } = await usablePictures(pictured, replayed.images);

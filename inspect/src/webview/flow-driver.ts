@@ -2,7 +2,7 @@ import { BRIDGE_READY, LOCATION } from '../messages';
 import { pageUrlOf, routeOf } from './app-address';
 import { routeFromFrame } from './external-pages';
 import { replayOnFrame, shotOf } from './canvas-shot';
-import type { ReplayDriver } from './flow-replay';
+import type { ExternalPicture, ReplayDriver } from './flow-replay';
 import type { Viewport } from '../host/flow-record';
 
 const LOAD_TIMEOUT_MS = 20000;
@@ -77,12 +77,12 @@ export function frameDriver(frame: HTMLIFrameElement, base: string): ReplayDrive
   };
 }
 
-export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & { close: () => void } {
+export function hiddenDriver(base: string, viewport: Viewport, external?: (url: string) => Promise<ExternalPicture>): ReplayDriver & { close: () => void } {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
   frame.style.cssText = `position:fixed;left:0;top:0;width:${viewport.w}px;height:${viewport.h}px;border:0;opacity:0;pointer-events:none;z-index:-1`;
   document.body.appendChild(frame);
 
-  return { ...frameDriver(frame, base), close: () => frame.remove() };
+  return { ...frameDriver(frame, base), external, close: () => frame.remove() };
 }

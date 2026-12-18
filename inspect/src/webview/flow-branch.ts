@@ -68,7 +68,9 @@ export async function replayBranch(parent: Flow, branch: Flow, run: RunFlow): Pr
   const done = await run(withParentSteps(parent, branch));
   const images = Object.fromEntries(Object.entries(done.images).filter(([index]) => Number(index) >= shared).map(([index, picture]) => [Number(index) - shared, picture]));
 
-  return { images, failure: inBranch(done.failure, branch) };
+  const external = (done.external ?? []).filter((index) => index >= shared).map((index) => index - shared);
+
+  return { images, external, failure: inBranch(done.failure, branch) };
 }
 
 export async function replayFamily(parent: Flow, branches: Flow[], run: RunFlow): Promise<Outcome[]> {

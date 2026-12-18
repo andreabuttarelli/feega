@@ -2061,3 +2061,9 @@ Segnale: il primo Follow aspetta ~25 s, il log dice "Re-optimizing dependencies 
 
 ### Il replay dei flow sul sito vero
 Segnale: flow rotti con "Element not found" o fermi sullo stesso passo. Cause trovate su `landing/`: (1) un passo `open`/`click` con url diverso dalla pagina corrente non navigava mai (`replayFlow` riapre `step.url`); (2) il nome accessibile esatto non basta (`byContained`, parola intera a sinistra); (3) un'etichetta punta al suo campo (`targetOf`); (4) l'idratazione di Svelte azzera il valore scritto troppo presto (`keepTyped` riscrive finché è stabile); (5) una navigazione lato client non manda `feega:source-map:ready` ma solo `feega:location` (`isArrivalMessage`); (6) il recorder tronca le etichette con `…` (`nameOf` lo toglie). Un link a un altro sito non si fotografa: `Fault.External` lo dice. Mossa: l'harness `inspect/test/flows-landing-replay.mts` copia `landing/` in `<worktree>/landing-run` (stessa profondità, altrimenti gli import `../../../../../packages` danno 500) e aspetta che `pictureFiller` finisca prima di leggere i risultati.
+
+### playwright-core impacchettato cerca package.json e browsers.json accanto al bundle
+Segnale: `Cannot find module '.../dist/package.json'` al primo require del bundle. Il pacchetto calcola la
+radice come `__dirname/..`. Mossa: il bundle sta in `launcher/playwright/lib/shot.cjs`, con `package.json` e
+`browsers.json` copiati in `launcher/playwright/` da `build.mjs`. Il binario di Electron non e un Chromium per
+Playwright: `executablePath` verso Electron si blocca, niente fallback.
