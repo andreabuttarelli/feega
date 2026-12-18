@@ -299,3 +299,17 @@ describe('a style preview shown in every device frame', () => {
     expect(sibling.map((m) => (m as { type: string }).type)).toEqual([PREVIEW, PREVIEW_SETTLE]);
   });
 });
+
+describe('switching to another device frame of the same page', () => {
+  it('rebinds the view to that frame instead of reloading the page', () => {
+    pageWindow();
+    const frame = { src: `${ORIGIN}/pricing`, contentWindow: { postMessage: () => undefined } } as unknown as HTMLIFrameElement;
+    const ready: string[] = [];
+    const adopted: string[] = [];
+    const bridge = pageBridge(() => frame, { ready: (path: string) => ready.push(path), adopted: (path: string) => adopted.push(path) } as never);
+
+    bridge.adopt(frame);
+
+    expect({ ready, adopted }).toEqual({ ready: [], adopted: ['/pricing'] });
+  });
+});

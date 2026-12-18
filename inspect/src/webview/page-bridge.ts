@@ -44,6 +44,7 @@ export type StepEvent = { kind: StepKind; text: string; src: string | null; rect
 
 export type PageEvents = {
   ready: (path: string, restored: boolean) => void;
+  adopted: (path: string) => void;
   moved: (path: string) => void;
   links: (paths: string[]) => void;
   step?: (step: StepEvent) => void;
@@ -255,7 +256,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     adopt: (target: HTMLIFrameElement) => {
       const where = new URL(target.src);
       heardFrom = where.origin;
-      on.ready(routeFromFrame(where.origin, where.pathname + where.search), false);
+      on.adopted(routeFromFrame(where.origin, where.pathname + where.search));
     },
     at: (x: number, y: number) => inspect({ x, y }),
     move: (from: Source, move: Move) => inspect({ from: sourceText(from), move }),

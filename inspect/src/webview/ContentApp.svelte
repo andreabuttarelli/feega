@@ -31,6 +31,7 @@
 
   const bridge = pageBridge(() => frame, {
     ready: () => (bridged = true),
+    adopted: idle,
     moved: idle,
     links: idle,
     scrolled: idle,
