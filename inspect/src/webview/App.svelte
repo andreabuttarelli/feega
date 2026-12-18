@@ -4148,8 +4148,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {/if}
     </div>
     <div class="tb-right">
-    {#if pageViewShown}<button type="button" class="tb-record tb-play" title="Play the page (P)" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={14} />Play</button>{/if}
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
+    {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={13} />Play</button>{/if}
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
@@ -4833,7 +4833,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .toolbar {
-    --toolbar-center-max: 880px;
+    --toolbar-center-max: 600px;
     --topbar-control-h: 28px;
     --topbar-seg-pad: 2px;
     container: toolbar / inline-size;
@@ -4869,6 +4869,27 @@ import { FocusMode, type MountStatus } from './page-bridge';
     display: flex;
     flex: none;
     align-items: center;
+  }
+
+  .tb-play {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: var(--topbar-control-h);
+    padding: 0 12px;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .tb-play:hover {
+    background: var(--ui-input);
   }
 
   .tb-record {
@@ -4919,7 +4940,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .tb-right {
-    flex: 1 0 auto;
+    flex: 1 1 0;
+    min-width: max-content;
     justify-content: flex-end;
   }
 
