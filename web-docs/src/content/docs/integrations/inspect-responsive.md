@@ -28,12 +28,15 @@ A project whose media queries are mostly `max-width` is desktop-first: its break
 The badge at the top of Properties shows where the next edit is written, for example
 `editing: md ≥ 768px`. Click it to choose:
 
-- **Follow the preview**: on the page canvas the scope follows the frame of the selection. A
-  Desktop frame (1440 and wider) writes the base value, for all sizes. A Tablet or Phone frame
-  writes at the breakpoint that matches its width, and the badge names the device, for example
-  `editing: Tablet · md ≥ 768px`. Selecting in another frame switches the scope. On a
-  mobile-first project a Phone frame is below the smallest breakpoint, so it writes the base
-  value. Elsewhere it is: the breakpoint that matches the preview width. Pick a size in the
+- **Follow the preview**: on the page canvas the scope follows the frame of the selection, and
+  the badge names the device. A Desktop frame (1440) writes the base value, for all sizes. A
+  Tablet frame writes only between its breakpoint and the next one up, for example
+  `editing: Tablet · 768–1023px` (`md:max-lg:` in Tailwind, `@media (min-width: 768px) and
+  (max-width: 1023px)` in CSS). A Phone frame writes only below the tablet breakpoint, for
+  example `editing: Phone · <768px` (`max-md:`, `@media (max-width: 767px)`). A frame as wide as
+  the first breakpoint above Desktop writes only from there up, `editing: XL · ≥1536px`.
+  Selecting in another frame switches the scope, so a Tablet, Phone or XL edit never changes
+  another device. Outside the page canvas it is: the breakpoint that matches the preview width. Pick a size in the
   device menu, or drag the frame edge, and the badge follows. Below the smallest breakpoint the
   edit is written as the base value. On the **Full** size the preview is not a device, so an edit
   keeps going to the breakpoint where the value already applies, and the badge reads

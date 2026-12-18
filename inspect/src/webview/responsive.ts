@@ -1,4 +1,4 @@
-import { ALL_SIZES, Direction, activeAt, overriddenAt, type Breakpoint, type Breakpoints } from '@feega/live-edit/breakpoints';
+import { ALL_SIZES, Direction, activeAt, overriddenAt, rangeName, rangeOf, type Breakpoint, type Breakpoints, type Range } from '@feega/live-edit/breakpoints';
 import { CLASS_RULE, LiveProp, Side, familyRule, type ClassRule, type StyleProp } from '@feega/live-edit/live-fields';
 import type { Row } from './controls';
 import { SIZES, Size } from './sizes';
@@ -24,19 +24,37 @@ export function writeTarget(choice: string, fixedSize: boolean, set: Breakpoints
   return fixedSize ? (activeAt(set, width)?.name ?? ALL_SIZES) : undefined;
 }
 
+const rangeText = ({ low, high }: Range): string => {
+  if (low !== null && high !== null) {
+    return `${low}–${high - 1}px`;
+  }
+
+  return high !== null ? `<${high}px` : `≥${low}px`;
+};
+
 export function badgeText(set: Breakpoints, target: string | undefined, width: number, device?: string): string {
   if (target === undefined) {
     return `editing: auto · ${width}px`;
   }
   const point = pointOf(set, target);
-  const range = point ? reach(set, point) : 'all sizes';
+  const span = rangeOf(target);
+  const text = span ? rangeText(span) : point ? reach(set, point) : 'all sizes';
 
-  return `editing: ${device ? `${device} · ` : ''}${range}`;
+  return `editing: ${device ? `${device} · ` : ''}${text}`;
 }
 
 export type FrameScope = { target: string; device: string };
 
 const DESKTOP_WIDTH = SIZES[Size.Desktop].width!;
+const TABLET_WIDTH = SIZES[Size.Tablet].width!;
+const XL_LABEL = 'XL';
+const TABLET_CEILING = SIZES[Size.TabletLandscape].width!;
+
+function tabletSpan(set: Breakpoints): { low: number; high: number } {
+  const low = [...set.points].reverse().find((p) => p.px <= TABLET_WIDTH)?.px ?? TABLET_WIDTH;
+
+  return { low, high: set.points.find((p) => p.px > low)?.px ?? TABLET_CEILING };
+}
 
 const deviceOf = (width: number): string => Object.values(Size).map((size) => SIZES[size]).find((spec) => spec.width === width)?.label ?? `${width}px`;
 
@@ -44,12 +62,22 @@ export function frameTarget(choice: string, width: number | null, set: Breakpoin
   if (width === null) {
     return null;
   }
-  const device = deviceOf(width);
+  const above = set.points.find((p) => p.px > DESKTOP_WIDTH);
+  const xl = above !== undefined && width >= above.px;
+  const device = xl ? XL_LABEL : deviceOf(width);
   if (choice === ALL_SIZES || (choice !== FOLLOW && pointOf(set, choice))) {
     return { target: choice, device };
   }
 
-  return { target: width >= DESKTOP_WIDTH ? ALL_SIZES : (activeAt(set, width)?.name ?? ALL_SIZES), device };
+  const { low, high } = tabletSpan(set);
+  const targets: [boolean, string][] = [
+    [xl, rangeName(above?.px ?? null, null)],
+    [width >= DESKTOP_WIDTH, ALL_SIZES],
+    [width >= high, activeAt(set, width)?.name ?? ALL_SIZES],
+    [width >= low, rangeName(low, high)]
+  ];
+
+  return { target: targets.find(([match]) => match)?.[1] ?? rangeName(null, low), device };
 }
 
 export const reachItems = (set: Breakpoints): { id: string; label: string }[] => [

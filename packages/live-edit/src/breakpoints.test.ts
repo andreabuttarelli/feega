@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction, activeAt, overriddenAt, readBreakpoints, targetOf } from './breakpoints';
+import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction, activeAt, overriddenAt, rangeName, rangeOf, readBreakpoints, targetOf } from './breakpoints';
 
 const names = (b: { points: { name: string }[] }) => b.points.map((p) => p.name);
 
@@ -109,6 +109,26 @@ describe('targetOf', () => {
 
   it('refuses an unknown breakpoint', () => {
     expect(targetOf(DEFAULT_BREAKPOINTS, 'huge')).toBeNull();
+  });
+});
+
+describe('range targets', () => {
+  it('caps a tablet range below the next breakpoint', () => {
+    expect(targetOf(DEFAULT_BREAKPOINTS, rangeName(768, 1024))).toEqual({ variant: 'md:max-lg', media: '(min-width: 768px) and (max-width: 1023px)' });
+  });
+
+  it('caps a phone range below the tablet breakpoint', () => {
+    expect(targetOf(DEFAULT_BREAKPOINTS, rangeName(null, 768))).toEqual({ variant: 'max-md', media: '(max-width: 767px)' });
+  });
+
+  it('brackets a width that is not a named breakpoint', () => {
+    expect(targetOf(DEFAULT_BREAKPOINTS, rangeName(700, 900))).toEqual({ variant: 'min-[700px]:max-[900px]', media: '(min-width: 700px) and (max-width: 899px)' });
+  });
+
+  it('reads a range back and ignores a breakpoint name', () => {
+    expect(rangeOf(rangeName(768, 1024))).toEqual({ low: 768, high: 1024 });
+    expect(rangeOf(rangeName(null, 768))).toEqual({ low: null, high: 768 });
+    expect(rangeOf('md')).toBeNull();
   });
 });
 

@@ -32,7 +32,7 @@ const paddings = async () => {
   const out: Record<string, string> = {};
   for (const key of KEYS) {
     await live(key);
-    out[key] = await paddingIn(key);
+    out[key] = `${await paddingIn(key)}@${await frameOf(key).locator('iframe').first().contentFrame().locator('body').evaluate(() => innerWidth)}`;
   }
   return out;
 };
@@ -69,24 +69,32 @@ const setPadding = async (value: string) => {
   await page.waitForTimeout(WRITE_MS);
 };
 
+const step = async (key: string, name: string, value: string) => {
+  name === 'xl' || (await selectTitle(key));
+  console.log(`${name} badge:`, await badge());
+  await still(`${name}-selected-bar`);
+  await setPadding(value);
+  console.log(`${name} source:`, source().split('<style>')[1].match(/(@media[^{]*\{\s*\.title\s*\{[^}]*\}|\.title\s*\{[^}]*\})/g));
+  console.log(`${name} computed`, await paddings());
+  await still(`${name}-frames`);
+};
+
 console.log('before', await paddings());
-await selectTitle('/::tablet');
-console.log('tablet badge:', await badge());
-await still('tablet-selected-bar');
-await setPadding('40');
-console.log('after tablet edit source:\n', source().split('<style>')[1]);
-console.log('after tablet edit', await paddings());
-await still('tablet-edit-frames');
+await step('/::desktop', 'desktop', '24');
+await step('/::tablet', 'tablet', '40');
+await step('/::phone', 'phone', '8');
 
 await selectTitle('/::desktop');
-console.log('desktop badge:', await badge());
-await still('desktop-selected-bar');
-await setPadding('24');
-console.log('after desktop edit source:\n', source().split('<style>')[1]);
-console.log('after desktop edit', await paddings());
-await still('desktop-edit-frames');
-
-await selectTitle('/::phone');
-console.log('phone badge:', await badge());
-await still('phone-selected-bar');
+await page.locator('[data-field=breakpoint]').click();
+await page.locator('[data-breakpoint-item="2xl"]').click();
+await page.waitForTimeout(500);
+await step('/::desktop', 'xl', '60');
+const siteUrl = await frameOf('/::desktop').locator('iframe').first().getAttribute('src');
+const fresh = await (page.context().browser()!).newPage();
+for (const width of [390, 768, 1440, 1600]) {
+  await fresh.setViewportSize({ width, height: 900 });
+  await fresh.goto(siteUrl!);
+  await fresh.locator('#title').waitFor();
+  console.log('served css at', width, await fresh.locator('#title').evaluate((el) => getComputedStyle(el).paddingLeft));
+}
 process.exit(0);

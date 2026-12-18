@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction, targetOf } from '@feega/live-edit/breakpoints';
+import { ALL_SIZES, DEFAULT_BREAKPOINTS, Direction, rangeName, targetOf } from '@feega/live-edit/breakpoints';
 import { FOLLOW, badgeText, frameTarget, overrideTitle, reachItems, rowOverrides, writeTarget } from './responsive';
 import { ROWS } from './controls';
 
@@ -88,16 +88,32 @@ describe('frameTarget', () => {
     expect(frameTarget(FOLLOW, 1440, DEFAULT_BREAKPOINTS)).toEqual({ target: ALL_SIZES, device: 'Desktop' });
   });
 
-  it('writes the tablet breakpoint for the tablet frame', () => {
-    expect(frameTarget(FOLLOW, 768, DEFAULT_BREAKPOINTS)).toEqual({ target: 'md', device: 'Tablet' });
+  it('caps the tablet frame between its breakpoint and the next', () => {
+    expect(frameTarget(FOLLOW, 768, DEFAULT_BREAKPOINTS)).toEqual({ target: rangeName(768, 1024), device: 'Tablet' });
   });
 
-  it('writes the phone query for the phone frame on a desktop-first project', () => {
-    expect(frameTarget(FOLLOW, 390, desktopFirst)).toEqual({ target: 'phone', device: 'Phone' });
+  it('caps the phone frame below the tablet breakpoint', () => {
+    expect(frameTarget(FOLLOW, 390, DEFAULT_BREAKPOINTS)).toEqual({ target: rangeName(null, 768), device: 'Phone' });
+  });
+
+  it('caps a desktop-first project the same way', () => {
+    expect(frameTarget(FOLLOW, 768, desktopFirst)).toEqual({ target: rangeName(768, 1024), device: 'Tablet' });
+    expect(frameTarget(FOLLOW, 390, desktopFirst)).toEqual({ target: rangeName(null, 768), device: 'Phone' });
+  });
+
+  it('writes only above desktop for a frame at the first breakpoint past it', () => {
+    expect(frameTarget(FOLLOW, 1920, DEFAULT_BREAKPOINTS)).toEqual({ target: rangeName(1536, null), device: 'XL' });
+    expect(frameTarget(FOLLOW, 1536, DEFAULT_BREAKPOINTS)).toEqual({ target: rangeName(1536, null), device: 'XL' });
+  });
+
+  it('keeps a frame past desktop on the base when the project has no breakpoint above it', () => {
+    const none = { direction: Direction.MobileFirst, points: [{ name: 'md', px: 768 }] };
+
+    expect(frameTarget(FOLLOW, 1920, none)).toEqual({ target: ALL_SIZES, device: '1920px' });
   });
 
   it('follows the real frame width, not the preset name', () => {
-    expect(frameTarget(FOLLOW, 1100, DEFAULT_BREAKPOINTS)).toEqual({ target: 'lg', device: '1100px' });
+    expect(frameTarget(FOLLOW, 800, DEFAULT_BREAKPOINTS)).toEqual({ target: rangeName(768, 1024), device: '800px' });
   });
 
   it('keeps a manual choice and still names the device', () => {
@@ -110,19 +126,29 @@ describe('frameTarget', () => {
   });
 });
 
-describe('badgeText with a device', () => {
-  it('prefixes the device', () => {
-    expect(badgeText(DEFAULT_BREAKPOINTS, 'md', 768, 'Tablet')).toBe('editing: Tablet · md ≥ 768px');
-    expect(badgeText(DEFAULT_BREAKPOINTS, ALL_SIZES, 1440, 'Desktop')).toBe('editing: Desktop · all sizes');
+describe('frame scope to written place', () => {
+  it('tablet and phone land in capped media queries, desktop in the base rule', () => {
+    const at = (width: number) => targetOf(DEFAULT_BREAKPOINTS, frameTarget(FOLLOW, width, DEFAULT_BREAKPOINTS)!.target);
+
+    expect(at(768)?.media).toBe('(min-width: 768px) and (max-width: 1023px)');
+    expect(at(390)?.media).toBe('(max-width: 767px)');
+    expect(at(1440)).toEqual({ variant: '', media: null });
+    expect(at(1920)).toEqual({ variant: '2xl', media: '(min-width: 1536px)' });
   });
 });
 
-describe('frame scope to written place', () => {
-  it('tablet lands in a media query, desktop in the base rule', () => {
-    const tablet = frameTarget(FOLLOW, 768, DEFAULT_BREAKPOINTS)!;
-    const desktop = frameTarget(FOLLOW, 1440, DEFAULT_BREAKPOINTS)!;
+describe('badgeText with a device', () => {
+  it('describes a tablet range and a phone range', () => {
+    expect(badgeText(DEFAULT_BREAKPOINTS, rangeName(768, 1024), 768, 'Tablet')).toBe('editing: Tablet · 768–1023px');
+    expect(badgeText(DEFAULT_BREAKPOINTS, rangeName(null, 768), 390, 'Phone')).toBe('editing: Phone · <768px');
+  });
 
-    expect(targetOf(DEFAULT_BREAKPOINTS, tablet.target)).toEqual({ variant: 'md', media: expect.anything() });
-    expect(targetOf(DEFAULT_BREAKPOINTS, desktop.target)).toEqual({ variant: '', media: null });
+  it('describes the XL range', () => {
+    expect(badgeText(DEFAULT_BREAKPOINTS, rangeName(1536, null), 1920, 'XL')).toBe('editing: XL · ≥1536px');
+  });
+
+  it('prefixes the device', () => {
+    expect(badgeText(DEFAULT_BREAKPOINTS, 'md', 768, 'Tablet')).toBe('editing: Tablet · md ≥ 768px');
+    expect(badgeText(DEFAULT_BREAKPOINTS, ALL_SIZES, 1440, 'Desktop')).toBe('editing: Desktop · all sizes');
   });
 });

@@ -19,6 +19,9 @@ const PX_PER_REM = 16;
 const MAX_PREFIX = 'max-';
 const MIN_PREFIX = 'min-';
 const RESET_ALL = '*';
+const RANGE_PREFIX = 'range:';
+const RANGE_NAME = /^range:(\d*):(\d*)$/;
+const RANGE_JOIN = ':';
 
 export const DEFAULT_BREAKPOINTS: Breakpoints = {
   direction: Direction.MobileFirst,
@@ -139,9 +142,37 @@ export function activeAt(set: Breakpoints, width: number): Breakpoint | null {
   return [...set.points].reverse().find((p) => width >= p.px) ?? null;
 }
 
+export type Range = { low: number | null; high: number | null };
+
+export const rangeName = (low: number | null, high: number | null) => `${RANGE_PREFIX}${low ?? ''}:${high ?? ''}`;
+
+export function rangeOf(name: string): Range | null {
+  const m = name.match(RANGE_NAME);
+  if (!m) {
+    return null;
+  }
+  return { low: m[1] ? Number(m[1]) : null, high: m[2] ? Number(m[2]) : null };
+}
+
+const nameAt = (set: Breakpoints, px: number) => set.points.find((p) => p.px === px)?.name;
+
+function rangeTarget(set: Breakpoints, { low, high }: Range): Target {
+  const variants = [
+    low === null ? null : (nameAt(set, low) ?? `${MIN_PREFIX}[${low}px]`),
+    high === null ? null : `${MAX_PREFIX}${nameAt(set, high) ?? `[${high}px]`}`
+  ].filter((v) => v !== null);
+  const queries = [low === null ? null : `(min-width: ${low}px)`, high === null ? null : `(max-width: ${high - 1}px)`].filter((q) => q !== null);
+
+  return { variant: variants.join(RANGE_JOIN), media: queries.join(' and ') };
+}
+
 export function targetOf(set: Breakpoints, name: string): Target | null {
   if (name === ALL_SIZES) {
     return { variant: '', media: null };
+  }
+  const range = rangeOf(name);
+  if (range) {
+    return rangeTarget(set, range);
   }
   const point = set.points.find((p) => p.name === name);
   if (!point) {
