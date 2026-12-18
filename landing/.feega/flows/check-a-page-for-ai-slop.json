@@ -19,6 +19,8 @@
       "url": "/tools/ai-slop-checker",
       "kind": "input",
       "label": "Type in 'page address'",
+      "value": "feega.app",
+      "name": "page address",
       "src": "src/lib/site/tools/SlopForm.svelte",
       "rect": null,
       "image": ""

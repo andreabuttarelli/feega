@@ -17,6 +17,39 @@ function driver(failing: string[] = [], landing: Record<string, string> = {}): R
   };
 }
 
+describe('replayFlow on a step that starts on another page', () => {
+  const at = (url: string, kind: StepKind, n: number) => ({ ...step(n, kind), url });
+  const journey = (): Flow => ({ name: 'J', slug: 'j', start: '/', viewport: { w: 1, h: 1 }, steps: [at('/', StepKind.Click, 1), at('/a', StepKind.Open, 2), at('/b', StepKind.Click, 3)] });
+
+  it('opens the page the step starts on, since the last step left the visitor elsewhere', async () => {
+    const d = driver([], { 'a.svelte:1:1': '/a' });
+
+    const replayed = await replayFlow(journey(), d);
+
+    expect(d.log).toEqual(['open /', 'act a.svelte:1:1', 'open /b', 'act a.svelte:3:1']);
+    expect(replayed.failure).toBeNull();
+  });
+
+  it('does not reopen a page it is already on, whatever the query says', async () => {
+    const d = driver([], { 'a.svelte:1:1': '/a?from=home' });
+
+    await replayFlow(journey(), d);
+
+    expect(d.log).not.toContain('open /a');
+  });
+
+  it('says a step on another site cannot be pictured, and keeps the pictures before it', async () => {
+    const away: Flow = { ...journey(), steps: [at('/', StepKind.Click, 1), at('https://oh.feega.app/login', StepKind.Navigate, 2)] };
+    const d = driver([], { 'a.svelte:1:1': 'https://oh.feega.app/login' });
+
+    const replayed = await replayFlow(away, d);
+
+    expect(Object.keys(replayed.images)).toEqual(['0']);
+    expect(replayed.failure).toEqual({ index: 1, fault: Fault.External, got: 'https://oh.feega.app/login' });
+    expect(d.log).toEqual(['open /', 'act a.svelte:1:1']);
+  });
+});
+
 describe('replayFlow up to one step', () => {
   it('takes the picture of that step and goes no further', async () => {
     const d = driver();
@@ -61,6 +94,17 @@ describe('replayFlow', () => {
     await replayFlow(f, d);
 
     expect(seen[0]).toMatchObject({ name: 'see pricing \u2192' });
+  });
+
+  it('drops the ellipsis the recorder adds to a long label', async () => {
+    const seen: unknown[] = [];
+    const d: ReplayDriver = { open: async () => undefined, act: async (a) => (seen.push(a), { ok: true }), shot: async () => 'x' };
+    const f = flow();
+    f.steps[0] = { ...f.steps[0], label: "Click 'fix these right in your code\u2026'", src: 'a.svelte' };
+
+    await replayFlow(f, d);
+
+    expect(seen[0]).toMatchObject({ name: 'fix these right in your code' });
   });
 
   it('reports a start page that sends the visitor to the login page', async () => {

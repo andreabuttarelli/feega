@@ -11,7 +11,8 @@ export enum Fault {
   NotFound = 'not-found',
   WrongRoute = 'wrong-route',
   Error = 'error',
-  Shared = 'shared'
+  Shared = 'shared',
+  External = 'external'
 }
 
 export enum FlowMark {
@@ -31,7 +32,8 @@ const REASONS: Record<Fault, (failure: Failure) => string> = {
   [Fault.NotFound]: () => 'Element not found',
   [Fault.WrongRoute]: ({ got, expected }) => `Reached ${got} instead of ${expected}`,
   [Fault.Error]: () => 'The page did not answer',
-  [Fault.Shared]: ({ shared }) => `Broken at shared step ${shared}`
+  [Fault.Shared]: ({ shared }) => `Broken at shared step ${shared}`,
+  [Fault.External]: ({ got }) => `${got} is on another site, so it cannot be pictured`
 };
 
 export const MARK_LABELS: Record<FlowMark, string> = {

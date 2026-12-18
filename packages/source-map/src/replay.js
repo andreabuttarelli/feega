@@ -3,7 +3,7 @@ import { hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
 import { describeStep, matchStep } from './step-match.js';
-import { leavesPage, waitArrival } from './navigation.js';
+import { leavesPage, otherSiteOf, waitArrival } from './navigation.js';
 
 export const REPLAY = 'feega:replay';
 export const REPLAYED = 'feega:replayed';
@@ -129,6 +129,38 @@ function pressDown(win, element) {
   }
 }
 
+export const TYPING_RECHECK_MS = 400;
+export const TYPING_CHECKS = 8;
+const TYPING_STABLE = 2;
+
+function targetOf(doc, step) {
+  const found = elementFor(doc, step);
+
+  return step.kind === Kind.Input && found?.tagName === 'LABEL' ? (found.control ?? found) : found;
+}
+
+function keepTyped(win, step, answer, done) {
+  let stable = 0;
+  let checks = 0;
+  const check = () => {
+    checks += 1;
+    const field = targetOf(win.document, step);
+    const wanted = step.value ?? '';
+    if (field && FIELDS.has(field.tagName) && field.value !== wanted) {
+      typeInto(win, field, wanted);
+      stable = 0;
+    } else {
+      stable += 1;
+    }
+    if (stable >= TYPING_STABLE || checks >= TYPING_CHECKS) {
+      waitQuiet(win, () => done(answer()));
+      return;
+    }
+    win.setTimeout(check, TYPING_RECHECK_MS);
+  };
+  win.setTimeout(check, TYPING_RECHECK_MS);
+}
+
 export function performStep(win, step) {
   if (step.kind === Kind.Navigate) {
     return true;
@@ -138,7 +170,7 @@ export function performStep(win, step) {
     return true;
   }
   stampSources(win.document);
-  const element = elementFor(win.document, step);
+  const element = targetOf(win.document, step);
   if (!element) {
     return false;
   }
@@ -176,6 +208,7 @@ export function replayStep(win, step, done) {
   }
   const target = elementFor(win.document, step);
   const linked = target !== null && leavesPage(win, target);
+  const away = target === null ? null : otherSiteOf(win, target);
   let submitted = null;
   win.document.addEventListener('submit', (event) => (submitted = event), { capture: true, once: true });
   const ok = performStep(win, step);
@@ -184,7 +217,12 @@ export function replayStep(win, step, done) {
     done({ ok, url: `${win.location.pathname}${win.location.search}` });
     return;
   }
-  const settle = () => waitQuiet(win, () => done({ ok, url: `${win.location.pathname}${win.location.search}` }));
+  if (away) {
+    done({ ok, url: away });
+    return;
+  }
+  const answer = () => ({ ok, url: `${win.location.pathname}${win.location.search}` });
+  const settle = () => (step.kind === Kind.Input ? keepTyped(win, step, answer, done) : waitQuiet(win, () => done(answer())));
   loads ? waitArrival(win, settle) : settle();
 }
 

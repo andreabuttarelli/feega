@@ -26,7 +26,7 @@
     {
       "url": "/download",
       "kind": "click",
-      "label": "Click 'installer (.exe)'",
+      "label": "Click 'installer'",
       "src": "src/lib/site/download/index.ts",
       "rect": null,
       "image": ""

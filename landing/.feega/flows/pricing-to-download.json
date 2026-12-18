@@ -32,10 +32,10 @@
       "image": ""
     },
     {
-      "url": "/pricing",
-      "kind": "click",
-      "label": "Click 'go pro'",
-      "src": "src/lib/site/pricing/PriceGrid.svelte",
+      "url": "/download",
+      "kind": "open",
+      "label": "Open /download",
+      "src": "src/routes/download/+page.svelte",
       "rect": null,
       "image": ""
     }

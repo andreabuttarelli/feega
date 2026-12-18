@@ -69,6 +69,29 @@ describe('matchStep', () => {
   });
 });
 
+describe('matchStep on a card named by a heading inside it', () => {
+  it('finds the card when no element has exactly that name', () => {
+    const doc = page('<a href="/t" id="a"><h2>ai slop checker</h2><p>Paste a URL, get an answer.</p></a><a href="/o" id="b"><h2>ai user test</h2></a>');
+
+    const found = matchStep(doc, { src: 'src/lib/tools.ts', name: 'ai slop checker' });
+
+    expect(found).toMatchObject({ by: Matched.Contains });
+    expect(found!.element.id).toBe('a');
+  });
+
+  it('keeps preferring the exact name over a longer one that contains it', () => {
+    const doc = page('<a href="/a" id="a">download for free on Mac</a><a href="/b" id="b">download for free</a>');
+
+    expect(matchStep(doc, { src: null, name: 'download for free' })?.element.id).toBe('b');
+  });
+
+  it('does not match a name that ends a longer word', () => {
+    const doc = page('<a href="/a">preinstalled</a>');
+
+    expect(matchStep(doc, { src: null, name: 'install' })).toBeNull();
+  });
+});
+
 describe('matchStep on a source that belongs to a container', () => {
   it('finds the named control inside it', () => {
     const doc = page('<nav data-feega-src="s.tsx:1:1"><a href="/p" id="p">Profile</a><a href="/t" id="t">Team</a></nav>');

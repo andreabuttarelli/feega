@@ -10,7 +10,7 @@
     {
       "url": "/",
       "kind": "click",
-      "label": "Click 'nextjs'",
+      "label": "Click 'next.js'",
       "src": "src/routes/+page.svelte",
       "rect": null,
       "image": ""

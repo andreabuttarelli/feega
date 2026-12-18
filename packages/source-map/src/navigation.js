@@ -26,3 +26,12 @@ export function waitArrival(win, done) {
 
   return () => win.clearInterval(timer);
 }
+
+export function otherSiteOf(win, element) {
+  if (element.tagName !== 'A' || !element.href || (element.target && element.target !== '_self')) {
+    return null;
+  }
+  const to = new URL(element.href, win.location.href);
+
+  return to.origin === win.location.origin ? null : to.href;
+}

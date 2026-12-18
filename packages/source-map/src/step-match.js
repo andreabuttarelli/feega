@@ -1,6 +1,6 @@
 import { SOURCE_ATTR } from './runtime.js';
 
-export const Matched = { Source: 'source', RoleName: 'role-name', Text: 'text' };
+export const Matched = { Source: 'source', RoleName: 'role-name', Text: 'text', Contains: 'contains' };
 
 const TEXTUAL = 'a,button,input,textarea,select,summary,label,[role]';
 const SPACES = /\s+/g;
@@ -81,10 +81,23 @@ function byText(doc, step) {
   return named(doc, (element) => lower(nameOf(element)) === wanted)[0] ?? null;
 }
 
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function byContained(doc, step) {
+  if (!step.name) {
+    return null;
+  }
+  const whole = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped(lower(step.name))}`, 'u');
+  const found = named(doc, (element) => whole.test(lower(nameOf(element))));
+
+  return found.sort((a, b) => nameOf(a).length - nameOf(b).length)[0] ?? null;
+}
+
 const STRATEGIES = [
   [Matched.Source, bySource],
   [Matched.RoleName, byRoleName],
-  [Matched.Text, byText]
+  [Matched.Text, byText],
+  [Matched.Contains, byContained]
 ];
 
 export function matchStep(doc, step) {

@@ -2,7 +2,7 @@ import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { NAVIGATION_CAP_MS, NAVIGATION_POLL_MS } from './navigation.js';
 import { QUIET_MS } from './quiet.js';
-import { locateStep, observeStep, openPath, performStep, replayStep } from './replay.js';
+import { TYPING_CHECKS, TYPING_RECHECK_MS, locateStep, observeStep, openPath, performStep, replayStep } from './replay.js';
 
 function page(html: string) {
   const win = new JSDOM(`<body>${html}</body>`, { url: 'http://localhost:5173/' }).window as unknown as Window & typeof globalThis;
@@ -75,6 +75,48 @@ describe('performStep', () => {
 
     expect(performStep(win, { kind: 'hover', src: 'h.svelte:1:1', nth: 0 })).toBe(true);
     expect(win.getComputedStyle(doc.getElementById('m')!).display).toBe('block');
+  });
+});
+
+describe('typing into a field named by its label', () => {
+  it('types into the field the label belongs to, not into the label', () => {
+    const { win, doc } = page('<form><label class="sr" for="u">page address</label><input id="u" type="text"></form>');
+
+    const ok = performStep(win, { kind: 'input', src: 'a.svelte', name: 'page address', value: 'yoursite.com' });
+
+    expect(ok).toBe(true);
+    expect((doc.getElementById('u') as HTMLInputElement).value).toBe('yoursite.com');
+  });
+});
+
+describe('replayStep typing on a page that is still hydrating', () => {
+  it('types again when the page wipes the field after it was typed', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<input id="u" type="text" data-feega-src="a.tsx:1:1">');
+    const input = doc.getElementById('u') as HTMLInputElement;
+    win.setTimeout(() => (input.value = ''), 600);
+    const answers: { ok?: boolean }[] = [];
+
+    replayStep(win, { kind: 'input', src: 'a.tsx:1:1', value: 'feega.app' }, (result: { ok?: boolean }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(TYPING_RECHECK_MS * TYPING_CHECKS + QUIET_MS * 3);
+
+    expect(answers).toMatchObject([{ ok: true }]);
+    expect(input.value).toBe('feega.app');
+    vi.useRealTimers();
+  });
+
+  it('does not answer while the field is still being wiped', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<input id="u" type="text" data-feega-src="a.tsx:1:1">');
+    const input = doc.getElementById('u') as HTMLInputElement;
+    win.setTimeout(() => (input.value = ''), 600);
+    const answers: unknown[] = [];
+
+    replayStep(win, { kind: 'input', src: 'a.tsx:1:1', value: 'x' }, (result: unknown) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(TYPING_RECHECK_MS + 10);
+
+    expect(answers).toEqual([]);
+    vi.useRealTimers();
   });
 });
 
@@ -267,6 +309,21 @@ describe('performStep on a click', () => {
     performStep(win, { kind: 'click', src: 'a.tsx:1:1' });
 
     expect(seen).toEqual(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+  });
+});
+
+describe('replayStep on a link to another site', () => {
+  it('answers with where the link goes, since the page is gone and cannot say', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<a id="a" href="https://oh.feega.app/login" data-feega-src="a.tsx:1:1">sign in</a>');
+    doc.getElementById('a')!.addEventListener('click', (e) => e.preventDefault());
+    const answers: { url?: string }[] = [];
+
+    replayStep(win, { kind: 'click', src: 'a.tsx:1:1' }, (result: { url?: string }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(answers).toEqual([{ ok: true, url: 'https://oh.feega.app/login' }]);
+    vi.useRealTimers();
   });
 });
 

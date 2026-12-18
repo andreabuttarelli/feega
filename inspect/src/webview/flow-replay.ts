@@ -22,9 +22,13 @@ const QUERY_OR_HASH = /[?#].*$/;
 
 const QUOTED_NAME = /'(.+)'/;
 
-const nameOf = (step: Flow['steps'][number]) => step.name ?? QUOTED_NAME.exec(step.label)?.[1];
+const TRUNCATION_MARK = /\u2026$/;
+
+const nameOf = (step: Flow['steps'][number]) => step.name ?? QUOTED_NAME.exec(step.label)?.[1]?.replace(TRUNCATION_MARK, '');
 
 const pathOf = (url: string) => url.replace(QUERY_OR_HASH, '');
+
+const ANOTHER_SITE = /^https?:\/\//;
 
 export async function replayFlow(flow: Flow, driver: ReplayDriver, stopAt = flow.steps.length): Promise<Replayed> {
   const images: Record<number, string> = {};
@@ -33,7 +37,16 @@ export async function replayFlow(flow: Flow, driver: ReplayDriver, stopAt = flow
     return { images, failure: { index: 0, fault: Fault.WrongRoute, expected: pathOf(flow.start), got: pathOf(landed) } };
   }
 
+  let current = flow.start;
   for (let i = 0; i < flow.steps.length; i++) {
+    const own = flow.steps[i].url;
+    if (ANOTHER_SITE.test(own)) {
+      return { images, failure: { index: i, fault: Fault.External, got: own } };
+    }
+    if (i > 0 && pathOf(own) !== pathOf(current)) {
+      current = (await driver.open(own)) || own;
+    }
+    current = own;
     const picture = await driver.shot();
     if (picture === null) {
       return { images, failure: { index: Math.max(i - 1, 0), fault: Fault.Error } };
@@ -51,6 +64,7 @@ export async function replayFlow(flow: Flow, driver: ReplayDriver, stopAt = flow
       return { images, failure: { index: i, fault: done.error ? Fault.Error : Fault.NotFound } };
     }
     const expected = flow.steps[i + 1]?.url;
+    current = done.url ?? expected ?? current;
     const reachable = flow.steps.slice(i + 1).map((later) => pathOf(later.url));
     if (done.url && expected && !reachable.includes(pathOf(done.url))) {
       return { images, failure: { index: i, fault: Fault.WrongRoute, expected: pathOf(expected), got: pathOf(done.url) } };

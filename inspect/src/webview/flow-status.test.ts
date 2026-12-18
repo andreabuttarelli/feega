@@ -23,6 +23,7 @@ describe('resultsOf', () => {
     expect(reason({ index: 0, fault: Fault.NotFound })).toBe('Element not found');
     expect(reason({ index: 0, fault: Fault.WrongRoute, expected: '/a', got: '/b' })).toBe('Reached /b instead of /a');
     expect(reason({ index: 0, fault: Fault.Error })).toBe('The page did not answer');
+    expect(reason({ index: 0, fault: Fault.External, got: 'https://oh.feega.app/login' })).toBe('https://oh.feega.app/login is on another site, so it cannot be pictured');
   });
 });
 
