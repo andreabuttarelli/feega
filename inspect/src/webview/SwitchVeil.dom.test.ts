@@ -13,23 +13,35 @@ afterEach(() => {
 
 const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
-const veil = (switching: TreeSwitch) => {
-  mounted = mount(SwitchVeil, { target: document.body, props: { switching } });
+const veil = (switching: TreeSwitch, runs: { id: string; agent: string }[] = []) => {
+  mounted = mount(SwitchVeil, { target: document.body, props: { switching, runs } });
   flushSync();
 };
 
 describe('the switch veil', () => {
-  it('covers the frames with a spinner while the copy opens', () => {
-    veil({ phase: SwitchPhase.Moving, run: 'r1', error: null });
+  it('covers the editor and names the agent being followed', () => {
+    veil({ phase: SwitchPhase.Moving, run: 'r1', error: null }, [{ id: 'r1', agent: 'Claude Code' }]);
 
     expect(q('switch-veil')).not.toBeNull();
-    expect(q('switch-veil-text')?.textContent).toBe('Opening its copy…');
+    expect(q('switch-veil-text')?.textContent).toBe('Following Claude Code…');
   });
 
   it('says it is switching when no run is involved', () => {
     veil({ phase: SwitchPhase.Moving, run: null, error: null });
 
     expect(q('switch-veil-text')?.textContent).toBe('Switching…');
+  });
+
+  it('shows the followed agent avatar', () => {
+    veil({ phase: SwitchPhase.Moving, run: 'r1', error: null }, [{ id: 'r1', agent: 'Claude Code' }]);
+
+    expect(q('agent-avatar')).not.toBeNull();
+  });
+
+  it('has no avatar for a plain branch change', () => {
+    veil({ phase: SwitchPhase.Moving, run: null, error: null });
+
+    expect(q('agent-avatar')).toBeNull();
   });
 
   it('is absent when nothing is moving', () => {
