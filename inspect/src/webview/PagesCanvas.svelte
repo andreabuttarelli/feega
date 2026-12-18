@@ -3,6 +3,7 @@
   import { viewFacts } from './view-facts.svelte';
   import CanvasShell from './CanvasShell.svelte';
   import { replayOnFrame, shotOf } from './canvas-shot';
+  import type { ShotWorld } from './canvas-shot-plan';
   import SwarmLayer from './SwarmLayer.svelte';
   import AgentCursors from './AgentCursors.svelte';
   import { spots, type Spot } from './agent-spots.svelte';
@@ -407,6 +408,14 @@
     }
     const src = elementUnder(rect, anchors[at.route] ?? []);
     asking = { target: { card: key, label: at.label, url: at.url, rect }, found: src ? sourceOfText(src) : null, fallback: at.fallback };
+  }
+
+  export function shotWorld(): ShotWorld {
+    return {
+      focusedRoute: focus,
+      frames: layout.frames.map((f) => ({ key: f.key, label: `${f.route} ${f.size}`, route: f.route, size: f.size, x: f.x, y: f.y, width: f.width, height: f.height, url: shown[f.key]?.url ?? null })),
+      cards: recorded.cards.map((c) => ({ key: `flow:${c.key}`, label: c.label, flow: c.flow, x: c.x, y: c.y, width: c.width, height: c.height, url: c.image }))
+    };
   }
 
   const SWARM_SETTLE_MS = 3000;

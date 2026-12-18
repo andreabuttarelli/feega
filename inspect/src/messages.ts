@@ -1,6 +1,7 @@
 import type { TalkEvent } from './talk/timeline';
 import type { AgentDef } from './agents/agent-def';
 import type { AgentPoint } from './agents/agent-point';
+import type { CanvasShotAsk } from './agents/canvas-shot';
 import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
 import type { Entered } from './host/agent-runs/entry';
@@ -724,7 +725,8 @@ export enum AgentAsk {
   Changes = 'changes',
   Read = 'read_file',
   Write = 'write_file',
-  Sources = 'design-sources'
+  Sources = 'design-sources',
+  CanvasShot = 'canvas-shot'
 }
 
 export type AgentFileAsk = { path: string; content?: string };
@@ -1331,7 +1333,7 @@ export type ViewMessage =
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
   | { kind: ToView.ShowChat; chat: string }
-  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[] }
+  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[]; canvas?: CanvasShotAsk }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }
   | { kind: ToView.SwarmCmd; id: number; cmd: SwarmCmd }

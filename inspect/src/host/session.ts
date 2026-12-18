@@ -229,6 +229,9 @@ const INVITE_AGENT = 'Feega invite';
 const VIEW_CONTEXT_MS = 4000;
 const SOURCES_MS = 6000;
 const HOME_ROUTE = '/';
+const CANVAS_SHOT_MS = 30000;
+const NO_PANEL = 'The Feega panel did not answer. Open the Feega panel and wait for the page to load.';
+
 const FILE_ASKS = { [AgentAsk.Read]: AskKind.ReadFile, [AgentAsk.Write]: AskKind.WriteFile };
 enum Install {
   Ask = 'ask',
@@ -1359,6 +1362,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
       context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
+      canvasShot: async (canvas) => {
+        const reply = await viewAsks.ask(AgentAsk.CanvasShot, false, CANVAS_SHOT_MS, undefined, canvas);
+
+        return { png: reply?.png ?? null, note: reply ? reply.text : NO_PANEL };
+      },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       apps: platform.teams?.apps,

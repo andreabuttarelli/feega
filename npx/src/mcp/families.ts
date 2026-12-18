@@ -18,7 +18,7 @@ export const FAMILIES: Family[] = [
     name: 'feega_screenshot',
     summary: 'See the page the user looks at. Needs Feega open in this project; no sign-in.',
     actions: {
-      screenshot: { tool: 'feega_screenshot', hint: 'image of the tab; selection true crops to the selected element' },
+      screenshot: { tool: 'feega_screenshot', hint: 'image of the tab; selection true crops to the selected element; canvas flows or page draws the Flows map or the page device frames off screen without moving the user camera, focus frames a route, flow id or device' },
       look: { tool: 'feega_look', hint: 'a page as a visitor sees it at a device width: screenshot plus an outline (role, text, size, position, colours, font, source file:line, low contrast flagged); variant looks at a design variant; use after every edit on desktop and phone' }
     }
   },

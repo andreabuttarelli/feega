@@ -17,6 +17,7 @@ import { teamRoutes, type TeamState } from './team-routes';
 import { appsRoutes } from './apps-routes';
 import type { AppToolsApi } from '../apps-host';
 import { pointRoutes, type PointState } from './point-routes';
+import { canvasRoutes, type CanvasShotState } from './canvas-routes';
 
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
@@ -30,7 +31,7 @@ const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in t
 
 export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply; command: (cmd: Cmd) => Promise<CmdReply> };
 
-export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; apps?: AppToolsApi; git?: BranchHost; edit?: AgentEdit; drift?: DriftBridge; point?: PointState };
+export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; apps?: AppToolsApi; git?: BranchHost; edit?: AgentEdit; drift?: DriftBridge; point?: PointState; canvasShot?: CanvasShotState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -82,7 +83,8 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     ...(state.root ? deployRoutes(state.root) : {}),
     ...(state.edit ? editRoutes(state.edit) : {}),
     ...(state.drift ? driftRoutes(state.drift) : {}),
-    ...(state.point ? pointRoutes(state.point) : {})
+    ...(state.point ? pointRoutes(state.point) : {}),
+    ...(state.canvasShot ? canvasRoutes(state.canvasShot) : {})
   };
 
   const server = createServer(async (request, response) => {

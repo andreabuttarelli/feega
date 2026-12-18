@@ -51,6 +51,19 @@ async function connect(server: ReturnType<typeof mcpServer>) {
 const textOf = (result: unknown) => ((result as { content: { text: string }[] }).content[0].text);
 
 describe('local tools', () => {
+  it('feega_screenshot of a canvas asks for that canvas framed on the focus', async () => {
+    const { tools, asked } = rig([shop], { 4001: { png: 'iVBORw0K', note: null } });
+
+    expect(await tools.feega_screenshot.run({ canvas: 'flows', focus: '/about' })).toEqual(new Picture('iVBORw0K'));
+    expect(asked).toEqual([{ url: 'http://127.0.0.1:4001/canvas-shot?target=flows&focus=%2Fabout', auth: 'Bearer tk-shop' }]);
+  });
+
+  it('feega_screenshot of a canvas says why the canvas could not be drawn', async () => {
+    const { tools } = rig([shop], { 4001: { png: null, note: 'The Flows map is not open. Open Flows in Feega first.' } });
+
+    await expect(tools.feega_screenshot.run({ canvas: 'flows' })).rejects.toThrow('The Flows map is not open');
+  });
+
   it('feega_selection returns the context of the editor for the folder', async () => {
     const { tools, asked } = rig([shop, blog], { 4001: { context: 'Feega selection\nsource: src/Card.svelte:4:2' } });
 

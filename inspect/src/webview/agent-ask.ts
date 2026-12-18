@@ -1,18 +1,21 @@
+import type { CanvasShotAsk, CanvasShotReply } from '../agents/canvas-shot';
 import { AgentAsk, ToHost, type AgentFileAsk, type ChangeRow, type HostMessage } from '../messages';
 
-type Ask = { id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[] };
+type Ask = { id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[]; canvas?: CanvasShotAsk };
 
 export type FileReply = { text: string | null; error: string | null };
 
-type AskDeps = { capture: (selection: boolean) => Promise<string | null>; context: () => string | null; changes: () => ChangeRow[]; file: (ask: AgentAsk.Read | AgentAsk.Write, file: AgentFileAsk) => Promise<FileReply>; sources: (selectors: string[]) => Promise<Record<string, string>> };
+type AskDeps = { capture: (selection: boolean) => Promise<string | null>; context: () => string | null; changes: () => ChangeRow[]; file: (ask: AgentAsk.Read | AgentAsk.Write, file: AgentFileAsk) => Promise<FileReply>; sources: (selectors: string[]) => Promise<Record<string, string>>; canvasShot: (ask: CanvasShotAsk) => Promise<CanvasShotReply> };
 
 type Answer = Extract<HostMessage, { kind: ToHost.AgentAnswer }>;
 
 const NO_FILE = 'The question names no file.';
 
+const NO_CANVAS = 'The question names no canvas.';
+
 const rowsText = (rows: ChangeRow[]) => (rows.length ? JSON.stringify(rows) : null);
 
-export async function answerAsk({ id, ask, selection, file, selectors = [] }: Ask, deps: AskDeps): Promise<Answer> {
+export async function answerAsk({ id, ask, selection, file, selectors = [], canvas }: Ask, deps: AskDeps): Promise<Answer> {
   const answer = (png: string | null, text: string | null, error?: string): Answer => (error ? { kind: ToHost.AgentAnswer, id, png, text, error } : { kind: ToHost.AgentAnswer, id, png, text });
   const filed = async (op: AgentAsk.Read | AgentAsk.Write): Promise<Answer> => {
     if (!file) {
@@ -28,6 +31,14 @@ export async function answerAsk({ id, ask, selection, file, selectors = [] }: As
     [AgentAsk.Changes]: () => answer(null, rowsText(deps.changes())),
     [AgentAsk.Read]: () => filed(AgentAsk.Read),
     [AgentAsk.Write]: () => filed(AgentAsk.Write),
+    [AgentAsk.CanvasShot]: async () => {
+      if (!canvas) {
+        return answer(null, null, NO_CANVAS);
+      }
+      const shot = await deps.canvasShot(canvas);
+
+      return answer(shot.png, shot.note);
+    },
     [AgentAsk.Sources]: async () => answer(null, JSON.stringify(await deps.sources(selectors)))
   };
 

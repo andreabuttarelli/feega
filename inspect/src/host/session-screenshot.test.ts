@@ -80,6 +80,29 @@ describe('what the agent sees through the tools', () => {
     await session.stop();
   });
 
+  it('feega_screenshot of the Flows canvas reaches the panel with its framing', async () => {
+    const { session, tools, asked, send, eventually } = await setup();
+
+    const picture = tools.feega_screenshot.run({ canvas: 'flows', focus: '/about' });
+    await eventually(() => asked().length === 1);
+    expect(asked()[0]).toMatchObject({ ask: AgentAsk.CanvasShot, canvas: { target: 'flows', focus: '/about' } });
+    send({ kind: ToHost.AgentAnswer, id: asked()[0].id, png: PNG, text: null });
+
+    expect(await picture).toEqual(new Picture(PNG));
+    await session.stop();
+  });
+
+  it('feega_screenshot of a canvas carries the reason the panel gives', async () => {
+    const { session, tools, asked, send, eventually } = await setup();
+
+    const picture = tools.feega_screenshot.run({ canvas: 'page' });
+    await eventually(() => asked().length === 1);
+    send({ kind: ToHost.AgentAnswer, id: asked()[0].id, png: null, text: 'No page is open in the editor canvas.' });
+
+    await expect(picture).rejects.toThrow('No page is open');
+    await session.stop();
+  });
+
   it('feega_screenshot fails clearly when the panel could not draw the tab', async () => {
     const { session, tools, asked, send, eventually } = await setup();
 

@@ -1,3 +1,4 @@
+import type { CanvasShotAsk } from '../agents/canvas-shot';
 import { AgentAsk, ToView, type ViewMessage } from '../messages';
 
 export const ASK_TIMEOUT_MS = 15000;
@@ -9,12 +10,12 @@ export function viewAsker(post: (message: ViewMessage) => unknown) {
   let next = 0;
 
   return {
-    ask: (ask: AgentAsk, selection: boolean, timeoutMs = ASK_TIMEOUT_MS, selectors?: string[]): Promise<ViewAnswer | null> =>
+    ask: (ask: AgentAsk, selection: boolean, timeoutMs = ASK_TIMEOUT_MS, selectors?: string[], canvas?: CanvasShotAsk): Promise<ViewAnswer | null> =>
       new Promise((resolve) => {
         const id = ++next;
         const timer = setTimeout(() => (waiting.delete(id), resolve(null)), timeoutMs);
         waiting.set(id, (answer) => (clearTimeout(timer), resolve(answer)));
-        post({ kind: ToView.AgentAsk, id, ask, selection, ...(selectors ? { selectors } : {}) });
+        post({ kind: ToView.AgentAsk, id, ask, selection, ...(selectors ? { selectors } : {}), ...(canvas ? { canvas } : {}) });
       }),
     answer: ({ id, png, text }: { id: number } & ViewAnswer) => {
       waiting.get(id)?.({ png, text });

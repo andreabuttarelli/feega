@@ -14,6 +14,7 @@ import { variantTools } from './variant-tools';
 import { proposalTools } from './proposal-tools';
 import { signalTools } from './signal-tools';
 import { autoPoint, pointTools } from './point-tools';
+import { CanvasTarget, canvasShotQuery, type CanvasShotAsk } from '../../../inspect/src/agents/canvas-shot';
 import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
 
 export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string; chat?: string };
@@ -24,7 +25,7 @@ const PROJECT = z.string().optional().describe('Project folder of the Feega edit
 
 type Ask = { project?: string };
 
-type ShotAsk = Ask & { selection?: boolean };
+type ShotAsk = Ask & { selection?: boolean; canvas?: CanvasTarget; focus?: string };
 
 type LinkAsk = Ask & { mode?: LinkMode };
 
@@ -45,6 +46,15 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
   }
 
   const wantOf = ({ project }: Ask): Want => ({ cwd, project });
+
+  async function canvasPicture(ask: CanvasShotAsk, want: Want) {
+    const { png, note } = await answer(`/canvas-shot?${canvasShotQuery(ask)}`, want);
+    if (typeof png !== 'string') {
+      throw new Error(typeof note === 'string' ? note : CAPTURE_FAILED);
+    }
+
+    return new Picture(png);
+  }
 
   const liveHere = (want: Want) => answer('/session', want).then(liveOf, () => null);
 
@@ -68,9 +78,17 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
       }
     },
     feega_screenshot: {
-      description: 'A screenshot of the tab the user is looking at in the running Feega editor (the page, or the focused component), as an image. Pass selection to crop it to the selected element. Needs Feega open in this project; no sign-in. Stays on this machine.',
-      input: { project: PROJECT, selection: z.boolean().optional().describe('Crop to the selected element instead of the whole tab') },
+      description: 'A screenshot of the tab the user is looking at in the running Feega editor (the page, or the focused component), as an image. Pass selection to crop it to the selected element. Pass canvas to get the Flows map or the page editor canvas with its device frames instead, drawn off screen from the cards it already holds: the user camera and view never move. Needs Feega open in this project; no sign-in. Stays on this machine.',
+      input: {
+        project: PROJECT,
+        selection: z.boolean().optional().describe('Crop to the selected element instead of the whole tab'),
+        canvas: z.nativeEnum(CanvasTarget).optional().describe('flows: the Flows map, which must be open. page: the device frames of the page open in the editor canvas.'),
+        focus: z.string().optional().describe('With canvas: frame the shot on a route such as /about, a flow id, or a frame such as /about::phone or phone. Default: everything on the canvas.')
+      },
       run: async (input: ShotAsk) => {
+        if (input.canvas) {
+          return canvasPicture({ target: input.canvas, focus: input.focus }, wantOf(input));
+        }
         const { png } = await answer(input.selection ? '/screenshot?selection=1' : '/screenshot', wantOf(input));
         if (typeof png !== 'string') {
           throw new Error(CAPTURE_FAILED);

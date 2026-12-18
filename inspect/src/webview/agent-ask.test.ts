@@ -3,13 +3,15 @@ import { AgentAsk, ToHost } from '../messages';
 import { answerAsk } from './agent-ask';
 
 import type { ChangeRow } from '../messages';
+import { CanvasTarget, type CanvasShotAsk } from '../agents/canvas-shot';
 
 const row: ChangeRow = { id: 1, at: 'src/App.svelte:4:2', prop: 'color', value: 'red', scope: 'element', files: ['src/App.svelte'], time: 1 };
 
 const deps = (png: string | null, text: string | null, changes: ChangeRow[] = []) => {
   const captured: boolean[] = [];
   const files: unknown[] = [];
-  return { captured, files, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes, file: async (op: AgentAsk, args: unknown) => (files.push([op, args]), { text: 'from the host', error: null }), sources: async (selectors: string[]) => Object.fromEntries(selectors.map((one) => [one, `src/${one}.svelte:1:1`])) } };
+  const asked: CanvasShotAsk[] = [];
+  return { captured, files, asked, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes, file: async (op: AgentAsk, args: unknown) => (files.push([op, args]), { text: 'from the host', error: null }), sources: async (selectors: string[]) => Object.fromEntries(selectors.map((one) => [one, `src/${one}.svelte:1:1`])), canvasShot: async (ask: CanvasShotAsk) => (asked.push(ask), { png: 'CANVAS', note: null }) } };
 };
 
 describe('answering the agent from the panel', () => {
@@ -85,5 +87,15 @@ describe('answering the agent from the panel', () => {
 
     expect(await answerAsk({ id: 9, ask: AgentAsk.Read, selection: false }, d)).toMatchObject({ error: expect.any(String) });
     expect(files).toEqual([]);
+  });
+
+  it('answers a canvas ask with the picture drawn off screen', async () => {
+    const { deps: d, asked, captured } = deps(null, null);
+
+    const answer = await answerAsk({ id: 9, ask: AgentAsk.CanvasShot, selection: false, canvas: { target: CanvasTarget.Flows, focus: '/about' } }, d);
+
+    expect(answer).toEqual({ kind: ToHost.AgentAnswer, id: 9, png: 'CANVAS', text: null });
+    expect(asked).toEqual([{ target: CanvasTarget.Flows, focus: '/about' }]);
+    expect(captured).toEqual([]);
   });
 });
