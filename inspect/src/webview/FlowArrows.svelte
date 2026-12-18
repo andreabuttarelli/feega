@@ -12,8 +12,8 @@
   const hidden = $derived(active ? active.links.length - listed.length : 0);
   const sources = $derived(active ? sourcesOf(active) : []);
   const CROWDED_ARROWS = 12;
-  const CROWDED_ALPHA = 0.28;
-  const CALM_ALPHA = 0.55;
+  const CROWDED_ALPHA = 0.5;
+  const CALM_ALPHA = 0.8;
   const alpha = $derived(arrows.length > CROWDED_ARROWS ? CROWDED_ALPHA : CALM_ALPHA);
 </script>
 
@@ -63,8 +63,8 @@
 
   .line {
     fill: none;
-    stroke: var(--ui-text-3, var(--ui-text-2));
-    stroke-width: 1px;
+    stroke: var(--ui-text-2);
+    stroke-width: 1.5px;
     stroke-linecap: round;
     stroke-opacity: var(--line-alpha);
     vector-effect: non-scaling-stroke;
@@ -112,8 +112,8 @@
   }
 
   .head {
-    fill: var(--ui-text-3, var(--ui-text-2));
-    fill-opacity: 0.75;
+    fill: var(--ui-text-2);
+    fill-opacity: 0.9;
   }
 
   .active .head {

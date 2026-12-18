@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StepKind, type Flow, type LoadedFlow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, resultsOf } from './flow-status';
-import { PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows } from './recorded-layout';
+import { PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows, FRAME_GAP } from './recorded-layout';
 
 const step = (n: number, rect: Flow['steps'][number]['rect'] = { x: 100, y: 50, w: 200, h: 40 }) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, rect, image: `f/0${n}.webp` });
 const flow = (slug: string, count = 3): LoadedFlow => ({ flow: { name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: Array.from({ length: count }, (_, i) => step(i + 1, i === count - 1 ? null : undefined)) }, images: { 'f/01.webp': 'data:a' } });
@@ -95,7 +95,8 @@ describe('recordedArrows', () => {
     const scale = RECORDED_CARD.w / 1280;
 
     expect(first.source).toEqual({ x: 100 * scale, y: cards[0].y + 50 * scale, w: 200 * scale, h: 40 * scale });
-    expect(first.to).toEqual({ x: cards[1].x, y: cards[1].y + RECORDED_CARD.h / 2 });
+    expect(first.to).toEqual({ x: cards[1].x - FRAME_GAP, y: cards[1].y + RECORDED_CARD.h / 2 });
+    expect(first.from.x).toBe(cards[0].x + cards[0].width + FRAME_GAP);
     expect(first.from.y).toBeCloseTo(cards[0].y + (50 + 20) * scale);
     expect(first.target).toBe('a#1');
   });

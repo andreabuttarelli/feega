@@ -4,7 +4,7 @@ import type { Bounds } from './canvas-layout';
 import { crossOrigin } from './external-pages';
 import { parentOf } from './flow-branch';
 import { FlowMark, StepStatus, stepKey, type Results } from './flow-status';
-import { DOT_GAP, type Arrow } from './flows';
+import { type Arrow } from './flows';
 
 export const RECORDED_CARD = { w: 960, h: 600 };
 export const PHONE_CARD_W = 420;
@@ -20,6 +20,7 @@ const FORK_FROM_SHARE = 0.5;
 const PHONE_MAX_WIDTH = 600;
 const TITLE_SHARE = 2;
 const CURVE_REACH_MIN = 80;
+export const FRAME_GAP = 24;
 
 export type RecordedFork = { key: string; label: string; rect: StepRect | null };
 
@@ -106,16 +107,16 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
 function arrowBetween(card: RecordedCard, to: RecordedCard, rect: StepRect | null, label: string): Arrow {
   const { k, dx } = coverOf(card);
   const source = rect ? { x: card.x + dx + rect.x * k, y: card.y + rect.y * k, w: rect.w * k, h: rect.h * k } : null;
-  const from = source ? { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2 } : { x: card.x + card.width, y: card.y + card.height / 2 };
-  const end = { x: to.x, y: to.y + to.height / 2 };
+  const from = { x: card.x + card.width + FRAME_GAP, y: source ? source.y + source.h / 2 : card.y + card.height / 2 };
+  const end = { x: to.x - FRAME_GAP, y: to.y + to.height / 2 };
   const mid = from.x + Math.max(CURVE_REACH_MIN, (end.x - from.x) / 2);
 
   return { key: `${card.key}>${to.key}`, from, to: end, d: `M ${from.x} ${from.y} H ${mid} V ${end.y} H ${end.x}`, heading: { x: 1, y: 0 }, dot: from, source, links: [{ label, source }], target: to.key, nav: null, tree: false, ...(crossOrigin(card.url, to.url) ? { cross: true } : {}) };
 }
 
 function forkArrow(fork: RecordedCard, to: RecordedCard): Arrow {
-  const from = { x: fork.x + fork.width * FORK_FROM_SHARE, y: fork.y + fork.height };
-  const end = { x: to.x, y: to.y + to.height / 2 };
+  const from = { x: fork.x + fork.width * FORK_FROM_SHARE, y: fork.y + fork.height + FRAME_GAP };
+  const end = { x: to.x - FRAME_GAP, y: to.y + to.height / 2 };
 
   return { key: `${fork.key}>${to.key}`, from, to: end, d: `M ${from.x} ${from.y} V ${end.y} H ${end.x}`, heading: { x: 1, y: 0 }, dot: from, source: null, links: [{ label: to.fork!.label, source: null }], target: to.key, nav: null, tree: false, ...(crossOrigin(fork.url, to.url) ? { cross: true } : {}) };
 }

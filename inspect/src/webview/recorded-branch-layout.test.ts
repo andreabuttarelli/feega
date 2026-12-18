@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { StepKind, type LoadedFlow } from '../host/flow-record';
-import { RECORDED_BRANCH_PITCH, RECORDED_CARD, RECORDED_GAP, layoutRecorded, recordedArrows } from './recorded-layout';
+import { RECORDED_BRANCH_PITCH, RECORDED_CARD, RECORDED_GAP, layoutRecorded, recordedArrows, FRAME_GAP } from './recorded-layout';
 
 const step = (n: number) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, rect: { x: 100, y: 50, w: 200, h: 40 }, image: `f/0${n}.webp` });
 const flow = (slug: string, count = 3): LoadedFlow => ({ flow: { name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: Array.from({ length: count }, (_, i) => step(i + 1)) }, images: {} });
@@ -93,8 +93,8 @@ describe('branch arrows', () => {
     const first = cards.find((c) => c.key === 'b#1')!;
 
     expect(arrow.key).toBe('a#1>b#1');
-    expect(arrow.to).toEqual({ x: first.x, y: first.y + first.height / 2 });
-    expect(arrow.from).toEqual({ x: fork.x + fork.width / 2, y: fork.y + fork.height });
+    expect(arrow.to).toEqual({ x: first.x - FRAME_GAP, y: first.y + first.height / 2 });
+    expect(arrow.from).toEqual({ x: fork.x + fork.width / 2, y: fork.y + fork.height + FRAME_GAP });
     expect(arrow.d).toBe(`M ${arrow.from.x} ${arrow.from.y} V ${arrow.to.y} H ${arrow.to.x}`);
     expect(arrow.source).toBeNull();
   });
