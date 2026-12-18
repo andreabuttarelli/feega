@@ -26,6 +26,8 @@ export function scriptOf(file: string, text: string): string {
   return ASTRO.test(file) ? (FRONTMATTER.exec(text)?.[1] ?? '') : text;
 }
 
+export const importSpecs = (script: string): string[] => [...new Set([...script.matchAll(IMPORT)].map((match) => match[2]))];
+
 type Binding = { spec: string; imported: string };
 
 function bindingsOf(script: string): Map<string, Binding> {
@@ -45,7 +47,7 @@ function bindingsOf(script: string): Map<string, Binding> {
   return bindings;
 }
 
-function moduleFile(root: string, from: string, spec: string): string | null {
+export function moduleFile(root: string, from: string, spec: string): string | null {
   const alias = ALIASES.find((a) => spec.startsWith(a.prefix));
   const base = alias ? `${alias.target}${spec.slice(alias.prefix.length)}` : spec.startsWith('.') ? join(dirname(from), spec) : null;
   if (base === null) {

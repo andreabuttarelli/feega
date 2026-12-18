@@ -6,6 +6,7 @@ import { linksOf } from './route-links';
 import { entriesOf, hasGenerator } from './route-entries';
 import { pageOfFile, type PageRoute } from './page-route';
 import { listFiles } from './project-scan';
+import { dataPaths } from './route-data';
 import { contentFilesOf, contentPaths } from './route-content';
 import { NOISY_FILE, isPlaceholder } from './route-noise';
 
@@ -83,7 +84,8 @@ export async function withSourced(appRoot: string, files: string[], routes: Page
   for (const page of dynamic) {
     const own = files.filter((file) => pageOfFile(file)?.route === page.route);
     const found = [...new Set([...(await entryPaths(appRoot, page.route, own)), ...linked[page.route].filter((path) => !isPlaceholder(page.route, path))])];
-    const paths = (found.length > 0 ? found : contentPaths(page.route, content)).slice(0, EXAMPLES_PER_ROUTE);
+    const fromContent = found.length > 0 ? found : contentPaths(page.route, content);
+    const paths = (fromContent.length > 0 ? fromContent : await dataPaths(appRoot, page.route, own.flatMap(generatorFiles))).slice(0, EXAMPLES_PER_ROUTE);
     if (paths.length > 0) {
       withExamples.set(page.route, paths);
     }

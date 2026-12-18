@@ -1,11 +1,14 @@
 import { basename, dirname } from 'node:path/posix';
 import { fillRoute } from '../route-match';
+import { listingPaths, parentOf } from './route-listing';
 import { pageOfFile, type PageRoute } from './page-route';
 
 const ENTRIES_PATH = '/__feega/route-entries';
 const ENOUGH_EXAMPLES = 10;
 const EXAMPLES_PER_ROUTE = 50;
 const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_PROBES = 8;
+const NOT_FOUND = 404;
 const GENERATOR_PAGE = /(^|\/)\+page\.svelte$|\.astro$/;
 const ROUTE_MODULE = /^\+(page|layout)(\.server)?\.[jt]s$/;
 
@@ -34,13 +37,17 @@ export function generatorPages(files: string[]): Map<string, string> {
 
 export function routeRuntime({ base, enabled, files, shown, fetcher = fetch }: Deps) {
   const found = new Map<string, string[]>();
+  const rejected = new Set<string>();
   const asked = new Set<string>();
   let known: PageRoute[] = [];
   let queue: Promise<void> = Promise.resolve();
 
   const withEntries = (page: PageRoute): PageRoute => {
     const own = found.get(page.route);
-    return own ? { ...page, sourced: [...new Set([...own, ...(page.sourced ?? [])])].slice(0, EXAMPLES_PER_ROUTE) } : page;
+    const kept = (page.sourced ?? []).filter((path) => !rejected.has(path));
+    const sourced = [...new Set([...(own ?? []), ...kept])].slice(0, EXAMPLES_PER_ROUTE);
+
+    return own || kept.length !== page.sourced?.length ? { ...page, sourced: sourced.length > 0 ? sourced : undefined } : page;
   };
 
   const overlay = (routes: PageRoute[]) => (enabled() ? routes.map(withEntries) : routes);
@@ -53,10 +60,30 @@ export function routeRuntime({ base, enabled, files, shown, fetcher = fetch }: D
     return body?.entries ?? [];
   }
 
+  async function listedPaths(origin: string, route: string): Promise<string[]> {
+    const reply = await fetcher(new URL(parentOf(route), origin).href, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch(() => null);
+    const html = reply?.ok ? await Promise.resolve().then(() => reply.text()).catch(() => '') : '';
+
+    return listingPaths(route, html);
+  }
+
+  async function probed(origin: string, candidates: string[]): Promise<string[]> {
+    const working: string[] = [];
+
+    for (const path of [...new Set(candidates)].slice(0, MAX_PROBES)) {
+      const reply = await fetcher(new URL(path, origin).href, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch(() => null);
+      reply?.ok && working.push(path);
+      reply?.status === NOT_FOUND && rejected.add(path);
+    }
+
+    return working;
+  }
+
   async function ask(origin: string, page: PageRoute, file: string) {
     asked.add(page.route);
     const entries = await entriesOf(origin, file).catch(() => []);
-    const paths = entries.flatMap((params) => fillRoute(page.route, params) ?? []);
+    const generated = entries.flatMap((params) => fillRoute(page.route, params) ?? []);
+    const paths = generated.length > 0 ? generated : await probed(origin, [...(page.sourced ?? []), ...(await listedPaths(origin, page.route))]);
     const had = found.has(page.route);
     if (paths.length > 0) {
       found.set(page.route, [...new Set(paths)]);

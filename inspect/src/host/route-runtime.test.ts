@@ -23,6 +23,9 @@ function setup(replies: Record<string, Reply>, over: { enabled?: boolean; base?:
     shown: async (routes) => void shown.push(routes),
     fetcher: async (url) => {
       const file = new URL(String(url)).searchParams.get('file') ?? '';
+      if (file === '') {
+        return { ok: false } as Response;
+      }
       asked.push(file);
       overlap ||= inFlight > 0;
       inFlight++;
@@ -55,7 +58,7 @@ describe('runtime route entries', () => {
       enabled: () => true,
       files: async () => FILES,
       shown: async () => undefined,
-      fetcher: async (url) => ((asked = String(url)), { ok: true, json: async () => ({ entries: [] }) } as Response)
+      fetcher: async (url) => (new URL(String(url)).searchParams.has('file') ? ((asked = String(url)), { ok: true, json: async () => ({ entries: [] }) } as Response) : ({ ok: false } as Response))
     });
     await runtime.run([dynamic(BLOG)]);
 
@@ -93,7 +96,7 @@ describe('runtime route entries', () => {
       enabled: () => true,
       files: async () => FILES,
       shown: async () => undefined,
-      fetcher: async (url) => (asked.push(String(url)), { ok: true, json: async () => ({ entries: [] }) } as Response)
+      fetcher: async (url) => (new URL(String(url)).searchParams.has('file') ? (asked.push(String(url)), { ok: true, json: async () => ({ entries: [] }) } as Response) : ({ ok: false } as Response))
     });
     await runtime.run([dynamic(BLOG)]);
     base = 'http://127.0.0.1:5173';
@@ -182,5 +185,48 @@ describe('generatorPages', () => {
       ['/blog/[slug]', 'src/routes/blog/[slug]/+page.svelte'],
       ['/p/[id]', 'src/pages/p/[id].astro']
     ]);
+  });
+});
+
+describe('runtime probing', () => {
+  it('drops a source example the server answers 404 and takes a listed one that works', async () => {
+    const runtime = routeRuntime({
+      base: () => 'http://127.0.0.1:5173',
+      enabled: () => true,
+      files: async () => FILES,
+      shown: async () => undefined,
+      fetcher: async (url) => {
+        const { pathname } = new URL(String(url));
+        const html = pathname === '/blog' ? '<a href="/blog/bad-one">x</a><a href="/blog/good-one">y</a>' : '';
+        const missing = pathname === '/blog/bad-one';
+
+        return { ok: !missing, status: missing ? 404 : 200, json: async () => ({ entries: [] }), text: async () => html } as Response;
+      }
+    });
+    const routes = [dynamic(BLOG, ['/blog/bad-one'])];
+    await runtime.run(routes);
+
+    expect(sourcedOf(runtime.overlay(routes), BLOG)).toEqual(['/blog/good-one']);
+  });
+});
+
+describe('runtime listing fallback', () => {
+  it('takes examples from the parent listing page when the server generates none', async () => {
+    const runtime = routeRuntime({
+      base: () => 'http://127.0.0.1:5173',
+      enabled: () => true,
+      files: async () => FILES,
+      shown: async () => undefined,
+      fetcher: async (url) => {
+        const { pathname } = new URL(String(url));
+        const html = pathname === '/blog' ? '<a href="/blog/first-post">One</a><a href="/about">About</a>' : '';
+
+        return { ok: true, json: async () => ({ entries: [] }), text: async () => html } as Response;
+      }
+    });
+    const routes = [dynamic(BLOG)];
+    await runtime.run(routes);
+
+    expect(sourcedOf(runtime.overlay(routes), BLOG)).toEqual(['/blog/first-post']);
   });
 });
