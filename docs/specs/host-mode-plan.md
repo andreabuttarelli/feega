@@ -40,11 +40,13 @@ All labelled `ready-for-human`.
 - Relay fallback is free under a fair-use cap of 10 GB per month per host, p2p not counted. Free is throttled over the cap, Pro has a higher one. One constant. Final value after ticket 12 measures `share_p2p` and `share_fallback`.
 - First Cloud provider is Vercel Sandbox. Fix `cost.ts` to measure active CPU first (15), then decide on Fly with data.
 
-- Pricing: no seats; per workspace, unlimited members and clients free. Software: Free €0 (own machine); Pro €15 (€12 annual, €5 compute, 7-day trial); Studio €49 (€39, €20 compute); Business €99 (€79, €50 compute). Compute upgrades +€25, +€50, +€100, then Enterprise custom, shown as machine hours, CPU/RAM, agent runs at once and storage, not euros. Compute billing waits for cloud host mode; until then only software and AI credits sell.
-- AI credits, optional second subscription: Starter €20, Creator €50, Power €100, Ultra €200 per month. Vercel AI Gateway at list price, no token markup (https://vercel.com/docs/ai-gateway/pricing, /faq); margin comes from software. Open decision: Stripe fee (about 1.5 to 3%): grant slightly less than face value, or absorb in software margin. Own Claude/ChatGPT subscriptions stay the default.
-- One machine per team, not per developer or project. Everyone connects to the same host session (presence, cursors, selections, edits, one dev server); each person's agents use separate worktrees. A solo user is a team of one.
-- One team machine per workspace. Limit: agent runs at once on it, Pro 2, Studio 4, Business 8, Enterprise custom. No member limit; viewers, commenters and content editors consume nothing.
-- Machine by plan, not developers: Pro 2 vCPU / 4 GB; Studio 4 / 8; Business 4 / 16. Compute upgrades +€25, +€50, +€100, then Enterprise custom. Auto-sleep.
+- Principle: solo local use is free. Users pay for collaboration; the cloud machine is an included bonus. Most users run Feega locally and share.
+- Pricing per workspace, in €, with member caps. Free €0 (1 member, 1 agent, own machine); Pro €19 (up to 5, 3 agents, 2 vCPU / 4 GB, €5 compute); Studio €59 (up to 20, 6 agents, 4 / 8, €20); Business €129 (unlimited, 12 agents, 4 / 16, €50); Enterprise custom. Annual -20%. Pro 7-day trial.
+- Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links. Paid unlocks realtime editing with others, Studio for clients, the team workspace with synced projects and roles, and the cloud machine. Studio clients and viewers are not members.
+- Compute upgrades +€25, +€50, +€100, shown as machine hours. Compute billing waits for cloud host mode; until then only software and AI credits sell.
+- AI credits, optional second subscription: €20, €50, €100, €200 per month. Vercel AI Gateway at provider price, no token markup (https://vercel.com/docs/ai-gateway/pricing, /faq). Open decision: Stripe fee (about 1.5 to 3%): grant slightly less than face value, or absorb in software margin. Own Claude/ChatGPT subscriptions stay the default.
+- Considered: pen.dev ($16/$48 per user, agents 1/3/6) and Rakazo/Lovable (no seats). Workspace pricing with member caps; unlimited members only on Business, since widening later is easy and taking away is hard.
+- One machine per team, not per developer or project. Everyone connects to the same host session (presence, cursors, selections, edits, one dev server); each person's agents use separate worktrees. A solo user is a team of one. Limit: agents at once, Free 1, Pro 3, Studio 6, Business 12, Enterprise custom. Auto-sleep.
 - Provider candidates: Agent37 (notes in the research page). Vercel stays until a real Agent37 trial passes; the owner creates the account.
 
 ## Open questions for the owner
