@@ -5444,9 +5444,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   main.flows .strip {
-    position: relative;
     z-index: 25;
-    background: var(--ui-panel);
   }
 
   .strip .icon {
