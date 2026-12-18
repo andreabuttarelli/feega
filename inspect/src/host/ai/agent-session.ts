@@ -76,6 +76,6 @@ export type Launch = { command: string; args: string[]; env?: Record<string, str
 
 export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> };
 
-export type AgentDeps = { cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; files: AgentFiles; policy: () => Policy; emit: (event: AgentEvent) => void };
+export type AgentDeps = { cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Policy; emit: (event: AgentEvent) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

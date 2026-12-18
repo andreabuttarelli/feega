@@ -7,6 +7,7 @@ import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/
 import type { Entered } from './host/agent-runs/entry';
 import type { RunView } from './host/agent-runs/run-view';
 import type { TreeSwitch } from './host/tree-switch';
+import type { ProposedSkill } from './host/ai/skills/skill-proposals';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
@@ -579,6 +580,7 @@ export enum ToHost {
   AiMode = 'ai-mode',
   AiConfig = 'ai-config',
   AiPolicy = 'ai-policy',
+  SkillDecide = 'skill-decide',
   AiOpen = 'ai-open',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
@@ -869,6 +871,7 @@ export enum ToView {
   TalkDone = 'talk-done',
   Partial = 'partial',
   AiEvent = 'ai-event',
+  SkillProposals = 'skill-proposals',
   AiPolicy = 'ai-policy',
   AiChats = 'ai-chats',
   AiChat = 'ai-chat',
@@ -950,6 +953,11 @@ export enum OnboardingStep {
   Relay = 'relay',
   Support = 'support',
   Chat = 'chat'
+}
+
+export enum SkillDecision {
+  Accept = 'accept',
+  Dismiss = 'dismiss'
 }
 
 export enum AgentId {
@@ -1193,6 +1201,7 @@ export type HostMessage =
   | { kind: ToHost.AiMode; id: string; chat?: string }
   | { kind: ToHost.AiConfig; id: string; value: string; chat?: string }
   | { kind: ToHost.AiPolicy; policy: Policy }
+  | { kind: ToHost.SkillDecide; name: string; decision: SkillDecision }
   | { kind: ToHost.AiOpen; chat: string }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
@@ -1341,6 +1350,7 @@ export type ViewMessage =
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
+  | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AgentRuns; runs: RunView[] }

@@ -103,6 +103,9 @@ export type AiChatDeps = {
   configured: (category: string, value: string) => void;
   mcp: (chat: string) => McpServerSpec[];
   agents: () => Promise<AgentDef[]>;
+  projects?: () => string[];
+  reviewSkills?: () => void;
+  skills?: (agent: AcpId, project: string) => Promise<string | null>;
   alerts: AlertSink;
   runs?: ChatRuns;
   idleMs: number;
@@ -209,6 +212,8 @@ export function aiChat(deps: AiChatDeps) {
 
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? deps.root();
 
+  const otherProjects = (): string[] => (deps.projects?.() ?? []).filter((project) => project !== deps.root());
+
   const inRoot = (root: string, path: string): string => {
     const rel = isAbsolute(path) ? relative(root, path) : path;
     if (!inside(root, rel)) {
@@ -312,6 +317,7 @@ export function aiChat(deps: AiChatDeps) {
       record.updatedAt = deps.now();
       persist();
       state(chat);
+      deps.reviewSkills?.();
     }
   };
 
@@ -363,7 +369,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: deps.mcp(record.id), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
+      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: deps.mcp(record.id), directories: otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -539,11 +545,12 @@ export function aiChat(deps: AiChatDeps) {
     const update = roster !== (record.team ?? '') ? teamUpdate(roster) : null;
     record.team = roster;
 
+    const skills = record.handoff || !introduced(record.items) ? await deps.skills?.(record.agent, deps.root()) : null;
     const earlier = record.handoff ? handoffPrompt(record.handoff, record.items) : null;
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
-    return [role, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {
@@ -871,6 +878,7 @@ export function aiChat(deps: AiChatDeps) {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
       post({ kind: ToView.AiAgents, agents: acpAgents(deps.env()) });
+      deps.reviewSkills?.();
       snapshot(current());
       postChats();
       const open = current();

@@ -105,6 +105,16 @@ Feega signs in to agents that ask for it with the login method they offer (for e
 
 The agent runs in your project folder. It can only read and write files inside it. To keep its work out of your files until you approve it, use [Ask your agent](/more/ask-your-agent/).
 
+## Skills
+
+Every agent can use the skills you already have: the ones in your home folder and the ones in the project, whatever the agent.
+
+- Claude Code loads `~/.claude/skills` and the project `.claude/skills` itself, including inside an agent's worktree. Skills that git does not track, or that `.gitignore` hides, are linked into the worktree so they are there, and they never end up in the agent's changes.
+- Codex loads `~/.codex/skills`, `~/.agents/skills` and the project `.codex/skills` and `.agents/skills`.
+- A skill that sits in another provider's folder, and every skill for an agent without native skills, is listed in the agent's first message with its name, description and path. The agent reads the one it needs with the `feega_skill_read` tool.
+
+When an agent finds a capability no skill covers, it can draft one in `.feega/skills-proposed/<name>/SKILL.md`. Feega shows **Agent proposes a skill** above the chat. **Accept** moves it to `.claude/skills`; **Dismiss** deletes the draft. Feega never installs a skill without your click and never downloads one.
+
 ## Dictation
 
 On macOS, Windows and Linux, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.

@@ -35,9 +35,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; projects?: string[] };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -100,6 +100,8 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
     mcp: () => [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }],
     agents: async () => [],
+    skills,
+    projects: projects ? () => [root, ...projects] : undefined,
     idleMs
   });
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
@@ -232,6 +234,30 @@ describe('the context the agent receives', () => {
 
 describe('what the agent can see', () => {
   const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+
+  it('tells the agent about skills it does not load itself, on the first message only', async () => {
+    const t = setup({ skills: async (agent) => `SKILLS FOR ${agent}` });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+
+    expect(said(t).split('SKILLS FOR opencode')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('adds the other projects of the workspace to the agent session', async () => {
+    const t = setup({ projects: ['/work/landing'] });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('dirs', null);
+    await done(t, 1);
+
+    expect(JSON.parse(said(t))).toEqual(['/work/landing']);
+    t.chat.close();
+  });
 
   it('starts the agent with the editor tools', async () => {
     const t = setup();

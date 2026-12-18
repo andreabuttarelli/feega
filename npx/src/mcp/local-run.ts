@@ -1,12 +1,18 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CHAT_VAR, PROJECT_VAR } from '../../../inspect/src/host/ai/editor-mcp';
+import { homedir } from 'node:os';
+import { CHAT_VAR, PROJECTS_VAR, PROJECT_VAR } from '../../../inspect/src/host/ai/editor-mcp';
 import { editorRegistry } from '../../../inspect/src/host/local-bridge/editors';
 import { localTools } from './local-tools';
 import { cloudUrlOf, execGit } from '../../../inspect/src/host/review-link';
 import { toolServer } from './server';
+import { skillTools } from './skill-tools';
 
 const VERSION = '1';
 
-const tools = localTools({ registry: editorRegistry(), send: fetch, cwd: process.env[PROJECT_VAR] ?? process.cwd(), git: execGit, cloud: cloudUrlOf(process.env), chat: process.env[CHAT_VAR] });
+const cwd = process.env[PROJECT_VAR] ?? process.cwd();
+
+const projects: string[] = JSON.parse(process.env[PROJECTS_VAR] ?? JSON.stringify([cwd]));
+
+const tools = { ...localTools({ registry: editorRegistry(), send: fetch, cwd, git: execGit, cloud: cloudUrlOf(process.env), chat: process.env[CHAT_VAR] }), ...skillTools(homedir(), projects) };
 
 void toolServer(VERSION, tools).connect(new StdioServerTransport());

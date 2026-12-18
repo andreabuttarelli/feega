@@ -191,7 +191,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
 
   const takesImages = hello.agentCapabilities?.promptCapabilities?.image === true;
 
-  const newSession = () => connection.agent.request(methods.agent.session.new, { cwd: deps.cwd, mcpServers: mcpOf(deps.mcp) });
+  const takesDirectories = (hello.agentCapabilities as { sessionCapabilities?: { additionalDirectories?: object } } | undefined)?.sessionCapabilities?.additionalDirectories !== undefined;
+
+  const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
+
+  const newSession = () => connection.agent.request(methods.agent.session.new, { cwd: deps.cwd, mcpServers: mcpOf(deps.mcp), ...directoriesOf() });
 
   const signedIn = async () => {
     for (const method of hello.authMethods ?? []) {
@@ -214,7 +218,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
   const loaded = async (id: string) => {
     replaying = true;
     try {
-      const response = await connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp) });
+      const response = await connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp), ...directoriesOf() });
       return { sessionId: id, modes: response.modes, configOptions: response.configOptions, models: (response as { models?: SessionModels }).models };
     } catch {
       return null;

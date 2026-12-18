@@ -22,7 +22,7 @@ const eventually = async (check: () => boolean) => {
 
 const SHOT_SERVER = { name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: '/work/app' } };
 
-const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER]) => {
+const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = []) => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-'));
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
@@ -33,6 +33,7 @@ const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | 
       resume,
       preferred,
       mcp,
+      directories,
       policy: () => policy,
       emit: (event) => events.push(event),
       files: {
@@ -326,6 +327,26 @@ describe('the ACP session', () => {
     });
   });
 
+  describe('the other projects of a workspace', () => {
+    it('adds them to the session so the agent loads their skills', async () => {
+      const { events, session } = await open(Policy.Ask, [], null, {}, [SHOT_SERVER], ['/work/landing']);
+      sessions.push(session);
+
+      await session.send('dirs');
+
+      expect(JSON.parse(said(events))).toEqual(['/work/landing']);
+    });
+
+    it('adds them again when it resumes a session', async () => {
+      const { events, session } = await open(Policy.Ask, ['load'], 'old-session', {}, [SHOT_SERVER], ['/work/landing']);
+      sessions.push(session);
+
+      await session.send('dirs');
+
+      expect(JSON.parse(said(events))).toEqual(['/work/landing']);
+    });
+  });
+
   describe('screenshots in the prompt', () => {
     it('reports that the agent takes images when it advertises it', async () => {
       const { session } = await open(Policy.Ask, ['images']);
@@ -394,7 +415,7 @@ describe('a misbehaving agent', () => {
   it('reports the first stderr line when the agent dies on start', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'acp-'));
     const events: AgentEvent[] = [];
-    const deps = { cwd: dir, resume: null, preferred: {}, mcp: [], policy: () => Policy.Ask, emit: (e: AgentEvent) => events.push(e), files: { read: async () => '', write: async () => undefined } };
+    const deps = { cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: (e: AgentEvent) => events.push(e), files: { read: async () => '', write: async () => undefined } };
 
     await expect(openAcpAgent({ command: process.execPath, args: [FAKE, 'crash=Unknown arguments: acp'] }, deps)).rejects.toThrow('the agent exited (1): Unknown arguments: acp');
   });

@@ -109,6 +109,10 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk(JSON.stringify(mcpServers)));
     return 'end_turn';
   },
+  dirs: async (cx) => {
+    await cx.client.notify(methods.client.session.update, chunk(JSON.stringify(directories)));
+    return 'end_turn';
+  },
   seen: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk(receivedImages(cx.params.prompt)));
     return 'end_turn';
@@ -148,6 +152,7 @@ const CAN_LOAD = process.argv.includes('load');
 const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
 let mcpServers = [];
+let directories = [];
 const NEEDS_LOGIN = process.argv.includes('login');
 const AUTH_REQUIRED = -32000;
 let signedIn = !NEEDS_LOGIN;
@@ -185,7 +190,7 @@ if (flagValue('received')) {
 }
 
 const app = agent({ name: 'fake' })
-  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [] }))
+  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {} }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [] }))
   .onRequest(methods.agent.authenticate, (cx) => {
     signedIn = cx.params.methodId === 'fake_login';
     return {};
@@ -195,6 +200,7 @@ const app = agent({ name: 'fake' })
       throw new RequestError(AUTH_REQUIRED, 'Authentication required');
     }
     mcpServers = cx.params.mcpServers;
+    directories = cx.params.additionalDirectories ?? [];
     if (SESSION_MODELS) {
       return { sessionId: SESSION, modes: { currentModeId: 'default', availableModes: MODES }, models: sessionModels() };
     }
@@ -202,6 +208,7 @@ const app = agent({ name: 'fake' })
   })
   .onRequest(methods.agent.session.load, async (cx) => {
     mcpServers = cx.params.mcpServers;
+    directories = cx.params.additionalDirectories ?? [];
     await cx.client.notify(methods.client.session.update, chunk('replayed history'));
     if (SESSION_MODELS) {
       return { modes: { currentModeId: 'plan', availableModes: MODES }, models: sessionModels() };

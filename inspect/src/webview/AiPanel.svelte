@@ -8,6 +8,7 @@
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
   import PeerMessage from './PeerMessage.svelte';
+  import SkillProposals from './SkillProposals.svelte';
   import RailTip from './RailTip.svelte';
   import SideCard from './SideCard.svelte';
   import MicButton from './MicButton.svelte';
@@ -530,6 +531,7 @@
     <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
   {/if}
   {@render extra?.()}
+  <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
   <div class="thread" data-testid="ai-thread" use:followBottom>
     {#if !current}
       <div class="empty" data-testid="ai-no-agent">

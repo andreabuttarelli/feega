@@ -170,6 +170,8 @@ import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
 import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
+import { briefFor } from './ai/skills/skill-index';
+import { skillInbox } from './ai/skills/skill-inbox';
 import { editorMcp } from './ai/editor-mcp';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
@@ -496,6 +498,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       })
     : undefined;
 
+  const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
+
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     alerts: agentAlerts,
@@ -514,7 +518,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     newId: randomUUID,
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
-    mcp: (chat) => [editorMcp(platform.launcher, runsNow?.dirOf(chat) ?? root, chat)],
+    projects: () => [root],
+    reviewSkills: () => void skillsAsked.refresh(),
+    skills: (agent, project) => briefFor(agent, homedir(), [project]),
+    mcp: (chat) => [editorMcp(platform.launcher, runsNow?.dirOf(chat) ?? root, chat, [root])],
     runs: runsNow,
     agents: () => loadAgents(root),
     policy: {
@@ -2278,7 +2285,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat),
     [ToHost.AiRetry]: (m) => void ai.retry(m.chat),
     [ToHost.AiRelease]: (m) => ai.release(m.chat),
-    [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy)
+    [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),
+    [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 
   const askKey = (ask: EditAsk) => JSON.stringify(ask);

@@ -4,10 +4,11 @@ import type { McpServerSpec } from './agent-session';
 export const MCP_BUNDLE = 'mcp.cjs';
 export const PROJECT_VAR = 'FEEGA_PROJECT';
 export const CHAT_VAR = 'FEEGA_CHAT';
+export const PROJECTS_VAR = 'FEEGA_PROJECTS';
 
-export const editorMcp = (launcher: string, root: string, chat: string): McpServerSpec => ({
+export const editorMcp = (launcher: string, root: string, chat: string, projects: string[] = [root]): McpServerSpec => ({
   name: 'feega',
   command: process.execPath,
   args: [join(launcher, MCP_BUNDLE)],
-  env: { ELECTRON_RUN_AS_NODE: '1', [PROJECT_VAR]: root, [CHAT_VAR]: chat }
+  env: { ELECTRON_RUN_AS_NODE: '1', [PROJECT_VAR]: root, [CHAT_VAR]: chat, [PROJECTS_VAR]: JSON.stringify(projects) }
 });

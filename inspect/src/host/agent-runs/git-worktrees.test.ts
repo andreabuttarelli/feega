@@ -169,6 +169,81 @@ describe('gitWorktrees', () => {
     expect(existsSync(join(checkout.dir, 'node_modules'))).toBe(false);
   });
 
+  describe('skills', () => {
+    const skill = (at: string, name: string) => {
+      mkdirSync(join(at, '.claude/skills', name), { recursive: true });
+      writeFileSync(join(at, '.claude/skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\n`);
+    };
+
+    it('shows the project skills that git does not track inside the worktree', async () => {
+      const { root, base } = repo();
+      skill(root, 'untracked-skill');
+
+      const checkout = await gitWorktrees(root, ENV).add('one', base);
+
+      expect(readFileSync(join(checkout.dir, '.claude/skills/untracked-skill/SKILL.md'), 'utf8')).toContain('untracked-skill');
+    });
+
+    it('shows the skills of a gitignored skills folder', async () => {
+      const { top, root } = repo();
+      writeFileSync(join(top, '.gitignore'), '.claude/skills\n');
+      sh(top, 'commit', '-qam', 'ignore skills');
+      skill(root, 'hidden-skill');
+
+      const checkout = await gitWorktrees(root, ENV).add('one', sh(top, 'rev-parse', 'HEAD'));
+
+      expect(existsSync(join(checkout.dir, '.claude/skills/hidden-skill/SKILL.md'))).toBe(true);
+    });
+
+    it('shows the repository skills to an agent working in a folder of the repository', async () => {
+      const { top, root } = repo('apps/web');
+      skill(top, 'repo-skill');
+      const base = sh(top, 'rev-parse', 'HEAD');
+
+      const checkout = await gitWorktrees(root, ENV).add('one', base);
+
+      expect(existsSync(join(checkout.home, '.claude/skills/repo-skill/SKILL.md'))).toBe(true);
+    });
+
+    it('keeps the skills link out of the agent changes', async () => {
+      const { root, base } = repo();
+      skill(root, 'untracked-skill');
+      const worktrees = gitWorktrees(root, ENV);
+      const checkout = await worktrees.add('one', base);
+      writeFileSync(join(checkout.dir, 'src/c.txt'), 'c\n');
+
+      const changes = await worktrees.delta(checkout);
+
+      expect(changes.map((change) => change.path)).toEqual(['src/c.txt']);
+    });
+
+    it('leaves skills that git tracks to git', async () => {
+      const { top, root } = repo();
+      skill(root, 'tracked-skill');
+      sh(top, 'add', '-A');
+      sh(top, 'commit', '-qm', 'skills');
+      skill(root, 'later-untracked');
+
+      const checkout = await gitWorktrees(root, ENV).add('one', sh(top, 'rev-parse', 'HEAD'));
+
+      expect(lstatSync(join(checkout.dir, '.claude/skills')).isSymbolicLink()).toBe(false);
+      expect(existsSync(join(checkout.dir, '.claude/skills/tracked-skill/SKILL.md'))).toBe(true);
+    });
+
+    it('sends a skill the agent proposes to the project, not to the agent changes', async () => {
+      const { root, base } = repo();
+      const worktrees = gitWorktrees(root, ENV);
+      const checkout = await worktrees.add('one', base);
+
+      mkdirSync(join(checkout.dir, '.feega/skills-proposed/lint'), { recursive: true });
+      writeFileSync(join(checkout.dir, '.feega/skills-proposed/lint/SKILL.md'), 'draft\n');
+      writeFileSync(join(checkout.dir, 'src/c.txt'), 'c\n');
+
+      expect(readFileSync(join(root, '.feega/skills-proposed/lint/SKILL.md'), 'utf8')).toBe('draft\n');
+      expect((await worktrees.delta(checkout)).map((change) => change.path)).toEqual(['src/c.txt']);
+    });
+  });
+
   it('gives the worktree its own vite cache and leaves the project one alone', async () => {
     const { top, root, base } = repo();
     writeFileSync(join(top, '.gitignore'), 'node_modules\n');
