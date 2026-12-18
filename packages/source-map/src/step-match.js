@@ -1,4 +1,5 @@
 import { SOURCE_ATTR } from './runtime.js';
+import { isRendered } from './rendered.js';
 
 export const Matched = { Source: 'source', RoleName: 'role-name', Text: 'text', Contains: 'contains' };
 
@@ -40,57 +41,59 @@ export function nameOf(element) {
   return own.find((name) => name) ?? '';
 }
 
-const named = (doc, accept) => [...doc.querySelectorAll(TEXTUAL)].filter((element) => shown(element) && accept(element));
+const named = (doc, accept, seen) => [...doc.querySelectorAll(TEXTUAL)].filter((element) => seen(element) && accept(element));
 
-function bySource(doc, step) {
+function bySource(doc, step, seen) {
   if (!step.src) {
-    return null;
+    return [];
   }
   const same = [...doc.querySelectorAll(`[${SOURCE_ATTR}="${step.src}"]`)];
-  const found = (Number.isInteger(step.nth) ? same[step.nth] : same.find(shown)) ?? null;
+  const found = Number.isInteger(step.nth) ? [same[step.nth]].filter(Boolean) : same.filter(seen);
 
-  return found && step.name ? (controlNamed(found, step.name) ?? found) : found;
+  const byName = step.name ? found.map((element) => controlNamed(element, step.name, seen)).filter(Boolean) : found;
+
+  return byName.length > 0 ? byName : found;
 }
 
-function controlNamed(element, name) {
+function controlNamed(element, name, seen) {
   const wanted = name.toLowerCase();
   const own = (candidate) => nameOf(candidate).toLowerCase() === wanted;
   if (element.matches(TEXTUAL) && own(element)) {
     return element;
   }
 
-  return [...element.querySelectorAll(TEXTUAL)].find((inner) => shown(inner) && own(inner)) ?? null;
+  return [...element.querySelectorAll(TEXTUAL)].find((inner) => seen(inner) && own(inner)) ?? null;
 }
 
 const lower = (text) => text.toLowerCase();
 
-function byRoleName(doc, step) {
+function byRoleName(doc, step, seen) {
   if (!step.role || !step.name) {
-    return null;
+    return [];
   }
 
-  return named(doc, (element) => roleOf(element) === step.role && lower(nameOf(element)) === lower(step.name))[0] ?? null;
+  return named(doc, (element) => roleOf(element) === step.role && lower(nameOf(element)) === lower(step.name), seen);
 }
 
-function byText(doc, step) {
+function byText(doc, step, seen) {
   if (!step.name) {
-    return null;
+    return [];
   }
   const wanted = lower(step.name);
 
-  return named(doc, (element) => lower(nameOf(element)) === wanted)[0] ?? null;
+  return named(doc, (element) => lower(nameOf(element)) === wanted, seen);
 }
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function byContained(doc, step) {
+function byContained(doc, step, seen) {
   if (!step.name) {
-    return null;
+    return [];
   }
   const whole = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped(lower(step.name))}`, 'u');
-  const found = named(doc, (element) => whole.test(lower(nameOf(element))));
+  const found = named(doc, (element) => whole.test(lower(nameOf(element))), seen);
 
-  return found.sort((a, b) => nameOf(a).length - nameOf(b).length)[0] ?? null;
+  return found.sort((a, b) => nameOf(a).length - nameOf(b).length);
 }
 
 const STRATEGIES = [
@@ -100,16 +103,15 @@ const STRATEGIES = [
   [Matched.Contains, byContained]
 ];
 
-export function matchStep(doc, step) {
-  for (const [by, find] of STRATEGIES) {
-    const element = find(doc, step);
-    if (element) {
-      return { element, by };
-    }
-  }
+const renderedFirst = (elements) => [...elements.filter(isRendered), ...elements.filter((element) => !isRendered(element))];
 
-  return null;
+export function matchCandidates(doc, step, seen = shown) {
+  const all = STRATEGIES.flatMap(([by, find]) => renderedFirst(find(doc, step, seen)).map((element) => ({ element, by })));
+
+  return all.filter((one, index) => all.findIndex((other) => other.element === one.element) === index);
 }
+
+export const matchStep = (doc, step) => matchCandidates(doc, step)[0] ?? null;
 
 export function describeStep({ role, name, src }) {
   if (name) {

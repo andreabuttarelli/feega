@@ -2,7 +2,8 @@ import { stampSources } from './framework-meta.js';
 import { hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
-import { describeStep, matchStep } from './step-match.js';
+import { describeStep, matchCandidates, matchStep } from './step-match.js';
+import { isRendered, menuToggleFor } from './rendered.js';
 import { leavesPage, otherSiteOf, waitArrival } from './navigation.js';
 
 export const REPLAY = 'feega:replay';
@@ -191,7 +192,35 @@ export function performStep(win, step) {
   return true;
 }
 
+function menuToOpen(win, step) {
+  stampSources(win.document);
+  if (!step.src && !step.name) {
+    return null;
+  }
+  const candidates = matchCandidates(win.document, step, () => true).map((one) => one.element);
+  if (candidates.length === 0 || isRendered(candidates[0])) {
+    return null;
+  }
+
+  return candidates.map(menuToggleFor).find(Boolean) ?? null;
+}
+
+function openMenuFor(win, step, then) {
+  const toggle = [Kind.Click, Kind.Hover].includes(step.kind) ? menuToOpen(win, step) : null;
+  if (!toggle) {
+    then();
+    return;
+  }
+  pressDown(win, toggle);
+  toggle.click();
+  waitQuiet(win, then);
+}
+
 export function replayStep(win, step, done) {
+  openMenuFor(win, step, () => replayOpened(win, step, done));
+}
+
+function replayOpened(win, step, done) {
   if (step.kind === Kind.Observe) {
     done({ ok: true, url: `${win.location.pathname}${win.location.search}`, title: win.document.title, text: readable(win), elements: observeStep(win) });
     return;

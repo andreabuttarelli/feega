@@ -39,6 +39,14 @@ function fakeLauncher(installed: string[], pageError?: Error) {
 }
 
 describe('externalShot', () => {
+  it('pictures another site at a phone flow size', async () => {
+    const { launch, log } = fakeLauncher(['chrome']);
+
+    await externalShot({ launch, targets: browserTargets(), timeoutMs: TIMEOUT_MS })('https://oh.feega.app/login', { w: 390, h: 844 });
+
+    expect(log).toContain('context 390x844');
+  });
+
   it('pictures the page with a fresh context at the flow size', async () => {
     const { launch, log } = fakeLauncher(['chrome']);
 
