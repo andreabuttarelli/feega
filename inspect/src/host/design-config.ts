@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { writeAtomic } from './settings-safe/atomic-write';
 import type { Exception } from '@feega/live-edit/unlinked-colours';
 
 export const DESIGN_CONFIG = '.feega/design.json';
@@ -50,8 +51,7 @@ export async function writeExceptions(root: string, op: ExceptionOp, list: Excep
     return;
   }
   const path = join(root, DESIGN_CONFIG);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, after);
+  await writeAtomic(path, after);
 }
 
 export const addException = (root: string, added: Exception): Promise<void> => writeExceptions(root, ExceptionOp.Add, [added]);

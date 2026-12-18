@@ -98,6 +98,9 @@ import { aiChat, ReplyTo, type ChatRecord } from '../src/host/ai/ai-chat.ts';
 import { imageStore } from '../src/host/ai/image-store.ts';
 import { PageBridge } from '../src/host/dev-proxy.ts';
 import { pageVariants } from '../src/host/page-variants.ts';
+import { settingsGuard } from '../src/host/settings-safe/settings-guard.ts';
+import { Reason } from '../src/host/settings-safe/snapshot.ts';
+import { settingsUntracked } from '../src/host/settings-safe/settings-tracking.ts';
 import { variantPreviews } from '../src/host/variant-proxy.ts';
 import { tmpdir } from 'node:os';
 import { Policy } from '../src/host/ai/permission-policy.ts';
@@ -122,7 +125,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { backupHome?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -135,6 +138,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let variants: ReturnType<typeof pageVariants>;
   const notes: string[] = [];
   const book = options.session ? sessions({ repo: gitRepo(appRoot), warn: (text) => void notes.push(text) }) : undefined;
+  const guard = options.backupHome ? await settingsGuard({ root: appRoot, home: options.backupHome }) : null;
   const edits = fileEdits(appRoot, undefined, undefined, undefined, () => variants?.active() ?? null, book);
   const preview = variantPreviews({ root: () => appRoot, plan: () => running.plan, launcher: () => launcher, bridge: () => PageBridge.Inject });
   variants = pageVariants({ root: () => appRoot, upstream: () => running.upstream, supported: () => true, proxy: preview.proxy, previews: preview.previews, write: (route, changes) => edits.page(route, changes) });
@@ -767,8 +771,20 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const audited = await impeccableAudit(appRoot).run(m.scope, m.url);
       await reply({ kind: ToView.DesignFindings, scope: m.scope, ...audited });
     }
+    if (m.kind === ToHost.SettingsList && guard) {
+      await reply({ kind: ToView.SettingsBackups, snapshots: await guard.list(), unsafe: await settingsUntracked(appRoot) });
+    }
+    if (m.kind === ToHost.SettingsRestore && guard) {
+      await guard.restore(m.id as string);
+      await reply({ kind: ToView.SettingsBackups, snapshots: await guard.list(), unsafe: false });
+    }
     if (m.kind === ToHost.Undo || m.kind === ToHost.Revert || m.kind === ToHost.Redo) {
-      const out = await (m.kind === ToHost.Redo ? edits.redo() : edits.undo());
+      await guard?.before(Reason.Discard, () => undefined);
+      const all = m.kind === ToHost.Revert && m.id === null;
+      let out = await (m.kind === ToHost.Redo ? edits.redo() : all ? edits.undoKeepingSettings() : edits.undo());
+      while (all && out.ok && edits.canUndo()) {
+        out = await edits.undoKeepingSettings();
+      }
       await history();
       await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '', fromHistory: m.kind !== ToHost.Revert } : { kind: ToView.Edited, ok: false, reason: out.reason });
     }
@@ -777,7 +793,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await history();
     }
     if (m.kind === ToHost.SessionDiscard) {
-      await edits.discardSession();
+      await (guard ? guard.before(Reason.Discard, () => edits.discardSession()) : edits.discardSession());
       await history();
     }
     if (m.kind === ToHost.Plugin) {
@@ -806,6 +822,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const close = async () => {
     closed = true;
+    guard?.dispose();
     await runs?.closeAll();
     externals.stop();
     front.stop();

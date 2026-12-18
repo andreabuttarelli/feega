@@ -100,3 +100,12 @@ Feega warns once that edits are not checkpointed. Editing, Undo and the Changes 
 ## Commit and push
 
 The session is separate from the Changes list's commit area, which commits your working tree. Apply is the quick way to commit exactly what Feega did. See [Commit and push](/editing/commit-and-push/).
+
+## Feega settings are never discarded
+
+Your `.feega/` folder (agents, swarm, flows, design settings) is not part of Discard all or Revert: they never delete or rewrite it. If it changed, the Changes list shows it apart, under **Feega settings**.
+
+Feega also copies `.feega/` before every action that can lose files (Discard all, Revert, switching branch, removing a worktree, applying an agent run) and a couple of seconds after each settings change. Copies go to `.git/feega-backup/` in the project and to `~/.feega/backups/<project>/`, which survives even if the repo is wiped. The last 50 are kept. **Restore Feega settings**, at the bottom of the Changes list, lists them and restores one; the current state is copied first.
+
+While `.feega/` is not committed, the Changes list suggests committing it. Feega never commits it for you.
+

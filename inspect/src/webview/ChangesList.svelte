@@ -10,12 +10,14 @@
   import { WordKind, wordDiff } from '../host/visual/word-diff';
   import BlastBadge from './BlastBadge.svelte';
   import DiffView from './DiffView.svelte';
+  import FeegaSettings from './FeegaSettings.svelte';
   import GitCommit from './GitCommit.svelte';
+  import { isSettings } from '../host/settings-safe/settings-path';
   import { git } from './git-state.svelte';
   import SyncNotice from './SyncNotice.svelte';
   import { visual } from './visual-state.svelte';
 
-  let { changes, asking = null, copyable = false, onselect, onopen, ondiff, onrevert, onrevertall, onscm, onai, onvisual = () => undefined, onreview = () => undefined, onfix = () => undefined, oncopy = () => undefined }: { changes: ChangeRow[]; asking?: number | null; copyable?: boolean; onselect: (source: Source) => void; onopen: (source: Source) => void; ondiff: (id: number) => void; onrevert: (id: number) => void; onrevertall: () => void; onscm: () => void; onai: () => void; onvisual?: (id: number) => void; onreview?: (id: number) => void; onfix?: (id: number) => void; oncopy?: () => void } = $props();
+  let { changes: allChanges, asking = null, copyable = false, onselect, onopen, ondiff, onrevert, onrevertall, onscm, onai, onvisual = () => undefined, onreview = () => undefined, onfix = () => undefined, oncopy = () => undefined }: { changes: ChangeRow[]; asking?: number | null; copyable?: boolean; onselect: (source: Source) => void; onopen: (source: Source) => void; ondiff: (id: number) => void; onrevert: (id: number) => void; onrevertall: () => void; onscm: () => void; onai: () => void; onvisual?: (id: number) => void; onreview?: (id: number) => void; onfix?: (id: number) => void; oncopy?: () => void } = $props();
 
   const AT = /^(.+):(\d+):(\d+)$/;
   const sourceOf = (at: string): Source | null => {
@@ -25,6 +27,9 @@
   const timeOf = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const countsOf = (file: FileDiff) => diffStat(file).split(' ').slice(-2).join(' ');
   const shortAt = (at: string) => at.split('/').pop() ?? at;
+
+  const settingsRows = $derived(allChanges.filter((change) => change.files.length > 0 && change.files.every(isSettings)));
+  const changes = $derived(allChanges.filter((change) => !settingsRows.includes(change)));
 
   const ALL = -1;
   const REVERT_TIMEOUT_MS = 30_000;
@@ -243,6 +248,7 @@
         {/if}
       </div>
     {/each}
+    <FeegaSettings rows={settingsRows} />
   </div>
   <div class="dock" data-testid="changes-dock">
     <GitCommit {changes} {onai} {onscm} />

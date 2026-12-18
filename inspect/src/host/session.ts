@@ -59,6 +59,9 @@ import { ghHost } from './agent-runs/gh-host';
 import { gitEditTrees } from './edit-destination/git-edit-trees';
 import { reviewNote } from './proposals/review-note';
 import { watchUnder } from './variants-watch';
+import { Reason } from './settings-safe/settings-backup';
+import { settingsGuard, type SettingsGuard } from './settings-safe/settings-guard';
+import { settingsUntracked } from './settings-safe/settings-tracking';
 import { runnerOf } from './git-runner';
 import { scan } from './signals/scan';
 import { chatProposals } from './proposals/chat-route';
@@ -353,6 +356,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let app = startApp;
   const rootOf = () => (app === null ? workspace : join(workspace, app));
   let root = rootOf();
+  const guardAt = (dir: string): Promise<SettingsGuard | null> => (platform.backupHome ? settingsGuard({ root: dir, home: platform.backupHome }).catch(() => null) : Promise.resolve(null));
+  let settingsNow = guardAt(root);
+  const guarded = async <T>(reason: Reason, run: () => Promise<T> | T): Promise<T> => {
+    const guard = await settingsNow;
+
+    return guard ? guard.before(reason, run) : run();
+  };
+  const safeTrees = (trees: Worktrees): Worktrees => ({ ...trees, remove: (checkout) => guarded(Reason.Worktree, () => trees.remove(checkout)) });
   let starts = 0;
   let cancel: AbortController | null = null;
   let signing: AbortController | null = null;
@@ -422,7 +433,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const worktreesNow = (): Worktrees => {
     const at = () => platform.agentWorktrees!(root);
 
-    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => at().remove(checkout), leftovers: () => at().leftovers() };
+    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
   };
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
   const warmable = (runs: RunView[]) => runs.flatMap((run) => {
@@ -437,7 +448,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         branch: async () => (await gitEditTrees(root).probe()).branch,
         base: async () => (await book?.tip()) ?? null,
         working: (path) => readFile(join(root, path)).catch(() => null),
-        apply: (changes, by) => agentApplied(changes, by),
+        apply: (changes, by) => guarded(Reason.Apply, () => agentApplied(changes, by)),
         post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
       })
@@ -453,7 +464,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const destination = platform.editWorktrees && platform.editTrees
     ? editDestination({
         trees: platform.editTrees(project),
-        worktrees: platform.editWorktrees(project),
+        worktrees: safeTrees(platform.editWorktrees(project)),
         stored: {
           load: () => {
             const kept = platform.stored<{ project: string; saved: SavedDestination }>(Stored.EditDestination);
@@ -588,9 +599,29 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return !out ? { outcome: EditOutcome.Failed, text: 'There is no session.' } : out.ok ? { outcome: EditOutcome.Done, text: appliedText(out) } : { outcome: EditOutcome.Failed, text: out.reason };
   }
 
+  const settingsNoticeSeen = () => platform.stored<boolean>(Stored.SettingsNotice) === true;
+
+  async function showSettings() {
+    const guard = await settingsNow;
+    const unsafe = guard !== null && !settingsNoticeSeen() && (await settingsUntracked(root));
+    await post({ kind: ToView.SettingsBackups, snapshots: guard ? await guard.list() : [], unsafe });
+  }
+
+  async function restoreSettings(id: string) {
+    const guard = await settingsNow;
+    await guard?.restore(id);
+    await platform.notify('Feega settings restored.');
+    await showSettings();
+  }
+
+  async function dismissSettingsNotice() {
+    await platform.store(Stored.SettingsNotice, true);
+    await showSettings();
+  }
+
   async function discardSession() {
     reverted();
-    await edited(await edits.discardSession(), null, Replay.History);
+    await edited(await guarded(Reason.Discard, () => edits.discardSession()), null, Replay.History);
   }
 
   const reviews = new Map<number, { summary: string; diffs: FileDiff[] }>();
@@ -1500,10 +1531,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
   async function revert(id: number | null) {
+    await guarded(Reason.Discard, () => undefined);
     if (id === null) {
       let last: Written | null = null;
       while (edits.canUndo()) {
-        last = await undone();
+        reverted();
+        last = await edits.undoKeepingSettings();
         if (!last.ok) {
           break;
         }
@@ -1586,6 +1619,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   function rebind(history: History) {
     root = rootOf();
+    void settingsNow.then((guard) => guard?.dispose());
+    settingsNow = guardAt(root);
     book = bookAt(root);
     edits = editsAt(root, history);
     usages.dispose();
@@ -1982,6 +2017,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Redo]: () => edits.redo().then((out) => edited(out, null, Replay.History)),
     [ToHost.SessionApply]: applySession,
     [ToHost.SessionDiscard]: discardSession,
+    [ToHost.SettingsList]: showSettings,
+    [ToHost.SettingsRestore]: (m) => restoreSettings(m.id),
+    [ToHost.SettingsNoticeDismiss]: dismissSettingsNotice,
     [ToHost.EditDestination]: (m) => destination?.choose(m.destination),
     [ToHost.EditEnd]: (m) => destination?.end(m.ending),
     [ToHost.EditAnswer]: (m) => userAsks.answer(m.id, m.yes),
@@ -2045,9 +2083,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
     [ToHost.GitFix]: (m) => agentFixes(m.agent),
     [ToHost.GitBranches]: () => branchesNow.show(),
-    [ToHost.GitSwitch]: (m) => branchesNow.switchBranch(m.name),
-    [ToHost.GitBranchNew]: (m) => branchesNow.createBranch(m.name),
-    [ToHost.GitCheckoutCommit]: (m) => branchesNow.checkoutCommit(m.sha),
+    [ToHost.GitSwitch]: (m) => guarded(Reason.Switch, () => branchesNow.switchBranch(m.name)),
+    [ToHost.GitBranchNew]: (m) => guarded(Reason.Switch, () => branchesNow.createBranch(m.name)),
+    [ToHost.GitCheckoutCommit]: (m) => guarded(Reason.Switch, () => branchesNow.checkoutCommit(m.sha)),
     [ToHost.GitOpenWorktree]: (m) => branchesNow.openWorktree(m.path),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
@@ -2279,6 +2317,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     attachUrl,
     addPlugin: installPlugin,
     stop: async () => {
+      void settingsNow.then((guard) => guard?.dispose());
       stopAccountWatch?.();
       forgetOauth();
       close();
