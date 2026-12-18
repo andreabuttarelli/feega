@@ -130,10 +130,27 @@ Optional upgrades: Large +USD 10 / EUR 10, XL +USD 25 / EUR 25 per month. The ma
 
 ### Pricing
 
-- Free, EUR 0: the full editor on your own machine or your own host.
-- Pro, USD 25 / EUR 25 per month per developer (USD 20 / EUR 20 per month billed annually), a fixed price per currency, not converted: the team cloud machine; team, Studio and sync; USD 5 / EUR 5 per month of included Feega AI credits, then prepaid top-ups (EUR 10, 25, 50) at a 20 to 30% markup via OpenRouter, with a per-user spend cap and an alert at 80%. Users' own subscriptions remain the default.
-- Editors and viewers are free.
-- No grandfathered EUR 15 price. Before launch, verify in Stripe that there are no active subscriptions.
+No seats. Pricing is per workspace; members and clients are unlimited and free. Two subscriptions: software, and optional AI credits.
+
+Software, per workspace:
+
+| Plan | Monthly | Annual (per month) | Compute included |
+|---|---|---|---|
+| Free | EUR 0 | n/a | self-hosted / own machine |
+| Pro | EUR 15 | EUR 12 | EUR 5 |
+| Studio | EUR 49 | EUR 39 | EUR 20 |
+| Business | EUR 99 | EUR 79 | EUR 50 |
+
+- Pro has a 7-day free trial.
+- Compute upgrades: +EUR 25, +EUR 50, +EUR 100, then Enterprise custom. Each tier is shown as machine hours, CPU/RAM, concurrent sandboxes and storage, never as euros.
+- Compute billing requires cloud host mode. Until it exists, only software and AI credits are sellable.
+
+AI credits, an optional second subscription: Starter EUR 20, Creator EUR 50, Power EUR 100, Ultra EUR 200 per month.
+
+- Routed through Vercel AI Gateway at provider list price, no markup on tokens. The margin comes from the software plans.
+- Vercel AI Gateway charges no markup and no platform fee on tokens, BYOK included; BYOK needs the paid tier and purchased credits, and failed BYOK requests fall back to system credentials charged to the balance. Sources: https://vercel.com/docs/ai-gateway/pricing and https://vercel.com/docs/ai-gateway/faq (via Context7, 2026-12-19).
+- Open decision: Stripe fees (about 1.5 to 3%) make credits at cost lose money. Either a credit subscription grants slightly less than face value, or the software margin absorbs the fee.
+- Users' own Claude/ChatGPT subscriptions remain the default.
 
 ### Cloud is the same host
 
