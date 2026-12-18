@@ -1,5 +1,5 @@
 import { access, mkdir, readdir, rm, symlink } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { runnerOf, type Run } from '../git-runner';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
@@ -34,19 +34,31 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
 
   const homeOf = async (id: string) => join(dirname(await top()), HOME_DIR, id);
 
-  async function linkDependencies(from: string, to: string) {
-    const source = join(from, DEPENDENCIES);
-    const target = join(to, DEPENDENCIES);
-    if (!(await exists(source)) || (await exists(target))) {
+  async function dependencyDirs(): Promise<string[]> {
+    const listed = nul(await must(await top(), ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']));
+
+    return listed.map((path) => path.replace(/\/$/, '')).filter((path) => basename(path) === DEPENDENCIES);
+  }
+
+  async function linkDependencies(from: string, to: string, path: string) {
+    const source = join(from, path);
+    const target = join(to, path);
+    if (await exists(target)) {
       return;
     }
 
-    await mkdir(target);
+    await mkdir(target, { recursive: true });
     const entries = (await readdir(source)).filter((entry) => !OWN_CACHES.has(entry));
     await Promise.all(entries.map((entry) => symlink(join(source, entry), join(target, entry))));
-    if ((await run(to, ['check-ignore', '-q', DEPENDENCIES])).code !== 0) {
+    if ((await run(to, ['check-ignore', '-q', path])).code !== 0) {
       await rm(target, { recursive: true });
     }
+  }
+
+  async function linkSiblings(origin: string, shelf: string) {
+    const skipped = new Set([HOME_DIR, basename(origin)]);
+    const siblings = (await readdir(dirname(origin))).filter((entry) => !skipped.has(entry));
+    await Promise.all(siblings.map((entry) => symlink(join(dirname(origin), entry), join(shelf, entry)).catch(() => undefined)));
   }
 
   async function add(id: string, rev: string): Promise<Checkout> {
@@ -54,8 +66,11 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     const branch = `${branchRoot}${id}`;
     await must(root, ['worktree', 'add', '-q', '-b', branch, home, rev]);
     const dir = join(home, await prefix());
-    await linkDependencies(await top(), home);
-    await linkDependencies(root, dir);
+    const origin = await top();
+    await linkSiblings(origin, dirname(home));
+    for (const path of await dependencyDirs()) {
+      await linkDependencies(origin, home, path);
+    }
 
     return { id, home, dir, branch, base: rev };
   }
