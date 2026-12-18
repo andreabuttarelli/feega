@@ -15,3 +15,12 @@ export enum McpScope {
 export type McpEntry = ParsedMcp & { source: string; scope: McpScope };
 
 export type McpApprovals = { enabled: string[]; disabled: string[]; disabledUser: string[]; all: boolean };
+
+export enum McpStatus {
+  Passed = 'added by Feega',
+  ReadByAgent = 'read by the agent',
+  NeedsApproval = 'needs approval',
+  Disabled = 'disabled'
+}
+
+export type McpRow = { name: string; transport: McpTransport; source: string; scope: McpScope; status: McpStatus };

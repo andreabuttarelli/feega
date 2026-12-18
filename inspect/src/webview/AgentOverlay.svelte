@@ -71,7 +71,7 @@
       {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
     {/snippet}
     {#snippet panel()}
-      {#if def}<AgentSettings {def} {onsave} {onremove} />{/if}
+      {#if def}<AgentSettings {def} {onsave} {onremove} {tohost} />{/if}
     {/snippet}
     {#snippet actions()}
       {#if def}<RailTip label="Agent settings" side="bottom"><button type="button" class="icon" class:on={settings} aria-label="Agent settings" aria-pressed={settings} data-testid="overlay-settings" onclick={() => (settings = !settings)}><Settings size={14} /></button></RailTip>{/if}

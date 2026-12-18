@@ -73,6 +73,20 @@ describe('the AI panel in the session', () => {
     expect(listed && listed.kind === ToView.AiAgents && listed.agents.filter((a) => a.installed).map((a) => a.id)).toEqual([AcpId.OpenCode]);
   });
 
+  it('answers what an agent has loaded: the skills and tool servers of the project', async () => {
+    const { send, sent, dir, session } = setup();
+    mkdirSync(join(dir, '.claude/skills/deploy'), { recursive: true });
+    writeFileSync(join(dir, '.claude/skills/deploy/SKILL.md'), '---\nname: deploy\ndescription: ship\n---\n');
+    writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'db' } } }));
+
+    await send({ kind: ToHost.AgentToolsAsk, agent: AcpId.Claude });
+    await eventually(() => sent.some((m) => m.kind === ToView.AgentTools));
+
+    const answer = sent.find((m) => m.kind === ToView.AgentTools);
+    expect(answer && answer.kind === ToView.AgentTools && [answer.tools.skills.map((s) => s.name), answer.tools.mcp.map((m) => m.name)]).toEqual([['deploy'], ['db']]);
+    await session.stop();
+  });
+
   it('opens the agent, streams a reply and returns to ready', async () => {
     const { send, events, states, session } = setup();
 

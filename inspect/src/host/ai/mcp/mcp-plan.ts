@@ -1,8 +1,6 @@
 import { AcpId } from '../acp-agents';
 import type { McpServerSpec } from '../agent-session';
-import { McpScope, McpTransport, type McpApprovals, type McpEntry } from './mcp-types';
-
-export type McpRow = { name: string; transport: McpTransport; source: string; scope: McpScope; approved: boolean };
+import { McpScope, McpStatus, McpTransport, type McpApprovals, type McpEntry, type McpRow } from './mcp-types';
 
 const FEEGA_SERVER = 'feega';
 
@@ -46,5 +44,17 @@ export const planMcp = (agent: AcpId, entries: McpEntry[], approvals: McpApprova
   return out;
 };
 
-export const listMcp = (entries: McpEntry[], approvals: McpApprovals): McpRow[] =>
-  entries.map(({ name, transport, source, scope, ...rest }) => ({ name, transport, source, scope, approved: approved({ name, transport, source, scope, ...rest }, approvals) }));
+const statusOf = (agent: AcpId, entry: McpEntry, approvals: McpApprovals): McpStatus => {
+  const disabled = entry.scope === McpScope.Project ? approvals.disabled.includes(entry.name) : approvals.disabledUser.includes(entry.name);
+  if (disabled) {
+    return McpStatus.Disabled;
+  }
+  if (!approved(entry, approvals)) {
+    return McpStatus.NeedsApproval;
+  }
+
+  return passed(agent, entry) ? McpStatus.Passed : McpStatus.ReadByAgent;
+};
+
+export const listMcp = (agent: AcpId, entries: McpEntry[], approvals: McpApprovals): McpRow[] =>
+  entries.map((entry) => ({ name: entry.name, transport: entry.transport, source: entry.source, scope: entry.scope, status: statusOf(agent, entry, approvals) }));

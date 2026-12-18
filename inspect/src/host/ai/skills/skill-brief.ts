@@ -19,6 +19,8 @@ const loadsItself = (native: Native, skill: Skill, cwdProject: string): boolean 
   return skill.scope === SkillScope.User || native.otherProjects || skill.root === cwdProject;
 };
 
+export const loadsNatively = (agent: AcpId, skill: Skill, cwdProject: string): boolean => loadsItself(NATIVE[agent] ?? NONE, skill, cwdProject);
+
 export const skillsFor = (agent: AcpId, skills: Skill[], cwdProject: string): Skill[] => {
   const native = NATIVE[agent] ?? NONE;
   const seen = new Set<string>();

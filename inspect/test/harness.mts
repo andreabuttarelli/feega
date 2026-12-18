@@ -75,6 +75,7 @@ import { listComponents } from '../src/host/component-list.ts';
 import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
 import { AcpId } from '../src/host/ai/acp-agents.ts';
+import { agentTools } from '../src/host/ai/agent-tools.ts';
 import { agentImportHost, type ImportState } from '../src/host/agent-import/host.ts';
 import { loadAgents } from '../src/host/agent-files.ts';
 import { randomUUID } from 'node:crypto';
@@ -643,6 +644,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AiConfig) {
       await ai?.setConfig(m.id as string, (m as unknown as { value: string }).value);
+    }
+    if (m.kind === ToHost.AgentToolsAsk) {
+      reply({ kind: ToView.AgentTools, tools: await agentTools((m as unknown as { agent: AcpId }).agent, options.agentHome ?? '/nonexistent', appRoot) });
     }
     if (m.kind === ToHost.AiPolicy) {
       ai?.setPolicy((m as unknown as { policy: Policy }).policy);

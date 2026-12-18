@@ -176,6 +176,7 @@ import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
+import { agentTools } from './ai/agent-tools';
 import { loadMcp } from './ai/mcp/mcp-sources';
 import { planMcp } from './ai/mcp/mcp-plan';
 import { editorMcp } from './ai/editor-mcp';
@@ -2357,6 +2358,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiRetry]: (m) => void ai.retry(m.chat),
     [ToHost.AiRelease]: (m) => ai.release(m.chat),
     [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),
+    [ToHost.AgentToolsAsk]: (m) => void agentTools(m.agent as AcpId, userHome, root).then((tools) => post({ kind: ToView.AgentTools, tools })),
     [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 

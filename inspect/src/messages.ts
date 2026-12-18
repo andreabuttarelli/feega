@@ -9,6 +9,7 @@ import type { Entered } from './host/agent-runs/entry';
 import type { RunView } from './host/agent-runs/run-view';
 import type { TreeSwitch } from './host/tree-switch';
 import type { ProposedSkill } from './host/ai/skills/skill-proposals';
+import type { AgentTools } from './host/ai/agent-tools-types';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
@@ -587,6 +588,7 @@ export enum ToHost {
   AiConfig = 'ai-config',
   AiPolicy = 'ai-policy',
   SkillDecide = 'skill-decide',
+  AgentToolsAsk = 'agent-tools-ask',
   AiOpen = 'ai-open',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
@@ -880,6 +882,7 @@ export enum ToView {
   Partial = 'partial',
   AiEvent = 'ai-event',
   SkillProposals = 'skill-proposals',
+  AgentTools = 'agent-tools',
   AiPolicy = 'ai-policy',
   AiChats = 'ai-chats',
   AiChat = 'ai-chat',
@@ -1214,6 +1217,7 @@ export type HostMessage =
   | { kind: ToHost.AiConfig; id: string; value: string; chat?: string }
   | { kind: ToHost.AiPolicy; policy: Policy }
   | { kind: ToHost.SkillDecide; name: string; decision: SkillDecision }
+  | { kind: ToHost.AgentToolsAsk; agent: string }
   | { kind: ToHost.AiOpen; chat: string }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
@@ -1365,6 +1369,7 @@ export type ViewMessage =
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
+  | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AgentRuns; runs: RunView[] }

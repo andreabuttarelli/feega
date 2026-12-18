@@ -3,10 +3,14 @@
   import { ai } from './ai-state.svelte';
   import { ChatDetail, DETAIL_RULES } from '../chat-detail';
   import { chatDetail, chooseDetail } from './chat-detail.svelte';
+  import AgentTools from './AgentTools.svelte';
+  import { ToHost, type HostMessage } from '../messages';
 
-  type Props = { def: AgentDef; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void };
+  type Props = { def: AgentDef; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; tohost?: (message: HostMessage) => void };
 
-  let { def, onsave, onremove }: Props = $props();
+  let { def, onsave, onremove, tohost = () => undefined }: Props = $props();
+
+  $effect(() => tohost({ kind: ToHost.AgentToolsAsk, agent: def.provider }));
 
   const providers = $derived(ai.agents.filter((agent) => agent.installed));
 </script>
@@ -30,6 +34,7 @@
       {/each}
     </div>
   </div>
+  <AgentTools tools={ai.tools[def.provider]} />
   <button type="button" class="del" data-testid="agent-delete" onclick={() => onremove(def)}>Delete agent</button>
 </div>
 

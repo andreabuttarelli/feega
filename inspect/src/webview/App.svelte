@@ -2778,6 +2778,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiEvent]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
     [ToView.SkillProposals]: aiHeard,
+    [ToView.AgentTools]: aiHeard,
     [ToView.Adapters]: (m) => (adapters = m.rows),
     [ToView.AiChats]: aiHeard,
     [ToView.Git]: gitHeard,

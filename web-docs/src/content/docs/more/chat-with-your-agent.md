@@ -124,6 +124,10 @@ Every agent gets Feega's own tools plus the MCP servers you already set up.
 - A server in a project file is passed only if you approved it in Claude Code, or approved all project servers, and did not disable it. A server you disabled for the project is dropped.
 - A server found twice, by name or by command, is passed once. Env values and headers go to the agent as they are and are never logged or shown.
 
+## What an agent has loaded
+
+Open an agent's settings (the gear in its header) to see **Skills** and **MCP servers** for the provider it runs on. Each skill shows where it lives and whether the agent loads it itself or Feega lists it in the first message. Each server shows its config file and whether Feega adds it, the agent reads it itself, it needs your approval in Claude Code, or you disabled it. The list is read only and never shows env values or headers.
+
 ## Dictation
 
 On macOS, Windows and Linux, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.

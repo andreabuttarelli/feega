@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AcpId } from '../acp-agents';
-import { McpScope, McpTransport, type McpApprovals, type McpEntry } from './mcp-types';
+import { McpScope, McpStatus, McpTransport, type McpApprovals, type McpEntry } from './mcp-types';
 import { listMcp, planMcp } from './mcp-plan';
 
 const entry = (name: string, scope: McpScope, source: string, extra: Partial<McpEntry> = {}): McpEntry => ({ name, transport: McpTransport.Stdio, command: name, args: [], env: { KEY: `secret-${name}` }, url: '', headers: {}, source, scope, ...extra });
@@ -63,13 +63,18 @@ describe('which servers Feega passes to an agent', () => {
 
 describe('the list shown to the user', () => {
   it('names each server and where it comes from, and never carries env or headers', () => {
-    const rows = listMcp(all, { ...NONE, enabled: ['proj'] });
+    const rows = listMcp(AcpId.Goose, all, { ...NONE, enabled: ['proj'] });
 
     expect(rows.map((r) => [r.name, r.source])).toEqual([['proj', '.mcp.json'], ['local', '~/.claude.json (project)'], ['global', '~/.claude.json'], ['codexy', '~/.codex/config.toml']]);
     expect(JSON.stringify(rows)).not.toContain('secret');
   });
 
-  it('marks a project server that waits for approval', () => {
-    expect(listMcp(all, NONE).find((r) => r.name === 'proj')?.approved).toBe(false);
+  it('says how each reaches the agent', () => {
+    const status = (agent: AcpId, approvals: McpApprovals) => Object.fromEntries(listMcp(agent, all, approvals).map((r) => [r.name, r.status]));
+
+    expect(status(AcpId.Goose, NONE)).toEqual({ proj: McpStatus.NeedsApproval, local: McpStatus.Passed, global: McpStatus.Passed, codexy: McpStatus.Passed });
+    expect(status(AcpId.Codex, { ...NONE, enabled: ['proj'] })).toMatchObject({ proj: McpStatus.Passed, codexy: McpStatus.ReadByAgent });
+    expect(status(AcpId.Claude, NONE)).toMatchObject({ global: McpStatus.ReadByAgent });
+    expect(status(AcpId.Goose, { ...NONE, disabled: ['proj'], disabledUser: ['global'] })).toMatchObject({ proj: McpStatus.Disabled, global: McpStatus.Disabled });
   });
 });
