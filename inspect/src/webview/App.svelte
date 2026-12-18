@@ -237,7 +237,6 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import PagesAndLayers from './PagesAndLayers.svelte';
   import { DEFAULT_PAGES_SHARE } from './split';
   import PagesCanvas from './PagesCanvas.svelte';
-  import ScanSearch from '@lucide/svelte/icons/scan-search';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import { deviceChoice, deviceModeOf, pageCommand } from './flow-devices.svelte';
   import SiteChecks from './SiteChecks.svelte';
@@ -4116,7 +4115,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {#if !hides(Part.TopBar)}
     {/if}
     </div>
-    {#if shown === ViewKind.PagesCanvas && pageFocus === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{:else if shown === ViewKind.PagesCanvas}<div class="tb-flows"><button type="button" class="icon" title="Play the page (P)" aria-label="Play" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={15} /></button><button type="button" class="icon" class:on={siteChecks.markers} aria-label="Checks" title="Show the problems on the page" data-testid="canvas-checks" onclick={() => (siteChecks.markers = !siteChecks.markers)}><ScanSearch size={15} /></button></div>{/if}
+    {#if shown === ViewKind.PagesCanvas && pageFocus === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
     {#if !hides(Part.Navigation)}
@@ -4141,15 +4140,15 @@ import { FocusMode, type MountStatus } from './page-bridge';
     {/if}
     {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
     <div class="tb-optional">
-    {#if !hides(Part.DeviceSize)}<DeviceBar {size} {fit} onsize={shown === ViewKind.PagesCanvas ? focusDevice : pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
+    {#if !hides(Part.DeviceSize) && (!pageViewShown || playNav.active)}<DeviceBar {size} {fit} onsize={shown === ViewKind.PagesCanvas ? focusDevice : pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
     </div>
     {#if isViewOnly(account)}<span class="zoom" data-testid="view-only">View only</span>{/if}
-    {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     {/if}
     </div>
     <div class="tb-right">
+    {#if pageViewShown}<button type="button" class="tb-record tb-play" title="Play the page (P)" data-testid="page-play" onclick={() => pageCommand.play++}><Play size={14} />Play</button>{/if}
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}

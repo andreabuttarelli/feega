@@ -144,6 +144,21 @@
     box-shadow: inset 0 0 0 1.5px var(--ui-accent);
   }
 
+  .swipe,
+  .swipe:hover {
+    background: none;
+    color: var(--ui-text-2);
+  }
+
+  .swipe:hover,
+  .swipe.on {
+    color: var(--ui-text);
+  }
+
+  .swipe.on {
+    box-shadow: none;
+  }
+
   .swipe.pulse {
     animation: swipe-pulse 800ms ease-in-out 2;
   }
@@ -205,13 +220,12 @@
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-md, 8px);
-    background: var(--box-fill);
+    background: none;
     color: var(--ui-text-2);
     cursor: pointer;
   }
 
   .add:hover {
     color: var(--ui-text);
-    background: var(--box-fill-hover);
   }
 </style>
