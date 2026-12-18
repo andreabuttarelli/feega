@@ -27,7 +27,7 @@
 
 {#each cards as card (card.key)}
   <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
-    <figcaption><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
+    <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
       {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">No picture</span>{/if}
     </button>
@@ -162,8 +162,11 @@
     left: 0;
     padding-top: calc(10px / var(--zoom));
     color: var(--ui-text-2);
+    right: 0;
+    overflow: hidden;
     font-size: max(var(--label), 22px);
     white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   figcaption b {
