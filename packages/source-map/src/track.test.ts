@@ -8,7 +8,7 @@ const SOURCE = 'src/Hero.svelte:2:3';
 function pageWithLayout() {
   const win = new JSDOM(`<body><h1 data-feega-src="${SOURCE}">Title</h1></body>`).window;
   const frames: (() => void)[] = [];
-  Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} disconnect() {} } });
+  Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
   win.HTMLElement.prototype.getBoundingClientRect = function () {
     const font = win.getComputedStyle(this).fontSize;
     const size = font.endsWith('px') ? parseFloat(font) : 16;
@@ -53,7 +53,7 @@ describe('scroll, including a box that scrolls on its own', () => {
     const win = new JSDOM(`<body><div id="box"><h1 data-feega-src="${SOURCE}">Title</h1></div></body>`).window;
     const frames: (() => void)[] = [];
     let shift = 0;
-    Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} disconnect() {} } });
+    Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
     win.HTMLElement.prototype.getBoundingClientRect = function () {
       return { x: 4, y: 80 - shift, width: 100, height: 20, top: 80 - shift, left: 4, right: 104, bottom: 100 - shift, toJSON() {} } as DOMRect;
     };
@@ -77,7 +77,7 @@ describe('a repeated element', () => {
   it('follows the instance it was given, not the first one', () => {
     const win = new JSDOM(`<body>${[10, 20, 30].map((h) => `<li data-feega-src="${SOURCE}" data-h="${h}">x</li>`).join('')}</body>`).window;
     const frames: (() => void)[] = [];
-    Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} disconnect() {} } });
+    Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
     win.HTMLElement.prototype.getBoundingClientRect = function () {
       const height = Number(this.getAttribute('data-h'));
       return { x: 0, y: 0, width: 100, height, top: 0, left: 0, right: 100, bottom: height, toJSON() {} } as DOMRect;
@@ -106,7 +106,7 @@ describe('a source without a column', () => {
   it('prefers the exact column when the line has two elements', () => {
     const win = new JSDOM('<body><i data-feega-src="a.svelte:2:3" data-h="10">x</i><b data-feega-src="a.svelte:2:9" data-h="20">y</b></body>').window;
     const frames: (() => void)[] = [];
-    Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} disconnect() {} } });
+    Object.assign(win, { requestAnimationFrame: (run: () => void) => frames.push(run), ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
     win.HTMLElement.prototype.getBoundingClientRect = function () {
       const height = Number(this.getAttribute('data-h'));
       return { x: 0, y: 0, width: 100, height, top: 0, left: 0, right: 100, bottom: height, toJSON() {} } as DOMRect;
@@ -129,5 +129,76 @@ describe('a source without a column', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0]).not.toBeNull();
+  });
+});
+
+describe('many followed elements', () => {
+  const SLOTS = 40;
+  const sources = Array.from({ length: SLOTS }, (_, i) => `src/Card.svelte:${i + 1}:3`);
+
+  function crowdedPage() {
+    const win = new JSDOM(`<body>${sources.map((s) => `<p data-feega-src="${s}">x</p>`).join('')}</body>`).window;
+    const frames: (() => void)[] = [];
+    const observed = new Set<Element>();
+    Object.assign(win, {
+      requestAnimationFrame: (run: () => void) => frames.push(run),
+      ResizeObserver: class {
+        observe(el: Element) {
+          observed.add(el);
+        }
+        unobserve(el: Element) {
+          observed.delete(el);
+        }
+        disconnect() {
+          observed.clear();
+        }
+      }
+    });
+    let lookups = 0;
+    const query = win.document.querySelectorAll.bind(win.document);
+    win.document.querySelectorAll = ((selector: string) => (lookups++, query(selector))) as typeof win.document.querySelectorAll;
+
+    return { win, observed, lookups: () => lookups, flushFrame: () => frames.splice(0).forEach((f) => f()) };
+  }
+
+  it('following them one by one looks each up once in the frame, not once per follow', () => {
+    const page = crowdedPage();
+    const tracker = trackRects(page.win, () => undefined);
+
+    sources.forEach((source, i) => tracker.follow(`problem:${i}`, source));
+    page.flushFrame();
+
+    expect(page.lookups()).toBeLessThanOrEqual(SLOTS);
+  });
+
+  it('a burst of page mutations costs one lookup per element in the next frame', async () => {
+    const page = crowdedPage();
+    const tracker = trackRects(page.win, () => undefined);
+    sources.forEach((source, i) => tracker.follow(`problem:${i}`, source));
+    page.flushFrame();
+    const before = page.lookups();
+
+    for (let i = 0; i < 10; i++) {
+      page.win.document.body.setAttribute('data-n', String(i));
+      await Promise.resolve();
+    }
+    page.flushFrame();
+
+    expect(page.lookups() - before).toBeLessThanOrEqual(SLOTS);
+  });
+
+  it('keeps watching the size of every followed element, also after hot reload', async () => {
+    const page = crowdedPage();
+    const tracker = trackRects(page.win, () => undefined);
+    sources.forEach((source, i) => tracker.follow(`problem:${i}`, source));
+    page.flushFrame();
+    expect(page.observed.size).toBe(SLOTS);
+
+    page.win.document.body.innerHTML = sources.map((s) => `<p data-feega-src="${s}">y</p>`).join('');
+    await Promise.resolve();
+    page.flushFrame();
+
+    expect(page.observed.size).toBe(SLOTS);
+    expect([...page.observed].every((el) => el.isConnected)).toBe(true);
   });
 });
