@@ -27,6 +27,7 @@ import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
 
 const HEIGHT_POLL_MS = 500;
+const HEIGHT_POLL_COUNT = 120;
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
@@ -310,10 +311,12 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
   if (!nested) {
     let reported = 0;
-    win.setInterval(() => {
+    let polls = 0;
+    const timer = win.setInterval(() => {
       const documentHeight = doc.documentElement.scrollHeight;
       documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight });
       reported = documentHeight;
+      ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
     }, HEIGHT_POLL_MS);
   }
   if (!nested) {
