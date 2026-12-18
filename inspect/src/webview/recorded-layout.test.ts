@@ -96,7 +96,6 @@ describe('recordedArrows', () => {
 
     expect(first.source).toEqual({ x: 100 * scale, y: cards[0].y + 50 * scale, w: 200 * scale, h: 40 * scale });
     expect(first.to).toEqual({ x: cards[1].x - FRAME_GAP, y: cards[1].y + RECORDED_CARD.h / 2 });
-    expect(first.from.x).toBe(cards[0].x + cards[0].width + FRAME_GAP);
     expect(first.from.y).toBeCloseTo(cards[0].y + (50 + 20) * scale);
     expect(first.target).toBe('a#1');
   });

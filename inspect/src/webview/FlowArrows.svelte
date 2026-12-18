@@ -63,7 +63,7 @@
 
   .line {
     fill: none;
-    stroke: var(--ui-text-2);
+    stroke: var(--ui-accent);
     stroke-width: 1.5px;
     stroke-linecap: round;
     stroke-opacity: var(--line-alpha);
@@ -112,7 +112,7 @@
   }
 
   .head {
-    fill: var(--ui-text-2);
+    fill: var(--ui-accent);
     fill-opacity: 0.9;
   }
 
