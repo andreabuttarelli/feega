@@ -18,9 +18,10 @@ import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
 import { dictation } from '../src/host/dictation/dictation.ts';
 import { talkHost } from '../src/host/talk/talk-host.ts';
+import { voiceSetup } from '../src/host/dictation/voice-setup.ts';
 import { streamerOf, type Streamer } from '../src/host/dictation/streamer.ts';
 import { HelperEventKind, type HelperEvent } from '../src/host/dictation/dictation-events.ts';
-import { Browser, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
+import { Browser, DictationState, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type ViewMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
 import { shownFor, watchServer } from '../src/host/server-watch.ts';
@@ -115,7 +116,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string };
+export type PanelOptions = { opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup> };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -163,7 +164,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let wordsSoFar = 0;
   const streamed = streamerOf({ partial: async () => spokenWords.slice(0, ++wordsSoFar).join(' '), every: (run) => { const timer = setInterval(run, 500); return () => clearInterval(timer); }, clock: () => Date.now() });
   const stream: Streamer = (audio, on) => ((wordsSoFar = 0), streamed(audio, on));
-  const voice = dictation({ supported: async () => true, recordingPath: () => '/tmp/harness.caf', spawn: fakeMic, transcribe: heardAloud, stream, post: (m) => void deliver(m) });
+  const setup = options.voiceSetup?.((m) => void deliver(m));
+  const voice = dictation({ readiness: setup?.readiness ?? (async () => DictationState.Ready), recordingPath: () => '/tmp/harness.caf', spawn: fakeMic, transcribe: heardAloud, stream, post: (m) => void deliver(m) });
   const talkFiles = new Map<string, string>();
   const talkSent: string[] = [];
   const talk = talkHost({
@@ -420,7 +422,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await voice.probe();
     }
     if (m.kind === ToHost.TalkStart) {
-      await talk.start();
+      (await (setup?.ready() ?? true)) && (await talk.start());
     }
     if (m.kind === ToHost.TalkStop) {
       talk.stop(m.events);

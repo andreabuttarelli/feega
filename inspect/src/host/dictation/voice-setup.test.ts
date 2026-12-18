@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { DictationState, ToView, type ViewMessage } from '../../messages';
+import { voiceSetup, type SetupPort } from './voice-setup';
+
+const HOME = '/home/u';
+const MODEL_DIR = `${HOME}/.feega/whisper`;
+const MODEL = { url: 'https://models.test/ggml-base.bin', file: 'ggml-base.bin', bytes: 1000, sha256: 'abc' };
+const CLI = '/opt/homebrew/bin/whisper-cli';
+const BREW = '/opt/homebrew/bin/brew';
+const MODEL_PATH = `${MODEL_DIR}/ggml-base.bin`;
+
+type Options = { platform?: NodeJS.Platform; files?: string[]; helper?: boolean; brew?: boolean; download?: { bytes: number; sha256: string }; installs?: boolean };
+
+function rig(options: Options = {}) {
+  const { platform = 'darwin', files = [], helper = true, brew = true, download = { bytes: MODEL.bytes, sha256: MODEL.sha256 }, installs = true } = options;
+  const present = new Set(files);
+  const posted: ViewMessage[] = [];
+  const calls: string[][] = [];
+  const downloads: string[] = [];
+  const port: SetupPort = {
+    platform,
+    whisper: {
+      home: HOME,
+      env: {},
+      exists: async (path) => present.has(path),
+      list: async (dir) => [...present].filter((path) => path.startsWith(`${dir}/`)).map((path) => path.split('/').at(-1)!),
+      exec: async () => undefined,
+      read: async () => '',
+      remove: async (path) => void present.delete(path)
+    },
+    model: MODEL,
+    helperReady: async () => helper,
+    brewPath: async () => (brew ? BREW : null),
+    exec: async (command, args) => {
+      calls.push([command, ...args]);
+      installs && present.add(CLI);
+    },
+    download: async (url, to, onBytes) => {
+      downloads.push(url);
+      onBytes(download.bytes / 2);
+      onBytes(download.bytes);
+      present.add(to);
+      return download;
+    },
+    place: async (from, to) => {
+      present.delete(from);
+      present.add(to);
+    },
+    post: (message) => void posted.push(message)
+  };
+  const states = () => posted.map((m) => (m.kind === ToView.Dictation ? m.state : null));
+  const percents = () => posted.flatMap((m) => (m.kind === ToView.Dictation && m.percent !== undefined ? [m.percent] : []));
+  const last = () => posted.at(-1) as Extract<ViewMessage, { kind: ToView.Dictation }>;
+  const keptModel = () => [...present].some((path) => path.includes('ggml-base'));
+
+  return { setup: voiceSetup(port), posted, calls, downloads, states, percents, last, keptModel };
+}
+
+const READY_FILES = [CLI, MODEL_PATH];
+
+describe('what the voice button shows', () => {
+  it('is ready when the program, the model and the helper are there', async () => {
+    expect(await rig({ files: READY_FILES }).setup.readiness()).toBe(DictationState.Ready);
+  });
+
+  it('needs setup, not unavailable, when the model is missing', async () => {
+    expect(await rig({ files: [CLI] }).setup.readiness()).toBe(DictationState.NeedsSetup);
+  });
+
+  it('needs setup when the program is missing', async () => {
+    expect(await rig({ files: [MODEL_PATH] }).setup.readiness()).toBe(DictationState.NeedsSetup);
+  });
+
+  it('needs setup when the helper cannot be built yet', async () => {
+    expect(await rig({ files: READY_FILES, helper: false }).setup.readiness()).toBe(DictationState.NeedsSetup);
+  });
+
+  it('is unavailable off macOS', async () => {
+    expect(await rig({ platform: 'linux' }).setup.readiness()).toBe(DictationState.Unavailable);
+  });
+});
+
+describe('the one-time setup', () => {
+  it('does nothing when voice is already ready, and says to record', async () => {
+    const t = rig({ files: READY_FILES });
+
+    expect(await t.setup.ready()).toBe(true);
+    expect(t.posted).toEqual([]);
+  });
+
+  it('downloads the model with progress, then is ready, and does not record yet', async () => {
+    const t = rig({ files: [CLI] });
+
+    expect(await t.setup.ready()).toBe(false);
+    expect(t.downloads).toEqual([MODEL.url]);
+    expect(t.states().at(-1)).toBe(DictationState.Ready);
+    expect(t.states().slice(0, -1).every((state) => state === DictationState.SettingUp)).toBe(true);
+    expect(t.percents()).toEqual([0, 50, 100]);
+    expect(await t.setup.readiness()).toBe(DictationState.Ready);
+    expect(t.last().notice).toBeUndefined();
+  });
+
+  it('records on the next click', async () => {
+    const t = rig({ files: [CLI] });
+    await t.setup.ready();
+
+    expect(await t.setup.ready()).toBe(true);
+  });
+
+  it('installs the program with brew when it is missing', async () => {
+    const t = rig({ files: [MODEL_PATH] });
+    await t.setup.ready();
+
+    expect(t.calls).toEqual([[BREW, 'install', 'whisper-cpp']]);
+    expect(t.last().state).toBe(DictationState.Ready);
+  });
+
+  it('tells the command to run when brew is missing', async () => {
+    const t = rig({ files: [MODEL_PATH], brew: false });
+    await t.setup.ready();
+
+    expect(t.calls).toEqual([]);
+    expect(t.last().state).toBe(DictationState.NeedsSetup);
+    expect(t.last().notice).toContain('brew install whisper-cpp');
+  });
+
+  it('tells to run xcode-select when the helper cannot build, before downloading', async () => {
+    const t = rig({ files: [CLI], helper: false });
+    await t.setup.ready();
+
+    expect(t.downloads).toEqual([]);
+    expect(t.last().state).toBe(DictationState.NeedsSetup);
+    expect(t.last().notice).toContain('xcode-select --install');
+  });
+
+  it('refuses a model of the wrong size and keeps nothing', async () => {
+    const t = rig({ files: [CLI], download: { bytes: 10, sha256: MODEL.sha256 } });
+    await t.setup.ready();
+
+    expect(t.last().state).toBe(DictationState.NeedsSetup);
+    expect(t.last().notice).toMatch(/download/i);
+    expect(t.keptModel()).toBe(false);
+  });
+
+  it('refuses a model with the wrong hash', async () => {
+    const t = rig({ files: [CLI], download: { bytes: MODEL.bytes, sha256: 'nope' } });
+    await t.setup.ready();
+
+    expect(t.last().state).toBe(DictationState.NeedsSetup);
+    expect(t.keptModel()).toBe(false);
+  });
+
+  it('says so when brew fails', async () => {
+    const t = rig({ files: [MODEL_PATH], installs: false });
+    await t.setup.ready();
+
+    expect(t.last().state).toBe(DictationState.NeedsSetup);
+    expect(t.last().notice).toContain('brew install whisper-cpp');
+  });
+
+  it('runs once when clicked twice during setup', async () => {
+    const t = rig({ files: [CLI] });
+    await Promise.all([t.setup.ready(), t.setup.ready()]);
+
+    expect(t.downloads).toEqual([MODEL.url]);
+  });
+
+  it('stays unavailable off macOS', async () => {
+    const t = rig({ platform: 'linux' });
+
+    expect(await t.setup.ready()).toBe(false);
+    expect(t.posted).toEqual([]);
+  });
+});

@@ -22,6 +22,8 @@
 
   const recording = $derived(talk.state === TalkState.Recording);
   const preparing = $derived(talk.state === TalkState.Preparing);
+  const settingUp = $derived(dictation.state === DictationState.SettingUp);
+  const label = $derived(sending ? 'Sending' : settingUp ? `Setting up${dictation.percent === null ? '' : ` ${dictation.percent}%`}` : 'Talk');
   const clock = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 
   onMount(() => tohost({ kind: ToHost.DictateProbe }));
@@ -44,7 +46,7 @@
   });
 
   function toggle() {
-    if (sending || preparing) {
+    if (sending || preparing || settingUp) {
       return;
     }
     if (recording) {
@@ -72,14 +74,14 @@
 {#if dictation.state !== DictationState.Unavailable}
   <span class="talk">
     {#if recording && live.text}<span class="live" class:partial={!live.final} role="status" data-testid="talk-live">{live.text}</span>{/if}
-    {#if NOTICES[talk.state]}<span class="notice" role="status" data-testid="talk-notice">{NOTICES[talk.state]}</span>{/if}
+    {#if dictation.notice}<span class="notice" role="status" data-testid="talk-notice">{dictation.notice}</span>{:else if NOTICES[talk.state]}<span class="notice" role="status" data-testid="talk-notice">{NOTICES[talk.state]}</span>{/if}
     <button type="button" class="wide" class:on={recording} aria-pressed={recording} aria-label={recording ? 'Stop talking' : 'Talk to the Designer'} title={recording ? 'Stop and send to the Designer (Esc cancels)' : 'Talk to the Designer while you work'} data-testid="talk-button" onclick={toggle}>
       {#if recording}
         <span class="dot" data-testid="talk-dot"></span>
         <span class="time" data-testid="talk-timer">{clock}</span>
       {:else}
         <Mic size={13} />
-        <span>{sending ? 'Sending' : 'Talk'}</span>
+        <span>{label}</span>
       {/if}
     </button>
   </span>

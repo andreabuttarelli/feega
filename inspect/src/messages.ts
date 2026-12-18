@@ -744,6 +744,8 @@ export enum TalkState {
 
 export enum DictationState {
   Unavailable = 'unavailable',
+  NeedsSetup = 'needs-setup',
+  SettingUp = 'setting-up',
   Ready = 'ready',
   Preparing = 'preparing',
   Listening = 'listening',
@@ -1311,7 +1313,7 @@ export type ViewMessage =
   | { kind: ToView.Talk; state: TalkState }
   | { kind: ToView.TalkDone; id: string; text: string }
   | { kind: ToView.Partial; text: string }
-  | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number }
+  | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }

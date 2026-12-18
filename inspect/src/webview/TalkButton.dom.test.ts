@@ -48,6 +48,40 @@ describe('the Talk button', () => {
     expect(button()).toBeNull();
   });
 
+  it('stays visible and asks the host to set voice up when it is not ready', () => {
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.NeedsSetup });
+    flushSync();
+    button()!.click();
+
+    expect(button()?.textContent).toContain('Talk');
+    expect(sent).toContainEqual({ kind: ToHost.TalkStart });
+  });
+
+  it('says what stops setup, in a notice', () => {
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.NeedsSetup, notice: 'Run xcode-select --install' });
+    flushSync();
+
+    expect(document.querySelector('[data-testid="talk-notice"]')?.textContent).toBe('Run xcode-select --install');
+  });
+
+  it('shows the setup progress on the button and ignores clicks meanwhile', () => {
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.SettingUp, notice: 'Downloading the voice model', percent: 42 });
+    flushSync();
+    button()!.click();
+
+    expect(button()?.textContent).toContain('Setting up 42%');
+    expect(document.querySelector('[data-testid="talk-notice"]')?.textContent).toBe('Downloading the voice model');
+    expect(sent).toEqual([{ kind: ToHost.DictateProbe }]);
+  });
+
+  it('drops the notice once voice is ready', () => {
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.NeedsSetup, notice: 'Run xcode-select --install' });
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready });
+    flushSync();
+
+    expect(document.querySelector('[data-testid="talk-notice"]')).toBeNull();
+  });
+
   it('shows a pulsing dot and a timer while it records', () => {
     heard(TalkState.Recording);
 

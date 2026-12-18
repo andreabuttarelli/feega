@@ -4,7 +4,7 @@ import { dictation, type Helper } from './dictation';
 import { HelperError, HelperEventKind, type HelperEvent } from './dictation-events';
 import type { Transcript } from './whisper';
 
-function rig(supported = true, transcript: Transcript | null = { text: 'sposta questo up', segments: [] }) {
+function rig(readiness = DictationState.Ready, transcript: Transcript | null = { text: 'sposta questo up', segments: [] }) {
   const posted: ViewMessage[] = [];
   const stops: number[] = [];
   const transcribed: string[] = [];
@@ -14,7 +14,7 @@ function rig(supported = true, transcript: Transcript | null = { text: 'sposta q
   let emit: (event: HelperEvent) => void = () => undefined;
   const helper: Helper = { stop: () => void stops.push(1) };
   const d = dictation({
-    supported: async () => supported,
+    readiness: async () => readiness,
     recordingPath: () => '/tmp/take.caf',
     spawn: async (on) => {
       emit = on;
@@ -32,9 +32,15 @@ function rig(supported = true, transcript: Transcript | null = { text: 'sposta q
 
 describe('dictation on the host', () => {
   it('hides the button where the recognizer cannot run', async () => {
-    const t = rig(false);
+    const t = rig(DictationState.Unavailable);
     await t.d.probe();
     expect(t.states()).toEqual([DictationState.Unavailable]);
+  });
+
+  it('keeps the button, asking for setup, where voice is not ready yet', async () => {
+    const t = rig(DictationState.NeedsSetup);
+    await t.d.probe();
+    expect(t.states()).toEqual([DictationState.NeedsSetup]);
   });
 
   it('offers the button where it can', async () => {
@@ -63,7 +69,7 @@ describe('dictation on the host', () => {
   });
 
   it('says so when the transcription fails', async () => {
-    const t = rig(true, null);
+    const t = rig(DictationState.Ready, null);
     await t.d.start();
     t.emit({ kind: HelperEventKind.Exit });
     await t.settle();
@@ -100,7 +106,7 @@ describe('dictation on the host', () => {
 
   it('reports a failure when the helper cannot start', async () => {
     const posted: ViewMessage[] = [];
-    const d = dictation({ supported: async () => true, recordingPath: () => '/tmp/x.caf', spawn: async () => Promise.reject(new Error('no compiler')), transcribe: async () => null, stream: () => () => undefined, post: (m) => void posted.push(m) });
+    const d = dictation({ readiness: async () => DictationState.Ready, recordingPath: () => '/tmp/x.caf', spawn: async () => Promise.reject(new Error('no compiler')), transcribe: async () => null, stream: () => () => undefined, post: (m) => void posted.push(m) });
     await d.start();
     expect(posted.at(-1)).toEqual({ kind: ToView.Dictation, state: DictationState.Failed });
   });

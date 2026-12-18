@@ -6,7 +6,7 @@ import type { Transcript } from './whisper';
 export type Helper = { stop: () => void };
 
 export type DictationPort = {
-  supported: () => Promise<boolean>;
+  readiness: () => Promise<DictationState>;
   recordingPath: () => string;
   spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<Helper>;
   transcribe: (audio: string) => Promise<Transcript | null>;
@@ -60,7 +60,7 @@ export function dictation(port: DictationPort) {
 
   return {
     async probe() {
-      say((await port.supported()) ? DictationState.Ready : DictationState.Unavailable);
+      say(await port.readiness());
     },
 
     async start() {

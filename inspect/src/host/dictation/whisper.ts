@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 export type TimedWord = { text: string; t: number; d: number };
 
@@ -17,6 +17,8 @@ export type WhisperPort = {
 export type Whisper = { cli: string; model: string };
 
 const PROGRAM_PATHS = ['/opt/homebrew/bin/whisper-cli', '/usr/local/bin/whisper-cli'];
+const MODEL_DIR_ENV = 'FEEGA_WHISPER_HOME';
+const PROGRAMS_ENV = 'FEEGA_WHISPER_PROGRAMS';
 const MODELS_DIR = ['.feega', 'whisper'];
 const MODEL_ENV = 'FEEGA_WHISPER_MODEL';
 const MODEL_FILE = /^ggml-.*\.bin$/;
@@ -36,13 +38,25 @@ export function transcriptOf(output: string): Transcript {
   return { text: segments.map((segment) => segment.text).join(' '), segments };
 }
 
-export async function findWhisper(port: WhisperPort): Promise<Whisper | null> {
-  const programs = await Promise.all(PROGRAM_PATHS.map(async (path) => ((await port.exists(path)) ? path : null)));
-  const cli = programs.find((path) => path !== null) ?? null;
-  const dir = join(port.home, ...MODELS_DIR);
+export async function findCli(port: WhisperPort): Promise<string | null> {
+  const paths = port.env[PROGRAMS_ENV]?.split(delimiter) ?? PROGRAM_PATHS;
+  const programs = await Promise.all(paths.map(async (path) => ((await port.exists(path)) ? path : null)));
+
+  return programs.find((path) => path !== null) ?? null;
+}
+
+export const modelDirOf = (port: WhisperPort) => join(port.env[MODEL_DIR_ENV] ?? port.home, ...MODELS_DIR);
+
+export async function findModel(port: WhisperPort): Promise<string | null> {
+  const dir = modelDirOf(port);
   const named = port.env[MODEL_ENV];
   const models = named ? [named] : (await port.list(dir)).filter((name) => MODEL_FILE.test(name) && !ENGLISH_ONLY.test(name)).sort().map((name) => join(dir, name));
-  const model = models[0] ?? null;
+
+  return models[0] ?? null;
+}
+
+export async function findWhisper(port: WhisperPort): Promise<Whisper | null> {
+  const [cli, model] = await Promise.all([findCli(port), findModel(port)]);
 
   return cli && model ? { cli, model } : null;
 }

@@ -144,10 +144,11 @@ import { SUPPORT_ITEMS } from '../support';
 import { adapters, runNpm } from './ai/adapters';
 import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
 import { talkHost } from './talk/talk-host';
-import { findWhisper, partialOf, transcriberOf, type WhisperPort } from './dictation/whisper';
+import { partialOf, transcriberOf, type WhisperPort } from './dictation/whisper';
+import { machineSetup } from './dictation/voice-machine';
 import { streamerOf } from './dictation/streamer';
 import { dictation } from './dictation/dictation';
-import { machinePort, macSpawn, macSupported } from './dictation/dictation-macos';
+import { machinePort, macSpawn } from './dictation/dictation-macos';
 import { loadAgents, removeAgent, saveAgent, withTeam } from './agent-files';
 import { rolePrompt } from '../agents/agent-def';
 import { teamRoster } from '../agents/team-roster';
@@ -514,7 +515,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const transcribe = transcriberOf(whisperPort);
   const stream = streamerOf({ partial: partialOf(whisperPort), every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.caf`);
-  const voice = dictation({ supported: async () => (await macSupported(dictationPort)) && (await findWhisper(whisperPort)) !== null, recordingPath, spawn: macSpawn(dictationPort), transcribe, stream, post });
+  const voiceSetupNow = machineSetup(whisperPort, dictationPort, post);
+  const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: macSpawn(dictationPort), transcribe, stream, post });
   const talk = talkHost({ root: () => root, clock: () => new Date(), spawn: macSpawn(dictationPort), transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
   let personasWatching = personasNow.watch();
@@ -2138,9 +2140,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.AiCancel]: (m) => (aiStats?.cancelled(), ai.cancel(m.chat)),
     [ToHost.DictateProbe]: () => void voice.probe(),
-    [ToHost.DictateStart]: () => void voice.start(),
+    [ToHost.DictateStart]: () => void voiceSetupNow.ready().then((ready) => ready && voice.start()),
     [ToHost.DictateStop]: voice.stop,
-    [ToHost.TalkStart]: () => void talk.start(),
+    [ToHost.TalkStart]: () => void voiceSetupNow.ready().then((ready) => ready && talk.start()),
     [ToHost.TalkStop]: (m) => talk.stop(m.events),
     [ToHost.TalkCancel]: talk.cancel,
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat)),

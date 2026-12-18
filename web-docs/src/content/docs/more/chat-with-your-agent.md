@@ -107,8 +107,14 @@ The agent runs in your project folder. It can only read and write files inside i
 
 ## Dictation
 
-On a Mac with Xcode command line tools and the free [whisper.cpp](https://github.com/ggml-org/whisper.cpp) installed, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
+On a Mac, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
 
 The language is detected from your voice, so you can speak Italian, English or a mix without choosing anything. There is no language setting.
 
-Setup: `brew install whisper-cpp`, then put a multilingual model (not a `.en` one), for example `ggml-small.bin`, in `~/.feega/whisper/`. Or point `FEEGA_WHISPER_MODEL` at the file. Recognition runs on your computer, no audio leaves it. The first time, macOS asks to allow "Feega Dictation" microphone access. The button is hidden where this is not set up, and in Feega Cloud, Windows and Linux.
+Setup runs once, the first time you click Talk or the mic. The button shows "Setting up" with a percentage while Feega:
+
+1. checks for Xcode command line tools. If they are missing it asks you to run `xcode-select --install`.
+2. installs [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with `brew install whisper-cpp`. Without Homebrew it shows the command to run.
+3. downloads the multilingual `ggml-base.bin` model (about 140 MB) into `~/.feega/whisper/` and checks its size and hash. A model already in that folder, or the file named by `FEEGA_WHISPER_MODEL`, is used instead.
+
+When it finishes, click again to record. Recognition runs on your computer, no audio leaves it. The first time you record, macOS asks to allow "Feega Dictation" microphone access. The button is hidden on Windows, Linux and in Feega Cloud.
