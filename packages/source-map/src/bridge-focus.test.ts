@@ -89,13 +89,22 @@ describe('focus tab', () => {
       expect(canvas(frame()!.srcdoc)).not.toContain('conic-gradient');
     });
 
-    it('is dark grey, not the page color, when the page behind is dark', () => {
+    it('is dark grey and frames the component in the page color when the page behind is dark', () => {
       const { win, send, frame } = bridged();
       win.document.querySelector('main')!.setAttribute('style', 'background-color: rgb(10, 10, 10)');
       send({ type: 'feega:focus', source: 'src/Card.tsx:5:7', index: 0 });
 
       expect(canvas(frame()!.srcdoc)).toContain(`background-color:${DARK}`);
-      expect(canvas(frame()!.srcdoc)).not.toContain('rgb(10, 10, 10)');
+      expect(canvas(frame()!.srcdoc)).toContain('html body{');
+      expect(canvas(frame()!.srcdoc)).toContain('background-color:rgb(10, 10, 10)!important');
+    });
+
+    it('frames the component in white when the page paints nothing', () => {
+      const { send, frame } = bridged();
+      send({ type: 'feega:focus', source: 'src/Card.tsx:5:7', index: 0 });
+
+      expect(canvas(frame()!.srcdoc)).toContain('html body{');
+      expect(canvas(frame()!.srcdoc)).toContain('background-color:#fff!important');
     });
 
     it('judges by the nearest ancestor that paints, not a farther one', () => {

@@ -47,8 +47,8 @@ function rgbaOf(text) {
 
 const paints = (style) => (rgbaOf(style.backgroundColor)?.alpha ?? 0) > 0 || !NO_IMAGES.has(style.backgroundImage);
 
-function pageBackground(doc, root) {
-  for (let node = root?.parentElement; node; node = node.parentElement) {
+function backgroundFrom(doc, start) {
+  for (let node = start; node; node = node.parentElement) {
     const style = doc.defaultView.getComputedStyle(node);
     if (paints(style)) {
       return { color: style.backgroundColor, image: style.backgroundImage };
@@ -56,6 +56,8 @@ function pageBackground(doc, root) {
   }
   return null;
 }
+
+const pageBackground = (doc, root) => backgroundFrom(doc, root?.parentElement);
 
 function isDark(bg) {
   const rgba = bg && rgbaOf(bg.color);
@@ -65,6 +67,16 @@ function isDark(bg) {
 const paletteOf = (scheme) => SCHEMES[scheme] ?? SCHEMES[DEFAULT_SCHEME];
 
 const DOT_PX = 24;
+const FRAME_PADDING_PX = 32;
+const FRAME_RADIUS_PX = 10;
+const FRAME_BORDER = '1px solid rgba(128,128,128,0.35)';
+const FRAME_FALLBACK = '#fff';
+
+function frameOf({ bg, transparent }) {
+  const color = transparent ? 'transparent' : (bg && (rgbaOf(bg.color)?.alpha ?? 0) > 0 ? bg.color : FRAME_FALLBACK);
+  const image = transparent || !bg ? NO_IMAGE : bg.image || NO_IMAGE;
+  return `html{display:flex!important;box-sizing:border-box;padding:${PADDING_PX}px!important}html body{box-sizing:border-box!important;width:fit-content!important;max-width:100%;min-height:0!important;margin:auto!important;padding:${FRAME_PADDING_PX}px!important;background-color:${color}!important;background-image:${image}!important;border:${FRAME_BORDER};border-radius:${FRAME_RADIUS_PX}px}`;
+}
 
 function surfaceOf({ scheme, transparent, base: own, dot }) {
   const { base: paletteBase, fill, checker } = paletteOf(scheme);
@@ -83,7 +95,10 @@ const LAYOUT_CSS = `body>*{zoom:var(${ZOOM_VAR},1)}body{display:flex!important;f
 
 export const SURFACE_ID = 'feega-focus-surface';
 
-export const surfaceCss = (canvas = {}) => `html{min-height:100%;${surfaceOf({ scheme: DEFAULT_SCHEME, transparent: false, ...canvas })}}`;
+export const surfaceCss = (canvas = {}) => {
+  const resolved = { scheme: DEFAULT_SCHEME, transparent: false, ...canvas };
+  return `html{min-height:100%;${surfaceOf(resolved)}}${frameOf(resolved)}`;
+};
 
 export const canvasCss = ({ layoutOnly = false, ...canvas } = {}) => (layoutOnly ? LAYOUT_CSS : surfaceCss(canvas) + LAYOUT_CSS);
 
@@ -373,7 +388,7 @@ export function focusTab(win, { install, prepare, report }) {
     const canMount = !win.next?.version && !failed.has(request.source) && request.mount !== false;
     const mountUrl = canMount ? mountUrlFor(win, { file, name: nameOfFile(file), props: {}, source: request.source, index: request.index }) : null;
     why = failed.get(request.source) ?? (mountUrl ? null : UNSUPPORTED);
-    bg = null;
+    bg = backgroundFrom(win.document, win.document.body);
     create(unknownPage, mountUrl);
     source = request.source;
     index = request.index;
