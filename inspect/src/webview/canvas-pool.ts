@@ -35,3 +35,8 @@ export function settler(fire: () => void, ms: number): () => void {
 }
 
 export const keyOfWindow = (frames: Record<string, { contentWindow: unknown } | undefined>, source: unknown): string | null => (source === null ? null : (Object.keys(frames).find((key) => frames[key]?.contentWindow === source) ?? null));
+
+export enum Freezing {
+  AfterPaint = 'after-paint',
+  Never = 'never'
+}

@@ -1803,6 +1803,10 @@ prova si elimina con `deleteOrphanSnapshots`. Lo stato sta in `/app/admin/stats/
 **Signal:** a panel resets its draft, sort or open sheet each time the host re-posts the same view; or the page freezes (an `$effect` that reads and writes the same `$state` through a function that returns a fresh object each time). **Cause:** `result.id` inside `$effect` tracks `result`, and so does anything else the body reads from it, so a refresh with the same id still re-runs the effect. **Move:** read the id through a `$derived` (it only changes when the value does), wrap the body in `untrack`, and make a settling function return its input when nothing changed.
 ## Inspect harness
 
+### An edit that never shows in a page frame
+
+**Signal:** after an edit the device frames keep the element missing or old, while the dev server serves the new code and a plain tab updates. **Cause:** `feega:freeze` pauses CSS animations; an element remounted by HMR with an entrance animation stays at its first keyframe (often `opacity: 0`). **Move:** the page editor never freezes (`Freezing.Never`) and thaws frames on entry; the Flows map thaws a frame when its files change. Reproduce with `inspect/test/page-frames-live.mts`, which adds an entrance animation to the fixture.
+
 ### A canvas frame off screen never says it painted
 
 **Signal:** a live frame beside the viewport (the phone in the page view) shows only after `PAINT_FALLBACK_MS`, while the visible ones show at once. **Move:** Chromium throttles `requestAnimationFrame` in off-screen cross-origin iframes, so the bridge's `feega:painted` never fires there. A frame without a trusted picture is revealed on `load`; time page switches with `inspect/test/page-frames-perf.mts`, which marks off-screen frames with `*`.

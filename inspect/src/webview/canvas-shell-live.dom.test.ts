@@ -92,3 +92,24 @@ describe('a user gesture on the canvas', () => {
     expect(gestures).toBe(2);
   });
 });
+
+describe('a picture being revalidated', () => {
+  it('is dimmed only while its live frame is not shown over it', async () => {
+    const frames = [frameAt(0, '/p0'), frameAt(1, '/p1')];
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 3000 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 3000 });
+    show(frames, (f) => `http://x${f.target}`, { refreshing: ['k0', 'k1'] });
+    await settleView();
+    flushSync();
+    document.querySelector('[data-key=k0] iframe')!.dispatchEvent(new Event('load'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    flushSync();
+
+    const dimmed = (key: string) => document.querySelector(`[data-key=${key}] .shot.refreshing`) !== null;
+    const badged = (key: string) => document.querySelector(`[data-key=${key}] [data-testid=canvas-refreshing]`) !== null;
+
+    expect(document.querySelector('[data-key=k0] iframe.shown')).not.toBeNull();
+    expect([dimmed('k0'), badged('k0')]).toEqual([false, false]);
+    expect([dimmed('k1'), badged('k1')]).toEqual([true, true]);
+  });
+});

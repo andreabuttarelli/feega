@@ -59,6 +59,7 @@
   import Play from '@lucide/svelte/icons/play';
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
+  import { Freezing } from './canvas-pool';
   import { PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
@@ -230,6 +231,30 @@
   }
 
 
+  const LIVE_RETAKE_MS = 1500;
+  const retakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const shownIframe = (key: string) => document.querySelector<HTMLIFrameElement>(`[data-testid=pages-canvas] [data-key="${key}"] iframe.shown`);
+
+  function retakeLive(key: string) {
+    const frame = shownIframe(key);
+    const f = layout.frames.find((one) => one.key === key);
+    if (!frame || !f || f.target === null) {
+      return;
+    }
+    clearTimeout(retakeTimers.get(key));
+    retakeTimers.set(
+      key,
+      setTimeout(() => {
+        retakeTimers.delete(key);
+        const job = jobOf(f);
+        void liveSnap(frame, job).then((snap) => snap && queue.adopt(job, snap));
+      }, LIVE_RETAKE_MS)
+    );
+  }
+
+  onDestroy(() => retakeTimers.forEach(clearTimeout));
+
   const wanted = (f: CanvasFrame) => f.target !== null && !cards.needsSignIn(f) && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
 
   const LIVE_GRACE_MS = 3000;
@@ -259,7 +284,9 @@
     if (changed && changed !== seen) {
       seen = changed;
       const keys = pageKeysOf(layout.frames, changed.files);
-      queue.invalidate([...new Set([...keys, ...changedPictures([...queue.snaps.keys()], changed.files)])]);
+      const pictures = [...new Set([...keys, ...changedPictures([...queue.snaps.keys()], changed.files)])];
+      queue.invalidate(pictures.filter((key) => shownIframe(key) === null));
+      pictures.forEach(retakeLive);
       refreshing = queue.stale();
       rerun(keys.filter((key) => layout.frames.some((f) => f.key === key && f.variant && cards.isCard(f))));
     }
@@ -1319,6 +1346,7 @@
   startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : topOf(bounds)}
   liveOnly={focus === null ? null : liveKeys(focus, selected)}
   maxLoading={focus === null ? undefined : PAGE_LOADING}
+  freezing={focus === null ? Freezing.AfterPaint : Freezing.Never}
   label="Flows"
   frameLabels="hover"
   testid="pages-canvas"

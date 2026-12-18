@@ -3,6 +3,7 @@ import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
 import { watchUnder } from '../src/host/variants-watch.ts';
+import { projectLive } from '../src/host/project-live.ts';
 import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
 import { externalPages } from '../src/host/external-pages.ts';
@@ -212,6 +213,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     return reply({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(appRoot, proposals, await proposalsNow.decided()) });
   };
   const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
+  const filesWatching = projectLive({ appRoot: () => appRoot, routes: async () => [], components: async () => [], post: (m) => void reply(m) });
+  filesWatching.watch();
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
   const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design' } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
@@ -759,8 +762,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const audited = await impeccableAudit(appRoot).run(m.scope, m.url);
       await reply({ kind: ToView.DesignFindings, scope: m.scope, ...audited });
     }
-    if (m.kind === ToHost.Undo || m.kind === ToHost.Revert) {
-      const out = await edits.undo();
+    if (m.kind === ToHost.Undo || m.kind === ToHost.Revert || m.kind === ToHost.Redo) {
+      const out = await (m.kind === ToHost.Redo ? edits.redo() : edits.undo());
       await history();
       await reply(out.ok ? { kind: ToView.Edited, ok: true, written: '' } : { kind: ToView.Edited, ok: false, reason: out.reason });
     }
@@ -803,6 +806,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     front.stop();
     variantsWatching.dispose();
     proposalsWatching.dispose();
+    filesWatching.dispose();
     await browser.close();
     server.close();
     running.stop();

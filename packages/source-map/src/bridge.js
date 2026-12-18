@@ -21,7 +21,7 @@ import { RECORD, STEP, STEP_QUIET, recorderOf } from './recorder.js';
 import { HOLD_RELEASE, holdOpen, releaseHold } from './hold.js';
 import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
-import { FREEZE, freezePage } from './freeze.js';
+import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -208,6 +208,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     },
     [HEAD]: () => reply({ type: HEAD_RESULT, head: headOf(doc) }),
     [FREEZE]: () => freezePage(doc),
+    [THAW]: () => thawPage(doc),
     [CAPTURE]: (request) => {
       const answer = reply;
       captured(win, request, render).then(

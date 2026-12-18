@@ -1404,6 +1404,7 @@ export const TRACKED = 'feega:tracked';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const FREEZE = 'feega:freeze';
+export const THAW = 'feega:thaw';
 export const PAINTED = 'feega:painted';
 export const PAGE_HEIGHT = 'feega:height';
 export const THEME = 'feega:theme';
