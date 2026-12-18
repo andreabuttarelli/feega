@@ -42,7 +42,8 @@ export enum Stored {
   Session = 'feegaInspect.session',
   EditDestination = 'feegaInspect.editDestination',
   EditSession = 'feegaInspect.editSession',
-  ReportNudge = 'feegaInspect.reportNudge'
+  ReportNudge = 'feegaInspect.reportNudge',
+  AgentImports = 'feegaInspect.agentImports'
 }
 
 import type { EditTrees } from './edit-destination/trees';

@@ -1,0 +1,8 @@
+version: 1.0.0
+title: Release notes
+description: Drafts release notes
+instructions: |
+  Read the merged PRs.
+  Write the notes.
+settings:
+  goose_model: claude-sonnet-4

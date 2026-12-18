@@ -67,3 +67,29 @@ A refused message comes back to the sender as an error, so it can answer with wh
 **Stop** in any chat of the chain stops all of it: every working agent is cancelled and no further message is delivered. A new message from you starts a fresh count.
 
 Agent messages only work in chats opened from Feega. An agent started from a terminal has the tools but no chat to send from, and says so.
+
+## Import agents you already have
+
+Feega looks for agent definitions in the project and in your home folder, and offers them in the rail. When something is new, an icon with up to four avatars and a count appears right before the plus button. The first time, a card asks once whether to import them.
+
+Open the icon to see **Found N agents**, grouped as **In this repo** and **On this machine**, each with its source app. Choose **Add** or **Ignore** per agent, or **Add all** and **Ignore all**. Ignored agents are remembered and not offered again.
+
+| Source | Where Feega looks |
+| --- | --- |
+| Claude Code | `.claude/agents/*.md`, `~/.claude/agents` |
+| Codex | `.codex/agents/*.toml`, `~/.codex/agents`, `~/.codex/prompts` |
+| Cursor | `.cursor/agents`, `.cursor/rules`, `~/.cursor/agents` |
+| Copilot | `.github/agents/*.agent.md` |
+| OpenCode | `.opencode/agent`, `.opencode/agents`, `~/.config/opencode/agent` |
+| Gemini CLI | `.gemini/agents`, `~/.gemini/agents` |
+| Goose | `.goose/recipes`, `~/.config/goose/recipes` |
+| Roo Code and Kilo Code | `.roomodes`, `.kilocodemodes` |
+| Windsurf | `.windsurf/rules` |
+| OpenHands | `.openhands/microagents`, `~/.openhands/microagents` |
+| AGENTS.md | `AGENTS.md` at the project root |
+
+Feega reads only these agent folders and files. It never opens settings, tokens or credentials, and never changes or moves your originals.
+
+An imported agent is a normal file in `.feega/agents` with a `source:` line pointing at the original. Its name, role and instructions come from the source, and when you edit the source Feega updates the agent. An edit you make in Feega stays until the source changes again. If the source is deleted, the agent stays as it is.
+
+Feega agents have a name, a role, a provider and instructions. A source model or tool list is not enforced: the agent runs on the matching coding agent if it is installed, otherwise on the first one that is, and a `note:` line in the file says what was not carried over.

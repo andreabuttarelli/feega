@@ -1,5 +1,6 @@
 import type { TalkEvent } from './talk/timeline';
 import type { AgentDef } from './agents/agent-def';
+import type { FoundView } from './agents/agent-import/found';
 import type { AgentPoint } from './agents/agent-point';
 import type { CanvasShotAsk } from './agents/canvas-shot';
 import type { SessionView } from './host/git-session/view';
@@ -560,6 +561,10 @@ export enum ToHost {
   AgentDefsList = 'agent-defs-list',
   AgentDefSave = 'agent-def-save',
   AgentDefRemove = 'agent-def-remove',
+  AgentsFoundList = 'agents-found-list',
+  AgentImportAdd = 'agent-import-add',
+  AgentImportIgnore = 'agent-import-ignore',
+  AgentImportAsked = 'agent-import-asked',
   AiStart = 'ai-start',
   AiSwitch = 'ai-switch',
   AiSend = 'ai-send',
@@ -860,6 +865,7 @@ export enum ToView {
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
   AgentDefs = 'agent-defs',
+  AgentsFound = 'agents-found',
   AgentPoint = 'agent-point',
   AgentStep = 'agent-step',
   AgentPause = 'agent-pause',
@@ -1173,6 +1179,10 @@ export type HostMessage =
   | { kind: ToHost.AgentDefsList }
   | { kind: ToHost.AgentDefSave; agent: AgentDef }
   | { kind: ToHost.AgentDefRemove; slug: string }
+  | { kind: ToHost.AgentsFoundList }
+  | { kind: ToHost.AgentImportAdd; refs: string[] }
+  | { kind: ToHost.AgentImportIgnore; refs: string[] }
+  | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string }
   | { kind: ToHost.Where; where: ViewContext }
@@ -1331,6 +1341,7 @@ export type ViewMessage =
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
+  | { kind: ToView.AgentsFound; found: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }

@@ -1,0 +1,89 @@
+<script lang="ts">
+  import type { FoundView } from '../agents/agent-import/found';
+  import { appsLine, countTitle } from './agent-import-view';
+
+  type Props = { found: FoundView[]; asked: boolean; blocked?: boolean; onadd: (refs: string[]) => void; onignore: (refs: string[]) => void; onlater: () => void };
+
+  let { found, asked, blocked = false, onadd, onignore, onlater }: Props = $props();
+
+  const refs = $derived(found.map((each) => each.ref));
+</script>
+
+{#if found.length > 0 && !asked && !blocked}
+  <section class="card" data-testid="agent-import-ask" aria-label={countTitle(found.length)}>
+    <h2>{countTitle(found.length)}</h2>
+    <p class="count">1/1</p>
+    <p class="question">We found agents from {appsLine(found)}. Import them?</p>
+    <div class="cards">
+      <button type="button" class="choice" data-testid="agent-import-ask-all" onclick={() => onadd(refs)}>Add all</button>
+      <button type="button" class="choice" data-testid="agent-import-ask-ignore" onclick={() => onignore(refs)}>Ignore all</button>
+      <button type="button" class="choice" data-testid="agent-import-ask-later" onclick={onlater}>Decide later</button>
+    </div>
+  </section>
+{/if}
+
+<style>
+  .card {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 40;
+    box-sizing: border-box;
+    width: 340px;
+    max-width: calc(100vw - 32px);
+    padding: 16px;
+    border-radius: var(--ui-radius-lg, 12px);
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--ui-text-2);
+  }
+
+  .count {
+    margin-top: 12px;
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground, #9a9a9a);
+  }
+
+  .question {
+    margin-top: 4px;
+    color: var(--vscode-descriptionForeground, #9a9a9a);
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .choice {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--vscode-input-background, #2a2a2a);
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .choice:hover {
+    background: var(--vscode-list-hoverBackground, #333);
+  }
+</style>

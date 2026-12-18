@@ -3,7 +3,9 @@
   import Layers from '@lucide/svelte/icons/layers';
   import Plus from '@lucide/svelte/icons/plus';
   import type { AgentDef } from '../agents/agent-def';
+  import type { FoundView } from '../agents/agent-import/found';
   import type { ChatRow } from '../messages';
+  import AgentImportMenu from './AgentImportMenu.svelte';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
   import WorkingDot from './WorkingDot.svelte';
@@ -11,12 +13,12 @@
   import { tabCount } from './tab-badge';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
 
-  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void };
+  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void; found?: FoundView[]; onimport?: (refs: string[]) => void; onskipimport?: (refs: string[]) => void };
 
   const UNREAD_CAP = 9;
   const PULSE_MS = 1600;
 
-  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onall, swipe = 0, swipeOpen = false, onswipe }: Props = $props();
+  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onall, swipe = 0, swipeOpen = false, onswipe, found = [], onimport = () => undefined, onskipimport = () => undefined }: Props = $props();
 
   let pulse = $state(false);
   let seen = 0;
@@ -66,6 +68,7 @@
       </ContextMenu.Portal>
     </ContextMenu.Root>
   {/each}
+  <AgentImportMenu {found} onadd={onimport} onignore={onskipimport} />
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}

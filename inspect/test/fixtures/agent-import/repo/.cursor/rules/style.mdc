@@ -1,0 +1,6 @@
+---
+description: House style for components
+globs: src/**/*.tsx
+alwaysApply: false
+---
+Use named exports. Keep components small.

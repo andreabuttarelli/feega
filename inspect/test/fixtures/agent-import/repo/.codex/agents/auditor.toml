@@ -1,0 +1,8 @@
+name = "auditor"
+description = "Audits dependencies"
+model = "gpt-5-codex"
+model_reasoning_effort = "high"
+developer_instructions = """
+List outdated dependencies.
+Flag the risky ones.
+"""

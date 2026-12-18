@@ -164,6 +164,8 @@ import { machinePort } from './dictation/dictation-macos';
 import type { LiveTakes } from './dictation/capture';
 import { loadAgents, removeAgent, saveAgent, withTeam } from './agent-files';
 import { rolePrompt } from '../agents/agent-def';
+import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host';
+import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
 import { alerts } from './ai/agent-alert';
@@ -434,6 +436,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     : () => undefined;
   const firstProvider = (): string | null => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider()) });
+  const importStates = () => platform.stored<Record<string, ImportState>>(Stored.AgentImports) ?? {};
+  const agentImporting = agentImportHost({
+    root: () => root,
+    home: homedir(),
+    installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id),
+    fallback: () => firstProvider() ?? AcpId.Claude,
+    state: { load: () => importStates()[root] ?? NO_STATE, save: (state) => platform.store(Stored.AgentImports, { ...importStates(), [root]: state }) },
+    post: (message) => post(message),
+    sendDefs: sendAgentDefs
+  });
+  let agentSourcesWatching = watchAgentSources(root, homedir(), () => void agentImporting.changed());
   const roleOf = async (slug: string | undefined): Promise<RoleStart | null> => {
     const agents = await loadAgents(root);
     const agent = slug ? agents.find((each) => each.slug === slug) : undefined;
@@ -1666,6 +1679,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
     proposalsWatching.dispose();
     proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+    agentSourcesWatching.dispose();
+    agentSourcesWatching = watchAgentSources(root, homedir(), () => void agentImporting.changed());
     personasWatching.dispose();
     personasWatching = personasNow.watch();
     flowsWatching.dispose();
@@ -2007,7 +2022,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboardingAgain(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboardingAgain(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -2233,6 +2248,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await saveAgent(root, m.agent), sendAgentDefs()),
     [ToHost.AgentDefRemove]: async (m) => (await removeAgent(root, m.slug), sendAgentDefs()),
+    [ToHost.AgentsFoundList]: () => void agentImporting.changed(),
+    [ToHost.AgentImportAdd]: (m) => agentImporting.add(m.refs),
+    [ToHost.AgentImportIgnore]: (m) => agentImporting.ignore(m.refs),
+    [ToHost.AgentImportAsked]: () => agentImporting.answered(),
     [ToHost.AgentTasks]: (m) => void Promise.all(m.tasks.map((each) => ai.task(each.slug, each.text, each.connect))),
     [ToHost.ConnectApp]: connectApp,
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void sentFromPanel(m)),
@@ -2366,6 +2385,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       classes.dispose();
       variantsWatching.dispose();
       proposalsWatching.dispose();
+      agentSourcesWatching.dispose();
       clearInterval(signalsTimer);
       personasWatching.dispose();
       flowsWatching.dispose();

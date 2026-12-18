@@ -75,6 +75,8 @@ import { listComponents } from '../src/host/component-list.ts';
 import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
 import { AcpId } from '../src/host/ai/acp-agents.ts';
+import { agentImportHost, type ImportState } from '../src/host/agent-import/host.ts';
+import { loadAgents } from '../src/host/agent-files.ts';
 import { randomUUID } from 'node:crypto';
 import { agentRuns } from '../src/host/agent-runs/runs.ts';
 import { agentEntry } from '../src/host/agent-runs/entry.ts';
@@ -133,7 +135,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -324,6 +326,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         newId: () => randomUUID().slice(0, 4)
       })
     : undefined;
+  let importState: ImportState = { ignored: [], asked: false };
+  const sendDefs = async () => void reply({ kind: ToView.AgentDefs, agents: await loadAgents(appRoot) });
+  const agentImporting = agentImportHost({ root: () => appRoot, home: options.agentHome ?? '/nonexistent', installed: () => ['claude', 'codex'], fallback: () => 'claude', state: { load: () => importState, save: (next) => void (importState = next) }, post: reply, sendDefs });
   const ai = aiOverride
     ? aiChat({
         ...aiOverride,
@@ -493,7 +498,23 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.ProfileSkip) {
       await profile.skip();
     }
+    if (m.kind === ToHost.AgentDefsList) {
+      await sendDefs();
+    }
+    if (m.kind === ToHost.AgentsFoundList) {
+      await agentImporting.changed();
+    }
+    if (m.kind === ToHost.AgentImportAdd) {
+      await agentImporting.add(m.refs);
+    }
+    if (m.kind === ToHost.AgentImportIgnore) {
+      await agentImporting.ignore(m.refs);
+    }
+    if (m.kind === ToHost.AgentImportAsked) {
+      await agentImporting.answered();
+    }
     if (m.kind === ToHost.Ready) {
+      await agentImporting.changed();
       await destination?.resume();
       await showApp();
       await reply({ kind: ToView.Server, state: ServerState.Running });

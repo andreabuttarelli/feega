@@ -175,6 +175,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.ClientPreview]: Show.Nobody,
   [ToView.AiAgents]: Show.Nobody,
   [ToView.AgentDefs]: Show.Nobody,
+  [ToView.AgentsFound]: Show.Nobody,
   [ToView.AiState]: Show.Nobody,
   [ToView.Dictation]: Show.Nobody,
   [ToView.Talk]: Show.Nobody,

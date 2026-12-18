@@ -1,7 +1,7 @@
 import { colorFrom, faceFrom, type AvatarFace } from './avatar-look';
 import { teamRoster, type Teammate } from './team-roster';
 
-export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string; face?: AvatarFace; color?: string };
+export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string; face?: AvatarFace; color?: string; source?: string; synced?: string; note?: string };
 
 export const POINT_RULE = 'Before and while you work on a page or an element, call feega_point with its route and selector (or file and line) and a few words on what you do. The user sees your cursor there.';
 
@@ -46,8 +46,9 @@ export function uniqueSlug(name: string, taken: string[]): string {
 
 export function agentToMarkdown(agent: AgentDef): string {
   const look = (agent.face ? `face: ${agent.face}\n` : '') + (agent.color ? `color: ${agent.color}\n` : '');
+  const origin = (agent.source ? `source: ${agent.source}\n` : '') + (agent.synced ? `synced: ${agent.synced}\n` : '') + (agent.note ? `note: ${agent.note}\n` : '');
 
-  return `---\nname: ${agent.name}\nrole: ${agent.role}\nprovider: ${agent.provider}\n${look}---\n${agent.instructions}\n`;
+  return `---\nname: ${agent.name}\nrole: ${agent.role}\nprovider: ${agent.provider}\n${look}${origin}---\n${agent.instructions}\n`;
 }
 
 export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
@@ -67,7 +68,7 @@ export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
   const face = faceFrom(fields.face);
   const color = colorFrom(fields.color);
 
-  return { slug, name: fields.name, role: fields.role ?? '', provider: fields.provider || DEFAULT_PROVIDER, instructions: match[2].trim(), ...(face && { face }), ...(color && { color }) };
+  return { slug, name: fields.name, role: fields.role ?? '', provider: fields.provider || DEFAULT_PROVIDER, instructions: match[2].trim(), ...(face && { face }), ...(color && { color }), ...(fields.source && { source: fields.source }), ...(fields.synced && { synced: fields.synced }), ...(fields.note && { note: fields.note }) };
 }
 
 export function rolePrompt(agent: AgentDef, team: Teammate[] = []): string {

@@ -1,0 +1,7 @@
+customModes:
+  - slug: docs-writer
+    name: Docs Writer
+    roleDefinition: You write clear documentation.
+    customInstructions: Keep it short.
+    groups:
+      - read
