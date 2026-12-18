@@ -5424,9 +5424,12 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .strip {
+    --strip-icon: 28px;
+    --mode-segment: 30px;
+    --mode-height: 24px;
     left: 50%;
     gap: 6px;
-    padding: 5px 8px 5px 5px;
+    padding: 4px;
     transform: translateX(-50%);
   }
 
@@ -5445,7 +5448,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .strip :global(.talk .wide) {
-    height: 30px;
+    height: 28px;
     padding: 0 14px 0 12px;
     border-radius: var(--ui-radius-full);
     background: var(--ui-accent);
@@ -5497,7 +5500,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .strip > .wide {
-    height: 30px;
+    height: 28px;
     padding: 0 12px;
     border-radius: var(--ui-radius-full);
     background: var(--ui-input);
