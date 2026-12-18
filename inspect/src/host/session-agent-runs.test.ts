@@ -28,6 +28,7 @@ const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, 
 const WAIT_MS = 8000;
 const PAGE = '<h1>Hi</h1>\n';
 const AGENT_TEXT = 'written by the agent\n';
+const SCANNED_SOURCES = 4000;
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -39,13 +40,16 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree } = {}) {
+function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree, sources = 0 } = {}) {
   const parent = realpathSync(mkdtempSync(join(tmpdir(), 'feega-session-runs-')));
   const dir = join(parent, 'site');
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(join(dir, 'package.json'), '{}');
   writeFileSync(join(dir, 'src/Page.svelte'), PAGE);
   writeFileSync(join(dir, 'src/Other.svelte'), '<p>other</p>\n');
+  for (let n = 0; n < sources; n++) {
+    writeFileSync(join(dir, `src/Gen${n}.svelte`), `<p>${n}</p>\n`);
+  }
   if (git) {
     sh(dir, 'init', '-q', '-b', 'main');
     sh(dir, 'add', '-A');
@@ -357,6 +361,24 @@ describe('an agent run from the panel to the working tree', () => {
 
     expect(t.entered()).toBeNull();
     expect(t.read('src/Page.svelte')).not.toBe(PAGE);
+    await t.session.stop();
+  });
+
+  it('shows the worktree before the design scan of the new tree is done', async () => {
+    const t = setup({ sources: SCANNED_SOURCES });
+    await t.ask('disk src/Other.svelte');
+    await t.reviewed();
+    const [run] = t.runs();
+    await t.send({ kind: ToHost.DesignRead });
+    const start = t.sent.length;
+
+    await t.send({ kind: ToHost.AgentRunEnter, id: run.id });
+
+    const enteredAt = t.sent.findIndex((m, at) => at >= start && m.kind === ToView.AgentEntered && m.entered !== null);
+    const designAt = t.sent.findIndex((m, at) => at >= start && m.kind === ToView.Design);
+    expect(enteredAt).toBeGreaterThan(-1);
+    expect(designAt === -1 || designAt > enteredAt).toBe(true);
+    await eventually(() => t.sent.findIndex((m, at) => at >= start && m.kind === ToView.Design) > -1);
     await t.session.stop();
   });
 
