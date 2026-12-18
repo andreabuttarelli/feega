@@ -233,3 +233,38 @@ describe('replayFlow', () => {
     expect((await replayFlow(flow(), driver())).failure).toBeNull();
   });
 });
+
+describe('replayFlow across the projects of a workspace', () => {
+  const at = (url: string, kind: StepKind, n: number) => ({ ...step(n, kind), url });
+  const LOGIN = 'https://app.example/login';
+  const DASHBOARD = 'https://app.example/dashboard';
+  const hosted = (url: string) => (url.startsWith('https://app.example') ? `/@app.example${new URL(url).pathname}` : null);
+  const journey = (): Flow => ({ name: 'Pro', slug: 'pro', start: '/pricing', viewport: { w: 1, h: 1 }, steps: [at('/pricing', StepKind.Click, 1), at(LOGIN, StepKind.Click, 2), at(DASHBOARD, StepKind.Navigate, 3)] });
+  const landing = { 'a.svelte:1:1': '/@app.example/login', 'a.svelte:2:1': '/@app.example/dashboard' };
+
+  it('drives a step on a hosted origin with the bridge, never with the external browser', async () => {
+    const d = { ...driver([], landing), external: async (url: string) => ({ error: `external ${url}` }) };
+
+    const replayed = await replayFlow(journey(), d, undefined, hosted);
+
+    expect(replayed.failure).toBeNull();
+    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2']);
+    expect(replayed.external).toEqual([]);
+    expect(d.log).toEqual(['open /pricing', 'act a.svelte:1:1', 'act a.svelte:2:1']);
+  });
+
+  it('does not call it a wrong route when the click lands on the hosted page it was recorded on', async () => {
+    const replayed = await replayFlow(journey(), driver([], landing), undefined, hosted);
+
+    expect(replayed.failure).toBeNull();
+  });
+
+  it('still pictures a site no project stands for with the external browser', async () => {
+    const d = { ...driver([], { 'a.svelte:1:1': 'https://stripe.com/pay' }), external: async () => ({ png: 'stripe' }) };
+    const flow: Flow = { ...journey(), steps: [at('/pricing', StepKind.Click, 1), at('https://stripe.com/pay', StepKind.Navigate, 2)] };
+
+    const replayed = await replayFlow(flow, d, undefined, hosted);
+
+    expect(replayed.external).toEqual([1]);
+  });
+});

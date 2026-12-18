@@ -1,0 +1,7 @@
+{
+  "hosts": {
+    "oh.feega.app": "",
+    "www.feega.app": "landing",
+    "docs.feega.app": "web-docs"
+  }
+}

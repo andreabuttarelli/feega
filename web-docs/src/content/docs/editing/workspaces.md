@@ -36,3 +36,18 @@ Add `.feega/workspace.json` to the folder to rename, reorder or leave out projec
 ```
 
 A path that is not a runnable app is ignored. A folder with a single project is not a workspace and looks as before.
+
+## Flows across projects
+
+A flow can start on one project and end on another. Tell Feega which production host each project stands for:
+
+```json
+{
+  "hosts": {
+    "www.example.com": "landing",
+    "app.example.com": "app.example"
+  }
+}
+```
+
+A step on a listed host is played in the project it stands for, with real clicks and real pictures, and the cards of both projects sit in the same flow with arrows across. That project starts the first time a flow needs it. A host that is not listed is pictured through your browser, as before.

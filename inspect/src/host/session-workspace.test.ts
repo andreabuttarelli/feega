@@ -164,3 +164,69 @@ describe('switching project', () => {
     expect(t.shown()).toHaveLength(1);
   });
 });
+
+describe('a production host that a project stands for', () => {
+  const HOSTS = { '.feega/workspace.json': JSON.stringify({ hosts: { 'landing.example': 'landing' } }) };
+  const asked = (t: Awaited<ReturnType<typeof opened>>) => t.send({ kind: ToHost.Externals, urls: ['https://landing.example/pricing'] });
+  const served = (t: Awaited<ReturnType<typeof opened>>) => t.sent.filter((m): m is Extract<ViewMessage, { kind: ToView.Externals }> => m.kind === ToView.Externals).at(-1)?.origins ?? [];
+
+  it('is announced to the editor with the hosts of the workspace', async () => {
+    const t = await opened({ ...SIBLING_FILES, ...HOSTS });
+
+    expect(t.shown().at(-1)?.hosts).toEqual({ 'landing.example': 'landing' });
+  });
+
+  it('starts its project the first time a page of the host is wanted, not before', async () => {
+    const t = await opened({ ...SIBLING_FILES, ...HOSTS });
+    expect(dev.started).toEqual(['app.example']);
+
+    await asked(t);
+
+    expect(dev.started).toEqual(['app.example', 'landing']);
+    expect(served(t)).toEqual([expect.objectContaining({ id: 'landing.example', origin: 'https://landing.example' })]);
+    expect(t.session.root()).toBe(join(t.folder, 'app.example'));
+  });
+
+  it('serves the project that is already open without starting it again', async () => {
+    const t = await opened({ ...SIBLING_FILES, ...HOSTS }, { [Stored.App]: 'landing' });
+
+    await asked(t);
+
+    expect(dev.started).toEqual(['landing']);
+    expect(served(t)).toHaveLength(1);
+  });
+
+  it('is adopted, not started twice, when the project is opened afterwards', async () => {
+    const t = await opened({ ...SIBLING_FILES, ...HOSTS });
+    await asked(t);
+
+    await t.send({ kind: ToHost.PickApp, app: 'landing' });
+
+    expect(dev.started).toEqual(['app.example', 'landing']);
+    expect(t.session.url()).toBe(dev.upstreams.get('landing'));
+  });
+
+  it('is stopped with the session', async () => {
+    const t = await opened({ ...SIBLING_FILES, ...HOSTS });
+    await asked(t);
+    sessions.splice(sessions.indexOf(t.session), 1);
+    await t.session.stop();
+
+    expect(dev.stopped.sort()).toEqual(['app.example', 'landing']);
+  });
+});
+
+describe('flows of a project', () => {
+  const FLOW = JSON.stringify({ name: 'Pro', slug: 'pro', start: '/pricing', viewport: { w: 1, h: 1 }, steps: [{ url: '/pricing', kind: 'navigate', label: 'Go to /pricing', src: null, rect: null, image: '' }] });
+  const shownFlows = (t: Awaited<ReturnType<typeof opened>>) => t.sent.filter((m): m is Extract<ViewMessage, { kind: ToView.Flows }> => m.kind === ToView.Flows).at(-1)?.flows.map((f) => f.flow.slug);
+
+  it('are the ones of the project in view after a switch', async () => {
+    const t = await opened({ ...SIBLING_FILES, 'landing/.feega/flows/pro.json': FLOW });
+    await t.send({ kind: ToHost.FlowsShow });
+    expect(shownFlows(t)).toEqual([]);
+
+    await t.send({ kind: ToHost.PickApp, app: 'landing' });
+
+    expect(shownFlows(t)).toEqual(['pro']);
+  });
+});

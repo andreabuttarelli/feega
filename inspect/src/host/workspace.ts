@@ -12,14 +12,23 @@ const exists = (path: string) => access(path).then(() => true, () => false);
 
 type Entry = { name?: unknown; path?: unknown };
 
-async function entriesOf(folder: string): Promise<Entry[] | null> {
-  try {
-    const { projects } = JSON.parse(await readFile(join(folder, CONFIG_FILE), 'utf8')) as { projects?: unknown };
+type Config = { projects: Entry[] | null; hosts: Record<string, unknown> };
 
-    return Array.isArray(projects) ? (projects as Entry[]) : null;
+async function configOf(folder: string): Promise<Config> {
+  try {
+    const { projects, hosts } = JSON.parse(await readFile(join(folder, CONFIG_FILE), 'utf8')) as { projects?: unknown; hosts?: unknown };
+
+    return { projects: Array.isArray(projects) ? (projects as Entry[]) : null, hosts: hosts && typeof hosts === 'object' ? (hosts as Record<string, unknown>) : {} };
   } catch {
-    return null;
+    return { projects: null, hosts: {} };
   }
+}
+
+function hostsOf(raw: Record<string, unknown>, projects: AppOffer[]): Record<string, string> {
+  const paths = new Set(projects.map((project) => project.path));
+  const known = Object.entries(raw).flatMap(([host, path]) => (typeof path === 'string' && paths.has(appOf(path)) ? [[host, appOf(path)]] : []));
+
+  return Object.fromEntries(known);
 }
 
 function listed(entries: Entry[], offers: AppOffer[]): AppOffer[] {
@@ -38,11 +47,11 @@ async function layoutOf(folder: string, projects: AppOffer[]): Promise<Layout> {
 
 export async function detectWorkspace(folder: string, facts: RepoFacts): Promise<Workspace | null> {
   const offers = await appOffers(folder, facts);
-  const entries = await entriesOf(folder);
-  const projects = entries ? listed(entries, offers) : offers;
+  const config = await configOf(folder);
+  const projects = config.projects ? listed(config.projects, offers) : offers;
   if (projects.length < MIN_PROJECTS) {
     return null;
   }
 
-  return { layout: await layoutOf(folder, projects), projects: projects.map(({ name, path, framework, icon }) => ({ name, path, framework, icon })) };
+  return { layout: await layoutOf(folder, projects), hosts: hostsOf(config.hosts, projects), projects: projects.map(({ name, path, framework, icon }) => ({ name, path, framework, icon })) };
 }

@@ -161,3 +161,44 @@ describe('externalPages', () => {
     expect(again.origins[0].proxy).toBe(synced.origins[0].proxy);
   });
 });
+
+describe('a hosted origin', () => {
+  it('serves a project dev server under the production origin it stands for', async () => {
+    const dev = await serve((_req, res) => res.writeHead(200, HTML).end('<html><head></head><body>local app</body></html>'));
+    const origins = externalOrigins();
+    const pages = externalPages({ bridgeDir, origins, upstreamOf: async (origin) => (origin === 'https://app.example' ? dev.origin : null) });
+    closers.push(pages.stop);
+
+    const synced = await pages.sync(['https://app.example/login']);
+    const page = await (await fetch(`${synced.origins[0].proxy}/login`)).text();
+
+    expect(synced.origins).toEqual([expect.objectContaining({ id: 'app.example', origin: 'https://app.example' })]);
+    expect(page).toContain('local app');
+    expect(page).toContain(`${BRIDGE_PATH}bridge.js`);
+  });
+
+  it('moves a link to the production origin into the proxy of the local project', async () => {
+    const dev = await serve((_req, res) => res.writeHead(200, HTML).end('<html><head></head><body>local app</body></html>'));
+    const site = await serve((_req, res) => res.writeHead(200, HTML).end('<html><head></head><body><a href="https://app.example/login">in</a></body></html>'));
+    const origins = externalOrigins();
+    const pages = externalPages({ bridgeDir, origins, upstreamOf: async (origin) => (origin === 'https://app.example' ? dev.origin : null) });
+    closers.push(pages.stop);
+    const synced = await pages.sync(['https://app.example/']);
+    const front = await devProxy(site.origin, bridgeDir(), undefined, { externals: origins });
+    closers.push(front.close);
+
+    const page = await (await fetch(front.url)).text();
+
+    expect(page).toContain(`href="${synced.origins[0].proxy}/login"`);
+  });
+
+  it('still proxies the real site when no project stands for the origin', async () => {
+    const real = await serve((_req, res) => res.writeHead(200, HTML).end('<html><head></head><body>real</body></html>'));
+    const pages = externalPages({ bridgeDir, origins: externalOrigins(), upstreamOf: async () => null });
+    closers.push(pages.stop);
+
+    const synced = await pages.sync([`${real.origin}/`]);
+
+    expect(await (await fetch(`${synced.origins[0].proxy}/`)).text()).toContain('real');
+  });
+});

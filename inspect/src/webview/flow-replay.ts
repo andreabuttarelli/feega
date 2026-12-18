@@ -1,6 +1,7 @@
 import { StepKind, type Flow } from '../host/flow-record';
 import { Fault, type Failure } from './flow-status';
 import { isLoginPath } from '../login-page';
+import { hostedRoute } from './external-pages';
 
 export type ReplayAction = { kind: StepKind; src: string | null; value?: string; nth?: number; name?: string; until?: string };
 
@@ -35,7 +36,8 @@ const pathOf = (url: string) => url.replace(QUERY_OR_HASH, '');
 
 const ANOTHER_SITE = /^https?:\/\//;
 
-export async function replayFlow(flow: Flow, driver: ReplayDriver, stopAt = flow.steps.length): Promise<Replayed> {
+export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = recorded.steps.length, hosted = hostedRoute): Promise<Replayed> {
+  const flow = { ...recorded, start: hosted(recorded.start) ?? recorded.start, steps: recorded.steps.map((step) => ({ ...step, url: hosted(step.url) ?? step.url })) };
   const images: Record<number, string> = {};
   const external: number[] = [];
   const landed = await driver.open(flow.start);

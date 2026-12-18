@@ -13,6 +13,12 @@ export const setExternalOrigins = (origins: ExternalOrigin[]) => {
   known = origins;
 };
 
+let hosted = new Set<string>();
+
+export const setHostedHosts = (hosts: string[]) => {
+  hosted = new Set(hosts);
+};
+
 export type ExternalRoute = { id: string; path: string };
 
 export function splitExternal(route: string): ExternalRoute | null {
@@ -48,6 +54,15 @@ export function externalRoute(url: string): string | null {
   const { pathname, search } = new URL(target.url);
 
   return `${EXTERNAL_PREFIX}${target.id}${pathname}${search}`;
+}
+
+const ABSOLUTE = /^https?:\/\//;
+
+export function hostedRoute(url: string): string | null {
+  const route = ABSOLUTE.test(url) ? externalRoute(url) : null;
+  const id = route && externalIdOf(route);
+
+  return id && hosted.has(id) && known.some((one) => one.id === id) ? route : null;
 }
 
 export function externalLabel(route: string): string {

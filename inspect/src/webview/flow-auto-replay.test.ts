@@ -21,7 +21,7 @@ const flowOf = (slug: string, src = 'src/routes/+page.svelte:1:1'): Flow => ({
 
 const world = { found: true, opened: [] as string[], closed: 0 };
 
-function setup(slugs = ['a']) {
+function setup(slugs = ['a'], first: string[] = []) {
   world.found = true;
   world.opened = [];
   world.closed = 0;
@@ -49,7 +49,7 @@ function setup(slugs = ['a']) {
   flows.show(slugs.map((slug) => ({ flow: flowOf(slug), images: {} })), []);
   const notices: (BrokenNotice | null)[] = [];
   const gate = { enabled: true, paused: false };
-  const auto = autoReplay({ flows, enabled: () => gate.enabled, paused: () => gate.paused, notify: (notice) => void notices.push(notice) });
+  const auto = autoReplay({ flows, enabled: () => gate.enabled, paused: () => gate.paused, first: () => first, notify: (notice) => void notices.push(notice) });
 
   return { flows, auto, notices, gate };
 }
@@ -97,6 +97,22 @@ describe('autoReplay', () => {
 
     expect(running).toEqual(['a', 'b']);
     expect(flows.state.stale).toEqual([]);
+  });
+
+  it('replays the flows asked for first', async () => {
+    const { flows, auto } = setup(['a', 'b', 'c'], ['c', 'b']);
+    const running: (string | null)[] = [];
+
+    auto.touch([PAGE_FILE]);
+    await vi.advanceTimersByTimeAsync(AUTO_REPLAY_DEBOUNCE_MS + 1);
+    running.push(flows.state.replaying);
+    await vi.advanceTimersByTimeAsync(STEP_MS + 10);
+    running.push(flows.state.replaying);
+    await vi.advanceTimersByTimeAsync(STEP_MS + 10);
+    running.push(flows.state.replaying);
+    await settle();
+
+    expect(running).toEqual(['c', 'b', 'a']);
   });
 
   it('cancels a flow that goes stale again while it replays, and starts it over', async () => {

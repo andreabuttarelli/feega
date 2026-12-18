@@ -63,3 +63,30 @@ describe('a workspace file', () => {
     expect(found?.projects).toHaveLength(2);
   });
 });
+
+describe('hosts in a workspace file', () => {
+  const withHosts = (hosts: unknown) => ({ ...MONOREPO_FILES, '.feega/workspace.json': JSON.stringify({ hosts }) });
+
+  it('map a production host to the project that serves it', async () => {
+    const found = await detect(withHosts({ 'app.example': 'apps/web', 'www.example': 'apps/docs/' }));
+
+    expect(found?.hosts).toEqual({ 'app.example': 'apps/web', 'www.example': 'apps/docs' });
+  });
+
+  it('are empty when the file gives none', async () => {
+    expect((await detect(MONOREPO_FILES))?.hosts).toEqual({});
+  });
+
+  it('drop a host whose project is not in the workspace', async () => {
+    const found = await detect(withHosts({ 'app.example': 'apps/web', 'gone.example': 'apps/gone', bad: 7 }));
+
+    expect(found?.hosts).toEqual({ 'app.example': 'apps/web' });
+  });
+
+  it('keep working when the file also lists projects', async () => {
+    const found = await detect({ ...MONOREPO_FILES, '.feega/workspace.json': JSON.stringify({ projects: [{ name: 'Web', path: 'apps/web' }, { name: 'Docs', path: 'apps/docs' }], hosts: { 'app.example': 'apps/web' } }) });
+
+    expect(found?.projects.map((p) => p.name)).toEqual(['Web', 'Docs']);
+    expect(found?.hosts).toEqual({ 'app.example': 'apps/web' });
+  });
+});

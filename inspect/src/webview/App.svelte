@@ -283,7 +283,8 @@ import { canvasSurface } from './canvas-surface';
   import NewPage from './NewPage.svelte';
   import NewPageCta from './NewPageCta.svelte';
   import LayersHead from './LayersHead.svelte';
-  import { externalLabel, externalRows, externalRoute, isExternal, setExternalOrigins } from './external-pages';
+  import { externalLabel, externalRows, externalRoute, isExternal, setExternalOrigins, setHostedHosts } from './external-pages';
+  import { hostedOrigins } from './flow-hosts';
   import type { ExternalOffer } from '../host/external-offers';
   import type { ExternalOrigin } from '../host/external-pages';
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
@@ -646,6 +647,7 @@ import { canvasSurface } from './canvas-surface';
   const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
   const pages = $derived(withErrorPage(listedPages, route));
   let externalOrigins = $state<ExternalOrigin[]>([]);
+  let hostedHosts = $state<string[]>([]);
   let externalOffers = $state<ExternalOffer[]>([]);
   const flowsPages = $derived([...withChosen(pages, chosenExamples), ...externalRows(flowsView.externals, externalOrigins)]);
   const pageBar = $derived(pageBarOf(listedPages, shownRoute));
@@ -1489,10 +1491,14 @@ import { canvasSurface } from './canvas-surface';
       return login ? accountLogin(url, login, account) : false;
     }
   });
-  const pictures = pictureFiller({ flows: () => flows.state.flows, replay: flows.replay, ready: () => server === ServerState.Running && flows.state.phase === RecordPhase.Idle });
+  const pictures = pictureFiller({ flows: () => flows.state.flows, replay: flows.replay, ready: () => server === ServerState.Running && flows.state.phase === RecordPhase.Idle && !hostedPending });
   const flowMarks = $derived(marksOf(flows.state.flows.map((f) => f.flow), flows.state.results, new Set(flows.state.stale)));
   const autoReplayOn = $derived(settings?.[SettingKey.AutoReplayFlows] !== false);
-  const autoFlows = autoReplay({ flows, enabled: () => autoReplayOn, paused: () => server !== ServerState.Running, notify: (notice) => (flowBroken = notice) });
+  const replayFirst = $derived([
+    ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),
+    ...flows.state.flows.filter((one) => hostedOrigins([one.flow], hostedHosts).length > 0).map((one) => one.flow.slug)
+  ]);
+  const autoFlows = autoReplay({ flows, enabled: () => autoReplayOn, paused: () => server !== ServerState.Running || hostedPending, first: () => replayFirst, notify: (notice) => (flowBroken = notice) });
   $effect(() => {
     const idle = server === ServerState.Running && flows.state.phase === RecordPhase.Idle && autoReplayOn;
     untrack(() => idle && autoFlows.poke());
@@ -2548,10 +2554,28 @@ import { canvasSurface } from './canvas-surface';
     savePrefs();
   }
 
+  const hostedUrls = $derived(hostedOrigins(flows.state.flows.map((f) => f.flow), hostedHosts));
+  const hostedPending = $derived(hostedUrls.some((url) => !externalOrigins.some((one) => one.origin === url)));
+  let externalsSent = '[]';
+
+  function syncExternals() {
+    const urls = [...new Set([...flowsView.externals, ...hostedUrls])];
+    const mark = JSON.stringify(urls);
+    if (mark !== externalsSent) {
+      externalsSent = mark;
+      toHost({ kind: ToHost.Externals, urls });
+    }
+  }
+
+  $effect(() => {
+    hostedUrls;
+    untrack(syncExternals);
+  });
+
   function setExternals(urls: string[]) {
     flowsView = { ...flowsView, externals: urls };
     savePrefs();
-    toHost({ kind: ToHost.Externals, urls });
+    syncExternals();
   }
 
   const addExternal = (url: string) => setExternals([...new Set([...flowsView.externals, url])]);
@@ -2595,7 +2619,7 @@ import { canvasSurface } from './canvas-surface';
     starDone = prefs.starPromptDone ?? false;
     flowsView = parseFlowsView(prefs.flowsView);
     swarmDock.restore(flowsView.runs);
-    flowsView.externals.length > 0 && toHost({ kind: ToHost.Externals, urls: flowsView.externals });
+    flowsView.externals.length > 0 && syncExternals();
     route = prefs.route ?? route;
     barWidth = prefs.barWidth ?? barWidth;
     leftWidth = prefs.leftWidth ?? leftWidth;
@@ -2634,7 +2658,7 @@ import { canvasSurface } from './canvas-surface';
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && sessionSnaps.clear()), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
-    [ToView.Workspace]: (m) => (workspaceView = { layout: m.layout, projects: m.projects, current: m.current }),
+    [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Session]: (m) => (sessionView = m.view),

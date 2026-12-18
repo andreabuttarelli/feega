@@ -469,6 +469,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
   };
   const parked = keptServers<Running>();
+  const served = new Map<string, Promise<Running | null>>();
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
   const warmable = (runs: RunView[]) => runs.flatMap((run) => {
     const found = runsNow?.enterable(run.id);
@@ -1195,7 +1196,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug)), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
-  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
+  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin) });
   const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
   const externalsShown = async (urls: string[]) => {
     const synced = await externalsNow.sync(urls);
@@ -1770,7 +1771,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function showProjects() {
     const found = await workspaceNow();
     if (found) {
-      await post({ kind: ToView.Workspace, layout: found.layout, projects: found.projects, current: app });
+      await post({ kind: ToView.Workspace, layout: found.layout, projects: found.projects, hosts: found.hosts, current: app });
     }
   }
 
@@ -1785,9 +1786,40 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   function parkRunning() {
     if (running && !running.attached) {
+      served.set(app ?? '', Promise.resolve(running));
       parked.park(root, running, PARKED_MS);
       running = null;
     }
+  }
+
+  async function startHosted(path: string): Promise<Running | null> {
+    const dir = join(workspace, path);
+    const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: (pid: number) => remember(pids, pid, dir), declined: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
+    const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, path);
+    if ('refused' in started) {
+      return null;
+    }
+    started.exited(() => void served.delete(path));
+    parked.park(dir, started, PARKED_MS);
+
+    return started;
+  }
+
+  async function hostedUpstream(origin: string): Promise<string | null> {
+    const path = (await workspaceNow())?.hosts[new URL(origin).host];
+    if (path === undefined) {
+      return null;
+    }
+    if (path === (app ?? '')) {
+      return running?.upstream ?? null;
+    }
+    if (!served.has(path)) {
+      served.set(path, startHosted(path));
+    }
+    const server = await served.get(path)!;
+    server === null && served.delete(path);
+
+    return server?.upstream ?? null;
   }
 
   async function pickApp(picked: string) {
@@ -1800,7 +1832,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await useApp(picked);
     await showProjects();
     await startServer();
-    await Promise.all([routesShown(), componentsShown()]);
+    await Promise.all([routesShown(), componentsShown(), flowsNow.show()]);
   }
 
   async function chooseApp(apps: string[]) {

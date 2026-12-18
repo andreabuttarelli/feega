@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { crossOrigin, externalLabel, externalRoute, externalRows, externalUrlOf, routeFromFrame, setExternalOrigins, splitExternal } from './external-pages';
+import { crossOrigin, externalLabel, externalRoute, externalRows, externalUrlOf, hostedRoute, routeFromFrame, setExternalOrigins, setHostedHosts, splitExternal } from './external-pages';
 import { pageUrlOf, routeOf } from './app-address';
 
 const B = { id: 'localhost-4001', origin: 'http://localhost:4001', proxy: 'http://127.0.0.1:9001' };
@@ -50,5 +50,33 @@ describe('external routes', () => {
     const rows = externalRows(['http://localhost:4001/', 'http://localhost:4001/pricing', 'http://localhost:4002/'], [B]);
 
     expect(rows.map((row) => row.route)).toEqual(['/@localhost-4001/', '/@localhost-4001/pricing']);
+  });
+});
+
+describe('hosted routes', () => {
+  const APP = { id: 'app.example', origin: 'https://app.example', proxy: 'http://127.0.0.1:9002' };
+
+  beforeEach(() => {
+    setExternalOrigins([B, APP]);
+    setHostedHosts(['app.example']);
+  });
+
+  it('turns a page of a production host that a project stands for into its route', () => {
+    expect(hostedRoute('https://app.example/login?next=1#top')).toBe('/@app.example/login?next=1');
+  });
+
+  it('leaves a site no project stands for alone, even when it is proxied', () => {
+    expect(hostedRoute('http://localhost:4001/pricing')).toBeNull();
+    expect(hostedRoute('https://stripe.com/pay')).toBeNull();
+  });
+
+  it('waits until the project behind the host is served', () => {
+    setExternalOrigins([B]);
+
+    expect(hostedRoute('https://app.example/login')).toBeNull();
+  });
+
+  it('ignores a route that is already a route', () => {
+    expect(hostedRoute('/@app.example/login')).toBeNull();
   });
 });

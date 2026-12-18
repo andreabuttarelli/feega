@@ -9,15 +9,15 @@ export type ExternalSync = { origins: ExternalOrigin[]; refused: Refused[] };
 
 type Running = { id: string; origin: string; proxy: string; close: () => void };
 
-type Deps = { bridgeDir: () => string; origins?: ExternalOrigins; start?: typeof devProxy };
+type Deps = { bridgeDir: () => string; origins?: ExternalOrigins; start?: typeof devProxy; upstreamOf?: (origin: string) => Promise<string | null> };
 
 const originOf = (url: string) => new URL(url).origin;
 
-export function externalPages({ bridgeDir, origins = sharedOrigins, start = devProxy }: Deps) {
+export function externalPages({ bridgeDir, origins = sharedOrigins, start = devProxy, upstreamOf }: Deps) {
   const running = new Map<string, Running>();
 
   async function open(target: ExternalTarget) {
-    const proxy = await start(target.origin, bridgeDir(), async (html) => stampControls(html), { role: ProxyRole.External, cookies: originCookies(), externals: origins });
+    const proxy = await start((await upstreamOf?.(target.origin)) ?? target.origin, bridgeDir(), async (html) => stampControls(html), { role: ProxyRole.External, cookies: originCookies(), externals: origins });
     const made = { id: target.id, origin: target.origin, proxy: originOf(proxy.url), close: proxy.close };
     origins.set(target.origin, made.proxy);
     running.set(target.origin, made);

@@ -1,0 +1,10 @@
+{
+  "name": "Sign in",
+  "slug": "sign-in",
+  "start": "/",
+  "viewport": { "w": 1440, "h": 900 },
+  "steps": [
+    { "url": "/", "kind": "click", "label": "Click 'Sign in'", "src": null, "rect": null, "image": "", "name": "Sign in" },
+    { "url": "https://app.example/login", "kind": "navigate", "label": "Go to /login", "src": null, "rect": null, "image": "" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Prova Pro",
+  "slug": "prova-pro",
+  "start": "/pricing",
+  "viewport": { "w": 1440, "h": 900 },
+  "steps": [
+    { "url": "/pricing", "kind": "click", "label": "Click 'Prova Pro'", "src": null, "rect": null, "image": "", "name": "Prova Pro" },
+    { "url": "https://app.example/login", "kind": "click", "label": "Click 'Continue'", "src": null, "rect": null, "image": "", "name": "Continue" },
+    { "url": "https://app.example/dashboard", "kind": "navigate", "label": "Go to /dashboard", "src": null, "rect": null, "image": "" }
+  ]
+}

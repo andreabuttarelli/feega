@@ -10,12 +10,13 @@ export type AutoReplayDeps = {
   flows: ReturnType<typeof flowsState>;
   enabled: () => boolean;
   paused: () => boolean;
+  first: () => string[];
   notify: (notice: BrokenNotice | null) => void;
 };
 
 const NO_STALE: ReadonlySet<string> = new Set();
 
-export function autoReplay({ flows, enabled, paused, notify }: AutoReplayDeps) {
+export function autoReplay({ flows, enabled, paused, first, notify }: AutoReplayDeps) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let draining = false;
   let showing: string | null = null;
@@ -45,7 +46,13 @@ export function autoReplay({ flows, enabled, paused, notify }: AutoReplayDeps) {
     }
   }
 
-  const next = () => flows.state.stale.find((slug) => flows.state.flows.some((one) => one.flow.slug === slug));
+  const known = (slug: string) => flows.state.flows.some((one) => one.flow.slug === slug);
+
+  const next = () => {
+    const stale = flows.state.stale.filter(known);
+
+    return first().find((slug) => stale.includes(slug)) ?? stale[0];
+  };
 
   async function drain() {
     if (draining) {

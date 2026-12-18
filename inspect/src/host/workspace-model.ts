@@ -5,4 +5,4 @@ export enum Layout {
 
 export type Project = { name: string; path: string; framework: string; icon: string | null };
 
-export type Workspace = { layout: Layout; projects: Project[] };
+export type Workspace = { layout: Layout; projects: Project[]; hosts: Record<string, string> };
