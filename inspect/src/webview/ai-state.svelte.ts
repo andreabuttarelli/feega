@@ -78,6 +78,7 @@ export function aiHeard(message: ViewMessage) {
     snapshotInto(claimed ?? ai, message);
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
+      store.configs = message.agent && store.agent && message.agent !== store.agent ? [] : store.configs;
       store.state = message.state;
       store.agent = message.agent ?? null;
       store.images = message.images ?? store.images;

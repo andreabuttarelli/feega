@@ -70,3 +70,16 @@ describe('per-chat stores', () => {
     expect(ai.chat).not.toBe('chat-9x');
   });
 });
+
+describe('the model of a chat', () => {
+  it('drops the configs of the old agent when the chat moves to another', () => {
+    const column = chatState();
+    claimNext(column);
+    aiHeard({ kind: ToView.AiChat, chat: 'chat-7', agent: 'claude', state: AiState.Ready, items: [], modes: [], mode: null, configs: [{ id: 'model', name: 'Model', category: 'model', current: 'sonnet', values: [{ id: 'sonnet', name: 'Sonnet' }] }] } as never);
+
+    aiHeard({ kind: ToView.AiState, chat: 'chat-7', agent: 'codex', state: AiState.Ready } as never);
+
+    expect(column.configs).toEqual([]);
+    forget(column);
+  });
+});
