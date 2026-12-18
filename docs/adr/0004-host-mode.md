@@ -121,11 +121,11 @@ A Cloud host is one machine per team, not per developer or per project. It is th
 
 | Plan | Machine |
 |---|---|
-| Pro | 2 vCPU / 4 GB, 1 concurrent sandbox |
-| Studio | 4 / 8, 2 concurrent sandboxes |
-| Business | 4 / 16, 4 concurrent sandboxes |
+| Pro | 2 vCPU / 4 GB, 2 agent runs at once |
+| Studio | 4 / 8, 4 agent runs at once |
+| Business | 4 / 16, 8 agent runs at once |
 
-The machine size follows the workspace plan, not the number of developers. The limit is concurrent sandboxes and agents per workspace: Pro 1, Studio 2, Business 4, Enterprise custom. There is no member limit; viewers, commenters and content editors consume nothing. Compute upgrades: +€25, +€50, +€100, then Enterprise custom. The machine auto-sleeps.
+The machine size follows the workspace plan, not the number of developers. Each workspace has one team machine. The limit is agent runs at once on that machine: Pro 2, Studio 4, Business 8, Enterprise custom. There is no member limit; viewers, commenters and content editors consume nothing. Compute upgrades: +€25, +€50, +€100, then Enterprise custom. The machine auto-sleeps.
 
 ### Pricing
 
@@ -141,7 +141,7 @@ Software, per workspace:
 | Business | €99 | €79 | €50 |
 
 - Pro has a 7-day free trial.
-- Compute upgrades: +€25, +€50, +€100, then Enterprise custom. Each tier is shown as machine hours, CPU/RAM, concurrent sandboxes and storage, never as euros.
+- Compute upgrades: +€25, +€50, +€100, then Enterprise custom. Each tier is shown as machine hours, CPU/RAM, agent runs at once and storage, never as euros.
 - Compute billing requires cloud host mode. Until it exists, only software and AI credits are sellable.
 
 AI credits, an optional second subscription: Starter €20, Creator €50, Power €100, Ultra €200 per month.
