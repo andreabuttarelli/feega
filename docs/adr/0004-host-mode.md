@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-18. Direction approved by the owner; team sharing, the fallback cap, pricing and the machine model decided 2026-12-18. Plan and tickets: `docs/specs/host-mode-plan.md`.
+Proposed, 2026-12-18. Direction approved by the owner; team sharing, the fallback cap, pricing and the machine model decided 2026-12-19. Plan and tickets: `docs/specs/host-mode-plan.md`.
 
 ## Context
 
@@ -119,14 +119,13 @@ Remote access to a machine that runs code is remote code execution if the accoun
 
 A Cloud host is one machine per team, not per developer or per project. It is the team host: everyone who opens a project connects to the same host session and sees presence, cursors, selections and edits in realtime, with one dev server. Each person's agents run in their own worktrees on it. A solo user is a team of one.
 
-| Developers | Machine |
+| Plan | Machine |
 |---|---|
-| 1 | 2 vCPU / 4 GB |
-| 2-3 | 4 / 8 |
-| 4-6 | 4 / 16 |
-| 7+ | 8 / 32 or multiple |
+| Pro | 2 vCPU / 4 GB |
+| Studio | 4 / 8, 2 concurrent sandboxes |
+| Business | 4 / 16, 4 concurrent sandboxes |
 
-Optional upgrades: Large +USD 10 / EUR 10, XL +USD 25 / EUR 25 per month. The machine auto-sleeps.
+The machine size follows the workspace plan, not the number of developers. Compute upgrades: +€25, +€50, +€100, then Enterprise custom. The machine auto-sleeps.
 
 ### Pricing
 
@@ -136,16 +135,16 @@ Software, per workspace:
 
 | Plan | Monthly | Annual (per month) | Compute included |
 |---|---|---|---|
-| Free | EUR 0 | n/a | self-hosted / own machine |
-| Pro | EUR 15 | EUR 12 | EUR 5 |
-| Studio | EUR 49 | EUR 39 | EUR 20 |
-| Business | EUR 99 | EUR 79 | EUR 50 |
+| Free | €0 | n/a | self-hosted / own machine |
+| Pro | €15 | €12 | €5 |
+| Studio | €49 | €39 | €20 |
+| Business | €99 | €79 | €50 |
 
 - Pro has a 7-day free trial.
-- Compute upgrades: +EUR 25, +EUR 50, +EUR 100, then Enterprise custom. Each tier is shown as machine hours, CPU/RAM, concurrent sandboxes and storage, never as euros.
+- Compute upgrades: +€25, +€50, +€100, then Enterprise custom. Each tier is shown as machine hours, CPU/RAM, concurrent sandboxes and storage, never as euros.
 - Compute billing requires cloud host mode. Until it exists, only software and AI credits are sellable.
 
-AI credits, an optional second subscription: Starter EUR 20, Creator EUR 50, Power EUR 100, Ultra EUR 200 per month.
+AI credits, an optional second subscription: Starter €20, Creator €50, Power €100, Ultra €200 per month.
 
 - Routed through Vercel AI Gateway at provider list price, no markup on tokens. The margin comes from the software plans.
 - Vercel AI Gateway charges no markup and no platform fee on tokens, BYOK included; BYOK needs the paid tier and purchased credits, and failed BYOK requests fall back to system credentials charged to the balance. Sources: https://vercel.com/docs/ai-gateway/pricing and https://vercel.com/docs/ai-gateway/faq (via Context7, 2026-12-19).
