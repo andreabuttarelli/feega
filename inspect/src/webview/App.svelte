@@ -273,6 +273,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
   import NewPageCta from './NewPageCta.svelte';
+  import LayersHead from './LayersHead.svelte';
   import { externalLabel, externalRows, externalRoute, isExternal, setExternalOrigins } from './external-pages';
   import type { ExternalOffer } from '../host/external-offers';
   import type { ExternalOrigin } from '../host/external-pages';
@@ -4231,6 +4232,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
       <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}
       {#snippet layersTree()}
+      <LayersHead disabled={!picked} onadd={(kind) => addElement(kind)} onlibrary={openLibrary} />
       <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
         <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
       </div>
