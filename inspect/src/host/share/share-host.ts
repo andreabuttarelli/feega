@@ -5,6 +5,8 @@ import { VisitorRole, type CloudApi } from '../cloud-api';
 import type { ShareHost, ShareInfo, ShareRequest, ShareVisibility } from '../share-port';
 import { shareClient, type Ended, type ShareClient } from './client';
 import { snapshotOf } from './snapshot';
+import type { PeerRuntime } from './p2p/runtime';
+import type { Transport } from './p2p/transport';
 import type { HostAnswers } from './host-answers';
 
 export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'removeMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
@@ -19,6 +21,8 @@ export type ShareHostDeps = {
   onAgents?: (id: string, agents: AgentPresent[]) => void;
   onEnded?: (id: string, why: Ended) => void;
   answers?: HostAnswers;
+  peers?: () => Promise<PeerRuntime | null>;
+  onTransport?: (id: string, transport: Transport) => void;
 };
 
 export type SharePlan = { shareLink: boolean; shareOrg: boolean };
@@ -38,7 +42,7 @@ const ZIP_TYPE = 'application/zip';
 const TEAM_MEMBER_ROLE = VisitorRole.Editor;
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor, client: VisitorRole.Client };
 
-export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onAgents, onEnded, answers }: ShareHostDeps): ShareControl {
+export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onAgents, onEnded, answers, peers, onTransport }: ShareHostDeps): ShareControl {
   const held = new Map<string, ShareClient>();
   const beats = new Map<string, ReturnType<typeof setInterval>>();
 
@@ -56,6 +60,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
   async function start({ dir, projectName, editorUrl, appUrl, visibility = DEFAULT_VISIBILITY, teamProjectId, repo }: ShareRequest): Promise<ShareInfo> {
     const session = await api.startSession(projectName ?? basename(dir), TEAM_MEMBER_ROLE, visibility, teamProjectId, repo);
     const hostName = await api.profileName().catch(() => undefined);
+    const runtime = (await peers?.().catch(() => null)) ?? undefined;
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,
@@ -65,6 +70,8 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
       projectRoot: dir,
       visitorOrigin: new URL(session.url).origin,
       answers,
+      peers: runtime,
+      onTransport: (transport) => onTransport?.(session.id, transport),
       webUrl,
       hostName,
       onPresence: (visitors) => onPresence?.(session.id, visitors),

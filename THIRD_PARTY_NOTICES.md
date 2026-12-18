@@ -2,6 +2,10 @@
 
 No third-party source code is vendored in this repository. The extension build bundles `modern-screenshot` (MIT, Copyright (c) qq15725) as `capture-lib.js`, the page-side screenshot used by the AI chat; it is fetched from npm at build time. One data list is vendored: see Disposable email domains. Fonts keep their licence files next to them in `static/fonts/`.
 
+## node-datachannel and libdatachannel
+
+`npx feega` lists `node-datachannel` 0.33.x as an optional dependency: N-API bindings for libdatachannel, used for direct share connections. Both are released under the Mozilla Public License 2.0 (https://github.com/murat-dogan/node-datachannel, https://github.com/paullouisageneau/libdatachannel). Feega uses them unmodified, installed from npm. Their source is available at those addresses.
+
 ## Inter Bold
 
 `packages/plugin-object-3d/src/runtime/inter_bold.typeface.json` is Inter Bold (Latin subset) converted to three.js typeface JSON by `packages/plugin-object-3d/scripts/make-font.mjs`. Copyright (c) 2016 The Inter Project Authors, SIL Open Font License 1.1, no Reserved Font Name. The licence is `packages/plugin-object-3d/src/runtime/OFL.txt`, and the 3D object plugin writes it next to the font in the user's project.

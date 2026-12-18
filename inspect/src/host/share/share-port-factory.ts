@@ -2,9 +2,11 @@ import type { AgentPresent, Present } from '../../../../packages/share-protocol/
 import type { CommentsCloud } from '../comments';
 import type { Ended } from './client';
 import type { HostAnswers } from './host-answers';
+import type { PeerRuntime } from './p2p/runtime';
+import type { Transport } from './p2p/transport';
 import { shareHost, type ShareApi, type ShareControl } from './share-host';
 
-export type ShareHooks = { onPresence: (visitors: Present[]) => void; onAgents: (agents: AgentPresent[]) => void; onEnded: (why: Ended) => void; answers?: HostAnswers };
+export type ShareHooks = { onPresence: (visitors: Present[]) => void; onAgents: (agents: AgentPresent[]) => void; onEnded: (why: Ended) => void; onTransport?: (transport: Transport) => void; answers?: HostAnswers };
 
 export type SharePort = { editorUrl: () => Promise<string | null>; control: (hooks: ShareHooks) => ShareControl };
 
@@ -14,9 +16,10 @@ export type CloudShareDeps = {
   webUrl?: string;
   send: typeof fetch;
   editorUrl: () => Promise<string | null>;
+  peers?: () => Promise<PeerRuntime | null>;
 };
 
-export function cloudShare({ api, relayUrl, webUrl, send, editorUrl }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
+export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
   let active: string | null = null;
 
   const control = (hooks: ShareHooks): ShareControl => {
@@ -26,6 +29,8 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl }: CloudShar
       webUrl,
       send,
       answers: hooks.answers,
+      peers,
+      onTransport: (_id, transport) => hooks.onTransport?.(transport),
       onPresence: (_id, visitors) => hooks.onPresence(visitors),
       onAgents: (_id, agents) => hooks.onAgents(agents),
       onEnded: (id, why) => {

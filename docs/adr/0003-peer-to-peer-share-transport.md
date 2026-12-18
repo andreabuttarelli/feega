@@ -1,4 +1,4 @@
-# 0002 Share traffic goes peer to peer; the relay signals and falls back
+# 0003 Share traffic goes peer to peer; the relay signals and falls back
 
 ## Status
 
@@ -79,9 +79,10 @@ The host loads it lazily behind a `PeerRuntime` port. If it cannot be loaded, th
 announces p2p and every visitor uses the relay. This is what lets one code path cover the three
 surfaces while they package a native addon on their own schedule:
 
-- `npx feega`: the published manifest lists it as an optional dependency.
-- Desktop: a dependency, with the `.node` unpacked from the asar.
-- VS Code extension: needs one VSIX per platform; until then it runs relay only.
+- `npx feega`: the published manifest lists it as an optional dependency. Wired.
+- Desktop: the embedded `npx` needs the addon copied next to it as an extra resource. Not wired:
+  relay only until a signed build is checked on each OS.
+- VS Code extension: needs one VSIX per platform. Not wired: relay only.
 
 The host stays the enforcer of what the Worker no longer sees. The relay's request guards
 (`refusalOf`: blocked paths, viewers read only) move to `packages/share-protocol` and run on the

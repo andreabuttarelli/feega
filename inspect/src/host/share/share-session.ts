@@ -6,6 +6,7 @@ import { CLOUD_BASE, CloudError, CloudFailure } from '../cloud-api';
 import type { ShareVisibility } from '../share-port';
 import { Stored, type Platform } from '../platform';
 import { Ended } from './client';
+import type { Transport } from './p2p/transport';
 import type { HostAnswers } from './host-answers';
 import { SHARES_WHEN, type AppState } from './page-answers';
 
@@ -26,6 +27,7 @@ export type ShareSessionDeps = {
   upgradeShown?: () => void;
   signIn?: () => Promise<SignedIn>;
   hostAnswers?: HostAnswers;
+  onTransport?: (transport: Transport) => void;
   post: (message: ViewMessage) => unknown;
 };
 
@@ -84,7 +86,7 @@ const reasonOf = (failure: unknown): string | undefined => {
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, projectId, repo, appState, upgradeShown, signIn, hostAnswers, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, projectId, repo, appState, upgradeShown, signIn, hostAnswers, onTransport, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
@@ -97,6 +99,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, repo, app
   let hostSignal: { selection?: string; cursor?: Point; view?: ViewState } = {};
   const control = port?.control({
     answers: hostAnswers,
+    onTransport,
     onPresence: (present) => ((visitors = present), show(), showPeers()),
     onAgents: (agents) => void post({ kind: ToView.AgentPresence, agents }),
     onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), (visibility = DEFAULT_VISIBILITY), (error = ENDED_TEXT[why]), show())

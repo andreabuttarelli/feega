@@ -37,6 +37,8 @@ import { editorServer } from './editor-server';
 import type { Platform } from './platform';
 import { RELAY_URL } from './share/share-host';
 import { cloudShare } from './share/share-port-factory';
+import { policyOf } from './share/p2p/candidates';
+import { loadRuntime } from './share/p2p/datachannel-runtime';
 import { withRemoteEditor } from './share/remote-editor';
 import { httpFetcher } from '@feega/plugin-store/fetcher';
 import { installPlugin } from '@feega/plugin-store/install';
@@ -81,7 +83,7 @@ const ANY_PORT = 0;
 function cloudPlatform(context: vscode.ExtensionContext, base: Platform): { platform: Platform; stopRemote: () => Promise<void> } {
   const remote = withRemoteEditor(base, () => editorServer(vscode.Uri.joinPath(mediaOf(context)).fsPath, ANY_PORT));
   const token = () => accountToken(base.account);
-  const ports = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, webUrl: process.env[WEB_URL_VAR], send: fetch, editorUrl: remote.editorUrl });
+  const ports = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, webUrl: process.env[WEB_URL_VAR], send: fetch, editorUrl: remote.editorUrl, peers: () => loadRuntime(policyOf(process.env), process.env) });
   return { platform: { ...base, ...remote.transport, share: ports.share, cloud: ports.cloud }, stopRemote: remote.stop };
 }
 

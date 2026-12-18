@@ -30,6 +30,9 @@
   "homepage": "https://feega.app",
   "mcpName": "io.github.andreabuttarelli/feega",
   "bugs": "https://github.com/andreabuttarelli/feega/issues",
+  "optionalDependencies": {
+    "node-datachannel": "0.33.7"
+  },
   "scripts": {
     "build": "node build.mjs"
   },

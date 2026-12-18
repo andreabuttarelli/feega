@@ -91,3 +91,6 @@ export function proofMatches(a: string, b: string): boolean {
 const KEY_BYTES = 32;
 
 export const randomKey = (bytes = KEY_BYTES) => b64url(crypto.getRandomValues(new Uint8Array(bytes)));
+export const MAX_PEERS = 10;
+export const MAX_QUEUED_BYTES = 32 * 1024 * 1024;
+export const HIGH_WATER_BYTES = 1024 * 1024;

@@ -12,6 +12,10 @@ import { AskKind, UNKNOWN_QUESTION } from '../../../../packages/share-protocol/s
 import { shareClient, type ShareClient } from './client';
 import { Standing, standingOf } from './visitor-registry';
 import type { HostAnswers } from './host-answers';
+import { BIND_KEY, HOST_FP, VISITOR_FP, fakeRuntime, hello, sdpOf } from './p2p/fakes';
+import { Transport } from './p2p/transport';
+import type { PeerRuntime } from './p2p/runtime';
+import type { PeerEndBody, PeerOfferBody } from '../../../../packages/share-protocol/src/p2p';
 
 const WAIT_MS = 3000;
 const ada = { userId: 'ada', name: 'Ada', role: 'editor' as const };
@@ -90,11 +94,11 @@ afterEach(() => {
   cleanup.splice(0).reverse().forEach((fn) => fn());
 });
 
-async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void } = {}) {
+async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void; peers?: PeerRuntime; onTransport?: (transport: Transport) => void } = {}) {
   const editor = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>editor ${request.url}</h1>`));
   const app = await localServer((request, respond) => respond(200, { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }, `app ${request.method} ${request.url} ${request.body}`));
   const relay = await fakeRelay();
-  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers });
+  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers, peers: options.peers, onTransport: options.onTransport });
   cleanup.push(() => (client.close(), relay.close(), editor.close(), app.close()));
   await client.ready;
   return { editor, app, relay, client };
@@ -711,5 +715,205 @@ describe('shareClient', () => {
 
     await waitFor(() => seen.at(-1)?.length, 'the agent');
     expect(seen.at(-1)).toEqual([{ userId: 'u1', name: 'Claude' }]);
+  });
+});
+
+describe('direct peers', () => {
+  const peerOffer = (over: Partial<PeerOfferBody> = {}) => jsonFrame(0, FrameType.PeerOffer, { peerId: 'peer-1', visitor: ada, sdp: sdpOf(VISITOR_FP), fp: VISITOR_FP, bindKey: BIND_KEY, expMs: Date.now() + 3_600_000, stun: [], ...over } satisfies PeerOfferBody);
+
+  async function direct(options: Parameters<typeof rig>[0] = {}) {
+    const fake = fakeRuntime();
+    const made = await rig({ ...options, peers: fake.runtime });
+    const join = async (over: Partial<PeerOfferBody> = {}) => {
+      await made.relay.send(peerOffer(over));
+      await made.relay.next((f) => f.type === FrameType.PeerAnswer);
+      const peer = fake.made[fake.made.length - 1];
+      peer.channel.receive(await hello(over.peerId ?? 'peer-1'));
+      await waitFor(() => peer.channel.frames().some((f) => f.type === FrameType.PeerHello), 'the host hello');
+      return peer;
+    };
+    const reply = async (peer: (typeof fake.made)[number], id: number) => {
+      const head = await waitFor(() => peer.channel.frames().find((f) => f.streamId === id && f.type === FrameType.ResHead), 'a response');
+      await waitFor(() => peer.channel.frames().some((f) => f.streamId === id && f.type === FrameType.ResEnd), 'the end');
+      const body = peer.channel.frames().filter((f) => f.streamId === id && f.type === FrameType.ResBody).map((f) => textOf(f.payload)).join('');
+      return { ...jsonOf<{ status: number }>(head)!, body };
+    };
+    return { ...made, fake, join, reply };
+  }
+
+  it('announces direct connections to the relay only when it can make them', async () => {
+    const without = await rig();
+    const withRuntime = await direct();
+
+    await withRuntime.relay.next((f) => f.type === FrameType.PeerCaps);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(without.relay.frames.filter((f) => f.type === FrameType.PeerCaps)).toEqual([]);
+  });
+
+  it('answers an offer the relay hands over, on the control stream', async () => {
+    const { relay } = await direct();
+
+    await relay.send(peerOffer());
+    const answer = await relay.next((f) => f.type === FrameType.PeerAnswer);
+
+    expect(answer.streamId).toBe(0);
+    expect(jsonOf(answer)).toEqual({ peerId: 'peer-1', sdp: sdpOf(HOST_FP), fp: HOST_FP });
+  });
+
+  it('serves a request that comes over the channel from the local app, as the visitor the relay named', async () => {
+    const { app, editor, join, reply } = await direct();
+    const peer = await join();
+    const spoof = encodeVisitor({ userId: 'someone-else', name: 'X', role: 'editor' });
+
+    peer.channel.receive(jsonFrame(1, FrameType.ReqHead, { method: 'GET', path: '/page?x=1', headers: { 'x-feega-visitor': spoof } }));
+    peer.channel.receive(emptyFrame(1, FrameType.ReqEnd));
+    peer.channel.receive(jsonFrame(2, FrameType.ReqHead, { method: 'GET', path: '/', headers: { 'x-feega-visitor': spoof } }));
+    peer.channel.receive(emptyFrame(2, FrameType.ReqEnd));
+
+    expect(await reply(peer, 1)).toMatchObject({ status: 200, body: 'app GET /page?x=1 ' });
+    await reply(peer, 2);
+    expect(app.seen[0].headers['x-feega-visitor']).toBeUndefined();
+    expect(JSON.parse(String(editor.seen[0].headers['x-feega-visitor'])).userId).toBe('ada');
+  });
+
+  it('keeps a stream id used by the relay and by a peer apart', async () => {
+    const { relay, join, reply } = await direct();
+    const peer = await join();
+
+    await relay.send(reqHead(1, '/from-relay'));
+    await relay.send(emptyFrame(1, FrameType.ReqEnd));
+    peer.channel.receive(jsonFrame(1, FrameType.ReqHead, { method: 'GET', path: '/from-peer', headers: {} }));
+    peer.channel.receive(emptyFrame(1, FrameType.ReqEnd));
+
+    expect((await reply(peer, 1)).body).toBe('app GET /from-peer ');
+    const head = await relay.next((f) => f.streamId === 1 && f.type === FrameType.ResBody);
+    expect(textOf(head.payload)).toBe('app GET /from-relay ');
+  });
+
+  it('refuses a peer the shared app does not allow, the way the relay does', async () => {
+    const { app, join, reply } = await direct();
+    const peer = await join({ visitor: { ...ada, role: 'viewer' } });
+
+    peer.channel.receive(jsonFrame(1, FrameType.ReqHead, { method: 'POST', path: '/api', headers: {} }));
+    peer.channel.receive(jsonFrame(2, FrameType.ReqHead, { method: 'GET', path: '/__open-in-editor?file=a', headers: {} }));
+    peer.channel.receive(jsonFrame(3, FrameType.ReqHead, { method: 'GET', path: 'http://10.0.0.5/admin', headers: {} }));
+
+    expect((await reply(peer, 1)).status).toBe(405);
+    expect((await reply(peer, 2)).status).toBe(403);
+    expect((await reply(peer, 3)).status).toBe(400);
+    expect(app.seen).toEqual([]);
+  });
+
+  it('opens a socket for a peer on the app and relays messages', async () => {
+    const { app, join } = await direct();
+    const peer = await join();
+
+    peer.channel.receive(jsonFrame(5, FrameType.WsOpen, { path: '/hmr', headers: {}, protocols: [] }));
+    await waitFor(() => app.sockets.length === 1, 'the app socket');
+    peer.channel.receive(textFrame(5, JSON.stringify({ type: 'ping' })));
+    app.sockets[0].socket.send('{"type":"connected"}');
+
+    await waitFor(() => app.sockets[0].messages.length === 1, 'the message');
+    await waitFor(() => peer.channel.frames().some((f) => f.streamId === 5 && f.type === FrameType.WsText), 'the reply');
+  });
+
+  it('counts a peer as present, with its role, and forgets it when it leaves', async () => {
+    const seen: Present[][] = [];
+    const { client, join, fake } = await direct({ onPresence: (visitors) => seen.push(visitors) });
+    await join();
+
+    expect(client.visitors()).toEqual([ada]);
+    expect(seen.at(-1)).toEqual([ada]);
+    fake.made[0].dropped();
+
+    await waitFor(() => client.visitors().length === 0, 'the peer to leave');
+    expect(seen.at(-1)).toEqual([]);
+  });
+
+  it('closes the peers of someone it kicks and tells the relay', async () => {
+    const { client, relay, join } = await direct();
+    const peer = await join();
+
+    client.kick('ada');
+
+    expect(peer.channel.closed).toBe(true);
+    expect(jsonOf((await relay.next((f) => f.type === FrameType.Kick)))).toEqual({ userId: 'ada' });
+  });
+
+  it('applies a role change to a connected peer', async () => {
+    const { client, join, reply } = await direct();
+    const peer = await join();
+
+    client.setRole('ada', 'viewer');
+    peer.channel.receive(jsonFrame(1, FrameType.ReqHead, { method: 'POST', path: '/api', headers: {} }));
+
+    expect((await reply(peer, 1)).status).toBe(405);
+  });
+
+  it('tells the relay when a peer goes away by itself, so its seat is freed', async () => {
+    const { relay, join, fake } = await direct();
+    await join();
+
+    fake.made[0].dropped();
+
+    const end = await relay.next((f) => f.type === FrameType.PeerEnd);
+    expect(jsonOf<PeerEndBody>(end)).toEqual({ peerId: 'peer-1', reason: 'connection lost' });
+  });
+
+  it('closes a peer, or every peer, when the relay says so', async () => {
+    const { relay, join } = await direct();
+    const first = await join({ peerId: 'a' });
+    const second = await join({ peerId: 'b' });
+
+    await relay.send(jsonFrame(0, FrameType.PeerEnd, { peerId: 'a', reason: 'closed' }));
+    await waitFor(() => first.channel.closed, 'peer a to close');
+    expect(second.channel.closed).toBe(false);
+    await relay.send(jsonFrame(0, FrameType.PeerEnd, { reason: 'expired' }));
+
+    await waitFor(() => second.channel.closed, 'peer b to close');
+  });
+
+  it('closes the peers when the relay connection is lost, as it can no longer hear a revoke', async () => {
+    const { relay, join } = await direct({ sleep: async () => undefined });
+    const peer = await join();
+
+    relay.drop();
+
+    await waitFor(() => peer.channel.closed, 'the peer to close');
+  });
+
+  it('closes the peers when the share is closed', async () => {
+    const { client, join } = await direct();
+    const peer = await join();
+
+    client.close();
+
+    expect(peer.channel.closed).toBe(true);
+  });
+
+  it('counts a direct connection when a peer joins and a fallback when a visitor reports one', async () => {
+    const seen: Transport[] = [];
+    const { relay, join } = await direct({ onTransport: (transport) => seen.push(transport) });
+
+    await join();
+    await relay.send(jsonFrame(0, FrameType.PeerReport, { outcome: 'fallback' }));
+    await relay.send(jsonFrame(0, FrameType.PeerReport, { outcome: 'p2p' }));
+    await relay.send(jsonFrame(0, FrameType.PeerReport, { outcome: 'bogus' }));
+
+    await waitFor(() => seen.length >= 2, 'both counts');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(seen).toEqual([Transport.P2p, Transport.Fallback]);
+  });
+
+  it('does not let a peer reach the questions only the relay may ask', async () => {
+    const answers = vi.fn(async () => ({ text: 'secret', png: null }));
+    const { join } = await direct({ answers });
+    const peer = await join();
+
+    peer.channel.receive(jsonFrame(9, FrameType.Ask, { kind: AskKind.Screenshot }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(answers).not.toHaveBeenCalled();
+    expect(peer.channel.frames().filter((f) => f.type === FrameType.Answer)).toEqual([]);
   });
 });

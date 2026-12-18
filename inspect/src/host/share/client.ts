@@ -13,6 +13,10 @@ import type { HostAnswers } from './host-answers';
 import { localHeaders, localRequest } from './local';
 import { viewForVisitor } from './view-filter';
 import { sharePathAllowed } from './remote-path';
+import { Outcome, type PeerEndBody, type PeerOfferBody, type PeerReportBody } from '../../../../packages/share-protocol/src/p2p';
+import { peerHost, type HostPeer, type PeerHost } from './p2p/peer-host';
+import type { PeerRuntime } from './p2p/runtime';
+import { Transport } from './p2p/transport';
 import { appMessageAllowed } from './app-socket';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
 import { CONTEXT_HEADER, enroll } from './visitor-registry';
@@ -47,6 +51,8 @@ export type ShareClientOptions = {
   onAgents?: (agents: AgentPresent[]) => void;
   onEnded?: (why: Ended) => void;
   answers?: HostAnswers;
+  peers?: PeerRuntime;
+  onTransport?: (transport: Transport) => void;
   sleep?: (ms: number) => Promise<void>;
 };
 
@@ -81,7 +87,7 @@ const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, sleep = pause } = options;
+  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause } = options;
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
@@ -89,6 +95,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   const sockets = new Map<string, { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void }>();
   let relay: WebSocket | null = null;
   let present: Present[] = [];
+  const peerLanes = new Map<string, Lane>();
   const signals = new Map<string, Signal>();
   let stopped = false;
   let wasOpen = false;
@@ -145,7 +152,12 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     filtered.text !== null && lane.send(textFrame(streamId, filtered.text));
   }
 
-  const listed = (): Present[] => present.map((visitor) => ({ ...visitor, ...signals.get(visitor.userId) }));
+  const peerPeople = (): Present[] => {
+    const relayed = new Set(present.map((visitor) => visitor.userId));
+    return (peers?.visitors() ?? []).filter((visitor) => !relayed.has(visitor.userId));
+  };
+
+  const listed = (): Present[] => [...present, ...peerPeople()].map((visitor) => ({ ...visitor, ...signals.get(visitor.userId) }));
 
   const signalled = () => onPresence?.(listed());
 
@@ -249,14 +261,48 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       [FrameType.WsClose]: () => release(keyOf(lane, frame.streamId)),
       [FrameType.Error]: () => release(keyOf(lane, frame.streamId)),
       [FrameType.Ask]: () => void asked(lane, frame.streamId, jsonOf<{ kind?: unknown; args?: AskArgs; by?: unknown }>(frame)),
-      [FrameType.Presence]: () => presenceOf(jsonOf<Presence>(frame))
+      [FrameType.Presence]: () => presenceOf(jsonOf<Presence>(frame)),
+      [FrameType.PeerOffer]: () => lane === relayLane && void offered(jsonOf<PeerOfferBody>(frame)),
+      [FrameType.PeerEnd]: () => lane === relayLane && peers?.end(jsonOf<PeerEndBody>(frame)?.peerId, jsonOf<PeerEndBody>(frame)?.reason ?? 'closed'),
+      [FrameType.PeerReport]: () => lane === relayLane && reported(jsonOf<PeerReportBody>(frame))
     };
     handlers[frame.type]?.();
   }
 
   function forgetGone() {
-    const here = new Set(present.map((visitor) => visitor.userId));
+    const here = new Set([...present, ...peerPeople()].map((visitor) => visitor.userId));
     [...signals.keys()].filter((userId) => !here.has(userId)).forEach((userId) => signals.delete(userId));
+  }
+
+  const peerTold = (end: PeerEndBody) => sendJson(relayLane, 0, FrameType.PeerEnd, end);
+
+  function peerJoined(peer: HostPeer) {
+    peerLanes.set(peer.id, { id: `peer:${peer.id}`, send: peer.send });
+    onTransport?.(Transport.P2p);
+    signalled();
+  }
+
+  function peerLeft(peer: HostPeer) {
+    const lane = peerLanes.get(peer.id);
+    peerLanes.delete(peer.id);
+    [...streams.keys()].filter((key) => key.startsWith(`${lane?.id}:`)).forEach(release);
+    releaseIfGone(peer.visitor);
+    forgetGone();
+    signalled();
+  }
+
+  const peers: PeerHost | null = runtime ? peerHost({ runtime, onJoin: peerJoined, onLeave: peerLeft, onFrame: (peer, frame) => onFrame(peerLanes.get(peer.id)!, frame), tell: peerTold }) : null;
+
+  async function offered(body: PeerOfferBody | null) {
+    if (!body) {
+      return;
+    }
+    const answer = peers ? await peers.offer(body) : { peerId: body.peerId, reason: 'unsupported' };
+    sendJson(relayLane, 0, FrameType.PeerAnswer, answer);
+  }
+
+  function reported(report: PeerReportBody | null) {
+    report?.outcome === Outcome.Fallback && onTransport?.(Transport.Fallback);
   }
 
   function release(key: string) {
@@ -277,6 +323,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     let delay = BACKOFF_FIRST_MS;
     while (!stopped) {
       const code = await connectOnce();
+      peers?.closeAll('relay lost');
       dropStreams();
       const ended = code === null ? undefined : FINAL_CODES[code];
       if (ended || stopped) {
@@ -294,7 +341,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     return new Promise((resolve) => {
       const socket = new WebSocket(relayUrl, { headers: { authorization: `Bearer ${token}` } });
       relay = socket;
-      socket.on('open', () => ((wasOpen = true), settled()));
+      socket.on('open', () => ((wasOpen = true), peers && send(emptyFrame(CONTROL_STREAM, FrameType.PeerCaps)), settled()));
       socket.on('message', (data: Buffer, isBinary) => {
         const frame = isBinary ? decodeFrame(new Uint8Array(data)) : null;
         frame && onFrame(relayLane, frame);
@@ -318,13 +365,15 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     ready,
     appUrl: () => app?.toString() ?? null,
     visitors: listed,
-    kick: (userId) => void send(jsonFrame(CONTROL_STREAM, FrameType.Kick, { userId })),
+    kick: (userId) => (peers?.kick(userId), void send(jsonFrame(CONTROL_STREAM, FrameType.Kick, { userId }))),
     setRole: (userId, role) => {
       [...sockets.values()].filter((socket) => socket.visitor.userId === userId).forEach((socket) => (socket.visitor.role = role));
+      peers?.setRole(userId, role);
       send(jsonFrame(CONTROL_STREAM, FrameType.Role, { userId, role }));
     },
     close: () => {
       stopped = true;
+      peers?.closeAll('session closed');
       send(emptyFrame(CONTROL_STREAM, FrameType.Close));
       relay?.close(NORMAL_CLOSE);
       dropStreams();
