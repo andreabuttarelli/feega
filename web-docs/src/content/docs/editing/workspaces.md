@@ -22,6 +22,12 @@ The switcher sits at the top of the Pages tab and names the current project. Pic
 - A project you leave keeps running, so coming back is instant. Everything stops when you close the session.
 - Feega opens the project it remembers, or the first one on a new folder.
 
+- Each project remembers the page you had open. Changes lists the edits of the project you are on, and its branch.
+
+## Undo and redo across projects
+
+Undo and redo share one history across pages and projects, newest first. When the edit to undo is on another page or in another project, Feega goes there first: it switches project, opens the page and scrolls to the element. Then it undoes the edit, outlines the element and says what it did, for example `Undid: padding on Hero · /pricing (landing)`. If the page or project cannot load, the edit is still undone and the note still shows. Redo goes back the same way.
+
 ## Choose the projects yourself
 
 Add `.feega/workspace.json` to the folder to rename, reorder or leave out projects:

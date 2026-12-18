@@ -177,7 +177,7 @@ const MOTION_SCOPE = 'motion';
 const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 
-export type Snapshot = { steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
+export type Snapshot = { root?: string; steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
 
 const FIGMA_LABEL = 'Figma';
 
@@ -969,6 +969,9 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     history: (): Change[] => log.map((c) => ({ ...c })),
     canUndo: () => steps.length > 0,
     canRedo: () => undone.length > 0,
+    nextUndo: (): Change | null => (steps.length ? { ...paths.get(steps.at(-1)!)! } : null),
+    nextRedo: (): Change | null => (undone.length ? { ...paths.get(undone.at(-1)!)! } : null),
+    forgetRedo: () => void (undone.length = 0),
     latest: () => log[0]?.id ?? null,
     beforeOf: (id: number): { full: string; before: string }[] => {
       const step = [...paths].find(([, c]) => c.id === id)?.[0];
@@ -978,6 +981,6 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       const entry = [...paths].find(([, c]) => c.id === id);
       return entry ? entry[0].map((s, i) => ({ path: entry[1].files[i] ?? s.full, before: s.before, after: s.after, encoding: s.encoding })) : [];
     },
-    snapshot: (): Snapshot => ({ steps: steps.map((step) => ({ step, change: paths.get(step)! })), undone: undone.map((step) => ({ step, change: paths.get(step)! })) })
+    snapshot: (): Snapshot => ({ root, steps: steps.map((step) => ({ step, change: paths.get(step)! })), undone: undone.map((step) => ({ step, change: paths.get(step)! })) })
   };
 }

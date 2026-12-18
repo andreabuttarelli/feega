@@ -292,7 +292,7 @@ import { canvasSurface } from './canvas-surface';
   import { componentPreviews, type Saved, type Shot } from './component-previews.svelte';
   import { differentFrom } from './component-carousel';
   import type { ComponentRow } from '../host/component-list';
-  import { addExample, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage } from './pages';
+  import { addExample, foundPerProject, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage } from './pages';
   import type { PageRoute } from '../host/page-route';
   import { fontCss } from './fonts';
   import MissingFont from './MissingFont.svelte';
@@ -538,6 +538,8 @@ import { canvasSurface } from './canvas-surface';
   let baseline = $state<Styles | null>(null);
   const writtenState = $derived(elementState === ElementState.Default ? undefined : elementState);
   const TOAST_MS = 2500;
+  const UNDO_LOCATE_MS = 400;
+  const TREE_RETRY_MS = [1000, 3000, 6000, 10000];
   const TEXT_EDIT_HINT = 'Enter or click outside to save';
   let noSourceDismissed = $state(false);
   const answerEmail = (email: string | null) => {
@@ -635,6 +637,11 @@ import { canvasSurface } from './canvas-surface';
   let filesChanged = $state<FilesChange | null>(null);
   let seen = $state<string[]>([]);
   let linked = $state<string[]>([]);
+  const foundIn = foundPerProject();
+  function enterProject(next: string) {
+    foundIn.leave(project, { seen, linked });
+    ({ seen, linked } = foundIn.enter(next));
+  }
   let manual = $state<Record<string, string[]>>({});
   let chosenExamples = $state<Record<string, string>>({});
   let flowsView = $state<FlowsViewState>(emptyFlowsView());
@@ -1619,6 +1626,7 @@ import { canvasSurface } from './canvas-surface';
   function frameAdopted(path: string) {
     lastPath = path;
     bridge.mode(mode);
+    bridge.tree();
     untrack(() => picked && elementState !== ElementState.Default && bridge.force(picked.source, elementState));
     refresh();
     untrack(rebindPage);
@@ -2656,7 +2664,7 @@ import { canvasSurface } from './canvas-surface';
 
   const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && sessionSnaps.clear()), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList })),
+    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && (sessionSnaps.clear(), (layers = []), (projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
@@ -2760,6 +2768,8 @@ import { canvasSurface } from './canvas-surface';
         }
       }, SETTLE_MS);
     },
+    [ToView.Located]: (m) => m.route && m.route !== route && go(m.route),
+    [ToView.Undone]: (m) => void showUndone(m),
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
     [ToView.Account]: (m) => (account = { state: m.state, email: m.email, visitor: m.visitor }),
@@ -3016,6 +3026,23 @@ import { canvasSurface } from './canvas-surface';
   function saveCells(changes: DataChange[]) {
     dataOutcomes = {};
     dataOpen && changes.forEach((c) => toHost({ kind: ToHost.DataWrite, id: dataOpen!, key: c.key, column: c.column, value: c.value, confirmed: true }));
+  }
+
+  async function showUndone(m: Extract<ViewMessage, { kind: ToView.Undone }>) {
+    showToast(m.label);
+    if (!m.selector) {
+      return;
+    }
+    await liveReady();
+    await new Promise((done) => setTimeout(done, UNDO_LOCATE_MS));
+    const pick = await bridge.find(m.selector);
+    if (!pick) {
+      return;
+    }
+    bridge.reveal(pick.source);
+    clearTimeout(flashTimer);
+    agentFlash = { rect: pick.rect, id: `undo-${Date.now()}` };
+    flashTimer = setTimeout(() => (agentFlash = null), AGENT_FLASH_MS);
   }
 
   async function showRow(row: DataRow) {
@@ -4407,7 +4434,7 @@ import { canvasSurface } from './canvas-surface';
     <Tabs.Content value={LeftTab.Layers} class="pages-layers-tab">
     <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
       {#snippet pages()}
-      <ProjectMenu workspace={workspaceView} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} />
+      <ProjectMenu workspace={workspaceView} onpick={(app) => toHost({ kind: ToHost.PickApp, app, route })} />
       <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) })} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
       <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}

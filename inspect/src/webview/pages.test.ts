@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ExampleKind, LINKED_CAP, NOT_FOUND_PATH, addExample, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage, type Found } from './pages';
+import { ExampleKind, LINKED_CAP, NOT_FOUND_PATH, addExample, foundPerProject, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage, type Found } from './pages';
 
 const found = (route: string, dynamic = false) => ({ route, dynamic });
 const none: Found = { seen: [], linked: [], manual: {} };
@@ -189,5 +189,22 @@ describe('withChosen', () => {
     const rows = pageRows([found('/'), found('/docs/[...rest]', true)], none, '/');
 
     expect(withChosen(rows, {})).toEqual(rows);
+  });
+});
+
+describe('foundPerProject', () => {
+  it('shows a project only the pages seen and linked in it', () => {
+    const found = foundPerProject();
+    found.leave('app', { seen: ['/login'], linked: ['/dashboard'] });
+
+    expect(found.enter('landing')).toEqual({ seen: [], linked: [] });
+  });
+
+  it('gives a project back what it had when it comes back', () => {
+    const found = foundPerProject();
+    found.leave('app', { seen: ['/login'], linked: ['/dashboard'] });
+    found.leave('landing', { seen: ['/'], linked: [] });
+
+    expect(found.enter('app')).toEqual({ seen: ['/login'], linked: ['/dashboard'] });
   });
 });

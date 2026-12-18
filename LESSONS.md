@@ -2091,3 +2091,11 @@ Segnale: nell'app impacchettata una risorsa extra manca delle sue dipendenze nat
 
 ### Un VSIX per piattaforma: il binario nativo va in `dist/node_modules`, non nella root
 Segnale: l'addon nativo va dentro un VSIX per piattaforma e `.vscodeignore` ha `node_modules/**`. Mossa: `scripts/package-vsix.mjs` mette l'addon in `inspect/dist/node_modules`, che il bundle `dist/extension.cjs` risolve da solo e che `.vscodeignore` non tocca, poi lo rimuove dopo ogni target. Un VSIX universale senza addon resta pubblicato per le piattaforme senza binario.
+
+## Workspace con più progetti
+
+### Una cache chiave per `change.id` mostra la modifica di un altro progetto
+Segnale: dopo aver cambiato progetto, Changes mostra il diff dell'altro progetto, o le miniature prima/dopo sono sbagliate; ogni progetto numera le sue modifiche da 1. Mossa: tutto ciò che è indicizzato per id (`reviews`, `blasts`, `texts`, autori, shot) vive in un `ledger` per root, non in una `Map` della sessione. Lo stesso vale per lo stato del webview che accumula ciò che vede (`seen`, `linked`): per progetto, o una pagina di un progetto compare nell'elenco dell'altro. Un `const` che cattura `root` al momento della creazione (`contained(root, ...)`, `captureRegistry(join(root, ...))`) resta sul primo progetto: passare `() => root`.
+
+### Undo e redo sono uno solo, ma lo stack è per progetto
+Segnale: `Cmd+Z` dopo un cambio progetto non fa niente o scrive nel progetto sbagliato (lo snapshot salvato era dell'altro). Mossa: una `fileEdits` per root, scelta da `nextOf` (undo: l'ultima modifica per `time`; redo: la più vecchia tra quelle annullate); lo snapshot porta la `root` e si ripristina solo nella sua.

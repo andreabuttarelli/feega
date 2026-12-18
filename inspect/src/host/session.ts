@@ -104,6 +104,7 @@ import { editDestination, type Saved as SavedDestination } from './edit-destinat
 import { userAsk } from './edit-destination/user-ask';
 import { DEFAULT_DESTINATION, EditOutcome, type EditReply, isDestination } from './edit-destination/destination';
 import { appliedText } from './git-session/view';
+import { Direction, nextOf, noteOf, type Reach } from './history-order';
 import { fileEdits, type Change, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
 import { classOf, classesAt, classIndex } from './classes';
@@ -425,9 +426,25 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     });
   };
   let book = bookAt(root);
-  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? platform.stored<Snapshot>(Stored.History) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book);
+  const keptHistory = (dir: string) => {
+    const kept = platform.stored<Snapshot>(Stored.History);
+
+    return kept && (kept.root === undefined || kept.root === dir) ? kept : undefined;
+  };
+  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? keptHistory(dir) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book);
   let pageVariantsNow: ReturnType<typeof pageVariants>;
-  let edits = editsAt(root, History.Restore);
+  const histories = new Map<string, { app: string | null; edits: ReturnType<typeof editsAt> }>();
+  const historyHere = (history: History) => {
+    const kept = histories.get(root);
+    if (kept && history === History.Restore) {
+      return kept.edits;
+    }
+    const made = editsAt(root, history);
+    histories.set(root, { app, edits: made });
+
+    return made;
+  };
+  let edits = historyHere(History.Restore);
   const queue = editQueue();
   const agentAlerts = alerts({
     port: platform.alerts,
@@ -569,7 +586,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await postHistory();
     }
   });
-  const authors = new Map<number, string>();
   const approvals = new Map<string, Author>();
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
@@ -672,38 +688,61 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await edited(await guarded(Reason.Discard, () => edits.discardSession()), null, Replay.History);
   }
 
-  const reviews = new Map<number, { summary: string; diffs: FileDiff[] }>();
-  const blasts = new Map<number, Blast>();
   let blastNext: Blast | null = null;
   let lastRows: ChangeRow[] = [];
-  const texts = new Map<number, TextChange>();
-  const shots = captureRegistry({ store: diskShotStore(join(root, VISUAL_DIR)) });
-  const shotsLoaded = shots.load();
-  const reviewing = reviewHost({
-    row: (id) => lastRows.find((row) => row.id === id),
-    shot: async (id) => (await shotsLoaded, shots.get(id)),
-    ask: async (prompt, images) => ai.send(prompt, null, images),
-    changed: () => void postHistory()
-  });
+  type Ledger = { authors: Map<number, string>; reviews: Map<number, { summary: string; diffs: FileDiff[] }>; blasts: Map<number, Blast>; texts: Map<number, TextChange>; shots: ReturnType<typeof captureRegistry>; shotsLoaded: Promise<unknown>; reviewing: ReturnType<typeof reviewHost> };
+  const ledgers = new Map<string, Ledger>();
+
+  function ledgerAt(dir: string): Ledger {
+    const shots = captureRegistry({ store: diskShotStore(join(dir, VISUAL_DIR)) });
+
+    return {
+      authors: new Map<number, string>(),
+      reviews: new Map<number, { summary: string; diffs: FileDiff[] }>(),
+      blasts: new Map<number, Blast>(),
+      texts: new Map<number, TextChange>(),
+      shots,
+      shotsLoaded: shots.load(),
+      reviewing: reviewHost({
+        row: (id) => lastRows.find((row) => row.id === id),
+        shot: async (id) => (await ledger.shotsLoaded, shots.get(id)),
+        ask: async (prompt, images) => ai.send(prompt, null, images),
+        changed: () => void postHistory()
+      })
+    };
+  }
+
+  const ledgerHere = (history: History) => {
+    const kept = ledgers.get(root);
+    if (kept && history === History.Restore) {
+      return kept;
+    }
+    const made = ledgerAt(root);
+    ledgers.set(root, made);
+
+    return made;
+  };
+  let ledger = ledgerHere(History.Restore);
 
   function reviewed(change: Change): { summary: string; diffs: FileDiff[]; blast?: Blast } {
-    if (!reviews.has(change.id)) {
-      reviews.set(change.id, reviewOf(change, edits.changesOf(change.id)));
+    if (!ledger.reviews.has(change.id)) {
+      ledger.reviews.set(change.id, reviewOf(change, edits.changesOf(change.id)));
     }
-    const blast = blasts.get(change.id);
-    const text = texts.get(change.id);
-    const review = reviewing.of(change.id);
+    const blast = ledger.blasts.get(change.id);
+    const text = ledger.texts.get(change.id);
+    const review = ledger.reviewing.of(change.id);
 
-    return { ...reviews.get(change.id)!, ...(blast ? { blast } : {}), ...(shots.has(change.id) ? { shots: true } : {}), ...(text ? { text } : {}), ...(review ? { review } : {}) };
+    return { ...ledger.reviews.get(change.id)!, ...(blast ? { blast } : {}), ...(ledger.shots.has(change.id) ? { shots: true } : {}), ...(text ? { text } : {}), ...(review ? { review } : {}) };
   }
 
   async function postHistory() {
     await platform.store(Stored.History, edits.snapshot());
     await postSession();
     await post({ kind: ToView.Ignored, entries: await ignoredProblems(root) });
-    await shotsLoaded;
-    lastRows = edits.history().map((change) => ({ ...change, ...reviewed(change), by: authors.get(change.id), agent: change.prop === AGENT_PROP }));
-    await post({ kind: ToView.History, changes: lastRows, canUndo: edits.canUndo(), canRedo: edits.canRedo() });
+    await ledger.shotsLoaded;
+    lastRows = edits.history().map((change) => ({ ...change, ...reviewed(change), project: app ?? undefined, by: ledger.authors.get(change.id), agent: change.prop === AGENT_PROP }));
+    const reached = reaches();
+    await post({ kind: ToView.History, changes: lastRows, canUndo: reached.some((r) => r.undo !== null), canRedo: reached.some((r) => r.redo !== null) });
   }
 
   async function editDetails(out: Written & { ok: true }, ask: EditAsk | null, replay: Replay): Promise<EditDetails> {
@@ -826,15 +865,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     const written = edits.latest();
     if (out.ok && replay === Replay.Fresh && author && written !== null) {
-      authors.set(written, author.name);
+      ledger.authors.set(written, author.name);
     }
     if (out.ok && replay === Replay.Fresh && blastNext && written !== null) {
-      blasts.set(written, blastNext);
+      ledger.blasts.set(written, blastNext);
     }
     if (out.ok && replay === Replay.Fresh && written !== null && ask?.prop === LiveProp.Text && ask.was !== undefined && ask.value !== undefined) {
-      texts.set(written, { was: ask.was, now: ask.value });
+      ledger.texts.set(written, { was: ask.was, now: ask.value });
     }
     blastNext = null;
+    if (out.ok && replay === Replay.Fresh && written !== null) {
+      [...histories.values()].forEach((other) => other.edits !== edits && other.edits.forgetRedo());
+    }
     usages.invalidate();
     classes.invalidate();
     await postHistory();
@@ -1213,7 +1255,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
   const NOT_APPROVED = 'The host has not approved this change.';
-  const agentFiles = contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
+  const agentFiles = contained(() => root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
   const approvedWrite = async (path: string, content: string, by: Asker) => {
     if (by !== Asker.Host && (await platform.remoteWrite?.(path)) !== true) {
       throw new Error(NOT_APPROVED);
@@ -1599,7 +1641,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     post({ kind: ToView.Design, items: viewOf(pass.items) });
     await drift.show(pass, mine.signal);
   }
-  const undo = () => undone().then((out) => edited(out, null, Replay.History));
+  const undoHere = () => undone().then((out) => edited(out, null, Replay.History));
+  const reaches = (): Reach[] => [...histories].map(([key, one]) => ({ key, undo: one.edits.nextUndo()?.time ?? null, redo: one.edits.nextRedo()?.time ?? null }));
+
+  async function stepShared(direction: Direction) {
+    const target = histories.get(nextOf(reaches(), root, direction) ?? root)!;
+    const undoing = direction === Direction.Undo;
+    const change = undoing ? target.edits.nextUndo() : target.edits.nextRedo();
+    if (change && target.app !== null && target.app !== app) {
+      await pickApp(target.app).catch(() => undefined);
+    }
+    const place = { route: change?.page, viewport: change?.viewport, selector: change?.selector };
+    change && (await post({ kind: ToView.Located, ...place }));
+    const out = await (undoing ? (reverted(), target.edits.undo()) : target.edits.redo());
+    await edited(out, null, Replay.History);
+    change && out.ok && (await post({ kind: ToView.Undone, redo: !undoing, label: noteOf(direction, change, target.app), project: target.app ?? undefined, ...place }));
+  }
+
+  const undo = () => stepShared(Direction.Undo);
 
   async function revert(id: number | null) {
     await guarded(Reason.Discard, () => undefined);
@@ -1625,7 +1684,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.RevertNeeds, id, ...revertPlan(later) });
       return;
     }
-    await undo();
+    await undoHere();
   }
 
   async function revertThrough(id: number) {
@@ -1693,7 +1752,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     void settingsNow.then((guard) => guard?.dispose());
     settingsNow = guardAt(root);
     book = bookAt(root);
-    edits = editsAt(root, history);
+    edits = historyHere(history);
+    ledger = ledgerHere(history);
     usages.dispose();
     usages = usagesOf(root);
     classes.dispose();
@@ -1735,8 +1795,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       running = null;
     }
     workspace = dir ?? project;
-    reviews.clear();
-    blasts.clear();
+    histories.clear();
+    ledgers.clear();
     rebind(History.Fresh);
     serving && (await startServer(Attach.Never));
     await Promise.all([personasNow.show(), flowsNow.show()]);
@@ -1822,17 +1882,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return server?.upstream ?? null;
   }
 
-  async function pickApp(picked: string) {
+  const routeAt = new Map<string, string>();
+
+  async function pickApp(picked: string, leftAt?: string) {
     if (!appsIn(await factsOf(workspace)).includes(picked)) {
       return;
     }
+    leftAt && routeAt.set(app ?? '', leftAt);
+    route = routeAt.get(picked);
     offered = null;
     await post({ kind: ToView.Apps, apps: [], current: picked });
     parkRunning();
     await useApp(picked);
     await showProjects();
     await startServer();
-    await Promise.all([routesShown(), componentsShown(), flowsNow.show()]);
+    await Promise.all([routesShown(), componentsShown(), flowsNow.show(), postHistory(), personasNow.show()]);
+    designRead && void showDesign();
   }
 
   async function chooseApp(apps: string[]) {
@@ -2159,7 +2224,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),
     [ToHost.FontReplace]: (m) => edits.replaceFont(m.from, m.to, m.google).then((out) => edited(out, null)),
     [ToHost.FontLoad]: (m) => edits.loadFont(m.family).then((out) => edited(out, null)),
-    [ToHost.Redo]: () => edits.redo().then((out) => edited(out, null, Replay.History)),
+    [ToHost.Redo]: () => stepShared(Direction.Redo),
     [ToHost.SessionApply]: applySession,
     [ToHost.SessionDiscard]: discardSession,
     [ToHost.SettingsList]: showSettings,
@@ -2329,7 +2394,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
     [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
-    [ToHost.PickApp]: (m) => pickApp(m.app),
+    [ToHost.PickApp]: (m) => pickApp(m.app, m.route),
     [ToHost.PreviewStalled]: (m) => usage?.track(START_FAILURES[m.cause], { error_class: m.cause }),
     [ToHost.NoSource]: () => logLine(terminalLine(running?.plan.framework ?? null)),
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
@@ -2355,13 +2420,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiPickImage]: aiImagePicked,
     [ToHost.AiImageGet]: (m) => void ai.image(m.image),
     [ToHost.AgentAnswer]: viewAsks.answer,
-    [ToHost.VisualShots]: async (m) => (await shotsLoaded, await shots.record(m.change, { before: m.before, after: m.after }), postHistory()),
+    [ToHost.VisualShots]: async (m) => (await ledger.shotsLoaded, await ledger.shots.record(m.change, { before: m.before, after: m.after }), postHistory()),
     [ToHost.VisualGet]: async (m) => {
-      await shotsLoaded;
-      const shot = await shots.get(m.change);
+      await ledger.shotsLoaded;
+      const shot = await ledger.shots.get(m.change);
       await post({ kind: ToView.Visual, change: m.change, before: shot?.before ?? null, after: shot?.after ?? null });
     },
-    [ToHost.ReviewAsk]: (m) => reviewing.run(m.change),
+    [ToHost.ReviewAsk]: (m) => ledger.reviewing.run(m.change),
     [ToHost.SwarmBegin]: (m) => swarmBox.begin(m.personas),
     [ToHost.SwarmTurn]: (m) => swarmBox.offer(m.turn),
     [ToHost.SwarmFinish]: (m) => swarmBox.finish(m.result),
