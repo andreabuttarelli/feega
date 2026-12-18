@@ -221,6 +221,14 @@ describe('handleUsage', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it.each(['share_p2p', 'share_fallback'])('stores the %s share action', async (action) => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'share_action', action })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ event: 'share_action', action });
+  });
+
   it.each(['focus_props_changed', 'focus_variants_shown'])('accepts the %s event', async (name) => {
     const { rows, sink } = recorder();
     const res = await handleUsage(post({ events: [event({ event: name })] }), freshClient(), sink);

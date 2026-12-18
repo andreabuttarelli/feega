@@ -89,6 +89,7 @@ import { Access, protectedPath } from '../../../packages/share-protocol/src/file
 import { AskKind, Asker } from '../../../packages/share-protocol/src/ask';
 import { appStateOf } from './share/page-answers';
 import { SignedIn, shareSession } from './share/share-session';
+import { shareActionOf } from './share/p2p/transport';
 import { copyImage, previewImage } from './image-copy';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
@@ -1237,7 +1238,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     agent: agentSteps
   });
   const forgetOauth = onOauthReady(() => (usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Page }), void post({ kind: ToView.Reload })));
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: `share_${transport}` }), post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
 
   let accountEpoch = 0;
   let accountShown = '';
