@@ -66,11 +66,12 @@ function inBranch(failure: Failure | null, branch: Flow): Failure | null {
 export async function replayBranch(parent: Flow, branch: Flow, run: RunFlow): Promise<Replayed> {
   const shared = sharedCount(branch);
   const done = await run(withParentSteps(parent, branch));
-  const images = Object.fromEntries(Object.entries(done.images).filter(([index]) => Number(index) >= shared).map(([index, picture]) => [Number(index) - shared, picture]));
+  const fromBranch = <T>(byStep: Record<number, T>) => Object.fromEntries(Object.entries(byStep).filter(([index]) => Number(index) >= shared).map(([index, value]) => [Number(index) - shared, value]));
+  const images = fromBranch(done.images);
 
   const external = (done.external ?? []).filter((index) => index >= shared).map((index) => index - shared);
 
-  return { images, external, failure: inBranch(done.failure, branch) };
+  return { images, external, boxes: fromBranch(done.boxes ?? {}), failure: inBranch(done.failure, branch) };
 }
 
 export async function replayFamily(parent: Flow, branches: Flow[], run: RunFlow): Promise<Outcome[]> {

@@ -35,8 +35,8 @@ picture('signup/02.webp');
 write('.feega/flows/signup.json', JSON.stringify({
   name: 'Sign up', slug: 'signup', start: '/', viewport: VIEWPORT,
   steps: [
-    { url: '/', kind: 'click', label: "Click 'Get started'", src: 'src/routes/+page.svelte:1:50', rect: null, image: 'signup/01.webp', name: 'Get started' },
-    { url: '/signup', kind: 'navigate', label: 'Go to /signup', src: null, rect: null, image: 'signup/02.webp' }
+    { url: '/', kind: 'click', label: "Click 'Get started'", src: 'src/routes/+page.svelte:1:50', box: null, image: 'signup/01.webp', name: 'Get started' },
+    { url: '/signup', kind: 'navigate', label: 'Go to /signup', src: null, box: null, image: 'signup/02.webp' }
   ]
 }, null, 2));
 

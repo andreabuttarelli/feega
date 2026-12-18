@@ -247,7 +247,7 @@ describe('an agent run from the panel to the working tree', () => {
     await t.reviewed();
     const [run] = t.runs();
     const tree = join(t.parent, '.feega-worktrees', readdirSync(join(t.parent, '.feega-worktrees'))[0]);
-    const flow: Flow = { name: 'Signup', slug: 'signup', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'go'", src: null, rect: null, image: 'signup/01.webp' }] };
+    const flow: Flow = { name: 'Signup', slug: 'signup', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'go'", src: null, box: null, image: 'signup/01.webp' }] };
     mkdirSync(join(tree, '.feega/flows'), { recursive: true });
     writeFileSync(join(tree, '.feega/flows/signup.json'), serializeFlow(flow));
     mkdirSync(join(tree, 'src/routes/pricing'), { recursive: true });

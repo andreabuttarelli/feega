@@ -13,7 +13,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const flow = { name: 'Sign up', slug: 'signup', start: '/', viewport: { w: 1280, h: 800 }, steps: [1, 2, 3].map((n) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Step ${n}`, src: null, rect: null, image: `signup/0${n}.webp` })) };
+const flow = { name: 'Sign up', slug: 'signup', start: '/', viewport: { w: 1280, h: 800 }, steps: [1, 2, 3].map((n) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Step ${n}`, src: null, box: null, image: `signup/0${n}.webp` })) };
 
 function show(results = {}, marks = {}, replaying: string | null = null, shown = flow, signinIcon?: string, hasAccount = false) {
   const laid = layoutRecorded([{ flow: shown, images: {} }], { x: 0, y: 0 }, results, marks);

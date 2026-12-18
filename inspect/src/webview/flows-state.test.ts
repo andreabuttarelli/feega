@@ -6,7 +6,7 @@ import { RecordPhase, flowsState } from './flows-state.svelte';
 const VIEWPORT = { w: 1280, h: 800 };
 const click = { kind: StepKind.Click, text: 'Go', src: 'a.svelte:1:1', rect: null, url: '/' };
 
-const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, typed: [] as (string | undefined)[] };
+const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, hit: undefined as { x: number; y: number; w: number; h: number } | undefined, typed: [] as (string | undefined)[] };
 
 function setup() {
   acts.ok = true;
@@ -14,6 +14,7 @@ function setup() {
   acts.shots = 0;
   acts.signedIn = false;
   acts.landing = undefined;
+  acts.hit = undefined;
   acts.typed = [];
   const saved: { flow: Flow; images: FlowImage[] }[] = [];
   const record = vi.fn();
@@ -26,7 +27,7 @@ function setup() {
     saveNotes: () => undefined,
     saveLayout: () => undefined,
     signIn: async () => (acts.signedIn = true),
-    driver: () => ({ open: async () => undefined, act: async (step) => (acts.typed.push(step.value), { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing }), shot: async () => (acts.shots++, acts.flat ? 'flat' : 'data:png'), close: () => undefined })
+    driver: () => ({ open: async () => undefined, act: async (step) => (acts.typed.push(step.value), { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing, hit: acts.hit }), shot: async () => (acts.shots++, acts.flat ? 'flat' : 'data:png'), close: () => undefined })
   });
 
   return { flows, saved, record };
@@ -69,7 +70,7 @@ describe('flowsState', () => {
     expect(saved).toEqual([]);
   });
 
-  const flowOf = (slug: string): Flow => ({ name: slug, slug, start: '/', viewport: VIEWPORT, steps: [{ url: '/', kind: StepKind.Click, label: 'l', src: 'x', rect: null, image: `${slug}/01.webp` }, { url: '/n', kind: StepKind.Navigate, label: 'n', src: null, rect: null, image: `${slug}/02.webp` }] });
+  const flowOf = (slug: string): Flow => ({ name: slug, slug, start: '/', viewport: VIEWPORT, steps: [{ url: '/', kind: StepKind.Click, label: 'l', src: 'x', box: null, image: `${slug}/01.webp` }, { url: '/n', kind: StepKind.Navigate, label: 'n', src: null, box: null, image: `${slug}/02.webp` }] });
 
   it('keeps the test account the project documents', () => {
     const { flows } = setup();
@@ -88,6 +89,28 @@ describe('flowsState', () => {
     expect(Object.values(flows.state.results).map((r) => r.status)).toEqual([StepStatus.Passed, StepStatus.Passed]);
     expect(saved.at(-1)?.images.map((i) => i.path)).toEqual(['f/01.webp', 'f/02.webp']);
     expect(flows.state.replaying).toBeNull();
+  });
+
+  it('saves where the acted element stood on each refreshed picture', async () => {
+    const { flows, saved } = setup();
+    acts.hit = { x: 128, y: 80, w: 256, h: 40 };
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    await flows.replay('f');
+
+    expect(saved.at(-1)?.flow.steps.map((s) => s.box)).toEqual([{ x: 0.1, y: 0.1, w: 0.2, h: 0.05 }, null]);
+  });
+
+  it('keeps the box a step already had when the replay does not find one', async () => {
+    const { flows, saved } = setup();
+    const box = { x: 0.3, y: 0.3, w: 0.1, h: 0.1 };
+    const before = flowOf('f');
+    before.steps[0].box = box;
+    flows.show([{ flow: before, images: {} }], []);
+
+    await flows.replay('f');
+
+    expect(saved.at(-1)?.flow.steps[0].box).toEqual(box);
   });
 
   it('does not keep a blank picture and names the step that shows it', async () => {

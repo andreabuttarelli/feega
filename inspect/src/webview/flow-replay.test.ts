@@ -3,7 +3,7 @@ import { StepKind, type Flow } from '../host/flow-record';
 import { NO_EXTERNAL_BROWSER, replayFlow, type ExternalPicture, type ReplayDriver } from './flow-replay';
 import { Fault } from './flow-status';
 
-const step = (n: number, kind = StepKind.Click, src: string | null = `a.svelte:${n}:1`) => ({ url: `/s${n}`, kind, label: `Step ${n}`, src, rect: null, image: `f/0${n}.webp` });
+const step = (n: number, kind = StepKind.Click, src: string | null = `a.svelte:${n}:1`) => ({ url: `/s${n}`, kind, label: `Step ${n}`, src, box: null, image: `f/0${n}.webp` });
 const flow = (): Flow => ({ name: 'F', slug: 'f', start: '/', viewport: { w: 1, h: 1 }, steps: [step(1), step(2), step(3, StepKind.Navigate, null)] });
 
 function driver(failing: string[] = [], landing: Record<string, string> = {}): ReplayDriver & { log: string[] } {
@@ -266,5 +266,20 @@ describe('replayFlow across the projects of a workspace', () => {
     const replayed = await replayFlow(flow, d, undefined, hosted);
 
     expect(replayed.external).toEqual([1]);
+
+describe('replayFlow and element boxes', () => {
+  const wide = (): Flow => ({ ...flow(), viewport: { w: 1000, h: 500 } });
+  const hitting = (hits: Record<string, { x: number; y: number; w: number; h: number }>): ReplayDriver => ({ ...driver(), act: async (s) => ({ ok: true, hit: hits[s.src ?? ''] }) });
+
+  it('keeps where each acted element stood on the picture taken just before the act, as a fraction of the viewport', async () => {
+    const replayed = await replayFlow(wide(), hitting({ 'a.svelte:1:1': { x: 100, y: 50, w: 200, h: 25 }, 'a.svelte:2:1': { x: 500, y: 250, w: 100, h: 50 } }));
+
+    expect(replayed.boxes).toEqual({ 0: { x: 0.1, y: 0.1, w: 0.2, h: 0.05 }, 1: { x: 0.5, y: 0.5, w: 0.1, h: 0.1 } });
+  });
+
+  it('has no box for a step whose page did not say where the element was', async () => {
+    const replayed = await replayFlow(wide(), driver());
+
+    expect(replayed.boxes).toEqual({});
   });
 });

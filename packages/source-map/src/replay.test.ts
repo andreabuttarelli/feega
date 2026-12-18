@@ -390,3 +390,36 @@ describe('replayStep on a click that loads another page', () => {
     vi.useRealTimers();
   });
 });
+
+describe('replayStep and where the element stood', () => {
+  const shown = (win: Window, id: string, box: { left: number; top: number; width: number; height: number }) => {
+    const element = win.document.getElementById(id)!;
+    element.getBoundingClientRect = () => ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON: () => ({}) });
+  };
+
+  it('answers with the box of the clicked element in the view, taken before the click moves anything', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<button id="b" data-feega-src="a.tsx:1:1">Go</button>');
+    shown(win, 'b', { left: 30, top: 40, width: 120, height: 36 });
+    doc.getElementById('b')!.addEventListener('click', () => shown(win, 'b', { left: 0, top: 0, width: 1, height: 1 }));
+    const answers: { hit?: unknown }[] = [];
+
+    replayStep(win, { kind: 'click', src: 'a.tsx:1:1' }, (result: { hit?: unknown }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+
+    expect(answers[0].hit).toEqual({ x: 30, y: 40, w: 120, h: 36 });
+    vi.useRealTimers();
+  });
+
+  it('says nothing about the box of an element that takes no room', async () => {
+    vi.useFakeTimers();
+    const { win } = page('<button id="b" data-feega-src="a.tsx:1:1">Go</button>');
+    const answers: { hit?: unknown }[] = [];
+
+    replayStep(win, { kind: 'click', src: 'a.tsx:1:1' }, (result: { hit?: unknown }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+
+    expect('hit' in answers[0]).toBe(false);
+    vi.useRealTimers();
+  });
+});

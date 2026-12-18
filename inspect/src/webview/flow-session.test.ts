@@ -70,8 +70,8 @@ describe('flow session', () => {
       ['click', "Click 'Sign up'", '/', 'onboarding/01.webp'],
       ['navigate', 'Go to /signup', '/signup', 'onboarding/02.webp']
     ]);
-    expect(done?.flow.steps[0].rect).toEqual({ x: 1, y: 2, w: 3, h: 4 });
-    expect(done?.flow.steps[1].rect).toBeNull();
+    expect(done?.flow.steps[0].box).toEqual({ x: 0.0008, y: 0.0025, w: 0.0023, h: 0.005 });
+    expect(done?.flow.steps[1].box).toBeNull();
     expect(done?.images).toEqual([{ path: 'onboarding/01.webp', data: 'data:home' }, { path: 'onboarding/02.webp', data: 'data:signup' }]);
   });
 

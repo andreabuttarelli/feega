@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { StepKind, type Flow, type LoadedFlow } from '../host/flow-record';
 import { pictureFiller } from './flow-pictures';
 
-const flowOf = (slug: string, image: string): Flow => ({ name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: 'l', src: null, rect: null, image }] });
+const flowOf = (slug: string, image: string): Flow => ({ name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: 'l', src: null, box: null, image }] });
 const loaded = (flow: Flow, withPicture: boolean): LoadedFlow => ({ flow, images: withPicture ? { [flow.steps[0].image]: 'data:' } : {} });
 
 function setup(flows: LoadedFlow[], ready = true) {

@@ -4,7 +4,7 @@ import { BranchKind, branchPlan, replayBranch, replayFamily } from './flow-branc
 import type { Replayed } from './flow-replay';
 import { Fault } from './flow-status';
 
-const step = (url: string, src: string) => ({ url, kind: StepKind.Click, label: src, src, rect: null, image: `x/${src}.webp` });
+const step = (url: string, src: string) => ({ url, kind: StepKind.Click, label: src, src, box: null, image: `x/${src}.webp` });
 const main = (): Flow => ({ name: 'Main', slug: 'main', start: '/', viewport: { w: 1, h: 1 }, steps: [step('/', 'm1'), step('/two', 'm2'), step('/three', 'm3'), { ...step('/four', 'm4'), kind: StepKind.Navigate, src: null }] });
 const branch = (at: number, slug = 'side'): Flow => ({ name: slug, slug, start: '/', viewport: { w: 1, h: 1 }, from: { flow: 'main', step: at }, steps: [step(['/', '/two', '/three', '/four'][at - 1], `${slug}1`), step('/side', `${slug}2`), { ...step('/end', `${slug}3`), kind: StepKind.Navigate, src: null }] });
 
@@ -25,6 +25,17 @@ const ran = (failing: string[] = []) => {
 
   return { run, acted };
 };
+
+describe('replayBranch boxes', () => {
+  it('numbers the boxes from the branch, like the pictures, and drops the shared steps', async () => {
+    const box = (x: number) => ({ x, y: 0, w: 0.1, h: 0.1 });
+    const run = async (flow: Flow): Promise<Replayed> => ({ images: {}, boxes: { 0: box(0.1), 1: box(0.2), 2: box(0.3), 3: box(0.4) }, failure: null, external: [] });
+
+    const result = await replayBranch(main(), branch(3), run);
+
+    expect(result.boxes).toEqual({ 0: box(0.3), 1: box(0.4) });
+  });
+});
 
 describe('branchPlan', () => {
   it('replays the steps before the fork to reach the state it forks from', () => {

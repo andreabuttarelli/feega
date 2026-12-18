@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { StepKind, type Flow } from '../host/flow-record';
 import { touchedFlows } from './flow-stale';
 
-const flow = (slug: string, urls: string[], src: string | null = null): Flow => ({ name: slug, slug, start: urls[0], viewport: { w: 1, h: 1 }, steps: urls.map((url) => ({ url, kind: StepKind.Click, label: 'l', src, rect: null, image: 'i' })) });
+const flow = (slug: string, urls: string[], src: string | null = null): Flow => ({ name: slug, slug, start: urls[0], viewport: { w: 1, h: 1 }, steps: urls.map((url) => ({ url, kind: StepKind.Click, label: 'l', src, box: null, image: 'i' })) });
 
 describe('touchedFlows', () => {
   const flows = [flow('onboarding', ['/', '/signup']), flow('blog', ['/blog/hello']), flow('menu', ['/'], 'src/lib/Menu.svelte:4:2')];

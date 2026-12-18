@@ -14,7 +14,9 @@ export enum NoteTone {
 
 export type StepRect = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string; value?: string; nth?: number; name?: string };
+export type StepBox = { x: number; y: number; w: number; h: number };
+
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string };
 
 export type Viewport = { w: number; h: number };
 
@@ -85,6 +87,8 @@ export const imagePath = (slug: string, index: number) => `${slug}/${String(inde
 
 export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, image: step.image || imagePath(flow.slug, index) })) });
 
+export const withBoxes = (flow: Flow, boxes: Record<number, StepBox>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, box: boxes[index] ?? step.box })) });
+
 export const stepWithoutPicture = (flow: Flow): number => flow.steps.findIndex((step) => !step.image);
 
 export function labelOf(kind: StepKind, text: string, fallback = 'element'): string {
@@ -106,13 +110,34 @@ export function maskedValue(field: Field, value: string): string {
 
 export const serializeFlow = (flow: Flow): string => `${JSON.stringify(flow, null, INDENT)}\n`;
 
+const BOX_PRECISION = 10000;
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+
+const rounded = (value: number) => Math.round(value * BOX_PRECISION) / BOX_PRECISION;
+
+export function boxOf(rect: StepRect | null | undefined, viewport: Viewport): StepBox | null {
+  if (!rect || viewport.w <= 0 || viewport.h <= 0) {
+    return null;
+  }
+  const left = clamp(rect.x / viewport.w);
+  const top = clamp(rect.y / viewport.h);
+  const right = clamp((rect.x + rect.w) / viewport.w);
+  const bottom = clamp((rect.y + rect.h) / viewport.h);
+  if (right <= left || bottom <= top) {
+    return null;
+  }
+
+  return { x: rounded(left), y: rounded(top), w: rounded(right - left), h: rounded(bottom - top) };
+}
+
 const KINDS = new Set<string>(Object.values(StepKind));
 const TONES = new Set<string>(Object.values(NoteTone));
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isNumber = (value: unknown): value is number => typeof value === 'number';
 
-function isRect(value: unknown): value is StepRect | null {
-  if (value === null) {
+function isRect(value: unknown): value is StepRect | null | undefined {
+  if (value === null || value === undefined) {
     return true;
   }
   const rect = value as StepRect;
@@ -120,12 +145,25 @@ function isRect(value: unknown): value is StepRect | null {
   return typeof value === 'object' && [rect.x, rect.y, rect.w, rect.h].every(isNumber);
 }
 
+const isFraction = (value: unknown) => isNumber(value) && value >= 0 && value <= 1;
+
+function isBox(value: unknown): value is StepBox | null | undefined {
+  if (value === null || value === undefined) {
+    return true;
+  }
+  const box = value as StepBox;
+
+  return typeof value === 'object' && [box.x, box.y, box.w, box.h].every(isFraction);
+}
+
 const isViewport = (value: unknown): value is Viewport => typeof value === 'object' && value !== null && isNumber((value as Viewport).w) && isNumber((value as Viewport).h);
 
-function isStep(value: unknown): value is Step {
-  const step = value as Step;
+type SavedStep = Omit<Step, 'box'> & { box?: StepBox | null; rect?: StepRect | null };
 
-  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && (step.image === undefined || isText(step.image)) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth)) && (step.name === undefined || isText(step.name));
+function isStep(value: unknown): value is SavedStep {
+  const step = value as SavedStep;
+
+  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isBox(step.box) && (step.image === undefined || isText(step.image)) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth)) && (step.name === undefined || isText(step.name));
 }
 
 const isFork = (value: unknown): value is FlowFork => typeof value === 'object' && value !== null && isText((value as FlowFork).flow) && Number.isInteger((value as FlowFork).step) && (value as FlowFork).step >= 1;
@@ -138,13 +176,17 @@ function jsonOf(text: string): unknown {
   }
 }
 
+function migrated({ rect, box, ...step }: SavedStep, viewport: Viewport): Step {
+  return { ...step, box: box ?? boxOf(rect, viewport) };
+}
+
 export function parseFlow(text: string): Flow | null {
   const found = jsonOf(text) as Flow | null;
   if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !isViewport(found.viewport) || !Array.isArray(found.steps) || !found.steps.every(isStep) || (found.from !== undefined && !isFork(found.from))) {
     return null;
   }
 
-  return withImagePaths({ name: found.name, slug: found.slug, start: found.start, viewport: found.viewport, steps: found.steps, ...(found.from === undefined ? {} : { from: { flow: found.from.flow, step: found.from.step } }) });
+  return withImagePaths({ name: found.name, slug: found.slug, start: found.start, viewport: found.viewport, steps: found.steps.map((step) => migrated(step as SavedStep, found.viewport)), ...(found.from === undefined ? {} : { from: { flow: found.from.flow, step: found.from.step } }) });
 }
 
 export const newNote = (id: string, at: { x: number; y: number }): Note => ({ id, x: at.x, y: at.y, ...NOTE_SIZE, text: '', tone: NoteTone.Neutral });

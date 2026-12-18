@@ -219,4 +219,13 @@ describe('replayOnFrame', () => {
 
     expect(await located).toEqual({ ok: true, url: '/', rect: { x: 4, y: 8, w: 40, h: 20 } });
   });
+
+  it('hands back where the acted element stood in the view', async () => {
+    const { frame, posted, reply } = setup();
+    const acted = replayOnFrame(frame, { kind: 'click', src: 'a:1' });
+
+    reply({ type: REPLAYED, id: posted[0].id, ok: true, url: '/', hit: { x: 4, y: 8, w: 40, h: 20 } });
+
+    expect(await acted).toEqual({ ok: true, url: '/', hit: { x: 4, y: 8, w: 40, h: 20 } });
+  });
 });

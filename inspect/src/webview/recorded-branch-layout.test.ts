@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { StepKind, type LoadedFlow } from '../host/flow-record';
 import { RECORDED_BRANCH_PITCH, RECORDED_CARD, RECORDED_GAP, layoutRecorded, recordedArrows, FRAME_GAP } from './recorded-layout';
 
-const step = (n: number) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, rect: { x: 100, y: 50, w: 200, h: 40 }, image: `f/0${n}.webp` });
+const step = (n: number) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, box: { x: 100 / 1280, y: 50 / 800, w: 200 / 1280, h: 40 / 800 }, image: `f/0${n}.webp` });
 const flow = (slug: string, count = 3): LoadedFlow => ({ flow: { name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: Array.from({ length: count }, (_, i) => step(i + 1)) }, images: {} });
 const branchOf = (slug: string, parent: string, at: number, count = 3): LoadedFlow => {
   const made = flow(slug, count);

@@ -1,5 +1,5 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import { MASK, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
+import { MASK, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
 import { BranchKind, branchPlan, branchesOf, parentOf, replayBranch, replayFamily, unreachable, type Outcome } from './flow-branch';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
@@ -104,7 +104,7 @@ export function flowsState(deps: FlowsDeps) {
     const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
     state.results = { ...Object.fromEntries(kept), ...resultsOf(flow, replayed.failure, replayed.external) };
     state.stale = state.stale.filter((one) => one !== flow.slug);
-    const pictured = withImagePaths(flow);
+    const pictured = withBoxes(withImagePaths(flow), replayed.boxes ?? {});
     const { images, blank } = await usablePictures(pictured, replayed.images);
     deps.save(pictured, images);
 

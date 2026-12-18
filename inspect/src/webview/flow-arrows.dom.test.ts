@@ -34,6 +34,20 @@ describe('flow arrows', () => {
     expect([dot.getAttribute('cx'), dot.getAttribute('cy')]).toEqual(['40', '50']);
   });
 
+  it('rings the element an anchored arrow starts from, and only then', () => {
+    show([arrow('a>b', { anchored: true, source: { x: 10, y: 20, w: 80, h: 30 } }), arrow('b>c', { source: { x: 1, y: 2, w: 3, h: 4 } }), arrow('c>d', { anchored: true, source: null })]);
+
+    const rings = [...document.querySelectorAll('[data-testid="flow-ring"]')];
+    expect(rings.map((ring) => [ring.getAttribute('x'), ring.getAttribute('y'), ring.getAttribute('width'), ring.getAttribute('height')])).toEqual([['10', '20', '80', '30']]);
+  });
+
+  it('colours the dot of an anchored arrow, so it reads as the origin', () => {
+    show([arrow('a>b', { anchored: true, source: { x: 0, y: 0, w: 4, h: 4 } }), arrow('b>c')]);
+
+    const dots = [...document.querySelectorAll('[data-testid="flow-dot"]')];
+    expect(dots.map((dot) => dot.classList.contains('anchored'))).toEqual([true, false]);
+  });
+
   it('reports the arrow under the pointer and when it leaves', () => {
     const onhover = vi.fn();
     const one = arrow('/>/a');

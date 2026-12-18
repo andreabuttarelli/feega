@@ -20,6 +20,9 @@
 <svg class="flows" style={`--line-alpha:${alpha}`} class:quiet class:focus={active !== null && !quiet} data-testid="flow-arrows" aria-hidden="true">
   {#each arrows as arrow (arrow.key)}
     <g data-testid="flow-arrow" data-edge={arrow.key} class:nav={arrow.nav !== null} class:tree={arrow.tree} class:cross={arrow.cross} class:active={arrow.key === active?.key} class:lit={lit[arrow.key] !== undefined} style={lit[arrow.key] ? `--lit:${lit[arrow.key].at(-1)}` : undefined}>
+      {#if arrow.anchored && arrow.source}
+        <rect class="ring" data-testid="flow-ring" x={arrow.source.x} y={arrow.source.y} width={arrow.source.w} height={arrow.source.h} />
+      {/if}
       <path class="line" d={arrow.d} />
       <path class="head" d={headPath(arrow, scale)} />
       <path class="hit" data-testid="flow-hit" d={arrow.d} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} />
@@ -34,7 +37,7 @@
   {/if}
 
   {#each arrows as arrow (arrow.key)}
-    <circle class="dot" class:nav={arrow.nav !== null} data-testid="flow-dot" cx={arrow.dot.x} cy={arrow.dot.y} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} onclick={() => arrow.nav && ontoggle(arrow.nav.id)} />
+    <circle class="dot" class:anchored={arrow.anchored === true} class:nav={arrow.nav !== null} data-testid="flow-dot" cx={arrow.dot.x} cy={arrow.dot.y} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} onclick={() => arrow.nav && ontoggle(arrow.nav.id)} />
   {/each}
   {#each navLabels as label (`${label.x},${label.y}`)}
     <text class="count" data-testid="flow-nav" x={label.x} y={label.y}>{label.text}</text>
@@ -133,6 +136,19 @@
     vector-effect: non-scaling-stroke;
     pointer-events: all;
     cursor: default;
+  }
+
+  .dot.anchored {
+    fill: var(--ui-accent);
+  }
+
+  .ring {
+    rx: calc(4px / var(--zoom));
+    fill: color-mix(in srgb, var(--ui-accent) 8%, transparent);
+    stroke: var(--ui-accent);
+    stroke-opacity: 0.85;
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
   }
 
   .dot.nav {

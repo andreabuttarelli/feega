@@ -21,7 +21,7 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 export type ArrowLink = { label: string; source: Rect | null };
 
-export type Arrow = { key: string; from: Point; to: Point; d: string; heading: Point; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[]; cross?: boolean };
+export type Arrow = { key: string; from: Point; to: Point; d: string; heading: Point; dot: Point; source: Rect | null; target: string; nav: NavInfo | null; tree: boolean; count?: number; links: ArrowLink[]; cross?: boolean; anchored?: boolean };
 
 export type Anchors = Record<string, SnapAnchor[]>;
 

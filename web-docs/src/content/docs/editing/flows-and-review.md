@@ -78,7 +78,7 @@ When you resolve a comment, tick Save as design rule. Feega appends one line to 
 
 A recorded flow is a storyboard of a real journey, such as onboarding. Click Record flow in the top bar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
 
-Each flow is a row on the canvas, left to right. Every snapshot has its step number and a label such as `Click 'Get started'` above it, and an arrow runs from the element that was used to the next snapshot. Click a snapshot to open its page in the preview.
+Each flow is a row on the canvas, left to right. Every snapshot has its step number and a label such as `Click 'Get started'` above it, and an arrow runs from the element that was used to the next snapshot. That element has a thin blue ring and a dot on its edge, where the arrow starts. A step with no known element, such as opening a URL, starts its arrow at the edge of the card. Flows recorded before this keep working: Feega converts the element position they saved. Click a snapshot to open its page in the preview.
 
 Flows are plain files, so a team shares them through git: `.feega/flows/<name>.json` holds the steps (address, kind of action, source file and line of the element, label, position, picture) and `.feega/flows/<name>/01.webp` and the following files hold the pictures.
 

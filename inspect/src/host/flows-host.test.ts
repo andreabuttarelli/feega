@@ -9,7 +9,7 @@ import type { CachedSnap } from './flows-cache';
 import { emptyFlowLayout } from './flow-layout-file';
 import { StepKind, newNote, serializeFlow, type Flow } from './flow-record';
 
-const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, rect: null, image: 'f/01.webp' }] };
+const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, box: null, image: 'f/01.webp' }] };
 let root = '';
 afterEach(() => rm(root, { recursive: true, force: true }));
 

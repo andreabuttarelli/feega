@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { StepKind, type Flow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, markOf, marksOf, resultsOf, stepKey } from './flow-status';
 
-const flow = (slug = 'f', count = 3): Flow => ({ name: slug, slug, start: '/', viewport: { w: 1, h: 1 }, steps: Array.from({ length: count }, (_, i) => ({ url: `/s${i}`, kind: StepKind.Click, label: 'l', src: null, rect: null, image: `${slug}/0${i}.webp` })) });
+const flow = (slug = 'f', count = 3): Flow => ({ name: slug, slug, start: '/', viewport: { w: 1, h: 1 }, steps: Array.from({ length: count }, (_, i) => ({ url: `/s${i}`, kind: StepKind.Click, label: 'l', src: null, box: null, image: `${slug}/0${i}.webp` })) });
 
 describe('resultsOf', () => {
   it('passes every step when nothing failed', () => {

@@ -3,7 +3,7 @@
   import { viewFacts } from './view-facts.svelte';
   import CanvasShell from './CanvasShell.svelte';
   import { replayOnFrame, shotOf } from './canvas-shot';
-  import type { ShotWorld } from './canvas-shot-plan';
+  import { shotArrowOf, type ShotWorld } from './canvas-shot-plan';
   import SwarmLayer from './SwarmLayer.svelte';
   import AgentCursors from './AgentCursors.svelte';
   import { spots, type Spot } from './agent-spots.svelte';
@@ -417,7 +417,8 @@
     return {
       focusedRoute: focus,
       frames: layout.frames.map((f) => ({ key: f.key, label: `${f.route} ${f.size}`, route: f.route, size: f.size, x: f.x, y: f.y, width: f.width, height: f.height, url: shown[f.key]?.url ?? null })),
-      cards: recorded.cards.map((c) => ({ key: `flow:${c.key}`, label: c.label, flow: c.flow, x: c.x, y: c.y, width: c.width, height: c.height, url: c.image }))
+      cards: recorded.cards.map((c) => ({ key: `flow:${c.key}`, label: c.label, flow: c.flow, x: c.x, y: c.y, width: c.width, height: c.height, url: c.image })),
+      arrows: recordedLines.map((arrow) => shotArrowOf(arrow, view.scale))
     };
   }
 

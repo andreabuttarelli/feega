@@ -57,6 +57,12 @@ function rectOf(win, element) {
   return { x: box.left + (win.scrollX ?? 0), y: box.top + (win.scrollY ?? 0), w: box.width, h: box.height };
 }
 
+function hitOf(element) {
+  const box = element.getBoundingClientRect();
+
+  return box.width > 0 && box.height > 0 ? { x: box.left, y: box.top, w: box.width, h: box.height } : null;
+}
+
 const TEXT_CHARS = 900;
 
 function readable(win) {
@@ -236,6 +242,8 @@ function replayOpened(win, step, done) {
     return;
   }
   const target = elementFor(win.document, step);
+  const hit = target === null ? null : hitOf(target);
+  const reply = (answer) => done(hit ? { ...answer, hit } : answer);
   const linked = target !== null && leavesPage(win, target);
   const away = target === null ? null : otherSiteOf(win, target);
   let submitted = null;
@@ -243,15 +251,15 @@ function replayOpened(win, step, done) {
   const ok = performStep(win, step);
   const loads = linked || (submitted !== null && !submitted.defaultPrevented);
   if (!ok) {
-    done({ ok, url: `${win.location.pathname}${win.location.search}` });
+    reply({ ok, url: `${win.location.pathname}${win.location.search}` });
     return;
   }
   if (away) {
-    done({ ok, url: away });
+    reply({ ok, url: away });
     return;
   }
   const answer = () => ({ ok, url: `${win.location.pathname}${win.location.search}` });
-  const settle = () => (step.kind === Kind.Input ? keepTyped(win, step, answer, done) : waitQuiet(win, () => done(answer())));
+  const settle = () => (step.kind === Kind.Input ? keepTyped(win, step, answer, reply) : waitQuiet(win, () => reply(answer())));
   loads ? waitArrival(win, settle) : settle();
 }
 

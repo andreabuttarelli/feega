@@ -6,7 +6,7 @@ import { RecordPhase, flowsState } from './flows-state.svelte';
 const VIEWPORT = { w: 1280, h: 800 };
 const click = { kind: StepKind.Click, text: 'Forgot', src: 'a.svelte:9:1', rect: null, url: '/login' };
 
-const step = (url: string, src: string | null, image: string) => ({ url, kind: src ? StepKind.Click : StepKind.Navigate, label: url, src, rect: null, image });
+const step = (url: string, src: string | null, image: string) => ({ url, kind: src ? StepKind.Click : StepKind.Navigate, label: url, src, box: null, image });
 const main = (): Flow => ({ name: 'Login', slug: 'login', start: '/login', viewport: VIEWPORT, steps: [step('/login', 'm1', 'login/01.webp'), step('/dashboard', 'm2', 'login/02.webp'), step('/team', null, 'login/03.webp')] });
 const side = (): Flow => ({ name: 'Forgot', slug: 'forgot', start: '/login', viewport: VIEWPORT, from: { flow: 'login', step: 2 }, steps: [step('/dashboard', 's1', 'forgot/01.webp'), step('/forgot', null, 'forgot/02.webp')] });
 

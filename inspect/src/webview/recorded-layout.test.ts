@@ -3,7 +3,8 @@ import { StepKind, type Flow, type LoadedFlow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, resultsOf } from './flow-status';
 import { PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows, FRAME_GAP } from './recorded-layout';
 
-const step = (n: number, rect: Flow['steps'][number]['rect'] = { x: 100, y: 50, w: 200, h: 40 }) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, rect, image: `f/0${n}.webp` });
+const BOX = { x: 100 / 1280, y: 50 / 800, w: 200 / 1280, h: 40 / 800 };
+const step = (n: number, box: Flow['steps'][number]['box'] = BOX) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, box, image: `f/0${n}.webp` });
 const flow = (slug: string, count = 3): LoadedFlow => ({ flow: { name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: Array.from({ length: count }, (_, i) => step(i + 1, i === count - 1 ? null : undefined)) }, images: { 'f/01.webp': 'data:a' } });
 const ORIGIN = { x: 0, y: 5000 };
 
@@ -36,6 +37,7 @@ describe('layoutRecorded', () => {
   it('keeps an element rect on the cropped picture of a taller viewport', () => {
     const square = flow('a');
     square.flow.viewport = { w: 800, h: 800 };
+    square.flow.steps.forEach((one) => (one.box = { x: 100 / 800, y: 50 / 800, w: 200 / 800, h: 40 / 800 }));
     const [first] = recordedArrows(layoutRecorded([square], ORIGIN, {}, {}).cards);
     const scale = RECORDED_CARD.w / 800;
 
@@ -97,12 +99,29 @@ describe('recordedArrows', () => {
     expect(first.source).toEqual({ x: 100 * scale, y: cards[0].y + 50 * scale, w: 200 * scale, h: 40 * scale });
     expect(first.to).toEqual({ x: cards[1].x - FRAME_GAP, y: cards[1].y + RECORDED_CARD.h / 2 });
     expect(first.from.y).toBeCloseTo(cards[0].y + (50 + 20) * scale);
+    expect(first.from.x).toBeCloseTo(300 * scale);
     expect(first.target).toBe('a#1');
+  });
+
+  it('marks the arrow as anchored on its element, and puts its dot on the element edge', () => {
+    const { cards } = layoutRecorded([flow('a')], ORIGIN, {}, {});
+    const [first] = recordedArrows(cards);
+
+    expect(first.anchored).toBe(true);
+    expect(first.dot).toEqual(first.from);
+  });
+
+  it('keeps the card edge anchor, unmarked, for a step with no box', () => {
+    const { cards } = layoutRecorded([flow('a', 2)], ORIGIN, {}, {});
+    const [first] = recordedArrows(cards.map((c) => ({ ...c, box: null })));
+
+    expect(first.anchored).toBeUndefined();
+    expect(first.from).toEqual({ x: cards[0].x + cards[0].width + FRAME_GAP, y: cards[0].y + cards[0].height / 2 });
   });
 
   it('draws one arrow less than there are snapshots, and none for a step with no element', () => {
     const { cards } = layoutRecorded([flow('a', 2)], ORIGIN, {}, {});
-    const noRect = cards.map((c) => ({ ...c, rect: null }));
+    const noRect = cards.map((c) => ({ ...c, box: null }));
 
     expect(recordedArrows(cards)).toHaveLength(1);
     expect(recordedArrows(noRect)[0].source).toBeNull();
@@ -128,5 +147,48 @@ describe('layoutRecorded and login pages', () => {
     const results = resultsOf(f.flow, { index: 1, fault: Fault.WrongRoute, expected: '/s2', got: '/login' });
 
     expect(layoutRecorded([f], ORIGIN, results, {}).cards.map((c) => c.login)).toEqual([false, true, false]);
+  });
+});
+
+describe('recordedArrows routing', () => {
+  const at = (key: string, x: number, y: number) => ({ ...layoutRecorded([flow('a')], ORIGIN, {}, {}).cards[0], key, x, y });
+  const points = (d: string) => [...d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+  const crosses = (d: string, card: { x: number; y: number; width: number; height: number }) => {
+    const path = points(d);
+
+    return path.slice(1).some((to, i) => {
+      const from = path[i];
+      const [x0, x1] = [Math.min(from.x, to.x), Math.max(from.x, to.x)];
+      const [y0, y1] = [Math.min(from.y, to.y), Math.max(from.y, to.y)];
+
+      return x0 < card.x + card.width && x1 > card.x && y0 < card.y + card.height && y1 > card.y;
+    });
+  };
+
+  it('leaves the card toward the next one and curves instead of turning at a right angle', () => {
+    const { cards } = layoutRecorded([flow('a')], ORIGIN, {}, {});
+    const [first] = recordedArrows(cards);
+
+    expect(first.d).toContain('Q');
+    expect(Math.max(...points(first.d).map((p) => p.x))).toBeLessThanOrEqual(cards[1].x);
+    expect(points(first.d).some((p) => p.x > cards[0].x + cards[0].width)).toBe(true);
+  });
+
+  it('has no element anchor when the element sits below the cropped picture', () => {
+    const { cards } = layoutRecorded([flow('a', 2)], ORIGIN, {}, {});
+    const [first] = recordedArrows(cards.map((c) => ({ ...c, box: { x: 0.1, y: 0.95, w: 0.1, h: 0.05 }, viewport: { w: 1280, h: 1600 } })));
+
+    expect(first.source).toBeNull();
+    expect(first.anchored).toBeUndefined();
+  });
+
+  it('keeps clear of a card that stands in the gap between two snapshots', () => {
+    const [a, b] = layoutRecorded([flow('a', 2)], ORIGIN, {}, {}).cards;
+    const gap = (b.x - (a.x + a.width));
+    const blocker = { ...at('x#0', a.x + a.width + gap / 2 - 50, a.y + 150), width: 100, height: 100 };
+
+    const [first] = recordedArrows([a, b, blocker]);
+
+    expect(crosses(first.d, blocker)).toBe(false);
   });
 });

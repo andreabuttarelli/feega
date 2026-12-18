@@ -62,8 +62,8 @@ const written = {
   start: '/',
   viewport: VIEWPORT,
   steps: [
-    { url: '/', kind: 'click', label: "Click 'pricing'", src: null, rect: null, image: '', name: 'pricing' },
-    { url: '/pricing', kind: 'navigate', label: 'Go to /pricing', src: null, rect: null, image: '' }
+    { url: '/', kind: 'click', label: "Click 'pricing'", src: null, box: null, image: '', name: 'pricing' },
+    { url: '/pricing', kind: 'navigate', label: 'Go to /pricing', src: null, box: null, image: '' }
   ]
 };
 mkdirSync(join(root, '.feega/flows'), { recursive: true });

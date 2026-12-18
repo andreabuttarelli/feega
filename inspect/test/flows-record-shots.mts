@@ -166,7 +166,9 @@ assert.equal(notes[0].tone, 'orange');
 await shotFlow('15-sticky-notes');
 
 const second = page.locator('[data-testid=flow-snap]').nth(1);
-const field = saved.steps[1].rect;
+const norm = saved.steps[1].box;
+const field = { x: norm.x * saved.viewport.w, y: norm.y * saved.viewport.h, w: norm.w * saved.viewport.w, h: norm.h * saved.viewport.h };
+assert.ok(Object.values(norm).every((v) => (v as number) >= 0 && (v as number) <= 1), 'the box is saved as fractions of the viewport');
 const dragOnSnapshot = async () => {
   const card = (await second.boundingBox())!;
   const unit = card.width / saved.viewport.w;

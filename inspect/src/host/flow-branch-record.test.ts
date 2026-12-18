@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StepKind, parseFlow, serializeFlow, type Flow } from './flow-record';
 
-const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, image: 'onboarding/01.webp' }] });
+const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', box: { x: 0.01, y: 0.02, w: 0.06, h: 0.04 }, image: 'onboarding/01.webp' }] });
 const branch = (): Flow => ({ ...flow(), name: 'Forgot', slug: 'forgot', from: { flow: 'onboarding', step: 1 } });
 
 describe('a flow that forks from another', () => {
