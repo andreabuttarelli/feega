@@ -34,20 +34,25 @@ describe('the Ask agent pill on the selection', () => {
     expect(down).not.toHaveBeenCalled();
   });
 
-  it('asks with the words spoken into the mic when it stops', () => {
+  it('has no mic where voice is not offered', () => {
+    mounted = mount(AskAgentPill, { target: document.body, props: { onask: vi.fn() } });
+    flushSync();
+
+    expect(document.querySelector('[data-testid=ask-pill-mic]')).toBeNull();
+  });
+
+  it('asks with the words from the mic once they are transcribed', () => {
     const onask = vi.fn();
     const sent: HostMessage[] = [];
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready });
     mounted = mount(AskAgentPill, { target: document.body, props: { onask, tohost: (m: HostMessage) => void sent.push(m) } });
-    dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready, language: 'en-US' });
     flushSync();
 
-    (document.querySelector('[data-testid=ai-mic]') as HTMLButtonElement).click();
+    (document.querySelector('[data-testid=ask-pill-mic]') as HTMLButtonElement).click();
     expect(sent).toContainEqual({ kind: ToHost.DictateStart });
-    dictationHeard({ kind: ToView.Dictation, state: DictationState.Listening, text: 'make it blue', language: 'en-US' });
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.Transcribing });
     flushSync();
-    expect(document.querySelector('[data-testid=ask-pill-live]')?.textContent).toBe('make it blue');
-
-    dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready, language: 'en-US' });
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.Ready, text: 'make it blue', final: true });
     flushSync();
 
     expect(onask).toHaveBeenCalledWith('make it blue');

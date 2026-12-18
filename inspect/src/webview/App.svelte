@@ -28,7 +28,7 @@
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, onWrite, toHost } from './host';
   import SessionEnded from './SessionEnded.svelte';
   import { imageSaved } from './image-file.svelte';
@@ -134,6 +134,7 @@
   import ClassesSection from './ClassesSection.svelte';
   import { classesState, classOfKey } from './classes-state.svelte';
   import { editingLabel, editTarget } from './class-view';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
   import CloseButton from './CloseButton.svelte';
@@ -348,6 +349,9 @@ import { FocusMode, type MountStatus } from './page-bridge';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
   import { dictationHeard } from './dictation.svelte';
+  import { noteTalk, talk, talkHeard } from './talk.svelte';
+  import TalkButton from './TalkButton.svelte';
+  import { TalkKind } from '../talk/timeline';
   import { rosterHeard } from './roster.svelte';
   import { branch, branchHeard } from './branch-state.svelte';
   import { gitHeard } from './git-state.svelte';
@@ -1287,6 +1291,53 @@ import { FocusMode, type MountStatus } from './page-bridge';
     openDesigner();
   }
 
+  function askAgentFromBar() {
+    if (picked) {
+      void askAgentAboutSelection();
+      return;
+    }
+    openDesigner();
+  }
+
+  function sendTalk(text: string) {
+    const provider = providerOf(ai.agent, ai.agents);
+    if (provider === null) {
+      return;
+    }
+    toHost({ kind: ToHost.AiSend, text, context: null, images: [], run: provider as AcpId, slug: QUICK_ASK_SLUG });
+    openDesigner();
+  }
+
+  $effect(() => {
+    const now = picked;
+    untrack(() => now && noteTalk({ kind: TalkKind.Select, source: sourceText(now.source), label: `${now.tag}${now.rendered ? ` "${now.rendered.slice(0, TALK_LABEL_CHARS)}"` : ''}` }));
+  });
+
+  $effect(() => {
+    const route = shownRoute;
+    untrack(() => noteTalk({ kind: TalkKind.Route, route }));
+  });
+
+  $effect(() => {
+    const device = pickedCard ?? size;
+    untrack(() => noteTalk({ kind: TalkKind.Device, device }));
+  });
+
+  $effect(() => {
+    const view = flowsView.view;
+    untrack(() => view && noteTalk({ kind: TalkKind.Camera, x: view.x, y: view.y, zoom: view.scale }));
+  });
+
+  $effect(() => {
+    if (talk.state !== TalkState.Recording) {
+      return;
+    }
+    const click = (e: PointerEvent) => (e.target as Element | null)?.closest('[data-testid="pages-canvas"]') && noteTalk({ kind: TalkKind.Click, x: e.clientX, y: e.clientY });
+    window.addEventListener('pointerdown', click, true);
+
+    return () => window.removeEventListener('pointerdown', click, true);
+  });
+
   function startDesignPass() {
     const provider = providerOf(ai.agent, ai.agents);
     if (provider !== null) {
@@ -1536,6 +1587,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
     removed: (source) => ((editing = false), toHost({ kind: ToHost.Structure, op: StructureOp.Delete, at: source, ...handoff(null) })),
     text: async (source, text, was, next) => {
       editing = false;
+      noteTalk({ kind: TalkKind.Edit, source: sourceText(source), text });
       const kind = next && editorMode === EditorMode.Cms ? await nextKindOf(source) : null;
       if (editorMode === EditorMode.Cms && text === was) {
         kind && insertBlock(source, kind, Placement.After);
@@ -1955,6 +2007,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
       selectionBar = { top: bar.top - host.top, height: bar.height };
     });
   });
+
+  const TALK_LABEL_CHARS = 40;
 
   const pillAt = $derived(
     picked && !lostSlots[Slot.Selected] && !editing && !drag?.active && !dragging && !(viewing === View.Focus && showGrid) && !hides(Part.Agent)
@@ -2611,6 +2665,8 @@ import { FocusMode, type MountStatus } from './page-bridge';
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
     [ToView.Dictation]: dictationHeard,
+    [ToView.Talk]: talkHeard,
+    [ToView.TalkDone]: (m) => sendTalk(m.text),
     [ToView.AgentDefs]: rosterHeard,
     [ToView.AgentPoint]: (m) => spots.heard(m.point),
     [ToView.AgentStep]: cloudAgentHeard,
@@ -4351,11 +4407,12 @@ import { FocusMode, type MountStatus } from './page-bridge';
     </div>
     {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
     <footer class="strip" class:playing={playNav.active} data-testid="strip">
+      {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
+      {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask agent</span></button>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.QuickAsk)}<QuickAskRunning tohost={toHost} onopenchat={() => !hides(Part.Agent) && openAgents()} />{/if}
-      <span class="spacer"></span>
       {#if inBottom(BottomItem.Variant)}<VariantNote view={pageVariantView} />{/if}
       {#if inBottom(BottomItem.Runtime) && runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
       {#if inBottom(BottomItem.Focus) && barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
@@ -5309,53 +5366,56 @@ import { FocusMode, type MountStatus } from './page-bridge';
   }
 
   .strip {
-    --strip-icon: 22px;
-    --mode-segment: 84px;
+    --strip-icon: 24px;
+    --mode-segment: 28px;
     --mode-height: 20px;
+    position: absolute;
+    bottom: var(--ui-space-3);
+    left: 50%;
+    z-index: 25;
     display: flex;
-    flex: none;
     align-items: center;
     gap: 4px;
-    height: 28px;
     box-sizing: border-box;
-    padding: 0 var(--ui-space-2);
-    border-top: 1px solid var(--ui-divider);
+    max-width: calc(100% - 2 * var(--ui-space-3));
+    padding: 4px var(--ui-space-2);
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-full);
     background: var(--ui-panel);
-    container-type: inline-size;
-    overflow-x: auto;
-    scrollbar-width: none;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+    transform: translateX(-50%);
   }
 
   .strip > :global(*) {
     flex: none;
   }
 
-  @container (max-width: 420px) {
-    .strip :global(.track) {
-      --mode-segment: 28px;
-    }
-
-    .strip :global(.track button span) {
-      display: none;
-    }
-  }
-
-  main.paged {
-    --canvas-bottom: 28px;
+  .strip :global(.track button span) {
+    display: none;
   }
 
   .strip.playing {
     display: none;
   }
 
-  main.paged .strip {
-    position: relative;
-    z-index: 25;
-    background: var(--ui-panel);
+  .strip .wide {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--ui-hit);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-md);
+    background: transparent;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
   }
 
-  .strip .spacer {
-    flex: 1 0 0;
+  .strip .wide:hover {
+    background: var(--ui-input-hover);
+    color: var(--ui-text);
   }
 
   .strip .icon {

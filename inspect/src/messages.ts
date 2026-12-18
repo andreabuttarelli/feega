@@ -1,3 +1,4 @@
+import type { TalkEvent } from './talk/timeline';
 import type { AgentDef } from './agents/agent-def';
 import type { AgentPoint } from './agents/agent-point';
 import type { SessionView } from './host/git-session/view';
@@ -561,7 +562,9 @@ export enum ToHost {
   DictateProbe = 'dictate-probe',
   DictateStart = 'dictate-start',
   DictateStop = 'dictate-stop',
-  DictateLanguage = 'dictate-language',
+  TalkStart = 'talk-start',
+  TalkStop = 'talk-stop',
+  TalkCancel = 'talk-cancel',
   AiAnswer = 'ai-answer',
   AiMode = 'ai-mode',
   AiConfig = 'ai-config',
@@ -731,11 +734,20 @@ export enum AdapterState {
 
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 
+export enum TalkState {
+  Idle = 'idle',
+  Preparing = 'preparing',
+  Recording = 'recording',
+  Denied = 'denied',
+  Failed = 'failed'
+}
+
 export enum DictationState {
   Unavailable = 'unavailable',
   Ready = 'ready',
   Preparing = 'preparing',
   Listening = 'listening',
+  Transcribing = 'transcribing',
   Denied = 'denied',
   Failed = 'failed'
 }
@@ -835,6 +847,8 @@ export enum ToView {
   AgentPause = 'agent-pause',
   AiState = 'ai-state',
   Dictation = 'dictation',
+  Talk = 'talk',
+  TalkDone = 'talk-done',
   AiEvent = 'ai-event',
   AiPolicy = 'ai-policy',
   AiChats = 'ai-chats',
@@ -1146,7 +1160,9 @@ export type HostMessage =
   | { kind: ToHost.DictateProbe }
   | { kind: ToHost.DictateStart }
   | { kind: ToHost.DictateStop }
-  | { kind: ToHost.DictateLanguage; language: string }
+  | { kind: ToHost.TalkStart }
+  | { kind: ToHost.TalkStop; events: TalkEvent[] }
+  | { kind: ToHost.TalkCancel }
   | { kind: ToHost.Usage; event: WebviewUsage; dims?: WebviewUsageDims }
   | { kind: ToHost.AiAnswer; id: string; optionId: string | null; chat?: string }
   | { kind: ToHost.AiMode; id: string; chat?: string }
@@ -1291,7 +1307,9 @@ export type ViewMessage =
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }
-  | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; language: string }
+  | { kind: ToView.Talk; state: TalkState }
+  | { kind: ToView.TalkDone; id: string; text: string }
+  | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }

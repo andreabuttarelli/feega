@@ -1,0 +1,67 @@
+import { join } from 'node:path';
+
+export type TimedWord = { text: string; t: number; d: number };
+
+export type Transcript = { text: string; segments: TimedWord[] };
+
+export type WhisperPort = {
+  home: string;
+  env: Record<string, string | undefined>;
+  exists: (path: string) => Promise<boolean>;
+  list: (dir: string) => Promise<string[]>;
+  exec: (command: string, args: string[]) => Promise<unknown>;
+  read: (path: string) => Promise<string>;
+  remove: (path: string) => Promise<unknown>;
+};
+
+export type Whisper = { cli: string; model: string };
+
+const PROGRAM_PATHS = ['/opt/homebrew/bin/whisper-cli', '/usr/local/bin/whisper-cli'];
+const MODELS_DIR = ['.feega', 'whisper'];
+const MODEL_ENV = 'FEEGA_WHISPER_MODEL';
+const MODEL_FILE = /^ggml-.*\.bin$/;
+const ENGLISH_ONLY = /\.en\.bin$/;
+const NON_SPEECH = /^[\[(].*[\])]$/;
+const AUTO = 'auto';
+const SAMPLE_RATE = '16000';
+
+const clean = (text: string) => text.trim();
+
+export function transcriptOf(output: string): Transcript {
+  const rows = (JSON.parse(output) as { transcription?: { offsets: { from: number; to: number }; text: string }[] }).transcription ?? [];
+  const segments = rows
+    .map((row) => ({ text: clean(row.text), t: row.offsets.from, d: row.offsets.to - row.offsets.from }))
+    .filter((segment) => segment.text && !NON_SPEECH.test(segment.text));
+
+  return { text: segments.map((segment) => segment.text).join(' '), segments };
+}
+
+export async function findWhisper(port: WhisperPort): Promise<Whisper | null> {
+  const programs = await Promise.all(PROGRAM_PATHS.map(async (path) => ((await port.exists(path)) ? path : null)));
+  const cli = programs.find((path) => path !== null) ?? null;
+  const dir = join(port.home, ...MODELS_DIR);
+  const named = port.env[MODEL_ENV];
+  const models = named ? [named] : (await port.list(dir)).filter((name) => MODEL_FILE.test(name) && !ENGLISH_ONLY.test(name)).sort().map((name) => join(dir, name));
+  const model = models[0] ?? null;
+
+  return cli && model ? { cli, model } : null;
+}
+
+export const transcriberOf = (port: WhisperPort) => async (audio: string): Promise<Transcript | null> => {
+  const found = await findWhisper(port);
+  if (!found) {
+    return null;
+  }
+  const base = audio.replace(/\.[^.]+$/, '');
+  const wav = `${base}.wav`;
+  const json = `${base}.json`;
+  try {
+    await port.exec('afconvert', ['-f', 'WAVE', '-d', `LEI16@${SAMPLE_RATE}`, '-c', '1', audio, wav]);
+    await port.exec(found.cli, ['-m', found.model, '-f', wav, '-l', AUTO, '-oj', '-of', base]);
+
+    return transcriptOf(await port.read(json));
+  } finally {
+    await port.remove(wav);
+    await port.remove(json);
+  }
+};

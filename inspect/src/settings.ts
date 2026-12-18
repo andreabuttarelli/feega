@@ -1,7 +1,6 @@
 import { POLICY_ROWS, Policy } from './host/ai/permission-policy';
 import { DEFAULT_DESTINATION, EDIT_DESTINATIONS, EditDestination } from './host/edit-destination/destination';
 import { AGENT_CHECKOUTS, AgentCheckout, DEFAULT_CHECKOUT } from './host/agent-runs/checkout';
-import { AUTO_LANGUAGE, SPEECH_LANGUAGES } from './host/dictation/speech-locale';
 import { ChatDetail, DETAIL_DEFAULT, DETAIL_RULES } from './chat-detail';
 
 export enum SettingKey {
@@ -22,8 +21,7 @@ export enum SettingKey {
   Motion = 'feegaInspect.motion',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
-  AgentCheckout = 'feegaInspect.agentCheckout',
-  VoiceLanguage = 'feegaInspect.voiceLanguage'
+  AgentCheckout = 'feegaInspect.agentCheckout'
 }
 
 export enum StylingChoice {
@@ -146,13 +144,6 @@ export const SETTINGS: SettingRow[] = [
     hint: 'Default for new projects. Current branch: edits change the files of your checked-out branch. Separate worktree: edits go to a Feega worktree on a new feega/edit branch, so your branch and uncommitted work are never touched; merge it, open a pull request or discard it from the top bar. Each project remembers its own choice.',
     fallback: DEFAULT_DESTINATION,
     choices: Object.values(EditDestination).map((value) => ({ value, label: EDIT_DESTINATIONS[value].label }))
-  },
-  {
-    key: SettingKey.VoiceLanguage, group: SettingGroup.General,
-    label: 'Voice language',
-    hint: 'The language you speak when you dictate or press Talk. Automatic follows the editor language.',
-    fallback: AUTO_LANGUAGE,
-    choices: [{ value: AUTO_LANGUAGE, label: 'Automatic' }, ...SPEECH_LANGUAGES.map((language) => ({ value: language.locale, label: language.label }))]
   },
   {
     key: SettingKey.Motion, group: SettingGroup.General,

@@ -16,6 +16,7 @@ const EXECUTABLE = 'dictate';
 const VERSION_FILE = 'version';
 const FIRST_SIGN_OF_LIFE_MS = 20_000;
 const ALIVE_CHECK_MS = 1000;
+const RECORD_ONLY = '-';
 
 const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -74,7 +75,7 @@ async function build(port: MacPort) {
 }
 
 export function macSpawn(port: MacPort) {
-  return async (locale: string, on: (event: HelperEvent) => void): Promise<Helper> => {
+  return async (on: (event: HelperEvent) => void, recordTo: string): Promise<Helper> => {
     await mkdir(port.dir, { recursive: true });
     await build(port);
     const fifo = join(port.dir, `out-${process.pid}-${Date.now()}.fifo`);
@@ -120,7 +121,7 @@ export function macSpawn(port: MacPort) {
       const event = helperEventOf(line);
       event && heard(event);
     });
-    await port.exec('open', ['-n', '-a', appOf(port.dir), '--stdout', fifo, '--args', locale]).catch(fail);
+    await port.exec('open', ['-n', '-a', appOf(port.dir), '--stdout', fifo, '--args', RECORD_ONLY, '--record', recordTo]).catch(fail);
     return { stop: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGINT') };
   };
 }

@@ -67,4 +67,6 @@ Feega removes the copy and its branch when you approve or reject, and removes an
 
 ## Ask by voice
 
-On the canvas, a pill with a mic sits beside the selection tags. Click the mic, say what you want, click it again: the words are sent with the element attached, and a live transcript shows while you speak. The chip beside the mic is the language you speak; click it to switch.
+On the canvas, a small mic sits inside the Ask agent pill. Click it, say what you want, click again: the words are transcribed locally in whatever language you spoke and sent with the element attached. Set up as in [Dictation](/more/chat-with-your-agent/#dictation).
+
+In the floating bar at the bottom, **Ask agent** does the same for the current selection. With nothing selected it opens the Designer chat.

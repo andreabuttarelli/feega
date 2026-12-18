@@ -17,6 +17,8 @@ import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
 import { InstallPolicy } from '../src/host/install-policy.ts';
 import { dictation } from '../src/host/dictation/dictation.ts';
+import { talkHost } from '../src/host/talk/talk-host.ts';
+import { HelperEventKind, type HelperEvent } from '../src/host/dictation/dictation-events.ts';
 import { Browser, MessageOrigin, ResolveAs, ServerState, ToHost, ToView, type ChangeRow, type HostMessage, type EditAsk, type Pick, type PluginAsk, type TaskCard } from '../src/messages.ts';
 import { pluginCalls } from '../src/host/plugin-calls.ts';
 import { RestartWatch } from '../src/host/restart-watch.ts';
@@ -149,8 +151,23 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const visitor = options.content === 'client' ? CLIENT : null;
   const gate = editGate();
   const refusals: string[] = [];
-  let spoken = 'en-US';
-  const voice = dictation({ supported: async () => true, language: () => spoken, spawn: async () => ({ stop: () => undefined }), post: (m) => void deliver(m) });
+  const heardAloud = async () => ({ text: 'make this one bigger', segments: [{ text: 'make this one bigger', t: 500, d: 6000 }] });
+  const fakeMic = async (on: (event: HelperEvent) => void) => {
+    setTimeout(() => on({ kind: HelperEventKind.Ready }), 100);
+
+    return { stop: () => void setTimeout(() => on({ kind: HelperEventKind.Exit }), 100) };
+  };
+  const voice = dictation({ supported: async () => true, recordingPath: () => '/tmp/harness.caf', spawn: fakeMic, transcribe: heardAloud, post: (m) => void deliver(m) });
+  const talkFiles = new Map<string, string>();
+  const talkSent: string[] = [];
+  const talk = talkHost({
+    root: () => appRoot,
+    clock: () => new Date(),
+    spawn: fakeMic,
+    transcribe: heardAloud,
+    files: { ensure: async () => undefined, write: async (path, text) => void talkFiles.set(path, text), remove: async (path) => void talkFiles.delete(path) },
+    post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
+  });
   const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
   const reply = (m: unknown) => {
     if (!visitor) {
@@ -389,9 +406,20 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.DictateProbe) {
       await voice.probe();
     }
-    if (m.kind === ToHost.DictateLanguage) {
-      spoken = m.language;
-      voice.announce();
+    if (m.kind === ToHost.TalkStart) {
+      await talk.start();
+    }
+    if (m.kind === ToHost.TalkStop) {
+      talk.stop(m.events);
+    }
+    if (m.kind === ToHost.TalkCancel) {
+      talk.cancel();
+    }
+    if (m.kind === ToHost.DictateStart) {
+      await voice.start();
+    }
+    if (m.kind === ToHost.DictateStop) {
+      voice.stop();
     }
     if (m.kind === ToHost.Ready) {
       await destination?.resume();
@@ -754,7 +782,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, peer, startAs };
+  return { talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

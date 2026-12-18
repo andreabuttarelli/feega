@@ -9,6 +9,8 @@ export enum BottomItem {
   Runtime = 'runtime',
   Focus = 'focus',
   Comments = 'comments',
+  Talk = 'talk',
+  AskAgent = 'ask-agent',
   Motion = 'motion',
   Logs = 'logs'
 }
@@ -24,6 +26,6 @@ const TABLE: Record<EditorMode, BottomItem[]> = {
   [EditorMode.Changes]: EVERY_TOOL
 };
 
-export const PAGE_VIEW_ITEMS = [BottomItem.DesignSwitch, BottomItem.Motion, BottomItem.Logs];
+export const PAGE_VIEW_ITEMS = [BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Motion, BottomItem.Logs];
 
 export const bottomItemsOf = (mode: EditorMode): BottomItem[] => TABLE[mode];

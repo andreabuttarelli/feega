@@ -5,7 +5,7 @@ import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
-import { readFile, rm } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
@@ -143,7 +143,8 @@ import { terminalLine } from '../source-missing';
 import { SUPPORT_ITEMS } from '../support';
 import { adapters, runNpm } from './ai/adapters';
 import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
-import { speechLocale } from './dictation/speech-locale';
+import { talkHost } from './talk/talk-host';
+import { findWhisper, transcriberOf, type WhisperPort } from './dictation/whisper';
 import { dictation } from './dictation/dictation';
 import { machinePort, macSpawn, macSupported } from './dictation/dictation-macos';
 import { loadAgents, removeAgent, saveAgent, withTeam } from './agent-files';
@@ -507,7 +508,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
   const dictationPort = machinePort(platform.dictationDir ?? join(tmpdir(), DICTATION_DIR));
-  const voice = dictation({ supported: () => macSupported(dictationPort), language: () => speechLocale({ chosen: String(platform.settings()[SettingKey.VoiceLanguage]), ui: platform.uiLanguage?.() ?? '', system: Intl.DateTimeFormat().resolvedOptions().locale }), spawn: macSpawn(dictationPort), post });
+  const whisperPort: WhisperPort = { home: homedir(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
+  const transcribe = transcriberOf(whisperPort);
+  const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.caf`);
+  const voice = dictation({ supported: async () => (await macSupported(dictationPort)) && (await findWhisper(whisperPort)) !== null, recordingPath, spawn: macSpawn(dictationPort), transcribe, post });
+  const talk = talkHost({ root: () => root, clock: () => new Date(), spawn: macSpawn(dictationPort), transcribe, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
   let personasWatching = personasNow.watch();
   const swarmCmds = swarmCommands({ send: (id, cmd) => void post({ kind: ToView.SwarmCmd, id, cmd }), waitMs: SWARM_WAIT_MS });
@@ -2132,7 +2137,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.DictateProbe]: () => void voice.probe(),
     [ToHost.DictateStart]: () => void voice.start(),
     [ToHost.DictateStop]: voice.stop,
-    [ToHost.DictateLanguage]: (m) => platform.setSetting(SettingKey.VoiceLanguage, m.language).then(() => (voice.announce(), postSettings())),
+    [ToHost.TalkStart]: () => void talk.start(),
+    [ToHost.TalkStop]: (m) => talk.stop(m.events),
+    [ToHost.TalkCancel]: talk.cancel,
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat)),
     [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
     [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),

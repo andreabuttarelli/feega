@@ -1,57 +1,57 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import Mic from '@lucide/svelte/icons/mic';
   import { DictationState, ToHost, type HostMessage } from '../messages';
   import { dictation } from './dictation.svelte';
   import { withDictated } from './dictation-text';
-  import { SPEECH_LANGUAGES } from '../host/dictation/speech-locale';
 
   type Props = { text: string; tohost: (message: HostMessage) => void };
 
   let { text = $bindable(), tohost }: Props = $props();
 
-  const TIP = 'Dictation runs on your computer';
+  const TIP = 'Dictation runs on your computer, in any language';
 
   const NOTICES: Partial<Record<DictationState, string>> = {
     [DictationState.Preparing]: 'Preparing dictation…',
     [DictationState.Listening]: 'Listening…',
+    [DictationState.Transcribing]: 'Transcribing…',
     [DictationState.Denied]: 'Microphone or speech access is off. Allow "Feega Dictation" in System Settings, Privacy & Security.',
     [DictationState.Failed]: 'Dictation could not start.'
   };
 
   let before = '';
-  let dictating = $state(false);
+  let waiting = false;
 
-  const active = $derived(dictation.state === DictationState.Preparing || dictation.state === DictationState.Listening);
+  const active = $derived(dictation.state === DictationState.Preparing || dictation.state === DictationState.Listening || dictation.state === DictationState.Transcribing);
   const listening = $derived(dictation.state === DictationState.Listening);
-
-  const code = $derived(dictation.language.split('-')[0].toUpperCase());
-
-  const pickLanguage = (e: Event) => tohost({ kind: ToHost.DictateLanguage, language: (e.currentTarget as HTMLSelectElement).value });
 
   onMount(() => tohost({ kind: ToHost.DictateProbe }));
 
   $effect(() => {
     dictation.heard;
-    if (untrack(() => dictating)) {
+    if (waiting && dictation.text) {
+      waiting = false;
       text = withDictated(before, dictation.text);
     }
   });
 
   $effect(() => {
     if (!active) {
-      dictating = false;
+      waiting = false;
     }
   });
 
   function toggle() {
+    if (dictation.state === DictationState.Transcribing) {
+      return;
+    }
     if (active) {
       tohost({ kind: ToHost.DictateStop });
       return;
     }
     before = text;
     dictation.text = '';
-    dictating = true;
+    waiting = true;
     tohost({ kind: ToHost.DictateStart });
   }
 
@@ -72,12 +72,6 @@
     {#if NOTICES[dictation.state]}
       <span class="notice" class:problem={!active} role="status" data-testid="ai-mic-notice">{NOTICES[dictation.state]}</span>
     {/if}
-    <span class="language" title="Language you speak">
-      <span data-testid="ai-mic-language-label">{code}</span>
-      <select value={dictation.language} aria-label="Voice language" data-testid="ai-mic-language" disabled={active} onchange={pickLanguage}>
-        {#each SPEECH_LANGUAGES as language (language.locale)}<option value={language.locale}>{language.label}</option>{/each}
-      </select>
-    </span>
     <button type="button" class="round" class:on={active} style:--level={dictation.level} aria-label={active ? 'Stop dictation' : 'Dictate'} aria-pressed={active} title={TIP} data-testid="ai-mic" onclick={toggle}>
       <Mic size={14} />
       {#if listening}<span class="ring"></span>{/if}
@@ -89,29 +83,6 @@
   .mic {
     position: relative;
     display: inline-flex;
-  }
-
-  .mic {
-    align-items: center;
-    gap: 4px;
-  }
-
-  .language {
-    position: relative;
-    padding: 2px 6px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-input-hover);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-    font-weight: 500;
-  }
-
-  .language select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    opacity: 0;
-    cursor: pointer;
   }
 
   .mic :global(.round) {

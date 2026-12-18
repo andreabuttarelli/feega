@@ -17,7 +17,6 @@ In VS Code, settings are under `feegaInspect.*`. With `npx feega`, they live in 
 | `feegaInspect.editDestination` | `current-branch` | `current-branch`, `worktree` | Where your own edits go. Default for new projects; each project remembers its choice from the top bar. See [Where your edits go](/editing/feega-sessions/#where-your-edits-go). |
 | `feegaInspect.agentCheckout` | `worktree` | `worktree`, `main` | Where AI agents work. `worktree`: an agent edits a copy of your project and you approve its changes. `main`: it edits your files directly, like a normal chat. See [Where agents work](/more/ask-your-agent/#where-agents-work). |
 | `feegaInspect.chatDetail` | `conversation` | `conversation`, `steps`, `full` | How much of the agent's work the chat shows. See [Chat detail](/more/chat-with-your-agent/#chat-detail). |
-| `feegaInspect.voiceLanguage` | `auto` | `auto`, `en-US`, `it-IT`, `es-ES`, `fr-FR`, `de-DE`, `pt-BR`, `nl-NL`, `ru-RU`, `ja-JP`, `ko-KR`, `zh-CN` | The language you speak when you dictate. `auto` follows the editor display language. See [Dictation](/more/chat-with-your-agent/#dictation). |
 | `feegaInspect.notifications` | `true` | boolean | Notify you when an AI agent needs you while Feega is out of view. See [Notifications](/more/chat-with-your-agent/#notifications). |
 | `feegaInspect.notifyFinished` | `true` | boolean | Notify when an agent finishes. Needs `feegaInspect.notifications`. |
 | `feegaInspect.notifyPermission` | `true` | boolean | Notify when an agent needs permission. Needs `feegaInspect.notifications`. |

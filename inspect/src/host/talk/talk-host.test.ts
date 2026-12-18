@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { TalkState, ToView, type ViewMessage } from '../../messages';
+import { TalkKind } from '../../talk/timeline';
+import { HelperEventKind, type HelperEvent } from '../dictation/dictation-events';
+import { talkHost } from './talk-host';
+
+function rig() {
+  const posted: ViewMessage[] = [];
+  const files = new Map<string, string>();
+  const removed: string[] = [];
+  const spawned: { recordTo: string }[] = [];
+  const transcribed: string[] = [];
+  const stops: number[] = [];
+  let emit: (event: HelperEvent) => void = () => undefined;
+  const host = talkHost({
+    root: () => '/project',
+    clock: () => new Date('2026-12-18T10:15:00Z'),
+    transcribe: async (audio) => (transcribed.push(audio), { text: 'make this one bigger', segments: [{ text: 'make this one bigger', t: 2000, d: 1500 }] }),
+    spawn: async (on, recordTo) => {
+      spawned.push({ recordTo });
+      emit = on;
+      return { stop: () => void stops.push(1) };
+    },
+    files: { ensure: async () => undefined, write: async (path, text) => void files.set(path, text), remove: async (path) => void removed.push(path) },
+    post: (message) => void posted.push(message)
+  });
+
+  return { host, posted, files, removed, spawned, transcribed, stops, emit: (event: HelperEvent) => emit(event), states: () => posted.map((m) => (m.kind === ToView.Talk ? m.state : null)) };
+}
+
+const heardSelection = { t: 1500, kind: TalkKind.Select as const, source: 'src/Hero.svelte:12', label: 'h1 Plan your launch' };
+
+describe('a talk on the host', () => {
+  it('records the audio into its own folder, with no language chosen', async () => {
+    const t = rig();
+    await t.host.start();
+
+    expect(t.spawned).toEqual([{ recordTo: '/project/.feega/talks/2026-12-18-101500/audio.caf' }]);
+    expect(t.files.get('/project/.feega/talks/.gitignore')).toBe('*\n');
+  });
+
+  it('says it is recording once the microphone is live', async () => {
+    const t = rig();
+    await t.host.start();
+    t.emit({ kind: HelperEventKind.Ready });
+
+    expect(t.states()).toEqual([TalkState.Preparing, TalkState.Recording]);
+  });
+
+  it('on stop, stores the timeline and the transcript and hands one message over', async () => {
+    const t = rig();
+    await t.host.start();
+    t.emit({ kind: HelperEventKind.Ready });
+    t.host.stop([heardSelection]);
+    t.emit({ kind: HelperEventKind.Exit });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(t.stops).toEqual([1]);
+    expect(t.transcribed).toEqual(['/project/.feega/talks/2026-12-18-101500/audio.caf']);
+    const saved = JSON.parse(t.files.get('/project/.feega/talks/2026-12-18-101500/timeline.json')!);
+    expect(saved.events).toEqual([heardSelection]);
+    expect(saved.transcript).toBe('make this one bigger');
+    const done = t.posted.find((m) => m.kind === ToView.TalkDone);
+    expect(done).toMatchObject({ kind: ToView.TalkDone, id: '2026-12-18-101500' });
+    expect(done && done.kind === ToView.TalkDone && done.text).toContain('selection then: h1 Plan your launch (src/Hero.svelte:12)');
+  });
+
+  it('cancel throws the recording away and sends nothing', async () => {
+    const t = rig();
+    await t.host.start();
+    t.emit({ kind: HelperEventKind.Ready });
+    t.host.cancel();
+    t.emit({ kind: HelperEventKind.Exit });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(t.removed).toEqual(['/project/.feega/talks/2026-12-18-101500']);
+    expect(t.posted.some((m) => m.kind === ToView.TalkDone)).toBe(false);
+    expect(t.states().at(-1)).toBe(TalkState.Idle);
+  });
+
+  it('reports a failure when the helper cannot start', async () => {
+    const posted: ViewMessage[] = [];
+    const host = talkHost({
+      root: () => '/p',
+      clock: () => new Date(),
+      transcribe: async () => null,
+      spawn: async () => Promise.reject(new Error('no compiler')),
+      files: { ensure: async () => undefined, write: async () => undefined, remove: async () => undefined },
+      post: (m) => void posted.push(m)
+    });
+    await host.start();
+
+    expect(posted.at(-1)).toMatchObject({ kind: ToView.Talk, state: TalkState.Failed });
+  });
+});

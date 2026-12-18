@@ -23,30 +23,39 @@ emit(["event": "pid", "pid": Int(getpid())])
 
 let args = CommandLine.arguments
 let localeId = args.count > 1 ? args[1] : Locale.current.identifier
-let filePath = args.count > 2 ? args[2] : nil
+let recordIndex = args.firstIndex(of: "--record")
+let recordPath = recordIndex.flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+let filePath = args.count > 2 && args[2] != "--record" ? args[2] : nil
 
-guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId)), recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
-  fail("unavailable")
-}
+let live = localeId != "-"
+let recognizer = live ? SFSpeechRecognizer(locale: Locale(identifier: localeId)) : nil
 
-let authorised = DispatchSemaphore(value: 0)
-var speechStatus = SFSpeechRecognizerAuthorizationStatus.notDetermined
-SFSpeechRecognizer.requestAuthorization { status in
-  speechStatus = status
-  authorised.signal()
+if live {
+  guard let found = recognizer, found.isAvailable, found.supportsOnDeviceRecognition else {
+    fail("unavailable")
+  }
+
+  let authorised = DispatchSemaphore(value: 0)
+  var speechStatus = SFSpeechRecognizerAuthorizationStatus.notDetermined
+  SFSpeechRecognizer.requestAuthorization { status in
+    speechStatus = status
+    authorised.signal()
+  }
+  authorised.wait()
+  guard speechStatus == .authorized else { fail("denied") }
 }
-authorised.wait()
-guard speechStatus == .authorized else { fail("denied") }
 
 let engine = AVAudioEngine()
 var task: SFSpeechRecognitionTask?
+var recording: AVAudioFile?
 
 func listen(_ request: SFSpeechRecognitionRequest) {
   request.requiresOnDeviceRecognition = true
   request.shouldReportPartialResults = true
-  task = recognizer.recognitionTask(with: request) { result, error in
+  task = recognizer?.recognitionTask(with: request) { result, error in
     if let result = result {
-      emit(["event": "text", "text": result.bestTranscription.formattedString, "final": result.isFinal])
+      let words = result.bestTranscription.segments.map { ["text": $0.substring, "t": $0.timestamp, "d": $0.duration] as [String: Any] }
+      emit(["event": "text", "text": result.bestTranscription.formattedString, "final": result.isFinal, "segments": words])
       if result.isFinal { quit() }
       return
     }
@@ -66,8 +75,10 @@ func startEngine() {
   let input = engine.inputNode
   let format = input.outputFormat(forBus: 0)
   guard format.sampleRate > 0 else { fail("no-input") }
+  recording = recordPath.flatMap { try? AVAudioFile(forWriting: URL(fileURLWithPath: $0), settings: format.settings) }
   input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
     request.append(buffer)
+    try? recording?.write(from: buffer)
     guard let samples = buffer.floatChannelData?[0] else { return }
     let count = Int(buffer.frameLength)
     var sum: Float = 0
@@ -76,7 +87,7 @@ func startEngine() {
   }
   engine.prepare()
   do { try engine.start() } catch { fail("no-input") }
-  listen(request)
+  if live { listen(request) }
   emit(["event": "ready"])
 }
 
@@ -84,6 +95,8 @@ func finish() {
   engine.stop()
   engine.inputNode.removeTap(onBus: 0)
   request.endAudio()
+  recording = nil
+  if !live { quit() }
   DispatchQueue.main.asyncAfter(deadline: .now() + 4) { quit() }
 }
 

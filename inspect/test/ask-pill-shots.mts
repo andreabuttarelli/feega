@@ -30,13 +30,8 @@ await page.locator('[data-testid=pick-outline]').first().waitFor({ timeout: 15_0
 await page.waitForTimeout(1000);
 await shot('2-selected');
 assert.equal(await pill.count(), 1, 'pill shown on single selection in Flows');
-const language = page.locator('[data-testid=ai-mic-language]').first();
-assert.ok(await page.locator('[data-testid=ai-mic]').first().isVisible(), 'the mic sits in the pill');
+assert.ok(await page.locator('[data-testid=ask-pill-mic]').first().isVisible(), 'the mic sits in the pill');
 await shot('2a-pill-with-mic');
-await language.selectOption('it-IT');
-await page.waitForTimeout(800);
-assert.equal(await page.locator('[data-testid=ai-mic-language-label]').first().innerText(), 'IT', 'the language switch shows the new language');
-await shot('2b-language-switched');
 await page.keyboard.press('Escape');
 await page.locator('[data-testid=frame-edit]').first().click({ force: true }).catch(() => undefined);
 await page.waitForTimeout(6000);

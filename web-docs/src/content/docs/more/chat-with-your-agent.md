@@ -107,8 +107,8 @@ The agent runs in your project folder. It can only read and write files inside i
 
 ## Dictation
 
-On a Mac with Xcode command line tools, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words land in the input, for you to edit before sending.
+On a Mac with Xcode command line tools and the free [whisper.cpp](https://github.com/ggml-org/whisper.cpp) installed, a mic button sits next to send. Click it, speak, click again or press Esc to stop. After a moment of transcribing, the words land in the input for you to edit before sending.
 
-The language you speak is set by `feegaInspect.voiceLanguage`. Automatic follows the editor display language. A small chip next to the mic shows it (`EN`, `IT`) and switches it in one click, so words are never recognised in a language you are not speaking.
+The language is detected from your voice, so you can speak Italian, English or a mix without choosing anything. There is no language setting.
 
-Recognition runs on your computer with Apple's on-device speech. No audio leaves it. The first time, macOS asks to allow "Feega Dictation" microphone and speech access. The button is hidden where dictation is not available, such as Feega Cloud, Windows and Linux.
+Setup: `brew install whisper-cpp`, then put a multilingual model (not a `.en` one), for example `ggml-small.bin`, in `~/.feega/whisper/`. Or point `FEEGA_WHISPER_MODEL` at the file. Recognition runs on your computer, no audio leaves it. The first time, macOS asks to allow "Feega Dictation" microphone access. The button is hidden where this is not set up, and in Feega Cloud, Windows and Linux.

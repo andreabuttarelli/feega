@@ -2,30 +2,32 @@ import { describe, expect, it } from 'vitest';
 import { DictationState, ToView, type ViewMessage } from '../../messages';
 import { dictation, type Helper } from './dictation';
 import { HelperError, HelperEventKind, type HelperEvent } from './dictation-events';
+import type { Transcript } from './whisper';
 
-function rig(supported = true) {
+function rig(supported = true, transcript: Transcript | null = { text: 'sposta questo up', segments: [] }) {
   const posted: ViewMessage[] = [];
   const stops: number[] = [];
+  const transcribed: string[] = [];
   let emit: (event: HelperEvent) => void = () => undefined;
-  let locale = '';
-  let language = 'it-IT';
   const helper: Helper = { stop: () => void stops.push(1) };
   const d = dictation({
     supported: async () => supported,
-    language: () => language,
-    spawn: async (wanted, on) => {
-      locale = wanted;
+    recordingPath: () => '/tmp/take.caf',
+    spawn: async (on) => {
       emit = on;
       return helper;
     },
+    transcribe: async (audio) => (transcribed.push(audio), transcript),
     post: (message) => void posted.push(message)
   });
   const states = () => posted.map((m) => (m.kind === ToView.Dictation ? m.state : null));
-  return { d, posted, stops, states, emit: (event: HelperEvent) => emit(event), locale: () => locale, choose: (next: string) => void (language = next) };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  return { d, posted, stops, states, transcribed, settle, emit: (event: HelperEvent) => emit(event) };
 }
 
 describe('dictation on the host', () => {
-  it('hides the button where the helper cannot run', async () => {
+  it('hides the button where the recognizer cannot run', async () => {
     const t = rig(false);
     await t.d.probe();
     expect(t.states()).toEqual([DictationState.Unavailable]);
@@ -37,57 +39,43 @@ describe('dictation on the host', () => {
     expect(t.states()).toEqual([DictationState.Ready]);
   });
 
-  it('listens in the system locale and streams the text', async () => {
+  it('records, then transcribes the whole recording with no language given', async () => {
     const t = rig();
     await t.d.start();
-    expect(t.locale()).toBe('it-IT');
     t.emit({ kind: HelperEventKind.Ready });
     t.emit({ kind: HelperEventKind.Level, level: 0.5 });
-    t.emit({ kind: HelperEventKind.Text, text: 'ciao', final: false });
+    t.d.stop();
+    t.emit({ kind: HelperEventKind.Exit });
+    await t.settle();
+
+    expect(t.transcribed).toEqual(['/tmp/take.caf']);
     expect(t.posted).toEqual([
-      { kind: ToView.Dictation, state: DictationState.Preparing, language: 'it-IT' },
-      { kind: ToView.Dictation, state: DictationState.Listening, language: 'it-IT' },
-      { kind: ToView.Dictation, state: DictationState.Listening, level: 0.5, language: 'it-IT' },
-      { kind: ToView.Dictation, state: DictationState.Listening, text: 'ciao', final: false, language: 'it-IT' }
+      { kind: ToView.Dictation, state: DictationState.Preparing },
+      { kind: ToView.Dictation, state: DictationState.Listening },
+      { kind: ToView.Dictation, state: DictationState.Listening, level: 0.5 },
+      { kind: ToView.Dictation, state: DictationState.Transcribing },
+      { kind: ToView.Dictation, state: DictationState.Ready, text: 'sposta questo up', final: true }
     ]);
   });
 
-  it('listens in the language chosen when it starts, never a cached one', async () => {
-    const t = rig();
-    t.choose('fr-FR');
+  it('says so when the transcription fails', async () => {
+    const t = rig(true, null);
     await t.d.start();
-    expect(t.locale()).toBe('fr-FR');
-  });
-
-  it('tells the view which language it listens in', async () => {
-    const t = rig();
-    t.choose('de-DE');
-    await t.d.probe();
-    expect(t.posted).toEqual([{ kind: ToView.Dictation, state: DictationState.Ready, language: 'de-DE' }]);
-  });
-
-  it('goes back to ready when the helper exits', async () => {
-    const t = rig();
-    await t.d.start();
-    t.emit({ kind: HelperEventKind.Ready });
     t.emit({ kind: HelperEventKind.Exit });
-    expect(t.states().at(-1)).toBe(DictationState.Ready);
+    await t.settle();
+
+    expect(t.states().at(-1)).toBe(DictationState.Failed);
   });
 
-  it('says so when the permission is denied', async () => {
+  it('says so when the permission is denied, without transcribing', async () => {
     const t = rig();
     await t.d.start();
     t.emit({ kind: HelperEventKind.Error, code: HelperError.Denied });
     t.emit({ kind: HelperEventKind.Exit });
-    expect(t.states().at(-1)).toBe(DictationState.Denied);
-  });
+    await t.settle();
 
-  it('hides the button when the language has no on-device model', async () => {
-    const t = rig();
-    await t.d.start();
-    t.emit({ kind: HelperEventKind.Error, code: HelperError.Unavailable });
-    t.emit({ kind: HelperEventKind.Exit });
-    expect(t.states().at(-1)).toBe(DictationState.Unavailable);
+    expect(t.states().at(-1)).toBe(DictationState.Denied);
+    expect(t.transcribed).toEqual([]);
   });
 
   it('stop asks the helper to finish and keeps listening until it does', async () => {
@@ -108,8 +96,8 @@ describe('dictation on the host', () => {
 
   it('reports a failure when the helper cannot start', async () => {
     const posted: ViewMessage[] = [];
-    const d = dictation({ supported: async () => true, language: () => 'en-US', spawn: async () => Promise.reject(new Error('no compiler')), post: (m) => void posted.push(m) });
+    const d = dictation({ supported: async () => true, recordingPath: () => '/tmp/x.caf', spawn: async () => Promise.reject(new Error('no compiler')), transcribe: async () => null, post: (m) => void posted.push(m) });
     await d.start();
-    expect(posted.at(-1)).toEqual({ kind: ToView.Dictation, state: DictationState.Failed, language: 'en-US' });
+    expect(posted.at(-1)).toEqual({ kind: ToView.Dictation, state: DictationState.Failed });
   });
 });

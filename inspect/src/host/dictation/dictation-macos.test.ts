@@ -62,21 +62,30 @@ describe('dictation helper on macOS', () => {
     const t = rig();
     t.lines.push('{"event":"exit"}');
     const seen: HelperEvent[] = [];
-    await macSpawn(t.port)('it-IT', (e) => void seen.push(e));
+    await macSpawn(t.port)((e) => void seen.push(e), '/tmp/a.caf');
     await eventually(() => seen.some((e) => e.kind === HelperEventKind.Exit));
-    await macSpawn(t.port)('it-IT', () => undefined);
+    await macSpawn(t.port)(() => undefined, '/tmp/a.caf');
     expect(t.calls.filter(([command]) => command === 'swiftc')).toHaveLength(1);
     expect(existsSync(join(t.dir, 'Feega Dictation.app', 'Contents', 'Info.plist'))).toBe(true);
   });
 
-  it('passes the locale and relays the helper events in order', async () => {
+  it('records without picking a language and relays the helper events in order', async () => {
     const t = rig();
     t.lines.push('{"event":"pid","pid":999999}', '{"event":"ready"}', '{"event":"text","text":"ciao","final":false}', '{"event":"text","text":"ciao mondo","final":true}', '{"event":"exit"}');
     const seen: HelperEvent[] = [];
-    await macSpawn(t.port)('it-IT', (e) => void seen.push(e));
+    await macSpawn(t.port)((e) => void seen.push(e), '/tmp/a.caf');
     await eventually(() => seen.some((e) => e.kind === HelperEventKind.Exit));
-    expect(t.calls.find(([command]) => command === 'open')?.at(-1)).toBe('it-IT');
+    expect(t.calls.find(([command]) => command === 'open')?.slice(-3)).toEqual(['-', '--record', '/tmp/a.caf']);
     expect(seen.map((e) => e.kind)).toEqual([HelperEventKind.Pid, HelperEventKind.Ready, HelperEventKind.Text, HelperEventKind.Text, HelperEventKind.Exit]);
     expect(readdirSync(t.dir).filter((name) => name.endsWith('.fifo'))).toEqual([]);
+  });
+
+  it('keeps the audio in the file it is given', async () => {
+    const t = rig();
+    t.lines.push('{"event":"exit"}');
+    const seen: HelperEvent[] = [];
+    await macSpawn(t.port)((e) => void seen.push(e), '/tmp/talk/audio.caf');
+    await eventually(() => seen.some((e) => e.kind === HelperEventKind.Exit));
+    expect(t.calls.find(([command]) => command === 'open')?.slice(-3)).toEqual(['-', '--record', '/tmp/talk/audio.caf']);
   });
 });
