@@ -6,6 +6,8 @@ import { watchUnder } from '../src/host/variants-watch.ts';
 import { projectLive } from '../src/host/project-live.ts';
 import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
+import { browserTargets, externalShot } from '../src/host/external-shot.ts';
+import { bundledLauncher } from '../src/host/bundled-launcher.ts';
 import { replayVia } from '../src/host/flow-agent.ts';
 import { viewAsker } from '../src/host/view-ask.ts';
 import { externalPages } from '../src/host/external-pages.ts';
@@ -239,6 +241,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const copied: string[] = [];
   const auditPaths = async () => reply({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(appRoot)) });
   const viewAsks = viewAsker((m) => void reply(m));
+  const shootExternal = externalShot({ launch: bundledLauncher(fileURLToPath(new URL('../dist/launcher', import.meta.url))), targets: browserTargets(), timeoutMs: 30_000 });
   const flows = flowsHost({ root: () => appRoot, post: reply, replay: replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, 300_000, undefined, undefined, slug)) });
   const flowBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, flows: { save: flows.saveForAgent } });
   const proposalsNow = proposalInbox(() => appRoot, { has: async (id) => (await listVariants(appRoot)).some((v) => v.id === id), apply: variants.apply, discard: variants.discard });
@@ -784,6 +787,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.FlowSave) {
       await flows.save(m.flow, m.images);
+    }
+    if (m.kind === ToHost.ExternalShot) {
+      await reply({ kind: ToView.ExternalShot, id: m.id, shot: await shootExternal(m.url, m.viewport) });
     }
     if (m.kind === ToHost.Externals) {
       const fronted = front.active();

@@ -2064,3 +2064,8 @@ Segnale: flow rotti con "Element not found" o fermi sullo stesso passo. Cause tr
 
 ### Follow aspetta la scansione del design, non il worktree
 Segnale: nell'app desktop il velo "Switching…" resta 6-15 s dopo che il frame del worktree è già visibile, su un progetto grande (radice di questo repo); l'harness con sessione reale non lo vede perché `designRead` è falso. Causa: `useTree` attendeva `showDesign` (una scansione completa del progetto più quattro scansioni di drift) prima di postare `AgentEntered`. Mossa: `useTree` non attende più `showDesign`; il test `shows the worktree before the design scan of the new tree is done` usa 4000 sorgenti perché la scansione sia sempre più lenta del resto. Misura nell'app vera (`desktop/dist`, Playwright `_electron`, `userData` con `settings.json`: `openDirs`, `skipped`): non cliccare "skip" nel pannello profilo, avvia le run proattive e sporca la misura; un Follow subito dopo un Back sente ancora la scansione in corso (2 s con 25 s di pausa, 5-8 s senza).
+### playwright-core impacchettato cerca package.json e browsers.json accanto al bundle
+Segnale: `Cannot find module '.../dist/package.json'` al primo require del bundle. Il pacchetto calcola la
+radice come `__dirname/..`. Mossa: il bundle sta in `launcher/playwright/lib/shot.cjs`, con `package.json` e
+`browsers.json` copiati in `launcher/playwright/` da `build.mjs`. Il binario di Electron non e un Chromium per
+Playwright: `executablePath` verso Electron si blocca, niente fallback.

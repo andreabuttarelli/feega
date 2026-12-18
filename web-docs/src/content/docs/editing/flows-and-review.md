@@ -119,6 +119,11 @@ Each step ends as passed, broken or not run. A broken step has a red outline, an
 - `Element not found`: the element the step used is no longer on the page.
 - `Reached /a instead of /b`: the step opened another address than the one recorded.
 - `The page did not answer`: the hidden copy could not be drawn or reached.
+- `<address> is on another site and cannot be pictured`: Feega could not open a step's other site, with the reason after it, such as `No browser found. Install Chrome or Edge to picture pages on other sites.`
+
+### Steps on another site
+
+When a step is on another site, for example your landing linking to `https://app.example.com/login`, replay opens that address in a headless copy of Chrome or Edge, signed out, at the flow's device size, and keeps the picture as the step's picture. The step passes and carries an **external** mark. Feega never uses your own browser profile, only `http` and `https` addresses are opened, and a page that takes more than 30 seconds to load breaks the step. Replay does not click inside the other site. If the next step is back on your app, replay carries on from there. Feega does not install a browser: it needs Chrome or Edge on the machine.
 
 The replay stops at the first broken step, and the steps after it stay not run. A flow row carries a badge: Passed, Broken, or Needs recheck. Results are kept until you close the editor.
 

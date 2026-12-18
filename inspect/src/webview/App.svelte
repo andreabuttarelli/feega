@@ -259,6 +259,7 @@ import { canvasSurface } from './canvas-surface';
   import { uniqueSlug } from '../host/flow-record';
   import RecordingBar from './RecordingBar.svelte';
   import { frameDriver, hiddenDriver } from './flow-driver';
+  import { externalPictures } from './external-picture';
   import { webpOf } from './flow-image';
   import { isUsablePicture } from './flow-pixels';
   import { replayOnFrame, shotOf } from './canvas-shot';
@@ -1464,6 +1465,7 @@ import { canvasSurface } from './canvas-surface';
     flashTimer = setTimeout(() => (bridge.track(AGENT_FLASH_SLOT, null), (agentFlash = null)), AGENT_FLASH_MS);
   });
 
+  const externalShots = externalPictures((ask) => toHost({ kind: ToHost.ExternalShot, ...ask }));
   const flows = flowsState({
     shot: () => (liveFrame ? shotOf(liveFrame) : Promise.resolve(null)),
     convert: webpOf,
@@ -1472,7 +1474,7 @@ import { canvasSurface } from './canvas-surface';
     save: (flow, images) => toHost({ kind: ToHost.FlowSave, flow, images }),
     saveNotes: (notes) => toHost({ kind: ToHost.NotesSave, notes }),
     saveLayout: (layout) => toHost({ kind: ToHost.LayoutSave, layout }),
-    driver: (viewport) => hiddenDriver(url, viewport),
+    driver: (viewport) => hiddenDriver(url, viewport, externalShots.of(viewport)),
     pageDriver: () => frameDriver(liveFrame as HTMLIFrameElement, url),
     signIn: async (account) => {
       const login = loginRouteOf(projectRoutes.map((r) => r.route));
@@ -2792,6 +2794,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
+    [ToView.ExternalShot]: (m) => externalShots.answer(m.id, m.shot),
     [ToView.IconResults]: (m) => iconsFound({ id: m.id, library: m.library, hits: m.hits, error: m.error ?? '' }),
     [ToView.IconPreview]: (m) => iconDrawn(m.name, m.svg),
     [ToView.ImageSaved]: (m) => (imageSaved.url = m.url),

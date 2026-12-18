@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { StepKind, type Flow } from '../host/flow-record';
-import { replayFlow, type ReplayDriver } from './flow-replay';
+import { NO_EXTERNAL_BROWSER, replayFlow, type ExternalPicture, type ReplayDriver } from './flow-replay';
 import { Fault } from './flow-status';
 
 const step = (n: number, kind = StepKind.Click, src: string | null = `a.svelte:${n}:1`) => ({ url: `/s${n}`, kind, label: `Step ${n}`, src, rect: null, image: `f/0${n}.webp` });
@@ -38,15 +38,62 @@ describe('replayFlow on a step that starts on another page', () => {
     expect(d.log).not.toContain('open /a');
   });
 
-  it('says a step on another site cannot be pictured, and keeps the pictures before it', async () => {
-    const away: Flow = { ...journey(), steps: [at('/', StepKind.Click, 1), at('https://oh.feega.app/login', StepKind.Navigate, 2)] };
-    const d = driver([], { 'a.svelte:1:1': 'https://oh.feega.app/login' });
+  const LOGIN = 'https://oh.feega.app/login';
+  const away = (): Flow => ({ ...journey(), steps: [at('/', StepKind.Click, 1), at(LOGIN, StepKind.Navigate, 2)] });
+  const withBrowser = (answer: ExternalPicture): ReplayDriver & { log: string[] } => {
+    const d = driver([], { 'a.svelte:1:1': LOGIN });
 
-    const replayed = await replayFlow(away, d);
+    return { ...d, external: async (url) => (d.log.push(`external ${url}`), answer) };
+  };
+
+  it('says a step on another site cannot be pictured when no browser is there, and keeps the pictures before it', async () => {
+    const d = driver([], { 'a.svelte:1:1': LOGIN });
+
+    const replayed = await replayFlow(away(), d);
 
     expect(Object.keys(replayed.images)).toEqual(['0']);
-    expect(replayed.failure).toEqual({ index: 1, fault: Fault.External, got: 'https://oh.feega.app/login' });
+    expect(replayed.failure).toEqual({ index: 1, fault: Fault.External, got: LOGIN, detail: NO_EXTERNAL_BROWSER });
     expect(d.log).toEqual(['open /', 'act a.svelte:1:1']);
+  });
+
+  it('pictures a step on another site through the driver, and says which step it was', async () => {
+    const d = withBrowser({ png: 'login-shot' });
+
+    const replayed = await replayFlow(away(), d);
+
+    expect(replayed.images).toEqual({ 0: 'shot1', 1: 'login-shot' });
+    expect(replayed.external).toEqual([1]);
+    expect(replayed.failure).toBeNull();
+    expect(d.log).toEqual(['open /', 'act a.svelte:1:1', `external ${LOGIN}`]);
+  });
+
+  it('does not click inside the other site', async () => {
+    const d = withBrowser({ png: 'login-shot' });
+    const flowAway: Flow = { ...away(), steps: [...away().steps, at('/b', StepKind.Click, 3)] };
+    flowAway.steps[1] = at(LOGIN, StepKind.Click, 2);
+
+    await replayFlow(flowAway, d);
+
+    expect(d.log).not.toContain('act a.svelte:2:1');
+  });
+
+  it('goes on with the next step when the flow comes back to the app', async () => {
+    const d = withBrowser({ png: 'login-shot' });
+    const back: Flow = { ...away(), steps: [at('/', StepKind.Click, 1), at(LOGIN, StepKind.Navigate, 2), at('/b', StepKind.Click, 3)] };
+
+    const replayed = await replayFlow(back, d);
+
+    expect(d.log).toEqual(['open /', 'act a.svelte:1:1', `external ${LOGIN}`, 'open /b', 'act a.svelte:3:1']);
+    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2']);
+    expect(replayed.failure).toBeNull();
+  });
+
+  it('breaks at a step on another site when the browser says why it failed', async () => {
+    const d = withBrowser({ error: 'Timeout 5000ms exceeded' });
+
+    const replayed = await replayFlow(away(), d);
+
+    expect(replayed.failure).toEqual({ index: 1, fault: Fault.External, got: LOGIN, detail: 'Timeout 5000ms exceeded' });
   });
 });
 

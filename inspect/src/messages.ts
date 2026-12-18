@@ -12,7 +12,7 @@ import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
 import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
-import type { Flow, FlowImage, LoadedFlow, Note } from './host/flow-record';
+import type { Flow, FlowImage, LoadedFlow, Note, Viewport } from './host/flow-record';
 import type { FlowLayout } from './host/flow-layout-file';
 import type { CachedSnap } from './host/flows-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
@@ -28,6 +28,7 @@ import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
+import type { ExternalShot } from './host/external-shot';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
 import type { LocaleAsk, LocaleInfo } from './host/content/translations';
 import type { Edit as TextEdit } from '@feega/site-text/apply';
@@ -478,6 +479,7 @@ export enum ToHost {
   Comments = 'comments',
   FlowsShow = 'flows-show',
   FlowSave = 'flow-save',
+  ExternalShot = 'external-shot',
   FlowsCacheShow = 'flows-cache-show',
   FlowsCacheSave = 'flows-cache-save',
   Externals = 'externals',
@@ -819,6 +821,7 @@ export enum ToView {
   EditAsk = 'edit-ask',
   RevertNeeds = 'revert-needs',
   IconResults = 'icon-results',
+  ExternalShot = 'external-shot',
   IconPreview = 'icon-preview',
   Account = 'account',
   Teams = 'teams',
@@ -1086,6 +1089,7 @@ export type HostMessage =
   | { kind: ToHost.Comments }
   | { kind: ToHost.FlowsShow }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[] }
+  | { kind: ToHost.ExternalShot; id: number; url: string; viewport: Viewport }
   | { kind: ToHost.FlowsCacheShow }
   | { kind: ToHost.FlowsCacheSave; entries: CachedSnap[] }
   | { kind: ToHost.Externals; urls: string[] }
@@ -1291,6 +1295,7 @@ export type ViewMessage =
   | { kind: ToView.DataResult; result: DataResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }
+  | { kind: ToView.ExternalShot; id: number; shot: ExternalShot }
   | { kind: ToView.Locales; info: LocaleInfo | null }
   | { kind: ToView.Translations; table: TranslationTable }
   | { kind: ToView.Seo; route: string; seo: Seo | null }

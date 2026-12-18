@@ -1,4 +1,6 @@
 import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build as esbuild, context } from 'esbuild';
 import { build as vite } from 'vite';
@@ -7,6 +9,8 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const SOURCE_MAP = here('../packages/source-map/src/');
 const LAUNCHER = here('dist/launcher/');
+const PLAYWRIGHT_SHOT = `${LAUNCHER}playwright/`;
+const PLAYWRIGHT_CORE = dirname(createRequire(import.meta.url).resolve('playwright-core/package.json'));
 
 const BRIDGE_FILES = JSON.parse(await readFile(here('src/host/bridge-files.json'), 'utf8'));
 
@@ -64,6 +68,8 @@ await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`)
 await cp(here('launcher/next-preload.cjs'), `${LAUNCHER}next-preload.cjs`);
 await cp(here('launcher/astro.mjs'), `${LAUNCHER}astro.mjs`);
 await cp(here('launcher/nuxt-layer'), `${LAUNCHER}nuxt-layer`, { recursive: true });
+await esbuild({ entryPoints: [here('src/host/playwright-launcher.ts')], outfile: `${PLAYWRIGHT_SHOT}lib/shot.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20', external: ['bufferutil', 'utf-8-validate'] });
+await Promise.all(['package.json', 'browsers.json'].map((file) => cp(join(PLAYWRIGHT_CORE, file), `${PLAYWRIGHT_SHOT}${file}`)));
 await esbuild({ entryPoints: [here('../npx/src/mcp/local-run.ts')], outfile: `${LAUNCHER}mcp.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
 await esbuild({
   entryPoints: [`${SOURCE_MAP}next-loader.ts`],
