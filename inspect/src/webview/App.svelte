@@ -1491,43 +1491,7 @@ import { canvasSurface } from './canvas-surface';
   const bridge = pageBridge(() => pageFrame() ?? liveFrame, {
     step: (step) => flows.step(step),
     stepQuiet: (at, size) => void flows.quiet(at, size),
-    ready: (path, restored) => {
-      lastPath = path;
-      if (pendingPath) {
-        const steps = pendingPath;
-        setTimeout(() => bridge.openPath(steps), PATH_SETTLE_MS);
-        pendingPath = null;
-      }
-      if (pendingState) {
-        bridge.pageState(pendingState);
-        pendingState = null;
-      }
-      flows.resume();
-      if (restored && !quietReload) {
-        showToast('Page reloaded · scroll and selection kept');
-      }
-      quietReload = false;
-      const reloaded = bridged;
-      bridged = true;
-      liveWaiters.splice(0).forEach((resolve) => resolve());
-      if (reloaded) {
-        rebindPage();
-      }
-      everBridged = true;
-      phase = null;
-      if (injected) {
-        bridge.preview(injected.source, injected.css, injected.inner, injected.state);
-      }
-      toHost({ kind: ToHost.PreviewReady });
-      untrack(() => motion.open && (toHost({ kind: ToHost.MotionScan }), bridge.motionRead(motion.focus)));
-      server = ServerState.Running;
-      restarting = false;
-      visited(routeOf(path, url));
-      askLocales();
-      untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
-      untrack(() => viewing === View.Page && syncView());
-      untrack(selectPending);
-    },
+    ready: pageReady,
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
     moved: (path) => ((lastPath = path), visited(routeOf(path, url)), askLocales(), bridge.tree(), bridge.head()),
@@ -1624,6 +1588,44 @@ import { canvasSurface } from './canvas-surface';
       toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk(), breakpoint: deviceTarget() } });
     }
   }, Hearing.ActiveFrameOnly, canvasFrames);
+
+  function pageReady(path: string, restored: boolean) {
+    lastPath = path;
+    if (pendingPath) {
+      const steps = pendingPath;
+      setTimeout(() => bridge.openPath(steps), PATH_SETTLE_MS);
+      pendingPath = null;
+    }
+    if (pendingState) {
+      bridge.pageState(pendingState);
+      pendingState = null;
+    }
+    flows.resume();
+    if (restored && !quietReload) {
+      showToast('Page reloaded · scroll and selection kept');
+    }
+    quietReload = false;
+    const reloaded = bridged;
+    bridged = true;
+    liveWaiters.splice(0).forEach((resolve) => resolve());
+    if (reloaded && viewing !== View.Page) {
+      rebindPage();
+    }
+    everBridged = true;
+    phase = null;
+    if (injected) {
+      bridge.preview(injected.source, injected.css, injected.inner, injected.state);
+    }
+    toHost({ kind: ToHost.PreviewReady });
+    untrack(() => motion.open && (toHost({ kind: ToHost.MotionScan }), bridge.motionRead(motion.focus)));
+    server = ServerState.Running;
+    restarting = false;
+    visited(routeOf(path, url));
+    askLocales();
+    untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
+    untrack(() => viewing === View.Page && syncView());
+    untrack(selectPending);
+  }
 
   const plugins = createPlugins({
     pick: () => picked,
@@ -3674,15 +3676,7 @@ import { canvasSurface } from './canvas-surface';
     bridge.palette();
     untrack(() => picked && elementState !== ElementState.Default && bridge.force(picked.source, elementState));
     refresh();
-    bridge.track(Slot.Selected, untrack(() => picked?.source) ?? null, untrack(() => picked?.instanceIndex));
-    bridge.track(Slot.Hovered, untrack(() => hover?.source) ?? null, untrack(() => hover?.instanceIndex));
-    pinned.clear();
-    trackPins();
-    tracking.clear();
-    trackPeers();
-    problemTrack.drop();
-    reviewTrack.drop();
-    untrack(() => (problemTrack.sync(problemList), reviewTrack.sync(reviewPins)));
+    untrack(rebindPage);
   }
 
   function showTab(next: View) {
