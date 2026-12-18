@@ -32,7 +32,10 @@
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
       {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">Needs picture</span>{/if}
     </button>
-    <div class="tail" class:needs={!card.image}>{#if !card.image}<button type="button" class="branch" data-testid="flow-retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>Retake</button>{/if}<button type="button" class="branch" data-testid="flow-branch-from" onclick={() => onbranch(card.flow, card.step)}>Branch from here</button></div>
+    <div class="tail" class:needs={!card.image} class:icons={card.radius !== null}>
+      {#if !card.image}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
+      <button type="button" class="branch" data-testid="flow-branch-from" title="Branch from here" aria-label="Branch from here" onclick={() => onbranch(card.flow, card.step)}>{card.radius === null ? 'Branch from here' : '⑂'}</button>
+    </div>
   </figure>
 {/each}
 
@@ -127,6 +130,21 @@
     box-sizing: border-box;
     width: 100%;
     gap: 0.5em;
+  }
+
+  .tail.icons {
+    top: 0;
+    padding: 12px;
+    width: auto;
+  }
+
+  .tail.icons .branch {
+    min-width: 2.2em;
+    padding: 0.1em 0.5em;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-panel) 80%, transparent);
+    font-size: 28px;
+    line-height: 1.4;
   }
 
   .snap:hover .tail,
