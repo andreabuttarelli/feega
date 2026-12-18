@@ -10,12 +10,12 @@ export type StatusOf = (path: string) => Promise<number>;
 
 const missing = (status: StatusOf, path: string) => status(path).then((code) => code === NOT_FOUND, () => false);
 
-export async function startRouteOf(asked: string, pages: PageRoute[], status: StatusOf): Promise<StartRoute> {
+export async function startRouteOf(asked: string, pages: () => Promise<PageRoute[]>, status: StatusOf): Promise<StartRoute> {
   const stay = { route: asked, moved: false };
   if (asked !== HOME || !(await missing(status, asked))) {
     return stay;
   }
-  for (const page of pages) {
+  for (const page of await pages().catch(() => [])) {
     if (page.dynamic || page.route === asked) {
       continue;
     }
