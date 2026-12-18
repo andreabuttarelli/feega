@@ -1991,3 +1991,7 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 - Signal: replay of a menu click does nothing. Move: press pointerdown, mousedown, pointerup, mouseup before click; Radix opens on pointerdown.
 - Signal: replayed click hits a layout container. Move: record the control name and find the named control inside the source element.
 - Signal: login replay fails with masked fields. Move: type the test account email and password where the recording masked them.
+
+## Agent chat
+
+- Signal: a message to an agent chat gets no reply and a new chat appears in the list. Move: a send to an existing chat answers in that chat; only a send with no chat may start a worktree run. The harness skips `sentFromPanel`, so cover it in `session-agent-runs.test.ts`.

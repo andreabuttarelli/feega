@@ -31,7 +31,7 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
     if (!stores.has(def.slug)) {
       const store = chatState();
       stores.set(def.slug, store);
-      openAgent(def, chats(), claimed(store));
+      openAgent(def, chats(), claimed(store), store);
     }
     slugs = next.slugs;
     focus = next.focus;
@@ -49,6 +49,7 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
     show(def);
     const store = stores.get(def.slug);
     if (store) {
+      store.agent = def.provider;
       claimed(store)({ kind: ToHost.AiStart, agent: def.provider as never, slug: def.slug });
     }
   }

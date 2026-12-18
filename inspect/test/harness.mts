@@ -100,6 +100,7 @@ import type { AgentDef } from '../src/agents/agent-def.ts';
 
 const catalog = buildCatalog(fileURLToPath(new URL('../../packages/library/items', import.meta.url)), fileURLToPath(new URL('../../packages/library/tokens.css', import.meta.url)));
 const IMAGE_CAP_BYTES = 200 * 1024 * 1024;
+const IDLE_AGENT_MS = 10 * 60 * 1000;
 const PANEL_PORT = Number(process.env.PANEL_PORT ?? 5999);
 const dist = fileURLToPath(new URL('../dist/webview/', import.meta.url));
 const launcher = fileURLToPath(new URL('../dist/launcher/', import.meta.url));
@@ -269,6 +270,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     ? aiChat({
         ...aiOverride,
         runs,
+        idleMs: IDLE_AGENT_MS,
         root: () => appRoot,
         agents: aiOverride.agents ?? (async () => []),
         mcp: () => [],

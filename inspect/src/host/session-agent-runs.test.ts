@@ -90,18 +90,21 @@ function setup({ git = true, leftover = false, checkout = AgentCheckout.Worktree
 }
 
 describe('an agent run from the panel to the working tree', () => {
-  it('sends a plain message from a chat that is not in a worktree into a new worktree and leaves the files alone', async () => {
+  it('answers a message in the chat it was sent to, even with worktree checkout on', async () => {
     const t = setup({ checkout: AgentCheckout.Main });
     await t.ask('hello');
     await eventually(() => t.sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Done));
+    const chat = t.sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1)![0]!.id;
     t.mode.checkout = AgentCheckout.Worktree;
+    const before = t.sent.length;
 
-    await t.ask('disk src/Other.svelte', { run: undefined });
-    await t.reviewed();
+    await t.send({ kind: ToHost.AiSend, text: 'again', context: null, images: [], chat });
+    await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Done));
 
-    expect(t.read('src/Other.svelte')).toBe('<p>other</p>\n');
-    expect(sh(t.dir, 'status', '--porcelain')).toBe('');
-    expect(t.runs()[0]).toMatchObject({ prompt: 'disk src/Other.svelte', status: RunStatus.Review });
+    const heard = t.sent.slice(before).flatMap((m) => (m.kind === ToView.AiEvent ? [m.chat] : []));
+    expect(new Set(heard)).toEqual(new Set([chat]));
+    expect(t.runs()).toEqual([]);
+    expect(t.worktrees()).toEqual([]);
     await t.session.stop();
   });
 

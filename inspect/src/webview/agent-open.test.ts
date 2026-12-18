@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ToHost, type ChatRow } from '../messages';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { openAgent } from './agent-open';
+import { chatState } from './ai-state.svelte';
 
 const chat = (id: string, slug: string, updatedAt: number): ChatRow => ({ id, agent: 'claude' as never, slug, title: id, updatedAt, running: false });
 
@@ -20,5 +21,21 @@ describe('opening an agent', () => {
     openAgent(DEFAULT_AGENTS[0], [], tohost);
 
     expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiStart, agent: 'claude', slug: 'designer' });
+  });
+
+  it('marks the chat store with the role provider so no default agent starts a second chat', () => {
+    const store = chatState();
+
+    openAgent({ ...DEFAULT_AGENTS[0], provider: 'codex' }, [], vi.fn(), store);
+
+    expect(store.agent).toBe('codex');
+  });
+
+  it('leaves the store alone when it opens a chat that already exists', () => {
+    const store = chatState();
+
+    openAgent(DEFAULT_AGENTS[0], [chat('old', 'designer', 1)], vi.fn(), store);
+
+    expect(store.agent).toBeNull();
   });
 });
