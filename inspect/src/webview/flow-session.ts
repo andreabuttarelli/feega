@@ -1,6 +1,6 @@
 import { StepKind, imagePath, labelOf, uniqueSlug, type Flow, type Step, type StepRect, type Viewport } from '../host/flow-record';
 
-export type Action = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string };
+export type Action = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number };
 
 export type Screen = { url: string; image: string | null };
 
@@ -44,7 +44,7 @@ export function finish(rec: Recording, name: string, taken: string[]): Finished 
     const action = rec.actions[i];
     const path = imagePath(slug, i);
     const base = { url: screen.url, image: path };
-    steps.push(i < count ? { ...base, kind: action.kind, label: labelOf(action.kind, action.text), src: action.src, rect: action.rect, ...(action.value === undefined ? {} : { value: action.value }) } : { ...base, kind: StepKind.Navigate, label: labelOf(StepKind.Navigate, screen.url), src: null, rect: null });
+    steps.push(i < count ? { ...base, kind: action.kind, label: labelOf(action.kind, action.text), src: action.src, rect: action.rect, ...(action.value === undefined ? {} : { value: action.value }), ...(action.nth === undefined ? {} : { nth: action.nth }) } : { ...base, kind: StepKind.Navigate, label: labelOf(StepKind.Navigate, screen.url), src: null, rect: null });
     images.push({ path, data: screen.image as string });
   }
 

@@ -18,6 +18,42 @@ function driver(failing: string[] = [], landing: Record<string, string> = {}): R
 }
 
 describe('replayFlow', () => {
+  it('hands the repeated-element index to the page when it acts', async () => {
+    const seen: unknown[] = [];
+    const d: ReplayDriver = { open: async () => undefined, act: async (a) => (seen.push(a), { ok: true }), shot: async () => 'x' };
+    const f = flow();
+    f.steps[0] = { ...f.steps[0], nth: 3 };
+
+    await replayFlow(f, d);
+
+    expect(seen[0]).toMatchObject({ nth: 3 });
+  });
+
+  it('reports a start page that sends the visitor to the login page', async () => {
+    const d: ReplayDriver = { open: async () => '/login', act: async () => ({ ok: true }), shot: async () => 'x' };
+
+    const result = await replayFlow(flow(), d);
+
+    expect(result.failure).toEqual({ index: 0, fault: Fault.WrongRoute, expected: '/', got: '/login' });
+  });
+
+  it('does not mind landing on the login page when the flow starts there', async () => {
+    const d: ReplayDriver = { open: async () => '/login', act: async () => ({ ok: true }), shot: async () => 'x' };
+    const f = { ...flow(), start: '/login' };
+
+    const result = await replayFlow(f, d);
+
+    expect(result.failure).toBeNull();
+  });
+
+  it('accepts a page that arrives later than the recorded picture of the step', async () => {
+    const d = driver([], { 'a.svelte:1:1': '/s3' });
+
+    const result = await replayFlow(flow(), d);
+
+    expect(result.failure).toBeNull();
+  });
+
   it('opens the start, takes a picture of each screen and does each action between them', async () => {
     const d = driver();
 

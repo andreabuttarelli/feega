@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer as createSocketServer } from 'node:net';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -45,6 +46,27 @@ describe('devProxy', () => {
     expect(await mount.text()).toBe('app /__feega/mount?file=a.astro');
     proxy.close();
     app.close();
+  });
+
+  it('survives an upstream that breaks its own reply after the headers went out', async () => {
+    const broken = createSocketServer((socket) => {
+      socket.on('data', () => socket.write('HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\nZZZ not a chunk\r\n'));
+      socket.on('error', () => undefined);
+    });
+    await new Promise<void>((r) => broken.listen(0, '127.0.0.1', r));
+    const target = `http://127.0.0.1:${(broken.address() as { port: number }).port}`;
+    const proxy = await devProxy(target, tmpdir());
+    const crashed: Error[] = [];
+    const watch = (error: Error) => void crashed.push(error);
+    process.on('uncaughtException', watch);
+
+    await fetch(proxy.url, { signal: AbortSignal.timeout(1500) }).then((r) => r.text()).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 200));
+    process.off('uncaughtException', watch);
+
+    expect(crashed).toEqual([]);
+    proxy.close();
+    broken.close();
   });
 
   it('marks every reply as a Feega server so no other instance attaches to it', async () => {

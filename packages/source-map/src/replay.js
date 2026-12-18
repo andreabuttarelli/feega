@@ -3,6 +3,7 @@ import { hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
 import { describeStep, matchStep } from './step-match.js';
+import { leavesPage, waitArrival } from './navigation.js';
 
 export const REPLAY = 'feega:replay';
 export const REPLAYED = 'feega:replayed';
@@ -163,12 +164,18 @@ export function replayStep(win, step, done) {
     done({ ok: rect !== null, url: `${win.location.pathname}${win.location.search}`, ...(rect ? { rect } : {}) });
     return;
   }
+  const target = elementFor(win.document, step);
+  const linked = target !== null && leavesPage(win, target);
+  let submitted = null;
+  win.document.addEventListener('submit', (event) => (submitted = event), { capture: true, once: true });
   const ok = performStep(win, step);
+  const loads = linked || (submitted !== null && !submitted.defaultPrevented);
   if (!ok) {
     done({ ok, url: `${win.location.pathname}${win.location.search}` });
     return;
   }
-  waitQuiet(win, () => done({ ok, url: `${win.location.pathname}${win.location.search}` }));
+  const settle = () => waitQuiet(win, () => done({ ok, url: `${win.location.pathname}${win.location.search}` }));
+  loads ? waitArrival(win, settle) : settle();
 }
 
 const failedAt = (index, reason, step) => ({ ok: false, index, reason, step: describeStep(step) });

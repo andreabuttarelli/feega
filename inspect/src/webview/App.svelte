@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { accountLogin } from './account-login';
+  import { loginRouteOf } from './flow-gates';
   import Play from '@lucide/svelte/icons/play';
   import { escapeHeldByLayer, noteEscape } from './escape-layer';
   import { PlayMove, playNav, sendPlay } from './play-nav.svelte';
@@ -1401,7 +1403,12 @@ import { FocusMode, type MountStatus } from './page-bridge';
     save: (flow, images) => toHost({ kind: ToHost.FlowSave, flow, images }),
     saveNotes: (notes) => toHost({ kind: ToHost.NotesSave, notes }),
     saveLayout: (layout) => toHost({ kind: ToHost.LayoutSave, layout }),
-    driver: (viewport) => hiddenDriver(url, viewport)
+    driver: (viewport) => hiddenDriver(url, viewport),
+    signIn: async (account) => {
+      const login = loginRouteOf(projectRoutes.map((r) => r.route));
+
+      return login ? accountLogin(url, login, account) : false;
+    }
   });
   const flowMarks = $derived(marksOf(flows.state.flows.map((f) => f.flow), flows.state.results, new Set(flows.state.stale)));
   let lastPath = '/';

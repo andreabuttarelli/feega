@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { QUIET_MS, STEP, STEP_QUIET, actionOf, recorderOf } from './recorder.js';
+import { NAVIGATION_CAP_MS, NAVIGATION_POLL_MS, QUIET_MS, STEP, STEP_QUIET, actionOf, recorderOf } from './recorder.js';
 
 type Win = Window & typeof globalThis;
 
@@ -66,6 +66,106 @@ describe('recorderOf', () => {
       { type: STEP, step: { kind: 'click', text: 'Sign up', src: 'src/a.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, url: '/' } },
       { type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }
     ]);
+  });
+
+  it('reports the control pressed when a modal menu retargets the click to the page', () => {
+    vi.useFakeTimers();
+    const { win, doc, sent, recorder } = page('<button id="b" aria-haspopup="menu" aria-expanded="false" aria-label="User menu" data-feega-src="src/a.tsx:4:3">Ada</button>');
+    recorder.start();
+
+    doc.getElementById('b')!.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    doc.documentElement.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+
+    expect(sent).toMatchObject([{ type: STEP, step: { kind: 'open', text: 'User menu', src: 'src/a.tsx:4:3' } }]);
+  });
+
+  it('ignores a click on the page that follows no press on a control', () => {
+    vi.useFakeTimers();
+    const { win, doc, sent, recorder } = page('<p id="p">Hello</p>');
+    recorder.start();
+
+    doc.getElementById('p')!.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    doc.documentElement.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+
+    expect(sent).toEqual([]);
+  });
+
+  it('does not call a page quiet while the link it clicked is still loading', async () => {
+    vi.useFakeTimers();
+    const { win, doc, sent, recorder } = page('<a id="a" href="/next" data-feega-src="a.tsx:1:1">Next</a>');
+    doc.getElementById('a')!.addEventListener('click', (e) => e.preventDefault());
+    recorder.start();
+    doc.getElementById('a')!.click();
+
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 5);
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toHaveLength(0);
+
+    win.history.pushState({}, '', '/next');
+    await vi.advanceTimersByTimeAsync(NAVIGATION_POLL_MS + QUIET_MS + 10);
+
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toEqual([{ type: STEP_QUIET, url: '/next', viewport: { w: 1024, h: 768 } }]);
+  });
+
+  it('settles on the same page when the link never navigates', async () => {
+    vi.useFakeTimers();
+    const { doc, sent, recorder } = page('<a id="a" href="/next" data-feega-src="a.tsx:1:1">Next</a>');
+    doc.getElementById('a')!.addEventListener('click', (e) => e.preventDefault());
+    recorder.start();
+    doc.getElementById('a')!.click();
+
+    await vi.advanceTimersByTimeAsync(NAVIGATION_CAP_MS + QUIET_MS + NAVIGATION_POLL_MS * 2);
+
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }]);
+  });
+
+  it('waits for the page after a submit', async () => {
+    vi.useFakeTimers();
+    const { win, doc, sent, recorder } = page('<form id="f"><button type="submit" data-feega-src="a.tsx:1:1">Go</button></form>');
+    recorder.start();
+    (doc.getElementById('f') as HTMLFormElement).requestSubmit();
+
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 5);
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toHaveLength(0);
+
+    win.history.pushState({}, '', '/done');
+    await vi.advanceTimersByTimeAsync(NAVIGATION_POLL_MS + QUIET_MS + 10);
+
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toMatchObject([{ url: '/done' }]);
+  });
+
+  it('settles at once when the page handles the submit itself', async () => {
+    vi.useFakeTimers();
+    const { doc, sent, recorder } = page('<form id="f"><button type="submit" data-feega-src="a.tsx:1:1">Go</button></form>');
+    doc.getElementById('f')!.addEventListener('submit', (e) => e.preventDefault());
+    recorder.start();
+    (doc.getElementById('f') as HTMLFormElement).requestSubmit();
+
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 10);
+
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toHaveLength(1);
+  });
+
+  it('reports a navigation that lands after the page had already settled', async () => {
+    vi.useFakeTimers();
+    const { win, doc, sent, recorder } = page('<button id="b" data-feega-src="a.tsx:1:1">Go</button>');
+    recorder.start();
+    (doc.getElementById('b') as HTMLElement).click();
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 10);
+
+    win.history.pushState({}, '', '/later');
+    await vi.advanceTimersByTimeAsync(NAVIGATION_POLL_MS + QUIET_MS + 10);
+
+    expect(sent.filter((m) => m.type === STEP_QUIET).map((m) => m.url)).toEqual(['/', '/later']);
+  });
+
+  it('tells which of several elements from one source line was pressed', () => {
+    vi.useFakeTimers();
+    const { doc, sent, recorder } = page('<button id="a" data-feega-src="src/a.tsx:9:1">One</button><button id="b" data-feega-src="src/a.tsx:9:1">Two</button>');
+    recorder.start();
+
+    (doc.getElementById('b') as HTMLElement).click();
+
+    expect(sent[0]).toMatchObject({ type: STEP, step: { text: 'Two', src: 'src/a.tsx:9:1', nth: 1 } });
   });
 
   it('waits for the page to stop changing before it is quiet', async () => {

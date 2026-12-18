@@ -3,7 +3,8 @@ import type { Flow, FlowImage, LoadedFlow, Note, Viewport } from '../host/flow-r
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
 import { replayFlow, type ReplayDriver } from './flow-replay';
-import { resultsOf, type Results } from './flow-status';
+import { Fault, resultsOf, type Failure, type Results } from './flow-status';
+import { isLoginPath } from '../login-page';
 import { touchedFlows } from './flow-stale';
 import type { TestAccount } from '../host/test-account';
 
@@ -21,7 +22,10 @@ export type FlowsDeps = {
   saveNotes: (notes: Note[]) => void;
   saveLayout: (layout: FlowLayout) => void;
   driver: (viewport: Viewport) => ReplayDriver & { close: () => void };
+  signIn: (account: TestAccount) => Promise<boolean>;
 };
+
+const sentToLogin = (failure: Failure | null): boolean => failure?.fault === Fault.WrongRoute && isLoginPath(failure.got ?? '');
 
 export function flowsState(deps: FlowsDeps) {
   const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], layout: emptyFlowLayout(), results: {} as Results, stale: [] as string[], replaying: null as string | null, account: null as TestAccount | null });
@@ -39,8 +43,15 @@ export function flowsState(deps: FlowsDeps) {
       return;
     }
     state.replaying = slug;
-    const driver = deps.driver(found.flow.viewport);
-    const result = await replayFlow(found.flow, driver).finally(() => driver.close());
+    const run = () => {
+      const driver = deps.driver(found.flow.viewport);
+
+      return replayFlow(found.flow, driver).finally(() => driver.close());
+    };
+    let result = await run();
+    if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {
+      result = await run();
+    }
     const slugKey = `${slug}#`;
     const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
     state.results = { ...Object.fromEntries(kept), ...resultsOf(found.flow, result.failure) };

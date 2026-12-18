@@ -6,10 +6,12 @@ import { RecordPhase, flowsState } from './flows-state.svelte';
 const VIEWPORT = { w: 1280, h: 800 };
 const click = { kind: StepKind.Click, text: 'Go', src: 'a.svelte:1:1', rect: null, url: '/' };
 
-const acts = { ok: true };
+const acts = { ok: true, signedIn: false, landing: undefined as string | undefined };
 
 function setup() {
   acts.ok = true;
+  acts.signedIn = false;
+  acts.landing = undefined;
   const saved: { flow: Flow; images: FlowImage[] }[] = [];
   const record = vi.fn();
   const flows = flowsState({
@@ -19,7 +21,8 @@ function setup() {
     save: (flow, images) => void saved.push({ flow, images }),
     saveNotes: () => undefined,
     saveLayout: () => undefined,
-    driver: () => ({ open: async () => undefined, act: async () => ({ ok: acts.ok }), shot: async () => 'data:png', close: () => undefined })
+    signIn: async () => (acts.signedIn = true),
+    driver: () => ({ open: async () => undefined, act: async () => ({ ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing }), shot: async () => 'data:png', close: () => undefined })
   });
 
   return { flows, saved, record };
@@ -81,6 +84,29 @@ describe('flowsState', () => {
     expect(Object.values(flows.state.results).map((r) => r.status)).toEqual([StepStatus.Passed, StepStatus.Passed]);
     expect(saved.at(-1)?.images.map((i) => i.path)).toEqual(['f/01.webp', 'f/02.webp']);
     expect(flows.state.replaying).toBeNull();
+  });
+
+  it('signs in with the test account when the replay lands on the login page, then replays again', async () => {
+    const { flows, saved } = setup();
+    acts.landing = '/login';
+    flows.show([{ flow: flowOf('f'), images: {} }], [], undefined, { email: 'demo@example.com', password: 'pw' });
+
+    await flows.replay('f');
+
+    expect(acts.signedIn).toBe(true);
+    expect(Object.values(flows.state.results).map((r) => r.status)).toEqual([StepStatus.Passed, StepStatus.Passed]);
+    expect(saved).toHaveLength(1);
+  });
+
+  it('leaves the login step broken when the project has no test account', async () => {
+    const { flows } = setup();
+    acts.landing = '/login';
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    await flows.replay('f');
+
+    expect(acts.signedIn).toBe(false);
+    expect(flows.state.results[stepKey('f', 0)]).toMatchObject({ status: StepStatus.Broken, login: true });
   });
 
   it('remembers the broken step and why', async () => {

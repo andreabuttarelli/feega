@@ -38,7 +38,7 @@ export const pickOf = (r: Inspected | null): Pick | null =>
 
 export const sourceText = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
-export type StepEvent = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string };
+export type StepEvent = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number };
 
 export type PageEvents = {
   ready: (path: string, restored: boolean) => void;

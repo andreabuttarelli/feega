@@ -1980,3 +1980,11 @@ bersaglio del primo clic (`FEEGA_E2E_ARTIFACTS`), non allungare le attese.
 ## Una decisione in attesa non sparisce mai dalla lista (Svelte `$state` e identita)
 
 **Segnale:** nel deck di review il pulsante "Undo" resta per sempre e la carta non torna. **Causa:** `decisions` era `$state([])`: gli oggetti messi dentro diventano proxy, quindi `filter((d) => d !== decision)` non trova mai l'originale. **Mossa:** liste di oggetti confrontati per identita sono `$state.raw`, riassegnate e mai mutate. Gli e2e dell'inspect con fixture SvelteKit senza `@sveltejs/adapter-auto` installato: riscrivi `svelte.config.js` della copia in `export default { kit: {} }` e lancia con `PROBE=1` (senza, l'avvio e piu instabile).
+
+## Flows on a real app
+
+- Signal: a menu click records 0 steps. Move: Radix modal menus retarget the click to html; read the pointerdown target.
+- Signal: a step picture shows the page before a navigation. Move: wait for the URL to change before the quiet window.
+- Signal: replay pictures are all the login page. Move: replay signs in with the test account, then runs again.
+- Signal: replay clicks the wrong repeated element. Move: keep its index among elements with the same source.
+- Signal: dev proxy crashes with ERR_HTTP_HEADERS_SENT. Move: destroy the reply when the upstream errors after headers.

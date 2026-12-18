@@ -578,7 +578,13 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });
   });
-  upstream.on('error', () => res.writeHead(502, feegaHeaders(FeegaServer.Proxy)).end());
+  upstream.on('error', () => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(502, feegaHeaders(FeegaServer.Proxy)).end();
+  });
   req.pipe(upstream);
 }
 

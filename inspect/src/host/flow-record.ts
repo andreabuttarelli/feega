@@ -14,7 +14,7 @@ export enum NoteTone {
 
 export type StepRect = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string; value?: string };
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; rect: StepRect | null; image: string; value?: string; nth?: number };
 
 export type Viewport = { w: number; h: number };
 
@@ -117,7 +117,7 @@ const isViewport = (value: unknown): value is Viewport => typeof value === 'obje
 function isStep(value: unknown): value is Step {
   const step = value as Step;
 
-  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isText(step.image) && (step.value === undefined || isText(step.value));
+  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isText(step.image) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth));
 }
 
 function jsonOf(text: string): unknown {

@@ -7,6 +7,7 @@ import type { Viewport } from '../host/flow-record';
 
 const LOAD_TIMEOUT_MS = 20000;
 const SETTLE_MS = 600;
+const ARRIVAL_GRACE_MS = 1500;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -41,14 +42,21 @@ export function hiddenDriver(base: string, viewport: Viewport): ReplayDriver & {
   return {
     async open(url) {
       const ready = loaded(frame);
+      const arrived = arrival(frame);
       frame.src = pageUrlOf(url, base);
       await ready;
+      const landed = await Promise.race([arrived.route, pause(SETTLE_MS).then(() => undefined)]);
+      arrived.stop();
       await pause(SETTLE_MS);
+
+      return landed === undefined ? undefined : routeOf(landed, base);
     },
     async act(step) {
       const ready = loaded(frame);
       const arrived = arrival(frame);
-      const done = await Promise.race([replayOnFrame(frame, step), arrived.route.then((url) => ({ ok: true, url }))]);
+      const replayed = await replayOnFrame(frame, step);
+      const late = replayed.ok ? await Promise.race([arrived.route, pause(ARRIVAL_GRACE_MS).then(() => undefined)]) : undefined;
+      const done = late === undefined ? replayed : { ...replayed, url: late };
       arrived.stop();
       await Promise.race([ready, pause(SETTLE_MS)]);
 

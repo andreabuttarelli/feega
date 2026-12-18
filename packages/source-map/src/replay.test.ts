@@ -1,5 +1,7 @@
 import { JSDOM } from 'jsdom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NAVIGATION_CAP_MS, NAVIGATION_POLL_MS } from './navigation.js';
+import { QUIET_MS } from './quiet.js';
 import { locateStep, observeStep, openPath, performStep, replayStep } from './replay.js';
 
 function page(html: string) {
@@ -251,5 +253,69 @@ describe('go step', () => {
     replayStep(win, { kind: 'go', url: '/signup' }, () => order.push('answered'));
 
     expect(order).toEqual(['answered', 'assign /signup']);
+  });
+});
+
+describe('replayStep on a click that loads another page', () => {
+  const link = '<a id="a" href="/next" data-feega-src="a.tsx:1:1">Next</a>';
+
+  it('answers with the page it arrived at, not the one it left', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page(link);
+    doc.getElementById('a')!.addEventListener('click', (e) => e.preventDefault());
+    const answers: { url?: string }[] = [];
+
+    replayStep(win, { kind: 'click', src: 'a.tsx:1:1' }, (result: { url?: string }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 5);
+    expect(answers).toEqual([]);
+
+    win.history.pushState({}, '', '/next');
+    await vi.advanceTimersByTimeAsync(NAVIGATION_POLL_MS + QUIET_MS + 10);
+
+    expect(answers).toMatchObject([{ ok: true, url: '/next' }]);
+    vi.useRealTimers();
+  });
+
+  it('waits for the page after a form that the page does not handle itself', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<form id="f"><button id="b" type="submit" data-feega-src="a.tsx:2:1">Go</button></form>');
+    doc.getElementById('f')!.addEventListener('submit', () => undefined);
+    const answers: { url?: string }[] = [];
+
+    replayStep(win, { kind: 'submit', src: 'a.tsx:2:1' }, (result: { url?: string }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 5);
+    expect(answers).toEqual([]);
+
+    win.history.pushState({}, '', '/done');
+    await vi.advanceTimersByTimeAsync(NAVIGATION_POLL_MS + QUIET_MS + 10);
+
+    expect(answers).toMatchObject([{ ok: true, url: '/done' }]);
+    vi.useRealTimers();
+  });
+
+  it('answers at once when the page handles the form itself', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<form id="f"><button id="b" type="submit" data-feega-src="a.tsx:2:1">Go</button></form>');
+    doc.getElementById('f')!.addEventListener('submit', (e) => e.preventDefault());
+    const answers: { url?: string }[] = [];
+
+    replayStep(win, { kind: 'submit', src: 'a.tsx:2:1' }, (result: { url?: string }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 10);
+
+    expect(answers).toMatchObject([{ ok: true, url: '/' }]);
+    vi.useRealTimers();
+  });
+
+  it('answers from the same page when the click goes nowhere', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page(link);
+    doc.getElementById('a')!.addEventListener('click', (e) => e.preventDefault());
+    const answers: { url?: string }[] = [];
+
+    replayStep(win, { kind: 'click', src: 'a.tsx:1:1' }, (result: { url?: string }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(NAVIGATION_CAP_MS + QUIET_MS + NAVIGATION_POLL_MS * 2);
+
+    expect(answers).toMatchObject([{ ok: true, url: '/' }]);
+    vi.useRealTimers();
   });
 });

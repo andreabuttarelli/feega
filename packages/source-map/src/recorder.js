@@ -1,10 +1,12 @@
 import { QUIET_CAP_MS, QUIET_MS, waitQuiet } from './quiet.js';
+import { NAVIGATION_CAP_MS, NAVIGATION_POLL_MS, leavesPage as leaves } from './navigation.js';
 import { SOURCE_ATTR } from './runtime.js';
 
 export const RECORD = 'feega:record';
 export const STEP = 'feega:step';
 export const STEP_QUIET = 'feega:step:quiet';
 export { QUIET_CAP_MS, QUIET_MS };
+export { NAVIGATION_CAP_MS, NAVIGATION_POLL_MS };
 const TYPING_PAUSE_MS = 600;
 const MASK = '••••';
 const VALUE_MAX = 60;
@@ -14,6 +16,7 @@ const CONTROLS = 'a[href], button, [role="button"], [role="tab"], [role="menuite
 const FIELDS = 'input:not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]), textarea, select';
 
 const Kind = { Click: 'click', Submit: 'submit', Input: 'input', Open: 'open' };
+const Wait = { Quiet: 'quiet', Arrival: 'arrival' };
 
 const opens = (element) => element.hasAttribute('aria-haspopup') || element.hasAttribute('aria-expanded') || element.tagName === 'SUMMARY';
 
@@ -21,8 +24,18 @@ const textOf = (element) => (element.getAttribute('aria-label') || element.textC
 
 const srcOf = (element) => element.closest(`[${SOURCE_ATTR}]`)?.getAttribute(SOURCE_ATTR) ?? null;
 
+function repeatOf(element) {
+  const tagged = element.closest(`[${SOURCE_ATTR}]`);
+  if (!tagged) {
+    return {};
+  }
+  const same = [...element.ownerDocument.querySelectorAll(`[${SOURCE_ATTR}="${tagged.getAttribute(SOURCE_ATTR)}"]`)];
+
+  return same.length > 1 ? { nth: same.indexOf(tagged) } : {};
+}
+
 export function actionOf(target) {
-  const control = target.closest?.(CONTROLS);
+  const control = target?.closest?.(CONTROLS);
   if (!control) {
     return null;
   }
@@ -53,29 +66,77 @@ export function recorderOf(win, report) {
   const doc = win.document;
   let on = false;
   let cancelQuiet = () => undefined;
+  let quietPending = false;
+  let navigating = null;
+  let poll = null;
+  let settledUrl = '';
   const typing = new Map();
+  let pressed = null;
   const urlOf = () => `${win.location.pathname}${win.location.search}`;
+
+  function reportQuiet() {
+    quietPending = false;
+    settledUrl = urlOf();
+    report({ type: STEP_QUIET, url: settledUrl, viewport: { w: win.innerWidth, h: win.innerHeight } });
+  }
 
   function awaitQuiet() {
     cancelQuiet();
-    cancelQuiet = waitQuiet(win, () => report({ type: STEP_QUIET, url: urlOf(), viewport: { w: win.innerWidth, h: win.innerHeight } }));
+    quietPending = true;
+    cancelQuiet = waitQuiet(win, reportQuiet);
   }
 
-  function step(kind, text, element, value) {
-    const found = { kind, text, src: srcOf(element), rect: rectOf(element), url: urlOf() };
-    report({ type: STEP, step: value === undefined ? found : { ...found, value } });
-    awaitQuiet();
+  function awaitArrival() {
+    cancelQuiet();
+    cancelQuiet = () => undefined;
+    quietPending = true;
+    navigating = { from: urlOf(), polls: 0 };
   }
+
+  function flushArrival() {
+    if (navigating) {
+      navigating = null;
+      reportQuiet();
+    }
+  }
+
+  function tick() {
+    if (navigating) {
+      navigating.polls += 1;
+      if (urlOf() !== navigating.from || navigating.polls * NAVIGATION_POLL_MS >= NAVIGATION_CAP_MS) {
+        navigating = null;
+        awaitQuiet();
+      }
+      return;
+    }
+    if (!quietPending && urlOf() !== settledUrl) {
+      awaitQuiet();
+    }
+  }
+
+  function step(kind, text, element, value, wait = Wait.Quiet) {
+    flushArrival();
+    const found = { kind, text, src: srcOf(element), ...repeatOf(element), rect: rectOf(element), url: urlOf() };
+    report({ type: STEP, step: value === undefined ? found : { ...found, value } });
+    wait === Wait.Arrival ? awaitArrival() : awaitQuiet();
+  }
+
+  const leavesPage = (element) => leaves(win, element);
 
   function onClick(event) {
     if (!on) {
       return;
     }
-    const action = actionOf(event.target);
+    const action = actionOf(event.target) ?? actionOf(pressed);
+    pressed = null;
     if (!action || isSubmitButton(action.element)) {
       return;
     }
-    step(action.kind, action.text, action.element);
+    step(action.kind, action.text, action.element, undefined, leavesPage(action.element) ? Wait.Arrival : Wait.Quiet);
+  }
+
+  function onPress(event) {
+    pressed = event.target;
   }
 
   function onSubmit(event) {
@@ -84,7 +145,13 @@ export function recorderOf(win, report) {
     }
     const form = event.target;
     const button = form.querySelector?.('button[type="submit"], button:not([type]), input[type="submit"]');
-    step(Kind.Submit, textOf(button ?? form) || form.getAttribute('name') || 'form', button ?? form);
+    step(Kind.Submit, textOf(button ?? form) || form.getAttribute('name') || 'form', button ?? form, undefined, Wait.Arrival);
+    win.setTimeout(() => {
+      if (event.defaultPrevented && navigating) {
+        navigating = null;
+        awaitQuiet();
+      }
+    }, 0);
   }
 
   function onInput(event) {
@@ -99,6 +166,7 @@ export function recorderOf(win, report) {
     }, TYPING_PAUSE_MS));
   }
 
+  doc.addEventListener('pointerdown', onPress, true);
   doc.addEventListener('click', onClick, true);
   doc.addEventListener('submit', onSubmit, true);
   doc.addEventListener('input', onInput, true);
@@ -106,12 +174,17 @@ export function recorderOf(win, report) {
   return {
     start({ quiet = false } = {}) {
       on = true;
+      settledUrl = urlOf();
+      poll = win.setInterval(tick, NAVIGATION_POLL_MS);
       if (quiet) {
         awaitQuiet();
       }
     },
     stop() {
       on = false;
+      win.clearInterval(poll);
+      navigating = null;
+      quietPending = false;
       cancelQuiet();
       for (const timer of typing.values()) {
         win.clearTimeout(timer);
