@@ -12,6 +12,7 @@
   <h2 class="row-label" style={`left:${row.x - RECORDED_PANEL_PAD / 2}px;top:${row.y + RECORDED_PANEL_PAD / 2}px`} data-testid="flow-row">
     <span class="pid">{row.id}</span>{row.name}
     {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
+    {#if cards.some((card) => card.flow === row.slug && card.login)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
     <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} onclick={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
   </h2>
 {/each}
@@ -19,7 +20,6 @@
 {#each cards as card (card.key)}
   <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px`}>
     <figcaption><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
-    {#if card.login}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="16" height="16" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
     <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
       {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">No picture</span>{/if}
     </button>
@@ -58,21 +58,17 @@
   }
 
   .signin {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    margin-top: calc(max(var(--label), 22px) * 2);
-    z-index: 1;
     display: inline-flex;
     align-items: center;
-    gap: 0.5em;
-    padding: 0.2em 0.8em;
+    gap: 0.4em;
+    margin-left: 0.8em;
+    padding: 0.1em 0.7em;
     border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-text);
-    color: var(--ui-panel);
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
     font: inherit;
-    font-size: calc(var(--label) * 0.9);
+    font-size: 0.75em;
     cursor: pointer;
   }
 
