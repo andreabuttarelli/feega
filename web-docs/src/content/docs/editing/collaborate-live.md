@@ -67,6 +67,16 @@ Everyone in the session also appears as a circle next to **Share**: up to two, t
 
 Members of your team who open the link are **Editors** and can edit. Guests who joined with **Not now** and signed-in visitors from outside your team are **Viewers** and can only look. In **Who is here** you can make a signed-in person an editor or a viewer, or remove them. A guest always stays a viewer.
 
+## A host shared with the team
+
+A host that belongs to your team is not opened by link. Every member of the team can open it, signed in, and everyone who opens the same project lands in one live session: the same dev server, each person's pointer and selected element in their own colour, and edits from any editor in the order they arrive.
+
+- Your team role decides what you can do. Owners, admins and developers are **Editors**. Content editors and viewers are **Viewers**: they see the app and the other people, and cannot edit. An admin can lower a member to **Viewer** on one host, never raise someone above their team role.
+- Every edit is credited to the person who made it in the **Changes** list.
+- Two people never overwrite each other. An element, and a file written whole such as the SEO of a page or a collection entry, belongs to its editor until they move on. Anyone else is told who holds it.
+- The owner of the host can turn sharing with the team off. Then only the owner can open it.
+- Removing someone from the host, lowering their role, removing them from the team or revoking the host takes effect at once. The person is disconnected, or loses editing, without reloading, and cannot come back. A revoked host closes for everyone.
+
 ## Comments
 
 Anyone who signs in, **Editor** or **Viewer**, sees the **Comments** tab, last in the left bar. Select an element and press **C** or click **Comment** to leave one, or **Reply** under a comment. The comment carries the author's own name and shows at once in your editor, where **Comments** lights up with a count, and in everyone else's. Guests who joined with **Not now** can read comments but not write them. Only you can resolve a comment or publish a review round.

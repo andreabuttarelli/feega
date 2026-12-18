@@ -3,14 +3,16 @@ import { VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/sha
 import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../../packages/share-protocol/src/token';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { P2pPath } from '../../packages/share-protocol/src/p2p';
-import { AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
 import { LOADER_JS, WORKER_JS } from './generated/visitor-assets';
+import { commandOf } from '../../packages/share-protocol/src/admin';
 import { Route, fromOwnPage, isUpgrade, loginUrl, routeOf, safeNext, visitCookie, visitTokenOf } from './routing';
 
 export { Session } from './session';
 
 const MS = 1000;
 const HTTP_OK = 200;
+const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -46,8 +48,8 @@ async function host(request: Request, env: Env): Promise<Response> {
   if (verified.claims.role !== 'host' || !audienceOk(verified.claims, Audience.Host)) {
     return text(HTTP_FORBIDDEN, 'host token required');
   }
-  const { sid, exp, sx, sub } = verified.claims;
-  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS), [HOST_SUB_HEADER]: sub }));
+  const { sid, exp, sx, sub, perm } = verified.claims;
+  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS), [HOST_SUB_HEADER]: sub, [PERM_HEADER]: perm ? '1' : '0' }));
 }
 
 async function ask(request: Request, env: Env): Promise<Response> {
@@ -81,6 +83,24 @@ async function close(request: Request, env: Env): Promise<Response> {
     return text(HTTP_FORBIDDEN, 'host token required');
   }
   return stubOf(env, verified.claims.sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Close }));
+}
+
+async function admin(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') {
+    return text(HTTP_METHOD_NOT_ALLOWED, 'post required');
+  }
+  const verified = await verifyToken(bearerOf(request), keysOf(env));
+  if (!verified.ok) {
+    return text(HTTP_UNAUTHORIZED, 'invalid token');
+  }
+  if (verified.claims.role !== 'host' || !audienceOk(verified.claims, Audience.Admin)) {
+    return text(HTTP_FORBIDDEN, 'admin token required');
+  }
+  const command = commandOf(await request.clone().json().catch(() => null));
+  if (!command) {
+    return text(HTTP_BAD_REQUEST, 'unknown command');
+  }
+  return stubOf(env, verified.claims.sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Admin, [ADMIN_HEADER]: JSON.stringify(command) }));
 }
 
 async function auth(url: URL, sid: string, env: Env): Promise<Response> {
@@ -182,6 +202,9 @@ export default {
     }
     if (route.kind === Route.Close) {
       return close(request, env);
+    }
+    if (route.kind === Route.Admin) {
+      return admin(request, env);
     }
     if (route.kind === Route.Auth) {
       return auth(url, route.sid, env);

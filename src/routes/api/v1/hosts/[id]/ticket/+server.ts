@@ -6,7 +6,6 @@ import { relayKey } from '$lib/server/cloud/relay-key';
 import { Audience, signToken } from '$lib/server/cloud/token';
 
 const TICKET_TTL_S = 60;
-const HOST_SESSION_S = 24 * 60 * 60;
 const MS_PER_SECOND = 1000;
 
 export const POST: RequestHandler = async ({ request, params }) => {
@@ -26,7 +25,7 @@ export const POST: RequestHandler = async ({ request, params }) => {
   }
 
   const now = Math.floor(Date.now() / MS_PER_SECOND);
-  const ticket = await signToken({ sid: host.id, role: 'host', sub: call.user.id, org: host.org_id, exp: now + TICKET_TTL_S, sx: now + HOST_SESSION_S, aud: Audience.Host }, key);
+  const ticket = await signToken({ sid: host.id, role: 'host', sub: call.user.id, org: host.org_id, exp: now + TICKET_TTL_S, perm: true, aud: Audience.Host }, key);
 
   return json({ ticket, expiresIn: TICKET_TTL_S }, { status: Http.Ok });
 };

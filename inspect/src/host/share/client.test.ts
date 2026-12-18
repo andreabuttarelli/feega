@@ -639,6 +639,20 @@ describe('shareClient', () => {
     expect(editor.sockets[1].messages).toEqual([]);
   });
 
+  it('follows a role the relay announces, as when the web app lowers a member', async () => {
+    const { relay, editor } = await rig();
+    await relay.send(jsonFrame(5, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await waitFor(() => editor.sockets.length === 1, 'a local socket');
+    const edit = JSON.stringify({ kind: ToHost.Edit, ask: { at: 'a.svelte:1:1', prop: 'color', value: 'red' } });
+
+    await relay.send(jsonFrame(0, FrameType.Presence, { visitors: [{ ...ada, role: 'viewer' }] }));
+    await relay.send(textFrame(5, edit));
+
+    const refusal = await relay.next((f) => f.type === FrameType.WsText && f.streamId === 5);
+    expect(JSON.parse(textOf(refusal.payload)!)).toEqual({ kind: ToView.Edited, ok: false, reason: 'viewers cannot edit' });
+    expect(editor.sockets[0].messages).toEqual([]);
+  });
+
   it('tells the relay the session is over before it disconnects', async () => {
     const { relay, client } = await rig();
 

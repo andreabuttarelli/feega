@@ -145,7 +145,7 @@ describe('POST /api/v1/hosts/:id/ticket', () => {
 
     const claims = await claimsOf(await call(ticket), 'ticket');
 
-    expect(claims).toMatchObject({ sid: HID, role: 'host', sub: OWNER, org: ORG, aud: Audience.Host });
+    expect(claims).toMatchObject({ sid: HID, role: 'host', sub: OWNER, org: ORG, aud: Audience.Host, perm: true });
   });
 
   it('refuses an org member who is not the owner', async () => {

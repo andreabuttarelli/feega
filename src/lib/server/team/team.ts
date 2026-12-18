@@ -1,6 +1,7 @@
 import type { Db } from '$lib/server/db/client';
 import { ProductEvent, track } from '$lib/server/product-events/track';
-import { assignableRoles, can, isOrgRole, OrgAction, OrgRoleName, type OrgRole } from '$lib/org-roles';
+import { assignableRoles, can, isOrgRole, OrgAction, OrgRoleName, SHARE_ROLE_CEILING, type OrgRole } from '$lib/org-roles';
+import { dropMember, lowerMember } from '$lib/server/cloud/host-live';
 import { handOverOrg, listMembers, memberRole, orgName, removeMember, setMemberRole, setOrgName } from '$lib/server/repos/orgs';
 import {
   createInvite,
@@ -216,6 +217,9 @@ async function setRole(ctx: TeamCtx, actor: OrgRole, input: { userId: string; ro
   }
 
   await setMemberRole(ctx.writer, { orgId: ctx.orgId, userId: input.userId, role: input.role });
+  if (SHARE_ROLE_CEILING[input.role] === 'viewer') {
+    await lowerMember(ctx.db, ctx.orgId, input.userId).catch(() => undefined);
+  }
   if (needsSeat(current) !== needsSeat(input.role)) {
     await syncedOrLogged(ctx.db, ctx.orgId);
   }
@@ -245,6 +249,7 @@ async function remove(ctx: TeamCtx, userId: string): Promise<TeamResult> {
   }
 
   await removeMember(ctx.db, { orgId: ctx.orgId, userId });
+  await dropMember(ctx.db, ctx.orgId, userId).catch(() => undefined);
   if (needsSeat(current)) {
     await syncedOrLogged(ctx.db, ctx.orgId);
   }
@@ -297,6 +302,7 @@ export async function runTeamOp(ctx: TeamCtx, request: TeamRequest): Promise<Tea
       return remove(ctx, request.userId);
     case TeamOp.Leave:
       await removeMember(ctx.db, { orgId: ctx.orgId, userId: ctx.userId });
+      await dropMember(ctx.db, ctx.orgId, ctx.userId).catch(() => undefined);
       if (needsSeat(actor)) {
         await syncedOrLogged(ctx.db, ctx.orgId);
       }

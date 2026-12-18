@@ -161,8 +161,12 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   const signalled = () => onPresence?.(listed());
 
+  const followRoles = (announced: Present[]) =>
+    announced.forEach(({ userId, role }) => [...sockets.values()].filter((socket) => socket.visitor.userId === userId).forEach((socket) => (socket.visitor.role = role)));
+
   const presenceOf = (presence: Presence | null) => {
     present = presence?.visitors ?? [];
+    followRoles(present);
     forgetGone();
     signalled();
     onAgents?.(presence?.agents ?? []);

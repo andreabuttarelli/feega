@@ -1,3 +1,4 @@
+import { can, OrgAction } from '$lib/org-roles';
 import { openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { Http, orgRoleOf, reject } from './access';
 import { Admission, admit, type Refusal } from './host-access';
@@ -33,4 +34,24 @@ export async function openHostCall(request: Request, id: string): Promise<HostCa
   }
 
   return { call, host, role: verdict.role };
+}
+
+export type ManageCall = { call: OrgCall; host: HostRow };
+
+export async function openHostManage(request: Request, id: string): Promise<ManageCall | Response> {
+  const opened = await openOrg(request);
+  if (opened.error) {
+    return opened.error;
+  }
+
+  const { call } = opened;
+  const host = await hostFor(call.supabase, id, call.orgId);
+  if (!host) {
+    return reject(REFUSED_WITH[Admission.NotMember].error, REFUSED_WITH[Admission.NotMember].status);
+  }
+
+  const orgRole = await orgRoleOf(call.supabase, call.orgId, call.user.id);
+  const allowed = host.owner_user_id === call.user.id || (orgRole !== null && can(orgRole, OrgAction.ManageMembers));
+
+  return allowed ? { call, host } : reject('not_allowed', Http.Forbidden);
 }

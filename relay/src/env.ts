@@ -39,12 +39,15 @@ export const ASK_HEADER = 'x-feega-ask';
 export const AGENT_HEADER = 'x-feega-agent';
 export const HOST_SUB_HEADER = 'x-feega-host-sub';
 export const VISITOR_EXP_HEADER = 'x-feega-visitor-exp';
+export const PERM_HEADER = 'x-feega-perm';
+export const ADMIN_HEADER = 'x-feega-admin';
 
 export enum Intent {
   Host = 'host',
   Visitor = 'visitor',
   Ask = 'ask',
   Close = 'close',
+  Admin = 'admin',
   PeerConfig = 'peer-config',
   PeerOffer = 'peer-offer',
   PeerReport = 'peer-report'

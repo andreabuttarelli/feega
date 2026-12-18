@@ -1,10 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CONTROL_STREAM, FrameType, MAX_STREAM_ID, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type AgentPresent, type ErrorBody, type Frame, type Kick, type Present, type Roled, type ReqHead, type ResHead, type WsClose } from '../../packages/share-protocol/src/frame';
 import { AGENT_PRESENT_MS, AGENT_RULES, Asker, UNKNOWN_QUESTION, answeredOf, isAskKind, questionOf, type Answered } from '../../packages/share-protocol/src/ask';
+import { AdminOp, commandOf, type AdminCommand } from '../../packages/share-protocol/src/admin';
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ANSWER_MS, Outcome, randomKey, sdpCheck, type OfferReply, type PeerAnswerBody, type PeerEndBody, type PeerOfferBody, type PeerReportBody } from '../../packages/share-protocol/src/p2p';
-import { AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
 import { takeToken, type Bucket } from '../../packages/share-protocol/src/bucket';
 import { guestAdmittable } from './guest-rate';
 import { refusalOf } from '../../packages/share-protocol/src/guards';
@@ -53,6 +54,7 @@ enum Key {
   NoGuests = 'noGuests',
   Block = 'streamBlock',
   HostSub = 'hostSub',
+  Perm = 'perm',
   Peers = 'peers'
 }
 
@@ -106,6 +108,7 @@ export class Session extends DurableObject<Env> {
       [Intent.Ask]: () => this.askHost(request),
       [Intent.Visitor]: () => this.admitVisitor(request),
       [Intent.Close]: () => this.closeNow(),
+      [Intent.Admin]: () => this.administer(request),
       [Intent.PeerConfig]: async () => this.peerConfig(),
       [Intent.PeerOffer]: () => this.offerPeer(request),
       [Intent.PeerReport]: () => this.reportPeer(request)
@@ -116,6 +119,33 @@ export class Session extends DurableObject<Env> {
   private async closeNow(): Promise<Response> {
     await this.close();
     return new Response(null, { status: HTTP_OK });
+  }
+
+  private async administer(request: Request): Promise<Response> {
+    const command = commandOf(JSON.parse(request.headers.get(ADMIN_HEADER) ?? 'null'));
+    if (!command) {
+      return failure(HTTP_BAD_REQUEST, 'unknown command');
+    }
+    await this.commands[command.op](command);
+
+    return new Response(null, { status: HTTP_OK });
+  }
+
+  private commands: { [Op in AdminOp]: (command: Extract<AdminCommand, { op: Op }>) => Promise<void> } = {
+    [AdminOp.Kick]: (command) => this.kick({ userId: command.userId }),
+    [AdminOp.Restore]: (command) => this.restore(command.userId),
+    [AdminOp.Role]: (command) => this.setRole({ userId: command.userId, role: command.role }),
+    [AdminOp.Revoke]: () => this.revoke()
+  };
+
+  private async restore(userId: string) {
+    const kicked = (await this.ctx.storage.get<string[]>(Key.Kicked)) ?? [];
+    await this.ctx.storage.put(Key.Kicked, kicked.filter((id) => id !== userId));
+  }
+
+  private async revoke() {
+    await this.close();
+    this.ctx.getWebSockets(Tag.Host).forEach((socket) => socket.close(CloseCode.Closed, 'the host was revoked'));
   }
 
   private async askHost(request: Request): Promise<Response> {
@@ -221,8 +251,16 @@ export class Session extends DurableObject<Env> {
     if (expMs === undefined) {
       return;
     }
+    if (await this.isPermanent()) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     const emptySince = (await this.ctx.storage.get<number>(Key.Empty)) ?? null;
     await this.ctx.storage.setAlarm(deadlineOf({ expMs, emptySince }).at);
+  }
+
+  private async isPermanent(): Promise<boolean> {
+    return (await this.ctx.storage.get<boolean>(Key.Perm)) === true;
   }
 
   private async markPresence(someone: boolean) {
@@ -245,6 +283,7 @@ export class Session extends DurableObject<Env> {
     server.serializeAttachment({ host: true } satisfies Attachment);
     await this.ctx.storage.put(Key.Exp, Number(request.headers.get(EXP_HEADER)));
     await this.ctx.storage.put(Key.HostSub, request.headers.get(HOST_SUB_HEADER) ?? '');
+    await this.ctx.storage.put(Key.Perm, request.headers.get(PERM_HEADER) === '1');
     previous?.serializeAttachment({ host: true, replaced: true } satisfies Attachment);
     previous?.close(CloseCode.Replaced, 'replaced by a newer host connection');
     await this.markPresence(await this.occupied());
@@ -673,7 +712,7 @@ export class Session extends DurableObject<Env> {
   async alarm() {
     const expMs = await this.ctx.storage.get<number>(Key.Exp);
     const emptySince = (await this.ctx.storage.get<number>(Key.Empty)) ?? null;
-    if (expMs === undefined) {
+    if (expMs === undefined || (await this.isPermanent())) {
       return;
     }
     const deadline = deadlineOf({ expMs, emptySince });
