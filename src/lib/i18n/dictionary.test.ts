@@ -49,6 +49,32 @@ function isReferenced(key: string, referenced: Set<string>): boolean {
   return false;
 }
 
+function hasKey(tree: Record<string, unknown>, key: string): boolean {
+  let node: unknown = tree;
+  for (const segment of key.split('.')) {
+    if (!node || typeof node !== 'object' || !(segment in node)) {
+      return false;
+    }
+    node = (node as Record<string, unknown>)[segment];
+  }
+  return true;
+}
+
+const TRANSLATE_CALL = /\$_\(\s*(['"])([A-Za-z][\w-]*(?:\.[\w-]+)+)\1/g;
+
+function translatedKeys(): string[] {
+  return sourceFiles(SOURCE_ROOT).flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(TRANSLATE_CALL)].map((match) => match[2])
+  );
+}
+
+describe('en.json has every key the code translates', () => {
+  it('no $_() call renders its raw key to the user', () => {
+    const missing = [...new Set(translatedKeys())].filter((key) => !hasKey(en, key));
+    expect(missing).toEqual([]);
+  });
+});
+
 describe('en.json ships only strings the app can show', () => {
   it('has no key that no code names, literally or as a namespace prefix: every page downloads the whole file before hydrating', () => {
     const referenced = referencedStrings();

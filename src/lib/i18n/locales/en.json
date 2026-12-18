@@ -48,6 +48,8 @@
     "form": {
       "emailPlaceholder": "you@company.com",
       "passwordPlaceholder": "Password",
+      "show": "Show",
+      "hide": "Hide",
       "sending": "Please wait…",
       "signin": "Sign in",
       "create": "Create account",
