@@ -13,14 +13,14 @@ afterEach(() => {
 
 const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
-const veil = (switching: TreeSwitch, runs: { id: string; agent: string }[] = []) => {
+const veil = (switching: TreeSwitch, runs: { id: string; agent: string; chat: string | null }[] = []) => {
   mounted = mount(SwitchVeil, { target: document.body, props: { switching, runs } });
   flushSync();
 };
 
 describe('the switch veil', () => {
   it('covers the editor and names the agent being followed', () => {
-    veil({ phase: SwitchPhase.Moving, run: 'r1', error: null }, [{ id: 'r1', agent: 'Claude Code' }]);
+    veil({ phase: SwitchPhase.Moving, run: 'r1', error: null }, [{ id: 'r1', agent: 'Claude Code', chat: null }]);
 
     expect(q('switch-veil')).not.toBeNull();
     expect(q('switch-veil-text')?.textContent).toBe('Following Claude Code…');
@@ -33,7 +33,7 @@ describe('the switch veil', () => {
   });
 
   it('shows the followed agent avatar', () => {
-    veil({ phase: SwitchPhase.Moving, run: 'r1', error: null }, [{ id: 'r1', agent: 'Claude Code' }]);
+    veil({ phase: SwitchPhase.Moving, run: 'r1', error: null }, [{ id: 'r1', agent: 'Claude Code', chat: null }]);
 
     expect(q('agent-avatar')).not.toBeNull();
   });

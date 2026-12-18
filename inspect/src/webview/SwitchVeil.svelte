@@ -1,20 +1,24 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import type { Entered } from '../host/agent-runs/entry';
+  import type { AgentDef } from '../agents/agent-def';
   import type { RunView } from '../host/agent-runs/run-view';
+  import type { ChatRow } from '../messages';
   import { SwitchPhase, type TreeSwitch } from '../host/tree-switch';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
-  import { switchAgent, switchMessage } from './switch-message';
+  import { switchLook, switchMessage, type SwitchLook } from './switch-message';
   import { intensityAt, isOver, type Timeline } from './switch-timeline';
 
-  let { switching, runs = [], entered = null }: { switching: TreeSwitch; runs?: Pick<RunView, 'id' | 'agent'>[]; entered?: Entered | null } = $props();
+  type Props = { switching: TreeSwitch; runs?: Pick<RunView, 'id' | 'agent' | 'chat'>[]; entered?: Entered | null; chats?: Pick<ChatRow, 'id' | 'slug'>[]; defs?: Pick<AgentDef, 'slug' | 'name' | 'provider'>[] };
+
+  let { switching, runs = [], entered = null, chats = [], defs = [] }: Props = $props();
 
   const AVATAR_PX = 56;
 
   let shown = $state(false);
   let message = $state('');
-  let agent = $state<string | null>(null);
+  let look = $state<SwitchLook | null>(null);
   let intensity = $state(0);
 
   let line: Timeline | null = null;
@@ -40,8 +44,8 @@
   function begin() {
     cancelAnimationFrame(frame);
     line = { startedAt: performance.now(), endedAt: null };
-    message = switchMessage(switching.run, runs, entered);
-    agent = switching.run !== null || entered ? switchAgent(switching.run, runs, entered) : null;
+    look = switchLook(switching.run, runs, entered, chats, defs);
+    message = switchMessage(switching.run, look, entered);
     shown = true;
     frame = requestAnimationFrame(tick);
   }
@@ -74,8 +78,8 @@
 {#if shown}
   <div class="veil" data-testid="switch-veil" role="status" style={`--p: ${intensity}`}>
     <div class="card">
-      {#if agent}
-        <AgentAvatar seed={agent} provider={agent} label={agent} size={AVATAR_PX} badge={Badge.Hidden} busy />
+      {#if look}
+        <AgentAvatar seed={look.seed} provider={look.provider} label={look.provider} size={AVATAR_PX} badge={Badge.Hidden} busy />
       {/if}
       <p class="message" data-testid="switch-veil-text">{message}</p>
       <span class="track" aria-hidden="true"><span class="bar"></span></span>
