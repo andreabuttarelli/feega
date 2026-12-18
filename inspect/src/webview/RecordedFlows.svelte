@@ -59,8 +59,9 @@
 
   .signin {
     position: absolute;
-    top: 0.4em;
-    right: 0.4em;
+    top: 100%;
+    left: 0;
+    margin-top: calc(max(var(--label), 22px) * 2);
     z-index: 1;
     display: inline-flex;
     align-items: center;
@@ -186,7 +187,8 @@
   img {
     width: 100%;
     height: 100%;
-    object-fit: fill;
+    object-fit: cover;
+    object-position: top;
     display: block;
   }
 

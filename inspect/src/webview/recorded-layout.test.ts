@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StepKind, type Flow, type LoadedFlow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, resultsOf } from './flow-status';
-import { RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows } from './recorded-layout';
+import { PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows } from './recorded-layout';
 
 const step = (n: number, rect: Flow['steps'][number]['rect'] = { x: 100, y: 50, w: 200, h: 40 }) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, rect, image: `f/0${n}.webp` });
 const flow = (slug: string, count = 3): LoadedFlow => ({ flow: { name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: Array.from({ length: count }, (_, i) => step(i + 1, i === count - 1 ? null : undefined)) }, images: { 'f/01.webp': 'data:a' } });
@@ -17,11 +17,29 @@ describe('layoutRecorded', () => {
     expect(cards[1].image).toBeNull();
   });
 
-  it('gives a snapshot the proportions of the viewport it was taken in, so an element rect lands on it', () => {
+  it('gives a phone snapshot the proportions of its viewport', () => {
     const tall = flow('a');
     tall.flow.viewport = { w: 400, h: 800 };
+    const [card] = layoutRecorded([tall], ORIGIN, {}, {}).cards;
 
-    expect(layoutRecorded([tall], ORIGIN, {}, {}).cards[0].height).toBe(RECORDED_CARD.w * 2);
+    expect([card.width, card.height]).toEqual([PHONE_CARD_W, PHONE_CARD_W * 2]);
+  });
+
+  it('gives a desktop snapshot a wide 16:10 card whatever the viewport recorded', () => {
+    const square = flow('a');
+    square.flow.viewport = { w: 916, h: 932 };
+    const [card] = layoutRecorded([square], ORIGIN, {}, {}).cards;
+
+    expect([card.width, card.height]).toEqual([RECORDED_CARD.w, RECORDED_CARD.h]);
+  });
+
+  it('keeps an element rect on the cropped picture of a taller viewport', () => {
+    const square = flow('a');
+    square.flow.viewport = { w: 800, h: 800 };
+    const [first] = recordedArrows(layoutRecorded([square], ORIGIN, {}, {}).cards);
+    const scale = RECORDED_CARD.w / 800;
+
+    expect(first.source).toEqual({ x: 100 * scale, y: 5000 + RECORDED_ROW_GAP / 2 + 50 * scale, w: 200 * scale, h: 40 * scale });
   });
 
   it('stacks flows in rows, in order', () => {
