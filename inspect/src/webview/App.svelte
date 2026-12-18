@@ -711,6 +711,7 @@ import { canvasSurface } from './canvas-surface';
   });
   const DRIFT_CHECKS = new Set([Check.StyleDrift, Check.TextDrift, Check.DetachedButtons]);
   const DESIGN_SCAN_DEBOUNCE_MS = 1500;
+  const DESIGN_READ_DEBOUNCE_MS = 150;
   const personaFolk = $derived(folkOf(personasShared.personas));
   const fileOfRoute = (at: string) => pages.find((row) => row.route === at)?.file ?? null;
   personasShared.connect({
@@ -2241,9 +2242,10 @@ import { canvasSurface } from './canvas-surface';
     if (!bridged) {
       return;
     }
-    const timer = setTimeout(() => (toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), toHost({ kind: ToHost.DesignRead })), DESIGN_SCAN_DEBOUNCE_MS);
+    const audit = setTimeout(() => toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), DESIGN_SCAN_DEBOUNCE_MS);
+    const read = setTimeout(() => toHost({ kind: ToHost.DesignRead }), DESIGN_READ_DEBOUNCE_MS);
 
-    return () => clearTimeout(timer);
+    return () => (clearTimeout(audit), clearTimeout(read));
   });
 
   $effect(() => {
