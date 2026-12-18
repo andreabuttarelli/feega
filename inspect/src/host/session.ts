@@ -1547,7 +1547,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
     }
   });
-  const drift = driftHost({ root, edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
+  const drift = driftHost({ root: () => root, edits: () => edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
   let designRead = false;
   let designPass = new AbortController();
 
