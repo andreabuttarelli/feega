@@ -37,19 +37,22 @@ All labelled `ready-for-human`.
 ## Decided 2026-12-18
 
 - Team sharing is in v1: org members, org roles, viewers cannot run agents, owner and admins revoke, clients attributed with presence.
-- Relay fallback is free under a fair-use cap of 10 GB per month per host, p2p not counted. Free is throttled over the cap, Pro has a higher one. One constant. Final value after ticket 12 measures `share_p2p` and `share_fallback`.
+- Relay fallback is free under a fair-use cap of 10 GB per month per host, p2p not counted. Over the cap the host is throttled, never cut. One constant. Final value after ticket 12 measures `share_p2p` and `share_fallback`.
 - First Cloud provider is Vercel Sandbox. Fix `cost.ts` to measure active CPU first (15), then decide on Fly with data.
-
-- Principle: solo local use is free. Users pay for collaboration; the cloud machine is an included bonus. Most users run Feega locally and share.
-- Pricing per workspace, in €, with member caps. Free €0 (1 member, 1 agent, own machine); Pro €19 (up to 5, 3 agents, 2 vCPU / 4 GB, €5 compute); Studio €59 (up to 20, 6 agents, 4 / 8, €20); Business €129 (unlimited, 12 agents, 4 / 16, €50); Enterprise custom. Annual -20%. Pro 7-day trial.
-- Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links. Paid unlocks realtime editing with others, Studio for clients, the team workspace with synced projects and roles, and the cloud machine. Studio clients and viewers are not members.
-- Compute upgrades +€25, +€50, +€100, shown as machine hours. Compute billing waits for cloud host mode; until then only software and AI credits sell.
-- AI credits, optional second subscription: €20, €50, €100, €200 per month. Vercel AI Gateway at provider price, no token markup (https://vercel.com/docs/ai-gateway/pricing, /faq). Open decision: Stripe fee (about 1.5 to 3%): grant slightly less than face value, or absorb in software margin. Own Claude/ChatGPT subscriptions stay the default.
-- Considered: pen.dev ($16/$48 per user, agents 1/3/6) and Rakazo/Lovable (no seats). Workspace pricing with member caps; unlimited members only on Business, since widening later is easy and taking away is hard.
-- One machine per team, not per developer or project. Everyone connects to the same host session (presence, cursors, selections, edits, one dev server); each person's agents use separate worktrees. A solo user is a team of one. Limit: agents at once, Free 1, Pro 3, Studio 6, Business 12, Enterprise custom. Auto-sleep.
 - Provider candidates: Agent37 (notes in the research page). Vercel stays until a real Agent37 trial passes; the owner creates the account.
+- Principle: solo local use is free. Editors pay for collaboration; the cloud machine is an included bonus. Most users run Feega locally and share.
+- One machine per team, not per developer or project. Everyone connects to the same host session (presence, cursors, selections, edits, one dev server); each person's agents use separate worktrees. A solo user is a team of one. One agents-at-once cap for every workspace. Auto-sleep.
+
+## Decided 2026-12-19
+
+- Pricing: the existing pricing stays. Pro €15 per editor per month, €12 billed annually (-20%), 7-day trial. Clients and viewers are free. No workspace tiers, member caps or graduated bands.
+- Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links. Pro unlocks realtime editing with others and the team workspace with synced projects and roles.
+- Cloud is free for a limited window (the existing free window).
+- Future options, not decided: compute tiers; an AI credits subscription through Vercel AI Gateway with a 10 to 15% markup; graduated editor discounts.
+- Considered, set aside for now: per-workspace pricing with member caps, no seats (Rakazo, Lovable), per-editor bands, and pen.dev per-user pricing ($16 and $48). Caps put a wall at each tier; no seats leaves the editors who drive agents uncharged; bands make the bill harder to predict; per-user pricing charges clients and viewers, who are free here.
 
 ## Open questions for the owner
 
-- Pro fallback cap value.
+- Final fallback cap value, after ticket 12.
+- Agents-at-once cap for the team machine.
 - Agent37 trial account.

@@ -25,7 +25,7 @@ Already built and reused here:
 
 `npx feega host` runs the existing host process headless on a machine the user owns. The owner and the team open it from `oh.feega.app` in any browser, or from the desktop app. The host does the heavy work: apps, dev servers, agents, worktrees. The client renders the editor and sends edits.
 
-Business model: solo local use is free. Users pay for collaboration, editing together; the cloud machine is an included bonus, not the only reason to pay. Most users run Feega locally (desktop or extension) and share with others. A Cloud host registers in the account exactly like a self-run one.
+Business model: solo local use is free. Editors pay Pro to collaborate; clients and viewers are free. Cloud is free for a limited window. Most users run Feega locally (desktop or extension) and share with others. A Cloud host registers in the account exactly like a self-run one.
 
 ### Pairing and account
 
@@ -99,13 +99,13 @@ Remote access to a machine that runs code is remote code execution if the accoun
 ### Relay fallback cap
 
 - Fallback bytes through the relay are free under a fair-use cap per host: **10 GB per month** to start, a single constant (`RELAY_FALLBACK_CAP_BYTES`) in one place, read by the relay and the account page. Direct (p2p) traffic does not count.
-- Over the cap the free plan is throttled, never cut. Pro has a higher cap, set in the same place.
+- Over the cap the host is throttled, never cut. The cap is the same for every host.
 - The figure is provisional. Ticket 12 measures the real fallback ratio from the `share_p2p` and `share_fallback` telemetry and the number is fixed from that data.
 
 ### Resource limits
 
 - Local host: `~/.feega/host.json` caps concurrent agent runs (default 2), running dev servers (default 3, idle ones parked then stopped, ADR 0002 phase 5) and a memory budget; agents run at lower CPU priority than the user's foreground work. At the cap, a new run queues and the client shows why.
-- Cloud host: the VM size is the cap. Plans are sizes (the reference is 2 vCPU, 4 GB), enforced by the VM or container, not by trust in the host process. Idle suspend and a daily and monthly spend cap carry over from the existing sandbox ledger.
+- Cloud host: the VM size is the cap. The size is the reference 2 vCPU, 4 GB, enforced by the VM or container, not by trust in the host process. Idle suspend and a daily and monthly spend cap carry over from the existing sandbox ledger.
 - The host reports usage to the account only for Cloud hosts (billing). A self-run host sends heartbeat and version, nothing else.
 
 ### How the desktop app picks local or remote
@@ -119,46 +119,26 @@ Remote access to a machine that runs code is remote code execution if the accoun
 
 A Cloud host is one machine per workspace, not per developer or per project. It is the team host: everyone who opens a project connects to the same host session and sees presence, cursors, selections and edits in realtime, with one dev server. Each person's agents run in their own worktrees on it. A solo user is a team of one.
 
-| Plan | Machine | Agents at once |
-|---|---|---|
-| Free | your own | 1 |
-| Pro | 2 vCPU / 4 GB | 3 |
-| Studio | 4 / 8 | 6 |
-| Business | 4 / 16 | 12 |
-| Enterprise | custom | custom |
-
-The machine size follows the workspace plan, not the number of developers. The limit is agents at once on that machine. Studio clients (content editors) and viewers are not members and consume nothing. Compute upgrades: +€25, +€50, +€100, shown as machine hours. The machine auto-sleeps.
+Every workspace gets the same team machine: the reference 2 vCPU, 4 GB. Its limit is agents at once, one value for all workspaces; the machine size does not follow the number of developers. Clients and viewers are not members and consume nothing. The machine auto-sleeps.
 
 ### Pricing
 
-Pricing is per workspace, in €, with member caps. Two subscriptions: software, and optional AI credits.
+Decided 2026-12-19: the existing pricing stays. Principle: solo local use is free. Editors pay for collaboration; clients and viewers are free.
 
-Principle: solo local use is free. Users pay for collaboration; the cloud machine is an included bonus.
-
-| Plan | Price/workspace | Members | Agents at once | Team machine | Compute included |
-|---|---|---|---|---|---|
-| Free | €0 | 1 | 1 | your own | n/a |
-| Pro | €19 | up to 5 | 3 | 2 vCPU / 4 GB | €5 |
-| Studio | €59 | up to 20 | 6 | 4 / 8 | €20 |
-| Business | €129 | unlimited | 12 | 4 / 16 | €50 |
-| Enterprise | custom | | | | |
-
-- Annual: -20%.
-- Pro has a 7-day trial.
+- Pro: €15 per editor per month, €12 per editor per month billed annually (-20%). Pro has a 7-day trial.
+- Clients and viewers are free and do not count as billed seats.
+- No workspace tiers, member caps or graduated bands.
 - Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links.
-- Paid unlocks others editing with you in realtime, Studio for clients, the team workspace with synced projects and roles, and the cloud machine.
-- Studio clients (content editors) and viewers do not count as members.
-- Compute upgrades: +€25, +€50, +€100, shown as machine hours.
-- Compute billing waits for cloud host mode. Until it exists, only software and AI credits are sellable.
+- Pro unlocks realtime editing with others and the team workspace with synced projects and roles.
+- Cloud is free for a limited window (the existing free window).
 
-AI credits, an optional second subscription: €20, €50, €100, €200 per month.
+Future options, not decided:
 
-- Routed through Vercel AI Gateway at provider price, no markup on tokens.
-- Vercel AI Gateway charges no markup and no platform fee on tokens, BYOK included; BYOK needs the paid tier and purchased credits, and failed BYOK requests fall back to system credentials charged to the balance. Sources: https://vercel.com/docs/ai-gateway/pricing and https://vercel.com/docs/ai-gateway/faq (via Context7, 2026-12-19).
-- Open decision: Stripe fees (about 1.5 to 3%) make credits at cost lose money. Either a credit subscription grants slightly less than face value, or the software margin absorbs the fee.
-- Users' own Claude/ChatGPT subscriptions remain the default.
+- Compute tiers: larger team machines, priced per machine hour.
+- An AI credits subscription through Vercel AI Gateway, with a 10 to 15% markup. Vercel charges no markup on tokens (https://vercel.com/docs/ai-gateway/pricing, via Context7, 2026-12-19). Users' own Claude/ChatGPT subscriptions remain the default.
+- Graduated editor discounts.
 
-Considered: pen.dev charges per user ($16 and $48) and caps agents at 1, 3 and 6. Rakazo and Lovable have no seats. We price per workspace with member caps: seats punish inviting people, while a flat workspace price does not. Unlimited members exist only on Business, because widening a cap later is easy and taking it away is hard.
+Considered, set aside for now: per-workspace pricing with member caps, which puts a wall at each tier and is hard to remove once granted; no seats, as in Rakazo and Lovable, which leaves the editors who drive agents uncharged; per-editor bands, which make the bill harder to predict and are kept as a future option; pen.dev per-user pricing ($16 and $48 per user), which charges every user where clients and viewers are free here.
 
 ### Cloud is the same host
 
@@ -178,5 +158,6 @@ Feega Cloud hosts run `npx feega host` on our machines, paired to the owner's ac
 - A tmux-compatible terminal view of agent runs.
 - Wake on LAN, power management and "host asleep" handling on laptops.
 - TURN, until the fallback numbers are in.
-- Final value of the fallback cap and the Pro cap.
+- Final value of the fallback cap.
+- The agents-at-once cap on a team machine, its single value.
 - Provider: Agent37 versus Vercel Sandbox, after the trial.
