@@ -220,7 +220,7 @@
   }
 
   .status.live {
-    color: #3ecf6e;
+    color: var(--sx-blue);
   }
 
   .actions,
