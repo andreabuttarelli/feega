@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DictationState, TalkState, ToHost, ToView, type HostMessage } from '../messages';
 import { TalkKind } from '../talk/timeline';
 import { dictation, dictationHeard } from './dictation.svelte';
@@ -121,5 +121,64 @@ describe('the Talk button', () => {
     flushSync();
 
     expect(document.querySelector('[data-testid="talk-live"]')).toBeNull();
+  });
+});
+
+describe('the error notice', () => {
+  const notice = () => document.querySelector('[data-testid="talk-notice"]') as HTMLElement | null;
+  const SHOWN_MS = 5000;
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('goes away by itself after a few seconds', () => {
+    heard(TalkState.Unheard);
+    expect(notice()).not.toBeNull();
+    vi.advanceTimersByTime(SHOWN_MS + 1);
+    flushSync();
+
+    expect(notice()).toBeNull();
+  });
+
+  it('goes away when clicked', () => {
+    heard(TalkState.Unheard);
+    notice()!.click();
+    flushSync();
+
+    expect(notice()).toBeNull();
+  });
+
+  it('goes away when a new talk starts', () => {
+    heard(TalkState.Unheard);
+    button()!.click();
+    flushSync();
+
+    expect(notice()).toBeNull();
+  });
+
+  it('stays while the pointer is over it, then goes after the pause', () => {
+    heard(TalkState.Unheard);
+    notice()!.dispatchEvent(new MouseEvent('mouseenter'));
+    flushSync();
+    vi.advanceTimersByTime(SHOWN_MS * 3);
+    flushSync();
+    expect(notice()).not.toBeNull();
+
+    notice()!.dispatchEvent(new MouseEvent('mouseleave'));
+    flushSync();
+    vi.advanceTimersByTime(SHOWN_MS + 1);
+    flushSync();
+
+    expect(notice()).toBeNull();
+  });
+
+  it('shows again for the next failure', () => {
+    heard(TalkState.Unheard);
+    notice()!.click();
+    flushSync();
+    heard(TalkState.Idle);
+    heard(TalkState.Failed);
+
+    expect(notice()).not.toBeNull();
   });
 });

@@ -3,8 +3,8 @@ import { HelperEventKind, helperEventOf } from './dictation-events';
 
 describe('reading the helper output', () => {
   it('reads partial and final text', () => {
-    expect(helperEventOf('{"event":"text","text":"ciao","final":false}')).toEqual({ kind: HelperEventKind.Text, text: 'ciao', final: false });
-    expect(helperEventOf('{"event":"text","text":"ciao a tutti","final":true}')).toEqual({ kind: HelperEventKind.Text, text: 'ciao a tutti', final: true });
+    expect(helperEventOf('{"event":"text","text":"ciao","final":false}')).toEqual({ kind: HelperEventKind.Text, text: 'ciao', final: false, segments: [] });
+    expect(helperEventOf('{"event":"text","text":"ciao a tutti","final":true}')).toEqual({ kind: HelperEventKind.Text, text: 'ciao a tutti', final: true, segments: [] });
   });
 
   it('reads the level, the pid and the error code', () => {

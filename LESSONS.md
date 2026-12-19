@@ -2118,3 +2118,7 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## The Stripe Sync Engine tables are invisible to the app roles
 **Signal:** `permission denied for schema stripe`, or PostgREST `PGRST106`, on a read of `stripe.subscriptions`. **Cause:** the `stripe` schema grants nothing to `anon`, `authenticated` or `service_role`, and is not exposed to PostgREST. **Move:** read it through a `public` view owned by `postgres` (`billing_subscriptions`, filtered by `auth_org_ids()`), never by granting the schema. The mirror lags Stripe: check `_last_synced_at` before trusting a row, and keep Stripe calls only for the invoice preview and for changes.
+
+
+## Talk always ends "Could not read your words"
+**Signal:** every Talk on a Mac ends Unheard, `.catch(() => null)` hides the error, the recording is intact. **Cause:** the live partial pass and the final pass converted the same `audio.caf` to the same `audio.wav`/`audio.json`; the one that finished first deleted the other's copy and whisper-cli failed. **Move:** every read gets its own temp names, and a transcription error is shown, never swallowed; `a partial read and the final one on the same recording` holds it.

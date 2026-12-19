@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { TalkState, ToView, type ViewMessage } from '../../messages';
 import { TalkKind } from '../../talk/timeline';
 import { HelperEventKind, type HelperEvent } from '../dictation/dictation-events';
+import { EngineFailure, FailureKind } from '../dictation/engine-order';
 import { talkHost } from './talk-host';
 
-function rig(heardAs: 'speech' | 'engine-down' | 'throws' = 'speech') {
+function rig(heardAs: 'speech' | 'engine-down' | 'throws' | 'blocked' = 'speech') {
   const posted: ViewMessage[] = [];
   const files = new Map<string, string>();
   const removed: string[] = [];
@@ -19,7 +20,7 @@ function rig(heardAs: 'speech' | 'engine-down' | 'throws' = 'speech') {
     root: () => '/project',
     audioFile: 'audio.caf',
     clock: () => new Date('2026-12-18T10:15:00Z'),
-    transcribe: async (audio) => (transcribed.push(audio), heardAs === 'throws' ? Promise.reject(new Error('boom')) : heardAs === 'engine-down' ? null : { text: 'make this one bigger', segments: [{ text: 'make this one bigger', t: 2000, d: 1500 }] }),
+    transcribe: async (audio) => (transcribed.push(audio), heardAs === 'blocked' ? Promise.reject(new EngineFailure(FailureKind.Permission, 'Apple speech: denied')) : heardAs === 'throws' ? Promise.reject(new Error('boom')) : heardAs === 'engine-down' ? null : { text: 'make this one bigger', segments: [{ text: 'make this one bigger', t: 2000, d: 1500 }] }),
     stream: (audio, on) => (streamed.push(audio), (partial = on), () => void streamStops++),
     spawn: async (on, recordTo) => {
       spawned.push({ recordTo });
@@ -70,7 +71,7 @@ describe('a talk on the host', () => {
     expect(done && done.kind === ToView.TalkDone && done.text).toContain('selection then: h1 Plan your launch (src/Hero.svelte:12)');
   });
 
-  it.each(['engine-down', 'throws'] as const)('tells the user, and sends nothing, when the words cannot be read (%s)', async (heardAs) => {
+  it.each([['engine-down', TalkState.NotReady, undefined], ['throws', TalkState.Unheard, 'boom'], ['blocked', TalkState.Denied, undefined]] as const)('tells the user why, and sends nothing, when the words cannot be read (%s)', async (heardAs, state, detail) => {
     const t = rig(heardAs);
     await t.host.start();
     t.emit({ kind: HelperEventKind.Ready });
@@ -79,7 +80,8 @@ describe('a talk on the host', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(t.posted.some((m) => m.kind === ToView.TalkDone)).toBe(false);
-    expect(t.states().at(-1)).toBe(TalkState.Unheard);
+    expect(t.states().at(-1)).toBe(state);
+    expect((t.posted.at(-1) as { detail?: string }).detail).toBe(detail);
   });
 
   it('cancel throws the recording away and sends nothing', async () => {

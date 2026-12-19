@@ -17,9 +17,19 @@ export type HelperEvent =
   | { kind: HelperEventKind.Pid; pid: number }
   | { kind: HelperEventKind.Ready }
   | { kind: HelperEventKind.Level; level: number }
-  | { kind: HelperEventKind.Text; text: string; final: boolean }
+  | { kind: HelperEventKind.Text; text: string; final: boolean; segments: { text: string; t: number; d: number }[] }
   | { kind: HelperEventKind.Error; code: string }
   | { kind: HelperEventKind.Exit };
+
+const SECONDS_TO_MS = 1000;
+
+function wordsOf(raw: unknown): { text: string; t: number; d: number }[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  return raw.map((row: { text?: unknown; t?: unknown; d?: unknown }) => ({ text: String(row.text ?? ''), t: Math.round(Number(row.t ?? 0) * SECONDS_TO_MS), d: Math.round(Number(row.d ?? 0) * SECONDS_TO_MS) }));
+}
 
 export function helperEventOf(line: string): HelperEvent | null {
   let row: Record<string, unknown>;
@@ -36,7 +46,7 @@ export function helperEventOf(line: string): HelperEvent | null {
     case HelperEventKind.Level:
       return typeof row.v === 'number' ? { kind: HelperEventKind.Level, level: row.v } : null;
     case HelperEventKind.Text:
-      return typeof row.text === 'string' ? { kind: HelperEventKind.Text, text: row.text, final: row.final === true } : null;
+      return typeof row.text === 'string' ? { kind: HelperEventKind.Text, text: row.text, final: row.final === true, segments: wordsOf(row.segments) } : null;
     case HelperEventKind.Error:
       return { kind: HelperEventKind.Error, code: String(row.code) };
     case HelperEventKind.Exit:

@@ -764,8 +764,16 @@ export enum TalkState {
   Recording = 'recording',
   Denied = 'denied',
   Failed = 'failed',
+  NotReady = 'not-ready',
   Unheard = 'unheard'
 }
+
+export const TALK_NOTICES: Partial<Record<TalkState, string>> = {
+  [TalkState.Denied]: 'Microphone blocked. Allow Feega Dictation in System Settings > Privacy & Security > Microphone and Speech Recognition',
+  [TalkState.Failed]: 'Talk could not start. The microphone gave no signal',
+  [TalkState.NotReady]: 'Voice is not set up yet. Wait for Setting up to finish, then try again',
+  [TalkState.Unheard]: 'Could not read your words. Your recording is kept in .feega/talks'
+};
 
 export enum DictationState {
   Unavailable = 'unavailable',
@@ -1363,7 +1371,7 @@ export type ViewMessage =
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }
-  | { kind: ToView.Talk; state: TalkState }
+  | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }
   | { kind: ToView.Partial; text: string }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }

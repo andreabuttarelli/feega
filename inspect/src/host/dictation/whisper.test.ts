@@ -60,7 +60,7 @@ describe('transcribing a recording', () => {
     await transcriberOf(t.port)('/p/audio.caf');
 
     expect(t.calls[0].slice(0, 1)).toEqual(['afconvert']);
-    expect(t.removed).toEqual(expect.arrayContaining(['/p/audio.wav', '/p/audio.json']));
+    expect(t.removed).toEqual([expect.stringMatching(/^\/p\/audio\.\w+\.wav$/), expect.stringMatching(/^\/p\/audio\.\w+\.json$/)]);
   });
 
   it('gives null when the recognizer is missing', async () => {
@@ -84,6 +84,39 @@ describe('reading the tail of a growing recording', () => {
     await partialOf(t.port)('/p/audio.caf', 0);
 
     expect(t.calls.find(([command]) => command.endsWith('whisper-cli'))).not.toContain('-ot');
+  });
+});
+
+describe('a partial read and the final one on the same recording', () => {
+  it('never delete each other\'s converted copy', async () => {
+    const present = new Set<string>();
+    const gate: { open: () => void } = { open: () => undefined };
+    const held = new Promise<void>((resolve) => (gate.open = resolve));
+    let whispers = 0;
+    const port: WhisperPort = {
+      ...rig().port,
+      exec: async (command, args) => {
+        if (command === 'afconvert') {
+          present.add(args.at(-1)!);
+          return;
+        }
+        const wav = args[args.indexOf('-f') + 1];
+        whispers += 1;
+        whispers === 1 && (await held);
+        if (!present.has(wav)) {
+          throw new Error(`missing ${wav}`);
+        }
+      },
+      remove: async (path) => void present.delete(path)
+    };
+
+    const partial = partialOf(port)('/p/audio.caf', 0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const final = transcriberOf(port)('/p/audio.caf');
+    await final;
+    gate.open();
+
+    await expect(partial).resolves.toBe('make this one bigger');
   });
 });
 

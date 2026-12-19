@@ -167,7 +167,9 @@ import { machineBinding, machineSetup, machineSpawn, pcmOfRecording, recordingEx
 import { recognizerOf } from './dictation/recognizer';
 import { streamerOf } from './dictation/streamer';
 import { dictation } from './dictation/dictation';
-import { machinePort } from './dictation/dictation-macos';
+import { machinePort, macTranscribe } from './dictation/dictation-macos';
+import { cloudOf, cloudProviderOf } from './dictation/cloud';
+import { Engine, enginesFor, transcribeIn } from './dictation/engine-order';
 import type { LiveTakes } from './dictation/capture';
 import { loadAgents, removeAgent, saveAgent, withTeam } from './agent-files';
 import { rolePrompt } from '../agents/agent-def';
@@ -645,7 +647,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const liveTakes: LiveTakes = new Map();
   const binding = machineBinding(whisperPort);
   const recognizer = recognizerOf({ binding, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), cli: { transcribe: transcriberOf(whisperPort), partial: partialOf(whisperPort) } });
-  const transcribe = recognizer.transcribe;
+  const cloudProvider = cloudProviderOf(process.env);
+  const engines = enginesFor({ platform: process.platform, cloud: cloudProvider !== null });
+  const runners = {
+    [Engine.Apple]: macTranscribe(dictationPort, Intl.DateTimeFormat().resolvedOptions().locale),
+    [Engine.Cloud]: cloudProvider ? cloudOf({ provider: cloudProvider, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), fetch }) : async () => null,
+    [Engine.Whisper]: recognizer.transcribe
+  };
+  const transcribe = (audio: string) => transcribeIn(engines, runners, audio);
   const stream = streamerOf({ partial: recognizer.partial, every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
   const captureOf = machineSpawn(dictationPort, whisperPort, liveTakes);

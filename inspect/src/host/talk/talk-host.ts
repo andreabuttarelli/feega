@@ -3,6 +3,7 @@ import { TalkState, ToView, type ViewMessage } from '../../messages';
 import { TALKS_DIR, talkMessage } from '../../talk/talk-message';
 import type { TalkEvent } from '../../talk/timeline';
 import { HelperError, HelperEventKind, type HelperEvent } from '../dictation/dictation-events';
+import { EngineFailure, FailureKind } from '../dictation/engine-order';
 import type { Helper } from '../dictation/dictation';
 import type { Streamer } from '../dictation/streamer';
 import type { Transcript } from '../dictation/whisper';
@@ -30,6 +31,12 @@ const MS = 1000;
 
 const OUTCOME: Record<string, TalkState> = { [HelperError.Denied]: TalkState.Denied };
 
+const READ_FAILURE: Record<FailureKind, TalkState> = { [FailureKind.Permission]: TalkState.Denied, [FailureKind.Service]: TalkState.Unheard };
+
+const MAX_DETAIL = 200;
+
+const lastLineOf = (error: unknown) => String(error instanceof Error ? error.message : error).trim().split('\n').at(-1)!.slice(0, MAX_DETAIL);
+
 const idOf = (at: Date) => at.toISOString().slice(0, 19).replace('T', '-').replace(/[:]/g, '');
 
 type Take = {
@@ -46,7 +53,7 @@ type Take = {
 export function talkHost(port: TalkPort) {
   let take: Take | null = null;
 
-  const say = (state: TalkState) => port.post({ kind: ToView.Talk, state });
+  const say = (state: TalkState, detail?: string) => port.post({ kind: ToView.Talk, state, ...(detail ? { detail } : {}) });
 
   async function finish(done: Take) {
     take = null;
@@ -61,9 +68,15 @@ export function talkHost(port: TalkPort) {
       return;
     }
     const seconds = Math.round((port.clock().getTime() - done.startedAt) / MS);
-    const heard = await port.transcribe(join(done.dir, port.audioFile)).catch(() => null);
+    const outcome = await port.transcribe(join(done.dir, port.audioFile)).then((found) => ({ found }), (error: unknown) => ({ error }));
+    if ('error' in outcome) {
+      const kind = outcome.error instanceof EngineFailure ? outcome.error.kind : FailureKind.Service;
+      say(READ_FAILURE[kind], kind === FailureKind.Permission ? undefined : lastLineOf(outcome.error));
+      return;
+    }
+    const heard = outcome.found;
     if (heard === null) {
-      say(TalkState.Unheard);
+      say(TalkState.NotReady);
       return;
     }
     const record = { id: done.id, seconds, events: done.events, transcript: heard.text, segments: heard.segments };

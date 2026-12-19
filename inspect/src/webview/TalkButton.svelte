@@ -1,28 +1,27 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Mic from '@lucide/svelte/icons/mic';
-  import { DictationState, TalkState, ToHost, ToView, type HostMessage } from '../messages';
+  import { DictationState, TALK_NOTICES, TalkState, ToHost, ToView, type HostMessage } from '../messages';
   import { request } from './host';
   import type { Ask } from './host-request';
+  import { centred } from './centred';
   import { pending } from './pending';
   import { dictation } from './dictation.svelte';
   import { clearLive, live } from './live-text.svelte';
-  import { endTalk, talk } from './talk.svelte';
+  import { dismissTalk, endTalk, talk } from './talk.svelte';
 
   type Props = { tohost: (message: HostMessage) => void; ask?: Ask };
 
   let { tohost, ask = request }: Props = $props();
 
   const TICK_MS = 250;
+  const NOTICE_MS = 5000;
 
-  const NOTICES: Partial<Record<TalkState, string>> = {
-    [TalkState.Denied]: 'Allow "Feega Dictation" microphone and speech access in System Settings',
-    [TalkState.Failed]: 'Talk could not start',
-    [TalkState.Unheard]: 'Could not read your words. Your recording is kept in .feega/talks. Try again'
-  };
+  const noticeOf = (state: TalkState) => (TALK_NOTICES[state] ? `${TALK_NOTICES[state]}${talk.detail ? `: ${talk.detail}` : ''}` : null);
 
   let seconds = $state(0);
   let sending = $state(false);
+  let hovered = $state(false);
 
   const recording = $derived(talk.state === TalkState.Recording);
   const preparing = $derived(talk.state === TalkState.Preparing);
@@ -44,9 +43,18 @@
   });
 
   $effect(() => {
-    if (talk.state === TalkState.Idle || NOTICES[talk.state]) {
+    if (talk.state === TalkState.Idle || noticeOf(talk.state)) {
       sending = false;
     }
+  });
+
+  $effect(() => {
+    if (!noticeOf(talk.state) || hovered) {
+      return;
+    }
+    const timer = setTimeout(dismissTalk, NOTICE_MS);
+
+    return () => clearTimeout(timer);
   });
 
   function toggle() {
@@ -58,6 +66,7 @@
       return ask({ kind: ToHost.TalkStop, events: endTalk() }, [ToView.Talk], { done: (reply) => reply.kind === ToView.Talk && reply.state === TalkState.Idle });
     }
     clearLive();
+    dismissTalk();
     return ask({ kind: ToHost.TalkStart }, [ToView.Talk], { done: (reply) => reply.kind === ToView.Talk && reply.state !== TalkState.Preparing });
   }
 
@@ -76,8 +85,8 @@
 
 {#if dictation.state !== DictationState.Unavailable}
   <span class="talk">
-    {#if recording && live.text}<span class="live" class:partial={!live.final} role="status" data-testid="talk-live">{live.text}</span>{/if}
-    {#if dictation.notice}<span class="notice" role="status" data-testid="talk-notice">{dictation.notice}</span>{:else if NOTICES[talk.state]}<span class="notice" role="status" data-testid="talk-notice">{NOTICES[talk.state]}</span>{/if}
+    {#if recording && live.text}<span class="live" use:centred class:partial={!live.final} role="status" data-testid="talk-live">{live.text}</span>{/if}
+    {#if dictation.notice}<span class="notice" role="status" data-testid="talk-notice">{dictation.notice}</span>{:else if noticeOf(talk.state)}<span class="notice" use:centred role="status" data-testid="talk-notice" onclick={dismissTalk} onmouseenter={() => (hovered = true)} onmouseleave={() => (hovered = false)}>{noticeOf(talk.state)}</span>{/if}
     <button type="button" class="wide" class:on={recording} aria-pressed={recording} aria-label={recording ? 'Stop talking' : 'Talk to the Designer'} title={recording ? 'Stop and send to the Designer (Esc cancels)' : 'Talk to the Designer while you work'} data-testid="talk-button" use:pending={toggle}>
       {#if recording}
         <span class="dot" data-testid="talk-dot"></span>
@@ -133,7 +142,7 @@
 
   .notice {
     position: absolute;
-    right: 0;
+    left: 50%;
     bottom: calc(100% + 6px);
     width: max-content;
     max-width: 260px;
@@ -146,7 +155,7 @@
 
   .live {
     position: absolute;
-    right: 0;
+    left: 50%;
     bottom: calc(100% + 6px);
     width: max-content;
     max-width: 320px;
@@ -155,7 +164,7 @@
     background: var(--ui-input-hover);
     color: var(--ui-text);
     font-size: var(--ui-text-xs);
-    text-align: left;
+    text-align: center;
   }
 
   .live.partial {

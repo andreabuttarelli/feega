@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { delimiter, join } from 'node:path';
 
 export type TimedWord = { text: string; t: number; d: number };
@@ -28,6 +29,8 @@ const ENGLISH_ONLY = /\.en\.bin$/;
 const NON_SPEECH = /^[\[(].*[\])]$/;
 const AUTO = 'auto';
 const SAMPLE_RATE = '16000';
+
+const COPY_ID_LENGTH = 8;
 
 const clean = (text: string) => text.trim();
 
@@ -77,7 +80,7 @@ async function readAudio(port: WhisperPort, audio: string, offsetMs: number): Pr
   if (!found) {
     return null;
   }
-  const base = audio.replace(/\.[^.]+$/, '');
+  const base = `${audio.replace(/\.[^.]+$/, '')}.${randomUUID().slice(0, COPY_ID_LENGTH)}`;
   const wav = `${base}.wav`;
   const json = `${base}.json`;
   const from = offsetMs > 0 ? ['-ot', String(offsetMs)] : [];

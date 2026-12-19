@@ -19,6 +19,27 @@ While you talk, Feega notes with timestamps from the start of the audio:
 - clicks on the canvas
 - text edits
 
-When you stop, the audio is transcribed locally, in the language you spoke. The Designer receives one message: the transcript, each sentence followed by the element that was selected when you said it, and the other things you did in that window. "This one" therefore maps to the element you had just clicked. The Designer decides whether to do the work or hand part of it to a teammate, with the same agent-to-agent messaging used everywhere else.
+When you stop, the audio is transcribed in your system language. On a Mac, Feega tries Apple speech recognition first, then your cloud provider if you set one, then local Whisper. The Designer receives one message: the transcript, each sentence followed by the element that was selected when you said it, and the other things you did in that window. "This one" therefore maps to the element you had just clicked. The Designer decides whether to do the work or hand part of it to a teammate, with the same agent-to-agent messaging used everywhere else.
 
 Each talk is kept in `.feega/talks/<date-time>/`: `audio.caf` and `timeline.json`. The folder ignores itself in git.
+
+## Permissions
+
+The first talk asks macOS for two permissions for "Feega Dictation": Microphone and Speech Recognition. If you refuse, Talk says the microphone is blocked. Allow both in System Settings > Privacy & Security, then talk again. A permission problem never sends your audio to another engine.
+
+## Cloud transcription
+
+Audio leaves your computer only when you configure a provider. Set these in the environment that starts your editor:
+
+| Variable | Meaning |
+|---|---|
+| `FEEGA_STT_PROVIDER` | `openai` (default, any OpenAI-compatible or self-hosted Whisper endpoint) or `elevenlabs` |
+| `FEEGA_STT_KEY` | the provider key |
+| `FEEGA_STT_URL` | base URL of a self-hosted endpoint, for example `http://localhost:9000/v1` |
+| `FEEGA_STT_MODEL` | model name, `whisper-1` or `scribe_v1` by default |
+
+The provider is used when Apple speech fails for a reason other than permissions. Local Whisper stays the last fallback, and the only engine on Linux and Windows without a provider.
+
+## When it cannot read your words
+
+The notice under the button says why, and goes away after a few seconds, when you click it or when you start a new talk. The recording stays in `.feega/talks`.

@@ -7,6 +7,8 @@ import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { DICTATE_SOURCE } from './dictate-source';
 import type { Helper } from './dictation';
+import type { Transcript } from './whisper';
+import { EngineFailure, FailureKind } from './engine-order';
 import { HelperError, HelperEventKind, helperEventOf, type HelperEvent } from './dictation-events';
 
 const run = promisify(execFile);
@@ -17,6 +19,7 @@ const VERSION_FILE = 'version';
 const FIRST_SIGN_OF_LIFE_MS = 20_000;
 const ALIVE_CHECK_MS = 1000;
 const RECORD_ONLY = '-';
+const APPLE_ANSWER_MS = 45_000;
 
 const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -74,56 +77,79 @@ async function build(port: MacPort) {
   await writeFile(join(app, VERSION_FILE), VERSION);
 }
 
-export function macSpawn(port: MacPort) {
-  return async (on: (event: HelperEvent) => void, recordTo: string): Promise<Helper> => {
-    await mkdir(port.dir, { recursive: true });
-    await build(port);
-    const fifo = join(port.dir, `out-${process.pid}-${Date.now()}.fifo`);
-    await port.exec('mkfifo', [fifo]);
-    const stream = createReadStream(fifo, { flags: 'r+' });
-    let pid = 0;
-    let alive: NodeJS.Timeout | null = null;
-    let first: NodeJS.Timeout | null = null;
-    let over = false;
+async function launch(port: MacPort, args: string[], on: (event: HelperEvent) => void): Promise<Helper> {
+  await mkdir(port.dir, { recursive: true });
+  await build(port);
+  const fifo = join(port.dir, `out-${process.pid}-${Date.now()}.fifo`);
+  await port.exec('mkfifo', [fifo]);
+  const stream = createReadStream(fifo, { flags: 'r+' });
+  let pid = 0;
+  let alive: NodeJS.Timeout | null = null;
+  let first: NodeJS.Timeout | null = null;
+  let over = false;
 
-    const finish = () => {
-      if (over) {
-        return;
-      }
-      over = true;
-      first && clearTimeout(first);
-      alive && clearInterval(alive);
-      stream.destroy();
-      void rm(fifo, { force: true });
-      on({ kind: HelperEventKind.Exit });
-    };
-
-    const fail = () => {
-      on({ kind: HelperEventKind.Error, code: HelperError.NoInput });
-      finish();
-    };
-
-    const heard = (event: HelperEvent) => {
-      if (event.kind === HelperEventKind.Pid) {
-        pid = event.pid;
-        first && clearTimeout(first);
-        alive = setInterval(() => isRunning(pid) || finish(), ALIVE_CHECK_MS);
-      }
-      if (event.kind === HelperEventKind.Exit) {
-        finish();
-        return;
-      }
-      on(event);
-    };
-
-    first = setTimeout(fail, FIRST_SIGN_OF_LIFE_MS);
-    createInterface({ input: stream }).on('line', (line) => {
-      const event = helperEventOf(line);
-      event && heard(event);
-    });
-    await port.exec('open', ['-n', '-a', appOf(port.dir), '--stdout', fifo, '--args', RECORD_ONLY, '--record', recordTo]).catch(fail);
-    return { stop: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGINT') };
+  const finish = () => {
+    if (over) {
+      return;
+    }
+    over = true;
+    first && clearTimeout(first);
+    alive && clearInterval(alive);
+    stream.destroy();
+    void rm(fifo, { force: true });
+    on({ kind: HelperEventKind.Exit });
   };
+
+  const fail = () => {
+    on({ kind: HelperEventKind.Error, code: HelperError.NoInput });
+    finish();
+  };
+
+  const heard = (event: HelperEvent) => {
+    if (event.kind === HelperEventKind.Pid) {
+      pid = event.pid;
+      first && clearTimeout(first);
+      alive = setInterval(() => isRunning(pid) || finish(), ALIVE_CHECK_MS);
+    }
+    if (event.kind === HelperEventKind.Exit) {
+      finish();
+      return;
+    }
+    on(event);
+  };
+
+  first = setTimeout(fail, FIRST_SIGN_OF_LIFE_MS);
+  createInterface({ input: stream }).on('line', (line) => {
+    const event = helperEventOf(line);
+    event && heard(event);
+  });
+  await port.exec('open', ['-n', '-a', appOf(port.dir), '--stdout', fifo, '--args', ...args]).catch(fail);
+  return { stop: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGINT') };
+}
+
+export const macSpawn = (port: MacPort) => (on: (event: HelperEvent) => void, recordTo: string): Promise<Helper> => launch(port, [RECORD_ONLY, '--record', recordTo], on);
+
+export function macTranscribe(port: MacPort, locale: string) {
+  return (audio: string): Promise<Transcript | null> =>
+    new Promise((resolve, reject) => {
+      let heard: Transcript | null = null;
+      const on = (event: HelperEvent) => {
+        if (event.kind === HelperEventKind.Text && event.final) {
+          heard = { text: event.text, segments: event.segments };
+        } else if (event.kind === HelperEventKind.Error) {
+          reject(new EngineFailure(event.code === HelperError.Denied ? FailureKind.Permission : FailureKind.Service, `Apple speech: ${event.code}`));
+        } else if (event.kind === HelperEventKind.Exit) {
+          resolve(heard);
+        }
+      };
+      launch(port, [locale, audio], on).then((helper) => {
+        const giveUp = setTimeout(() => {
+          helper.stop();
+          reject(new EngineFailure(FailureKind.Service, 'Apple speech: no answer, check the permission prompt'));
+        }, APPLE_ANSWER_MS);
+        giveUp.unref();
+      }, reject);
+    });
 }
 
 function isRunning(pid: number): boolean {
