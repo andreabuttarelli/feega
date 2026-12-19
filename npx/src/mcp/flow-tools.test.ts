@@ -48,4 +48,20 @@ describe('feega_flow_save', () => {
     expect(flowSchema.safeParse({ ...flow, audience: 'robot' }).success).toBe(false);
     expect(flowSchema.safeParse({ ...flow, findings: [{ step: -1, kind: 'silent-error', message: 'x' }] }).success).toBe(false);
   });
+
+  it('accepts headless tool and api steps without url in the flow schema', () => {
+    const { tools } = rig({});
+    const flowSchema = tools.feega_flow_save.input.flow;
+    const headless = {
+      name: 'Agent API',
+      start: '',
+      audience: 'agent',
+      steps: [
+        { kind: 'tool', label: 'Call tool', endpoint: 'feega_flow_save', detail: 'Saves the flow' },
+        { kind: 'api', label: 'Get profile', endpoint: 'GET /api/v1/me', detail: 'Reads current account' }
+      ]
+    };
+
+    expect(flowSchema.safeParse(headless).success).toBe(true);
+  });
 });

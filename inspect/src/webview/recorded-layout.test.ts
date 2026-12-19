@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentProblemKind, FlowAudience, StepKind, type AgentFinding, type Flow, type LoadedFlow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, resultsOf } from './flow-status';
-import { PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows, FRAME_GAP } from './recorded-layout';
+import { FRAME_GAP, HEADLESS_CARD_HEIGHT, PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows } from './recorded-layout';
 
 const BOX = { x: 100 / 1280, y: 50 / 800, w: 200 / 1280, h: 40 / 800 };
 const step = (n: number, box: Flow['steps'][number]['box'] = BOX) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, box, image: `f/0${n}.webp` });
@@ -275,5 +275,28 @@ describe('layoutRecorded agent flows and findings', () => {
 
     expect(rows[0].findings).toEqual([f0, f2a, f2b]);
     expect(cards.map((c) => c.findings)).toEqual([[f0], [], [f2a, f2b]]);
+  });
+
+  it('lays out headless tool and api steps with compact height and metadata', () => {
+    const headlessFlow: LoadedFlow = {
+      flow: {
+        name: 'MCP',
+        slug: 'mcp',
+        start: '',
+        viewport: { w: 1280, h: 800 },
+        audience: FlowAudience.Agent,
+        steps: [
+          { url: '', kind: StepKind.Tool, label: 'Search', endpoint: 'feega_search', detail: 'Find items', src: null, box: null, image: '' },
+          { url: '', kind: StepKind.Api, label: 'Post', endpoint: 'POST /api/items', detail: 'Create item', src: null, box: null, image: '' }
+        ]
+      },
+      images: {}
+    };
+
+    const { cards, rows } = layoutRecorded([headlessFlow], ORIGIN, {}, {});
+
+    expect(rows[0].height).toBe(HEADLESS_CARD_HEIGHT);
+    expect(cards[0]).toMatchObject({ headless: true, kind: StepKind.Tool, endpoint: 'feega_search', detail: 'Find items', height: HEADLESS_CARD_HEIGHT });
+    expect(cards[1]).toMatchObject({ headless: true, kind: StepKind.Api, endpoint: 'POST /api/items', detail: 'Create item', height: HEADLESS_CARD_HEIGHT });
   });
 });

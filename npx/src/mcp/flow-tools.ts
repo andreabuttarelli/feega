@@ -6,16 +6,18 @@ type Ask = (path: string, project?: string, body?: unknown) => Promise<Record<st
 
 const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
 
-export const FLOW_INSTRUCTIONS = 'Create and update Flows only with feega_flow_save, never by writing .feega/flows files by hand. Feega replays the flow in the running app and takes the picture of every step, so every step must be capturable: a url that loads, and for click, submit, input and open the label of an element that is on that page. A flow with a step that cannot be captured is rejected with the step to fix.';
+export const FLOW_INSTRUCTIONS = 'Create and update Flows only with feega_flow_save, never by writing .feega/flows files by hand. Feega replays UI steps in the running app and takes the picture of every step that has a UI, so every UI step must be capturable: a url that loads, and for click, submit, input and open the label of an element that is on that page. Headless tool (MCP) and api steps do not require a url or picture and may include endpoint and detail. A flow with a UI step that cannot be captured is rejected with the step to fix.';
 
 const STEP = z.object({
-  url: z.string().describe('Route the step starts on, such as /pricing'),
-  kind: z.nativeEnum(StepKind).describe('click, submit, input, open or navigate'),
+  url: z.string().optional().describe('Route the step starts on, such as /pricing (optional for tool and api steps)'),
+  kind: z.nativeEnum(StepKind).describe('click, submit, input, open, navigate, tool or api'),
   label: z.string().describe("What the step does, such as Click 'Sign up'. For click, submit, input and open the quoted text is the element Feega looks for."),
   src: z.string().nullable().optional().describe('Source file and line of the element, when known'),
   value: z.string().optional().describe('Text typed, for input steps'),
   name: z.string().optional().describe('Field name, for input steps'),
-  nth: z.number().optional().describe('Which match, when several elements share the label')
+  nth: z.number().optional().describe('Which match, when several elements share the label'),
+  endpoint: z.string().optional().describe('MCP tool name or HTTP endpoint, such as feega_flow_save or POST /api/items'),
+  detail: z.string().optional().describe('Plain text explaining what a headless tool or api step does')
 });
 
 const FINDING = z.object({

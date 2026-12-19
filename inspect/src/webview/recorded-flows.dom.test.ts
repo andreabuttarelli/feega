@@ -80,4 +80,40 @@ describe('RecordedFlows agent audience and findings', () => {
 
     expect(document.querySelectorAll('[data-testid="agent-finding-fix"]')).toHaveLength(0);
   });
+
+  it('renders headless tool and api steps as text cards without retake placeholder', () => {
+    const issue = finding(0, AgentProblemKind.SilentError, 'No error body');
+    const onfix = vi.fn();
+    const headlessFlow: LoadedFlow = {
+      flow: {
+        name: 'API Agent',
+        slug: 'api-agent',
+        start: '',
+        viewport: { w: 1280, h: 800 },
+        audience: FlowAudience.Agent,
+        findings: [issue],
+        steps: [
+          { url: '', kind: StepKind.Tool, label: 'Run search', endpoint: 'feega_search', detail: 'Queries the index', src: null, box: null, image: '' },
+          { url: '', kind: StepKind.Api, label: 'Load user', endpoint: 'GET /api/v1/me', detail: 'Fetches profile', src: null, box: null, image: '' }
+        ]
+      },
+      images: {}
+    };
+
+    mountFlows([headlessFlow], onfix);
+
+    const cards = [...document.querySelectorAll('[data-testid="headless-step"]')];
+    expect(cards).toHaveLength(2);
+    expect(cards[0].textContent).toContain('MCP');
+    expect(cards[0].textContent).toContain('feega_search');
+    expect(cards[0].textContent).toContain('Run search');
+    expect(cards[0].textContent).toContain('Queries the index');
+    expect(cards[1].textContent).toContain('API');
+    expect(cards[1].textContent).toContain('GET /api/v1/me');
+    expect(document.querySelectorAll('[data-testid="flow-retake"]')).toHaveLength(0);
+
+    const fixButton = document.querySelector<HTMLButtonElement>('[data-testid="agent-finding-fix"]');
+    fixButton?.click();
+    expect(onfix).toHaveBeenCalledWith('API Agent', issue);
+  });
 });

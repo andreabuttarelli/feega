@@ -1,5 +1,5 @@
 import { isLoginPath } from '../login-page';
-import { FlowAudience, StepKind, type AgentFinding, type LoadedFlow, type Step, type StepBox, type Viewport } from '../host/flow-record';
+import { FlowAudience, isHeadlessStep, StepKind, type AgentFinding, type LoadedFlow, type Step, type StepBox, type Viewport } from '../host/flow-record';
 import type { Bounds } from './canvas-layout';
 import { PHONE_MAX_WIDTH, RECORDED_CARD } from './flow-fold';
 import { crossOrigin } from './external-pages';
@@ -22,10 +22,11 @@ const BRANCH_LABEL_RISE = 130;
 const FORK_FROM_SHARE = 0.5;
 const TITLE_SHARE = 2;
 export const FRAME_GAP = 24;
+export const HEADLESS_CARD_HEIGHT = 128;
 
 export type RecordedFork = { key: string; label: string; box: StepBox | null };
 
-export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null; findings: AgentFinding[] };
+export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null; findings: AgentFinding[]; headless: boolean; kind: StepKind; endpoint?: string; detail?: string };
 
 const shapeOf = (viewport: Viewport) => (viewport.w <= PHONE_MAX_WIDTH ? { w: PHONE_CARD_W, h: Math.round((PHONE_CARD_W * viewport.h) / viewport.w) } : RECORDED_CARD);
 
@@ -61,8 +62,10 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
     const result = results[key];
     const at = column + index - first;
     const findings = allFindings.filter((item) => item.step === index);
+    const headless = isHeadlessStep(step);
+    const height = headless ? HEADLESS_CARD_HEIGHT : shape.h;
 
-    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport), findings }];
+    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport), findings, headless, kind: step.kind, endpoint: step.endpoint, detail: step.detail }];
   });
 }
 
@@ -88,7 +91,9 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
     const audience = flow.audience ?? FlowAudience.Human;
     const findings = flow.findings ?? [];
     counts[audience] += 1;
-    const shape = shapeOf(flow.viewport);
+    const baseShape = shapeOf(flow.viewport);
+    const allHeadless = flow.steps.length > 0 && flow.steps.every(isHeadlessStep);
+    const shape = allHeadless ? { w: baseShape.w, h: HEADLESS_CARD_HEIGHT } : baseShape;
     const cardsTop = rowTop + RECORDED_ROW_GAP / TITLE_SHARE;
     const own = flows.filter((loaded) => parentOf(loaded.flow, all) === flow);
     const extra = own.length * (shape.h + RECORDED_BRANCH_GAP);

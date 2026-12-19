@@ -1,5 +1,5 @@
 import { loadFlows, saveFlow } from './flow-files';
-import { parseFlow, slugOf, withImagePaths, type Flow, type ReplayReport } from './flow-record';
+import { isHeadlessStep, parseFlow, slugOf, withImagePaths, type Flow, type ReplayReport } from './flow-record';
 
 export type { ReplayReport };
 
@@ -13,7 +13,7 @@ const SETTLE_MS = 100;
 const NO_STEPS = 'A flow needs at least one step.';
 const FIX_AND_SAVE = 'Fix that step and save the flow again.';
 
-type RawStep = { url?: unknown; kind?: unknown; label?: unknown; src?: unknown; rect?: unknown; value?: unknown; nth?: unknown; name?: unknown };
+type RawStep = { url?: unknown; kind?: unknown; label?: unknown; src?: unknown; rect?: unknown; value?: unknown; nth?: unknown; name?: unknown; endpoint?: unknown; detail?: unknown };
 
 type RawFlow = { name?: unknown; slug?: unknown; start?: unknown; viewport?: unknown; steps?: unknown; from?: unknown; audience?: unknown; findings?: unknown };
 
@@ -33,7 +33,7 @@ export function parseAgentFlow(raw: unknown): Flow | string {
   }
   const broken = base.steps.findIndex((step) => parseFlow(JSON.stringify({ ...base, steps: [step] })) === null);
   if (broken >= 0) {
-    return `Step ${broken + 1} is not valid: it needs url, kind (click, submit, navigate, input or open) and label.`;
+    return `Step ${broken + 1} is not valid: it needs url (optional for tool/api), kind (click, submit, navigate, input, open, tool or api) and label.`;
   }
 
   return 'A flow needs a name, a start route and valid metadata (from, audience, findings).';
@@ -53,7 +53,7 @@ export const replayVia = (ask: (slug: string) => Promise<{ text: string | null }
 
 const stepName =(flow: Flow, index: number) => `Step ${index + 1} (${flow.steps[index].label})`;
 
-const firstMissing = (flow: Flow, images: Record<string, string>) => flow.steps.findIndex((step) => !images[step.image]);
+const firstMissing = (flow: Flow, images: Record<string, string>) => flow.steps.findIndex((step) => !isHeadlessStep(step) && !images[step.image]);
 
 async function missingStep(root: string, flow: Flow, settleMs: number): Promise<number> {
   let missing = 0;
@@ -77,6 +77,10 @@ export async function saveForAgent({ root, replay, show, settleMs = SETTLE_MS }:
   await saveFlow(root(), flow, []);
   await show();
 
+  if (flow.steps.every(isHeadlessStep)) {
+    return { ok: true, slug: flow.slug, pictures: 0 };
+  }
+
   const report = await replay(flow.slug);
   if (report.error) {
     return { ok: false, error: report.error };
@@ -89,5 +93,5 @@ export async function saveForAgent({ root, replay, show, settleMs = SETTLE_MS }:
     return { ok: false, error: `${stepName(flow, missing)} has no valid picture. ${FIX_AND_SAVE}` };
   }
 
-  return { ok: true, slug: flow.slug, pictures: flow.steps.length };
+  return { ok: true, slug: flow.slug, pictures: flow.steps.filter((step) => !isHeadlessStep(step)).length };
 }

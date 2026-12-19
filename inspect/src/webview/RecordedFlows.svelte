@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FlowAudience, type AgentFinding } from '../host/flow-record';
+  import { FlowAudience, StepKind, type AgentFinding } from '../host/flow-record';
   import { pending } from './pending';
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
@@ -32,15 +32,27 @@
 {/each}
 
 {#each cards as card (card.key)}
-  <figure class="snap" data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px${card.radius === null ? '' : `;--card-radius:${card.radius}px`}`}>
-    <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
-    <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
-      {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">Needs picture</span>{/if}
-    </button>
-    <div class="tail" class:needs={!card.image} class:icons={card.radius !== null}>
-      {#if !card.image}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
-      <button type="button" class="branch" data-testid="flow-branch-from" title="Branch from here" aria-label="Branch from here" onclick={() => onbranch(card.flow, card.step)}>{card.radius === null ? 'Branch from here' : '⑂'}</button>
-    </div>
+  <figure class="snap" class:headless={card.headless} data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px${card.radius === null ? '' : `;--card-radius:${card.radius}px`}`}>
+    {#if card.headless}
+      <div class="headless-card" data-testid="headless-step">
+        <div class="headless-head">
+          <span class="headless-num">{card.step}</span>
+          <span class="headless-badge" data-kind={card.kind}>{card.kind === StepKind.Tool ? 'MCP' : 'API'}</span>
+          {#if card.endpoint}<code class="headless-endpoint">{card.endpoint}</code>{/if}
+        </div>
+        <div class="headless-label">{card.label}</div>
+        {#if card.detail}<p class="headless-detail">{card.detail}</p>{/if}
+      </div>
+    {:else}
+      <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
+      <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
+        {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">Needs picture</span>{/if}
+      </button>
+      <div class="tail" class:needs={!card.image} class:icons={card.radius !== null}>
+        {#if !card.image}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
+        <button type="button" class="branch" data-testid="flow-branch-from" title="Branch from here" aria-label="Branch from here" onclick={() => onbranch(card.flow, card.step)}>{card.radius === null ? 'Branch from here' : '⑂'}</button>
+      </div>
+    {/if}
     {#if card.findings.length > 0}
       <div class="findings" data-testid="agent-findings" title={card.findings.map((item) => item.message).join(' • ')}>
         <span class="findings-badge" data-testid="agent-findings-badge">{card.findings.length} {card.findings.length === 1 ? 'finding' : 'findings'}</span>
@@ -293,6 +305,82 @@
 
   .empty {
     color: var(--ui-text-2);
+  }
+
+  .headless-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 16px 24px;
+    border-radius: inherit;
+    background: var(--ui-panel);
+    color: var(--ui-text);
+  }
+
+  .headless-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .headless-num {
+    padding: 0 0.5em;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
+    font-size: max(var(--label), 20px);
+    font-weight: 600;
+  }
+
+  .headless-badge {
+    padding: 0.1em 0.6em;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font-size: max(var(--label), 18px);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .headless-badge[data-kind='tool'] {
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
+  }
+
+  .headless-badge[data-kind='api'] {
+    background: color-mix(in srgb, var(--ui-orange) 18%, transparent);
+    color: var(--ui-orange);
+  }
+
+  .headless-endpoint {
+    overflow: hidden;
+    color: var(--ui-text-2);
+    font-family: var(--ui-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+    font-size: max(var(--label), 20px);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .headless-label {
+    overflow: hidden;
+    font-size: max(var(--label), 24px);
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .headless-detail {
+    margin: 0;
+    overflow: hidden;
+    color: var(--ui-text-2);
+    font-size: max(var(--label), 20px);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   .audience {

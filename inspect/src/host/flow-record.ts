@@ -4,7 +4,9 @@ export enum StepKind {
   Navigate = 'navigate',
   Input = 'input',
   Open = 'open',
-  Scroll = 'scroll'
+  Scroll = 'scroll',
+  Tool = 'tool',
+  Api = 'api'
 }
 
 export enum NoteTone {
@@ -32,7 +34,9 @@ export type StepRect = { x: number; y: number; w: number; h: number };
 
 export type StepBox = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number };
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number; endpoint?: string; detail?: string };
+
+export const isHeadlessStep = (step: Pick<Step, 'kind'>): boolean => step.kind === StepKind.Tool || step.kind === StepKind.Api;
 
 export type Viewport = { w: number; h: number };
 
@@ -70,7 +74,9 @@ const LABELS: Record<StepKind, (text: string) => string> = {
   [StepKind.Input]: (text) => `Type in ${text}`,
   [StepKind.Open]: (text) => `Open ${text}`,
   [StepKind.Navigate]: (text) => `Go to ${text}`,
-  [StepKind.Scroll]: (text) => `Scroll to ${text}`
+  [StepKind.Scroll]: (text) => `Scroll to ${text}`,
+  [StepKind.Tool]: (text) => `Call ${text}`,
+  [StepKind.Api]: (text) => `Request ${text}`
 };
 
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}${ELLIPSIS}` : text);
@@ -102,7 +108,7 @@ export const notesFile = () => `${FLOWS_DIR}/notes.json`;
 
 export const imagePath = (slug: string, index: number) => `${slug}/${String(index + 1).padStart(2, '0')}.webp`;
 
-export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, image: step.image || imagePath(flow.slug, index) })) });
+export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, image: isHeadlessStep(step) ? (step.image ?? '') : (step.image || imagePath(flow.slug, index)) })) });
 
 export const withBoxes = (flow: Flow, boxes: Record<number, StepBox>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, box: boxes[index] ?? step.box })) });
 
@@ -125,7 +131,7 @@ export function insertedFlow(flow: Flow, inserted: Inserted[]): Flow {
   return { ...flow, steps };
 }
 
-export const stepWithoutPicture = (flow: Flow): number => flow.steps.findIndex((step) => !step.image);
+export const stepWithoutPicture = (flow: Flow): number => flow.steps.findIndex((step) => !isHeadlessStep(step) && !step.image);
 
 export function labelOf(kind: StepKind, text: string, fallback = 'element'): string {
   const clean = text.trim();
@@ -197,12 +203,16 @@ function isBox(value: unknown): value is StepBox | null | undefined {
 
 const isViewport = (value: unknown): value is Viewport => typeof value === 'object' && value !== null && isNumber((value as Viewport).w) && isNumber((value as Viewport).h);
 
-type SavedStep = Omit<Step, 'box'> & { box?: StepBox | null; rect?: StepRect | null };
+type SavedStep = Omit<Step, 'box' | 'url' | 'image'> & { url?: string; image?: string; box?: StepBox | null; rect?: StepRect | null };
 
 function isStep(value: unknown): value is SavedStep {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
   const step = value as SavedStep;
+  const urlValid = KINDS.has(step.kind) && isHeadlessStep(step) ? isOptText(step.url) : isText(step.url);
 
-  return typeof value === 'object' && value !== null && isText(step.url) && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isBox(step.box) && (step.image === undefined || isText(step.image)) && (step.value === undefined || isText(step.value)) && (step.nth === undefined || isNumber(step.nth)) && (step.name === undefined || isText(step.name)) && (step.scroll === undefined || isNumber(step.scroll));
+  return urlValid && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isBox(step.box) && isOptText(step.image) && isOptText(step.value) && (step.nth === undefined || isNumber(step.nth)) && isOptText(step.name) && (step.scroll === undefined || isNumber(step.scroll)) && isOptText(step.endpoint) && isOptText(step.detail);
 }
 
 const isFork = (value: unknown): value is FlowFork => typeof value === 'object' && value !== null && isText((value as FlowFork).flow) && Number.isInteger((value as FlowFork).step) && (value as FlowFork).step >= 1;
@@ -235,8 +245,8 @@ function jsonOf(text: string): unknown {
   }
 }
 
-function migrated({ rect, box, ...step }: SavedStep, viewport: Viewport): Step {
-  return { ...step, box: box ?? boxOf(rect, viewport) };
+function migrated({ rect, box, url, image, ...step }: SavedStep, viewport: Viewport): Step {
+  return { ...step, url: url ?? '', image: image ?? '', box: box ?? boxOf(rect, viewport) };
 }
 
 export function parseFlow(text: string): Flow | null {

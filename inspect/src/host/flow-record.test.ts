@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AgentProblemKind, FlowAudience, Reveal, boxOf, insertedFlow, NOTE_CHROME, NOTE_MAX_H, NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, growNote, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, withImagePaths, type AgentFinding, type Flow } from './flow-record';
+import { AgentProblemKind, FlowAudience, Reveal, boxOf, insertedFlow, isHeadlessStep, NOTE_CHROME, NOTE_MAX_H, NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, growNote, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, withImagePaths, type AgentFinding, type Flow } from './flow-record';
 
 const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', box: { x: 0.1, y: 0.2, w: 0.25, h: 0.5 }, image: 'onboarding/01.webp' }] });
 
@@ -287,5 +287,60 @@ describe('agent flows and findings', () => {
     const odd = JSON.stringify({ ...flow(), findings });
 
     expect(parseFlow(odd)).toBeNull();
+  });
+});
+
+describe('headless MCP and API steps', () => {
+  it('identifies tool and api steps as headless', () => {
+    expect(isHeadlessStep({ kind: StepKind.Tool })).toBe(true);
+    expect(isHeadlessStep({ kind: StepKind.Api })).toBe(true);
+    expect(isHeadlessStep({ kind: StepKind.Click })).toBe(false);
+    expect(isHeadlessStep({ kind: StepKind.Navigate })).toBe(false);
+  });
+
+  it('round trips tool and api steps with endpoint, detail, empty url and empty image', () => {
+    const headless: Flow = {
+      name: 'MCP Flow',
+      slug: 'mcp-flow',
+      start: '',
+      viewport: { w: 1280, h: 800 },
+      audience: FlowAudience.Agent,
+      steps: [
+        { url: '', kind: StepKind.Tool, label: 'Search docs', endpoint: 'feega_search', detail: 'Find matching entries', src: null, box: null, image: '' },
+        { url: '', kind: StepKind.Api, label: 'Create issue', endpoint: 'POST /api/issues', detail: 'Persist the new ticket', src: null, box: null, image: '' }
+      ]
+    };
+
+    expect(parseFlow(serializeFlow(headless))).toEqual(headless);
+  });
+
+  it('allows omitted url and image on tool and api steps in parseFlow', () => {
+    const text = JSON.stringify({
+      name: 'API Flow',
+      slug: 'api-flow',
+      start: '/api',
+      viewport: { w: 1280, h: 800 },
+      audience: FlowAudience.Agent,
+      steps: [{ kind: StepKind.Api, label: 'Fetch users', endpoint: 'GET /api/users', src: null, box: null }]
+    });
+
+    const parsed = parseFlow(text);
+
+    expect(parsed?.steps[0]).toEqual({ url: '', kind: StepKind.Api, label: 'Fetch users', endpoint: 'GET /api/users', src: null, box: null, image: '' });
+  });
+
+  it('keeps image empty for headless steps in withImagePaths', () => {
+    const mixed: Flow = {
+      name: 'Mixed',
+      slug: 'mixed',
+      start: '/',
+      viewport: { w: 1280, h: 800 },
+      steps: [
+        { url: '/', kind: StepKind.Click, label: 'Open', src: null, box: null, image: '' },
+        { url: '', kind: StepKind.Tool, label: 'Call tool', endpoint: 'run_job', src: null, box: null, image: '' }
+      ]
+    };
+
+    expect(withImagePaths(mixed).steps.map((s) => s.image)).toEqual(['mixed/01.webp', '']);
   });
 });

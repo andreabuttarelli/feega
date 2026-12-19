@@ -61,6 +61,9 @@ export async function loadFlows(root: string): Promise<LoadedFlow[]> {
     }
     const images: Record<string, string> = {};
     for (const step of flow.steps) {
+      if (!step.image) {
+        continue;
+      }
       const data = await imageOf(root, step.image);
       if (data) {
         images[step.image] = data;

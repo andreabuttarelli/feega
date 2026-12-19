@@ -3,7 +3,7 @@ import { defaultAgent } from './ai-view';
 
 export const FLOWS_PROMPT = 'Map the main user flows of this app and record them in Flows';
 
-export const AGENT_FLOWS_PROMPT = "Map the main AI/agent interaction flows of this app, save each flow in Flows with audience: 'agent', and report any friction or findings";
+export const AGENT_FLOWS_PROMPT = "Map the main UI, MCP (tool), and API (api) flows for AI agents in this app, save each flow in Flows with audience: 'agent', and report any friction or findings";
 
 export const FLOWS_EMPTY_TITLE = "Let your agent add your app's flows";
 

@@ -127,4 +127,66 @@ describe('saveForAgent', () => {
     expect(saved).toEqual({ ok: false, error: 'A flow needs at least one step.' });
     expect(await loadFlows(root)).toEqual([]);
   });
+
+  it('parses headless tool and api steps without url or image', () => {
+    const headlessRaw = {
+      name: 'Tool flow',
+      start: '',
+      audience: 'agent',
+      steps: [
+        { kind: 'tool', label: 'Save flow', endpoint: 'feega_flow_save', detail: 'Stores the flow definition' },
+        { kind: 'api', label: 'Sync billing', endpoint: 'POST /api/billing/sync', detail: 'Refreshes seat count' }
+      ]
+    };
+
+    const parsed = parseAgentFlow(headlessRaw);
+
+    expect(typeof parsed).toBe('object');
+    if (typeof parsed !== 'string') {
+      expect(parsed.steps[0]).toMatchObject({ kind: 'tool', url: '', image: '', endpoint: 'feega_flow_save', detail: 'Stores the flow definition' });
+      expect(parsed.steps[1]).toMatchObject({ kind: 'api', url: '', image: '', endpoint: 'POST /api/billing/sync', detail: 'Refreshes seat count' });
+    }
+  });
+
+  it('skips replay and picture checks for all-headless flows', async () => {
+    await fresh();
+    const replay = vi.fn(async (): Promise<ReplayReport> => ({ failure: null, error: 'should not be called' }));
+    const headlessRaw = {
+      name: 'API check',
+      start: '/api',
+      audience: 'agent',
+      steps: [
+        { kind: 'tool', label: 'Fetch token', endpoint: 'auth_token' },
+        { kind: 'api', label: 'Read profile', endpoint: 'GET /api/v1/me' }
+      ]
+    };
+
+    const saved = await saveForAgent(deps(replay), headlessRaw);
+
+    expect(replay).not.toHaveBeenCalled();
+    expect(saved).toEqual({ ok: true, slug: 'api-check', pictures: 0 });
+  });
+
+  it('skips picture wait for headless steps inside a mixed flow', async () => {
+    await fresh();
+    const mixedRaw = {
+      name: 'Mixed flow',
+      start: '/',
+      audience: 'agent',
+      steps: [
+        { url: '/', kind: 'click', label: "Click 'Go'" },
+        { kind: 'api', label: 'Call hook', endpoint: 'POST /api/hook' }
+      ]
+    };
+    const captureOnlyUi = async () => {
+      const [{ flow }] = await loadFlows(root);
+      await saveFlow(root, flow, [{ path: flow.steps[0].image, data: PNG }]);
+
+      return { failure: null, error: null };
+    };
+
+    const saved = await saveForAgent(deps(captureOnlyUi), mixedRaw);
+
+    expect(saved).toEqual({ ok: true, slug: 'mixed-flow', pictures: 1 });
+  });
 });
