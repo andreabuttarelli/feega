@@ -37,12 +37,36 @@ export function quote(editors: number): Quote {
   return { lines, total, average: total / editors };
 }
 
-export function bandFill(band: Band, editors: number): number {
-  const next = BANDS[BANDS.indexOf(band) + 1];
-  const end = next ? next.from : MAX_EDITORS;
-  const filled = (editors - band.from) / (end - band.from);
+const lastEditor = (band: Band): number => (band.to === Infinity ? MAX_EDITORS : band.to);
 
-  return Math.min(1, Math.max(0, filled));
+export type KnobPlace = { column: number; within: number };
+
+export function knobAt(editors: number): KnobPlace {
+  const column = BANDS.indexOf(bandOf(editors));
+  const band = BANDS[column];
+
+  if (band.from === lastEditor(band)) {
+    return { column, within: 1 };
+  }
+
+  return { column, within: (editors - band.from) / (lastEditor(band) - band.from) };
+}
+
+export function editorsAt(column: number, within: number): number {
+  const band = BANDS[column];
+
+  return Math.round(band.from + within * (lastEditor(band) - band.from));
+}
+
+export function bandFill(band: Band, editors: number): number {
+  const knob = knobAt(editors);
+  const column = BANDS.indexOf(band);
+
+  if (column === knob.column) {
+    return knob.within;
+  }
+
+  return column < knob.column ? 1 : 0;
 }
 
 const range = (band: Band): string => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANDS, bandLabel, bandLines, bandOf, bandFill, bandOffers, bandsCopy, quote } from './bands';
+import { BANDS, bandLabel, bandLines, bandOf, bandFill, bandOffers, editorsAt, knobAt, bandsCopy, quote } from './bands';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 
 const monthly = (editors: number) => quote(editors);
@@ -54,10 +54,38 @@ describe('the editor bands', () => {
     expect(bandLines(mid, Currency.Usd)).toBe('7 editors × $13 · $91');
   });
 
-  it('fills a band segment up to the knob', () => {
-    expect([1, 2, 3, 4, 7, 10, 11].map((n) => bandFill(BANDS[2], n))).toEqual([0, 0, 0, 0, 3 / 7, 6 / 7, 1]);
-    expect(bandFill(BANDS[0], 1)).toBe(0);
-    expect(bandFill(BANDS[0], 2)).toBe(1);
+  it('puts the knob in the column of its band', () => {
+    expect(knobAt(1)).toEqual({ column: 0, within: 1 });
+    expect(knobAt(2)).toEqual({ column: 1, within: 0 });
+    expect(knobAt(3)).toEqual({ column: 1, within: 1 });
+    expect(knobAt(7)).toEqual({ column: 2, within: 0.5 });
+    expect(knobAt(10)).toEqual({ column: 2, within: 1 });
+    expect(knobAt(11)).toEqual({ column: 3, within: 0 });
+    expect(knobAt(26)).toEqual({ column: 4, within: 0 });
+    expect(knobAt(40)).toEqual({ column: 4, within: 1 });
+  });
+
+  it('turns a place in a column back into editors', () => {
+    expect(editorsAt(0, 0)).toBe(1);
+    expect(editorsAt(0, 0.7)).toBe(1);
+    expect(editorsAt(1, 0)).toBe(2);
+    expect(editorsAt(1, 1)).toBe(3);
+    expect(editorsAt(2, 0.5)).toBe(7);
+    expect(editorsAt(4, 1)).toBe(40);
+  });
+
+  it('gets every editor count back from its own knob place', () => {
+    for (let editors = 1; editors <= 40; editors++) {
+      const { column, within } = knobAt(editors);
+
+      expect(editorsAt(column, within)).toBe(editors);
+    }
+  });
+
+  it('fills the columns before the knob, and the knob column up to it', () => {
+    expect(BANDS.map((band) => bandFill(band, 7))).toEqual([1, 1, 0.5, 0, 0]);
+    expect(BANDS.map((band) => bandFill(band, 1))).toEqual([1, 0, 0, 0, 0]);
+    expect(BANDS.map((band) => bandFill(band, 40))).toEqual([1, 1, 1, 1, 1]);
   });
 });
 

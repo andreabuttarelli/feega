@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BANDS, MAX_EDITORS, MIN_EDITORS, bandFill, bandLabel, bandLines, bandOf, quote } from './bands';
+  import { BANDS, MAX_EDITORS, MIN_EDITORS, bandFill, bandLabel, bandLines, bandOf, editorsAt, knobAt, quote } from './bands';
   import { formatMoneyExact } from '../../../../../packages/pricing/src/prices';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
@@ -15,7 +15,38 @@
   const total = $derived(formatMoneyExact(bill.total, currency));
   const average = $derived(formatMoneyExact(Math.round(bill.average * CENTS) / CENTS, currency));
   const reached = $derived(new Map(bill.lines.map((line) => [line.band, line])));
-  const span = (index: number) => (BANDS[index + 1]?.from ?? MAX_EDITORS) - BANDS[index].from;
+  const knob = $derived(knobAt(editors));
+  const COLUMNS = BANDS.length;
+
+  let track: HTMLDivElement;
+  let dragging = false;
+
+  function editorsFrom(event: PointerEvent): number {
+    const box = track.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(track).columnGap);
+    const column = (box.width - gap * (COLUMNS - 1)) / COLUMNS;
+    const x = Math.min(Math.max(event.clientX - box.left, 0), box.width);
+    const index = Math.min(Math.floor(x / (column + gap)), COLUMNS - 1);
+    const within = Math.min(Math.max((x - index * (column + gap)) / column, 0), 1);
+
+    return editorsAt(index, within);
+  }
+
+  function press(event: PointerEvent) {
+    dragging = true;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    editors = editorsFrom(event);
+  }
+
+  function drag(event: PointerEvent) {
+    if (dragging) {
+      editors = editorsFrom(event);
+    }
+  }
+
+  function release() {
+    dragging = false;
+  }
 </script>
 
 <section class="bands" aria-labelledby="bands-title">
@@ -26,10 +57,10 @@
     </div>
   </header>
 
-  <div class="control">
-    <div class="track" aria-hidden="true">
-      {#each BANDS as band, index (band.from)}
-        <span class="segment" style:flex-grow={span(index)}>
+  <div class="control" onpointerdown={press} onpointermove={drag} onpointerup={release} onpointercancel={release} role="presentation">
+    <div class="track" bind:this={track} aria-hidden="true">
+      {#each BANDS as band (band.from)}
+        <span class="segment">
           <span class="fill" style:width="{bandFill(band, editors) * 100}%"></span>
         </span>
       {/each}
@@ -45,6 +76,8 @@
       aria-label="your editors"
       aria-valuetext="{editors} {editors === 1 ? 'editor' : 'editors'}, {total} a month"
     />
+
+    <span class="knob" style:--column={knob.column} style:--within={knob.within} aria-hidden="true"></span>
   </div>
 
   <ol class="list">
@@ -113,21 +146,23 @@
   }
 
   .control {
+    --gap: 4px;
     position: relative;
     display: flex;
     align-items: center;
     height: 36px;
+    cursor: pointer;
+    touch-action: pan-y;
   }
 
   .track {
-    display: flex;
-    gap: 3px;
-    width: calc(100% - 28px);
-    margin: 0 14px;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: var(--gap);
+    width: 100%;
   }
 
   .segment {
-    flex-basis: 0;
     height: 8px;
     border-radius: 4px;
     background: rgba(240, 238, 233, 0.16);
@@ -145,51 +180,26 @@
     inset: 0;
     width: 100%;
     margin: 0;
-    background: transparent;
-    appearance: none;
-    cursor: pointer;
-    touch-action: pan-y;
+    opacity: 0;
+    pointer-events: none;
   }
 
-  input[type='range']::-webkit-slider-runnable-track {
-    height: 36px;
-    background: transparent;
-  }
-
-  input[type='range']::-moz-range-track {
-    height: 36px;
-    background: transparent;
-  }
-
-  input[type='range']::-webkit-slider-thumb {
+  .knob {
+    --column-width: calc((100% - 4 * var(--gap)) / 5);
+    position: absolute;
+    top: 4px;
+    left: calc(var(--column) * (var(--column-width) + var(--gap)) + var(--within) * var(--column-width));
     width: 28px;
     height: 28px;
-    margin-top: 4px;
+    margin-left: -14px;
     border: 3px solid #000;
     border-radius: 50%;
     background: #ff5100;
     box-shadow: 0 0 0 1px #ff5100;
-    appearance: none;
+    pointer-events: none;
   }
 
-  input[type='range']::-moz-range-thumb {
-    width: 22px;
-    height: 22px;
-    border: 3px solid #000;
-    border-radius: 50%;
-    background: #ff5100;
-    box-shadow: 0 0 0 1px #ff5100;
-  }
-
-  input[type='range']:focus-visible {
-    outline: none;
-  }
-
-  input[type='range']:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 1px #ff5100, 0 0 0 5px rgba(255, 255, 255, 0.85);
-  }
-
-  input[type='range']:focus-visible::-moz-range-thumb {
+  input[type='range']:focus-visible ~ .knob {
     box-shadow: 0 0 0 1px #ff5100, 0 0 0 5px rgba(255, 255, 255, 0.85);
   }
 
@@ -270,6 +280,10 @@
 
     .number {
       font-size: 96px;
+    }
+
+    .control {
+      --gap: 12px;
     }
 
     .list {
