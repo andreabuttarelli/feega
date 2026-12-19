@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiffLineKind, GitState, GitHost, ReviewState, VerdictKind, type ChangeRow } from '../messages';
 import ChangesList from './ChangesList.svelte';
+import { CARD_BACKGROUND } from './visual-card-bg';
 import { git } from './git-state.svelte';
 import { visual } from './visual-state.svelte';
 
@@ -76,6 +77,18 @@ describe('the Visual toggle', () => {
     const images = [...document.querySelectorAll<HTMLImageElement>('[data-testid="visual-before"] img, [data-testid="visual-after"] img')];
     expect(images).toHaveLength(2);
     expect(images[0].src).toBe(`data:image/png;base64,${PX}`);
+  });
+
+  it('gives before and after the same legible background', () => {
+    visual.shots = { 5: { before: PX, after: PX } };
+    show([row({ shots: true })]);
+
+    click('change-visual');
+
+    const expected = Object.assign(document.createElement('i'), {}).style;
+    expected.backgroundColor = CARD_BACKGROUND;
+    expect(byId('visual-before')!.style.backgroundColor).toBe(expected.backgroundColor);
+    expect(byId('visual-after')!.style.backgroundColor).toBe(expected.backgroundColor);
   });
 
   it('says there is no preview, with no image, when the captures failed', () => {

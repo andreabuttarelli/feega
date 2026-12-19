@@ -8,6 +8,7 @@
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { ACTION_LABEL, ChangeAction, rolesOf } from './change-actions';
   import { WordKind, wordDiff } from '../host/visual/word-diff';
+  import { CARD_BACKGROUND } from './visual-card-bg';
   import BlastBadge from './BlastBadge.svelte';
   import DiffView from './DiffView.svelte';
   import FeegaSettings from './FeegaSettings.svelte';
@@ -202,7 +203,7 @@
               <div class="pair" class:stacked={stackedAt(change.id)}>
                 {#each [['before', pair.before], ['after', pair.after]] as [side, png], i (side)}
                   {#if i === 1}<span class="arrow" data-testid="visual-arrow" aria-hidden="true">→</span>{/if}
-                  <figure class="card" data-testid="visual-{side}">
+                  <figure class="card" data-testid="visual-{side}" style:background-color={CARD_BACKGROUND}>
                     <figcaption class="head"><span class="chip">{side === 'before' ? 'Before' : 'After'}</span></figcaption>
                     {#if png && !broken[`${change.id}-${side}`]}
                       <img src={srcOf(png)} alt="{side} the edit" style={sizeStyle(change.id, side, pairRoom(change.id))} onload={(e) => measured(change.id, side, e.currentTarget)} onerror={() => (broken[`${change.id}-${side}`] = true)} />
@@ -541,7 +542,6 @@
     padding: 0 8px 8px;
     border: 1px solid var(--ui-divider);
     border-radius: 8px;
-    background: #f4f4f5;
   }
 
   .card img {
@@ -558,8 +558,8 @@
     display: inline-block;
     padding: 1px 6px;
     border-radius: var(--ui-radius-full);
-    background: rgba(0, 0, 0, 0.07);
-    color: #71717a;
+    background: rgba(0, 0, 0, 0.25);
+    color: #fff;
     font-size: 10px;
     line-height: 14px;
   }
@@ -573,7 +573,7 @@
 
   .card .nopreview {
     padding: 4px 0;
-    color: #71717a;
+    color: #fff;
   }
 
   .row {
