@@ -1,4 +1,4 @@
-import { SHARE_ROLE_CEILING, type OrgRole } from '$lib/org-roles';
+import { can, OrgAction, SHARE_ROLE_CEILING, type OrgRole } from '$lib/org-roles';
 import type { VisitorRole } from './sessions';
 
 export enum Admission {
@@ -42,4 +42,8 @@ export function admit(facts: HostFacts): Verdict {
   const asked = facts.member?.role ?? DEFAULT_ROLE;
 
   return { admission: Admission.Admitted, role: lower(asked, SHARE_ROLE_CEILING[facts.orgRole!]) };
+}
+
+export function mayManageHost(host: { owner_user_id: string }, userId: string, orgRole: OrgRole | null): boolean {
+  return host.owner_user_id === userId || (orgRole !== null && can(orgRole, OrgAction.ManageMembers));
 }

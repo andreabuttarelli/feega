@@ -6,6 +6,7 @@
   import LinkIcon from '@lucide/svelte/icons/link-2';
   import UsersIcon from '@lucide/svelte/icons/users';
   import GlobeIcon from '@lucide/svelte/icons/globe';
+  import MonitorIcon from '@lucide/svelte/icons/monitor';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
@@ -36,6 +37,7 @@
     [NavItem.Projects]: FolderIcon,
     [NavItem.Links]: LinkIcon,
     [NavItem.Studios]: GlobeIcon,
+    [NavItem.Machines]: MonitorIcon,
     [NavItem.Team]: UsersIcon,
     [NavItem.Settings]: SettingsIcon,
     [NavItem.Download]: DownloadIcon

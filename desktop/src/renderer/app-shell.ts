@@ -1,13 +1,14 @@
 import { el, run, type View } from '../../../packages/home-ui/src/dom';
 import type { ShellState } from '../main/types';
 import { mark } from './brand';
-import { ICON_FOLDER, ICON_GLOBE, ICON_LINK, ICON_SETTINGS, ICON_USERS } from './nav-icons';
+import { ICON_FOLDER, ICON_GLOBE, ICON_LINK, ICON_MONITOR, ICON_SETTINGS, ICON_USERS } from './nav-icons';
 import { popover } from './popover';
 import { teamSwitch, type TeamHomeBridge } from './team-home';
 
 export enum NavItem {
   Projects = 'projects',
   Studios = 'studios',
+  Machines = 'machines',
   Links = 'links',
   Team = 'team',
   Settings = 'settings'
@@ -19,6 +20,7 @@ const NAV: NavEntry[] = [
   { id: NavItem.Projects, label: 'projects', icon: ICON_FOLDER },
   { id: NavItem.Links, label: 'links', icon: ICON_LINK },
   { id: NavItem.Studios, label: 'studios', icon: ICON_GLOBE },
+  { id: NavItem.Machines, label: 'machines', icon: ICON_MONITOR },
   { id: NavItem.Team, label: 'team', icon: ICON_USERS },
   { id: NavItem.Settings, label: 'settings', icon: ICON_SETTINGS }
 ];

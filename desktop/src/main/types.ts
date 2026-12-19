@@ -50,6 +50,7 @@ export enum Link {
   Account = 'account',
   Billing = 'billing',
   Studios = 'studios',
+  Machines = 'machines',
   Links = 'links',
   Github = 'github',
   Docs = 'docs',

@@ -1,7 +1,6 @@
-import { can, OrgAction } from '$lib/org-roles';
 import { openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { Http, orgRoleOf, reject } from './access';
-import { Admission, admit, type Refusal } from './host-access';
+import { Admission, admit, mayManageHost, type Refusal } from './host-access';
 import { hostFor, memberOf, type HostRow } from './host-registry';
 import type { VisitorRole } from './sessions';
 
@@ -51,7 +50,6 @@ export async function openHostManage(request: Request, id: string): Promise<Mana
   }
 
   const orgRole = await orgRoleOf(call.supabase, call.orgId, call.user.id);
-  const allowed = host.owner_user_id === call.user.id || (orgRole !== null && can(orgRole, OrgAction.ManageMembers));
 
-  return allowed ? { call, host } : reject('not_allowed', Http.Forbidden);
+  return mayManageHost(host, call.user.id, orgRole) ? { call, host } : reject('not_allowed', Http.Forbidden);
 }

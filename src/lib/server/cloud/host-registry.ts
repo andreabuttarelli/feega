@@ -8,6 +8,8 @@ export type HostRow = {
   owner_user_id: string;
   name: string;
   kind: 'own' | 'cloud';
+  platform: string | null;
+  version: string | null;
   shared: boolean;
   revoked_at: string | null;
   last_seen_at: string | null;

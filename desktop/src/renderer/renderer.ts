@@ -571,6 +571,7 @@ const GO: Record<NavItem, () => void> = {
   [NavItem.Team]: () => showRoute(Route.Team),
   [NavItem.Settings]: () => showRoute(Route.Settings),
   [NavItem.Studios]: () => void bridge.openLink(Link.Studios),
+  [NavItem.Machines]: () => void bridge.openLink(Link.Machines),
   [NavItem.Links]: () => void bridge.openLink(Link.Links)
 };
 

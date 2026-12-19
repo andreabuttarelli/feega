@@ -89,6 +89,7 @@
       "projects": "Projects",
       "links": "Links",
       "studios": "Studios",
+      "machines": "Machines",
       "team": "Team",
       "settings": "Settings",
       "download": "Download"
@@ -358,6 +359,44 @@
       "by": "by {name}",
       "role": { "host": "Host", "editor": "Editor", "viewer": "Viewer" },
       "visibility": { "link": "Anyone with the link", "org": "Collaborators" }
+    },
+    "machines": {
+      "title": "Machines",
+      "lead": "The computers your team shares, and who is on them.",
+      "empty": "A team machine is a computer that runs your app and that everyone on the team can open live.",
+      "addTitle": "Add this machine",
+      "addSoon": "Coming soon.",
+      "owner": "Owner",
+      "own": "Own",
+      "cloud": "Cloud",
+      "online": "Online",
+      "offline": "Offline",
+      "lastSeen": "Last seen {when}",
+      "neverSeen": "Never seen",
+      "people": "People",
+      "noPeople": "Nobody is on this machine.",
+      "role": { "viewer": "Viewer", "editor": "Editor" },
+      "rename": "Rename",
+      "save": "Save",
+      "nameLabel": "Machine name",
+      "removeMember": "Remove",
+      "confirmRemove": "Confirm remove",
+      "revoke": "Revoke",
+      "confirmRevoke": "Revoke machine",
+      "revokeHint": "Everyone is disconnected and the machine cannot come back.",
+      "cancel": "Cancel",
+      "done": {
+        "rename": "Machine renamed.",
+        "removeMember": "Person removed.",
+        "revoke": "Machine revoked."
+      },
+      "error": {
+        "not_found": "That machine is gone.",
+        "not_allowed": "Only the owner of the machine or an admin can do that.",
+        "invalid_name": "Give the machine a name of up to 200 characters.",
+        "cannot_remove_owner": "The owner cannot be removed from their own machine.",
+        "generic": "Something went wrong. Try again."
+      }
     },
     "team": {
       "title": "Team",

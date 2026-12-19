@@ -77,6 +77,20 @@ A host that belongs to your team is not opened by link. Every member of the team
 - The owner of the host can turn sharing with the team off. Then only the owner can open it.
 - Removing someone from the host, lowering their role, removing them from the team or revoking the host takes effect at once. The person is disconnected, or loses editing, without reloading, and cannot come back. A revoked host closes for everyone.
 
+### See and manage your team's machines
+
+**Machines** in the sidebar of the dashboard at oh.feega.app lists the hosts of your team. The desktop app opens the same page from its sidebar.
+
+Each machine shows its name, its owner, whether it is **Own** (a computer of yours) or **Cloud**, whether it is **Online** or **Offline** with the last time Feega heard from it, its platform and version, and the people on it with their role, **Editor** or **Viewer**. A machine is **Online** when it was heard from in the last three minutes.
+
+The owner of a machine and the admins of the team can:
+
+- **Rename** it.
+- **Remove** a person from it. They are disconnected at once. The owner of a machine cannot be removed from it.
+- **Revoke** it, after a confirmation. Everyone is disconnected and the machine cannot come back.
+
+Everyone else on the team sees the machines but not these buttons. Adding a machine from the command line is coming soon, so a team with no machine yet sees what a team machine is and **Add this machine** marked as coming soon.
+
 ## Comments
 
 Anyone who signs in, **Editor** or **Viewer**, sees the **Comments** tab, last in the left bar. Select an element and press **C** or click **Comment** to leave one, or **Reply** under a comment. The comment carries the author's own name and shows at once in your editor, where **Comments** lights up with a count, and in everyone else's. Guests who joined with **Not now** can read comments but not write them. Only you can resolve a comment or publish a review round.
