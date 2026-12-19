@@ -5,7 +5,7 @@ import AiPanel from './AiPanel.svelte';
 import { ai, aiDraft } from './ai-state.svelte';
 import FlowsEmpty from './FlowsEmpty.svelte';
 import type { AcpAgent } from '../host/ai/acp-agents';
-import { FLOWS_ASK_LABEL, FLOWS_EMPTY_TITLE, FLOWS_PROMPT, hintShown } from './flows-ask';
+import { AGENT_FLOWS_PROMPT, FLOWS_ASK_LABEL, FLOWS_EMPTY_TITLE, FLOWS_PROMPT, hintShown } from './flows-ask';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -50,6 +50,15 @@ describe('the hint of an empty Flows view', () => {
     (document.querySelector('[data-testid="flows-empty-ask"]') as HTMLElement).click();
 
     expect(onask).toHaveBeenCalledWith(FLOWS_PROMPT);
+  });
+
+  it('hands the agent flows prompt over when the secondary button is clicked', () => {
+    const onask = vi.fn();
+    mountHint({ onask });
+
+    (document.querySelector('[data-testid="flows-ask-agent"]') as HTMLElement).click();
+
+    expect(onask).toHaveBeenCalledWith(AGENT_FLOWS_PROMPT);
   });
 
   it('shows the logo of Claude when no agent is chosen yet', () => {

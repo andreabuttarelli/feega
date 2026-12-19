@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ai } from './ai-state.svelte';
   import { markOf } from './ai-view';
-  import { FLOWS_ASK_LABEL, FLOWS_EMPTY_TITLE, FLOWS_PROMPT, hintAgentOf } from './flows-ask';
+  import { AGENT_FLOWS_ASK_LABEL, AGENT_FLOWS_PROMPT, FLOWS_ASK_LABEL, FLOWS_EMPTY_TITLE, FLOWS_PROMPT, hintAgentOf } from './flows-ask';
 
   type Props = { onask: (prompt: string) => void };
 
@@ -17,6 +17,7 @@
   </span>
   <span class="title">{FLOWS_EMPTY_TITLE}</span>
   <button type="button" class="ask" data-testid="flows-empty-ask" onclick={() => onask(FLOWS_PROMPT)}>{FLOWS_ASK_LABEL}</button>
+  <button type="button" class="ask secondary" data-testid="flows-ask-agent" onclick={() => onask(AGENT_FLOWS_PROMPT)}>{AGENT_FLOWS_ASK_LABEL}</button>
 </div>
 
 <style>
@@ -71,6 +72,11 @@
 
   .ask:hover {
     filter: brightness(1.1);
+  }
+
+  .ask.secondary {
+    background: var(--ui-input);
+    color: var(--ui-text);
   }
 
 

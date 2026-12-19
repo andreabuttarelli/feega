@@ -55,7 +55,8 @@
   import StickyNotes from './StickyNotes.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
   import type { FlowMark, Results } from './flow-status';
-  import { newNote, type LoadedFlow, type Note } from '../host/flow-record';
+  import { AgentProblemKind, newNote, type AgentFinding, type LoadedFlow, type Note } from '../host/flow-record';
+  import { AgentCheckKind, agentFindingPrompt } from './flow-agent-checks';
   import FlowArrows from './FlowArrows.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Play from '@lucide/svelte/icons/play';
@@ -691,6 +692,27 @@
       dock.record(runOf(summary, Date.now()));
     }
   });
+
+  const CHECK_KINDS: Record<AgentProblemKind, AgentCheckKind | null> = {
+    [AgentProblemKind.AmbiguousTarget]: AgentCheckKind.AmbiguousTarget,
+    [AgentProblemKind.UnlabelledControl]: AgentCheckKind.UnlabelledControl,
+    [AgentProblemKind.NoFeedback]: AgentCheckKind.NoFeedback,
+    [AgentProblemKind.SilentError]: AgentCheckKind.SilentError,
+    [AgentProblemKind.MissingStructure]: null
+  };
+
+  function fixAgent(flowName: string, finding: AgentFinding) {
+    const kind = CHECK_KINDS[finding.kind];
+    if (kind === null) {
+      const where = finding.selector ? ` (${finding.selector})` : finding.route ? ` (${finding.route})` : '';
+      const hint = finding.suggestion ?? 'Add clear semantic structure so agents can navigate this step.';
+      onask(`Fix ${finding.kind} in flow "${flowName}" at step ${finding.step + 1}${where}: ${finding.message} ${hint}`);
+      return;
+    }
+    const detail = finding.suggestion ? `${finding.message} ${finding.suggestion}` : finding.message;
+    const label = finding.route ?? `Step ${finding.step + 1}`;
+    onask(agentFindingPrompt(flowName, { kind, stepIndex: finding.step, label, src: finding.selector ?? null, detail }));
+  }
 
   const fixSwarm = (finding: Parameters<typeof swarmFixPrompt>[0]) => onask(swarmFixPrompt(finding, fileOf(finding.route)));
 
@@ -1497,7 +1519,7 @@
 >
   {#snippet world()}
     <SectionLabels sections={auto.sections} login={auto.login} />
-    <RecordedFlows cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} {replaying} onopen={openRecorded} {onreplay} {onretake} {onbranch} {onsignin} {signinIcon} hasAccount={account !== null} />
+    <RecordedFlows cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} {replaying} onopen={openRecorded} {onreplay} {onretake} {onbranch} onfix={fixAgent} {onsignin} {signinIcon} hasAccount={account !== null} />
     <StickyNotes notes={focus === null ? notes : []} scale={view.scale} onchange={onnotes} />
     <VariantBand cards={band.cards} active={pageVariants?.active ?? null} onpick={pickedVariant} />
     {#each focus === null ? layout.rows : [] as row (row.route)}

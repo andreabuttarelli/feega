@@ -1,5 +1,5 @@
 import { isLoginPath } from '../login-page';
-import { StepKind, type LoadedFlow, type Step, type StepBox, type Viewport } from '../host/flow-record';
+import { FlowAudience, StepKind, type AgentFinding, type LoadedFlow, type Step, type StepBox, type Viewport } from '../host/flow-record';
 import type { Bounds } from './canvas-layout';
 import { PHONE_MAX_WIDTH, RECORDED_CARD } from './flow-fold';
 import { crossOrigin } from './external-pages';
@@ -25,7 +25,7 @@ export const FRAME_GAP = 24;
 
 export type RecordedFork = { key: string; label: string; box: StepBox | null };
 
-export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null };
+export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null; findings: AgentFinding[] };
 
 const shapeOf = (viewport: Viewport) => (viewport.w <= PHONE_MAX_WIDTH ? { w: PHONE_CARD_W, h: Math.round((PHONE_CARD_W * viewport.h) / viewport.w) } : RECORDED_CARD);
 
@@ -37,7 +37,7 @@ const coverOf = (card: RecordedCard) => {
   return { k, dx: (card.width - card.viewport.w * k) / 2 };
 };
 
-export type RecordedRow = { slug: string; id: string; name: string; x: number; y: number; width: number; height: number; panelHeight: number; mark: FlowMark };
+export type RecordedRow = { slug: string; id: string; name: string; x: number; y: number; width: number; height: number; panelHeight: number; mark: FlowMark; audience: FlowAudience; findings: AgentFinding[] };
 
 export type RecordedBranch = { slug: string; id: string; name: string; parent: string; x: number; y: number; mark: FlowMark };
 
@@ -51,6 +51,8 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
   const { flow, images } = loaded;
   const branched = first > 0;
 
+  const allFindings = flow.findings ?? [];
+
   return flow.steps.flatMap((step, index) => {
     if (index < first) {
       return [];
@@ -58,8 +60,9 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
     const key = stepKey(flow.slug, index);
     const result = results[key];
     const at = column + index - first;
+    const findings = allFindings.filter((item) => item.step === index);
 
-    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport) }];
+    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height: shape.h, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport), findings }];
   });
 }
 
@@ -70,18 +73,30 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
   const all = flows.map((loaded) => loaded.flow);
   const tops = flows.filter((loaded) => parentOf(loaded.flow, all) === null);
 
+  const ID_PREFIX: Record<FlowAudience, string> = {
+    [FlowAudience.Human]: 'F',
+    [FlowAudience.Agent]: 'A'
+  };
+  const counts: Record<FlowAudience, number> = {
+    [FlowAudience.Human]: 0,
+    [FlowAudience.Agent]: 0
+  };
+
   let rowTop = origin.y;
-  for (const [position, top] of tops.entries()) {
+  for (const top of tops) {
     const { flow } = top;
+    const audience = flow.audience ?? FlowAudience.Human;
+    const findings = flow.findings ?? [];
+    counts[audience] += 1;
     const shape = shapeOf(flow.viewport);
     const cardsTop = rowTop + RECORDED_ROW_GAP / TITLE_SHARE;
     const own = flows.filter((loaded) => parentOf(loaded.flow, all) === flow);
     const extra = own.length * (shape.h + RECORDED_BRANCH_GAP);
     const columns = Math.max(flow.steps.length, ...own.map(branchColumns));
-    const id = `F${position + 1}`;
+    const id = `${ID_PREFIX[audience]}${counts[audience]}`;
     const markOf = (slug: string) => marks[slug] ?? FlowMark.None;
 
-    rows.push({ slug: flow.slug, id, name: flow.name, x: origin.x, y: rowTop, width: columns * shape.w + (columns - 1) * RECORDED_GAP, height: shape.h, panelHeight: RECORDED_ROW_GAP / TITLE_SHARE + shape.h + RECORDED_CAPTION + RECORDED_PANEL_PAD + extra, mark: markOf(flow.slug) });
+    rows.push({ slug: flow.slug, id, name: flow.name, x: origin.x, y: rowTop, width: columns * shape.w + (columns - 1) * RECORDED_GAP, height: shape.h, panelHeight: RECORDED_ROW_GAP / TITLE_SHARE + shape.h + RECORDED_CAPTION + RECORDED_PANEL_PAD + extra, mark: markOf(flow.slug), audience, findings });
     cards.push(...cardsOf({ loaded: top, first: 0, column: 0, top: cardsTop, shape, fork: null }, origin, results));
 
     for (const [order, branch] of own.entries()) {

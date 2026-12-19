@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StepKind, type Flow, type LoadedFlow } from '../host/flow-record';
+import { AgentProblemKind, FlowAudience, StepKind, type AgentFinding, type Flow, type LoadedFlow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, resultsOf } from './flow-status';
 import { PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows, FRAME_GAP } from './recorded-layout';
 
@@ -219,5 +219,61 @@ describe('recordedArrows routing', () => {
     const [first] = recordedArrows([a, b, blocker]);
 
     expect(crosses(first.d, blocker)).toBe(false);
+  });
+});
+
+describe('layoutRecorded agent flows and findings', () => {
+  const finding = (stepIndex: number, kind: AgentProblemKind, message: string): AgentFinding => ({
+    step: stepIndex,
+    kind,
+    message
+  });
+
+  const agentFlow = (slug: string, findings?: AgentFinding[]): LoadedFlow => {
+    const made = flow(slug);
+    made.flow.audience = FlowAudience.Agent;
+    if (findings) {
+      made.flow.findings = findings;
+    }
+
+    return made;
+  };
+
+  it('defaults human flows to human audience and empty findings', () => {
+    const { rows, cards } = layoutRecorded([flow('h')], ORIGIN, {}, {});
+
+    expect(rows[0].audience).toBe(FlowAudience.Human);
+    expect(rows[0].findings).toEqual([]);
+    expect(cards.every((c) => c.findings.length === 0)).toBe(true);
+  });
+
+  it('assigns A1, A2 to agent flows and F1, F2 to human flows independently', () => {
+    const branch = flow('ab');
+    branch.flow.from = { flow: 'a1', step: 2 };
+    const humanBranch = flow('hb');
+    humanBranch.flow.from = { flow: 'h1', step: 2 };
+
+    const { rows, branches } = layoutRecorded([flow('h1'), agentFlow('a1'), branch, flow('h2'), agentFlow('a2'), humanBranch], ORIGIN, {}, {});
+
+    expect(rows.map((r) => [r.slug, r.id, r.audience])).toEqual([
+      ['h1', 'F1', FlowAudience.Human],
+      ['a1', 'A1', FlowAudience.Agent],
+      ['h2', 'F2', FlowAudience.Human],
+      ['a2', 'A2', FlowAudience.Agent]
+    ]);
+    expect(branches.map((b) => [b.slug, b.id])).toEqual([
+      ['hb', 'F1.1'],
+      ['ab', 'A1.1']
+    ]);
+  });
+
+  it('propagates row findings and step-matching findings onto cards', () => {
+    const f0 = finding(0, AgentProblemKind.UnlabelledControl, 'No aria-label');
+    const f2a = finding(2, AgentProblemKind.NoFeedback, 'No visible update');
+    const f2b = finding(2, AgentProblemKind.SilentError, 'Failed silently');
+    const { rows, cards } = layoutRecorded([agentFlow('a', [f0, f2a, f2b])], ORIGIN, {}, {});
+
+    expect(rows[0].findings).toEqual([f0, f2a, f2b]);
+    expect(cards.map((c) => c.findings)).toEqual([[f0], [], [f2a, f2b]]);
   });
 });

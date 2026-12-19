@@ -1,17 +1,22 @@
 <script lang="ts">
+  import { FlowAudience, type AgentFinding } from '../host/flow-record';
   import { pending } from './pending';
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
 
-  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, onsignin, signinIcon, hasAccount = false }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, onfix = () => undefined, onsignin, signinIcon, hasAccount = false }: Props = $props();
+
+  const flowNameOf = (slug: string): string =>
+    rows.find((row) => row.slug === slug)?.name ?? branches.find((branch) => branch.slug === slug)?.name ?? slug;
 </script>
 
 {#each rows as row (row.slug)}
   <div class="panel" style={`left:${row.x - RECORDED_PANEL_PAD}px;top:${row.y}px;width:${row.width + RECORDED_PANEL_PAD * 2}px;height:${row.panelHeight}px`} data-testid="flow-panel"></div>
   <h2 class="row-label" style={`left:${row.x - RECORDED_PANEL_PAD / 2}px;top:${row.y + RECORDED_PANEL_PAD / 2}px`} data-testid="flow-row">
     <span class="pid">{row.id}</span>{row.name}
+    {#if row.audience === FlowAudience.Agent}<span class="audience" data-testid="flow-audience-badge">Agent</span>{/if}
     {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
     {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
     <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
@@ -36,6 +41,19 @@
       {#if !card.image}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
       <button type="button" class="branch" data-testid="flow-branch-from" title="Branch from here" aria-label="Branch from here" onclick={() => onbranch(card.flow, card.step)}>{card.radius === null ? 'Branch from here' : '⑂'}</button>
     </div>
+    {#if card.findings.length > 0}
+      <div class="findings" data-testid="agent-findings" title={card.findings.map((item) => item.message).join(' • ')}>
+        <span class="findings-badge" data-testid="agent-findings-badge">{card.findings.length} {card.findings.length === 1 ? 'finding' : 'findings'}</span>
+        <ul class="findings-list">
+          {#each card.findings as item (item.kind + ':' + item.message)}
+            <li class="finding-item">
+              <span class="finding-message">{item.message}</span>
+              <button type="button" class="finding-fix" data-testid="agent-finding-fix" onclick={() => onfix(flowNameOf(card.flow), item)}>Fix with agent</button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
   </figure>
 {/each}
 
@@ -275,5 +293,78 @@
 
   .empty {
     color: var(--ui-text-2);
+  }
+
+  .audience {
+    padding: 0.1em 0.6em;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
+    font-size: 0.65em;
+    font-weight: 500;
+  }
+
+  .findings {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 10px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 100%;
+    z-index: 2;
+  }
+
+  .findings-badge {
+    align-self: flex-start;
+    padding: 0.15em 0.65em;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-orange) 22%, var(--ui-panel));
+    color: var(--ui-orange);
+    font-size: max(var(--label), 20px);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .findings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 12%, transparent);
+    list-style: none;
+  }
+
+  .finding-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: max(var(--label), 20px);
+    color: var(--ui-text);
+  }
+
+  .finding-message {
+    min-width: 0;
+  }
+
+  .finding-fix {
+    flex: none;
+    padding: 0.15em 0.7em;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .finding-fix:hover {
+    background: var(--ui-input-hover);
   }
 </style>
