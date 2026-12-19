@@ -23,6 +23,7 @@
   import TemplateInput from '../../../packages/cms-ui/src/TemplateInput.svelte';
   import TranslationBadge from './TranslationBadge.svelte';
   import FormatSection from './FormatSection.svelte';
+  import { Unit } from './units';
   import type { FormatEdit } from '@feega/site-text/i18n-format';
   import type { FormatInfo } from '../host/content/formats';
   import type { TranslationInfo } from '../host/content/translations';
@@ -151,7 +152,9 @@
   const multi = $derived(others.length > 0);
   const sections = $derived(multi ? MULTI_SECTIONS : sectionsOf(role));
   const has = (s: Section) => sections.includes(s);
+  const DEFAULT_UNITS: Partial<Record<string, Unit>> = { 'line-height': Unit.Percent, 'letter-spacing': Unit.Percent };
   const context = $derived({ rem: pick.rem, em: parseFloat(pick.styles['font-size'] ?? '16') || 16, parent: pick.parentWidth, viewport: { w: pick.viewport, h: window.innerHeight } });
+  const fieldContext = (name: string) => (DEFAULT_UNITS[name] === Unit.Percent ? { ...context, parent: context.em } : context);
   const groupRows = (group: Group) => ROWS.filter((r) => r.group === group && r.mode === modes[group]) as NumberRow[];
   const SIDE_TITLE: Record<OffsetSide, string> = { [OffsetSide.Top]: 'Top', [OffsetSide.Right]: 'Right', [OffsetSide.Bottom]: 'Bottom', [OffsetSide.Left]: 'Left' };
   let offsetChoice = $state<{ source: string; on: Partial<Offsets> }>({ source: '', on: {} });
@@ -255,7 +258,7 @@
 
 {#snippet field(r: NumberRow, prefix = r.label, iconSvg = '', compact = false, twin: NumberRow | null = null)}
   {#snippet glyph()}<Icon svg={iconSvg} />{/snippet}
-  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : r.name === 'width' || r.name === 'height' ? (pick.styles[`${r.name}-mode`] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} {context} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
+  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : r.name === 'width' || r.name === 'height' ? (pick.styles[`${r.name}-mode`] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} start={DEFAULT_UNITS[r.name] ?? null} context={fieldContext(r.name)} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
 {/snippet}
 
 {#snippet segmented(r: Row, options: { value: string; label: string; icon: IconComponent }[])}

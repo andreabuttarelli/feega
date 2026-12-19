@@ -88,9 +88,10 @@ describe('units per property', () => {
     expect(UNITS_OF.padding).not.toContain(Unit.Auto);
   });
 
-  it('line height can be unitless, letter spacing defaults to em', () => {
+  it('line height and letter spacing default to percent', () => {
+    expect(UNITS_OF['line-height'][0]).toBe(Unit.Percent);
     expect(UNITS_OF['line-height']).toContain(Unit.None);
-    expect(UNITS_OF['letter-spacing'][0]).toBe(Unit.Em);
+    expect(UNITS_OF['letter-spacing'][0]).toBe(Unit.Percent);
   });
 
   it('the scrub step follows the unit', () => {

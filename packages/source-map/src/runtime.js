@@ -706,37 +706,48 @@ function colourVariables(element) {
     .filter((v) => isColour(element.ownerDocument, v.value));
 }
 
+const authoredCache = new WeakMap();
+const AUTHORED_CACHE_MS = 400;
+
 function hasAuthoredLength(element, prop) {
   const inline = element.style?.getPropertyValue(prop)?.trim();
   if (inline) {
     return inline !== 'auto';
   }
-  const sheets = element.ownerDocument.styleSheets ?? [];
-  for (let s = 0; s < sheets.length; s++) {
-    let rules;
-    try {
-      rules = sheets[s].cssRules;
-    } catch {
-      continue;
+  const now = Date.now();
+  let cached = authoredCache.get(element);
+  if (!cached || now - cached.at > AUTHORED_CACHE_MS) {
+    cached = { at: now, width: false, height: false };
+    const sheets = element.ownerDocument.styleSheets ?? [];
+    for (let s = 0; s < sheets.length; s++) {
+      let rules;
+      try {
+        rules = sheets[s].cssRules;
+      } catch {
+        continue;
+      }
+      if (!rules) {
+        continue;
+      }
+      collectAuthored(element, rules, cached);
+      if (cached.width && cached.height) {
+        break;
+      }
     }
-    if (!rules) {
-      continue;
-    }
-    if (rulesSetProp(element, rules, prop)) {
-      return true;
-    }
+    authoredCache.set(element, cached);
   }
-  return false;
+  return Boolean(cached[prop]);
 }
 
-function rulesSetProp(element, rules, prop) {
+function collectAuthored(element, rules, out) {
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i];
     if (rule.cssRules) {
       const media = rule.media?.mediaText;
       if (!media || element.ownerDocument.defaultView.matchMedia(media).matches) {
-        if (rulesSetProp(element, rule.cssRules, prop)) {
-          return true;
+        collectAuthored(element, rule.cssRules, out);
+        if (out.width && out.height) {
+          return;
         }
       }
       continue;
@@ -744,19 +755,29 @@ function rulesSetProp(element, rules, prop) {
     if (!rule.selectorText || !rule.style) {
       continue;
     }
-    const value = rule.style.getPropertyValue(prop)?.trim();
-    if (!value || value === 'auto') {
+    const w = !out.width ? rule.style.getPropertyValue('width')?.trim() : '';
+    const h = !out.height ? rule.style.getPropertyValue('height')?.trim() : '';
+    const hasW = Boolean(w && w !== 'auto');
+    const hasH = Boolean(h && h !== 'auto');
+    if (!hasW && !hasH) {
       continue;
     }
     try {
       if (element.matches(rule.selectorText)) {
-        return true;
+        if (hasW) {
+          out.width = true;
+        }
+        if (hasH) {
+          out.height = true;
+        }
+        if (out.width && out.height) {
+          return;
+        }
       }
     } catch {
       continue;
     }
   }
-  return false;
 }
 
 function designStyles(element) {

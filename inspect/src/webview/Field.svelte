@@ -59,13 +59,11 @@
       return draft;
     }
     const kept = held && px !== MIXED ? heldValue(held, px, Date.now()) : null;
-    if (kept !== null) {
-      return kept;
+    const effective = kept ?? px;
+    if (effective === MIXED || !lengthy || !context || isKeyword(chosen)) {
+      return effective;
     }
-    if (px === MIXED || !lengthy || !context || isKeyword(chosen)) {
-      return px;
-    }
-    return convert({ value: px, unit: Unit.Px }, chosen, context).value;
+    return convert({ value: effective, unit: Unit.Px }, chosen, context).value;
   });
   const fullText = $derived(radius && px !== MIXED && draft === null ? fullRadiusText(px) : null);
   const text = $derived(fullText ?? (shown === MIXED || isKeyword(chosen) ? '' : String(Number((shown as number).toFixed(DECIMALS)))));

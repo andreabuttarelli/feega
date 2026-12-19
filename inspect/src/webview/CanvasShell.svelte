@@ -878,7 +878,7 @@
 
   .shot {
     object-fit: cover;
-    object-position: top;
+    object-position: left top;
   }
 
   .shot,

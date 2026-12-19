@@ -163,6 +163,7 @@ const radiusRows: NumberRow[] = [
 ];
 
 const STROKE_WIDTH: Range = { min: 0, max: 8, step: 0.25 };
+const trackingCss = (value: string): string => (value.endsWith('%') ? `${Number((parseFloat(value) / 100).toFixed(4))}em` : value);
 
 const svgPaint = (property: string) => (value: string) => ({ prop: LiveProp.Class, family: arbitraryFamily(property), value: `[${property}:${value.replace(/\s+/g, '_')}]` });
 
@@ -184,7 +185,7 @@ const DESIGN_ROWS: Row[] = [
   ...boxRows(Group.Margin, LiveProp.Margin, SIGNED),
   { section: Section.Typography, name: 'font-family', label: 'Font', control: Control.Text, read: (s) => (s['font-family'] ?? '').split(',')[0].replace(/["']/g, '').trim(), preview: style('fontFamily'), change: family(ClassFamily.FontFamily, (v) => `font-['${v.trim().replace(/\s+/g, '_')}']`) },
   { section: Section.Typography, units: UNITS_OF['line-height'], name: 'line-height', label: 'Line', control: Control.Number, range: { min: 0, max: 400, step: 1 }, unit: 'px', read: (s) => px(s, 'line-height'), preview: style('lineHeight'), change: family(ClassFamily.Leading, (v) => `leading-[${v}]`) },
-  { section: Section.Typography, units: UNITS_OF['letter-spacing'], name: 'letter-spacing', label: 'Letter', control: Control.Number, range: { min: -100, max: 100, step: 1 }, unit: 'px', read: (s) => parseFloat(s['letter-spacing'] ?? '0') || 0, preview: style('letterSpacing'), change: family(ClassFamily.Tracking, (v) => `tracking-[${v}]`) },
+  { section: Section.Typography, units: UNITS_OF['letter-spacing'], name: 'letter-spacing', label: 'Letter', control: Control.Number, range: { min: -100, max: 100, step: 1 }, unit: 'px', read: (s) => parseFloat(s['letter-spacing'] ?? '0') || 0, preview: (v) => ({ letterSpacing: trackingCss(v) }), change: family(ClassFamily.Tracking, (v) => `tracking-[${trackingCss(v)}]`) },
   { section: Section.Typography, units: UNITS_OF['font-size'], name: 'font-size', label: 'Size', control: Control.Number, range: { min: 1, max: 400, step: 1 }, unit: 'px', read: (s) => px(s, 'font-size'), preview: pxStyle('fontSize'), change: prop(LiveProp.FontSize) },
   { section: Section.Typography, name: 'font-weight', label: 'Weight', control: Control.Choice, choices: WEIGHTS, read: (s) => s['font-weight'] ?? '', preview: style('fontWeight'), change: (value) => ({ prop: LiveProp.FontWeight, value }) },
   { section: Section.Typography, name: 'text-align', label: 'Align', control: Control.Choice, choices: Object.keys(ALIGN), read: (s) => keyOf(ALIGN, s['text-align']), preview: (v) => ({ textAlign: ALIGN[v] }), change: family(ClassFamily.TextAlign) },

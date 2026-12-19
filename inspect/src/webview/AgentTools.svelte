@@ -57,7 +57,7 @@
     gap: 6px;
   }
 
-  :global(.line) {
+  .tools :global(.line) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -72,7 +72,7 @@
     text-align: left;
   }
 
-  button:global(.line) {
+  .tools :global(button.line) {
     cursor: pointer;
   }
 

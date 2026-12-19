@@ -239,7 +239,24 @@
 
 
   const LIVE_RETAKE_MS = 1500;
+  const INVALIDATE_DEBOUNCE_MS = 400;
   const retakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const pendingInvalid = new Set<string>();
+  let invalidTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const scheduleInvalidate = (keys: string[]) => {
+    keys.forEach((key) => pendingInvalid.add(key));
+    if (pendingInvalid.size === 0) {
+      return;
+    }
+    clearTimeout(invalidTimer);
+    invalidTimer = setTimeout(() => {
+      const next = [...pendingInvalid];
+      pendingInvalid.clear();
+      queue.invalidate(next.filter((key) => shownIframe(key) === null));
+      refreshing = queue.stale();
+    }, INVALIDATE_DEBOUNCE_MS);
+  };
 
   const shownIframe = (key: string) => document.querySelector<HTMLIFrameElement>(`[data-testid=pages-canvas] [data-key="${key}"] iframe.shown`);
 
@@ -260,7 +277,10 @@
     );
   }
 
-  onDestroy(() => retakeTimers.forEach(clearTimeout));
+  onDestroy(() => {
+    retakeTimers.forEach(clearTimeout);
+    clearTimeout(invalidTimer);
+  });
 
   const wanted = (f: CanvasFrame) => f.target !== null && !cards.needsSignIn(f) && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
 
@@ -294,9 +314,8 @@
       seen = changed;
       const keys = pageKeysOf(layout.frames, changed.files);
       const pictures = [...new Set([...keys, ...changedPictures([...queue.snaps.keys()], changed.files)])];
-      queue.invalidate(pictures.filter((key) => shownIframe(key) === null));
+      scheduleInvalidate(pictures);
       pictures.forEach(retakeLive);
-      refreshing = queue.stale();
       rerun(keys.filter((key) => layout.frames.some((f) => f.key === key && f.variant && cards.isCard(f))));
     }
   });
@@ -1080,22 +1099,43 @@
 
   let aimSeq = 0;
   let aimedKey = '';
+  let aimRaf = 0;
+  let aimInFlight = false;
+  let aimPending: { frame: CanvasFrame; x: number; y: number; rect: DOMRect } | null = null;
 
-  async function aim(frame: CanvasFrame, e: PointerEvent) {
-    if (e.buttons !== 0 || !cards.isCard(frame) || cards.holdBack(frame) || !bridge.ready(frame.key)) {
+  async function flushAim() {
+    aimRaf = 0;
+    if (aimInFlight || !aimPending) {
       return;
     }
+    const job = aimPending;
+    aimPending = null;
+    const { frame, x, y, rect } = job;
     if (aimed && aimed.card !== frame.key) {
       aimed = null;
     }
     const seq = ++aimSeq;
     aimedKey = frame.key;
-    const point = pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width);
+    aimInFlight = true;
+    const point = pointInCard({ x, y }, rect, frame.width);
     const found = await bridge.at(frame.key, point);
-    if (seq !== aimSeq || aimedKey !== frame.key) {
+    aimInFlight = false;
+    if (seq === aimSeq && aimedKey === frame.key) {
+      aimed = isElement(found) ? { card: frame.key, pick: found } : null;
+    }
+    if (aimPending && !aimRaf) {
+      aimRaf = requestAnimationFrame(() => void flushAim());
+    }
+  }
+
+  function aim(frame: CanvasFrame, e: PointerEvent) {
+    if (e.buttons !== 0 || !cards.isCard(frame) || cards.holdBack(frame) || !bridge.ready(frame.key)) {
       return;
     }
-    aimed = isElement(found) ? { card: frame.key, pick: found } : null;
+    aimPending = { frame, x: e.clientX, y: e.clientY, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() };
+    if (!aimRaf) {
+      aimRaf = requestAnimationFrame(() => void flushAim());
+    }
   }
   const askContext = $derived(pickedCard ? askViewOf(picks.list.map((one) => one.pick), { route: pickedCard.route, width: pickedCard.width, size: pickedCard.size }) : null);
 
