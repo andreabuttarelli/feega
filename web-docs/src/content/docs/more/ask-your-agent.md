@@ -65,7 +65,24 @@ If you changed one of those files yourself after the run started, Feega lists it
 
 An approved run is one commit on the session ref, titled `Feega by agent: <your request>`, with the trailer `Co-authored-by: <agent> (via Feega) <noreply@feega.app>`. [Apply](/editing/feega-sessions/) carries the same trailer into the commit on your branch.
 
-Feega removes the copy and its branch when you approve or reject, and removes any left over by a crash the next time it opens. It never uses `git stash`, `git reset --hard` or `git clean`.
+Feega removes the copy and its branch when you approve or reject, and removes any left over by a crash the next time it opens. A copy whose run is still working or waiting for review is kept when you close the editor, see [Agents keep running](#agents-keep-running). It never uses `git stash`, `git reset --hard` or `git clean`.
+
+## Agents keep running
+
+A running agent survives closing the VS Code window, reloading the extension and quitting the desktop app. Each run lives in a small background process that owns the agent, so closing the editor does not close the agent. Nothing goes through tmux, and it works on macOS, Linux and Windows.
+
+When you reopen the editor and the project, Feega finds the run by its chat, replays what the agent did while you were away and keeps streaming from there. A permission the agent asked for while you were away is still waiting, and shows up for you to answer. A run that finished while you were away keeps its answer and its review row: the files changed show as usual and you can approve or reject them. If your system allows notifications, Feega also tells you the agent finished.
+
+The background process exits 10 minutes after its run ends if you have not reopened the editor, and Feega removes leftover files of processes that are gone the next time it opens. Rejecting a run, deleting its chat or switching the chat to another agent stops only that run. While nobody is attached, the agent can read and write files inside its own copy; edits it makes to your main checkout while the editor is closed are not recorded in **Changes**.
+
+The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behavior:
+
+| Choice | What happens |
+| --- | --- |
+| **Even after the editor closes** (`always`) | The default, described above. |
+| **Only while the editor is open** (`whileOpen`) | Closing the editor stops the agent, as before. |
+
+The run's transcript is kept in `~/.feega/runs/<chat id>.jsonl` while the run lasts.
 
 ## Ask by voice
 

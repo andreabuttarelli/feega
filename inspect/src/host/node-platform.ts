@@ -1,3 +1,4 @@
+import { runsDirOf } from './agent-runs/detached/run-files';
 import { publishLocal } from './local-bridge/publish';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
@@ -238,6 +239,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     skillHint: nodeSkillHint(HintSurface.Terminal),
     localBridge: publishLocal,
     adapterDir: join(cacheRoot(env), ADAPTERS_DIR),
+    runsDir: runsDirOf(env),
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     dictationDir: join(cacheRoot(env), DICTATION_DIR),
     backupHome: homedir(),

@@ -2102,3 +2102,13 @@ Segnale: `Cmd+Z` dopo un cambio progetto non fa niente o scrive nel progetto sba
 
 ### Un campo nuovo della risposta del replay sparisce prima di arrivare al flusso
 Segnale: il test del replay passa con un driver finto, ma nel pannello il campo (`toggle`, `scrollY`) non c'è mai. Mossa: la risposta della pagina passa da `replayOnFrame` in `canvas-shot.ts`, che ricopia solo i campi che conosce; aggiungi il campo lì con un test, e ogni modulo nuovo di `packages/source-map` va anche in `inspect/src/host/bridge-files.json` (`bridge-files.test.ts` lo controlla).
+
+## Agenti che sopravvivono all'editor
+
+### Due `connect` sulla stessa chat duplicano il transcript
+Segnale: alla riapertura il testo dell'agente compare due volte e la chat mostra "the agent supervisor
+stopped". Il supervisor serve un solo host: il secondo `attach` espelle il primo, e il primo ha già
+riprodotto il log. Causa: `list()` scalda la chat (`warm`) mentre `reattach` aspetta il ripristino dei
+worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di ogni `await`, così
+`warm` e `send` aspettano; il test `replays the run once even when the panel asks to list chats` lo tiene.
+

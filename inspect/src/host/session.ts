@@ -98,6 +98,9 @@ import { ignoredProblems } from './ignored-config';
 import { sessions, type Saved } from './git-session/sessions';
 import { AgentCheckout, checkoutOf } from './agent-runs/checkout';
 import { agentEntry } from './agent-runs/entry';
+import { detachedHost } from './agent-runs/detached/host';
+import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
+import { fileRunStore, savedProjects } from './agent-runs/run-store';
 import { RunStatus, type RunView } from './agent-runs/run-view';
 import { agentEdit } from './edit-destination/agent-edit';
 import { editDestination, type Saved as SavedDestination } from './edit-destination/controller';
@@ -499,13 +502,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return found ? [{ dir: found.dir, working: run.status === RunStatus.Working }] : [];
   });
+  const detached = platform.runsDir ? detachedHost(platform.launcher, platform.runsDir) : undefined;
+  const keepRunning = () => keepRunningOf(platform.settings()[SettingKey.KeepRunning]);
+  const outlivesEditor = (view: RunView) => detached !== undefined && keepRunning() === KeepRunning.Always && (view.status === RunStatus.Working || view.status === RunStatus.Review);
   const runsNow = platform.agentWorktrees
     ? runRouter({
         current: () => root,
+        saved: () => (platform.runsDir ? savedProjects(platform.runsDir) : []),
         post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         make: (project, publish) =>
           agentRuns({
             worktrees: worktreesAt(project),
+            store: platform.runsDir ? fileRunStore(platform.runsDir, project) : undefined,
             host: ghHost(project),
             branch: async () => (await gitEditTrees(project).probe()).branch,
             base: () => tipAt(project),
@@ -575,7 +583,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     alerts: agentAlerts,
     root: () => root,
     env: platform.ai?.env ?? (() => machineEnv()),
-    open: platform.ai?.open ?? openAcpAgent,
+    open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always ? detached.open : openAcpAgent)(launch, deps)),
+    detached,
     listed: platform.ai ? undefined : (agent) => (agent === AcpId.Codex ? codexListed() : null),
     confirm: (question, yes) => platform.confirm(question, yes),
     view: () => (viewNow ? viewBlock(viewNow) : null),
@@ -617,6 +626,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await postHistory();
     }
   });
+  detached && void ai.reattach();
   const approvals = new Map<string, Author>();
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
@@ -823,7 +833,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function rejectedRun(id: string) {
     await entry.leave();
     const chat = runsNow?.list().find((run) => run.id === id)?.chat;
-    await (chat ? ai.cancel(chat) : undefined);
+    await (chat ? ai.halt(chat) : undefined);
     await runsNow?.reject(id);
   }
 
@@ -2590,7 +2600,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       forgetOauth();
       close();
       ai.close();
-      await runsNow?.closeAll();
+      await runsNow?.closeAll(outlivesEditor);
       live.dispose();
       usages.dispose();
       classes.dispose();

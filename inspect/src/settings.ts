@@ -1,5 +1,6 @@
 import { POLICY_ROWS, Policy } from './host/ai/permission-policy';
 import { DEFAULT_DESTINATION, EDIT_DESTINATIONS, EditDestination } from './host/edit-destination/destination';
+import { DEFAULT_KEEP_RUNNING, KEEP_RUNNING, KeepRunning } from './host/agent-runs/detached/keep-running';
 import { AGENT_CHECKOUTS, AgentCheckout, DEFAULT_CHECKOUT } from './host/agent-runs/checkout';
 import { ChatDetail, DETAIL_DEFAULT, DETAIL_RULES } from './chat-detail';
 
@@ -22,7 +23,8 @@ export enum SettingKey {
   AutoReplayFlows = 'feegaInspect.autoReplayFlows',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
-  AgentCheckout = 'feegaInspect.agentCheckout'
+  AgentCheckout = 'feegaInspect.agentCheckout',
+  KeepRunning = 'feega.agents.keepRunning'
 }
 
 export enum StylingChoice {
@@ -138,6 +140,13 @@ export const SETTINGS: SettingRow[] = [
     hint: 'A separate worktree: an agent edits a copy of your project and nothing lands until you approve. The main checkout: it edits your files directly, like a normal chat; the changes show up in Changes, where you can undo them. Fixes Feega starts on its own then run one at a time.',
     fallback: DEFAULT_CHECKOUT,
     choices: Object.values(AgentCheckout).map((value) => ({ value, label: AGENT_CHECKOUTS[value].label }))
+  },
+  {
+    key: SettingKey.KeepRunning, group: SettingGroup.Agents,
+    label: 'Agents keep running',
+    hint: 'Even after the editor closes: a running agent carries on when you close the window, reload the extension or quit the app, and the chat picks it up when you reopen. Only while the editor is open: closing the editor stops the agent.',
+    fallback: DEFAULT_KEEP_RUNNING,
+    choices: Object.values(KeepRunning).map((value) => ({ value, label: KEEP_RUNNING[value].label }))
   },
   {
     key: SettingKey.EditDestination, group: SettingGroup.General,

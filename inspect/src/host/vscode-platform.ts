@@ -1,3 +1,4 @@
+import { runsDirOf } from './agent-runs/detached/run-files';
 import { publishLocal } from './local-bridge/publish';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -221,6 +222,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     secrets: context.secrets,
     iconsDir: join(context.globalStorageUri.fsPath, 'browser-icons'),
     adapterDir: join(context.globalStorageUri.fsPath, 'adapters'),
+    runsDir: runsDirOf(),
     chatImagesDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'chat-images'),
     dictationDir: join(context.globalStorageUri.fsPath, 'dictation'),
     backupHome: homedir(),

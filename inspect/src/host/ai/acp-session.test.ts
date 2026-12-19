@@ -29,6 +29,8 @@ const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | 
   const session = await openAcpAgent(
     { command: process.execPath, args: [FAKE, ...flags] },
     {
+      chat: 'c1',
+      from: 0,
       cwd: dir,
       resume,
       preferred,
@@ -432,7 +434,7 @@ describe('a misbehaving agent', () => {
   it('reports the first stderr line when the agent dies on start', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'acp-'));
     const events: AgentEvent[] = [];
-    const deps = { cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: (e: AgentEvent) => events.push(e), files: { read: async () => '', write: async () => undefined } };
+    const deps = { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: (e: AgentEvent) => events.push(e), files: { read: async () => '', write: async () => undefined } };
 
     await expect(openAcpAgent({ command: process.execPath, args: [FAKE, 'crash=Unknown arguments: acp'] }, deps)).rejects.toThrow('the agent exited (1): Unknown arguments: acp');
   });

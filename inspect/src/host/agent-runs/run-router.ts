@@ -1,10 +1,11 @@
 import type { AgentRuns, Ending } from './runs';
-import type { RunView } from './run-view';
+import { RunStatus, type RunView } from './run-view';
 import type { Checkout } from './worktrees';
 
 export type RouterDeps = {
   make: (project: string, post: (runs: RunView[]) => unknown) => AgentRuns;
   current: () => string;
+  saved?: () => string[];
   post: (runs: RunView[]) => unknown;
 };
 
@@ -111,10 +112,33 @@ export function runRouter(deps: RouterDeps) {
     chatProjects.forEach((owned) => owned.forEach((run, project) => run === id && owned.delete(project)));
   }
 
-  async function closeAll() {
-    await Promise.all([...homes.values()].map((home) => home.runs.closeAll()));
+  async function closeAll(keeping?: (view: RunView) => boolean) {
+    await Promise.all([...homes.values()].map((home) => home.runs.closeAll(keeping)));
     [...ownerOf.keys()].forEach(forget);
   }
+
+  async function restore() {
+    for (const project of deps.saved?.() ?? []) {
+      const home = homeAt(project);
+      await home.runs.restored();
+      for (const view of home.runs.list()) {
+        const checkout = home.runs.checkoutOf(view.id);
+        if (!checkout || ownerOf.has(view.id)) {
+          continue;
+        }
+
+        ownerOf.set(view.id, home);
+        checkouts.set(view.id, checkout);
+        view.chat && chatRuns.set(view.chat, [...idsOf(view.chat), view.id]);
+      }
+    }
+  }
+
+  let restoring: Promise<void> | null = null;
+
+  const restored = () => (restoring ??= restore());
+
+  const working = (chat: string): boolean => homesOfChat(chat).some((home) => home.runs.list().some((run) => run.chat === chat && run.status === RunStatus.Working));
 
   const enterable = (id: string) => homeOfRun(id)?.runs.enterable(id) ?? null;
 
@@ -129,6 +153,8 @@ export function runRouter(deps: RouterDeps) {
     approve,
     reject,
     closeAll,
+    restored,
+    working,
     enterable,
     list,
     dirOf,

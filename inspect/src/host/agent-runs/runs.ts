@@ -1,4 +1,5 @@
 import { fileDiffOf } from '../change-diff';
+import type { RunStore, SavedRun } from './run-store';
 import { FileKind, RunStatus, type RunFile, type RunPullRequest, type RunView } from './run-view';
 import type { Checkout, Delta, Worktrees } from './worktrees';
 
@@ -19,6 +20,7 @@ export type RunHost = {
 
 export type RunsDeps = {
   host?: RunHost;
+  store?: RunStore;
   branch?: () => Promise<string | null>;
   worktrees: Worktrees;
   base: () => Promise<string | null>;
@@ -34,6 +36,14 @@ const NUL = 0;
 const TITLE_MAX = 72;
 const COMMIT_SUBJECT_MAX = 72;
 const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying];
+
+const RESTORED_AS: Record<RunStatus, RunStatus> = {
+  [RunStatus.Working]: RunStatus.Working,
+  [RunStatus.Review]: RunStatus.Review,
+  [RunStatus.Applying]: RunStatus.Review,
+  [RunStatus.Conflict]: RunStatus.Review,
+  [RunStatus.Failed]: RunStatus.Failed
+};
 
 const titleOf = (prompt: string): string => {
   const line = prompt.split('\n')[0].trim();
@@ -63,7 +73,19 @@ export function agentRuns(deps: RunsDeps) {
   const table = new Map<string, Row>();
   const chats = new Map<string, string>();
 
-  const publish = () => deps.post([...table.values()].map((row) => structuredClone(row.view)));
+  const savedOf = (row: Row, chat: string): Omit<SavedRun, 'project'> => {
+    const { id, agent, prompt, status, summary, plan, note, pr } = row.view;
+
+    return { id, chat, agent, prompt, status, summary, plan, note, pr, checkout: row.checkout };
+  };
+
+  const publish = () => {
+    for (const row of table.values()) {
+      row.view.chat && deps.store?.save(savedOf(row, row.view.chat));
+    }
+
+    deps.post([...table.values()].map((row) => structuredClone(row.view)));
+  };
 
   const rowOfChat = (chat: string): Row | undefined => {
     const id = chats.get(chat);
@@ -73,12 +95,48 @@ export function agentRuns(deps: RunsDeps) {
 
   const drop = async (row: Row) => {
     table.delete(row.view.id);
+    deps.store?.forget(row.view.id);
     for (const [chat, id] of chats) {
       id === row.view.id && chats.delete(chat);
     }
     await deps.worktrees.remove(row.checkout).catch(() => undefined);
     publish();
   };
+
+  async function adopted(saved: SavedRun): Promise<Row> {
+    const status = RESTORED_AS[saved.status];
+    const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: saved.note, pr: saved.pr } };
+    if (status !== RunStatus.Review) {
+      return row;
+    }
+
+    const delta = await deps.worktrees.delta(row.checkout).catch((error: Error) => error);
+    delta instanceof Error ? Object.assign(row.view, { status: RunStatus.Failed, note: delta.message }) : (row.view.files = delta.map(fileOf));
+
+    return row;
+  }
+
+  async function restore() {
+    const stored = deps.store?.load() ?? [];
+    if (!stored.length) {
+      return;
+    }
+
+    const present = new Set((await deps.worktrees.leftovers().catch(() => [])).map((left) => left.id));
+    for (const saved of stored) {
+      if (!present.has(saved.id)) {
+        deps.store?.forget(saved.id);
+        continue;
+      }
+
+      table.set(saved.id, await adopted(saved));
+      chats.set(saved.chat, saved.id);
+    }
+
+    publish();
+  }
+
+  const restoring = restore();
 
   async function begin(agent: string, prompt: string): Promise<Checkout | null> {
     const base = await deps.base();
@@ -225,18 +283,19 @@ export function agentRuns(deps: RunsDeps) {
     return row ? { dir: row.checkout.dir, agent: row.view.agent, working: row.view.status === RunStatus.Working } : null;
   }
 
-  async function closeAll() {
-    await Promise.all([...table.values()].map(drop));
+  async function closeAll(keeping: (view: RunView) => boolean = () => false) {
+    await Promise.all([...table.values()].filter((row) => !keeping(row.view)).map(drop));
     await sweep();
   }
 
   async function sweep() {
+    await restoring;
     const known = new Set([...table.keys()]);
     const stale = (await deps.worktrees.leftovers().catch(() => [])).filter((left) => !known.has(left.id));
     await Promise.all(stale.map((left) => deps.worktrees.remove(left).catch(() => undefined)));
   }
 
-  return { begin, attach, began, ended, approve, reject, closeAll, sweep, show: publish, dirOf: (chat: string) => rowOfChat(chat)?.checkout.dir ?? null, enterable, list: () => [...table.values()].map((row) => row.view) };
+  return { begin, attach, began, ended, approve, reject, closeAll, sweep, restored: () => restoring, checkoutOf: (id: string) => table.get(id)?.checkout ?? null, show: publish, dirOf: (chat: string) => rowOfChat(chat)?.checkout.dir ?? null, enterable, list: () => [...table.values()].map((row) => row.view) };
 }
 
 export type AgentRuns = ReturnType<typeof agentRuns>;

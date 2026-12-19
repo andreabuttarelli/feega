@@ -114,6 +114,7 @@ export type Platform = Transport & {
   browserSignIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password };
   agents?: () => AgentId[];
   adapterDir?: string;
+  runsDir?: string;
   chatImagesDir?: string;
   dictationDir?: string;
   backupHome?: string;

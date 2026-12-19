@@ -211,6 +211,15 @@
           ],
           "description": "Where AI agents work. A separate worktree: an agent edits a copy of your project and nothing lands until you approve. The main checkout: it edits your files directly, like a normal chat, and the changes show up in Changes with undo."
         },
+        "feega.agents.keepRunning": {
+          "type": "string",
+          "default": "always",
+          "enum": [
+            "whileOpen",
+            "always"
+          ],
+          "description": "Whether a running AI agent outlives the editor. Always: it carries on after you close the window, reload the extension or quit the app, and the chat picks it up when you reopen. WhileOpen: closing the editor stops it."
+        },
         "feegaInspect.editDestination": {
           "type": "string",
           "default": "current-branch",

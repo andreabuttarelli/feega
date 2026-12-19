@@ -59,12 +59,15 @@ export type AgentSession = {
   id: string;
   resumed: boolean;
   images: boolean;
+  working: boolean;
+  seen: () => number;
   send: (prompt: string, images?: Picture[]) => Promise<void>;
   cancel: () => Promise<void>;
   answer: (id: string, optionId: string | null) => void;
   setMode: (id: string) => Promise<void>;
   setConfig: (id: string, value: string) => Promise<void>;
   close: () => void;
+  stop: () => void;
 };
 
 export type AgentFiles = {
@@ -76,6 +79,6 @@ export type Launch = { command: string; args: string[]; env?: Record<string, str
 
 export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> } | { name: string; type: 'http' | 'sse'; url: string; headers: Record<string, string> };
 
-export type AgentDeps = { cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Policy; emit: (event: AgentEvent) => void };
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Policy; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

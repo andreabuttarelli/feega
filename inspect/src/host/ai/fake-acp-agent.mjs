@@ -92,6 +92,19 @@ const handlers = {
     return 'end_turn';
   },
   wait: () => new Promise((resolve) => (cancelled = resolve)),
+  slow: async (cx, ms) => {
+    await cx.client.notify(methods.client.session.update, chunk('start'));
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    await cx.client.notify(methods.client.session.update, chunk('end'));
+    return 'end_turn';
+  },
+  later: async (cx, ms) => {
+    await cx.client.notify(methods.client.session.update, chunk('start'));
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    put(join(process.cwd(), 'later.txt'));
+    await cx.client.notify(methods.client.session.update, chunk('end'));
+    return 'end_turn';
+  },
   park: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('parked'));
     return new Promise((resolve) => (cancelled = resolve));

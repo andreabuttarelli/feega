@@ -291,10 +291,12 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
-  return {
+  const session: AgentSession = {
     id: sessionId,
     resumed: resumed !== null,
     images: takesImages,
+    working: false,
+    seen: () => 0,
     send: async (prompt, images = []) => {
       try {
         const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: promptBlocks(prompt, images, takesImages) });
@@ -317,6 +319,9 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       closing = true;
       connection.close();
       child.kill();
-    }
+    },
+    stop: () => session.close()
   };
+
+  return session;
 };

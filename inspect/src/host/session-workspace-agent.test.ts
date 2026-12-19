@@ -73,7 +73,7 @@ async function started(files: Record<string, string>, stored: Record<string, unk
   const launched: AgentDeps[] = [];
   let handle: (m: HostMessage) => unknown = () => undefined;
   const env: AgentEnv = { path: ['/bin'], home: '/home/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] };
-  const session: AgentSession = { id: 's', resumed: false, images: false, send: async (prompt) => void prompts.push(prompt), cancel: async () => undefined, answer: () => undefined, setMode: async () => undefined, setConfig: async () => undefined, close: () => undefined };
+  const session: AgentSession = { id: 's', resumed: false, images: false, working: false, seen: () => 0, send: async (prompt) => void prompts.push(prompt), cancel: async () => undefined, answer: () => undefined, setMode: async () => undefined, setConfig: async () => undefined, close: () => undefined, stop: () => undefined };
   const opener: OpenAgent = async (_launch, deps) => (launched.push(deps), deps.emit({ kind: AgentEventKind.Done, reason: 'ready' }), session);
   const home = mkdtempSync(join(tmpdir(), 'feega-ws-agent-home-'));
   const platform = {
