@@ -4095,6 +4095,7 @@ import { canvasSurface } from './canvas-surface';
   const shoot = (selection: boolean) => bridge.capture(selection && picked ? picked.source : null, picked?.instanceIndex);
 
   const VISUAL_WAIT_MS = 100;
+  const visualScope = $derived(activeCard ?? String(size));
   const instanceOfText = (text: string) => (picked && sourceText(picked.source) === text ? picked.instanceIndex : 0);
   const visualCapture = visualShots({
     shoot: async (text) => {
@@ -4108,14 +4109,15 @@ import { canvasSurface } from './canvas-surface';
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     keep: (change, before, after) => void downscaledPair({ before, after }).then((pair) => toHost({ kind: ToHost.VisualShots, change, ...pair }))
   });
-  onWrite((at) => visualCapture.writing(at));
+  onWrite((at) => visualCapture.writing(at, visualScope));
 
   $effect(() => {
     const at = picked ? sourceText(picked.source) : null;
+    const scope = visualScope;
     if (!bridged) {
       return;
     }
-    const timer = setTimeout(() => void visualCapture.baseline(at), VISUAL_WAIT_MS);
+    const timer = setTimeout(() => void visualCapture.baseline(at, scope), VISUAL_WAIT_MS);
     return () => clearTimeout(timer);
   });
 

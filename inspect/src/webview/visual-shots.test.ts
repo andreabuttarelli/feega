@@ -98,6 +98,17 @@ describe('visualShots', () => {
     expect(kept).toEqual([{ change: 7, before: null, after: 'pic-2' }]);
   });
 
+  it('keeps separate baselines per device scope so a phone edit never pairs with a desktop before', async () => {
+    const { shots, kept } = setup({ shots: ['desktop-before', 'phone-before', 'phone-after'] });
+
+    await shots.baseline(HERO, '/::desktop');
+    await shots.baseline(HERO, '/::phone');
+    shots.writing(HERO, '/::phone');
+    await shots.settled(9);
+
+    expect(kept).toEqual([{ change: 9, before: 'phone-before', after: 'phone-after' }]);
+  });
+
   it('keeps the edit with no after picture when the page never gave the element back', async () => {
     const { shots, kept } = setup({ found: () => new Promise(() => undefined) });
 

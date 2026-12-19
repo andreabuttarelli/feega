@@ -5,35 +5,36 @@ const KEPT_BASELINES = 8;
 const PAGE_ROOT = /^\((?:html|page|body)\)/;
 
 type Deps = {
-  shoot: (source: string) => Promise<string | null>;
-  found: (source: string) => Promise<boolean>;
+  shoot: (source: string, scope: string) => Promise<string | null>;
+  found: (source: string, scope: string) => Promise<boolean>;
   wait: (ms: number) => Promise<void>;
   keep: (change: number, before: string | null, after: string | null) => void;
 };
 
-type Ticket = { source: string; before: string | null };
+type Ticket = { source: string; scope: string; before: string | null };
 
 const shootable = (source: string | null): source is string => source !== null && !PAGE_ROOT.test(source);
+const keyOf = (source: string, scope: string) => (scope ? `${scope}|${source}` : source);
 
 export function visualShots({ shoot, found, wait, keep }: Deps) {
   const bases = new Map<string, string>();
   const tickets: Ticket[] = [];
   let line: Promise<void> = Promise.resolve();
 
-  const safeShoot = (source: string): Promise<string | null> => shoot(source).catch(() => null);
+  const safeShoot = (source: string, scope: string): Promise<string | null> => shoot(source, scope).catch(() => null);
 
-  const remember = (source: string, png: string) => {
-    bases.delete(source);
-    bases.set(source, png);
+  const remember = (key: string, png: string) => {
+    bases.delete(key);
+    bases.set(key, png);
     const oldest = bases.keys().next().value;
     if (bases.size > KEPT_BASELINES && oldest !== undefined) {
       bases.delete(oldest);
     }
   };
 
-  const refound = async (source: string): Promise<boolean> => {
+  const refound = async (source: string, scope: string): Promise<boolean> => {
     for (let attempt = 0; attempt < FOUND_TRIES; attempt++) {
-      const seen = await Promise.race([found(source).catch(() => false), wait(FOUND_TIMEOUT_MS).then(() => false)]);
+      const seen = await Promise.race([found(source, scope).catch(() => false), wait(FOUND_TIMEOUT_MS).then(() => false)]);
       if (seen) {
         return true;
       }
@@ -43,13 +44,17 @@ export function visualShots({ shoot, found, wait, keep }: Deps) {
     return false;
   };
 
-  async function baseline(source: string | null) {
-    if (!shootable(source) || bases.has(source)) {
+  async function baseline(source: string | null, scope = '') {
+    if (!shootable(source)) {
       return;
     }
-    const png = await safeShoot(source);
+    const key = keyOf(source, scope);
+    if (bases.has(key)) {
+      return;
+    }
+    const png = await safeShoot(source, scope);
     if (png !== null) {
-      remember(source, png);
+      remember(key, png);
     }
   }
 
@@ -58,17 +63,17 @@ export function visualShots({ shoot, found, wait, keep }: Deps) {
     if (!ticket) {
       return;
     }
-    const { source, before } = ticket;
-    const after = shootable(source) && (await refound(source)) ? await safeShoot(source) : null;
+    const { source, scope, before } = ticket;
+    const after = shootable(source) && (await refound(source, scope)) ? await safeShoot(source, scope) : null;
     keep(change, before, after);
     if (after !== null) {
-      remember(source, after);
+      remember(keyOf(source, scope), after);
     }
   }
 
   return {
     baseline,
-    writing: (source: string) => void tickets.push({ source, before: shootable(source) ? (bases.get(source) ?? null) : null }),
+    writing: (source: string, scope = '') => void tickets.push({ source, scope, before: shootable(source) ? (bases.get(keyOf(source, scope)) ?? null) : null }),
     refused: () => void tickets.shift(),
     settled: (change: number): Promise<void> => (line = line.then(() => finish(change)))
   };
