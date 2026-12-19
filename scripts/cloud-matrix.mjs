@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { chromium, devices, webkit } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
@@ -19,7 +19,10 @@ const MIN_STYLED_ELEMENTS = 2;
 const HOME_WAIT_MS = 15000;
 const MAX_CONTENT = 20000;
 const BROWSER_MARGIN = '8px';
-const LOG_TAIL = 2500;
+const LOG_TAIL = Number(process.env.LOG_TAIL ?? 2500);
+const APP_TEXT_CHARS = 300;
+const BAKE = process.env.BAKE ?? '';
+const BAKE_WAIT_MS = 90000;
 const INJECT = process.env.INJECT ?? '';
 const INJECTED_STATUS = 502;
 const MEMORY = Boolean(process.env.MEMORY);
@@ -89,6 +92,33 @@ const token = () => execSync('gh auth token').toString().trim();
 async function privateTarball(repo) {
   const response = await fetch(`https://api.github.com/repos/${repo}/tarball/HEAD`, { headers: { authorization: `Bearer ${token()}` } });
   return Buffer.from(await response.arrayBuffer());
+}
+
+async function bake(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('*')].some((e) => e.shadowRoot?.getElementById('log')?.textContent?.includes('kept ')), null, { timeout: BAKE_WAIT_MS }).catch(() => undefined);
+  const rows = await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('feega-depcache', 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result.transaction('snapshots').objectStore('snapshots').getAll();
+          all.onsuccess = () =>
+            Promise.all(
+              all.result.map(
+                ({ key, bytes }) =>
+                  new Promise((done) => {
+                    const reader = new FileReader();
+                    reader.onload = () => done({ key, base64: String(reader.result).split(',')[1] });
+                    reader.readAsDataURL(new Blob([bytes]));
+                  })
+              )
+            ).then(resolve, reject);
+        };
+      })
+  );
+  mkdirSync(BAKE, { recursive: true });
+  rows.forEach(({ key, base64 }) => writeFileSync(`${BAKE}/${key}.bin`, Buffer.from(base64, 'base64')));
 }
 
 const measureFrame = (maxContent) => {
@@ -227,14 +257,17 @@ async function openOnce(context, origin, repo, tag) {
     clearInterval(sampler);
   }
   const settled = state === 'ready' ? await waitSettled(page, t0, repo) : { editorAt: null, appAt: null, measured: { editorInfo: null, appInfo: null } };
+  if (BAKE && state === 'ready') {
+    await bake(page);
+  }
   const info = await page
-    .evaluate(() => ({ phase: window.feegaCloud?.phase?.(), log: [...document.querySelectorAll('*')].map((e) => e.shadowRoot?.getElementById('log')?.textContent).find((t) => t != null) ?? '' }))
+    .evaluate(() => ({ phase: window.feegaCloud?.phase?.(), timings: { ...window.feegaCloud?.timings }, log: [...document.querySelectorAll('*')].map((e) => e.shadowRoot?.getElementById('log')?.textContent).find((t) => t != null) ?? '' }))
     .catch((e) => ({ phase: null, log: String(e) }));
   await page.screenshot({ path: `${OUT}/${tag}.png` }).catch(() => undefined);
   await page.close();
   const { editorInfo, appInfo } = settled.measured;
 
-  return { state, readyAt, editorAt: settled.editorAt, appAt: settled.appAt, editor: editorOk(editorInfo), app: appOk(appInfo), styled: appStyled(appInfo), home: homeShown(repo, appInfo?.content), log: info.log.slice(-LOG_TAIL), errors: errors.slice(0, 5), failedRequests: failedRequests.slice(0, 8), badResponses: badResponses.slice(0, 8) };
+  return { state, readyAt, timings: info.timings, appText: (appInfo?.content ?? '').slice(0, APP_TEXT_CHARS), editorAt: settled.editorAt, appAt: settled.appAt, editor: editorOk(editorInfo), app: appOk(appInfo), styled: appStyled(appInfo), home: homeShown(repo, appInfo?.content), log: info.log.slice(-LOG_TAIL), errors: errors.slice(0, 5), failedRequests: failedRequests.slice(0, 8), badResponses: badResponses.slice(0, 8) };
 }
 
 const [repo, profile] = process.argv.slice(2);
