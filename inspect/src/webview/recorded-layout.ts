@@ -28,7 +28,7 @@ export type RecordedFork = { key: string; label: string; box: StepBox | null };
 
 export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null; findings: AgentFinding[]; headless: boolean; kind: StepKind; endpoint?: string; detail?: string };
 
-const shapeOf = (viewport: Viewport) => (viewport.w <= PHONE_MAX_WIDTH ? { w: PHONE_CARD_W, h: Math.round((PHONE_CARD_W * viewport.h) / viewport.w) } : RECORDED_CARD);
+const shapeOf = (viewport: Viewport) => (viewport.w > 0 && viewport.w <= PHONE_MAX_WIDTH ? { w: PHONE_CARD_W, h: Math.round((PHONE_CARD_W * viewport.h) / viewport.w) } : RECORDED_CARD);
 
 const radiusOf = (viewport: Viewport) => (viewport.w <= PHONE_MAX_WIDTH ? Math.round(PHONE_CARD_W * PHONE_RADIUS_SHARE) : null);
 

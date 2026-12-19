@@ -95,6 +95,27 @@ describe('saveFlow and loadFlows', () => {
 
     await expect(saveFlow(root, flow(), [{ path: '../../evil.webp', data: `data:image/webp;base64,${PNG}` }])).rejects.toThrow();
   });
+
+  it('loads headless agent flows with zero viewport and empty image paths', async () => {
+    await fresh();
+    await mkdir(join(root, '.feega/flows'), { recursive: true });
+    const agent = {
+      name: 'Agent MCP',
+      slug: 'agent-mcp',
+      start: '/',
+      viewport: { w: 0, h: 0 },
+      audience: 'agent',
+      steps: [{ url: '', kind: 'tool', label: "Call 'feega_selection'", src: null, endpoint: 'feega_selection', box: null, image: '' }]
+    };
+    await writeFile(join(root, '.feega/flows/agent-mcp.json'), JSON.stringify(agent));
+
+    const loaded = await loadFlows(root);
+
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].flow.slug).toBe('agent-mcp');
+    expect(loaded[0].flow.audience).toBe('agent');
+    expect(loaded[0].images).toEqual({});
+  });
 });
 
 describe('notes', () => {

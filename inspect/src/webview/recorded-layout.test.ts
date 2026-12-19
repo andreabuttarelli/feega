@@ -299,4 +299,28 @@ describe('layoutRecorded agent flows and findings', () => {
     expect(cards[0]).toMatchObject({ headless: true, kind: StepKind.Tool, endpoint: 'feega_search', detail: 'Find items', height: HEADLESS_CARD_HEIGHT });
     expect(cards[1]).toMatchObject({ headless: true, kind: StepKind.Api, endpoint: 'POST /api/items', detail: 'Create item', height: HEADLESS_CARD_HEIGHT });
   });
+
+  it('uses desktop card dimensions when a flow has zero viewport width', () => {
+    const zeroViewport: LoadedFlow = {
+      flow: {
+        name: 'Zero',
+        slug: 'zero',
+        start: '/',
+        viewport: { w: 0, h: 0 },
+        audience: FlowAudience.Agent,
+        steps: [
+          { url: '/', kind: StepKind.Open, label: 'Open /', src: null, box: null, image: '' },
+          { url: '', kind: StepKind.Api, label: 'Call API', endpoint: 'GET /api', src: null, box: null, image: '' }
+        ]
+      },
+      images: {}
+    };
+
+    const { cards, rows } = layoutRecorded([zeroViewport], ORIGIN, {}, {});
+
+    expect(Number.isFinite(rows[0].height)).toBe(true);
+    expect(Number.isFinite(cards[0].height)).toBe(true);
+    expect(cards[0].width).toBe(RECORDED_CARD.w);
+    expect(cards[0].height).toBe(RECORDED_CARD.h);
+  });
 });
