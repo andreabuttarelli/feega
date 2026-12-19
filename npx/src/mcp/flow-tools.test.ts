@@ -33,4 +33,19 @@ describe('feega_flow_save', () => {
     expect(FLOW_INSTRUCTIONS).toMatch(/every step/i);
     expect(tools.feega_flow_save.description).toContain(FLOW_INSTRUCTIONS);
   });
+
+  it('accepts optional audience and findings in the flow schema', () => {
+    const { tools } = rig({});
+    const flowSchema = tools.feega_flow_save.input.flow;
+    const withFindings = {
+      ...flow,
+      audience: 'agent',
+      findings: [{ step: 0, kind: 'unlabelled-control', message: 'No label', suggestion: 'Add aria-label', selector: 'button', route: '/' }]
+    };
+
+    expect(flowSchema.safeParse(flow).success).toBe(true);
+    expect(flowSchema.safeParse(withFindings).success).toBe(true);
+    expect(flowSchema.safeParse({ ...flow, audience: 'robot' }).success).toBe(false);
+    expect(flowSchema.safeParse({ ...flow, findings: [{ step: -1, kind: 'silent-error', message: 'x' }] }).success).toBe(false);
+  });
 });

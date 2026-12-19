@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Reveal, boxOf, insertedFlow, NOTE_CHROME, NOTE_MAX_H, NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, growNote, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, withImagePaths, type Flow } from './flow-record';
+import { AgentProblemKind, FlowAudience, Reveal, boxOf, insertedFlow, NOTE_CHROME, NOTE_MAX_H, NoteTone, StepKind, flowFile, imagePath, labelOf, maskedValue, growNote, newNote, notesFile, parseFlow, parseNotes, resizeNote, serializeFlow, serializeNotes, slugOf, uniqueSlug, withImagePaths, type AgentFinding, type Flow } from './flow-record';
 
 const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Sign up'", src: 'src/routes/+page.svelte:4:3', box: { x: 0.1, y: 0.2, w: 0.25, h: 0.5 }, image: 'onboarding/01.webp' }] });
 
@@ -68,7 +68,7 @@ describe('maskedValue', () => {
 
 describe('a flow file', () => {
   it('round trips', () => {
-    expect(parseFlow(serializeFlow(flow()))).toEqual(flow());
+    expect(parseFlow(serializeFlow(flow()))).toEqual({ ...flow(), audience: FlowAudience.Human });
   });
 
   it('ends with a newline and uses two spaces, so it diffs well in git', () => {
@@ -81,7 +81,7 @@ describe('a flow file', () => {
   it('keeps the value typed in a field', () => {
     const typed: Flow = { ...flow(), steps: [{ ...flow().steps[0], kind: StepKind.Input, value: 'Acme' }] };
 
-    expect(parseFlow(serializeFlow(typed))).toEqual(typed);
+    expect(parseFlow(serializeFlow(typed))).toEqual({ ...typed, audience: FlowAudience.Human });
   });
 
   it.each(['', 'nope', '{}', '{"name":"x","slug":"x","start":"/","viewport":{"w":1,"h":1},"steps":[{"url":1}]}', '{"name":"x","slug":"x","start":"/","viewport":{"w":1,"h":1},"steps":[{"url":"/","kind":"fly","label":"l","src":null,"box":null,"image":"i"}]}'])('refuses %s', (text) => {
@@ -235,5 +235,57 @@ describe('insertedFlow', () => {
 
   it('says what a replay is allowed to add', () => {
     expect(Reveal.Step).not.toBe(Reveal.Hidden);
+  });
+});
+
+describe('agent flows and findings', () => {
+  const sampleFinding: AgentFinding = {
+    step: 0,
+    kind: AgentProblemKind.UnlabelledControl,
+    message: 'Icon button has no accessible name',
+    suggestion: 'Add aria-label',
+    selector: 'button.close',
+    route: '/checkout'
+  };
+
+  it('defaults audience to human when omitted in legacy flow files', () => {
+    const parsed = parseFlow(serializeFlow(flow()));
+
+    expect(parsed?.audience).toBe(FlowAudience.Human);
+    expect(parsed?.findings).toBeUndefined();
+  });
+
+  it('round trips audience and findings', () => {
+    const agentFlow: Flow = { ...flow(), audience: FlowAudience.Agent, findings: [sampleFinding] };
+
+    expect(parseFlow(serializeFlow(agentFlow))).toEqual(agentFlow);
+  });
+
+  it('accepts findings without optional fields', () => {
+    const minimal: AgentFinding = { step: 1, kind: AgentProblemKind.NoFeedback, message: 'Nothing changed after click' };
+    const agentFlow: Flow = { ...flow(), audience: FlowAudience.Agent, findings: [minimal] };
+
+    expect(parseFlow(serializeFlow(agentFlow))?.findings).toEqual([minimal]);
+  });
+
+  it('refuses unknown audience values', () => {
+    const odd = JSON.stringify({ ...flow(), audience: 'robot' });
+
+    expect(parseFlow(odd)).toBeNull();
+  });
+
+  it.each([
+    'not-an-array',
+    [{ step: -1, kind: AgentProblemKind.SilentError, message: 'x' }],
+    [{ step: 0.5, kind: AgentProblemKind.SilentError, message: 'x' }],
+    [{ step: 0, kind: 'unknown-kind', message: 'x' }],
+    [{ step: 0, kind: AgentProblemKind.MissingStructure, message: 42 }],
+    [{ step: 0, kind: AgentProblemKind.AmbiguousTarget, message: 'x', selector: 7 }],
+    [{ step: 0, kind: AgentProblemKind.AmbiguousTarget, message: 'x', suggestion: false }],
+    [{ step: 0, kind: AgentProblemKind.AmbiguousTarget, message: 'x', route: null }]
+  ])('refuses invalid findings %j', (findings) => {
+    const odd = JSON.stringify({ ...flow(), findings });
+
+    expect(parseFlow(odd)).toBeNull();
   });
 });

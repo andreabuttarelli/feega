@@ -13,6 +13,21 @@ export enum NoteTone {
   Blue = 'blue'
 }
 
+export enum FlowAudience {
+  Human = 'human',
+  Agent = 'agent'
+}
+
+export enum AgentProblemKind {
+  AmbiguousTarget = 'ambiguous-target',
+  UnlabelledControl = 'unlabelled-control',
+  NoFeedback = 'no-feedback',
+  SilentError = 'silent-error',
+  MissingStructure = 'missing-structure'
+}
+
+export type AgentFinding = { step: number; kind: AgentProblemKind; message: string; suggestion?: string; selector?: string; route?: string };
+
 export type StepRect = { x: number; y: number; w: number; h: number };
 
 export type StepBox = { x: number; y: number; w: number; h: number };
@@ -23,7 +38,7 @@ export type Viewport = { w: number; h: number };
 
 export type FlowFork = { flow: string; step: number };
 
-export type Flow = { name: string; slug: string; start: string; viewport: Viewport; steps: Step[]; from?: FlowFork };
+export type Flow = { name: string; slug: string; start: string; viewport: Viewport; steps: Step[]; from?: FlowFork; audience?: FlowAudience; findings?: AgentFinding[] };
 
 export type ReplayReport = { failure: { index: number; reason: string } | null; error: string | null };
 
@@ -154,8 +169,11 @@ export function boxOf(rect: StepRect | null | undefined, viewport: Viewport): St
 
 const KINDS = new Set<string>(Object.values(StepKind));
 const TONES = new Set<string>(Object.values(NoteTone));
+const AUDIENCES = new Set<string>(Object.values(FlowAudience));
+const PROBLEM_KINDS = new Set<string>(Object.values(AgentProblemKind));
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isNumber = (value: unknown): value is number => typeof value === 'number';
+const isOptText = (value: unknown): value is string | undefined => value === undefined || isText(value);
 
 function isRect(value: unknown): value is StepRect | null | undefined {
   if (value === null || value === undefined) {
@@ -189,6 +207,26 @@ function isStep(value: unknown): value is SavedStep {
 
 const isFork = (value: unknown): value is FlowFork => typeof value === 'object' && value !== null && isText((value as FlowFork).flow) && Number.isInteger((value as FlowFork).step) && (value as FlowFork).step >= 1;
 
+function isFinding(value: unknown): value is AgentFinding {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const finding = value as AgentFinding;
+
+  return Number.isInteger(finding.step) && finding.step >= 0 && PROBLEM_KINDS.has(finding.kind) && isText(finding.message) && isOptText(finding.suggestion) && isOptText(finding.selector) && isOptText(finding.route);
+}
+
+const cleanFinding = ({ step, kind, message, suggestion, selector, route }: AgentFinding): AgentFinding => ({
+  step,
+  kind,
+  message,
+  ...(suggestion === undefined ? {} : { suggestion }),
+  ...(selector === undefined ? {} : { selector }),
+  ...(route === undefined ? {} : { route })
+});
+
+const validFindings = (value: unknown): value is AgentFinding[] | undefined => value === undefined || (Array.isArray(value) && value.every(isFinding));
+
 function jsonOf(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -203,11 +241,20 @@ function migrated({ rect, box, ...step }: SavedStep, viewport: Viewport): Step {
 
 export function parseFlow(text: string): Flow | null {
   const found = jsonOf(text) as Flow | null;
-  if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !isViewport(found.viewport) || !Array.isArray(found.steps) || !found.steps.every(isStep) || (found.from !== undefined && !isFork(found.from))) {
+  if (!found || !isText(found.name) || !isText(found.slug) || !isText(found.start) || !isViewport(found.viewport) || !Array.isArray(found.steps) || !found.steps.every(isStep) || (found.from !== undefined && !isFork(found.from)) || (found.audience !== undefined && !AUDIENCES.has(found.audience)) || !validFindings(found.findings)) {
     return null;
   }
 
-  return withImagePaths({ name: found.name, slug: found.slug, start: found.start, viewport: found.viewport, steps: found.steps.map((step) => migrated(step as SavedStep, found.viewport)), ...(found.from === undefined ? {} : { from: { flow: found.from.flow, step: found.from.step } }) });
+  return withImagePaths({
+    name: found.name,
+    slug: found.slug,
+    start: found.start,
+    viewport: found.viewport,
+    steps: found.steps.map((step) => migrated(step as SavedStep, found.viewport)),
+    audience: found.audience ?? FlowAudience.Human,
+    ...(found.from === undefined ? {} : { from: { flow: found.from.flow, step: found.from.step } }),
+    ...(found.findings === undefined ? {} : { findings: found.findings.map(cleanFinding) })
+  });
 }
 
 export const newNote = (id: string, at: { x: number; y: number }): Note => ({ id, x: at.x, y: at.y, ...NOTE_SIZE, text: '', tone: NoteTone.Neutral });

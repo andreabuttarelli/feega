@@ -15,24 +15,28 @@ const FIX_AND_SAVE = 'Fix that step and save the flow again.';
 
 type RawStep = { url?: unknown; kind?: unknown; label?: unknown; src?: unknown; rect?: unknown; value?: unknown; nth?: unknown; name?: unknown };
 
-type RawFlow = { name?: unknown; slug?: unknown; start?: unknown; viewport?: unknown; steps?: unknown; from?: unknown };
+type RawFlow = { name?: unknown; slug?: unknown; start?: unknown; viewport?: unknown; steps?: unknown; from?: unknown; audience?: unknown; findings?: unknown };
 
 const stepOf = (step: RawStep) => ({ ...step, src: step.src ?? null, rect: step.rect ?? null, image: '' });
 
 export function parseAgentFlow(raw: unknown): Flow | string {
-  const { name, slug, start, viewport, steps, from } = (raw ?? {}) as RawFlow;
+  const { name, slug, start, viewport, steps, from, audience, findings } = (raw ?? {}) as RawFlow;
   if (!Array.isArray(steps) || steps.length === 0) {
     return NO_STEPS;
   }
   const text = typeof name === 'string' ? name : '';
-  const draft = { name: text, slug: typeof slug === 'string' ? slug : slugOf(text), start, viewport: viewport ?? DEFAULT_VIEWPORT, steps: steps.map((step) => stepOf(step as RawStep)), ...(from === undefined ? {} : { from }) };
+  const base = { name: text, slug: typeof slug === 'string' ? slug : slugOf(text), start, viewport: viewport ?? DEFAULT_VIEWPORT, steps: steps.map((step) => stepOf(step as RawStep)) };
+  const draft = { ...base, ...(from === undefined ? {} : { from }), ...(audience === undefined ? {} : { audience }), ...(findings === undefined ? {} : { findings }) };
   const flow = parseFlow(JSON.stringify(draft));
   if (flow) {
     return withImagePaths(flow);
   }
-  const broken = draft.steps.findIndex((step) => parseFlow(JSON.stringify({ ...draft, steps: [step] })) === null);
+  const broken = base.steps.findIndex((step) => parseFlow(JSON.stringify({ ...base, steps: [step] })) === null);
+  if (broken >= 0) {
+    return `Step ${broken + 1} is not valid: it needs url, kind (click, submit, navigate, input or open) and label.`;
+  }
 
-  return broken >= 0 ? `Step ${broken + 1} is not valid: it needs url, kind (click, submit, navigate, input or open) and label.` : 'A flow needs a name, a start route and steps.';
+  return 'A flow needs a name, a start route and valid metadata (from, audience, findings).';
 }
 
 const NO_PANEL = 'The Feega panel did not answer. Open the Feega panel and wait for the page to load.';

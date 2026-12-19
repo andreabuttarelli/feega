@@ -38,6 +38,33 @@ describe('parseAgentFlow', () => {
   it('says what is wrong with a step of an unknown kind', () => {
     expect(parseAgentFlow({ ...raw, steps: [{ url: '/', kind: 'hover', label: 'x' }] })).toMatch(/step 1/i);
   });
+
+  it('preserves audience and findings when provided', () => {
+    const findings = [{ step: 0, kind: 'ambiguous-target', message: 'Two Go buttons match', selector: 'button' }];
+    const flow = parseAgentFlow({ ...raw, audience: 'agent', findings });
+
+    expect(flow).toMatchObject({ audience: 'agent', findings });
+  });
+
+  it('defaults audience to human when omitted', () => {
+    const flow = parseAgentFlow(raw);
+
+    expect(flow).toMatchObject({ audience: 'human' });
+  });
+
+  it('rejects invalid audience without blaming step 1', () => {
+    const result = parseAgentFlow({ ...raw, audience: 'robot' });
+
+    expect(typeof result).toBe('string');
+    expect(result).not.toMatch(/step 1/i);
+  });
+
+  it('rejects invalid findings without blaming step 1', () => {
+    const result = parseAgentFlow({ ...raw, findings: [{ step: 0, kind: 'bad', message: 'x' }] });
+
+    expect(typeof result).toBe('string');
+    expect(result).not.toMatch(/step 1/i);
+  });
 });
 
 describe('replayVia', () => {

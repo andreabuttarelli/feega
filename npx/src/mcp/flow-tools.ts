@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { StepKind } from '../../../inspect/src/host/flow-record';
+import { AgentProblemKind, FlowAudience, StepKind } from '../../../inspect/src/host/flow-record';
 import type { Tool } from './tools';
 
 type Ask = (path: string, project?: string, body?: unknown) => Promise<Record<string, unknown>>;
@@ -18,11 +18,22 @@ const STEP = z.object({
   nth: z.number().optional().describe('Which match, when several elements share the label')
 });
 
+const FINDING = z.object({
+  step: z.number().int().min(0).describe('Step index the finding applies to'),
+  kind: z.nativeEnum(AgentProblemKind).describe('Problem kind'),
+  message: z.string().describe('What made the step fail or stay ambiguous for an agent'),
+  suggestion: z.string().optional().describe('Suggested fix'),
+  selector: z.string().optional().describe('Selector involved, when known'),
+  route: z.string().optional().describe('Route where the problem happened, when known')
+});
+
 const FLOW = z.object({
   name: z.string().describe('Name of the flow, such as Sign up'),
   start: z.string().describe('Route the flow opens on, such as /'),
   steps: z.array(STEP).describe('The steps in order'),
-  viewport: z.object({ w: z.number(), h: z.number() }).optional().describe('Window size, default 1280 by 800')
+  viewport: z.object({ w: z.number(), h: z.number() }).optional().describe('Window size, default 1280 by 800'),
+  audience: z.nativeEnum(FlowAudience).optional().describe('Whether the flow targets human or agent'),
+  findings: z.array(FINDING).optional().describe('Problems an agent encountered while running the flow')
 });
 
 export function flowTools(ask: Ask): Record<string, Tool> {
