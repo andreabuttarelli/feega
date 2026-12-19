@@ -36,4 +36,25 @@ describe('the minimal Flows canvas', () => {
 
     expect(document.querySelector('[data-testid=flows-empty]')).not.toBeNull();
   });
+
+  it('does not render sticky notes or comment pins on the Flows canvas', () => {
+    const notes = [{ id: 'n1', text: 'Note', x: 10, y: 10, w: 120, h: 80, tone: 'yellow' }];
+    const threads = [{ id: 't1', number: 1, card: 'flow:demo:0', x: 0.2, y: 0.3, resolved: false, author: 'a', body: 'hi', replies: [] }];
+    show({ notes, threads });
+
+    expect(document.querySelector('[data-testid=sticky-note]')).toBeNull();
+    expect(document.querySelector('[data-testid=snap-pin]')).toBeNull();
+  });
+
+  it('ignores KeyN and double-click note creation on the Flows canvas', () => {
+    const onnotes = vi.fn();
+    show({ onnotes });
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', bubbles: true }));
+    const canvas = document.querySelector('[data-testid=pages-canvas]');
+    canvas?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    flushSync();
+
+    expect(onnotes).not.toHaveBeenCalled();
+  });
 });

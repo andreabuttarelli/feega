@@ -52,10 +52,9 @@
   import { cardBridge } from './card-bridge';
   import { PickMode, askViewOf, isElement, pointInCard, slotOf, worldRect } from './flow-picks';
   import { flowPicks } from './flow-picks.svelte';
-  import StickyNotes from './StickyNotes.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
   import type { FlowMark, Results } from './flow-status';
-  import { AgentProblemKind, newNote, type AgentFinding, type LoadedFlow, type Note } from '../host/flow-record';
+  import { AgentProblemKind, type AgentFinding, type LoadedFlow, type Note } from '../host/flow-record';
   import { AgentCheckKind, agentFindingPrompt } from './flow-agent-checks';
   import FlowArrows from './FlowArrows.svelte';
   import Plus from '@lucide/svelte/icons/plus';
@@ -83,14 +82,11 @@
   import Monitor from '@lucide/svelte/icons/monitor';
   import type { FilesChange } from './files-change';
   import type { PageTarget, Thread } from './comments';
-  import SnapComposer from './SnapComposer.svelte';
   import IssueBadge from './IssueBadge.svelte';
   import SiteChecks from './SiteChecks.svelte';
   import CheckMarkers from './CheckMarkers.svelte';
   import { siteChecks } from './site-checks.svelte';
   import type { CommentDraft } from '../host/cloud-api';
-  import PinLayer, { type PinBox } from './PinLayer.svelte';
-  import { elementUnder, sourceOfText, type Rect, type SnapAsk } from './snapshot-comments';
   import { ExampleKind, type PageRow } from './pages';
   import { SIZES, Size } from './sizes';
   import VariantBand from './VariantBand.svelte';
@@ -102,7 +98,7 @@
 
   type Props = { focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
 
-  let { focus = null, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, threads = [], activePin = null, commentsOn = false, onsnapcomment = () => undefined, onpin = () => undefined, flows = [], notes = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, onnotes = () => undefined, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null,   onedit = () => undefined, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, oncomment, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
+  let { focus = null, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, flows = [], results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const placeholderRow = (route: string): PageRow => ({ route, dynamic: false, current: true, kind: ExampleKind.Found, examples: [], notFound: null });
@@ -402,41 +398,7 @@
   const EXPAND_KEY = 'KeyE';
   const FOCUS_REACH = 2200;
 
-  const NOTE_KEY = 'KeyN';
   let pointer = $state<{ x: number; y: number } | null>(null);
-
-  function worldPoint(client: { x: number; y: number }, root: HTMLElement | null): { x: number; y: number } {
-    const box = root?.getBoundingClientRect();
-
-    return { x: (client.x - (box?.left ?? 0) - view.x) / view.scale, y: (client.y - (box?.top ?? 0) - view.y) / view.scale };
-  }
-
-  function addNote() {
-    const root = document.querySelector<HTMLElement>('[data-testid=pages-canvas]');
-    const box = root?.getBoundingClientRect();
-    const at = pointer ?? { x: (box?.left ?? 0) + viewport.w / 2, y: (box?.top ?? 0) + viewport.h / 2 };
-    onnotes([...notes, newNote(`n${Date.now().toString(36)}`, worldPoint(at, root))]);
-  }
-
-  let commenting = $state(false);
-  let asking = $state<SnapAsk | null>(null);
-
-  type PinTarget = { box: PinBox; label: string; url: string; route: string; fallback: string };
-
-  const pinTargets = $derived<PinTarget[]>([
-    ...recorded.cards.map((c) => ({ box: { key: `flow:${c.key}`, x: c.x, y: c.y, width: c.width, height: c.height, pageW: c.viewport.w }, label: c.label, url: c.url, route: c.url.split(/[?#]/)[0], fallback: `.feega/flows/${c.flow}.json` })),
-    ...layout.frames.filter((f) => f.variant && shown[f.key]).map((f) => ({ box: { key: f.key, x: f.x, y: f.y, width: f.width, height: f.height, pageW: SIZES[f.size].width ?? f.width }, label: f.variant!.label, url: f.target ?? f.route, route: f.route, fallback: fileOf(f.route) ?? f.route }))
-  ]);
-
-  function composeSnap(key: string, rect: Rect) {
-    const at = pinTargets.find((t) => t.box.key === key);
-    commenting = false;
-    if (!at) {
-      return;
-    }
-    const src = elementUnder(rect, anchors[at.route] ?? []);
-    asking = { target: { card: key, label: at.label, url: at.url, rect }, found: src ? sourceOfText(src) : null, fallback: at.fallback };
-  }
 
   export function shotWorld(): ShotWorld {
     return {
@@ -742,14 +704,6 @@
   );
 
   const openRecorded = (route: string) => onopen({ route, size: Size.Desktop });
-
-  function ondblclick(e: MouseEvent) {
-    const root = document.querySelector<HTMLElement>('[data-testid=pages-canvas]');
-    if (root && e.target instanceof Element && (e.target === root || e.target.classList.contains('world'))) {
-      pointer = { x: e.clientX, y: e.clientY };
-      addNote();
-    }
-  }
 
   let landed: FlowsFocus | null = null;
 
@@ -1332,7 +1286,6 @@
 
   onDestroy(() => (window.removeEventListener('pointermove', dragElement), window.removeEventListener('pointerup', dropElement)));
 
-  const COMMENT_KEY = 'KeyC';
   const TIDY_KEY = 'KeyT';
   const DELETE_CODES = ['Delete', 'Backspace'];
 
@@ -1364,14 +1317,6 @@
     if (DELETE_CODES.includes(e.code) && focus === null && pickedFrame && !isTyping(e.target as HTMLElement | null)) {
       e.preventDefault();
       pickedFrame.variant ? removeCard(pickedFrame.key) : removeFrame(pickedFrame);
-      return;
-    }
-    if (e.code === COMMENT_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
-      commenting = !commenting;
-      return;
-    }
-    if (e.code === NOTE_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null)) {
-      addNote();
       return;
     }
     if (e.code === TIDY_KEY && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target as HTMLElement | null) && focus === null) {
@@ -1474,7 +1419,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {ondblclick} {onpointerdown} onmessage={heardCard} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
+<svelte:window {onkeydown} {onpointerdown} onmessage={heardCard} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
 
 <CanvasShell
   zoomControls={ZoomControls.Hidden}
@@ -1520,14 +1465,12 @@
   {#snippet world()}
     <SectionLabels sections={auto.sections} login={auto.login} />
     <RecordedFlows cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} {replaying} onopen={openRecorded} {onreplay} {onretake} {onbranch} onfix={fixAgent} {onsignin} {signinIcon} hasAccount={account !== null} />
-    <StickyNotes notes={focus === null ? notes : []} scale={view.scale} onchange={onnotes} />
     <VariantBand cards={band.cards} active={pageVariants?.active ?? null} onpick={pickedVariant} />
     {#each focus === null ? layout.rows : [] as row (row.route)}
       <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${deskOf(row.route)?.x ?? row.x}px;top:${deskOf(row.route)?.y ?? row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onpointerdown={(e) => (e.target === e.currentTarget || (e.target as Element).closest('.name')) && deskOf(row.route) && pressFrame(deskOf(row.route)!, e)} onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route}>{externalLabel(row.route)}</button>{/if}{#if isExternal(row.route)}<span class="tag" data-testid="canvas-external" title="A web page from outside this project">external</span>{/if}{#if warnings && details && problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if details && chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}
-    <PinLayer boxes={pinTargets.map((t) => t.box)} {threads} {commenting} active={activePin} oncompose={composeSnap} {onpin} />
     <FlowArrows lit={swarmNow.lit} scale={view.scale} arrows={[...arrows, ...recordedLines]} {active} {ring} quiet={open.length > 0} onhover={watchArrow} ontoggle={toggleNav} />
     {#each layout.frames.filter((f) => f.variant && cards.reachOf(f.key)?.reach === Reach.Broken) as f (f.key)}
       <CardNotice kind={NoticeKind.Broken} box={f} text={alertText(cards.reachOf(f.key)!.failure!)} onupdate={() => updateFlow(f)} onremove={() => removeCard(f.key)} />
@@ -1601,10 +1544,6 @@
 </CanvasShell>
 
 <SiteChecks pages={checkPages} {base} {changed} {moving} />
-
-{#if asking}
-  <SnapComposer ask={asking} enabled={commentsOn} onsend={(draft) => (onsnapcomment(draft), (asking = null))} oncancel={() => (asking = null)} />
-{/if}
 
 <style>
   :global(.canvas[data-testid='pages-canvas']) {

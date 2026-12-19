@@ -26,6 +26,17 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual(SWITCH_SHOWN);
   });
 
+  it('orders Flows second after Design and Design system third', () => {
+    rail(SwitchMode.Design);
+
+    expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual([
+      SwitchMode.Design,
+      SwitchMode.Flows,
+      SwitchMode.DesignSystem,
+      SwitchMode.Cms
+    ]);
+  });
+
   it('gives every icon an accessible name', () => {
     rail(SwitchMode.Design);
 
