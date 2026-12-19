@@ -32,8 +32,7 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual([
       SwitchMode.Design,
       SwitchMode.Flows,
-      SwitchMode.DesignSystem,
-      SwitchMode.Cms
+      SwitchMode.DesignSystem
     ]);
   });
 
@@ -53,9 +52,9 @@ describe('the mode rail', () => {
     const onmode = vi.fn();
     rail(SwitchMode.Design, onmode);
 
-    (document.querySelector('[data-testid="cms-mode"]') as HTMLButtonElement).click();
+    (document.querySelector('[data-testid="design-system-mode"]') as HTMLButtonElement).click();
 
-    expect(onmode).toHaveBeenCalledWith(SwitchMode.Cms);
+    expect(onmode).toHaveBeenCalledWith(SwitchMode.DesignSystem);
   });
 
   it('shows a tooltip with the name and shortcut on hover', async () => {

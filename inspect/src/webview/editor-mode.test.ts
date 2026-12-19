@@ -27,7 +27,7 @@ describe('the mode table', () => {
   });
 
   it('shows the modes in the order of the rail', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'Design system', 'CMS']);
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'Design system']);
   });
 
   it('gives every mode its own icon', () => {
