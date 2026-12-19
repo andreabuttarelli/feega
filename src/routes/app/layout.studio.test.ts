@@ -16,7 +16,7 @@ const { load } = await import('./+layout.server');
 async function where(path: string, role: OrgRole): Promise<string | null> {
   team.role = role;
   try {
-    await (load as any)({ url: new URL(`https://oh.feega.app${path}`), cookies: { get: () => undefined }, locals: { safeGetSession: async () => ({ user: { id: 'u1' } }), db: async () => ({}) } });
+    await (load as any)({ url: new URL(`https://oh.feega.app${path}`), untrack: <T>(read: () => T) => read(), cookies: { get: () => undefined }, locals: { safeGetSession: async () => ({ user: { id: 'u1' } }), db: async () => ({}) } });
   } catch (error) {
     return isRedirect(error) ? error.location : Promise.reject(error);
   }

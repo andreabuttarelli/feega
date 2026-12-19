@@ -2112,3 +2112,6 @@ riprodotto il log. Causa: `list()` scalda la chat (`warm`) mentre `reattach` asp
 worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di ogni `await`, così
 `warm` e `send` aspettano; il test `replays the run once even when the panel asks to list chats` lo tiene.
 
+
+## Every click in `/app` waits on the layout gate again
+**Signal:** a click between dashboard pages fetches `/app/__data.json?x-sveltekit-invalidated=01x` and the page waits one Supabase round trip per sequential `await` in `src/routes/app/+layout.server.ts`. **Cause:** a server layout load that reads `url.pathname` reruns on every navigation, and the client universal loads start only after it answers. **Move:** read `url` inside `untrack`, run the independent gate reads in one `Promise.all`, and warm the client API calls at module load so they overlap the gate. Measure with a prod build and Playwright (`vite build` + `vite preview`), not `vite dev`. A path that is unreachable is refused on hard load only.

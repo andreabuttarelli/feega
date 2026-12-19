@@ -8,7 +8,7 @@ import { cancelSubscriptionAtPeriodEnd } from '$lib/server/stripe';
 import { SEAT_ROLES, type OrgRole } from '$lib/org-roles';
 import { freeWindowOpen } from '$lib/server/cloud/free-window';
 import { entitlementsOf, type Entitlements, type SubscriptionFacts } from './entitlements';
-import { invoiceOnInterval, nextInvoice, planIntervalChange, readSubscription, resumeSubscription, type InvoicePreview, type SubscriptionView } from './stripe-subscription';
+import { invoiceOnInterval, nextInvoice, planIntervalChange, readSubscription, readWithInvoice, resumeSubscription, type InvoicePreview, type SubscriptionRef, type SubscriptionView } from './stripe-subscription';
 
 export { SubscriptionChange };
 
@@ -61,22 +61,14 @@ export function entitlementsOfFacts(facts: SubscriptionFacts | null, nowMs: numb
   return entitlementsOf({ facts, freeWindowOpen: freeWindowOpen(nowMs), nowMs });
 }
 
-async function invoiceOrNull(view: SubscriptionView): Promise<InvoicePreview | null> {
-  try {
-    return await nextInvoice(view);
-  } catch (e) {
-    console.error('[subscription] next invoice unreadable', view.id, e);
-    return null;
-  }
-}
+export async function overviewOf(db: Db, orgId: string, subscription: SubscriptionRef | null, nowMs: number = Date.now()): Promise<SubscriptionOverview> {
+  if (!subscription) {
+    const editors = await editorsOf(db, orgId);
 
-export async function overviewOf(db: Db, orgId: string, subscriptionId: string | null, nowMs: number = Date.now()): Promise<SubscriptionOverview> {
-  const editors = await editorsOf(db, orgId);
-  if (!subscriptionId) {
     return { entitlements: entitlementsOfFacts(null, nowMs), currency: null, interval: null, pendingInterval: null, renewsAt: null, editorsBilled: 0, editors, bands: [], invoice: null };
   }
 
-  const view = await readSubscription(subscriptionId);
+  const [editors, { view, invoice }] = await Promise.all([editorsOf(db, orgId), readWithInvoice(subscription)]);
 
   return {
     entitlements: entitlementsOfFacts(view.facts, nowMs),
@@ -87,7 +79,7 @@ export async function overviewOf(db: Db, orgId: string, subscriptionId: string |
     editorsBilled: view.facts.editors,
     editors,
     bands: bandLines(view.facts.editors, view.interval ?? CloudInterval.Monthly),
-    invoice: await invoiceOrNull(view)
+    invoice
   };
 }
 

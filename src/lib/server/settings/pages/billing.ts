@@ -12,8 +12,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOverview | null> {
   try {
     const billing = await orgBillingById(db as unknown as SupabaseClient, orgId);
+    if (!billing?.subscriptionId) {
+      return null;
+    }
 
-    return await overviewOf(db, orgId, billing?.subscriptionId ?? null);
+    return await overviewOf(db, orgId, { id: billing.subscriptionId, customerId: billing.customerId });
   } catch (e) {
     console.error('[billing] subscription overview unreadable', orgId, e);
 
@@ -24,7 +27,7 @@ async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOvervi
 export const load = async ({ parent, locals, request }: SharedEvent) => {
   const { org } = await parent();
   const db = (await locals.db()) as Db;
-  const seats = await seatStatus(db, org.id);
+  const [seats, overview] = await Promise.all([seatStatus(db, org.id), overviewOrNull(db, org.id)]);
 
   return {
     plan: seats.paid ? BillingPlan.Cloud : BillingPlan.Free,
@@ -38,6 +41,6 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
     currency: currencyOfRequest(request, seats.paid ? seats.currency : null),
     currencies: sellableCurrencies(),
     billedCurrency: seats.paid ? seats.currency : null,
-    subscription: seats.paid ? await overviewOrNull(db, org.id) : null
+    subscription: seats.paid ? overview : null
   };
 };

@@ -62,14 +62,33 @@ function previewOf(preview: Stripe.Invoice, dueAt: string | null): InvoicePrevie
   return { subtotal: units(subtotal), tax: units(preview.total - subtotal), total: units(preview.total), currency: preview.currency, dueAt };
 }
 
-export async function nextInvoice(view: SubscriptionView, overrides: InvoiceOverrides = {}): Promise<InvoicePreview> {
-  const preview = await stripe().invoices.createPreview({
-    customer: view.customerId,
-    subscription: view.id,
+function upcomingInvoice(customerId: string, subscriptionId: string, overrides: InvoiceOverrides = {}): Promise<Stripe.Invoice> {
+  return stripe().invoices.createPreview({
+    customer: customerId,
+    subscription: subscriptionId,
     ...(overrides.cancelAtPeriodEnd === undefined ? {} : { subscription_details: { cancel_at_period_end: overrides.cancelAtPeriodEnd } })
   });
+}
 
-  return previewOf(preview, view.facts.periodEndsAt);
+export async function nextInvoice(view: SubscriptionView, overrides: InvoiceOverrides = {}): Promise<InvoicePreview> {
+  return previewOf(await upcomingInvoice(view.customerId, view.id, overrides), view.facts.periodEndsAt);
+}
+
+export type SubscriptionRef = { id: string; customerId: string | null };
+
+export async function readWithInvoice(ref: SubscriptionRef): Promise<{ view: SubscriptionView; invoice: InvoicePreview | null }> {
+  const viewing = readSubscription(ref.id);
+  const invoicing = (async () => {
+    const customerId = ref.customerId ?? (await viewing).customerId;
+    const preview = await upcomingInvoice(customerId, ref.id);
+
+    return previewOf(preview, (await viewing).facts.periodEndsAt);
+  })().catch((e) => {
+    console.error('[subscription] next invoice unreadable', ref.id, e);
+    return null;
+  });
+
+  return { view: await viewing, invoice: await invoicing };
 }
 
 export async function invoiceOnInterval(view: SubscriptionView, interval: CloudInterval): Promise<InvoicePreview> {

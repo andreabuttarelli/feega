@@ -10,8 +10,9 @@ import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
 const SEE_OTHER = 303;
 const STUDIO_PATH = '/studio';
 
-export const load: LayoutServerLoad = async ({ url, cookies, locals: { safeGetSession, db } }) => {
-  if (!isReachable(url.pathname)) {
+export const load: LayoutServerLoad = async ({ url, untrack, cookies, locals: { safeGetSession, db } }) => {
+  const { pathname, search } = untrack(() => ({ pathname: url.pathname, search: url.search }));
+  if (!isReachable(pathname)) {
     throw redirect(SEE_OTHER, DASHBOARD_PATH);
   }
 
@@ -21,16 +22,22 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals: { safeGetSe
     return;
   }
 
-  const onboarding = await onboardingPathFor(client, user, cookies.get(ORG_COOKIE) ?? null, `${url.pathname}${url.search}`);
+  const chosenOrg = cookies.get(ORG_COOKIE) ?? null;
+  const [onboarding, toStudio, seenTour] = await Promise.all([
+    onboardingPathFor(client, user, chosenOrg, `${pathname}${search}`),
+    sendsToStudio(client, user.id, chosenOrg),
+    tourSeen(client, user.id)
+  ]);
+
   if (onboarding) {
     throw redirect(SEE_OTHER, onboarding);
   }
 
-  if (await sendsToStudio(client, user.id, cookies.get(ORG_COOKIE) ?? null)) {
+  if (toStudio) {
     throw redirect(SEE_OTHER, STUDIO_PATH);
   }
 
-  if (!(await tourSeen(client, user.id))) {
+  if (!seenTour) {
     throw redirect(SEE_OTHER, TOUR_PATH);
   }
 };

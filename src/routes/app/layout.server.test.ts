@@ -19,6 +19,7 @@ function run(path: string, user: object | null, status: string | null = 'complet
   const url = new URL(`https://oh.feega.app${path}`);
   return (load as any)({
     url,
+    untrack: <T>(read: () => T) => read(),
     cookies: { get: () => undefined },
     locals: { safeGetSession: async () => ({ session: user ? {} : null, user }), db: async () => profileWith(status) }
   });
@@ -87,5 +88,57 @@ describe('app layout Studio gate', () => {
     for (const path of ['/app', '/app/p/acme--shop', '/app/links', '/app/studios']) {
       await expect(target(path, { id: 'u1' })).resolves.toBe('/studio');
     }
+  });
+});
+
+describe('app layout rerun cost', () => {
+  it('does not read the url tracked after the first check, so a client navigation does not rerun the gate', async () => {
+    onboardingPathFor.mockResolvedValue(null);
+    let tracking = true;
+    const trackedReads: string[] = [];
+    const url = new URL('https://oh.feega.app/app/settings/profile');
+    const watched = new Proxy(url, {
+      get: (target, key) => {
+        if (tracking && typeof key === 'string') {
+          trackedReads.push(key);
+        }
+        const value = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+    });
+
+    await (load as any)({
+      url: watched,
+      untrack: <T>(read: () => T) => {
+        tracking = false;
+        try {
+          return read();
+        } finally {
+          tracking = true;
+        }
+      },
+      cookies: { get: () => undefined },
+      locals: { safeGetSession: async () => ({ session: {}, user: { id: 'u1' } }), db: async () => profileWith('completed') }
+    });
+
+    expect(trackedReads).toEqual([]);
+  });
+
+  it('starts the Studio and tour checks while onboarding is still being read', async () => {
+    let finishOnboarding: (path: string | null) => void = () => {};
+    onboardingPathFor.mockReturnValueOnce(new Promise((resolve) => (finishOnboarding = resolve)));
+
+    const pending = target('/app', { id: 'u1' });
+    await vi.waitFor(() => expect(sendsToStudio).toHaveBeenCalled());
+    finishOnboarding(null);
+
+    await expect(pending).resolves.toBeNull();
+  });
+
+  it('still sends to onboarding first when Studio would also apply', async () => {
+    onboardingPathFor.mockResolvedValueOnce('/onboarding?next=%2Fapp');
+    sendsToStudio.mockResolvedValue(true);
+
+    await expect(target('/app', { id: 'u1' }, null)).resolves.toBe('/onboarding?next=%2Fapp');
   });
 });

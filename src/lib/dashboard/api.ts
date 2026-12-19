@@ -10,6 +10,8 @@ export type Bootstrap = { user: { id: string; email: string | null }; shell: App
 
 type Depends = (...deps: `${string}:${string}`[]) => void;
 
+const BOOTSTRAP_API = '/api/v1/me/bootstrap';
+
 const cache = new SwrCache();
 
 export async function chooseWorkspace(orgId: string): Promise<void> {
@@ -61,7 +63,16 @@ async function cachedLoad(path: string, depends: Depends): Promise<unknown> {
 }
 
 function bootstrapPath(): string {
-  return withOrg('/api/v1/me/bootstrap');
+  return withOrg(BOOTSTRAP_API);
+}
+
+export function warmApi(path: string, query: URLSearchParams = new URLSearchParams()): void {
+  const full = withOrg(path, query);
+  cache.warm(keyOf(full), reader(full));
+}
+
+export function warmBootstrap(): void {
+  warmApi(BOOTSTRAP_API);
 }
 
 export async function loadBootstrap(depends: Depends): Promise<Bootstrap> {

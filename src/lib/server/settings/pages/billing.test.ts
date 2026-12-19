@@ -4,7 +4,9 @@ const seatSubscription = vi.fn();
 
 const sellableCurrencies = vi.fn();
 
-vi.mock('$lib/server/subscription/manage', () => ({ overviewOf: async () => null }));
+const overviewOf = vi.fn();
+
+vi.mock('$lib/server/subscription/manage', () => ({ overviewOf: (...args: unknown[]) => overviewOf(...args) }));
 vi.mock('$lib/server/cloud-price-env', () => ({ sellableCurrencies: () => sellableCurrencies() }));
 vi.mock('$lib/server/stripe', () => ({
   seatSubscription: (...args: unknown[]) => seatSubscription(...args)
@@ -43,6 +45,7 @@ const ROLES = ['owner', 'admin', 'developer', 'viewer', 'viewer', 'viewer'];
 
 beforeEach(() => {
   seatSubscription.mockReset();
+  overviewOf.mockReset().mockResolvedValue(null);
   sellableCurrencies.mockReset();
   sellableCurrencies.mockReturnValue(['EUR']);
 });
@@ -111,5 +114,38 @@ describe('billing settings page load', () => {
     const data = await run('owner', CLOUD, ROLES);
 
     expect(data).toMatchObject({ plan: BillingPlan.Cloud, renewsAt: '2026-12-21T00:00:00.000Z' });
+  });
+});
+
+describe('billing settings page latency', () => {
+  const SUBSCRIBED_SEATS = { itemId: 'si_1', quantity: 3, currency: 'EUR', perEditor: true, status: 'active', endsAt: null, periodEnd: null, interval: 'monthly' };
+  const OVERVIEW = { currency: 'eur', editorsBilled: 3 };
+
+  it('reads the subscription overview while the seat state is still being read', async () => {
+    let finishSeats: (seats: unknown) => void = () => {};
+    seatSubscription.mockReturnValueOnce(new Promise((resolve) => (finishSeats = resolve)));
+    overviewOf.mockResolvedValue(OVERVIEW);
+
+    const pending = run('owner', CLOUD, ROLES);
+    await vi.waitFor(() => expect(overviewOf).toHaveBeenCalled());
+    finishSeats(SUBSCRIBED_SEATS);
+
+    await expect(pending).resolves.toMatchObject({ plan: BillingPlan.Cloud, subscription: OVERVIEW });
+  });
+
+  it('hands the overview the subscription and the customer the org row holds', async () => {
+    seatSubscription.mockResolvedValue(SUBSCRIBED_SEATS);
+    const org = { ...CLOUD, stripe_customer_id: 'cus_1' };
+
+    await run('owner', org, ROLES);
+
+    expect(overviewOf).toHaveBeenCalledWith(expect.anything(), 'org-1', { id: 'sub_1', customerId: 'cus_1' });
+  });
+
+  it('shows no overview for a free team and never asks Stripe', async () => {
+    const data = await run('owner', FREE, ROLES);
+
+    expect(data.subscription).toBeNull();
+    expect(overviewOf).not.toHaveBeenCalled();
   });
 });

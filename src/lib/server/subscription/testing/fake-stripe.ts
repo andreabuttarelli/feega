@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 export type Recorded = { method: string; path: string; query: URLSearchParams; form: URLSearchParams };
 
-type Reply = (request: Recorded) => unknown;
+type Reply = (request: Recorded) => unknown | Promise<unknown>;
 
 export type FakeStripe = { url: string; requests: Recorded[]; routes: Map<string, Reply>; close: () => Promise<void> };
 
@@ -16,7 +16,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
+    req.on('end', async () => {
       const url = new URL(req.url ?? '/', 'http://fake');
       const recorded: Recorded = { method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, form: new URLSearchParams(Buffer.concat(chunks).toString()) };
       requests.push(recorded);
@@ -24,7 +24,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       const reply = routes.get(key(recorded.method, recorded.path));
       res.setHeader('content-type', 'application/json');
       res.statusCode = reply ? 200 : 404;
-      res.end(JSON.stringify(reply ? reply(recorded) : { error: { type: 'invalid_request_error', message: `no fake for ${recorded.method} ${recorded.path}` } }));
+      res.end(JSON.stringify(reply ? await reply(recorded) : { error: { type: 'invalid_request_error', message: `no fake for ${recorded.method} ${recorded.path}` } }));
     });
   });
 

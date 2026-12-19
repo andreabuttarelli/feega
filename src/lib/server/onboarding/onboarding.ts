@@ -70,18 +70,19 @@ function isDefaultOrgName(name: string, user: User): boolean {
   return known.some((candidate) => candidate.toLowerCase() === name.trim().toLowerCase());
 }
 
-export async function readOnboarding(
-  db: Db,
-  user: User,
-  chosenOrgId: string | null,
-  deps: OnboardingDeps = ONBOARDING_DEPS
-): Promise<OnboardingState> {
+type OnboardingRead = { state: OnboardingState; profilePending: boolean };
+
+async function readAll(db: Db, user: User, chosenOrgId: string | null, deps: OnboardingDeps): Promise<OnboardingRead> {
   const { orgId } = await deps.enterApp(db, ENTRY_DEPS, user, chosenOrgId);
-  const membership = chooseOrg(await deps.listMemberships(db, user.id), orgId);
-  const { data } = await db.from('profiles').select('name').eq('id', user.id).maybeSingle();
+  const [memberships, { data }, pending] = await Promise.all([
+    deps.listMemberships(db, user.id),
+    db.from('profiles').select('name').eq('id', user.id).maybeSingle(),
+    profilePending(db, user.id)
+  ]);
+  const membership = chooseOrg(memberships, orgId);
   const { first, last } = namesFromAuth(user);
 
-  return {
+  const state = {
     orgId,
     needsName: !data?.name || isGithubNickname(user, data.name),
     needsOrg: membership?.role === OrgRoleName.Owner && isDefaultOrgName(membership.org.name, user),
@@ -89,6 +90,17 @@ export async function readOnboarding(
     last,
     orgName: orgPrefill(first)
   };
+
+  return { state, profilePending: pending };
+}
+
+export async function readOnboarding(
+  db: Db,
+  user: User,
+  chosenOrgId: string | null,
+  deps: OnboardingDeps = ONBOARDING_DEPS
+): Promise<OnboardingState> {
+  return (await readAll(db, user, chosenOrgId, deps)).state;
 }
 
 export async function saveOnboarding(
@@ -129,10 +141,10 @@ export async function onboardingPathFor(
   next: string,
   deps: OnboardingDeps = ONBOARDING_DEPS
 ): Promise<string | null> {
-  const state = await readOnboarding(db, user, chosenOrgId, deps);
+  const { state, profilePending: pending } = await readAll(db, user, chosenOrgId, deps);
   if (state.needsName || state.needsOrg) {
     return onboardingUrl(next);
   }
 
-  return (await profilePending(db, user.id)) ? stepUrl(PROFILE_PATH, next) : null;
+  return pending ? stepUrl(PROFILE_PATH, next) : null;
 }
