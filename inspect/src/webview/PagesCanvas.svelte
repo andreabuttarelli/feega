@@ -62,7 +62,7 @@
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
   import { Freezing } from './canvas-pool';
-  import { PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, loadKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, type Measured } from './page-view';
+  import { PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, loadKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, xlBox, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, NEIGHBOUR_GAP, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -117,6 +117,8 @@
   let removed = $state<string[]>(untrack(() => restored.removed));
   let copies = $state<string[]>(untrack(() => layoutIn.copies));
   let full = $state<string[]>(untrack(() => layoutIn.full));
+  let xlRoutes = $state<string[]>([]);
+  const enableXl = (route: string) => (xlRoutes = xlRoutes.includes(route) ? xlRoutes : [...xlRoutes, route]);
   let menuOpen = $state(false);
   let selected = $state<string | null>(null);
   let gesture = $state<{ key: string; kind: GestureKind; box: FrameBox } | null>(null);
@@ -187,12 +189,13 @@
   const trees = $derived(Object.fromEntries(rows.map((r) => [r.route, treeOfRow(r.route, r.states).filter((node) => !removed.includes(node.key))])));
   const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));
   const shownTrees = $derived(focus === null ? Object.fromEntries(open.filter((route) => trees[route]).map((route) => [route, trees[route]])) : {});
-  const roomy = $derived(sectionedLayout(rows, focus === null ? cards.gates : {}, focus === null ? devices : pageDevices(focus), heights, shownTrees));
+  const roomy = $derived(sectionedLayout(rows, focus === null ? cards.gates : {}, focus === null ? devices : pageDevices(focus, xlRoutes), heights, shownTrees));
   const auto = $derived(focus === null ? roomy : { ...roomy, ...snugPage(roomy) });
-  const fullNow = $derived(focus === null ? full : pageKeys(focus));
+  const fullNow = $derived(focus === null ? full : pageKeys(focus, xlRoutes));
   const placed = $derived(placedFrames(auto.frames, focus === null ? boxes : {}, focus === null ? hidden : [], focus === null ? copies : [], fullNow, heights, focus === null ? NEIGHBOUR_GAP : PAGE_GAP));
   const boxedBounds = $derived([...Object.values(focus === null ? boxes : {}).map((box) => ({ x: box.x, y: box.y, width: box.w, height: box.h })), ...(fullNow.length > 0 ? placed : [])].reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.width, height: box.height }), auto.bounds));
   const layout = $derived({ ...auto, frames: gesture ? placed.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : placed, bounds: boxedBounds });
+  const xlSlot = $derived(focus === null || xlRoutes.includes(focus) ? null : xlBox(layout.frames, focus));
   const RECORDED_OFFSET = 700;
   const mode = $derived(deviceModeOf(deviceChoice.chosen, flows));
   const shownFlows = $derived(flows.filter((f) => deviceOfFlow(f) === mode));
@@ -291,16 +294,16 @@
     return () => clearTimeout(timer);
   });
 
-  const deviceSlot = (f: CanvasFrame) => (f.route === focus && f.variant === undefined && pageKeys(f.route).includes(f.key) ? `device:${f.size}` : f.key);
+  const deviceSlot = (f: CanvasFrame) => (f.route === focus && f.variant === undefined && pageKeys(f.route, xlRoutes).includes(f.key) ? `device:${f.size}` : f.key);
 
   const awaitsLive = (f: CanvasFrame) => f.route === livening && snapFor(snaps, f.key, f.target) === undefined;
-  const nearby = $derived(focus === null || livening !== null ? [] : prefetchFrames(rowsIn, focus));
+  const nearby = $derived(focus === null || livening !== null ? [] : prefetchFrames(rowsIn, focus, xlRoutes));
 
   $effect(() => {
     if (moving) {
       return;
     }
-    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...nearby.filter(wanted)].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus));
+    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...nearby.filter(wanted)].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, xlRoutes));
     refreshing = queue.stale();
   });
 
@@ -1070,7 +1073,7 @@
   const aimedCard = $derived(aimed ? (cardFrames.find((f) => f.key === aimed!.card) ?? null) : null);
   const aimedBox = $derived(aimed && aimedCard && !(pickedCard?.key === aimed.card && pickBoxes.some((one) => one.id === slotOf(aimed!.pick))) ? worldRect(aimedCard, aimed.pick.rect) : null);
 
-  const layerFrame = $derived(cardFrames.find((f) => f.key === (picks.list[0]?.card ?? (focus === null ? '' : focusedKey(focus, selected)))) ?? null);
+  const layerFrame = $derived(cardFrames.find((f) => f.key === (picks.list[0]?.card ?? (focus === null ? '' : focusedKey(focus, selected, xlRoutes)))) ?? null);
   const layerBox = $derived(focus !== null && layerHover && layerFrame && !pickBoxes.some((one) => one.id === slotOf(layerHover!)) ? worldRect(layerFrame, layerHover.rect) : null);
 
   let aimSeq = 0;
@@ -1142,7 +1145,7 @@
       }
       const first = picks.list[0];
       if (!first || slotOf(first.pick) !== slotOf(now)) {
-        picks.adopt([{ card: first?.card ?? focusedKey(focus, selected), pick: now }]);
+        picks.adopt([{ card: first?.card ?? focusedKey(focus, selected, xlRoutes), pick: now }]);
       }
     });
   });
@@ -1290,7 +1293,7 @@
   const DELETE_CODES = ['Delete', 'Backspace'];
 
   const DEVICE_ICON: Partial<Record<Size, typeof Monitor>> = { [Size.Tablet]: Tablet, [Size.Phone]: Smartphone };
-  const togglePlay = () => (playing = playing === null ? focusedKey(focus!, selected) : null);
+  const togglePlay = () => (playing = playing === null ? focusedKey(focus!, selected, xlRoutes) : null);
   let seenPlay = pageCommand.play;
   $effect(() => {
     const now = pageCommand.play;
@@ -1341,7 +1344,7 @@
   const WAKE_AFTER_CHANGE_MS = 3000;
   let hoveredKey = $state<string | null>(null);
   let waking = $state(false);
-  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected), hovered: hoveredKey, waking });
+  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected, xlRoutes), hovered: hoveredKey, waking });
   const liveCards = () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')].flatMap((el) => (el.contentWindow && el.src ? [{ key: el.closest('[data-key]')!.getAttribute('data-key')!, win: el.contentWindow, origin: new URL(el.src).origin }] : []));
   const tellRest = (card: { key: string; win: Window; origin: string }) => card.win.postMessage({ type: REST, on: restsNow(card.key, awake) }, card.origin);
 
@@ -1427,7 +1430,7 @@
   frames={layout.frames}
   {bounds}
   startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : topOf(bounds)}
-  liveOnly={focus === null ? null : liveKeys(focus, selected)}
+  liveOnly={focus === null ? null : liveKeys(focus, selected, xlRoutes)}
   maxLoading={focus === null ? undefined : PAGE_LOADING}
   freezing={focus === null ? Freezing.AfterPaint : Freezing.Never}
   label="Flows"
@@ -1440,7 +1443,7 @@
   slotOf={deviceSlot}
   nameOf={cards.nameOf}
   holdBack={cards.holdBack}
-  pinned={[...(focus === null ? [] : loadKeys(focus)), ...pinned, ...(selected ? [selected] : [])]}
+  pinned={[...(focus === null ? [] : loadKeys(focus, xlRoutes)), ...pinned, ...(selected ? [selected] : [])]}
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
@@ -1497,6 +1500,11 @@
     {#if dropBox}<div class="pick drop" class:box={drop?.drop.kind === DropKind.Inside} data-testid="drop-line" style={`left:${dropBox.x}px;top:${dropBox.y}px;width:${dropBox.width}px;height:${dropBox.height}px`}></div>{/if}
     {#if tool === Mode.Design && layerBox}<div class="pick aimed outline hover" style={`left:${layerBox.x}px;top:${layerBox.y}px;width:${layerBox.width}px;height:${layerBox.height}px`}></div>{/if}
     {#if tool === Mode.Design && aimedBox}<div class="pick aimed" data-testid="hover-outline" style={`left:${aimedBox.x}px;top:${aimedBox.y}px;width:${aimedBox.width}px;height:${aimedBox.height}px`}></div>{/if}
+    {#if focus !== null && xlSlot}
+      <div class="xl-placeholder" data-testid="xl-placeholder" style={`left:${xlSlot.x}px;top:${xlSlot.y}px;width:${xlSlot.width}px;height:${xlSlot.height}px`}>
+        <button type="button" class="xl-enable" data-testid="xl-enable" onpointerdown={(e) => e.stopPropagation()} onclick={() => enableXl(focus)}>+ Desktop XL</button>
+      </div>
+    {/if}
     <div class="frame-tools" data-testid="frame-tools">
       {#each pageFrames.filter((f) => f.target !== null && (f.key === selected || isCopy(f.key))) as f (f.key)}
         <div class="slot" class:picked={f.key === selected} style={`left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px`} data-testid="frame-slot" data-key={f.key}>
@@ -1561,6 +1569,36 @@
     top: 0;
     left: 0;
     pointer-events: none;
+  }
+
+  .xl-placeholder {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border: calc(1.5px / var(--zoom)) dashed color-mix(in srgb, var(--ui-text) 20%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ui-panel) 45%, transparent);
+    pointer-events: none;
+  }
+
+  .xl-enable {
+    padding: 0.6em 1.2em;
+    border: calc(1px / var(--zoom)) solid color-mix(in srgb, var(--ui-text) 16%, transparent);
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: calc(13px / var(--zoom));
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .xl-enable:hover {
+    background: var(--ui-accent);
+    border-color: var(--ui-accent);
+    color: #fff;
   }
 
   .device-name {
