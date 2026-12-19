@@ -160,12 +160,11 @@ const OVERVIEW: SubscriptionOverview = {
     { userId: 'u2', email: 'bo@example.com', name: null, role: 'developer' }
   ],
   bands: [
-    { first: 1, last: 1, count: 1, perEditor: 0, subtotal: 0 },
-    { first: 2, last: 3, count: 2, perEditor: 15, subtotal: 30 },
+    { first: 1, last: 3, count: 3, perEditor: 15, subtotal: 45 },
     { first: 4, last: 10, count: 7, perEditor: 13, subtotal: 91 },
     { first: 11, last: 25, count: 2, perEditor: 11, subtotal: 22 }
   ],
-  invoice: { subtotal: 143, tax: 31.46, total: 174.46, currency: 'eur', dueAt: '2026-12-21T00:00:00.000Z' }
+  invoice: { subtotal: 158, tax: 31.46, total: 174.46, currency: 'eur', dueAt: '2026-12-21T00:00:00.000Z' }
 };
 
 const withSub = (over: Partial<SubscriptionOverview> = {}): Data => ({ ...CLOUD, interval: CloudInterval.Monthly, subscription: { ...OVERVIEW, ...over } });
@@ -187,25 +186,24 @@ describe('billing page, subscription status', () => {
   it('splits the next invoice into subtotal, tax and total', () => {
     const body = html(withSub());
 
-    expect(body).toMatch(/subscription-subtotal"[^>]*>€143</);
+    expect(body).toMatch(/subscription-subtotal"[^>]*>€158</);
     expect(body).toMatch(/subscription-tax"[^>]*>€31\.46</);
     expect(body).toMatch(/subscription-total"[^>]*>€174\.46</);
   });
 
-  it('breaks the editors into one line per price band, the first editor free', () => {
+  it('breaks the editors into one line per price band', () => {
     const body = html(withSub());
 
-    expect(body).toContain('editors 1 · free');
-    expect(body).toContain('editors 2–3 · 2 × €15 / month');
+    expect(body).toContain('editors 1–3 · 3 × €15 / month');
     expect(body).toContain('editors 4–10 · 7 × €13 / month');
     expect(body).toContain('editors 11–25 · 2 × €11 / month');
     expect(body).toContain('€91');
   });
 
   it('shows the band prices per year on an annual plan', () => {
-    const body = html(withSub({ interval: CloudInterval.Annual, bands: [{ first: 2, last: 3, count: 2, perEditor: 144, subtotal: 288 }] }));
+    const body = html(withSub({ interval: CloudInterval.Annual, bands: [{ first: 1, last: 3, count: 2, perEditor: 144, subtotal: 288 }] }));
 
-    expect(body).toContain('editors 2–3 · 2 × €144 / year');
+    expect(body).toContain('editors 1–3 · 2 × €144 / year');
   });
 
   it('an open last band reads as 26+', () => {

@@ -13,13 +13,12 @@ Pro is priced per editor in bands, each editor at the price of its band. Editors
 
 | Editor | Per month |
 |---|---|
-| 1st | free |
-| 2nd to 3rd | €15 |
+| 1st to 3rd | €15 |
 | 4th to 10th | €13 |
 | 11th to 25th | €11 |
 | 26th and more | €9 |
 
-12 editors cost €143 a month. Billing yearly takes 20% off every band. In US dollars the numbers are the same with $. Prices exclude tax.
+12 editors cost €158 a month. Billing yearly takes 20% off every band. In US dollars the numbers are the same with $. Prices exclude tax.
 
 The first subscription of a workspace has a 7-day free trial. Billing shows the days left.
 
@@ -29,7 +28,7 @@ The number of editors billed follows the team. Adding or promoting an editor rai
 
 ## Next invoice
 
-The page shows the date of the next invoice, one line for each band your editors reach, and the subtotal, tax and total. Tax depends on your billing address. Add a tax ID at checkout and EU businesses are invoiced with reverse charge. Before you switch interval, cancel or resume, Feega shows the change: "Your next invoice goes from €143 to €1,372.80". Nothing changes until you confirm.
+The page shows the date of the next invoice, one line for each band your editors reach, and the subtotal, tax and total. Tax depends on your billing address. Add a tax ID at checkout and EU businesses are invoiced with reverse charge. Before you switch interval, cancel or resume, Feega shows the change: "Your next invoice goes from €158 to €1,516.80". Nothing changes until you confirm.
 
 ## Change the plan
 

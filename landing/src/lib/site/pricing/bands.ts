@@ -4,8 +4,7 @@ import { formatMoneyExact } from '../../../../../packages/pricing/src/prices';
 export type Band = { from: number; to: number; price: number };
 
 export const BANDS: readonly Band[] = [
-  { from: 1, to: 1, price: 0 },
-  { from: 2, to: 3, price: 15 },
+  { from: 1, to: 3, price: 15 },
   { from: 4, to: 10, price: 13 },
   { from: 11, to: 25, price: 11 },
   { from: 26, to: Infinity, price: 9 }
@@ -39,23 +38,22 @@ export function quote(editors: number): Quote {
 
 const lastEditor = (band: Band): number => (band.to === Infinity ? MAX_EDITORS : band.to);
 
+const valuesIn = (band: Band): number => lastEditor(band) - band.from + 1;
+
 export type KnobPlace = { column: number; within: number };
 
 export function knobAt(editors: number): KnobPlace {
   const column = BANDS.indexOf(bandOf(editors));
   const band = BANDS[column];
 
-  if (band.from === lastEditor(band)) {
-    return { column, within: 1 };
-  }
-
-  return { column, within: (editors - band.from) / (lastEditor(band) - band.from) };
+  return { column, within: (editors - band.from + 0.5) / valuesIn(band) };
 }
 
 export function editorsAt(column: number, within: number): number {
   const band = BANDS[column];
+  const index = Math.floor(within * valuesIn(band));
 
-  return Math.round(band.from + within * (lastEditor(band) - band.from));
+  return band.from + Math.min(Math.max(index, 0), valuesIn(band) - 1);
 }
 
 export function bandFill(band: Band, editors: number): number {
@@ -78,32 +76,22 @@ const range = (band: Band): string => {
 };
 
 export function bandLabel(band: Band, currency: Currency): string {
-  if (band.price === 0) {
-    return `${range(band)} · free`;
-  }
-
   return `${range(band)} · ${formatMoneyExact(band.price, currency)}/editor/mo`;
 }
 
 export function bandLines(line: BandLine, currency: Currency): string {
   const noun = line.editors === 1 ? 'editor' : 'editors';
 
-  if (line.band.price === 0) {
-    return `${line.editors} ${noun} free`;
-  }
-
   return `${line.editors} ${noun} × ${formatMoneyExact(line.band.price, currency)} · ${formatMoneyExact(line.subtotal, currency)}`;
 }
-
-const PRICED = BANDS.filter((band) => band.price > 0);
 
 const spoken = (band: Band): string => (band.to === Infinity ? `from ${band.from}` : `${band.from} to ${band.to}`);
 
 const moneyIn = (band: Band, currencies: readonly Currency[]): string => currencies.map((currency) => formatMoneyExact(band.price, currency)).join(' or ');
 
 export function bandsCopy(currencies: readonly Currency[]): string {
-  const [first, ...rest] = PRICED;
-  const opening = `the first editor is free, editors ${spoken(first)} are ${moneyIn(first, currencies)} each a month`;
+  const [first, ...rest] = BANDS;
+  const opening = `editors ${spoken(first)} are ${moneyIn(first, currencies)} each a month`;
   const middle = rest.slice(0, -1).map((band) => `${spoken(band)} are ${moneyIn(band, currencies)}`);
   const last = rest[rest.length - 1];
 
@@ -111,7 +99,7 @@ export function bandsCopy(currencies: readonly Currency[]): string {
 }
 
 export const bandOffers = (currency: Currency) =>
-  PRICED.map((band) => ({
+  BANDS.map((band) => ({
     '@type': 'Offer',
     name: `Pro, editors ${spoken(band)}`,
     price: band.price,

@@ -4,7 +4,7 @@
   import { primaryCta } from '../install';
   import PriceTag from './PriceTag.svelte';
   import EditorBands from './EditorBands.svelte';
-  import { ADD_ONS, FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, addOnLine, priceLabel, priceUnit, type CloudPlan } from './plan';
+  import { ADD_ONS, FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, TRIAL_CTA, addOnLine, priceLabel, priceUnit, type CloudPlan } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
   let { plan, currency, details = 'hide' }: { plan: CloudPlan; currency: Currency; details?: 'show' | 'hide' } = $props();
@@ -27,7 +27,7 @@
     <div class="strip canvas" aria-hidden="true"></div>
     <h3>{plan.name}</h3>
     <p class="for">{lower(TEAM_FOR)}</p>
-    <PriceTag prefix="from" amount={priceLabel(currency)} unit={priceUnit()} cta="go pro" href={TEAM_URL} tone="outline" plan="cloud" />
+    <PriceTag prefix="from" amount={priceLabel(currency)} unit={priceUnit()} cta={TRIAL_CTA} href={TEAM_URL} tone="outline" plan="cloud" />
     <ul>
       {#each TEAM_LINES as line (line)}<li>{lower(line)}</li>{/each}
     </ul>

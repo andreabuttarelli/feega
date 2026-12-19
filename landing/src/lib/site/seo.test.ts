@@ -147,6 +147,7 @@ describe('llms surfaces', () => {
       expect(text).not.toMatch(/Desktop app: coming soon/);
       expect(text).toMatch(/Feega Cloud: the browser editor is free for one editor/);
       expect(text).toMatch(/Live share and collaboration need Pro/);
+      expect(text).toMatch(/Pro starts with a 7-day free trial/);
       expect(text).not.toMatch(/coming soon/i);
       expect(text).not.toMatch(/\.dmg|desktop-latest/);
     }

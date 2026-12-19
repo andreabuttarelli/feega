@@ -98,7 +98,7 @@ const proOffer = (currency: Currency) => ({
   name: PLAN.name,
   price: priceOf(currency, CloudInterval.Monthly).perMonth,
   priceCurrency: currency,
-  description: `Per ${PLAN.per} a month, from this price, graduated by editor count. The first editor is free. Viewers are free.`
+  description: `Per ${PLAN.per} a month, from this price, graduated by editor count. Starts with a 7-day free trial. Viewers are free.`
 });
 
 const applicationFor = (currency: Currency) => ({ ...APPLICATION, offers: [APPLICATION.offers, proOffer(currency), ...bandOffers(currency)] });

@@ -45,7 +45,7 @@ All labelled `ready-for-human`.
 
 ## Decided 2026-12-19
 
-- Pricing: graduated per-editor bands, decided. 1 editor free, 2 to 3 at €15, 4 to 10 at €13, 11 to 25 at €11, 26 and up at €9 per editor per month, -20% annual, same numbers in USD, 7-day trial. 12 editors cost €143 a month. Clients and viewers are free. No workspace tiers or member caps.
+- Pricing: graduated per-editor bands, decided. 1 to 3 at €15, 4 to 10 at €13, 11 to 25 at €11, 26 and up at €9 per editor per month, -20% annual, same numbers in USD, 7-day trial. 12 editors cost €158 a month. Clients and viewers are free. No workspace tiers or member caps.
 - Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links. Pro unlocks realtime editing with others and the team workspace with synced projects and roles.
 - Cloud is free for a limited window (the existing free window).
 - Future options, not decided: compute tiers; an AI credits subscription through Vercel AI Gateway with a 10 to 15% markup.

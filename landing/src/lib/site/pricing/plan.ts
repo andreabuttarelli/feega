@@ -1,4 +1,5 @@
 import type { Currency } from '../../../../../packages/pricing/src/currency';
+import { TRIAL_DAYS } from '../../../../../packages/pricing/src/trial';
 import { formatMoney, priceCopy, type PriceCopy } from '../../../../../packages/pricing/src/prices';
 
 export type CloudPlan = {
@@ -53,3 +54,7 @@ export const TEAM_LINES = [
 
 export const freeAnswer = (price: PriceCopy): string =>
   `Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no model of its own: bring your own agent, no credits. For a limited time Feega Cloud is free for every team, with live links and real-time collaboration, and Cloud sandboxes are paid. Afterwards Feega Cloud in the browser is free for one editor, in beta, and Live links, comments and real-time collaboration need Pro, ${price.monthly} per editor a month. Viewers are free.`;
+
+export const TRIAL_CTA = `start ${TRIAL_DAYS}-day free trial`;
+
+export const trialNote = (total: string): string => `${TRIAL_DAYS} days free, then ${total}/mo`;

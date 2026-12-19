@@ -125,7 +125,7 @@ Every workspace gets the same team machine: the reference 2 vCPU, 4 GB. Its limi
 
 Decided 2026-12-19, updated with graduated bands: the pricing model stays per editor. Principle: solo local use is free. Editors pay for collaboration; clients and viewers are free.
 
-- Pro: graduated per-editor bands, each editor priced at the band they fall in: 1 editor free, 2 to 3 at €15, 4 to 10 at €13, 11 to 25 at €11, 26 and up at €9 per editor per month. Annual is -20% on every band. USD uses the same numbers. 12 editors cost €143 a month. Pro has a 7-day trial.
+- Pro: graduated per-editor bands, each editor priced at the band they fall in: 1 to 3 at €15, 4 to 10 at €13, 11 to 25 at €11, 26 and up at €9 per editor per month. Annual is -20% on every band. USD uses the same numbers. 12 editors cost €158 a month. Pro has a 7-day trial.
 - Clients and viewers are free and do not count as billed seats.
 - No workspace tiers or member caps.
 - Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links.

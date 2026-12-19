@@ -3,8 +3,7 @@ import { ANNUAL_SAVING_PERCENT, CloudInterval } from './prices';
 export type EditorBand = { first: number; last: number; perMonth: number };
 
 export const EDITOR_BANDS: readonly EditorBand[] = [
-  { first: 1, last: 1, perMonth: 0 },
-  { first: 2, last: 3, perMonth: 15 },
+  { first: 1, last: 3, perMonth: 15 },
   { first: 4, last: 10, perMonth: 13 },
   { first: 11, last: 25, perMonth: 11 },
   { first: 26, last: Infinity, perMonth: 9 }

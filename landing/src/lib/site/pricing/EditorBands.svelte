@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BANDS, MAX_EDITORS, MIN_EDITORS, bandFill, bandLabel, bandLines, bandOf, editorsAt, knobAt, quote } from './bands';
+  import { trialNote } from './plan';
   import { formatMoneyExact } from '../../../../../packages/pricing/src/prices';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
@@ -57,7 +58,7 @@
     </div>
   </header>
 
-  <div class="control" onpointerdown={press} onpointermove={drag} onpointerup={release} onpointercancel={release} role="presentation">
+  <div class="control" style:--columns={COLUMNS} onpointerdown={press} onpointermove={drag} onpointerup={release} onpointercancel={release} role="presentation">
     <div class="track" bind:this={track} aria-hidden="true">
       {#each BANDS as band (band.from)}
         <span class="segment">
@@ -80,7 +81,7 @@
     <span class="knob" style:--column={knob.column} style:--within={knob.within} aria-hidden="true"></span>
   </div>
 
-  <ol class="list">
+  <ol class="list" style:--columns={COLUMNS}>
     {#each BANDS as band (band.from)}
       {@const line = reached.get(band)}
       <li class="band" class:reached={line} class:active={band === active}>
@@ -95,7 +96,10 @@
   </ol>
 
   <div class="sum" aria-live="polite">
-    <p class="total"><span class="amount" data-testid="total">{total}</span> <span class="unit">/mo</span></p>
+    <div class="due">
+      <p class="total"><span class="amount" data-testid="total">{total}</span> <span class="unit">/mo</span></p>
+      <p class="trial">{trialNote(total)}</p>
+    </div>
     <p class="average">{average} per editor on average</p>
   </div>
 
@@ -146,7 +150,7 @@
   }
 
   .control {
-    --gap: 4px;
+    --gap: 8px;
     position: relative;
     display: flex;
     align-items: center;
@@ -157,7 +161,7 @@
 
   .track {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(var(--columns), 1fr);
     gap: var(--gap);
     width: 100%;
   }
@@ -185,7 +189,7 @@
   }
 
   .knob {
-    --column-width: calc((100% - 4 * var(--gap)) / 5);
+    --column-width: calc((100% - (var(--columns) - 1) * var(--gap)) / var(--columns));
     position: absolute;
     top: 4px;
     left: calc(var(--column) * (var(--column-width) + var(--gap)) + var(--within) * var(--column-width));
@@ -265,6 +269,7 @@
   }
 
   .unit,
+  .trial,
   .average {
     opacity: 0.65;
   }
@@ -283,12 +288,12 @@
     }
 
     .control {
-      --gap: 12px;
+      --gap: 24px;
     }
 
     .list {
-      grid-template-columns: repeat(5, 1fr);
-      gap: 12px;
+      grid-template-columns: repeat(var(--columns), 1fr);
+      gap: 24px;
     }
 
     .band {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, ADD_ONS, addOnLine } from './plan';
+import { TRIAL_CTA, trialNote, PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, ADD_ONS, addOnLine } from './plan';
+import { TRIAL_DAYS } from '../../../../../packages/pricing/src/trial';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { priceCopy, priceCopyAny } from '../../../../../packages/pricing/src/prices';
 import { faqFor } from '../home';
@@ -60,7 +61,7 @@ describe('the Pro price', () => {
 
 
   it('lists the bands in llms.txt and as structured data offers', () => {
-    expect(llmsTxt()).toContain('editors 2 to 3 are €15 or $15 each a month');
+    expect(llmsTxt()).toContain('editors 1 to 3 are €15 or $15 each a month');
 
     const blocks = [...homeJsonLd(Currency.Eur).matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
     const offers = blocks.find((b) => b['@type'] === 'SoftwareApplication').offers;
@@ -99,5 +100,19 @@ describe('the plans', () => {
   it('shows no notes under the price cards', () => {
     const grid = readFileSync('src/lib/site/pricing/PriceGrid.svelte', 'utf8');
     expect(grid).not.toContain('class="start"');
+  });
+});
+
+describe('the Pro trial', () => {
+  it('invites to a 7-day free trial', () => {
+    expect(TRIAL_CTA).toBe('start 7-day free trial');
+  });
+
+  it('says what comes after the trial, under the total', () => {
+    expect(trialNote('$158')).toBe('7 days free, then $158/mo');
+  });
+
+  it('is the length the app puts on checkout', () => {
+    expect(TRIAL_DAYS).toBe(7);
   });
 });

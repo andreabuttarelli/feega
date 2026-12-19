@@ -1,6 +1,7 @@
 import { SubscriptionState } from '$lib/subscription';
+import { TRIAL_DAYS } from '../../../../packages/pricing/src/trial';
 
-export { SubscriptionState };
+export { SubscriptionState, TRIAL_DAYS };
 
 export enum StripeStatus {
   Trialing = 'trialing',
@@ -33,7 +34,6 @@ export type Entitlements = {
 
 type Inputs = { facts: SubscriptionFacts | null; freeWindowOpen: boolean; nowMs: number };
 
-export const TRIAL_DAYS = 7;
 export const PAST_DUE_GRACE_DAYS = 7;
 export const FREE_EDITORS = 1;
 

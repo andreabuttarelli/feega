@@ -46,18 +46,18 @@ afterAll(() => fake.close());
 
 beforeEach(() => {
   fake.requests.length = 0;
-  on(fake, 'POST', '/v1/invoices/create_preview', { object: 'invoice', total: 17446, subtotal: 14300, total_excluding_tax: 14300, currency: 'eur', lines: { data: [] } });
+  on(fake, 'POST', '/v1/invoices/create_preview', { object: 'invoice', total: 19276, subtotal: 15800, total_excluding_tax: 15800, currency: 'eur', lines: { data: [] } });
 });
 
 describe('overviewOf', () => {
-  it('12 editors on a trial: five days left, 143 plus 22% tax next, one line per band', async () => {
+  it('12 editors on a trial: five days left, 158 plus 22% tax next, one line per band', async () => {
     on(fake, 'GET', '/v1/subscriptions/sub_1', () => subscription(12));
 
     const overview = await overviewOf(db(12), 'org-1', 'sub_1', NOW);
 
     expect(overview.entitlements).toMatchObject({ state: SubscriptionState.Trial, trialDaysLeft: 5, paidFeatures: true });
-    expect(overview.invoice).toMatchObject({ subtotal: 143, tax: 31.46, total: 174.46, currency: 'eur' });
-    expect(overview.bands.map((line) => line.subtotal)).toEqual([0, 30, 91, 22]);
+    expect(overview.invoice).toMatchObject({ subtotal: 158, tax: 34.76, total: 192.76, currency: 'eur' });
+    expect(overview.bands.map((line) => line.subtotal)).toEqual([45, 91, 22]);
     expect(overview.editorsBilled).toBe(12);
     expect(overview.editors).toHaveLength(12);
   });

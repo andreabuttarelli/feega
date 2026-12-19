@@ -105,3 +105,20 @@ describe('stripe-setup-prices', () => {
     expect(refusal(undefined, [])).toContain('not set');
   });
 });
+
+describe('the lookup keys', () => {
+  it('carry the v2 suffix, since Stripe prices are immutable', () => {
+    expect(CATALOG.every((entry) => entry.lookupKey.endsWith('_v2'))).toBe(true);
+  });
+
+  it('start the first tier at 1500 cents a month', () => {
+    const monthly = CATALOG.find((entry) => entry.lookupKey === lookupKeyOf('monthly', 'eur'));
+
+    expect(monthly?.tiers).toEqual([
+      { up_to: 3, unit_amount: 1500 },
+      { up_to: 10, unit_amount: 1300 },
+      { up_to: 25, unit_amount: 1100 },
+      { up_to: 'inf', unit_amount: 900 }
+    ]);
+  });
+});

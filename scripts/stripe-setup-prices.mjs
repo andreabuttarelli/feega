@@ -12,7 +12,6 @@ const LIVE_FLAG = '--live';
 const LIVE_KEY = /^(sk|rk)_live_/;
 
 export const BANDS = [
-  { upTo: 1, perMonth: 0 },
   { upTo: 3, perMonth: 15 },
   { upTo: 10, perMonth: 13 },
   { upTo: 25, perMonth: 11 },
@@ -36,7 +35,7 @@ export const ENV_NAME = {
   'usd/annual': 'STRIPE_PRICE_CLOUD_ANNUAL_USD'
 };
 
-export const lookupKeyOf = (interval, currency) => `${PRODUCT_ID}_bands_${interval}_${currency}`;
+export const lookupKeyOf = (interval, currency) => `${PRODUCT_ID}_bands_${interval}_${currency}_v2`;
 
 export const CATALOG = CURRENCIES.flatMap((currency) =>
   Object.entries(INTERVALS).map(([interval, { stripe, centsOf }]) => ({

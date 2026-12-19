@@ -150,11 +150,11 @@ describe('the interval preview prices the editors by band', () => {
 
   it('12 editors go from 143 a month to 20% less over a year', async () => {
     on(fake, 'GET', `/v1/subscriptions/${SUBSCRIPTION}`, twelveEditors);
-    on(fake, 'POST', '/v1/invoices/create_preview', ({ form }: { form: URLSearchParams }) => (form.get('subscription_details[items][0][price]') === 'price_a' ? preview(137280) : preview(14300)));
+    on(fake, 'POST', '/v1/invoices/create_preview', ({ form }: { form: URLSearchParams }) => (form.get('subscription_details[items][0][price]') === 'price_a' ? preview(151680) : preview(15800)));
 
     const { body } = await call('preview', { change: 'interval', interval: 'annual' });
 
-    expect(body.preview).toMatchObject({ from: 143, to: 1372.8 });
+    expect(body.preview).toMatchObject({ from: 158, to: 1516.8 });
   });
 
   it('a solo editor pays nothing either way', async () => {
