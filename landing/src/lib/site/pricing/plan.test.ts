@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel } from './plan';
+import { PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, ADD_ONS } from './plan';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { priceCopy, priceCopyAny } from '../../../../../packages/pricing/src/prices';
 import { faqFor } from '../home';
@@ -14,6 +14,11 @@ describe('the Pro price', () => {
     expect(priceLabel(Currency.Eur)).toBe('€15');
     expect(priceLabel(Currency.Usd)).toBe('$15');
     expect(PLAN.per).toBe('editor');
+  });
+
+  it('labels the price per seat a month, with the add-ons listed', () => {
+    expect(priceUnit()).toBe('/mo/seat');
+    expect(ADD_ONS.map((a) => a.title)).toEqual(['Feega credits', 'Cloud compute']);
   });
 
   it('says the price in one currency only, never both, once the visitor is known', () => {

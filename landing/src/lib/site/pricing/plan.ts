@@ -13,7 +13,14 @@ export const PLAN: CloudPlan = {
 
 export const priceLabel = (currency: Currency): string => priceCopy(currency).monthly;
 
-export const priceUnit = (plan: CloudPlan): string => `/ ${plan.per} / month`;
+export const priceUnit = (): string => '/mo/seat';
+
+export type AddOn = { title: string; line: string };
+
+export const ADD_ONS: readonly AddOn[] = [
+  { title: 'Feega credits', line: 'from €20/mo · AI model usage at near cost, no setup' },
+  { title: 'Cloud compute', line: 'from €25/mo · more machine hours and bigger machines for your team' }
+];
 
 export const FREE_FOR = 'The editor, plus Feega Cloud in the browser for one editor.';
 
@@ -28,7 +35,7 @@ export const FREE_LINES = [
   'Open source, Apache-2.0'
 ] as const;
 
-export const TEAM_FOR = 'For teams that design in the same codebase.';
+export const TEAM_FOR = 'For teams that design in the same codebase. Per editor, clients and viewers free.';
 
 export const TEAM_LINES = [
   'Everything in Free',
