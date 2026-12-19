@@ -512,7 +512,21 @@ describe('createOneTimeCreditCheckout', () => {
 	});
 });
 
+const MANAGED_PAYMENTS_FORBIDDEN_PARAMS = ['automatic_tax', 'tax_id_collection', 'customer_update', 'payment_method_types', 'payment_method_configuration', 'shipping_address_collection', 'adaptive_pricing'];
+
 describe('createSubscriptionCheckout', () => {
+	it('enables Managed Payments and sends none of the params Stripe forbids with it', async () => {
+		checkoutSessionsCreate.mockResolvedValue({ url: 'https://checkout/sub' });
+		const { createSubscriptionCheckout } = await import('./stripe');
+
+		await createSubscriptionCheckout({ customerId: 'cus_1', orgId: 'org_1', priceId: 'price_sub_5', credits: 500, quantity: 1, trialDays: 7, successUrl: 'https://app/ok', cancelUrl: 'https://app/no' });
+
+		const params = checkoutSessionsCreate.mock.calls.at(-1)?.[0];
+		expect(params.managed_payments).toEqual({ enabled: true });
+		expect(Object.keys(params).filter((key) => MANAGED_PAYMENTS_FORBIDDEN_PARAMS.includes(key))).toEqual([]);
+		expect(Object.keys(params.subscription_data).filter((key) => ['default_tax_rates', 'invoice_settings'].includes(key))).toEqual([]);
+	});
+
 	it('creates a subscription-mode session on the configured price, tagged for the org', async () => {
 		checkoutSessionsCreate.mockResolvedValue({ url: 'https://checkout/sub' });
 		const { createSubscriptionCheckout } = await import('./stripe');
@@ -533,10 +547,7 @@ describe('createSubscriptionCheckout', () => {
 			mode: 'subscription',
 			customer: 'cus_1',
 			line_items: [{ price: 'price_sub_5', quantity: 3 }],
-			automatic_tax: { enabled: true },
 			billing_address_collection: 'required',
-			tax_id_collection: { enabled: true },
-			customer_update: { address: 'auto', name: 'auto' },
 			allow_promotion_codes: true,
 			managed_payments: { enabled: true },
 			success_url: 'https://app/return?ok=1',

@@ -7,6 +7,7 @@ const CENTS_PER_UNIT = 100;
 const MONTHS_PER_YEAR = 12;
 const APP_TAG = 'feega';
 export const TAX_CODE = 'txcd_10103001';
+export const ELIGIBLE_TAX_CODES = ['txcd_10000000', 'txcd_10010001', 'txcd_10101000', 'txcd_10102000', 'txcd_10102001', 'txcd_10103000', 'txcd_10103001', 'txcd_10103100', 'txcd_10103101', 'txcd_10105001', 'txcd_10105002', 'txcd_10105003', 'txcd_10105004'];
 const TAX_EXCLUSIVE = 'exclusive';
 const LIVE_FLAG = '--live';
 const LIVE_KEY = /^(sk|rk)_live_/;
@@ -51,7 +52,7 @@ async function ensureProduct(stripe) {
   try {
     const product = await stripe.products.retrieve(PRODUCT_ID);
 
-    return product.tax_code ? product : await stripe.products.update(PRODUCT_ID, { tax_code: TAX_CODE });
+    return ELIGIBLE_TAX_CODES.includes(product.tax_code) ? product : await stripe.products.update(PRODUCT_ID, { tax_code: TAX_CODE });
   } catch (e) {
     if (e.code !== 'resource_missing') {
       throw e;

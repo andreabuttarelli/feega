@@ -2,16 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { Currency } from '../packages/pricing/src/currency';
 import { CloudInterval } from '../packages/pricing/src/prices';
 import { EDITOR_BANDS, unitCents } from '../packages/pricing/src/bands';
-import { CATALOG, ensurePrices, lookupKeyOf, refusal } from './stripe-setup-prices.mjs';
+import { CATALOG, ELIGIBLE_TAX_CODES, TAX_CODE, ensurePrices, lookupKeyOf, refusal } from './stripe-setup-prices.mjs';
 
-function fakeStripe(existingKeys: string[] = []) {
+function fakeStripe(existingKeys: string[] = [], existingProduct?: Record<string, unknown>) {
   const created: Record<string, unknown>[] = [];
   const createdProducts: Record<string, unknown>[] = [];
-  const products = new Map<string, unknown>();
+  const productUpdates: Record<string, unknown>[] = [];
+  const products = new Map<string, unknown>(existingProduct ? [['feega_pro', existingProduct]] : []);
 
   return {
     created,
     createdProducts,
+    productUpdates,
     products: {
       retrieve: async (id: string) => {
         if (!products.has(id)) {
@@ -24,7 +26,10 @@ function fakeStripe(existingKeys: string[] = []) {
         createdProducts.push(params);
         return params;
       },
-      update: async (id: string, params: Record<string, unknown>) => ({ id, ...params })
+      update: async (id: string, params: Record<string, unknown>) => {
+        productUpdates.push(params);
+        return { id, ...params };
+      }
     },
     prices: {
       list: async ({ lookup_keys }: { lookup_keys: string[] }) => ({ data: existingKeys.includes(lookup_keys[0]) ? [{ id: `price_old_${lookup_keys[0]}`, tax_behavior: 'exclusive' }] : [] }),
@@ -59,6 +64,26 @@ describe('the prices the setup script creates', () => {
 
     expect(stripe.created.every((params) => params.tax_behavior === 'exclusive')).toBe(true);
     expect(stripe.createdProducts[0]).toMatchObject({ tax_code: expect.stringMatching(/^txcd_/) });
+  });
+
+  it('use a product tax code that Managed Payments accepts', () => {
+    expect(ELIGIBLE_TAX_CODES).toContain(TAX_CODE);
+  });
+
+  it('move an existing product with an ineligible tax code to the eligible one', async () => {
+    const stripe = fakeStripe([], { id: 'feega_pro', tax_code: 'txcd_99999999' });
+
+    await ensurePrices(stripe);
+
+    expect(stripe.productUpdates).toEqual([{ tax_code: TAX_CODE }]);
+  });
+
+  it('leave an existing product that already has an eligible tax code alone', async () => {
+    const stripe = fakeStripe([], { id: 'feega_pro', tax_code: 'txcd_10103000' });
+
+    await ensurePrices(stripe);
+
+    expect(stripe.productUpdates).toEqual([]);
   });
 
   it('are created graduated, so Stripe charges each editor at the price of its own band', async () => {

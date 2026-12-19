@@ -20,6 +20,10 @@ Pro is priced per editor in bands, each editor at the price of its band. Editors
 
 12 editors cost €158 a month. Billing yearly takes 20% off every band. In US dollars the numbers are the same with $. Prices exclude tax.
 
+## Who sells Feega Pro
+
+Stripe is the merchant of record. Stripe sells the subscription to you, collects and pays VAT and sales tax in more than 80 countries, handles disputes and refund requests, and sends the receipts. The charge on your statement comes from Stripe, not from Feega.
+
 The first subscription of a workspace has a 7-day free trial. Billing shows the days left.
 
 ## Editors and billing
@@ -28,7 +32,7 @@ The number of editors billed follows the team. Adding or promoting an editor rai
 
 ## Next invoice
 
-The page shows the date of the next invoice, one line for each band your editors reach, and the subtotal, tax and total. Tax depends on your billing address. Add a tax ID at checkout and EU businesses are invoiced with reverse charge. Before you switch interval, cancel or resume, Feega shows the change: "Your next invoice goes from €158 to €1,516.80". Nothing changes until you confirm.
+The page shows the date of the next invoice, one line for each band your editors reach, and the subtotal, tax and total. Tax depends on your billing address, and Stripe calculates and collects it. Before you switch interval, cancel or resume, Feega shows the change: "Your next invoice goes from €158 to €1,516.80". Nothing changes until you confirm.
 
 ## Change the plan
 
