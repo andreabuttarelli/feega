@@ -90,7 +90,7 @@ export function captureSpawn(port: CapturePort) {
         }
         if (first) {
           first = false;
-          on({ kind: HelperEventKind.Ready });
+          on({ kind: HelperEventKind.Ready, live: false });
         }
         on({ kind: HelperEventKind.Level, level: chunker.push(data) });
       });

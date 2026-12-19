@@ -39,6 +39,7 @@ const FEEGA_DIR = '.feega';
 const ADAPTERS_DIR = 'adapters';
 const CHAT_IMAGES_DIR = 'chat-images';
 const DICTATION_DIR = 'dictation';
+const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
 const FLOWS_CACHE_DIR = 'flows-cache';
 const SETTINGS_FILE = 'settings.json';
 const STATE_FILE = 'state.json';
@@ -242,6 +243,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     runsDir: runsDirOf(env),
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     dictationDir: join(cacheRoot(env), DICTATION_DIR),
+    dictationApp: env[DICTATION_APP_ENV],
     backupHome: homedir(),
     flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),
     agents: () => machineAgents(),

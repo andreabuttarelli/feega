@@ -167,7 +167,8 @@ import { machineBinding, machineSetup, machineSpawn, pcmOfRecording, recordingEx
 import { recognizerOf } from './dictation/recognizer';
 import { streamerOf } from './dictation/streamer';
 import { dictation } from './dictation/dictation';
-import { machinePort, macTranscribe } from './dictation/dictation-macos';
+import { machinePort, macTranscribe, macWorks } from './dictation/dictation-macos';
+import { rememberedCheck } from './dictation/remembered';
 import { cloudOf, cloudProviderOf } from './dictation/cloud';
 import { Engine, enginesFor, transcribeIn } from './dictation/engine-order';
 import type { LiveTakes } from './dictation/capture';
@@ -239,6 +240,7 @@ const CHAT_IMAGES_DIR = 'feega-chat-images';
 const VISUAL_DIR = '.feega/visual';
 const DICTATION_DIR = 'feega-dictation';
 const STREAM_EVERY_MS = 400;
+const APPLE_RETRY_MS = 30_000;
 const WARM_UP_SAMPLES = 16_000;
 const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
 const START_WITH_FEEGA = 'Start with Feega';
@@ -642,7 +644,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
-  const dictationPort = machinePort(platform.dictationDir ?? join(tmpdir(), DICTATION_DIR));
+  const dictationPort = machinePort(platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), platform.dictationApp);
+  const speechLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+  const appleWorks = rememberedCheck(() => macWorks(dictationPort, speechLocale), () => Date.now(), APPLE_RETRY_MS);
   const whisperPort: WhisperPort = { home: homedir(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
   const liveTakes: LiveTakes = new Map();
   const binding = machineBinding(whisperPort);
@@ -650,15 +654,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const cloudProvider = cloudProviderOf(process.env);
   const engines = enginesFor({ platform: process.platform, cloud: cloudProvider !== null });
   const runners = {
-    [Engine.Apple]: macTranscribe(dictationPort, Intl.DateTimeFormat().resolvedOptions().locale),
+    [Engine.Apple]: macTranscribe(dictationPort, speechLocale),
     [Engine.Cloud]: cloudProvider ? cloudOf({ provider: cloudProvider, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), fetch }) : async () => null,
     [Engine.Whisper]: recognizer.transcribe
   };
   const transcribe = (audio: string) => transcribeIn(engines, runners, audio);
   const stream = streamerOf({ partial: recognizer.partial, every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
-  const captureOf = machineSpawn(dictationPort, whisperPort, liveTakes);
-  const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding);
+  const captureOf = machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale);
+  const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks);
   void voiceSetupNow.auto().then(() => binding.transcribe(new Int16Array(WARM_UP_SAMPLES)));
   const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: captureOf, transcribe, stream, post });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });

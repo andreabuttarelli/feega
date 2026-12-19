@@ -225,6 +225,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     runsDir: runsDirOf(),
     chatImagesDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'chat-images'),
     dictationDir: join(context.globalStorageUri.fsPath, 'dictation'),
+    dictationApp: join(context.extensionPath, 'dist', 'dictation', 'Feega Dictation.app'),
     backupHome: homedir(),
     flowsCacheDir: join((context.storageUri ?? context.globalStorageUri).fsPath, 'flows-cache'),
     agents: () => machineAgents(vscode.env.appName, vscode.extensions.all.map((extension) => extension.id.toLowerCase())),

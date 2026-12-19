@@ -1,6 +1,7 @@
 export enum HelperEventKind {
   Pid = 'pid',
   Ready = 'ready',
+  Engine = 'engine',
   Level = 'level',
   Text = 'text',
   Error = 'error',
@@ -15,7 +16,8 @@ export enum HelperError {
 
 export type HelperEvent =
   | { kind: HelperEventKind.Pid; pid: number }
-  | { kind: HelperEventKind.Ready }
+  | { kind: HelperEventKind.Ready; live: boolean }
+  | { kind: HelperEventKind.Engine; name: string }
   | { kind: HelperEventKind.Level; level: number }
   | { kind: HelperEventKind.Text; text: string; final: boolean; segments: { text: string; t: number; d: number }[] }
   | { kind: HelperEventKind.Error; code: string }
@@ -42,7 +44,9 @@ export function helperEventOf(line: string): HelperEvent | null {
     case HelperEventKind.Pid:
       return typeof row.pid === 'number' ? { kind: HelperEventKind.Pid, pid: row.pid } : null;
     case HelperEventKind.Ready:
-      return { kind: HelperEventKind.Ready };
+      return { kind: HelperEventKind.Ready, live: row.live === true };
+    case HelperEventKind.Engine:
+      return typeof row.name === 'string' ? { kind: HelperEventKind.Engine, name: row.name } : null;
     case HelperEventKind.Level:
       return typeof row.v === 'number' ? { kind: HelperEventKind.Level, level: row.v } : null;
     case HelperEventKind.Text:

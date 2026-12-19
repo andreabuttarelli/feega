@@ -49,6 +49,8 @@ export async function freePort(from: number = AUTO): Promise<number> {
 
 export const bundledDir = () => (app.isPackaged ? join(process.resourcesPath, 'npx') : join(__dirname, '..', '..', 'npx', 'dist'));
 
+const shippedDictation = () => (app.isPackaged && process.platform === 'darwin' ? join(process.resourcesPath, 'dictation', 'Feega Dictation.app') : undefined);
+
 const bundledCli = () => join(bundledDir(), 'cli.cjs');
 
 export type CliOptions = EnvOptions;
@@ -62,7 +64,7 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
     detached: row.detached,
     windowsHide: row.windowsHide,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: cliEnv(process.env, options, app.getPath('userData'))
+    env: cliEnv(process.env, options, app.getPath('userData'), shippedDictation())
   });
 
   if (child.pid) {

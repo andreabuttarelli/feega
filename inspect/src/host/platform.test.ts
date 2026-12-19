@@ -34,7 +34,7 @@ vi.mock('vscode', () => ({
 const { vsCodePlatform } = await import('./vscode-platform');
 
 function vsCode(): [Platform, Wire] {
-  const context = { secrets: { get: async () => undefined, store: async () => undefined, delete: async () => undefined }, globalStorageUri: { fsPath: '/storage' }, extension: { packageJSON: { version: '1.2.3' } }, workspaceState: { get: (k: string) => memory.state.get(k), update: async (k: string, v: unknown) => void memory.state.set(k, v) }, globalState: { get: (k: string) => memory.global.get(k), update: async (k: string, v: unknown) => void memory.global.set(k, v) } };
+  const context = { secrets: { get: async () => undefined, store: async () => undefined, delete: async () => undefined }, globalStorageUri: { fsPath: '/storage' }, extensionPath: '/extension', extension: { packageJSON: { version: '1.2.3' } }, workspaceState: { get: (k: string) => memory.state.get(k), update: async (k: string, v: unknown) => void memory.state.set(k, v) }, globalState: { get: (k: string) => memory.global.get(k), update: async (k: string, v: unknown) => void memory.global.set(k, v) } };
   const panel = {
     viewColumn: 1,
     get visible() { return memory.visible; },
@@ -97,6 +97,12 @@ describe.each(ADAPTERS)('the %s host platform', (_name, make) => {
 
   it('names its version', () => {
     expect(make()[0].version).toBe('1.2.3');
+  });
+});
+
+describe('the dictation helper shipped with the editor', () => {
+  it('is found inside the extension', () => {
+    expect(vsCode()[0].dictationApp).toBe(join('/extension', 'dist', 'dictation', 'Feega Dictation.app'));
   });
 });
 

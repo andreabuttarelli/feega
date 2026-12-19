@@ -5,6 +5,7 @@ import type { TalkEvent } from '../../talk/timeline';
 import { HelperError, HelperEventKind, type HelperEvent } from '../dictation/dictation-events';
 import { EngineFailure, FailureKind } from '../dictation/engine-order';
 import type { Helper } from '../dictation/dictation';
+import { partialsOf, type Partials } from '../dictation/partials';
 import type { Streamer } from '../dictation/streamer';
 import type { Transcript } from '../dictation/whisper';
 
@@ -43,7 +44,7 @@ type Take = {
   id: string;
   dir: string;
   helper: Helper | null;
-  unstream: () => void;
+  partials: Partials;
   startedAt: number;
   events: TalkEvent[];
   outcome: TalkState;
@@ -86,14 +87,14 @@ export function talkHost(port: TalkPort) {
   }
 
   function heard(current: Take, event: HelperEvent) {
+    current.partials.heard(event, join(current.dir, port.audioFile));
     if (event.kind === HelperEventKind.Ready) {
       current.startedAt = port.clock().getTime();
       say(TalkState.Recording);
-      current.unstream = port.stream(join(current.dir, port.audioFile), (text) => port.post({ kind: ToView.Partial, text }));
     } else if (event.kind === HelperEventKind.Error) {
       current.outcome = OUTCOME[event.code] ?? TalkState.Failed;
     } else if (event.kind === HelperEventKind.Exit) {
-      current.unstream();
+      current.partials.end();
       void finish(current);
     }
   }
@@ -105,7 +106,7 @@ export function talkHost(port: TalkPort) {
       }
       const id = idOf(port.clock());
       const dir = join(port.root(), TALKS_DIR, id);
-      const current: Take = { id, dir, helper: null, unstream: () => undefined, startedAt: port.clock().getTime(), events: [], outcome: TalkState.Idle, cancelled: false };
+      const current: Take = { id, dir, helper: null, partials: partialsOf(port.stream, (text) => port.post({ kind: ToView.Partial, text })), startedAt: port.clock().getTime(), events: [], outcome: TalkState.Idle, cancelled: false };
       take = current;
       say(TalkState.Preparing);
       try {

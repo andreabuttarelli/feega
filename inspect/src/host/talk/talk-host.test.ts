@@ -48,15 +48,25 @@ describe('a talk on the host', () => {
   it('says it is recording once the microphone is live', async () => {
     const t = rig();
     await t.host.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
 
     expect(t.states()).toEqual([TalkState.Preparing, TalkState.Recording]);
+  });
+
+  it('shows the text the helper recognises while recording, with no Whisper pass', async () => {
+    const t = rig();
+    await t.host.start();
+    t.emit({ kind: HelperEventKind.Ready, live: true });
+    t.emit({ kind: HelperEventKind.Text, text: 'make this', final: false, segments: [] });
+
+    expect(t.streamed).toEqual([]);
+    expect(t.posted.at(-1)).toEqual({ kind: ToView.Partial, text: 'make this' });
   });
 
   it('on stop, stores the timeline and the transcript and hands one message over', async () => {
     const t = rig();
     await t.host.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.host.stop([heardSelection]);
     t.emit({ kind: HelperEventKind.Exit });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -74,7 +84,7 @@ describe('a talk on the host', () => {
   it.each([['engine-down', TalkState.NotReady, undefined], ['throws', TalkState.Unheard, 'boom'], ['blocked', TalkState.Denied, undefined]] as const)('tells the user why, and sends nothing, when the words cannot be read (%s)', async (heardAs, state, detail) => {
     const t = rig(heardAs);
     await t.host.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.host.stop([]);
     t.emit({ kind: HelperEventKind.Exit });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -87,7 +97,7 @@ describe('a talk on the host', () => {
   it('cancel throws the recording away and sends nothing', async () => {
     const t = rig();
     await t.host.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.host.cancel();
     t.emit({ kind: HelperEventKind.Exit });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -116,7 +126,7 @@ describe('a talk on the host', () => {
   it('shows the words while they are spoken', async () => {
     const t = rig();
     await t.host.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.speak('make this');
 
     expect(t.streamed).toEqual(['/project/.feega/talks/2026-12-18-101500/audio.caf']);
@@ -126,7 +136,7 @@ describe('a talk on the host', () => {
   it('stops reading the recording once the helper is done', async () => {
     const t = rig();
     await t.host.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.host.stop([]);
     t.emit({ kind: HelperEventKind.Exit });
 

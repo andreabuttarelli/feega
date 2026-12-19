@@ -52,7 +52,7 @@ describe('dictation on the host', () => {
   it('records, then transcribes the whole recording with no language given', async () => {
     const t = rig();
     await t.d.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.emit({ kind: HelperEventKind.Level, level: 0.5 });
     t.d.stop();
     t.emit({ kind: HelperEventKind.Exit });
@@ -91,7 +91,7 @@ describe('dictation on the host', () => {
   it('stop asks the helper to finish and keeps listening until it does', async () => {
     const t = rig();
     await t.d.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.d.stop();
     expect(t.stops).toEqual([1]);
     expect(t.states().at(-1)).toBe(DictationState.Listening);
@@ -114,7 +114,7 @@ describe('dictation on the host', () => {
   it('shows the words while they are spoken', async () => {
     const t = rig();
     await t.d.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.speak('sposta questo');
 
     expect(t.streamed).toEqual(['/tmp/take.caf']);
@@ -124,9 +124,19 @@ describe('dictation on the host', () => {
   it('stops reading the recording once the helper is done, before the final pass', async () => {
     const t = rig();
     await t.d.start();
-    t.emit({ kind: HelperEventKind.Ready });
+    t.emit({ kind: HelperEventKind.Ready, live: false });
     t.emit({ kind: HelperEventKind.Exit });
 
     expect(t.streamStops()).toBe(1);
+  });
+
+  it('shows the text the helper recognises while it records, with no Whisper pass', async () => {
+    const t = rig();
+    await t.d.start();
+    t.emit({ kind: HelperEventKind.Ready, live: true });
+    t.emit({ kind: HelperEventKind.Text, text: 'sposta questo', final: false, segments: [] });
+
+    expect(t.streamed).toEqual([]);
+    expect(t.posted.at(-1)).toEqual({ kind: ToView.Partial, text: 'sposta questo' });
   });
 });

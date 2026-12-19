@@ -6,10 +6,11 @@ import { editorSettingsPath } from './editor-settings';
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 const ON = '1';
 const CACHE_DIR = 'editor-data';
+const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
 
 export type EnvOptions = { editorPort: number; cloud: boolean };
 
-export function cliEnv(base: NodeJS.ProcessEnv, options: EnvOptions, userData: string): NodeJS.ProcessEnv {
+export function cliEnv(base: NodeJS.ProcessEnv, options: EnvOptions, userData: string, dictationApp?: string): NodeJS.ProcessEnv {
   const { FEEGA_CLOUD: _inherited, ...rest } = base;
   return {
     ...rest,
@@ -19,6 +20,7 @@ export function cliEnv(base: NodeJS.ProcessEnv, options: EnvOptions, userData: s
     XDG_CACHE_HOME: join(userData, CACHE_DIR),
     [SETTINGS_FILE_ENV]: editorSettingsPath(userData),
     [SURFACE_ENV]: Editor.Desktop,
-    ...(options.cloud ? { FEEGA_CLOUD: ON } : {})
+    ...(options.cloud ? { FEEGA_CLOUD: ON } : {}),
+    ...(dictationApp ? { [DICTATION_APP_ENV]: dictationApp } : {})
   };
 }

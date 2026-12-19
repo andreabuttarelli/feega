@@ -11,6 +11,7 @@ export type SetupPort = {
   whisper: WhisperPort;
   model: VoiceModel;
   binding: { ready: () => Promise<boolean>; install: () => Promise<boolean> };
+  apple: () => Promise<boolean>;
   brewPath: () => Promise<string | null>;
   exec: (command: string, args: string[]) => Promise<unknown>;
   download: (url: string, to: string, onBytes: (received: number) => void) => Promise<Fetched>;
@@ -52,6 +53,9 @@ export function voiceSetup(port: SetupPort) {
   const stuck = (notice: string) => say(DictationState.NeedsSetup, { notice });
 
   async function stateNow(): Promise<DictationState> {
+    if (await port.apple()) {
+      return DictationState.Ready;
+    }
     const [engine, model] = await Promise.all([engineReady(), findModel(port.whisper)]);
 
     return engine && model ? DictationState.Ready : DictationState.NeedsSetup;

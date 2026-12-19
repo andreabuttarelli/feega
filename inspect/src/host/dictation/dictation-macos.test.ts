@@ -1,10 +1,10 @@
-import { mkdtempSync, writeFileSync, existsSync, openSync, writeSync, closeSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, openSync, writeSync, closeSync } from 'node:fs';
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HelperEventKind, type HelperEvent } from './dictation-events';
-import { macSpawn, macSupported, type MacPort } from './dictation-macos';
+import { macSpawn, macSupported, macWorks, type MacPort } from './dictation-macos';
 
 const WAIT_MS = 4000;
 
@@ -18,7 +18,7 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function rig(platform: NodeJS.Platform = 'darwin', toolchain = true) {
+function rig(platform: NodeJS.Platform = 'darwin', toolchain = true, shipped = false) {
   const dir = mkdtempSync(join(tmpdir(), 'dictation-'));
   const calls: string[][] = [];
   const lines: string[] = [];
@@ -41,7 +41,13 @@ function rig(platform: NodeJS.Platform = 'darwin', toolchain = true) {
       closeSync(fd);
     }
   };
-  return { port: { platform, dir, exec } as MacPort, calls, lines, dir };
+  const bundled = join(dir, 'shipped', 'Feega Dictation.app');
+  if (shipped) {
+    mkdirSync(join(bundled, 'Contents', 'MacOS'), { recursive: true });
+    writeFileSync(join(bundled, 'Contents', 'MacOS', 'dictate'), '');
+  }
+
+  return { port: { platform, dir, exec, bundled } as MacPort, calls, lines, dir, bundled };
 }
 
 describe('dictation helper on macOS', () => {
@@ -62,20 +68,20 @@ describe('dictation helper on macOS', () => {
     const t = rig();
     t.lines.push('{"event":"exit"}');
     const seen: HelperEvent[] = [];
-    await macSpawn(t.port)((e) => void seen.push(e), '/tmp/a.caf');
+    await macSpawn(t.port, 'it-IT')((e) => void seen.push(e), '/tmp/a.caf');
     await eventually(() => seen.some((e) => e.kind === HelperEventKind.Exit));
-    await macSpawn(t.port)(() => undefined, '/tmp/a.caf');
+    await macSpawn(t.port, 'it-IT')(() => undefined, '/tmp/a.caf');
     expect(t.calls.filter(([command]) => command === 'swiftc')).toHaveLength(1);
     expect(existsSync(join(t.dir, 'Feega Dictation.app', 'Contents', 'Info.plist'))).toBe(true);
   });
 
-  it('records without picking a language and relays the helper events in order', async () => {
+  it('records with the language it is given and relays the helper events in order', async () => {
     const t = rig();
     t.lines.push('{"event":"pid","pid":999999}', '{"event":"ready"}', '{"event":"text","text":"ciao","final":false}', '{"event":"text","text":"ciao mondo","final":true}', '{"event":"exit"}');
     const seen: HelperEvent[] = [];
-    await macSpawn(t.port)((e) => void seen.push(e), '/tmp/a.caf');
+    await macSpawn(t.port, 'it-IT')((e) => void seen.push(e), '/tmp/a.caf');
     await eventually(() => seen.some((e) => e.kind === HelperEventKind.Exit));
-    expect(t.calls.find(([command]) => command === 'open')?.slice(-3)).toEqual(['-', '--record', '/tmp/a.caf']);
+    expect(t.calls.find(([command]) => command === 'open')?.slice(-3)).toEqual(['it-IT', '--record', '/tmp/a.caf']);
     expect(seen.map((e) => e.kind)).toEqual([HelperEventKind.Pid, HelperEventKind.Ready, HelperEventKind.Text, HelperEventKind.Text, HelperEventKind.Exit]);
     expect(readdirSync(t.dir).filter((name) => name.endsWith('.fifo'))).toEqual([]);
   });
@@ -84,8 +90,59 @@ describe('dictation helper on macOS', () => {
     const t = rig();
     t.lines.push('{"event":"exit"}');
     const seen: HelperEvent[] = [];
-    await macSpawn(t.port)((e) => void seen.push(e), '/tmp/talk/audio.caf');
+    await macSpawn(t.port, 'it-IT')((e) => void seen.push(e), '/tmp/talk/audio.caf');
     await eventually(() => seen.some((e) => e.kind === HelperEventKind.Exit));
-    expect(t.calls.find(([command]) => command === 'open')?.slice(-3)).toEqual(['-', '--record', '/tmp/talk/audio.caf']);
+    expect(t.calls.find(([command]) => command === 'open')?.slice(-3)).toEqual(['it-IT', '--record', '/tmp/talk/audio.caf']);
+  });
+
+  it('is offered with the shipped helper even without developer tools', async () => {
+    expect(await macSupported(rig('darwin', false, true).port)).toBe(true);
+  });
+
+  it('opens the shipped helper and never compiles one', async () => {
+    const t = rig('darwin', true, true);
+    t.lines.push('{"event":"exit"}');
+    const seen: HelperEvent[] = [];
+    await macSpawn(t.port, 'en-US')((e) => void seen.push(e), '/tmp/a.caf');
+    await eventually(() => seen.some((e) => e.kind === HelperEventKind.Exit));
+
+    expect(t.calls.some(([command]) => command === 'swiftc')).toBe(false);
+    expect(t.calls.find(([command]) => command === 'open')?.[3]).toBe(t.bundled);
+  });
+
+  it('compiles its own helper when none is shipped', async () => {
+    const t = rig('darwin', true, false);
+    t.lines.push('{"event":"exit"}');
+    await macSpawn(t.port, 'en-US')(() => undefined, '/tmp/a.caf');
+
+    expect(t.calls.some(([command]) => command === 'swiftc')).toBe(true);
+  });
+});
+
+describe('does Apple speech work here', () => {
+  it('is yes when the helper names an engine for the language', async () => {
+    const t = rig('darwin', true, true);
+    t.lines.push('{"event":"pid","pid":999999}', '{"event":"engine","name":"analyzer"}', '{"event":"exit"}');
+
+    expect(await macWorks(t.port, 'en-US')).toBe(true);
+    expect(t.calls.find(([command]) => command === 'open')?.slice(-2)).toEqual(['en-US', '--check']);
+  });
+
+  it('is no when the helper says the language is unavailable', async () => {
+    const t = rig('darwin', true, true);
+    t.lines.push('{"event":"error","code":"unavailable"}', '{"event":"exit"}');
+
+    expect(await macWorks(t.port, 'en-US')).toBe(false);
+  });
+
+  it('is no off macOS, without running anything', async () => {
+    const t = rig('linux', true, true);
+
+    expect(await macWorks(t.port, 'en-US')).toBe(false);
+    expect(t.calls).toEqual([]);
+  });
+
+  it('is no without a helper to ask', async () => {
+    expect(await macWorks(rig('darwin', false, false).port, 'en-US')).toBe(false);
   });
 });

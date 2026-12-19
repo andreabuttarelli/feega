@@ -36,4 +36,12 @@ describe('cliEnv', () => {
   it('reports usage as the desktop app, not npx', () => {
     expect(cliEnv(base, options, '/data').FEEGA_SURFACE).toBe('desktop');
   });
+
+  it('hands the shipped dictation helper to the editor', () => {
+    expect(cliEnv(base, options, '/data', '/res/dictation/Feega Dictation.app').FEEGA_DICTATION_APP).toBe('/res/dictation/Feega Dictation.app');
+  });
+
+  it('names no dictation helper when none is shipped', () => {
+    expect(cliEnv(base, options, '/data').FEEGA_DICTATION_APP).toBeUndefined();
+  });
 });

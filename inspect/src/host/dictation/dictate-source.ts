@@ -23,61 +23,259 @@ emit(["event": "pid", "pid": Int(getpid())])
 
 let args = CommandLine.arguments
 let localeId = args.count > 1 ? args[1] : Locale.current.identifier
+let locale = Locale(identifier: localeId)
 let recordIndex = args.firstIndex(of: "--record")
 let recordPath = recordIndex.flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
-let filePath = args.count > 2 && args[2] != "--record" ? args[2] : nil
-
+let filePath = args.count > 2 && !args[2].hasPrefix("--") ? args[2] : nil
+let checkOnly = args.contains("--check")
 let live = localeId != "-"
-let recognizer = live ? SFSpeechRecognizer(locale: Locale(identifier: localeId)) : nil
 
-if live {
-  guard let found = recognizer, found.isAvailable, found.supportsOnDeviceRecognition else {
-    fail("unavailable")
+protocol Listener: AnyObject {
+  func feed(_ buffer: AVAudioPCMBuffer)
+  func end()
+}
+
+enum Brain {
+  case analyzer
+  case legacy
+}
+
+func analyzerInstalled(_ locale: Locale) -> Bool {
+#if compiler(>=6.2)
+  if #available(macOS 26.0, *) {
+    let done = DispatchSemaphore(value: 0)
+    var found = false
+    Task.detached {
+      let installed = await SpeechTranscriber.installedLocales
+      let wanted = locale.identifier(.bcp47)
+      found = SpeechTranscriber.isAvailable && installed.contains { $0.identifier(.bcp47) == wanted }
+      done.signal()
+    }
+    done.wait()
+    return found
   }
+#endif
+  return false
+}
 
+func legacyRecognizer(_ locale: Locale) -> SFSpeechRecognizer? {
+  guard let found = SFSpeechRecognizer(locale: locale), found.isAvailable, found.supportsOnDeviceRecognition else { return nil }
+  return found
+}
+
+func chooseBrain(_ locale: Locale) -> Brain? {
+  if analyzerInstalled(locale) { return .analyzer }
+  if legacyRecognizer(locale) != nil { return .legacy }
+  return nil
+}
+
+func speechAllowed() -> Bool {
   let authorised = DispatchSemaphore(value: 0)
-  var speechStatus = SFSpeechRecognizerAuthorizationStatus.notDetermined
-  SFSpeechRecognizer.requestAuthorization { status in
-    speechStatus = status
+  var status = SFSpeechRecognizerAuthorizationStatus.notDetermined
+  SFSpeechRecognizer.requestAuthorization { granted in
+    status = granted
     authorised.signal()
   }
   authorised.wait()
-  guard speechStatus == .authorized else { fail("denied") }
+  return status == .authorized
 }
 
-let engine = AVAudioEngine()
-var task: SFSpeechRecognitionTask?
-var recording: AVAudioFile?
+func segmentsOf(_ result: SFSpeechRecognitionResult) -> [[String: Any]] {
+  result.bestTranscription.segments.map { ["text": $0.substring, "t": $0.timestamp, "d": $0.duration] as [String: Any] }
+}
 
-func listen(_ request: SFSpeechRecognitionRequest) {
+func report(_ result: SFSpeechRecognitionResult?, _ error: Error?) {
+  if let result = result {
+    emit(["event": "text", "text": result.bestTranscription.formattedString, "final": result.isFinal, "segments": segmentsOf(result)])
+    if result.isFinal { quit() }
+    return
+  }
+  if error != nil { quit() }
+}
+
+final class Legacy: Listener {
+  let request = SFSpeechAudioBufferRecognitionRequest()
+  var task: SFSpeechRecognitionTask?
+
+  init(_ recognizer: SFSpeechRecognizer) {
+    request.requiresOnDeviceRecognition = true
+    request.shouldReportPartialResults = true
+    task = recognizer.recognitionTask(with: request) { result, error in report(result, error) }
+  }
+
+  func feed(_ buffer: AVAudioPCMBuffer) { request.append(buffer) }
+  func end() { request.endAudio() }
+}
+
+func legacyFile(_ recognizer: SFSpeechRecognizer, _ path: String) {
+  let request = SFSpeechURLRecognitionRequest(url: URL(fileURLWithPath: path))
   request.requiresOnDeviceRecognition = true
   request.shouldReportPartialResults = true
-  task = recognizer?.recognitionTask(with: request) { result, error in
-    if let result = result {
-      let words = result.bestTranscription.segments.map { ["text": $0.substring, "t": $0.timestamp, "d": $0.duration] as [String: Any] }
-      emit(["event": "text", "text": result.bestTranscription.formattedString, "final": result.isFinal, "segments": words])
-      if result.isFinal { quit() }
-      return
+  _ = recognizer.recognitionTask(with: request) { result, error in report(result, error) }
+}
+
+#if compiler(>=6.2)
+@available(macOS 26.0, *)
+final class Analyzer: Listener {
+  let transcriber: SpeechTranscriber
+  let analyzer: SpeechAnalyzer
+  let input: AsyncStream<AnalyzerInput>.Continuation
+  let stream: AsyncStream<AnalyzerInput>
+  var target: AVAudioFormat?
+  var converter: AVAudioConverter?
+
+  init(_ locale: Locale, partials: Bool) {
+    transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: partials ? [.volatileResults] : [], attributeOptions: [.audioTimeRange])
+    analyzer = SpeechAnalyzer(modules: [transcriber])
+    (stream, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
+  }
+
+  func read() async {
+    var committed = ""
+    var words: [[String: Any]] = []
+    do {
+      for try await result in transcriber.results {
+        let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+        if result.isFinal {
+          committed = committed.isEmpty ? text : committed + " " + text
+          words += segments(result.text)
+          emit(["event": "text", "text": committed, "final": false, "segments": words])
+        } else {
+          emit(["event": "text", "text": committed.isEmpty ? text : committed + " " + text, "final": false, "segments": words])
+        }
+      }
+    } catch {
+      if committed.isEmpty { fail("unavailable") }
     }
-    if error != nil { quit() }
+    emit(["event": "text", "text": committed, "final": true, "segments": words])
+    quit()
+  }
+
+  func segments(_ text: AttributedString) -> [[String: Any]] {
+    text.runs.compactMap { run in
+      guard let range = run.audioTimeRange else { return nil }
+      return ["text": String(text[run.range].characters).trimmingCharacters(in: .whitespacesAndNewlines), "t": range.start.seconds, "d": range.duration.seconds] as [String: Any]
+    }
+  }
+
+  func prepare() async -> Bool {
+    target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+    return target != nil
+  }
+
+  func feed(_ buffer: AVAudioPCMBuffer) {
+    guard let target = target else { return }
+    if converter == nil || converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: target) }
+    guard let converter = converter else { return }
+    let capacity = AVAudioFrameCount(Double(buffer.frameLength) * target.sampleRate / buffer.format.sampleRate) + 32
+    guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
+    var supplied = false
+    var failure: NSError?
+    converter.convert(to: out, error: &failure) { _, status in
+      if supplied {
+        status.pointee = .noDataNow
+        return nil
+      }
+      supplied = true
+      status.pointee = .haveData
+      return buffer
+    }
+    if failure == nil && out.frameLength > 0 { input.yield(AnalyzerInput(buffer: out)) }
+  }
+
+  func begin() {
+    Task.detached { await self.read() }
+    Task.detached {
+      do { try await self.analyzer.start(inputSequence: self.stream) } catch { fail("unavailable") }
+    }
+  }
+
+  func end() {
+    input.finish()
+    Task.detached { try? await self.analyzer.finalizeAndFinishThroughEndOfInput() }
+  }
+
+  func file(_ path: String) {
+    Task.detached { await self.read() }
+    Task.detached {
+      do {
+        let audio = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+        try await self.analyzer.start(inputAudioFile: audio, finishAfterFile: true)
+      } catch { fail("unavailable") }
+    }
   }
 }
 
+@available(macOS 26.0, *)
+func analyzerListener(_ locale: Locale) -> Listener? {
+  let ready = DispatchSemaphore(value: 0)
+  let listener = Analyzer(locale, partials: true)
+  var prepared = false
+  Task.detached {
+    prepared = await listener.prepare()
+    ready.signal()
+  }
+  ready.wait()
+  guard prepared else { return nil }
+  listener.begin()
+  return listener
+}
+#endif
+
+func analyzeFile(_ path: String, _ locale: Locale) {
+#if compiler(>=6.2)
+  if #available(macOS 26.0, *) {
+    Analyzer(locale, partials: false).file(path)
+    return
+  }
+#endif
+  fail("unavailable")
+}
+
+func listenerFor(_ locale: Locale) -> Listener? {
+  guard let brain = chooseBrain(locale) else { return nil }
+  switch brain {
+  case .analyzer:
+#if compiler(>=6.2)
+    if #available(macOS 26.0, *) { return analyzerListener(locale) }
+#endif
+    return nil
+  case .legacy:
+    guard speechAllowed(), let recognizer = legacyRecognizer(locale) else { return nil }
+    return Legacy(recognizer)
+  }
+}
+
+if checkOnly {
+  guard let brain = chooseBrain(locale) else { fail("unavailable") }
+  emit(["event": "engine", "name": brain == .analyzer ? "analyzer" : "legacy"])
+  quit()
+}
+
 if let path = filePath {
-  let request = SFSpeechURLRecognitionRequest(url: URL(fileURLWithPath: path))
-  listen(request)
+  guard let brain = chooseBrain(locale) else { fail("unavailable") }
+  switch brain {
+  case .analyzer:
+    analyzeFile(path, locale)
+  case .legacy:
+    guard speechAllowed(), let recognizer = legacyRecognizer(locale) else { fail("denied") }
+    legacyFile(recognizer, path)
+  }
   RunLoop.main.run()
 }
 
-let request = SFSpeechAudioBufferRecognitionRequest()
+let engine = AVAudioEngine()
+var recording: AVAudioFile?
+var listener: Listener?
 
 func startEngine() {
   let input = engine.inputNode
   let format = input.outputFormat(forBus: 0)
   guard format.sampleRate > 0 else { fail("no-input") }
   recording = recordPath.flatMap { try? AVAudioFile(forWriting: URL(fileURLWithPath: $0), settings: format.settings) }
+  listener = live ? listenerFor(locale) : nil
   input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
-    request.append(buffer)
+    listener?.feed(buffer)
     try? recording?.write(from: buffer)
     guard let samples = buffer.floatChannelData?[0] else { return }
     let count = Int(buffer.frameLength)
@@ -87,16 +285,15 @@ func startEngine() {
   }
   engine.prepare()
   do { try engine.start() } catch { fail("no-input") }
-  if live { listen(request) }
-  emit(["event": "ready"])
+  emit(["event": "ready", "live": listener != nil])
 }
 
 func finish() {
   engine.stop()
   engine.inputNode.removeTap(onBus: 0)
-  request.endAudio()
+  listener?.end()
   recording = nil
-  if !live { quit() }
+  if listener == nil { quit() }
   DispatchQueue.main.asyncAfter(deadline: .now() + 4) { quit() }
 }
 

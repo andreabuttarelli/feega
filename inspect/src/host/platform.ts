@@ -117,6 +117,7 @@ export type Platform = Transport & {
   runsDir?: string;
   chatImagesDir?: string;
   dictationDir?: string;
+  dictationApp?: string;
   backupHome?: string;
   flowsCacheDir?: string;
   alerts?: AlertPort;

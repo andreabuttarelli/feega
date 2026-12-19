@@ -89,9 +89,9 @@ export async function pcmOfRecording(mac: MacPort, live: LiveTakes, audio: strin
 
 export const recordingExtOf = (platform: NodeJS.Platform) => (platform === 'darwin' ? 'caf' : 'wav');
 
-export function machineSpawn(mac: MacPort, whisper: WhisperPort, live: LiveTakes) {
+export function machineSpawn(mac: MacPort, whisper: WhisperPort, live: LiveTakes, locale: string) {
   if (mac.platform === 'darwin') {
-    return macSpawn(mac);
+    return macSpawn(mac, locale);
   }
 
   return captureSpawn({ source: nodeMic(micLoader(prefixOf(modelDirOf(whisper)))), write: (path, data) => writeFile(path, data), live });
@@ -120,12 +120,13 @@ export function machineBinding(whisper: WhisperPort) {
   };
 }
 
-export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message: ViewMessage) => void, binding: ReturnType<typeof machineBinding>) => {
+export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message: ViewMessage) => void, binding: ReturnType<typeof machineBinding>, apple: () => Promise<boolean>) => {
   const setup = voiceSetup({
     platform: mac.platform,
     whisper,
     model: VOICE_MODEL,
     binding,
+    apple,
     brewPath: () => brewOf(whisper),
     exec: (command, args) => run(command, args, { maxBuffer: BREW_OUTPUT_MAX_BYTES }),
     download: fetchTo,
@@ -139,9 +140,12 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
   const captureReady = async () => mac.platform !== 'darwin' || (await macSupported(mac));
 
   return {
-    auto: async () => (supported && (await captureReady()) ? setup.auto() : undefined),
+    auto: async () => ((await apple()) || !supported || !(await captureReady()) ? undefined : setup.auto()),
 
     readiness: async () => {
+      if (await apple()) {
+        return DictationState.Ready;
+      }
       if (!supported) {
         return DictationState.Unavailable;
       }
@@ -150,6 +154,9 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
     },
 
     ready: async () => {
+      if (await apple()) {
+        return true;
+      }
       if (!supported) {
         return false;
       }

@@ -9,10 +9,10 @@ const CLI = '/opt/homebrew/bin/whisper-cli';
 const BREW = '/opt/homebrew/bin/brew';
 const MODEL_PATH = `${MODEL_DIR}/ggml-base.bin`;
 
-type Options = { platform?: NodeJS.Platform; files?: string[]; binding?: 'present' | 'installs' | 'fails'; brew?: boolean; download?: { bytes: number; sha256: string }; installs?: boolean; auto?: boolean; locked?: boolean; hold?: Promise<void> };
+type Options = { platform?: NodeJS.Platform; files?: string[]; binding?: 'present' | 'installs' | 'fails'; brew?: boolean; download?: { bytes: number; sha256: string }; installs?: boolean; auto?: boolean; locked?: boolean; hold?: Promise<void>; apple?: boolean };
 
 function rig(options: Options = {}) {
-  const { platform = 'darwin', files = [], binding = 'fails', brew = true, download = { bytes: MODEL.bytes, sha256: MODEL.sha256 }, installs = true, auto = true, locked = false, hold } = options;
+  const { platform = 'darwin', files = [], binding = 'fails', brew = true, download = { bytes: MODEL.bytes, sha256: MODEL.sha256 }, installs = true, auto = true, locked = false, hold, apple = false } = options;
   const lock = { held: locked, taken: 0, released: 0 };
   const engine = { loadable: binding === 'present', installs: 0 };
   const present = new Set(files);
@@ -30,6 +30,7 @@ function rig(options: Options = {}) {
       read: async () => '',
       remove: async (path) => void present.delete(path)
     },
+    apple: async () => apple,
     autoSetup: auto,
     lock: {
       take: async () => {
@@ -297,5 +298,36 @@ describe('the background setup at session start', () => {
     await t.setup.ready();
 
     expect(t.downloads).toEqual([]);
+  });
+});
+
+describe('Apple speech instead of Whisper', () => {
+  it('is ready with no Whisper program and no model when Apple speech works', async () => {
+    expect(await rig({ apple: true }).setup.readiness()).toBe(DictationState.Ready);
+  });
+
+  it('downloads and installs nothing at startup when Apple speech works', async () => {
+    const t = rig({ apple: true });
+    await t.setup.auto();
+
+    expect(t.engine.installs).toBe(0);
+    expect(t.downloads).toEqual([]);
+    expect(t.calls).toEqual([]);
+    expect(t.lock.taken).toBe(0);
+  });
+
+  it('lets a click through without any setup when Apple speech works', async () => {
+    const t = rig({ apple: true });
+
+    expect(await t.setup.ready()).toBe(true);
+    expect(t.downloads).toEqual([]);
+    expect(t.posted).toEqual([]);
+  });
+
+  it('still sets Whisper up when Apple speech is not available', async () => {
+    const t = rig({ apple: false, binding: 'installs' });
+    await t.setup.auto();
+
+    expect(t.downloads).toEqual([MODEL.url]);
   });
 });

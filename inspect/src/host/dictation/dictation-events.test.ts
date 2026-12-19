@@ -13,6 +13,17 @@ describe('reading the helper output', () => {
     expect(helperEventOf('{"event":"error","code":"denied"}')).toEqual({ kind: HelperEventKind.Error, code: 'denied' });
   });
 
+  it('says whether the helper recognises speech while it records', () => {
+    expect(helperEventOf('{"event":"ready","live":true}')).toEqual({ kind: HelperEventKind.Ready, live: true });
+    expect(helperEventOf('{"event":"ready","live":false}')).toEqual({ kind: HelperEventKind.Ready, live: false });
+    expect(helperEventOf('{"event":"ready"}')).toEqual({ kind: HelperEventKind.Ready, live: false });
+  });
+
+  it('reads which Apple engine the helper picked', () => {
+    expect(helperEventOf('{"event":"engine","name":"analyzer"}')).toEqual({ kind: HelperEventKind.Engine, name: 'analyzer' });
+    expect(helperEventOf('{"event":"engine"}')).toBeNull();
+  });
+
   it('ignores noise that is not an event', () => {
     expect(helperEventOf('warning: something')).toBeNull();
     expect(helperEventOf('{"event":"unknown"}')).toBeNull();
