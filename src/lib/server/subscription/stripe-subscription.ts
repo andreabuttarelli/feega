@@ -99,7 +99,6 @@ export async function invoiceOnInterval(view: SubscriptionView, interval: CloudI
 
   const preview = await stripe().invoices.createPreview({
     customer: view.customerId,
-    automatic_tax: { enabled: true },
     subscription_details: { items: [{ price, quantity: view.facts.editors }] }
   });
 

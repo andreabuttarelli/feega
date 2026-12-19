@@ -168,11 +168,11 @@ describe('the interval preview prices the editors by band', () => {
 });
 
 describe('tax on the preview', () => {
-  it('prices the annual side for the same editors, with tax calculated for the customer', async () => {
+  it('prices the annual side for the same editors, leaving tax to Managed Payments', async () => {
     await call('preview', { change: 'interval', interval: 'annual' });
 
     const annual = callsTo(fake, 'POST', '/v1/invoices/create_preview').find((request) => !request.form.get('subscription'));
-    expect(annual?.form.get('automatic_tax[enabled]')).toBe('true');
+    expect(annual?.form.has('automatic_tax[enabled]')).toBe(false);
     expect(annual?.form.get('subscription_details[items][0][quantity]')).toBe('3');
     expect(annual?.form.get('customer')).toBe('cus_1');
   });
