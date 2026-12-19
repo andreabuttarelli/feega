@@ -7,19 +7,44 @@ export const PLAY_KEY = 'KeyP';
 
 export const PAGE_LOADING = 1;
 
-const DEFAULT_EXTRA = EXTRA_DEVICES.filter((size) => size !== Size.Xl);
+export const LAZY_EXTRA: readonly Size[] = [Size.Tablet, Size.Xl];
 
-const sizesOf = (route: string, xlRoutes: readonly string[]): Size[] => (xlRoutes.includes(route) ? [Size.Desktop, ...EXTRA_DEVICES] : [Size.Desktop, ...DEFAULT_EXTRA]);
+const DEFAULT_EXTRA: readonly Size[] = [Size.Phone];
 
-export const pageKeys = (route: string, xlRoutes: readonly string[] = []): string[] => sizesOf(route, xlRoutes).map((size) => frameKey(route, size));
+export const EXTRA_LABELS: Readonly<Partial<Record<Size, string>>> = {
+  [Size.Tablet]: 'Tablet',
+  [Size.Xl]: 'Desktop XL'
+};
 
-export const loadKeys = (route: string, xlRoutes: readonly string[] = []): string[] => [...pageKeys(route, xlRoutes).filter((key) => key !== frameKey(route, Size.Xl)), ...(xlRoutes.includes(route) ? [frameKey(route, Size.Xl)] : [])];
+export type ExtraDevices = Record<string, readonly Size[]>;
 
-export const pageDevices = (route: string, xlRoutes: readonly string[] = []): Devices => ({ [route]: xlRoutes.includes(route) ? EXTRA_DEVICES : DEFAULT_EXTRA });
+export type PlaceholderBox = { size: Size; label: string; x: number; y: number; width: number; height: number };
 
-export const focusedKey = (route: string, selected: string | null, xlRoutes: readonly string[] = []): string => (selected !== null && pageKeys(route, xlRoutes).includes(selected) ? selected : frameKey(route, Size.Desktop));
+const enabledOf = (route: string, extraDevices: ExtraDevices): Size[] => {
+  const listed = extraDevices[route] ?? [];
 
-export const liveKeys = (route: string, selected: string | null, xlRoutes: readonly string[] = []): string[] => [...new Set([focusedKey(route, selected, xlRoutes), ...loadKeys(route, xlRoutes)])];
+  return LAZY_EXTRA.filter((size) => listed.includes(size));
+};
+
+const sizesOf = (route: string, extraDevices: ExtraDevices): Size[] => {
+  const on = enabledOf(route, extraDevices);
+
+  return [Size.Desktop, ...EXTRA_DEVICES.filter((size) => DEFAULT_EXTRA.includes(size) || on.includes(size))];
+};
+
+export const pageKeys = (route: string, extraDevices: ExtraDevices = {}): string[] => sizesOf(route, extraDevices).map((size) => frameKey(route, size));
+
+export const loadKeys = (route: string, extraDevices: ExtraDevices = {}): string[] => [...[Size.Desktop, ...DEFAULT_EXTRA], ...enabledOf(route, extraDevices)].map((size) => frameKey(route, size));
+
+export const pageDevices = (route: string, extraDevices: ExtraDevices = {}): Devices => {
+  const on = enabledOf(route, extraDevices);
+
+  return { [route]: EXTRA_DEVICES.filter((size) => DEFAULT_EXTRA.includes(size) || on.includes(size)) };
+};
+
+export const focusedKey = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string => (selected !== null && pageKeys(route, extraDevices).includes(selected) ? selected : frameKey(route, Size.Desktop));
+
+export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [...new Set([focusedKey(route, selected, extraDevices), ...loadKeys(route, extraDevices)])];
 
 export function nextPages(routes: string[], route: string): string[] {
   const at = routes.indexOf(route);
@@ -36,34 +61,45 @@ type Listed = { route: string; dynamic: boolean; examples: { path: string }[] };
 
 const targetOf = (row: Listed): string | null => (row.dynamic ? (row.examples[0]?.path ?? null) : row.route);
 
-const framesOf = (row: Listed, target: string, xlRoutes: readonly string[]): CanvasFrame[] =>
-  sizesOf(row.route, xlRoutes).map((size) => {
+const framesOf = (row: Listed, target: string, extraDevices: ExtraDevices): CanvasFrame[] =>
+  sizesOf(row.route, extraDevices).map((size) => {
     const width = SIZES[size].width!;
     const height = SIZES[size].height!;
 
     return { key: frameKey(row.route, size), route: row.route, size, dynamic: row.dynamic, target, x: OFF_CANVAS, y: OFF_CANVAS, width, height, pageHeight: height };
   });
 
-export function prefetchFrames(rows: Listed[], route: string, xlRoutes: readonly string[] = []): CanvasFrame[] {
+export function prefetchFrames(rows: Listed[], route: string, extraDevices: ExtraDevices = {}): CanvasFrame[] {
   const near = nextPages(rows.map((row) => row.route), route);
 
   return near.flatMap((one) => {
     const row = rows.find((r) => r.route === one)!;
     const target = targetOf(row);
 
-    return target === null ? [] : framesOf(row, target, xlRoutes);
+    return target === null ? [] : framesOf(row, target, extraDevices);
   });
 }
 
-export function xlBox(frames: CanvasFrame[], route: string): { x: number; y: number; width: number; height: number } | null {
-  const own = frames.filter((f) => f.route === route && !f.variant);
-  if (own.length === 0 || own.some((f) => f.size === Size.Xl)) {
-    return null;
+export function placeholderBoxes(frames: CanvasFrame[], focus: string | null, enabled: readonly Size[] = []): PlaceholderBox[] {
+  if (focus === null) {
+    return [];
   }
-  const right = Math.max(...own.map((f) => f.x + f.width));
+  const own = frames.filter((f) => f.route === focus && !f.variant);
+  if (own.length === 0) {
+    return [];
+  }
+  const missing = LAZY_EXTRA.filter((size) => !enabled.includes(size) && !own.some((f) => f.size === size));
+  let left = Math.max(...own.map((f) => f.x + f.width)) + PAGE_GAP;
   const top = Math.min(...own.map((f) => f.y));
 
-  return { x: right + PAGE_GAP, y: top, width: SIZES[Size.Xl].width!, height: SIZES[Size.Xl].height! };
+  return missing.map((size) => {
+    const width = SIZES[size].width!;
+    const height = SIZES[size].height!;
+    const box: PlaceholderBox = { size, label: EXTRA_LABELS[size] ?? SIZES[size].label, x: left, y: top, width, height };
+    left += width + PAGE_GAP;
+
+    return box;
+  });
 }
 
 export const PAGE_GAP = 80;
