@@ -1105,8 +1105,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let componentScans = 0;
   const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => void runtime.touched(files).catch(() => undefined) });
 
-  async function routesShown() {
+  async function routesShown(): Promise<void> {
+    const at = root;
     const routes = await routesNow();
+    if (root !== at) {
+      return routesShown();
+    }
     live.routesSent(routes);
     live.watch();
     await post({ kind: ToView.Routes, routes });
@@ -1794,12 +1798,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
-    void routesNow().then(runtime.run).catch(() => undefined);
+    const at = root;
+    void routesNow().then((routes) => root === at && runtime.run(routes)).catch(() => undefined);
     void showOnboarding();
   }
 
   function rebind(history: History) {
     root = rootOf();
+    runtime.reset();
     void settingsNow.then((guard) => guard?.dispose());
     settingsNow = guardAt(root);
     book = bookAt(root);

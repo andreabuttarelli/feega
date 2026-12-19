@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PageRoute } from './page-route';
 import { generatorPages, routeRuntime } from './route-runtime';
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const BLOG = '/blog/[slug]';
 const SHOP = '/shop/[id]';
 const FILES = new Map([
@@ -277,5 +278,36 @@ describe('runtime listing fallback', () => {
     await runtime.run(routes);
 
     expect(sourcedOf(runtime.overlay(routes), BLOG)).toEqual(['/blog/first-post']);
+  });
+  it('never lets a late answer from a project left behind land in the next one', async () => {
+    let releaseFirst: () => void = () => undefined;
+    let calls = 0;
+    const shown: PageRoute[][] = [];
+    const runtime = routeRuntime({
+      base: () => 'http://127.0.0.1:5173',
+      enabled: () => true,
+      files: async () => FILES,
+      shown: async (routes) => void shown.push(routes),
+      fetcher: async (url) => {
+        if (!new URL(String(url)).searchParams.has('file')) {
+          return { ok: false } as Response;
+        }
+        if (calls++ > 0) {
+          return { ok: true, json: async () => ({ entries: [] }) } as Response;
+        }
+        await new Promise<void>((resolve) => (releaseFirst = resolve));
+        return { ok: true, json: async () => ({ entries: [{ slug: 'old' }] }) } as Response;
+      }
+    });
+    const left = runtime.run([dynamic(BLOG)]);
+    await pause(0);
+    runtime.reset();
+    const next = [dynamic(BLOG)];
+    const current = runtime.run(next);
+    releaseFirst();
+    await Promise.all([left, current]);
+
+    expect(shown.flat().flatMap((r) => r.sourced ?? [])).not.toContain('/blog/old');
+    expect(sourcedOf(runtime.overlay(next), BLOG)).toBeUndefined();
   });
 });

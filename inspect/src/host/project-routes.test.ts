@@ -24,6 +24,18 @@ describe('routesOf', () => {
     expect(routesOf(['src/lib/Hero.svelte', 'pages/_app.tsx', 'pages/api/hello.ts', 'src/routes/api/+server.ts'])).toEqual([]);
   });
 
+  it('skips endpoint files named after what they serve', () => {
+    expect(routesOf(['src/pages/llms.txt.ts', 'src/pages/rss.xml.ts', 'src/pages/index.astro'])).toEqual([{ route: '/', dynamic: false }]);
+  });
+
+  it('lists the documentation pages of a content collection', () => {
+    expect(routesOf(['src/content/docs/index.mdx', 'src/content/docs/getting-started/install.md', 'src/content/docs/editing/index.md'])).toEqual([
+      { route: '/', dynamic: false },
+      { route: '/editing', dynamic: false },
+      { route: '/getting-started/install', dynamic: false }
+    ]);
+  });
+
   it('lists one route once', () => {
     expect(routesOf(['pages/about.tsx', 'pages/about/index.tsx'])).toEqual([{ route: '/about', dynamic: false }]);
   });
@@ -61,6 +73,12 @@ describe('listRoutes', () => {
       { route: '/blog', dynamic: false, file: 'src/pages/blog/index.astro' },
       { route: '/team', dynamic: false, file: 'app/team/page.tsx' }
     ]);
+  });
+
+  it('reads the documentation pages of a Starlight project', async () => {
+    const root = project(['src/pages/llms.txt.ts', 'src/content/docs/index.mdx', 'src/content/docs/editing/text.md']);
+
+    expect((await listRoutes(root)).map((r) => r.route)).toEqual(['/', '/editing/text']);
   });
 
   it('ignores node_modules', async () => {

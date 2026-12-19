@@ -27,8 +27,12 @@ export function projectLive({ appRoot, routes, components, post, touched, deboun
   let componentsSeen: string | null = null;
 
   async function rescan(scope: Rescan) {
+    const at = appRoot();
     if (routesSeen !== null) {
       const now = await routes();
+      if (appRoot() !== at) {
+        return;
+      }
       if (signatureOf(now) !== routesSeen) {
         routesSeen = signatureOf(now);
         post({ kind: ToView.Routes, routes: now });
@@ -36,6 +40,9 @@ export function projectLive({ appRoot, routes, components, post, touched, deboun
     }
     if (componentsSeen !== null && scope === Rescan.All) {
       const now = await components();
+      if (appRoot() !== at) {
+        return;
+      }
       if (signatureOf(now) !== componentsSeen) {
         componentsSeen = signatureOf(now);
         post({ kind: ToView.Components, components: now });

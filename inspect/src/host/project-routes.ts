@@ -5,7 +5,7 @@ import { SKIPPED_DIRS } from './project-scan';
 import { withSourced } from './route-examples';
 import { withLinks } from './route-flows';
 
-const ROUTE_DIRS = ['src/routes', 'routes', 'src/app', 'app', 'src/pages', 'pages'];
+const ROUTE_DIRS = ['src/routes', 'routes', 'src/app', 'app', 'src/pages', 'pages', 'src/content/docs'];
 const API_ROUTE = /^\/api(\/|$)/;
 const HOME = '/';
 

@@ -44,6 +44,7 @@ export function routeRuntime({ base, enabled, files, shown, fetcher = fetch }: D
   const asked = new Set<string>();
   let known: PageRoute[] = [];
   let queue: Promise<void> = Promise.resolve();
+  let epoch = 0;
 
   const withEntries = (page: PageRoute): PageRoute => {
     const own = found.get(page.route);
@@ -111,12 +112,16 @@ export function routeRuntime({ base, enabled, files, shown, fetcher = fetch }: D
   }
 
   async function ask(origin: string, page: PageRoute, file: string): Promise<boolean> {
+    const mine = epoch;
     asked.add(page.route);
     const entries = await entriesOf(origin, file).catch(() => []);
     const generated = entries.flatMap((params) => fillRoute(page.route, params) ?? []);
     const candidates = generated.length > 0 ? generated : [...(page.sourced ?? []), ...(await listedPaths(origin, page.route))];
     const fitting = await matching(origin, page.route, [...new Set(candidates)]);
     const paths = generated.length > 0 ? fitting : await probed(origin, fitting);
+    if (mine !== epoch) {
+      return false;
+    }
     const had = found.has(page.route);
     if (paths.length > 0) {
       found.set(page.route, [...new Set(paths)]);
@@ -135,19 +140,29 @@ export function routeRuntime({ base, enabled, files, shown, fetcher = fetch }: D
     if (!enabled() || origin === null) {
       return;
     }
+    const mine = epoch;
     const routeFiles = await files();
+    if (mine !== epoch) {
+      return;
+    }
 
     const waiting = known.filter((candidate) => lacking(withEntries(candidate)) && !asked.has(candidate.route));
 
     let silent = false;
 
     for (const page of waiting) {
+      if (mine !== epoch) {
+        return;
+      }
       const file = routeFiles.get(page.route);
       const answered = file ? await ask(origin, page, file) : false;
+      if (mine !== epoch) {
+        return;
+      }
       asked.add(page.route);
       silent ||= !answered;
     }
-    if (silent) {
+    if (silent && mine === epoch) {
       await shown(overlay(known));
     }
   }
@@ -167,5 +182,13 @@ export function routeRuntime({ base, enabled, files, shown, fetcher = fetch }: D
     return stale.length > 0 ? run(known) : undefined;
   }
 
-  return { overlay, run, touched };
+  function reset() {
+    epoch++;
+    found.clear();
+    rejected.clear();
+    asked.clear();
+    known = [];
+  }
+
+  return { overlay, run, touched, reset };
 }

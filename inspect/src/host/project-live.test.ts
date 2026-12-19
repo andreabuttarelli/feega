@@ -150,4 +150,27 @@ describe('projectLive', () => {
 
     expect(posted).toEqual([]);
   });
+  it('drops a list that finished after the editor moved to another project', async () => {
+    const posted: ViewMessage[] = [];
+    let current = 'landing';
+    let release: (routes: { route: string; dynamic: boolean }[]) => void = () => undefined;
+    const root = mkdtempSync(join(tmpdir(), 'feega-project-live-'));
+    const index = projectLive({
+      appRoot: () => current,
+      routes: () => new Promise((resolve) => (release = resolve)),
+      components: async () => [],
+      post: (m) => posted.push(m),
+      debounceMs: DEBOUNCE_MS
+    });
+    closers.push(index.dispose);
+    index.routesSent([]);
+
+    const pending = index.reported([`${root}/x`]);
+    await pause(0);
+    current = 'web-blog';
+    release([{ route: '/landing-only', dynamic: false }]);
+    await pending;
+
+    expect(routesOf(posted)).toEqual([]);
+  });
 });

@@ -2097,6 +2097,12 @@ Segnale: l'addon nativo va dentro un VSIX per piattaforma e `.vscodeignore` ha `
 ### Una cache chiave per `change.id` mostra la modifica di un altro progetto
 Segnale: dopo aver cambiato progetto, Changes mostra il diff dell'altro progetto, o le miniature prima/dopo sono sbagliate; ogni progetto numera le sue modifiche da 1. Mossa: tutto ciò che è indicizzato per id (`reviews`, `blasts`, `texts`, autori, shot) vive in un `ledger` per root, non in una `Map` della sessione. Lo stesso vale per lo stato del webview che accumula ciò che vede (`seen`, `linked`): per progetto, o una pagina di un progetto compare nell'elenco dell'altro. Un `const` che cattura `root` al momento della creazione (`contained(root, ...)`, `captureRegistry(join(root, ...))`) resta sul primo progetto: passare `() => root`.
 
+### Un risultato lento di un progetto lasciato atterra in quello nuovo
+Segnale: dopo il cambio progetto l'elenco Pages mostra le route del progetto di prima (la scansione ci mette ~25 s e il cambio avviene prima). Mossa: ogni risultato asincrono per progetto confronta la `root` (o l'epoca del `routeRuntime`, azzerata da `rebind`) prima di pubblicare; se è cambiata lo scarta e, per l'elenco, lo rifà sulla root attuale. Non confrontare `appRootNow()`: cambia da solo quando parte il server.
+
+### Un file importato dal bridge e non in `bridge-files.json` rompe l'editing senza errori
+Segnale: nel preview Layers resta vuoto, il doppio clic non rende il testo editabile, `pageerror: Failed to fetch dynamically imported module`, e in rete `500` su `.feega-inspect/replay.js`. Mossa: `bridge-files.test.ts` lo prende (ogni `./x.js` importato va nella lista); lanciarlo prima di dare la colpa all'ambiente. Il test e2e dei workspace stampa le richieste fallite (`NET`).
+
 ### Undo e redo sono uno solo, ma lo stack è per progetto
 Segnale: `Cmd+Z` dopo un cambio progetto non fa niente o scrive nel progetto sbagliato (lo snapshot salvato era dell'altro). Mossa: una `fileEdits` per root, scelta da `nextOf` (undo: l'ultima modifica per `time`; redo: la più vecchia tra quelle annullate); lo snapshot porta la `root` e si ripristina solo nella sua.
 

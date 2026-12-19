@@ -11,12 +11,14 @@ const CONVENTIONS: Convention[] = [
   { pattern: /^(?:src\/)?routes\/(.*?)\/?\+page\.svelte$/, index: null },
   { pattern: /^(?:src\/)?app\/(.*?)\/?page\.[jt]sx?$/, index: null },
   { pattern: /^(?:src\/|app\/)?pages\/(.*)\.(?:[jt]sx?|vue|astro|svelte)$/, index: /(^|\/)index$/ },
+  { pattern: /^src\/content\/docs\/(.*)\.mdx?$/, index: /(^|\/)index$/ },
   { pattern: /^(?:public\/)?(?!(?:src\/)?(?:routes|app|pages)\/)(.*\.html)$/, index: /(^|\/)index\.html$/ }
 ];
 
 const GROUP = /\([^/]*\)\/?/g;
 const PRIVATE = /^_|\/_/;
 const DYNAMIC = /\[/;
+const ENDPOINT = /\.(txt|xml|json|csv)$/;
 
 export function pageOfFile(file: string): PageRoute | null {
   for (const { pattern, index } of CONVENTIONS) {
@@ -25,7 +27,7 @@ export function pageOfFile(file: string): PageRoute | null {
       continue;
     }
     const path = (index ? found[1].replace(index, '') : found[1]).replace(GROUP, '').replace(/\/$/, '');
-    return PRIVATE.test(path) ? null : { route: `/${path}`, dynamic: DYNAMIC.test(path) };
+    return PRIVATE.test(path) || ENDPOINT.test(path) ? null : { route: `/${path}`, dynamic: DYNAMIC.test(path) };
   }
   return null;
 }
