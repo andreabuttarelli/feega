@@ -202,5 +202,10 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     path: 'src/lib/server/site-edit/service-db.ts — scheduleDb (cron /api/v1/site-edit/schedules/run)',
     why: "A scheduled publish runs from a cron with no user and no JWT. The cron route checks the CRON_SECRET bearer, then claims the rows of site_schedules that are due with one UPDATE ... WHERE status = 'scheduled' (a second run finds none), and publishes each snapshot with the org's own GitHub connection after re-reading the org_sites row of that schedule's org and origin. It clears only the site_drafts rows that still equal the snapshot and records the outcome on the schedule row. org_id and origin come from the schedule row written by a signed-in member, never from a request.",
     tables: ['site_schedules', 'site_drafts', 'org_sites']
+  },
+  {
+    path: 'src/lib/server/ai-credits/service-db.ts — aiKeysDb (orgAiKey, the only way to an OpenRouter inference key)',
+    why: "org_ai_keys holds the hash of an org's OpenRouter inference key and a Supabase Vault secret id; the key itself lives only in Vault, and the SECURITY DEFINER functions org_ai_key_save and org_ai_key_find are granted to service_role alone, so no JWT can read or write it. orgAiKey first checks the caller is a member of the org with an editor seat (orgs_members, under the caller's own RLS) and that the org is on a paid plan, then reads or stores the key of that one org: org_id is the one the caller was verified in, never an unchecked request value. The key is returned to that caller only and never logged.",
+    tables: ['org_ai_keys']
   }
 ] as const;
