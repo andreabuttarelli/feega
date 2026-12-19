@@ -1,7 +1,7 @@
 import { WriteRoute } from '../proposals/chat-route';
+import { placed, slice } from './placed-files';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { inside } from '@feega/live-edit/live-ask';
+import { basename, dirname, join } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type ChatRow, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf } from './acp-agents';
@@ -20,7 +20,6 @@ import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 
-const OUTSIDE = 'is outside the workspace';
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
@@ -126,14 +125,6 @@ const LOGIN: Partial<Record<AcpId, string>> = {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-const slice = (text: string, from?: number, count?: number): string => {
-  if (from === undefined && count === undefined) {
-    return text;
-  }
-  const start = Math.max((from ?? 1) - 1, 0);
-  return text.split('\n').slice(start, count === undefined ? undefined : start + count).join('\n');
-};
-
 const titleOf = (text: string): string => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).trimEnd()}…` : text);
 
 const titleFor = (text: string, by?: Sender): string => {
@@ -215,20 +206,6 @@ export function aiChat(deps: AiChatDeps) {
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? deps.root();
 
   const otherProjects = async (): Promise<string[]> => ((await deps.projects?.()) ?? []).filter((project) => project !== deps.root());
-
-  type Placed = { root: string; rel: string };
-
-  const placed = (roots: string[], path: string): Placed => {
-    const candidates = isAbsolute(path) ? roots : roots.slice(0, 1);
-    for (const root of candidates) {
-      const rel = isAbsolute(path) ? relative(root, path) : path;
-      if (inside(root, rel)) {
-        return { root, rel };
-      }
-    }
-
-    throw new Error(`${path} ${OUTSIDE}`);
-  };
 
   const worktreesOf = (chat: Chat): string[] => (workdirOf(chat) ? (deps.runs?.dirsOf?.(chat.record.id) ?? [rootOf(chat)]) : [rootOf(chat)]);
 
