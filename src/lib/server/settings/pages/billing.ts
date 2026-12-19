@@ -5,6 +5,21 @@ import { OrgAction, can, type OrgRole } from '$lib/org-roles';
 import { seatStatus } from '$lib/server/team/seat-billing';
 import { currencyOfRequest } from '$lib/server/currency';
 import { sellableCurrencies } from '$lib/server/cloud-price-env';
+import { overviewOf, type SubscriptionOverview } from '$lib/server/subscription/manage';
+import { orgBillingById } from '$lib/server/org-billing';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOverview | null> {
+  try {
+    const billing = await orgBillingById(db as unknown as SupabaseClient, orgId);
+
+    return await overviewOf(db, orgId, billing?.subscriptionId ?? null);
+  } catch (e) {
+    console.error('[billing] subscription overview unreadable', orgId, e);
+
+    return null;
+  }
+}
 
 export const load = async ({ parent, locals, request }: SharedEvent) => {
   const { org } = await parent();
@@ -22,6 +37,7 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
     pastDue: seats.pastDue || seats.unpaid,
     currency: currencyOfRequest(request, seats.paid ? seats.currency : null),
     currencies: sellableCurrencies(),
-    billedCurrency: seats.paid ? seats.currency : null
+    billedCurrency: seats.paid ? seats.currency : null,
+    subscription: seats.paid ? await overviewOrNull(db, org.id) : null
   };
 };

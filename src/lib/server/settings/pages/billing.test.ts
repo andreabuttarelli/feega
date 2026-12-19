@@ -4,6 +4,7 @@ const seatSubscription = vi.fn();
 
 const sellableCurrencies = vi.fn();
 
+vi.mock('$lib/server/subscription/manage', () => ({ overviewOf: async () => null }));
 vi.mock('$lib/server/cloud-price-env', () => ({ sellableCurrencies: () => sellableCurrencies() }));
 vi.mock('$lib/server/stripe', () => ({
   seatSubscription: (...args: unknown[]) => seatSubscription(...args)

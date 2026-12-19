@@ -14,6 +14,7 @@ import { chooseOrg, ORG_COOKIE } from '$lib/server/tenancy/context';
 import type { Db } from '$lib/server/db/client';
 import { appOrigin } from '$lib/server/app-url';
 import { editorCount } from '$lib/server/team/seat-billing';
+import { TRIAL_DAYS } from '$lib/server/subscription/entitlements';
 
 const stripeApi = () => import('$lib/server/stripe');
 
@@ -94,7 +95,7 @@ export async function subscribe(event: Ev) {
   if (!billing) return fail(404, { billingError: 'Organization not found' });
   if (billing.subscriptionId) return fail(409, { billingError: 'Already subscribed.' });
 
-  const { subscriptionPriceId, ensureOrgCustomer, createSubscriptionCheckout } = await stripeApi();
+  const { subscriptionPriceId, ensureOrgCustomer, createSubscriptionCheckout, hadSubscription } = await stripeApi();
   let checkoutUrl: string;
   try {
     const priceId = await subscriptionPriceId();
@@ -112,6 +113,7 @@ export async function subscribe(event: Ev) {
       priceId,
       credits: PLAN.credits,
       quantity: await editorCount(supabase as Db, orgId),
+      trialDays: (await hadSubscription(customerId)) ? undefined : TRIAL_DAYS,
       ...checkoutReturnUrls(billingUrl(event))
     });
   } catch (e) {

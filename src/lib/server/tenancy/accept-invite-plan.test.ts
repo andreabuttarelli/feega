@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
-  subscription: { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active' } as Record<string, unknown>,
+  subscription: { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', paid: true } as Record<string, unknown>,
   setQuantity: vi.fn(async () => {}),
   told: vi.fn(async () => {})
 }));
@@ -41,7 +41,7 @@ beforeEach(() => {
   mocks.env.FREE_CLOUD_UNTIL = '';
   mocks.setQuantity.mockClear();
   mocks.told.mockClear();
-  mocks.subscription = { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active' };
+  mocks.subscription = { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', paid: true };
 });
 
 describe('accepting an editor invite', () => {
@@ -52,8 +52,8 @@ describe('accepting an editor invite', () => {
     expect(joinedRole(db)).toBe('viewer');
   });
 
-  it('joins as a viewer when the subscription is past due', async () => {
-    mocks.subscription = { ...mocks.subscription, status: 'past_due' };
+  it('joins as a viewer when the subscription is past due beyond its grace window', async () => {
+    mocks.subscription = { ...mocks.subscription, status: 'past_due', paid: false };
     const db = seeded({ role: 'developer' }, { id: ORG, stripe_subscription_id: 'sub_1' });
 
     expect(await accept(db)).toMatchObject({ role: 'viewer' });

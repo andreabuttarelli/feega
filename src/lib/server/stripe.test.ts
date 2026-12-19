@@ -344,6 +344,7 @@ describe('seatSubscription', () => {
 			perEditor: true,
 			interval: 'annual',
 			status: 'active',
+			paid: true,
 			endsAt: new Date(1735689600 * 1000).toISOString(),
 			periodEnd: new Date(1738368000 * 1000).toISOString()
 		});
@@ -432,16 +433,29 @@ describe('setSeatQuantity', () => {
 });
 
 describe('cloudSeatCount', () => {
-	const sub = (status: string, ...items: [string, number | null][]) => ({ status, items: { data: items.map(([id, quantity]) => ({ price: { id }, quantity })) } });
+	const DAY_SECONDS = 86_400;
+	const secondsAgo = (days: number) => Math.floor(Date.now() / 1000) - days * DAY_SECONDS;
+	const sub = (status: string, items: [string, number | null][], failedDaysAgo?: number) => ({
+		status,
+		items: { data: items.map(([id, quantity]) => ({ price: { id }, quantity })) },
+		latest_invoice: failedDaysAgo === undefined ? null : { created: secondsAgo(failedDaysAgo), status_transitions: { finalized_at: secondsAgo(failedDaysAgo) } }
+	});
 
 	it('adds up the editors on live subscriptions to the Cloud prices only', async () => {
 		subscriptionsList.mockResolvedValue({
-			data: [sub('active', ['price_m', 3], ['price_other', 9]), sub('trialing', ['price_a', null]), sub('canceled', ['price_m', 5]), sub('past_due', ['price_m', 7])]
+			data: [sub('active', [['price_m', 3], ['price_other', 9]]), sub('trialing', [['price_a', null]]), sub('canceled', [['price_m', 5]]), sub('past_due', [['price_m', 7]], 2)]
 		});
 		const { cloudSeatCount } = await import('./stripe');
 
-		expect(await cloudSeatCount('cus_1', ['price_m', 'price_a'])).toBe(4);
+		expect(await cloudSeatCount('cus_1', ['price_m', 'price_a'])).toBe(11);
 		expect(subscriptionsList).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_1' }));
+	});
+
+	it('stops counting a past due subscription once its grace window ended', async () => {
+		subscriptionsList.mockResolvedValue({ data: [sub('past_due', [['price_m', 7]], 30)] });
+		const { cloudSeatCount } = await import('./stripe');
+
+		expect(await cloudSeatCount('cus_1', ['price_m'])).toBe(0);
 	});
 });
 
@@ -509,6 +523,7 @@ describe('createSubscriptionCheckout', () => {
 			priceId: 'price_sub_5',
 			credits: 500,
 			quantity: 3,
+			trialDays: 7,
 			successUrl: 'https://app/return?ok=1',
 			cancelUrl: 'https://app/return?cancel=1'
 		});
@@ -518,11 +533,15 @@ describe('createSubscriptionCheckout', () => {
 			mode: 'subscription',
 			customer: 'cus_1',
 			line_items: [{ price: 'price_sub_5', quantity: 3 }],
+			automatic_tax: { enabled: true },
+			billing_address_collection: 'required',
+			tax_id_collection: { enabled: true },
+			customer_update: { address: 'auto', name: 'auto' },
 			allow_promotion_codes: true,
 			managed_payments: { enabled: true },
 			success_url: 'https://app/return?ok=1',
 			cancel_url: 'https://app/return?cancel=1',
-			subscription_data: { metadata: { app: 'feega', org_id: 'org_1', credits: '500' } },
+			subscription_data: { metadata: { app: 'feega', org_id: 'org_1', credits: '500' }, trial_period_days: 7 },
 			metadata: { app: 'feega', org_id: 'org_1' }
 		});
 	});

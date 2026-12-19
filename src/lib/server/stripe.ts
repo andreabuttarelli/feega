@@ -6,13 +6,25 @@ import { CloudInterval, type CloudIntervalName } from '$lib/cloud-pricing';
 import { Currency, currencyOf } from '../../../packages/pricing/src/currency';
 import { allCloudPriceIds, cloudPriceFor } from './cloud-price-env';
 import { formatCredits } from '$lib/components/credit-amount-format';
+import { grantsPaid } from './subscription/entitlements';
+import { factsOf } from './subscription/facts';
 
 let client: Stripe | null = null;
+
+function apiEndpoint(): Stripe.StripeConfig {
+  if (!env.STRIPE_API_URL) {
+    return {};
+  }
+
+  const url = new URL(env.STRIPE_API_URL);
+
+  return { host: url.hostname, port: url.port, protocol: url.protocol.replace(':', '') as 'http' | 'https' };
+}
 
 export function stripe(): Stripe {
   if (!client) {
     if (!env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY is not set');
-    client = new Stripe(env.STRIPE_SECRET_KEY);
+    client = new Stripe(env.STRIPE_SECRET_KEY, apiEndpoint());
   }
   return client;
 }
@@ -69,10 +81,10 @@ export enum SeatProration {
 
 const INTERVAL_OF_STRIPE: Record<string, CloudInterval> = { month: CloudInterval.Monthly, year: CloudInterval.Annual };
 
-export type SeatSubscription = { itemId: string; currency: Currency | null; quantity: number; perEditor: boolean; status: string; endsAt: string | null; periodEnd: string | null; interval: CloudInterval | null };
+export type SeatSubscription = { itemId: string; currency: Currency | null; quantity: number; perEditor: boolean; status: string; paid: boolean; endsAt: string | null; periodEnd: string | null; interval: CloudInterval | null };
 
 export async function seatSubscription(subscriptionId: string): Promise<SeatSubscription | null> {
-  const sub = await stripe().subscriptions.retrieve(subscriptionId);
+  const sub = await stripe().subscriptions.retrieve(subscriptionId, { expand: ['latest_invoice'] });
   const items = sub.items.data;
   const item = items.find((i) => isPerEditor(i.price)) ?? items[0];
   if (!item) {
@@ -86,6 +98,7 @@ export async function seatSubscription(subscriptionId: string): Promise<SeatSubs
     perEditor: isPerEditor(item.price),
     interval: INTERVAL_OF_STRIPE[item.price.recurring?.interval ?? ''] ?? null,
     status: sub.status,
+    paid: grantsPaid(factsOf(sub), Date.now()),
     endsAt: sub.cancel_at ? new Date(sub.cancel_at * 1000).toISOString() : null,
     periodEnd: item.current_period_end ? new Date(item.current_period_end * 1000).toISOString() : null
   };
@@ -99,12 +112,12 @@ export async function cloudSubscriptionActive(subscriptionId: string): Promise<b
   return CLOUD_STATUSES.has(sub.status) && sub.items.data.some((item) => isCloudPrice(item.price.id));
 }
 
-const SEAT_STATUSES: ReadonlySet<string> = new Set(['active', 'trialing']);
 const SUBSCRIPTIONS_PAGE = 100;
 
 export async function cloudSeatCount(customerId: string, priceIds: string[]): Promise<number> {
-  const { data } = await stripe().subscriptions.list({ customer: customerId, status: 'all', limit: SUBSCRIPTIONS_PAGE });
-  const items = data.filter((sub) => SEAT_STATUSES.has(sub.status)).flatMap((sub) => sub.items.data);
+  const { data } = await stripe().subscriptions.list({ customer: customerId, status: 'all', limit: SUBSCRIPTIONS_PAGE, expand: ['data.latest_invoice'] });
+  const now = Date.now();
+  const items = data.filter((sub) => grantsPaid(factsOf(sub), now)).flatMap((sub) => sub.items.data);
 
   return items.filter((item) => priceIds.includes(item.price.id)).reduce((seats, item) => seats + (item.quantity ?? 1), 0);
 }
@@ -204,6 +217,7 @@ export async function createSubscriptionCheckout(opts: {
   priceId: string;
   credits: number;
   quantity: number;
+  trialDays?: number;
   successUrl: string;
   cancelUrl: string;
 }): Promise<string> {
@@ -211,16 +225,29 @@ export async function createSubscriptionCheckout(opts: {
     mode: 'subscription',
     customer: opts.customerId,
     line_items: [{ price: opts.priceId, quantity: opts.quantity }],
+    automatic_tax: { enabled: true },
+    billing_address_collection: 'required',
+    tax_id_collection: { enabled: true },
+    customer_update: { address: 'auto', name: 'auto' },
     allow_promotion_codes: true,
     managed_payments: MANAGED_PAYMENTS,
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
-    subscription_data: { metadata: { app: APP_TAG, org_id: opts.orgId, credits: String(opts.credits) } },
+    subscription_data: {
+      metadata: { app: APP_TAG, org_id: opts.orgId, credits: String(opts.credits) },
+      ...(opts.trialDays ? { trial_period_days: opts.trialDays } : {})
+    },
     metadata: { app: APP_TAG, org_id: opts.orgId }
   });
   if (!session.url) throw new Error('Stripe: no checkout URL');
 
   return session.url;
+}
+
+export async function hadSubscription(customerId: string): Promise<boolean> {
+  const { data } = await stripe().subscriptions.list({ customer: customerId, status: 'all', limit: 1 });
+
+  return data.length > 0;
 }
 
 export async function createBillingPortalSession(opts: {

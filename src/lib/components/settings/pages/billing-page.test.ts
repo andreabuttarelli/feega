@@ -5,12 +5,14 @@ import { BillingPlan } from '$lib/billing-plan';
 import { CheckoutOutcome } from '$lib/billing-path';
 import { CloudInterval } from '$lib/cloud-pricing';
 import { Currency } from '../../../../../packages/pricing/src/currency';
+import { SubscriptionState } from '$lib/subscription';
+import type { SubscriptionOverview } from '$lib/server/subscription/manage';
 import BillingPage from './BillingPage.svelte';
 
 type Data = Parameters<typeof BillingPage>[1]['data'];
 
-const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null };
-const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur };
+const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null };
+const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null };
 
 const html = (data: Data, outcome = CheckoutOutcome.None) => render(BillingPage, { props: { data, outcome } }).body;
 
@@ -143,5 +145,122 @@ describe('billing page, currency', () => {
 
     expect(body).not.toContain('data-testid="currency-USD"');
     expect(body).toContain('$12');
+  });
+});
+
+const OVERVIEW: SubscriptionOverview = {
+  entitlements: { state: SubscriptionState.Active, paidFeatures: true, editorsAllowed: 3, trialDaysLeft: null, graceEndsAt: null, endsAt: null },
+  currency: 'eur',
+  interval: CloudInterval.Monthly,
+  pendingInterval: null,
+  renewsAt: '2026-12-21T00:00:00.000Z',
+  editorsBilled: 12,
+  editors: [
+    { userId: 'u1', email: 'ana@example.com', name: 'Ana', role: 'owner' },
+    { userId: 'u2', email: 'bo@example.com', name: null, role: 'developer' }
+  ],
+  bands: [
+    { first: 1, last: 1, count: 1, perEditor: 0, subtotal: 0 },
+    { first: 2, last: 3, count: 2, perEditor: 15, subtotal: 30 },
+    { first: 4, last: 10, count: 7, perEditor: 13, subtotal: 91 },
+    { first: 11, last: 25, count: 2, perEditor: 11, subtotal: 22 }
+  ],
+  invoice: { subtotal: 143, tax: 31.46, total: 174.46, currency: 'eur', dueAt: '2026-12-21T00:00:00.000Z' }
+};
+
+const withSub = (over: Partial<SubscriptionOverview> = {}): Data => ({ ...CLOUD, interval: CloudInterval.Monthly, subscription: { ...OVERVIEW, ...over } });
+
+describe('billing page, subscription status', () => {
+  it('a trial says how many days are left', () => {
+    const body = html(withSub({ entitlements: { ...OVERVIEW.entitlements, state: SubscriptionState.Trial, trialDaysLeft: 5 } }));
+
+    expect(body).toMatch(/data-testid="subscription-status"[^>]*>[\s\S]*trial[\s\S]*5 days left/);
+  });
+
+  it('an active plan shows the next invoice with its line items and the editors billed', () => {
+    const body = html(withSub());
+
+    expect(body).toContain('€174.46 · 21 December 2026');
+    expect(body).toContain('data-testid="subscription-editors"');
+  });
+
+  it('splits the next invoice into subtotal, tax and total', () => {
+    const body = html(withSub());
+
+    expect(body).toMatch(/subscription-subtotal"[^>]*>€143</);
+    expect(body).toMatch(/subscription-tax"[^>]*>€31\.46</);
+    expect(body).toMatch(/subscription-total"[^>]*>€174\.46</);
+  });
+
+  it('breaks the editors into one line per price band, the first editor free', () => {
+    const body = html(withSub());
+
+    expect(body).toContain('editors 1 · free');
+    expect(body).toContain('editors 2–3 · 2 × €15 / month');
+    expect(body).toContain('editors 4–10 · 7 × €13 / month');
+    expect(body).toContain('editors 11–25 · 2 × €11 / month');
+    expect(body).toContain('€91');
+  });
+
+  it('shows the band prices per year on an annual plan', () => {
+    const body = html(withSub({ interval: CloudInterval.Annual, bands: [{ first: 2, last: 3, count: 2, perEditor: 144, subtotal: 288 }] }));
+
+    expect(body).toContain('editors 2–3 · 2 × €144 / year');
+  });
+
+  it('an open last band reads as 26+', () => {
+    const body = html(withSub({ bands: [{ first: 26, last: null, count: 1, perEditor: 9, subtotal: 9 }] }));
+
+    expect(body).toContain('editors 26+ · 1 × €9 / month');
+  });
+
+  it('lists who is billed and links to team management', () => {
+    const body = html(withSub());
+
+    expect(body).toContain('Ana');
+    expect(body).toContain('bo@example.com');
+    expect(body).toContain('href="/app/team"');
+  });
+
+  it('a failed payment shows the grace banner with the day paid features stop', () => {
+    const body = html(withSub({ entitlements: { ...OVERVIEW.entitlements, state: SubscriptionState.PastDue, graceEndsAt: '2026-12-26T00:00:00.000Z' } }));
+
+    expect(body).toContain('payment failed');
+    expect(body).toContain('Paid features stay on until 26 December 2026');
+  });
+
+  it('after the grace window the banner says paid features are locked and the free editor still works', () => {
+    const body = html(withSub({ entitlements: { ...OVERVIEW.entitlements, state: SubscriptionState.Locked, paidFeatures: false } }));
+
+    expect(body).toContain('Paid features are locked');
+    expect(body).toContain('The free editor still works');
+  });
+
+  it('a canceled plan says until when it runs and offers resume instead of cancel', () => {
+    const body = html(withSub({ entitlements: { ...OVERVIEW.entitlements, endsAt: '2027-01-21T00:00:00.000Z' } }));
+
+    expect(body).toContain('data-testid="subscription-resume"');
+    expect(body).not.toContain('data-testid="subscription-cancel"');
+    expect(body).toContain('21 January 2027');
+  });
+
+  it('an active monthly plan offers switch to annual and cancel', () => {
+    const body = html(withSub());
+
+    expect(body).toContain('switch to annual');
+    expect(body).toContain('data-testid="subscription-cancel"');
+  });
+
+  it('a pending switch names the interval and the day', () => {
+    const body = html(withSub({ pendingInterval: CloudInterval.Annual }));
+
+    expect(body).toContain('data-testid="subscription-pending"');
+  });
+
+  it('a member who cannot bill sees the status but no change buttons', () => {
+    const body = html({ ...withSub(), canManage: false });
+
+    expect(body).toContain('data-testid="subscription-facts"');
+    expect(body).not.toContain('data-testid="subscription-actions"');
   });
 });

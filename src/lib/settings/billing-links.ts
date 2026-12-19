@@ -15,7 +15,8 @@ export enum BillingLinkError {
 export enum BillingBusy {
   Idle = 'idle',
   Checkout = 'checkout',
-  Portal = 'portal'
+  Portal = 'portal',
+  Change = 'change'
 }
 
 export type BillingLinkResult = { url: string; currency: Currency | null; error?: undefined } | { error: BillingLinkError; url?: undefined; currency?: undefined };

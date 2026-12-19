@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  subscription: { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', endsAt: null, periodEnd: null, interval: null } as Record<string, unknown> | null,
+  subscription: { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', paid: true, endsAt: null, periodEnd: null, interval: null } as Record<string, unknown> | null,
   setQuantity: vi.fn(async (_subscription: string, _item: string, _quantity: number, _proration: string) => {}),
   rpc: vi.fn(async (name: string, _args: Record<string, unknown>) => ({ data: name === 'claim_seat_sync' ? true : null, error: null }))
 }));
@@ -19,7 +19,7 @@ const orgDb = (roles: string[], org: Record<string, unknown> = { id: ORG, stripe
   fakeDb({ orgs: [org], orgs_members: roles.map((role, i) => ({ org_id: ORG, user_id: `u${i}`, role })) }) as never;
 
 beforeEach(() => {
-  mocks.subscription = { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', endsAt: null, periodEnd: null, interval: null };
+  mocks.subscription = { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', paid: true, endsAt: null, periodEnd: null, interval: null };
   mocks.setQuantity.mockClear();
 });
 
@@ -95,10 +95,16 @@ describe('editorSeatGate', () => {
     expect(await editorSeatGate(orgDb(['owner']), ORG)).toBe(SeatGate.Charged);
   });
 
-  it.each(['past_due', 'unpaid'])('is past due when the subscription is %s', async (status) => {
-    mocks.subscription = { ...mocks.subscription, status };
+  it.each(['past_due', 'unpaid'])('is past due when the subscription is %s and no longer grants paid features', async (status) => {
+    mocks.subscription = { ...mocks.subscription, status, paid: false };
 
     expect(await editorSeatGate(orgDb(['owner']), ORG)).toBe(SeatGate.PastDue);
+  });
+
+  it('stays charged while a failed payment is inside the grace window', async () => {
+    mocks.subscription = { ...mocks.subscription, status: 'past_due', paid: true };
+
+    expect(await editorSeatGate(orgDb(['owner']), ORG)).toBe(SeatGate.Charged);
   });
 });
 

@@ -8,6 +8,7 @@ const cancelSubscriptionAtPeriodEnd = vi.fn();
 const ensureSubscriptionCanceled = vi.fn();
 const ensureOrgCustomer = vi.fn();
 const createSubscriptionCheckout = vi.fn();
+const hadSubscription = vi.fn(async () => false);
 const subscriptionPriceId = vi.fn();
 const cloudPriceId = vi.fn();
 const customerCurrency = vi.fn();
@@ -29,6 +30,7 @@ vi.mock('$lib/server/stripe', () => ({
 	ensureSubscriptionCanceled: (...args: unknown[]) => ensureSubscriptionCanceled(...args),
 	ensureOrgCustomer: (...args: unknown[]) => ensureOrgCustomer(...args),
 	createSubscriptionCheckout: (...args: unknown[]) => createSubscriptionCheckout(...args),
+	hadSubscription: () => hadSubscription(),
 	subscriptionPriceId: (...args: unknown[]) => subscriptionPriceId(...args),
 	cloudPriceId: (...args: unknown[]) => cloudPriceId(...args),
 	customerCurrency: (...args: unknown[]) => customerCurrency(...args)
@@ -193,9 +195,18 @@ describe('POST /api/v1/org/billing/checkout', () => {
 			priceId: 'price_sub_9',
 			credits: 500,
 			quantity: 2,
+			trialDays: 7,
 			successUrl: 'https://feega.test/app/settings/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}',
 			cancelUrl: 'https://feega.test/app/settings/billing?checkout=canceled'
 		});
+	});
+
+	it('gives no second trial to a customer who had a subscription before', async () => {
+		hadSubscription.mockResolvedValueOnce(true);
+
+		await call();
+
+		expect(createSubscriptionCheckout).toHaveBeenCalledWith(expect.objectContaining({ trialDays: undefined }));
 	});
 
 	it('accepts the plan named by its credits', async () => {

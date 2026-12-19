@@ -23,3 +23,6 @@ export const allCloudPriceIds = (): string[] =>
 const fullyPriced = (currency: Currency): boolean => INTERVALS.every((interval) => cloudPriceFor(currency, interval));
 
 export const sellableCurrencies = (): Currency[] => [Currency.Eur, ...(fullyPriced(Currency.Usd) ? [Currency.Usd] : [])];
+
+export const intervalOfPriceId = (priceId: string): CloudInterval | null =>
+  INTERVALS.find((interval) => Object.values(Currency).some((currency) => cloudPriceFor(currency, interval) === priceId)) ?? null;

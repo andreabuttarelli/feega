@@ -139,6 +139,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['orgs', 'orgs_members']
   },
   {
+    path: 'src/lib/server/subscription/webhook-effects.ts — webhookDeps (route POST /api/webhooks/stripe)',
+    why: "A Stripe webhook has no user and no JWT: the caller is Stripe, authenticated by its signature, and stripe_webhook_events grants nothing to anon/authenticated. The org_id is read from the metadata Feega put on the subscription at checkout, never from a request value. It records each event id once (so a retried event does nothing twice), sets or clears orgs.stripe_subscription_id and the seat counters of that one org, reads the owner's email in orgs_members and profiles to tell them a payment failed or a trial ends, and runs the seat sync.",
+    tables: ['stripe_webhook_events', 'orgs', 'orgs_members', 'profiles']
+  },
+  {
     path: 'src/lib/server/team/seat-billing.ts — recordPaidSeats',
     why: "orgs.seats_paid decides whether re-adding an editor this period is free, and orgs.seats_sync_until serialises seat changes per team, so no session may write either: a member who could set them would get free seats or block billing. syncSeats calls only the service-role RPCs claim_seat_sync, record_paid_seats (raises seats_paid within a period, in SQL) and release_seat_sync.",
     tables: ['orgs']

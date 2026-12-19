@@ -9,7 +9,10 @@
   import { BillingBusy as Busy, BillingLinkError, checkoutLink, portalLink, type BillingLinkResult } from '$lib/settings/billing-links';
   import { BillingPlan } from '$lib/billing-plan';
   import type { load as sectionLoad } from '$lib/server/settings/pages/billing';
-  import { formatDay } from './billing-format';
+  import { invalidateAll } from '$app/navigation';
+  import { SubscriptionChange, SubscriptionState } from '$lib/subscription';
+  import { applyOf, previewOf, type ChangeKind, type ChangePreview } from '$lib/settings/subscription-api';
+  import { formatAmount, formatDay } from './billing-format';
   import PixelBand from './PixelBand.svelte';
   import '../../../../../packages/site-theme/tokens.css';
 
@@ -26,11 +29,41 @@
   let busy = $state(Busy.Idle);
   let failure = $state<BillingLinkError | null>(null);
 
+  const STATE_KEY: Record<SubscriptionState, string> = {
+    [SubscriptionState.Free]: 'statusActive',
+    [SubscriptionState.Trial]: 'statusTrial',
+    [SubscriptionState.Active]: 'statusActive',
+    [SubscriptionState.PastDue]: 'statusPastDue',
+    [SubscriptionState.Locked]: 'statusLocked',
+    [SubscriptionState.Canceled]: 'statusCanceled'
+  };
+  const WARNING_STATES: readonly SubscriptionState[] = [SubscriptionState.PastDue, SubscriptionState.Locked, SubscriptionState.Canceled];
+  const OTHER_INTERVAL = { [CloudInterval.Monthly]: CloudInterval.Annual, [CloudInterval.Annual]: CloudInterval.Monthly } as const;
+
+  let asked = $state<{ kind: ChangeKind; preview: ChangePreview } | null>(null);
+  let changeFailed = $state(false);
+
+  const sub = $derived(data.subscription ?? null);
+  const subState = $derived(sub?.entitlements.state ?? null);
+  const subWarns = $derived(subState !== null && (WARNING_STATES.includes(subState) || !!sub?.entitlements.endsAt));
+  const endsAt = $derived(sub?.entitlements.endsAt ?? data.endsAt);
+  const isEnding = $derived(!!sub?.entitlements.endsAt && subState !== SubscriptionState.Canceled);
   const isCloud = $derived(data.plan === BillingPlan.Cloud);
   const currency = $derived(chosen ?? data.currency);
   const price = $derived(priceOf(currency, interval));
   const canSwitch = $derived(!isCloud && data.currencies.length > 1);
-  const status = $derived(data.pastDue ? 'statusPastDue' : data.endsAt ? 'statusEnding' : 'statusActive');
+  const status = $derived(subState ? (isEnding ? 'statusEnding' : STATE_KEY[subState]) : data.pastDue ? 'statusPastDue' : data.endsAt ? 'statusEnding' : 'statusActive');
+  const badge = $derived(
+    [$_('app.settings.billing.currentPlan'), $_(`app.settings.billing.${status}`), sub?.entitlements.trialDaysLeft != null ? $_('app.settings.billing.trialDaysLeft', { values: { count: sub.entitlements.trialDaysLeft } }) : null]
+      .filter(Boolean)
+      .join(' · ')
+  );
+  function bandLabel(line: { first: number; last: number | null; count: number; perEditor: number }): string {
+    const range = line.last === null ? `${line.first}+` : line.last === line.first ? `${line.first}` : `${line.first}–${line.last}`;
+    const each = line.perEditor === 0 ? $_('app.settings.billing.bandFree') : $_('app.settings.billing.bandEach', { values: { count: line.count, amount: formatAmount(line.perEditor, sub?.currency ?? currency), unit: $_(sub?.interval === CloudInterval.Annual ? 'app.settings.billing.perYear' : 'app.settings.billing.perMonth') } });
+
+    return `${$_('app.settings.billing.bandEditors', { values: { range } })} · ${each}`;
+  }
   const money = (amount: number) => formatMoney(amount, currency);
   const billedIn = $derived($_('app.settings.billing.billedIn', { values: { currency } }));
 
@@ -57,6 +90,33 @@
     busy = Busy.Idle;
   }
 
+  async function ask(kind: ChangeKind) {
+    busy = Busy.Change;
+    changeFailed = false;
+    const result = await previewOf(kind);
+    busy = Busy.Idle;
+    if (result.preview) {
+      asked = { kind, preview: result.preview };
+      return;
+    }
+    changeFailed = true;
+  }
+
+  async function confirm() {
+    if (!asked) {
+      return;
+    }
+    busy = Busy.Change;
+    const result = await applyOf(asked.kind);
+    changeFailed = !!result.error;
+    if (!result.error) {
+      asked = null;
+      await invalidateAll();
+    }
+    busy = Busy.Idle;
+  }
+
+  const switchInterval = () => (sub?.interval ? ask({ change: SubscriptionChange.Interval, interval: OTHER_INTERVAL[sub.interval] }) : undefined);
   const upgrade = () => go(Busy.Checkout, () => checkoutLink(interval, currency));
   const manage = () => go(Busy.Portal, portalLink);
 </script>
@@ -79,10 +139,12 @@
       <div class="strip pixels" aria-hidden="true"><PixelBand /></div>
       <div class="title">
         <h3>{$_('app.settings.billing.planCloud')}</h3>
-        <span class="badge" class:warn={data.pastDue || !!data.endsAt}>{$_('app.settings.billing.currentPlan')} · {$_(`app.settings.billing.${status}`)}</span>
+        <span class="badge" class:warn={data.pastDue || !!data.endsAt || subWarns} data-testid="subscription-status">
+          {badge}
+        </span>
       </div>
 
-      {#if data.interval}
+      {#if data.interval && !sub}
         <p class="price" data-testid="billing-price">
           <span class="amount">{money(priceOf(currency, data.interval).perMonth)}</span>
           <span class="unit">{$_(`app.settings.billing.${INTERVAL_UNIT[data.interval]}`)} · {billedIn}</span>
@@ -95,15 +157,69 @@
           <dd data-testid="billing-seats">{data.seatsPaid} / {data.editors}</dd>
         </div>
         <div>
-          <dt>{data.endsAt ? $_('app.settings.billing.endsOn') : $_('app.settings.billing.renews')}</dt>
-          <dd data-testid="billing-renewal">{formatDay(data.endsAt ?? data.renewsAt) ?? $_('app.settings.billing.noRenewal')}</dd>
+          <dt>{endsAt ? $_('app.settings.billing.endsOn') : $_('app.settings.billing.renews')}</dt>
+          <dd data-testid="billing-renewal">{formatDay(endsAt ?? data.renewsAt) ?? $_('app.settings.billing.noRenewal')}</dd>
         </div>
       </dl>
 
-      {#if data.pastDue}
+      {#if subState === SubscriptionState.PastDue}
+        <p class="note" data-testid="subscription-banner">{$_('app.settings.billing.graceNote', { values: { date: formatDay(sub?.entitlements.graceEndsAt ?? null) ?? '' } })}</p>
+      {:else if subState === SubscriptionState.Locked}
+        <p class="note" data-testid="subscription-banner">{$_('app.settings.billing.lockedNote')}</p>
+      {:else if subState === SubscriptionState.Canceled}
+        <p class="note" data-testid="subscription-banner">{$_('app.settings.billing.canceledNote', { values: { date: formatDay(sub?.entitlements.endsAt ?? null) ?? '' } })}</p>
+      {:else if data.pastDue}
         <p class="note">{$_('app.settings.billing.pastDueNote')}</p>
       {:else if data.endsAt}
         <p class="note">{$_('app.settings.billing.endingNote')}</p>
+      {/if}
+
+      {#if sub}
+        <dl class="facts" data-testid="subscription-facts">
+          <div>
+            <dt>{$_('app.settings.billing.nextInvoice')}</dt>
+            <dd data-testid="subscription-next">
+              {#if sub.invoice && !sub.entitlements.endsAt}{formatAmount(sub.invoice.total, sub.invoice.currency)} · {formatDay(sub.invoice.dueAt)}{:else}{$_('app.settings.billing.noInvoice')}{/if}
+            </dd>
+          </div>
+          <div>
+            <dt>{$_('app.settings.billing.editorsBilled')}</dt>
+            <dd data-testid="subscription-editors">{sub.editorsBilled}</dd>
+          </div>
+          {#if sub.pendingInterval}
+            <div>
+              <dt>{$_('app.settings.billing.switching')}</dt>
+              <dd data-testid="subscription-pending">{$_(`app.settings.billing.${sub.pendingInterval}`)} · {formatDay(sub.renewsAt)}</dd>
+            </div>
+          {/if}
+        </dl>
+
+        {#if sub.bands.length}
+          <dl class="facts lines" data-testid="subscription-bands">
+            {#each sub.bands as line (line.first)}
+              <div>
+                <dt>{bandLabel(line)}</dt>
+                <dd>{formatAmount(line.subtotal, sub.currency ?? currency)}</dd>
+              </div>
+            {/each}
+          </dl>
+        {/if}
+
+        {#if sub.invoice}
+          <dl class="facts lines" data-testid="subscription-invoice">
+            <div><dt>{$_('app.settings.billing.subtotal')}</dt><dd data-testid="subscription-subtotal">{formatAmount(sub.invoice.subtotal, sub.invoice.currency)}</dd></div>
+            <div><dt>{$_('app.settings.billing.tax')}</dt><dd data-testid="subscription-tax">{formatAmount(sub.invoice.tax, sub.invoice.currency)}</dd></div>
+            <div><dt>{$_('app.settings.billing.invoiceTotal')}</dt><dd data-testid="subscription-total">{formatAmount(sub.invoice.total, sub.invoice.currency)}</dd></div>
+          </dl>
+        {/if}
+
+        <div class="editors" data-testid="subscription-editor-list">
+          <h4>{$_('app.settings.billing.whoIsBilled')}</h4>
+          {#each sub.editors as editor (editor.userId)}
+            <p><span>{editor.name ?? editor.email}</span> <span class="role">{editor.role}</span></p>
+          {/each}
+          <a href="/app/team">{$_('app.settings.billing.manageTeam')}</a>
+        </div>
       {/if}
 
       <div class="action">
@@ -116,12 +232,42 @@
         {/if}
       </div>
 
+      {#if asked}
+        <div class="confirm" data-testid="subscription-confirm">
+          <p class="note">
+            {$_('app.settings.billing.invoiceGoes', { values: { from: formatAmount(asked.preview.from, asked.preview.currency), to: formatAmount(asked.preview.to, asked.preview.currency) } })}
+            {#if asked.preview.effectiveAt}{$_('app.settings.billing.takesEffect', { values: { date: formatDay(asked.preview.effectiveAt) ?? '' } })}{/if}
+          </p>
+          <div class="action">
+            <button type="button" class="cta" disabled={busy !== Busy.Idle} onclick={confirm} data-testid="subscription-confirm-button">{$_('app.settings.billing.confirm')}</button>
+            <button type="button" class="link" disabled={busy !== Busy.Idle} onclick={() => (asked = null)} data-testid="subscription-dismiss">{$_('app.settings.billing.dismiss')}</button>
+          </div>
+        </div>
+      {/if}
+      {#if changeFailed}
+        <p class="note" role="alert">{$_('app.settings.billing.error.unavailable')}</p>
+      {/if}
+      {#if data.canManage && sub}
+        <div class="subactions" data-testid="subscription-actions">
+          {#if sub.interval}
+            <button type="button" class="link" disabled={busy !== Busy.Idle} onclick={switchInterval} data-testid="subscription-switch">
+              {$_(sub.interval === CloudInterval.Monthly ? 'app.settings.billing.switchToAnnual' : 'app.settings.billing.switchToMonthly')}
+            </button>
+          {/if}
+          {#if isEnding}
+            <button type="button" class="link" disabled={busy !== Busy.Idle} onclick={() => ask({ change: SubscriptionChange.Resume })} data-testid="subscription-resume">{$_('app.settings.billing.resume')}</button>
+          {:else if subState !== SubscriptionState.Canceled}
+            <button type="button" class="link" disabled={busy !== Busy.Idle} onclick={() => ask({ change: SubscriptionChange.Cancel })} data-testid="subscription-cancel">{$_('app.settings.billing.cancelPlan')}</button>
+          {/if}
+        </div>
+      {/if}
+
       <ul data-testid="billing-includes">
         {#each INCLUDES as item (item)}<li>{$_(`app.settings.billing.${item}`)}</li>{/each}
       </ul>
     </article>
 
-    {#if data.canManage}
+    {#if data.canManage && !sub}
       <div class="downgrade">
         <button type="button" class="link" disabled={busy !== Busy.Idle} onclick={manage} data-testid="billing-downgrade">{$_('app.settings.billing.downgrade')}</button>
         <p>{$_('app.settings.billing.downgradeHint')}</p>
@@ -321,6 +467,70 @@
     padding: 0 24px;
     font-size: 13px;
     opacity: 0.7;
+  }
+
+  .editors {
+    display: grid;
+    gap: 8px;
+  }
+
+  .editors h4 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 400;
+    opacity: 0.65;
+  }
+
+  .editors p {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .editors .role {
+    opacity: 0.65;
+  }
+
+  .editors a {
+    color: var(--sx-accent);
+  }
+
+  .facts.lines {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    opacity: 0.8;
+  }
+
+  .facts.lines div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .facts.lines dd {
+    margin: 0;
+    font-size: inherit;
+  }
+
+  .confirm {
+    display: grid;
+    gap: 12px;
+  }
+
+  .confirm .action {
+    align-items: center;
+    gap: 20px;
+  }
+
+  .subactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+  }
+
+  .editors,
+  .facts.lines {
+    max-width: 480px;
   }
 
   .link {

@@ -12,6 +12,7 @@ import { BILLING_PATH, checkoutReturnUrls } from '$lib/billing-path';
 import { appOrigin } from '$lib/server/app-url';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Db } from '$lib/server/db/client';
+import { TRIAL_DAYS } from '$lib/server/subscription/entitlements';
 
 import { CHECKOUT_LINK, statusForFailure } from '@feega/api-contracts';
 
@@ -70,7 +71,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   }
 
   try {
-    const { subscriptionPriceId, cloudPriceId, customerCurrency, ensureOrgCustomer, createSubscriptionCheckout } = await import('$lib/server/stripe');
+    const { subscriptionPriceId, cloudPriceId, customerCurrency, ensureOrgCustomer, createSubscriptionCheckout, hadSubscription } = await import('$lib/server/stripe');
     const interval = parsed.data.interval;
     const currency = interval ? await chargeCurrency(request, parsed.data.currency, billing.customerId, customerCurrency) : Currency.Eur;
     const priceId = interval ? cloudPriceId(interval, currency) : await subscriptionPriceId();
@@ -88,6 +89,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
       priceId,
       credits: PLAN.credits,
       quantity: await editorCount(supabase as unknown as Db, billing.orgId),
+      trialDays: (await hadSubscription(customerId)) ? undefined : TRIAL_DAYS,
       ...checkoutReturnUrls(appBillingUrl)
     });
     return json({ ok: true, url: checkoutUrl, plans: PLANS, currency });

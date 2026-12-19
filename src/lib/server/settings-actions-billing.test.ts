@@ -4,6 +4,7 @@ const orgBillingById = vi.fn();
 const portalLink = vi.fn();
 const ensureOrgCustomer = vi.fn();
 const createSubscriptionCheckout = vi.fn();
+const hadSubscription = vi.fn(async () => false);
 const subscriptionPriceId = vi.fn();
 const createOneTimeCreditCheckout = vi.fn();
 const billingGrantsReady = vi.fn();
@@ -19,6 +20,7 @@ vi.mock('$lib/server/billing-links', () => ({
 vi.mock('$lib/server/stripe', () => ({
 	ensureOrgCustomer: (...args: unknown[]) => ensureOrgCustomer(...args),
 	createSubscriptionCheckout: (...args: unknown[]) => createSubscriptionCheckout(...args),
+	hadSubscription: () => hadSubscription(),
 	subscriptionPriceId: (...args: unknown[]) => subscriptionPriceId(...args),
 	createOneTimeCreditCheckout: (...args: unknown[]) => createOneTimeCreditCheckout(...args)
 }));

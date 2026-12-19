@@ -63,7 +63,6 @@ export const RECONCILE_BATCH = 40;
 
 const NONE = 'none' as SeatProration;
 const INVOICE = 'always_invoice' as SeatProration;
-const UNPAID_STATUSES: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
 
 const PAID_SEATS_USE = 'src/lib/server/team/seat-billing.ts — recordPaidSeats';
 
@@ -202,7 +201,7 @@ async function syncLocked(db: Db, rpc: SeatRpc, orgId: string): Promise<SeatSync
 }
 
 const GATE_OF = (sub: SeatSubscription): SeatGate => {
-  if (UNPAID_STATUSES.has(sub.status)) {
+  if (!sub.paid) {
     return SeatGate.PastDue;
   }
   return sub.perEditor ? SeatGate.Charged : SeatGate.Included;

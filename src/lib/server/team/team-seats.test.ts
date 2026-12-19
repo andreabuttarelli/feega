@@ -127,7 +127,7 @@ describe('editor seats on a subscribed team', () => {
   const subscribed = [{ id: ORG, stripe_subscription_id: 'sub_1' }];
 
   beforeEach(() => {
-    vi.doMock('$lib/server/stripe', () => ({ seatSubscription: async () => ({ itemId: 'si_1', quantity: 1, perEditor: true, status: 'active' }), cloudSeatCount: async () => 1 }));
+    vi.doMock('$lib/server/stripe', () => ({ seatSubscription: async () => ({ itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', paid: true }), cloudSeatCount: async () => 1 }));
   });
 
   it('lets the owner add an editor', async () => {
