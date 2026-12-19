@@ -8,7 +8,9 @@ import { cancelSubscriptionAtPeriodEnd } from '$lib/server/stripe';
 import { SEAT_ROLES, type OrgRole } from '$lib/org-roles';
 import { freeWindowOpen } from '$lib/server/cloud/free-window';
 import { entitlementsOf, type Entitlements, type SubscriptionFacts } from './entitlements';
-import { invoiceOnInterval, nextInvoice, planIntervalChange, readSubscription, readWithInvoice, resumeSubscription, type InvoicePreview, type SubscriptionRef, type SubscriptionView } from './stripe-subscription';
+import { invoiceOnInterval, nextInvoice, planIntervalChange, resumeSubscription } from './stripe-subscription';
+import { readSubscription, type SubscriptionView } from './synced-subscription';
+import { subscriptionStore } from './store';
 
 export { SubscriptionChange };
 
@@ -27,7 +29,6 @@ export type SubscriptionOverview = {
   editorsBilled: number;
   editors: EditorRow[];
   bands: BandLine[];
-  invoice: InvoicePreview | null;
 };
 
 export enum ChangeRefusal {
@@ -61,14 +62,11 @@ export function entitlementsOfFacts(facts: SubscriptionFacts | null, nowMs: numb
   return entitlementsOf({ facts, freeWindowOpen: freeWindowOpen(nowMs), nowMs });
 }
 
-export async function overviewOf(db: Db, orgId: string, subscription: SubscriptionRef | null, nowMs: number = Date.now()): Promise<SubscriptionOverview> {
-  if (!subscription) {
-    const editors = await editorsOf(db, orgId);
-
-    return { entitlements: entitlementsOfFacts(null, nowMs), currency: null, interval: null, pendingInterval: null, renewsAt: null, editorsBilled: 0, editors, bands: [], invoice: null };
+export async function overviewOf(db: Db, orgId: string, nowMs: number = Date.now()): Promise<SubscriptionOverview> {
+  const [editors, view] = await Promise.all([editorsOf(db, orgId), readSubscription(subscriptionStore(db), orgId)]);
+  if (!view) {
+    return { entitlements: entitlementsOfFacts(null, nowMs), currency: null, interval: null, pendingInterval: null, renewsAt: null, editorsBilled: 0, editors, bands: [] };
   }
-
-  const [editors, { view, invoice }] = await Promise.all([editorsOf(db, orgId), readWithInvoice(subscription)]);
 
   return {
     entitlements: entitlementsOfFacts(view.facts, nowMs),
@@ -78,17 +76,17 @@ export async function overviewOf(db: Db, orgId: string, subscription: Subscripti
     renewsAt: view.facts.periodEndsAt,
     editorsBilled: view.facts.editors,
     editors,
-    bands: bandLines(view.facts.editors, view.interval ?? CloudInterval.Monthly),
-    invoice
+    bands: bandLines(view.facts.editors, view.interval ?? CloudInterval.Monthly)
   };
 }
 
-async function viewOf(billing: OrgBilling): Promise<SubscriptionView> {
-  if (!billing.subscriptionId) {
+async function viewOf(db: Db, billing: OrgBilling): Promise<SubscriptionView> {
+  const view = await readSubscription(subscriptionStore(db), billing.orgId);
+  if (!view) {
     throw new ChangeRefused(ChangeRefusal.NoSubscription);
   }
 
-  return readSubscription(billing.subscriptionId);
+  return view;
 }
 
 const PREVIEWERS: Record<SubscriptionChange, (view: SubscriptionView, request: ChangeRequest) => Promise<ChangePreview>> = {
@@ -112,8 +110,8 @@ const PREVIEWERS: Record<SubscriptionChange, (view: SubscriptionView, request: C
   }
 };
 
-export async function previewChange(billing: OrgBilling, request: ChangeRequest): Promise<ChangePreview> {
-  return PREVIEWERS[request.change](await viewOf(billing), request);
+export async function previewChange(db: Db, billing: OrgBilling, request: ChangeRequest): Promise<ChangePreview> {
+  return PREVIEWERS[request.change](await viewOf(db, billing), request);
 }
 
 const APPLIERS: Record<SubscriptionChange, (view: SubscriptionView, request: ChangeRequest) => Promise<void>> = {
@@ -131,6 +129,6 @@ const APPLIERS: Record<SubscriptionChange, (view: SubscriptionView, request: Cha
   }
 };
 
-export async function applyChange(billing: OrgBilling, request: ChangeRequest): Promise<void> {
-  await APPLIERS[request.change](await viewOf(billing), request);
+export async function applyChange(db: Db, billing: OrgBilling, request: ChangeRequest): Promise<void> {
+  await APPLIERS[request.change](await viewOf(db, billing), request);
 }

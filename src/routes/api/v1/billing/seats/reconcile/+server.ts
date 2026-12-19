@@ -6,11 +6,13 @@ import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import { RECONCILE_BATCH, SeatSync, syncSeats } from '$lib/server/team/seat-billing';
 import { tellOwnerOfSeat } from '$lib/server/team/seat-mail';
+import { processSignals } from '$lib/server/subscription/signals';
+import { signalEffects, signalStore } from '$lib/server/subscription/signals-db';
 
 const USE_PATH = 'src/routes/api/v1/billing/seats/reconcile';
 const HTTP_BAD_GATEWAY = 502;
 
-export const GET: RequestHandler = async ({ request }) => {
+export const GET: RequestHandler = async ({ request, url }) => {
   if (!cronAuthorized(request)) {
     return new Response('Unauthorized', { status: 401 });
   }
@@ -18,10 +20,15 @@ export const GET: RequestHandler = async ({ request }) => {
   const use = SERVICE_ROLE_USES.find((u) => u.path.startsWith(USE_PATH))!;
   const db = createServiceRoleDb(use);
   const client = db as unknown as SupabaseClient;
+  const subscribed = await client.from('billing_subscriptions').select('org_id');
+  if (subscribed.error) {
+    throw subscribed.error;
+  }
+
   const { data, error } = await client
     .from('orgs')
     .select('id')
-    .not('stripe_subscription_id', 'is', null)
+    .in('id', ((subscribed.data ?? []) as { org_id: string }[]).map((row) => row.org_id))
     .order('seats_checked_at', { ascending: true, nullsFirst: true })
     .limit(RECONCILE_BATCH);
   if (error) {
@@ -42,5 +49,7 @@ export const GET: RequestHandler = async ({ request }) => {
     await client.from('orgs').update({ seats_checked_at: new Date().toISOString() }).eq('id', id);
   }
 
-  return json({ checked: (data ?? []).length, outcomes, failed }, { status: failed.length ? HTTP_BAD_GATEWAY : 200 });
+  const signals = await processSignals(signalStore(db), signalEffects(db, url));
+
+  return json({ checked: (data ?? []).length, outcomes, failed, signals }, { status: failed.length ? HTTP_BAD_GATEWAY : 200 });
 };

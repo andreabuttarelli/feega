@@ -6,17 +6,10 @@ import { seatStatus } from '$lib/server/team/seat-billing';
 import { currencyOfRequest } from '$lib/server/currency';
 import { sellableCurrencies } from '$lib/server/cloud-price-env';
 import { overviewOf, type SubscriptionOverview } from '$lib/server/subscription/manage';
-import { orgBillingById } from '$lib/server/org-billing';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOverview | null> {
   try {
-    const billing = await orgBillingById(db as unknown as SupabaseClient, orgId);
-    if (!billing?.subscriptionId) {
-      return null;
-    }
-
-    return await overviewOf(db, orgId, { id: billing.subscriptionId, customerId: billing.customerId });
+    return await overviewOf(db, orgId);
   } catch (e) {
     console.error('[billing] subscription overview unreadable', orgId, e);
 

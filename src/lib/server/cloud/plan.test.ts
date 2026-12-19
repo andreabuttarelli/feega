@@ -2,11 +2,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
-  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0)
+  seatCount: vi.fn(async () => 0)
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
+vi.mock('$lib/server/subscription/store', async () => {
+  const { syncedRow } = await import('$lib/server/subscription/testing/synced-row');
+
+  const rowOf = async () => {
+    const seats = await mocks.seatCount();
+
+    return seats ? syncedRow({ item_quantity: seats }) : null;
+  };
+
+  return { subscriptionStore: () => ({ ofOrg: rowOf }) };
+});
 
 import { fakeDb } from './testing/fake-db';
 import { DEFAULT_FREE_CLOUD_UNTIL } from './free-window';
@@ -34,12 +44,10 @@ describe('cloudSeats', () => {
     mocks.seatCount.mockResolvedValue(3);
 
     expect(await cloudSeats(billedDb(), ORG)).toBe(3);
-    expect(mocks.seatCount).toHaveBeenCalledWith('cus_1', ['price_m', 'price_a']);
   });
 
-  it('is zero for an org with no Stripe customer', async () => {
+  it('is zero for an org with no synced subscription', async () => {
     expect(await cloudSeats(fakeDb({ orgs: [{ id: ORG, stripe_customer_id: null }] }), ORG)).toBe(0);
-    expect(mocks.seatCount).not.toHaveBeenCalled();
   });
 
   it('is unlimited for an allowlisted org without asking Stripe', async () => {

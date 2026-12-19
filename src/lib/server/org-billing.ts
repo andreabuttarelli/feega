@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
+import type { Db } from '$lib/server/db/client';
+import { subscriptionStore } from '$lib/server/subscription/store';
 
 export type OrgBilling = {
 	orgId: string;
@@ -13,18 +15,16 @@ type OrgRow = {
 	id: string;
 	name: string;
 	stripe_customer_id: string | null;
-	stripe_subscription_id: string | null;
 };
 
 export async function orgBillingById(
 	supabase: SupabaseClient,
 	orgId: string
 ): Promise<OrgBilling | null> {
-	const { data: orgData } = await supabase
-		.from('orgs')
-		.select('id, name, stripe_customer_id, stripe_subscription_id')
-		.eq('id', orgId)
-		.maybeSingle();
+	const [{ data: orgData }, subscription] = await Promise.all([
+		supabase.from('orgs').select('id, name, stripe_customer_id').eq('id', orgId).maybeSingle(),
+		subscriptionStore(supabase as unknown as Db).ofOrg(orgId)
+	]);
 	const org = orgData as OrgRow | null;
 	if (!org) return null;
 
@@ -32,7 +32,7 @@ export async function orgBillingById(
 		orgId: org.id,
 		orgName: org.name,
 		customerId: org.stripe_customer_id,
-		subscriptionId: org.stripe_subscription_id
+		subscriptionId: subscription?.id ?? null
 	};
 }
 

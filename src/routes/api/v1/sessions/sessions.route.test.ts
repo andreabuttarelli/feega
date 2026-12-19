@@ -6,13 +6,23 @@ const mocks = vi.hoisted(() => ({
   call: null as unknown,
   db: null as unknown,
   pushed: [] as string[],
-  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0),
+  seatCount: vi.fn(async () => 0),
   access: vi.fn(async (_userId: string, _repo: string) => 'push')
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/projects/repo-access-github', () => ({ liveRepoAccess: () => mocks.access }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
+vi.mock('$lib/server/subscription/store', async () => {
+  const { syncedRow } = await import('$lib/server/subscription/testing/synced-row');
+
+  const rowOf = async () => {
+    const seats = await mocks.seatCount();
+
+    return seats ? syncedRow({ item_quantity: seats }) : null;
+  };
+
+  return { subscriptionStore: () => ({ ofOrg: rowOf }) };
+});
 const unauthorized = () => json({ error: 'Missing or invalid Authorization header' }, { status: 401 });
 
 vi.mock('$lib/server/cli-auth', () => ({
@@ -219,7 +229,7 @@ describe('POST /api/v1/sessions', () => {
 
       expect(response.status).toBe(201);
       expect(db.tables.share_sessions.find((row) => row.id === body.id)?.visibility).toBe('org');
-      expect(mocks.seatCount).toHaveBeenCalledWith('cus_1', ['price_m']);
+      expect(mocks.seatCount).toHaveBeenCalled();
     });
 
     it('falls back to unpaid when the subscription ends', async () => {

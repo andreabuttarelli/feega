@@ -4,7 +4,8 @@ import { SEAT_ROLES } from '$lib/org-roles';
 import type { CloudInterval } from '$lib/cloud-pricing';
 import type { Currency } from '../../../../packages/pricing/src/currency';
 import { PLAN } from '$lib/credit-ladder';
-import type { SeatProration, SeatSubscription } from '$lib/server/stripe';
+import { SeatProration, seatSubscriptionOf, type SeatSubscription } from '$lib/server/subscription/synced-subscription';
+import { subscriptionStore } from '$lib/server/subscription/store';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 
@@ -28,8 +29,7 @@ export enum SeatGate {
 export enum SeatBilling {
   Free = 'free',
   PerEditor = 'per_editor',
-  Legacy = 'legacy',
-  Unknown = 'unknown'
+  Legacy = 'legacy'
 }
 
 export type SeatStatus = {
@@ -53,7 +53,6 @@ export type SeatCounts = { quantity: number; paid: number; editors: number };
 export type SeatStep = { quantity: number; proration: SeatProration };
 
 type OrgSeats = {
-  stripe_subscription_id?: string | null;
   editor_seats_grandfathered_at?: string | null;
   seats_paid?: number | null;
   seats_paid_until?: string | null;
@@ -61,14 +60,22 @@ type OrgSeats = {
 
 export const RECONCILE_BATCH = 40;
 
-const NONE = 'none' as SeatProration;
-const INVOICE = 'always_invoice' as SeatProration;
+const NONE = SeatProration.None;
+const INVOICE = SeatProration.Invoice;
 
 const PAID_SEATS_USE = 'src/lib/server/team/seat-billing.ts — recordPaidSeats';
 
 const client = (db: Db) => db as unknown as SupabaseClient;
 
 const stripeApi = () => import('$lib/server/stripe');
+
+type SyncedSeats = { subscriptionId: string; sub: SeatSubscription };
+
+async function syncedSeats(db: Db, orgId: string): Promise<SyncedSeats | null> {
+  const row = await subscriptionStore(db).ofOrg(orgId);
+
+  return row ? { subscriptionId: row.id, sub: seatSubscriptionOf(row, Date.now()) } : null;
+}
 
 export async function editorCount(db: Db, orgId: string): Promise<number> {
   const { data, error } = await client(db).from('orgs_members').select('role').eq('org_id', orgId).in('role', [...SEAT_ROLES]);
@@ -81,7 +88,7 @@ export async function editorCount(db: Db, orgId: string): Promise<number> {
 async function orgSeats(db: Db, orgId: string): Promise<OrgSeats> {
   const { data, error } = await client(db)
     .from('orgs')
-    .select('stripe_subscription_id, editor_seats_grandfathered_at, seats_paid, seats_paid_until')
+    .select('editor_seats_grandfathered_at, seats_paid, seats_paid_until')
     .eq('id', orgId)
     .maybeSingle();
   if (error) {
@@ -147,7 +154,7 @@ export function seatSteps({ quantity, paid, editors }: SeatCounts): SeatStep[] {
 }
 
 export async function syncSeats(db: Db, orgId: string): Promise<SeatSync> {
-  if (!(await orgSeats(db, orgId)).stripe_subscription_id) {
+  if (!(await syncedSeats(db, orgId))) {
     return SeatSync.Unbilled;
   }
 
@@ -164,19 +171,16 @@ export async function syncSeats(db: Db, orgId: string): Promise<SeatSync> {
 }
 
 async function syncLocked(db: Db, rpc: SeatRpc, orgId: string): Promise<SeatSync> {
-  const org = await orgSeats(db, orgId);
-  const subscriptionId = org.stripe_subscription_id;
-  if (!subscriptionId) {
+  const synced = await syncedSeats(db, orgId);
+  if (!synced) {
     return SeatSync.Unbilled;
   }
+  const { subscriptionId, sub } = synced;
+  const org = await orgSeats(db, orgId);
   const editors = await editorCount(db, orgId);
 
   try {
-    const { seatSubscription, setSeatQuantity } = await stripeApi();
-    const sub = await seatSubscription(subscriptionId);
-    if (!sub) {
-      throw new Error(`subscription ${subscriptionId} has no item`);
-    }
+    const { setSeatQuantity } = await stripeApi();
     if (!sub.perEditor) {
       return SeatSync.Legacy;
     }
@@ -208,37 +212,19 @@ const GATE_OF = (sub: SeatSubscription): SeatGate => {
 };
 
 export async function editorSeatGate(db: Db, orgId: string): Promise<SeatGate> {
-  const subscriptionId = (await orgSeats(db, orgId)).stripe_subscription_id;
-  if (!subscriptionId) {
-    return SeatGate.Free;
-  }
+  const synced = await syncedSeats(db, orgId);
 
-  const { seatSubscription } = await stripeApi();
-  const sub = await seatSubscription(subscriptionId);
-  if (!sub) {
-    throw new Error(`subscription ${subscriptionId} has no item`);
-  }
-  return GATE_OF(sub);
-}
-
-async function subscriptionOrNull(subscriptionId: string): Promise<SeatSubscription | null> {
-  try {
-    const { seatSubscription } = await stripeApi();
-    return await seatSubscription(subscriptionId);
-  } catch {
-    return null;
-  }
+  return synced ? GATE_OF(synced.sub) : SeatGate.Free;
 }
 
 export async function seatStatus(db: Db, orgId: string): Promise<SeatStatus> {
-  const [org, editors] = await Promise.all([orgSeats(db, orgId), editorCount(db, orgId)]);
-  const subscriptionId = org.stripe_subscription_id ?? null;
-  const sub = subscriptionId ? await subscriptionOrNull(subscriptionId) : null;
-  const billing = !subscriptionId ? SeatBilling.Free : !sub ? SeatBilling.Unknown : sub.perEditor ? SeatBilling.PerEditor : SeatBilling.Legacy;
+  const [org, editors, synced] = await Promise.all([orgSeats(db, orgId), editorCount(db, orgId), syncedSeats(db, orgId)]);
+  const sub = synced?.sub ?? null;
+  const billing = !synced ? SeatBilling.Free : sub!.perEditor ? SeatBilling.PerEditor : SeatBilling.Legacy;
 
   return {
     editors,
-    paid: !!subscriptionId,
+    paid: !!synced,
     billing,
     pastDue: sub?.status === 'past_due',
     unpaid: sub?.status === 'unpaid',

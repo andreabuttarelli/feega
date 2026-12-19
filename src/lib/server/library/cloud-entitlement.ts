@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { cloudSubscriptionActive } from '$lib/server/stripe';
+import type { Db } from '$lib/server/db/client';
+import { allCloudPriceIds } from '$lib/server/cloud-price-env';
+import { subscriptionStore } from '$lib/server/subscription/store';
+import { cloudSubscriptionActive } from '$lib/server/subscription/synced-subscription';
 
 export async function orgHasCloud(db: SupabaseClient, orgId: string): Promise<boolean> {
-  const { data } = await db.from('orgs').select('stripe_subscription_id').eq('id', orgId).maybeSingle();
-  const subscriptionId = (data as { stripe_subscription_id: string | null } | null)?.stripe_subscription_id;
+  const row = await subscriptionStore(db as unknown as Db).ofOrg(orgId);
 
-  return subscriptionId ? cloudSubscriptionActive(subscriptionId) : false;
+  return !!row && cloudSubscriptionActive(row, allCloudPriceIds());
 }

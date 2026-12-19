@@ -1,34 +1,30 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-const stripe = vi.hoisted(() => ({ active: vi.fn(async (_subscriptionId: string) => true) }));
+vi.mock('$env/dynamic/private', () => ({ env: { STRIPE_PRICE_CLOUD_MONTHLY: 'price_m', STRIPE_PRICE_CLOUD_ANNUAL: 'price_a' } }));
 
-vi.mock('$lib/server/stripe', () => ({ cloudSubscriptionActive: stripe.active }));
-
+import { fakeDb } from '$lib/server/cloud/testing/fake-db';
+import { syncedRow } from '$lib/server/subscription/testing/synced-row';
 import { orgHasCloud } from './cloud-entitlement';
 
-const dbWith = (org: { stripe_subscription_id: string | null } | null) =>
-  ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: org }) }) }) }) }) as never;
+const ORG = 'org-1';
 
-beforeEach(() => {
-  stripe.active.mockReset();
-  stripe.active.mockResolvedValue(true);
-});
+const dbWith = (...rows: ReturnType<typeof syncedRow>[]) => fakeDb({ billing_subscriptions: rows });
 
 describe('orgHasCloud', () => {
-  it('asks Stripe about the subscription of the org', async () => {
-    expect(await orgHasCloud(dbWith({ stripe_subscription_id: 'sub_1' }), 'org-1')).toBe(true);
-    expect(stripe.active).toHaveBeenCalledWith('sub_1');
+  it('is true for an active subscription on a Cloud price, read from the synced tables', async () => {
+    expect(await orgHasCloud(dbWith(syncedRow({ org_id: ORG, status: 'active' })), ORG)).toBe(true);
   });
 
-  it('is false when Stripe says the subscription is not an active Cloud plan', async () => {
-    stripe.active.mockResolvedValue(false);
-
-    expect(await orgHasCloud(dbWith({ stripe_subscription_id: 'sub_1' }), 'org-1')).toBe(false);
+  it('is true while the Cloud trial runs', async () => {
+    expect(await orgHasCloud(dbWith(syncedRow({ org_id: ORG, status: 'trialing' })), ORG)).toBe(true);
   });
 
-  it('is false for an org that never subscribed, without calling Stripe', async () => {
-    expect(await orgHasCloud(dbWith({ stripe_subscription_id: null }), 'org-1')).toBe(false);
-    expect(await orgHasCloud(dbWith(null), 'org-1')).toBe(false);
-    expect(stripe.active).not.toHaveBeenCalled();
+  it('is false when the subscription is past due or on a price outside Cloud', async () => {
+    expect(await orgHasCloud(dbWith(syncedRow({ org_id: ORG, status: 'past_due' })), ORG)).toBe(false);
+    expect(await orgHasCloud(dbWith(syncedRow({ org_id: ORG, price_id: 'price_old' })), ORG)).toBe(false);
+  });
+
+  it('is false for an org that never subscribed', async () => {
+    expect(await orgHasCloud(dbWith(), ORG)).toBe(false);
   });
 });

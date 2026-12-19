@@ -4,11 +4,21 @@ import { json } from '@sveltejs/kit';
 const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   call: null as unknown,
-  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0)
+  seatCount: vi.fn(async () => 0)
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
+vi.mock('$lib/server/subscription/store', async () => {
+  const { syncedRow } = await import('$lib/server/subscription/testing/synced-row');
+
+  const rowOf = async () => {
+    const seats = await mocks.seatCount();
+
+    return seats ? syncedRow({ item_quantity: seats }) : null;
+  };
+
+  return { subscriptionStore: () => ({ ofOrg: rowOf }) };
+});
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'unauthorized' }, { status: 401 }) })
 }));

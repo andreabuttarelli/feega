@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { env } from '$env/dynamic/private';
 import { OrgRoleName, type OrgRole } from '$lib/org-roles';
 import type { Db } from '$lib/server/db/client';
-import { cloudSeatCount } from '$lib/server/stripe';
+import { subscriptionStore } from '$lib/server/subscription/store';
+import { cloudSeatsOf } from '$lib/server/subscription/synced-subscription';
 import { allCloudPriceIds } from '$lib/server/cloud-price-env';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
@@ -103,13 +104,9 @@ export async function cloudSeats(db: SupabaseClient, orgId: string): Promise<num
     return NO_SEATS;
   }
 
-  const { data } = await db.from('orgs').select('stripe_customer_id').eq('id', orgId).maybeSingle();
-  const customerId = (data as { stripe_customer_id: string | null } | null)?.stripe_customer_id;
-  if (!customerId) {
-    return NO_SEATS;
-  }
+  const row = await subscriptionStore(db as unknown as Db).ofOrg(orgId);
 
-  return cloudSeatCount(customerId, priceIds);
+  return cloudSeatsOf(row, priceIds, Date.now());
 }
 
 export function planStateOf(input: { bypass: boolean; editors: number; seats: number; nowMs: number }): PlanState {

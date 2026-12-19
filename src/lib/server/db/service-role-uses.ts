@@ -134,14 +134,9 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['orgs_invites', 'orgs_members', 'credit_ledger', 'orgs', 'profiles', 'referrals']
   },
   {
-    path: 'src/routes/api/v1/billing/seats/reconcile — the hourly seat reconcile cron',
-    why: "A cron has no user. It lists the orgs that have a subscription, oldest checked first, and sets each Stripe item quantity to that org's count of editors. It reads orgs.stripe_subscription_id and orgs_members.role, writes orgs.seats_checked_at (its cursor) and, through recordPaidSeats, orgs.seats_paid/seats_paid_until.",
-    tables: ['orgs', 'orgs_members']
-  },
-  {
-    path: 'src/lib/server/subscription/webhook-effects.ts — webhookDeps (route POST /api/webhooks/stripe)',
-    why: "A Stripe webhook has no user and no JWT: the caller is Stripe, authenticated by its signature, and stripe_webhook_events grants nothing to anon/authenticated. The org_id is read from the metadata Feega put on the subscription at checkout, never from a request value. It records each event id once (so a retried event does nothing twice), sets or clears orgs.stripe_subscription_id and the seat counters of that one org, reads the owner's email in orgs_members and profiles to tell them a payment failed or a trial ends, and runs the seat sync.",
-    tables: ['stripe_webhook_events', 'orgs', 'orgs_members', 'profiles']
+    path: 'src/routes/api/v1/billing/seats/reconcile — the hourly seat reconcile and billing signals cron',
+    why: "A cron has no user. It lists the orgs that have a synced subscription (billing_subscriptions, read from the Stripe Sync Engine tables), oldest checked first, and sets each Stripe item quantity to that org's count of editors. It reads orgs_members.role, writes orgs.seats_checked_at (its cursor) and, through recordPaidSeats, orgs.seats_paid/seats_paid_until. It then reads billing_signals (a failed payment, a trial ending, a paid invoice), records each signal once in billing_signals_sent so a retry does nothing twice, reads the owner's email in orgs_members and profiles to tell them, and captures the revenue event. Neither billing view nor billing_signals_sent grants anything to anon/authenticated for these rows.",
+    tables: ['orgs', 'orgs_members', 'profiles', 'billing_subscriptions', 'billing_signals', 'billing_signals_sent']
   },
   {
     path: 'src/lib/server/team/seat-billing.ts — recordPaidSeats',
@@ -151,7 +146,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
     path: 'src/lib/server/account/account-server.ts — deleteAccount',
     why: "Cancellare il proprio account (GDPR art. 17) tocca righe che la RLS non lascia toccare a nessun JWT: auth.users, i riferimenti actor_id in org condivise, lo storage `${userId}/` e quello delle org di cui l'utente era l'unico membro. Lo user_id è sempre quello della sessione, verificata di recente e confermata a mano; nessun org_id arriva da chi chiama. La funzione SQL delete_account rifiuta se un'org resterebbe senza proprietario, cancella solo le org senza altri membri, e scrive in account_deletions un conteggio senza dati personali.",
-    tables: ['orgs_members', 'orgs', 'account_deletions', 'profiles', 'chat_threads', 'nodes', 'chat_messages']
+    tables: ['orgs_members', 'orgs', 'account_deletions', 'profiles', 'chat_threads', 'nodes', 'chat_messages', 'billing_subscriptions']
   },
   {
     path: 'src/lib/server/cloud/notify-db.ts — dbNotifyStore (session-shared push, the 15-minute comments digest cron)',

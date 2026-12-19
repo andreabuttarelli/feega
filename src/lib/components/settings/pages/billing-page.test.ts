@@ -163,8 +163,7 @@ const OVERVIEW: SubscriptionOverview = {
     { first: 1, last: 3, count: 3, perEditor: 15, subtotal: 45 },
     { first: 4, last: 10, count: 7, perEditor: 13, subtotal: 91 },
     { first: 11, last: 25, count: 2, perEditor: 11, subtotal: 22 }
-  ],
-  invoice: { subtotal: 158, tax: 31.46, total: 174.46, currency: 'eur', dueAt: '2026-12-21T00:00:00.000Z' }
+  ]
 };
 
 const withSub = (over: Partial<SubscriptionOverview> = {}): Data => ({ ...CLOUD, interval: CloudInterval.Monthly, subscription: { ...OVERVIEW, ...over } });
@@ -176,19 +175,12 @@ describe('billing page, subscription status', () => {
     expect(body).toMatch(/data-testid="subscription-status"[^>]*>[\s\S]*trial[\s\S]*5 days left/);
   });
 
-  it('an active plan shows the next invoice with its line items and the editors billed', () => {
+  it('an active plan shows the renewal day and the editors billed, with no invoice amount to load', () => {
     const body = html(withSub());
 
-    expect(body).toContain('€174.46 · 21 December 2026');
+    expect(body).toContain('21 December 2026');
+    expect(body).not.toContain('subscription-invoice');
     expect(body).toContain('data-testid="subscription-editors"');
-  });
-
-  it('splits the next invoice into subtotal, tax and total', () => {
-    const body = html(withSub());
-
-    expect(body).toMatch(/subscription-subtotal"[^>]*>€158</);
-    expect(body).toMatch(/subscription-tax"[^>]*>€31\.46</);
-    expect(body).toMatch(/subscription-total"[^>]*>€174\.46</);
   });
 
   it('breaks the editors into one line per price band', () => {

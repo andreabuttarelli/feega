@@ -179,7 +179,7 @@
           <div>
             <dt>{$_('app.settings.billing.nextInvoice')}</dt>
             <dd data-testid="subscription-next">
-              {#if sub.invoice && !sub.entitlements.endsAt}{formatAmount(sub.invoice.total, sub.invoice.currency)} · {formatDay(sub.invoice.dueAt)}{:else}{$_('app.settings.billing.noInvoice')}{/if}
+              {#if sub.renewsAt && !sub.entitlements.endsAt}{formatDay(sub.renewsAt)}{:else}{$_('app.settings.billing.noInvoice')}{/if}
             </dd>
           </div>
           <div>
@@ -202,14 +202,6 @@
                 <dd>{formatAmount(line.subtotal, sub.currency ?? currency)}</dd>
               </div>
             {/each}
-          </dl>
-        {/if}
-
-        {#if sub.invoice}
-          <dl class="facts lines" data-testid="subscription-invoice">
-            <div><dt>{$_('app.settings.billing.subtotal')}</dt><dd data-testid="subscription-subtotal">{formatAmount(sub.invoice.subtotal, sub.invoice.currency)}</dd></div>
-            <div><dt>{$_('app.settings.billing.tax')}</dt><dd data-testid="subscription-tax">{formatAmount(sub.invoice.tax, sub.invoice.currency)}</dd></div>
-            <div><dt>{$_('app.settings.billing.invoiceTotal')}</dt><dd data-testid="subscription-total">{formatAmount(sub.invoice.total, sub.invoice.currency)}</dd></div>
           </dl>
         {/if}
 

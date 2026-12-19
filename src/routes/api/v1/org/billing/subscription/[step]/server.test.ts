@@ -4,35 +4,28 @@ import { callsTo, on, startFakeStripe, type FakeStripe } from '$lib/server/subsc
 const mocks = vi.hoisted(() => ({
   env: { STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_PRICE_CLOUD_MONTHLY: 'price_m', STRIPE_PRICE_CLOUD_ANNUAL: 'price_a' } as Record<string, string>,
   mayBill: vi.fn(),
-  orgBillingById: vi.fn()
+  orgBillingById: vi.fn(),
+  row: null as unknown
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/cli-auth', () => ({ openOrg: vi.fn(), checkApiKeyWriteAccess: vi.fn(() => undefined) }));
 vi.mock('$lib/server/org-billing', () => ({ mayBill: mocks.mayBill, orgBillingById: mocks.orgBillingById }));
+vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ ofOrg: async () => mocks.row }) }));
 vi.mock('$lib/server/supabase-admin', () => ({ createAdminClient: () => ({}) }));
 
 import { POST } from './+server';
 import { openOrg } from '$lib/server/cli-auth';
+import { syncedRow } from '$lib/server/subscription/testing/synced-row';
 
 const PERIOD_END = 1_800_000_000;
 const SUBSCRIPTION = 'sub_1';
 
 let fake: FakeStripe;
 
-const subscription = (over: Record<string, unknown> = {}) => ({
-  id: SUBSCRIPTION,
-  object: 'subscription',
-  customer: 'cus_1',
-  status: 'active',
-  cancel_at_period_end: false,
-  cancel_at: null,
-  trial_end: null,
-  schedule: null,
-  latest_invoice: null,
-  items: { data: [{ id: 'si_1', quantity: 3, current_period_end: PERIOD_END, price: { id: 'price_m', currency: 'eur', recurring: { interval: 'month' } } }] },
-  ...over
-});
+const PERIOD_END_ISO = new Date(PERIOD_END * 1000).toISOString();
+
+const row = (over: Partial<ReturnType<typeof syncedRow>> = {}) => syncedRow({ item_quantity: 3, editors: 3, period_end: PERIOD_END_ISO, ...over });
 
 const preview = (totalCents: number, subtotalCents = totalCents) => ({ object: 'invoice', total: totalCents, subtotal: subtotalCents, total_excluding_tax: subtotalCents, currency: 'eur', lines: { data: [] } });
 
@@ -55,7 +48,7 @@ beforeEach(() => {
   vi.mocked(openOrg).mockResolvedValue({ call: { supabase: {}, user: { id: 'user-1' }, orgId: 'org-1', apiKey: undefined } } as never);
   mocks.mayBill.mockResolvedValue(true);
   mocks.orgBillingById.mockResolvedValue({ orgId: 'org-1', orgName: 'Acme', customerId: 'cus_1', subscriptionId: SUBSCRIPTION });
-  on(fake, 'GET', `/v1/subscriptions/${SUBSCRIPTION}`, () => subscription());
+  mocks.row = row();
   on(fake, 'POST', '/v1/invoices/create_preview', ({ form }: { form: URLSearchParams }) => (form.get('subscription_details[items][0][price]') === 'price_a' ? preview(28800) : preview(3000)));
 });
 
@@ -99,7 +92,7 @@ describe('POST /api/v1/org/billing/subscription/preview', () => {
 
 describe('POST /api/v1/org/billing/subscription/apply', () => {
   it('cancels at the end of the period, not now', async () => {
-    on(fake, 'POST', `/v1/subscriptions/${SUBSCRIPTION}`, () => subscription({ cancel_at_period_end: true, cancel_at: PERIOD_END }));
+    on(fake, 'POST', `/v1/subscriptions/${SUBSCRIPTION}`, { id: SUBSCRIPTION, object: 'subscription', cancel_at: PERIOD_END });
 
     const { res } = await call('apply', { change: 'cancel' });
 
@@ -108,7 +101,7 @@ describe('POST /api/v1/org/billing/subscription/apply', () => {
   });
 
   it('resumes a subscription that was set to end', async () => {
-    on(fake, 'POST', `/v1/subscriptions/${SUBSCRIPTION}`, () => subscription());
+    on(fake, 'POST', `/v1/subscriptions/${SUBSCRIPTION}`, { id: SUBSCRIPTION, object: 'subscription' });
 
     const { res } = await call('apply', { change: 'resume' });
 
@@ -133,9 +126,7 @@ describe('POST /api/v1/org/billing/subscription/apply', () => {
   });
 
   it('asking for the interval already billed releases a pending switch', async () => {
-    on(fake, 'GET', `/v1/subscriptions/${SUBSCRIPTION}`, () =>
-      subscription({ schedule: { id: 'sched_1', object: 'subscription_schedule', phases: [{ start_date: 1, items: [{ price: 'price_m' }] }, { start_date: PERIOD_END * 10, items: [{ price: 'price_a' }] }] } })
-    );
+    mocks.row = row({ schedule_id: 'sched_1', pending_price_id: 'price_a' });
     on(fake, 'POST', '/v1/subscription_schedules/sched_1/release', { id: 'sched_1', object: 'subscription_schedule' });
 
     const { res } = await call('apply', { change: 'interval', interval: 'monthly' });
@@ -146,10 +137,8 @@ describe('POST /api/v1/org/billing/subscription/apply', () => {
 });
 
 describe('the interval preview prices the editors by band', () => {
-  const twelveEditors = () => subscription({ items: { data: [{ id: 'si_1', quantity: 12, current_period_end: PERIOD_END, price: { id: 'price_m', currency: 'eur', recurring: { interval: 'month' } } }] } });
-
   it('12 editors go from 143 a month to 20% less over a year', async () => {
-    on(fake, 'GET', `/v1/subscriptions/${SUBSCRIPTION}`, twelveEditors);
+    mocks.row = row({ item_quantity: 12, editors: 12 });
     on(fake, 'POST', '/v1/invoices/create_preview', ({ form }: { form: URLSearchParams }) => (form.get('subscription_details[items][0][price]') === 'price_a' ? preview(151680) : preview(15800)));
 
     const { body } = await call('preview', { change: 'interval', interval: 'annual' });
@@ -158,7 +147,7 @@ describe('the interval preview prices the editors by band', () => {
   });
 
   it('a solo editor pays nothing either way', async () => {
-    on(fake, 'GET', `/v1/subscriptions/${SUBSCRIPTION}`, () => subscription({ items: { data: [{ id: 'si_1', quantity: 1, current_period_end: PERIOD_END, price: { id: 'price_m', currency: 'eur', recurring: { interval: 'month' } } }] } }));
+    mocks.row = row({ item_quantity: 1, editors: 1 });
     on(fake, 'POST', '/v1/invoices/create_preview', preview(0));
 
     const { body } = await call('preview', { change: 'interval', interval: 'annual' });
@@ -199,6 +188,7 @@ describe('refusals', () => {
 
   it('an org with no subscription has nothing to change', async () => {
     mocks.orgBillingById.mockResolvedValue({ orgId: 'org-1', orgName: 'Acme', customerId: null, subscriptionId: null });
+    mocks.row = null;
 
     const { res, body } = await call('apply', { change: 'cancel' });
 
@@ -215,8 +205,6 @@ describe('refusals', () => {
   });
 
   it('a Stripe failure says so and does not leak its message', async () => {
-    fake.routes.delete(`GET /v1/subscriptions/${SUBSCRIPTION}`);
-
     const { res, body } = await call('apply', { change: 'cancel' });
 
     expect(res.status).toBe(502);

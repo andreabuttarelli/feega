@@ -5,10 +5,10 @@ import type { ProLatest, ProStore } from '$lib/server/library/pro-library';
 const mocks = vi.hoisted(() => ({
   call: null as unknown,
   store: null as unknown,
-  cloudActive: vi.fn(async (_subscriptionId: string) => false)
+  cloudActive: vi.fn((_row: unknown, _priceIds: string[]) => false)
 }));
 
-vi.mock('$lib/server/stripe', () => ({ cloudSubscriptionActive: mocks.cloudActive }));
+vi.mock('$lib/server/subscription/synced-subscription', async (original) => ({ ...(await original<object>()), cloudSubscriptionActive: mocks.cloudActive }));
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
 }));
@@ -38,10 +38,8 @@ function bucket(contents: Record<string, string>): ProStore & { reads: string[] 
 }
 
 function callWith(subscriptionId: string | null) {
-  const org = { stripe_subscription_id: subscriptionId };
-
   const row = (data: unknown) => ({ eq: () => ({ ...row(data), maybeSingle: async () => ({ data }) }), maybeSingle: async () => ({ data }) });
-  const tables: Record<string, unknown> = { orgs: org, orgs_members: { role: 'developer' } };
+  const tables: Record<string, unknown> = { billing_subscriptions: subscriptionId ? { id: subscriptionId } : null, orgs_members: { role: 'developer' } };
 
   return { supabase: { from: (table: string) => ({ select: () => row(tables[table]) }) }, user: { id: 'ada' }, orgId: ORG };
 }
@@ -54,7 +52,7 @@ async function get(id: string, query = '?framework=svelte') {
 
 beforeEach(() => {
   mocks.cloudActive.mockReset();
-  mocks.cloudActive.mockResolvedValue(false);
+  mocks.cloudActive.mockReturnValue(false);
   mocks.store = bucket({ 'svelte/HoverReveal.svelte': '<section class="fl-hover-reveal" />', 'html/index.html': '<section />', 'html/style.css': 'section{}' });
   mocks.call = callWith('sub_1');
 });
@@ -85,7 +83,7 @@ describe('GET /api/v1/library/pro/:id', () => {
   });
 
   it('serves the files of the requested framework to an org on Cloud', async () => {
-    mocks.cloudActive.mockResolvedValue(true);
+    mocks.cloudActive.mockReturnValue(true);
 
     const res = await get('hover-reveal');
 
@@ -96,11 +94,11 @@ describe('GET /api/v1/library/pro/:id', () => {
       framework: 'svelte',
       files: [{ path: 'HoverReveal.svelte', content: '<section class="fl-hover-reveal" />' }]
     });
-    expect(mocks.cloudActive).toHaveBeenCalledWith('sub_1');
+    expect(mocks.cloudActive).toHaveBeenCalledWith(expect.objectContaining({ id: 'sub_1' }), expect.any(Array));
   });
 
   it('serves every file of a multi-file framework', async () => {
-    mocks.cloudActive.mockResolvedValue(true);
+    mocks.cloudActive.mockReturnValue(true);
 
     const body = await (await get('hover-reveal', '?framework=html')).json();
 
@@ -108,14 +106,14 @@ describe('GET /api/v1/library/pro/:id', () => {
   });
 
   it('answers 400 when the framework is missing or unknown', async () => {
-    mocks.cloudActive.mockResolvedValue(true);
+    mocks.cloudActive.mockReturnValue(true);
 
     expect((await get('hover-reveal', '')).status).toBe(400);
     expect((await get('hover-reveal', '?framework=angular')).status).toBe(400);
   });
 
   it('answers 400 for an id that could leave the bucket folder', async () => {
-    mocks.cloudActive.mockResolvedValue(true);
+    mocks.cloudActive.mockReturnValue(true);
 
     const res = await get('..%2Fsecrets');
 
@@ -124,7 +122,7 @@ describe('GET /api/v1/library/pro/:id', () => {
   });
 
   it('answers 404 for an item that is not in the bucket', async () => {
-    mocks.cloudActive.mockResolvedValue(true);
+    mocks.cloudActive.mockReturnValue(true);
 
     const res = await get('unknown-item');
 
@@ -133,7 +131,7 @@ describe('GET /api/v1/library/pro/:id', () => {
   });
 
   it('answers 404 for a framework the item does not ship', async () => {
-    mocks.cloudActive.mockResolvedValue(true);
+    mocks.cloudActive.mockReturnValue(true);
 
     const res = await get('hover-reveal', '?framework=vue');
 

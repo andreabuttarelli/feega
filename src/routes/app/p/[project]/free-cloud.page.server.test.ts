@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: async () => 0 }));
+vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ ofOrg: async () => null }) }));
 vi.mock('$lib/server/repos/orgs', () => ({ listMemberships: async () => mocks.memberships }));
 
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';

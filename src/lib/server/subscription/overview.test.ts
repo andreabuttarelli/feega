@@ -1,43 +1,57 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { callsTo, on, startFakeStripe, type FakeStripe } from './testing/fake-stripe';
+import { on, startFakeStripe, type FakeStripe } from './testing/fake-stripe';
 
 const mocks = vi.hoisted(() => ({ env: { STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_PRICE_CLOUD_MONTHLY: 'price_m', STRIPE_PRICE_CLOUD_ANNUAL: 'price_a' } as Record<string, string> }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/supabase-admin', () => ({ createAdminClient: () => ({}) }));
 
-import { overviewOf } from './manage';
+import { overviewOf, previewChange, SubscriptionChange } from './manage';
 import { SubscriptionState } from '$lib/subscription';
+import type { SubscriptionRow } from './synced-subscription';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
-const DAY_SECONDS = 86_400;
-const secondsFromNow = (days: number) => Math.floor(NOW / 1000) + days * DAY_SECONDS;
-
-const SUBSCRIBED = { id: 'sub_1', customerId: 'cus_1' };
+const DAY_MS = 86_400_000;
+const isoFromNow = (days: number) => new Date(NOW + days * DAY_MS).toISOString();
 
 let fake: FakeStripe;
 
 const members = (count: number) => Array.from({ length: count }, (_, i) => ({ user_id: `u${i}`, role: i === 0 ? 'owner' : 'developer', profiles: { email: `e${i}@x.dev`, name: null } }));
 
-const db = (count: number) => {
-  const chain = { select: () => chain, eq: () => chain, in: async () => ({ data: members(count), error: null }) };
-
-  return { from: () => chain } as never;
-};
-
-const subscription = (editors: number, over: Record<string, unknown> = {}) => ({
+const row = (editors: number, over: Partial<SubscriptionRow> = {}): SubscriptionRow => ({
+  org_id: 'org-1',
   id: 'sub_1',
-  object: 'subscription',
-  customer: 'cus_1',
+  customer_id: 'cus_1',
   status: 'trialing',
+  item_id: 'si_1',
+  price_id: 'price_m',
+  price_lookup_key: null,
+  currency: 'eur',
+  billing_interval: 'month',
+  item_quantity: editors,
+  editors,
+  trial_end: isoFromNow(5),
   cancel_at: null,
   cancel_at_period_end: false,
-  trial_end: secondsFromNow(5),
-  schedule: null,
-  latest_invoice: null,
-  items: { data: [{ id: 'si_1', quantity: editors, current_period_end: secondsFromNow(5), price: { id: 'price_m', currency: 'eur', recurring: { interval: 'month' } } }] },
+  period_end: isoFromNow(5),
+  payment_failed_at: null,
+  schedule_id: null,
+  pending_price_id: null,
+  synced_at: isoFromNow(0),
   ...over
 });
+
+const db = (count: number, subscription: SubscriptionRow | null) =>
+  ({
+    from: (table: string) => {
+      if (table === 'billing_subscriptions') {
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: subscription, error: null }) }) }) };
+      }
+      const chain = { select: () => chain, eq: () => chain, in: async () => ({ data: members(count), error: null }) };
+
+      return chain;
+    }
+  }) as never;
 
 beforeAll(async () => {
   fake = await startFakeStripe();
@@ -52,74 +66,45 @@ beforeEach(() => {
 });
 
 describe('overviewOf', () => {
-  it('12 editors on a trial: five days left, 158 plus 22% tax next, one line per band', async () => {
-    on(fake, 'GET', '/v1/subscriptions/sub_1', () => subscription(12));
-
-    const overview = await overviewOf(db(12), 'org-1', SUBSCRIBED, NOW);
+  it('12 editors on a trial: five days left, one line per band, and no call to Stripe', async () => {
+    const overview = await overviewOf(db(12, row(12)), 'org-1', NOW);
 
     expect(overview.entitlements).toMatchObject({ state: SubscriptionState.Trial, trialDaysLeft: 5, paidFeatures: true });
-    expect(overview.invoice).toMatchObject({ subtotal: 158, tax: 34.76, total: 192.76, currency: 'eur' });
     expect(overview.bands.map((line) => line.subtotal)).toEqual([45, 91, 22]);
     expect(overview.editorsBilled).toBe(12);
     expect(overview.editors).toHaveLength(12);
+    expect(fake.requests).toEqual([]);
   });
 
-  it('a pending switch to annual is reported with the schedule that holds it', async () => {
-    on(fake, 'GET', '/v1/subscriptions/sub_1', () =>
-      subscription(3, { status: 'active', schedule: { id: 'sched_1', object: 'subscription_schedule', phases: [{ start_date: 1, items: [{ price: 'price_m' }] }, { start_date: secondsFromNow(5), items: [{ price: 'price_a' }] }] } })
-    );
-
-    const overview = await overviewOf(db(3), 'org-1', SUBSCRIBED, NOW);
+  it('a pending switch to annual is reported', async () => {
+    const overview = await overviewOf(db(3, row(3, { status: 'active', schedule_id: 'sched_1', pending_price_id: 'price_a' })), 'org-1', NOW);
 
     expect(overview.pendingInterval).toBe('annual');
+    expect(fake.requests).toEqual([]);
   });
 
-  it('an org without a subscription has the free entitlements and no invoice', async () => {
-    const overview = await overviewOf(db(1), 'org-1', null, NOW);
+  it('an org without a synced subscription has the free entitlements', async () => {
+    const overview = await overviewOf(db(1, null), 'org-1', NOW);
 
     expect(overview.entitlements.state).toBe(SubscriptionState.Free);
-    expect(overview.invoice).toBeNull();
     expect(fake.requests).toEqual([]);
   });
 
   it('a failed payment past the grace window reads as locked', async () => {
-    on(fake, 'GET', '/v1/subscriptions/sub_1', () =>
-      subscription(3, { status: 'past_due', trial_end: null, latest_invoice: { object: 'invoice', created: secondsFromNow(-10), status_transitions: { finalized_at: secondsFromNow(-10) } } })
-    );
-
-    const overview = await overviewOf(db(3), 'org-1', SUBSCRIBED, NOW);
+    const overview = await overviewOf(db(3, row(3, { status: 'past_due', trial_end: null, payment_failed_at: isoFromNow(-10) })), 'org-1', NOW);
 
     expect(overview.entitlements).toMatchObject({ state: SubscriptionState.Locked, paidFeatures: false });
   });
+});
 
-  it('asks Stripe for the next invoice while it reads the subscription, not after', async () => {
-    on(fake, 'GET', '/v1/subscriptions/sub_1', async () => {
-      await vi.waitFor(() => expect(callsTo(fake, 'POST', '/v1/invoices/create_preview')).toHaveLength(1));
-      return subscription(3);
-    });
+describe('previewChange', () => {
+  it('asks Stripe for the upcoming invoice only when a change is previewed', async () => {
+    const billing = { orgId: 'org-1', orgName: 'Org', customerId: 'cus_1', subscriptionId: 'sub_1' };
 
-    const overview = await overviewOf(db(3), 'org-1', SUBSCRIBED, NOW);
+    const preview = await previewChange(db(3, row(3, { status: 'active' })), billing, { change: SubscriptionChange.Cancel });
 
-    expect(overview.invoice).toMatchObject({ currency: 'eur' });
-    expect(callsTo(fake, 'POST', '/v1/invoices/create_preview')[0].form.get('customer')).toBe('cus_1');
-  });
-
-  it('finds the customer on the subscription when the org row has none', async () => {
-    on(fake, 'GET', '/v1/subscriptions/sub_1', () => subscription(3));
-
-    const overview = await overviewOf(db(3), 'org-1', { id: 'sub_1', customerId: null }, NOW);
-
-    expect(overview.invoice).toMatchObject({ currency: 'eur' });
-    expect(callsTo(fake, 'POST', '/v1/invoices/create_preview')[0].form.get('customer')).toBe('cus_1');
-  });
-
-  it('keeps the overview when the next invoice cannot be read', async () => {
-    on(fake, 'GET', '/v1/subscriptions/sub_1', () => subscription(3));
-    fake.routes.delete('POST /v1/invoices/create_preview');
-
-    const overview = await overviewOf(db(3), 'org-1', SUBSCRIBED, NOW);
-
-    expect(overview.invoice).toBeNull();
-    expect(overview.editorsBilled).toBe(3);
+    expect(preview).toMatchObject({ from: 192.76, to: 0, currency: 'eur' });
+    expect(fake.requests.map((request) => request.path)).toEqual(['/v1/invoices/create_preview']);
+    expect(fake.requests[0].form.get('customer')).toBe('cus_1');
   });
 });

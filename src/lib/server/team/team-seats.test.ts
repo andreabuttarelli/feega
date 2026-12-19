@@ -7,12 +7,13 @@ const mocks = vi.hoisted(() => ({
   created: [] as { role: string; email: string }[],
   roleWrites: [] as { userId: string; role: string }[],
   handovers: [] as { fromRole: string }[],
-  synced: vi.fn(async () => 'synced')
+  synced: vi.fn(async () => 'synced'),
+  row: null as unknown
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/product-events/track', () => ({ ProductEvent: { TeamInviteSent: 'team_invite_sent' }, track: async () => {} }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: async () => 0 }));
+vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ ofOrg: async () => mocks.row }) }));
 vi.mock('$lib/server/repos/orgs', async (original) => ({
   ...(await original<object>()),
   memberRole: async (_db: unknown, { userId }: { userId: string }) => mocks.roles[userId] ?? null,
@@ -36,6 +37,7 @@ vi.mock('$lib/server/repos/invites', async (original) => ({
 vi.mock('$lib/server/team/seat-billing', async (original) => ({ ...(await original<object>()), syncedOrLogged: mocks.synced }));
 
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
+import { syncedRow } from '$lib/server/subscription/testing/synced-row';
 import { runTeamOp, TeamOp, TeamRefusal, type TeamCtx } from './team';
 
 const ORG = 'org-1';
@@ -48,6 +50,7 @@ function ctx(userId = 'owner-1', orgRows: Record<string, unknown>[] = [{ id: ORG
 const bypass = () => (mocks.env.CLOUD_ORG_IDS = ORG);
 
 beforeEach(() => {
+  mocks.row = null;
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
@@ -127,7 +130,8 @@ describe('editor seats on a subscribed team', () => {
   const subscribed = [{ id: ORG, stripe_subscription_id: 'sub_1' }];
 
   beforeEach(() => {
-    vi.doMock('$lib/server/stripe', () => ({ seatSubscription: async () => ({ itemId: 'si_1', quantity: 1, perEditor: true, status: 'active', paid: true }), cloudSeatCount: async () => 1 }));
+    mocks.env.STRIPE_PRICE_CLOUD_MONTHLY = 'price_m';
+    mocks.row = syncedRow({ price_id: 'price_m', item_quantity: 1 });
   });
 
   it('lets the owner add an editor', async () => {

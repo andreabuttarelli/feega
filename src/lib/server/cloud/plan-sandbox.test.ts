@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: async () => 0 }));
+vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ ofOrg: async () => null }) }));
 
 import { PlanState, SANDBOX_ALLOWANCE } from './plan';
 

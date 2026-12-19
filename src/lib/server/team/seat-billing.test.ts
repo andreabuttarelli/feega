@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
-vi.mock('$lib/server/stripe', () => ({ seatSubscription: async () => mocks.subscription, setSeatQuantity: mocks.setQuantity }));
+vi.mock('$lib/server/stripe', () => ({ setSeatQuantity: mocks.setQuantity }));
+vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ ofOrg: async () => (mocks.subscription ? { id: 'sub_1' } : null) }) }));
+vi.mock('$lib/server/subscription/synced-subscription', async (original) => ({ ...(await original<object>()), seatSubscriptionOf: () => mocks.subscription }));
 vi.mock('$lib/server/db/client', () => ({ createServiceRoleDb: () => ({ rpc: mocks.rpc }) }));
 
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
@@ -15,7 +17,7 @@ import { editorCount, editorSeatGate, SeatGate, seatSteps, SeatSync, syncSeats }
 
 const ORG = 'org-1';
 
-const orgDb = (roles: string[], org: Record<string, unknown> = { id: ORG, stripe_subscription_id: 'sub_1' }) =>
+const orgDb = (roles: string[], org: Record<string, unknown> = { id: ORG }) =>
   fakeDb({ orgs: [org], orgs_members: roles.map((role, i) => ({ org_id: ORG, user_id: `u${i}`, role })) }) as never;
 
 beforeEach(() => {
@@ -46,7 +48,9 @@ describe('seatSteps', () => {
 
 describe('syncSeats', () => {
   it('leaves an org with no subscription alone', async () => {
-    expect(await syncSeats(orgDb(['owner', 'developer'], { id: ORG, stripe_subscription_id: null }), ORG)).toBe(SeatSync.Unbilled);
+    mocks.subscription = null;
+
+    expect(await syncSeats(orgDb(['owner', 'developer']), ORG)).toBe(SeatSync.Unbilled);
     expect(mocks.setQuantity).not.toHaveBeenCalled();
   });
 
@@ -88,7 +92,9 @@ describe('syncSeats', () => {
 
 describe('editorSeatGate', () => {
   it('is free without a subscription', async () => {
-    expect(await editorSeatGate(orgDb(['owner'], { id: ORG }), ORG)).toBe(SeatGate.Free);
+    mocks.subscription = null;
+
+    expect(await editorSeatGate(orgDb(['owner']), ORG)).toBe(SeatGate.Free);
   });
 
   it('is charged for an active per-editor subscription', async () => {

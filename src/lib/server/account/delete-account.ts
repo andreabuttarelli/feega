@@ -53,14 +53,12 @@ async function cancelPlans(deps: AccountDeps, orgIds: string[]) {
   if (orgIds.length === 0) {
     return;
   }
-  const { data, error } = await deps.db.from('orgs').select('id, stripe_subscription_id').in('id', orgIds);
+  const { data, error } = await (deps.db as unknown as SupabaseClient).from('billing_subscriptions').select('id').in('org_id', orgIds);
   if (error) {
     throw new Error(error.message);
   }
-  for (const org of data ?? []) {
-    if (org.stripe_subscription_id) {
-      await deps.cancelAtPeriodEnd(org.stripe_subscription_id);
-    }
+  for (const subscription of (data ?? []) as { id: string }[]) {
+    await deps.cancelAtPeriodEnd(subscription.id);
   }
 }
 

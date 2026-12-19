@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { checkApiKeyWriteAccess, openOrg } from '$lib/server/cli-auth';
 import { mayBill, orgBillingById, type OrgBilling } from '$lib/server/org-billing';
+import type { Db } from '$lib/server/db/client';
 import { isCloudInterval } from '$lib/cloud-pricing';
 import { applyChange, ChangeRefusal, ChangeRefused, previewChange, SubscriptionChange, type ChangeRequest } from '$lib/server/subscription/manage';
 
@@ -16,10 +17,10 @@ enum Step {
   Apply = 'apply'
 }
 
-const STEPS: Record<Step, (billing: OrgBilling, request: ChangeRequest) => Promise<Record<string, unknown>>> = {
-  [Step.Preview]: async (billing, request) => ({ preview: await previewChange(billing, request) }),
-  [Step.Apply]: async (billing, request) => {
-    await applyChange(billing, request);
+const STEPS: Record<Step, (db: Db, billing: OrgBilling, request: ChangeRequest) => Promise<Record<string, unknown>>> = {
+  [Step.Preview]: async (db, billing, request) => ({ preview: await previewChange(db, billing, request) }),
+  [Step.Apply]: async (db, billing, request) => {
+    await applyChange(db, billing, request);
 
     return {};
   }
@@ -75,7 +76,7 @@ export const POST: RequestHandler = async ({ request, params }) => {
   }
 
   try {
-    return json({ ok: true, ...(await STEPS[params.step](billing, wanted)) });
+    return json({ ok: true, ...(await STEPS[params.step](supabase as unknown as Db, billing, wanted)) });
   } catch (e) {
     if (e instanceof ChangeRefused) {
       return json({ error: e.refusal }, { status: STATUS_OF_REFUSAL[e.refusal] });
