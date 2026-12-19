@@ -24,11 +24,11 @@ describe('bottomItemsOf', () => {
   });
 
   it('leads the page view bar with Talk and Ask agent, then the mode, then the tools', () => {
-    expect(PAGE_VIEW_ITEMS).toEqual([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Logs]);
+    expect(PAGE_VIEW_ITEMS).toEqual([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Warnings, BottomItem.Logs]);
   });
 
   it('keeps every tool in Design', () => {
-    expect(bottomItemsOf(EditorMode.Design)).toEqual(expect.arrayContaining([BottomItem.Logs, BottomItem.Motion, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo]));
+    expect(bottomItemsOf(EditorMode.Design)).toEqual(expect.arrayContaining([BottomItem.Logs, BottomItem.Motion, BottomItem.Warnings, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo]));
   });
 
   it('has no session controls: they live in the top bar menu', () => {
