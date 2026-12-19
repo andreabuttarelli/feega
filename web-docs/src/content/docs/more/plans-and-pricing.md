@@ -23,12 +23,21 @@ Clients who edit content in Studio are free. Viewers are free. You can invite as
 
 ## Price
 
-| | Per seat |
-|---|---|
-| Monthly | €15/mo |
-| Annual | €12/mo, billed yearly |
+Pro is priced per editor in bands. Each editor costs the price of the band they fall in, so the first editor is free and every extra editor is cheaper as the team grows.
 
-Annual saves 20%. Prices show in euros or dollars, the same number.
+| Editors | Price per editor |
+|---|---|
+| 1 | Free |
+| 2 to 3 | €15/mo |
+| 4 to 10 | €13/mo |
+| 11 to 25 | €11/mo |
+| 26 and up | €9/mo |
+
+Annual saves 20% on every band. Prices show in euros or dollars, the same numbers.
+
+For example, 12 editors cost €143 a month: 1 free, 2 × €15, 7 × €13 and 2 × €11. Billed annually that is €114.40 a month.
+
+Clients and viewers are always free.
 
 ## The 7-day trial
 

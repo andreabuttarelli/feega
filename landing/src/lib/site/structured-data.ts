@@ -1,4 +1,5 @@
 import { PLAN } from './pricing/plan';
+import { bandOffers } from './pricing/bands';
 import { faqFor } from './home';
 import type { Currency } from '../../../../packages/pricing/src/currency';
 import { CloudInterval, priceCopy, priceOf } from '../../../../packages/pricing/src/prices';
@@ -97,10 +98,10 @@ const proOffer = (currency: Currency) => ({
   name: PLAN.name,
   price: priceOf(currency, CloudInterval.Monthly).perMonth,
   priceCurrency: currency,
-  description: `Per ${PLAN.per} a month. Viewers are free.`
+  description: `Per ${PLAN.per} a month, from this price, graduated by editor count. The first editor is free. Viewers are free.`
 });
 
-const applicationFor = (currency: Currency) => ({ ...APPLICATION, offers: [APPLICATION.offers, proOffer(currency)] });
+const applicationFor = (currency: Currency) => ({ ...APPLICATION, offers: [APPLICATION.offers, proOffer(currency), ...bandOffers(currency)] });
 
 export const homeJsonLd = (currency: Currency) =>
   [WEBSITE, ORGANIZATION, applicationFor(currency), FOUNDER, TETA, THETA].map(script).join('') + faqJsonLd(faqFor(priceCopy(currency)));

@@ -123,11 +123,11 @@ Every workspace gets the same team machine: the reference 2 vCPU, 4 GB. Its limi
 
 ### Pricing
 
-Decided 2026-12-19: the existing pricing stays. Principle: solo local use is free. Editors pay for collaboration; clients and viewers are free.
+Decided 2026-12-19, updated with graduated bands: the pricing model stays per editor. Principle: solo local use is free. Editors pay for collaboration; clients and viewers are free.
 
-- Pro: €15 per editor per month, €12 per editor per month billed annually (-20%). Pro has a 7-day trial.
+- Pro: graduated per-editor bands, each editor priced at the band they fall in: 1 editor free, 2 to 3 at €15, 4 to 10 at €13, 11 to 25 at €11, 26 and up at €9 per editor per month. Annual is -20% on every band. USD uses the same numbers. 12 editors cost €143 a month. Pro has a 7-day trial.
 - Clients and viewers are free and do not count as billed seats.
-- No workspace tiers, member caps or graduated bands.
+- No workspace tiers or member caps.
 - Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links.
 - Pro unlocks realtime editing with others and the team workspace with synced projects and roles.
 - Cloud is free for a limited window (the existing free window).
@@ -136,9 +136,8 @@ Future options, not decided:
 
 - Compute tiers: larger team machines, priced per machine hour.
 - An AI credits subscription through Vercel AI Gateway, with a 10 to 15% markup. Vercel charges no markup on tokens (https://vercel.com/docs/ai-gateway/pricing, via Context7, 2026-12-19). Users' own Claude/ChatGPT subscriptions remain the default.
-- Graduated editor discounts.
 
-Considered, set aside for now: per-workspace pricing with member caps, which puts a wall at each tier and is hard to remove once granted; no seats, as in Rakazo and Lovable, which leaves the editors who drive agents uncharged; per-editor bands, which make the bill harder to predict and are kept as a future option; pen.dev per-user pricing ($16 and $48 per user), which charges every user where clients and viewers are free here.
+Considered, set aside for now: per-workspace pricing with member caps, which puts a wall at each tier and is hard to remove once granted; no seats, as in Rakazo and Lovable, which leaves the editors who drive agents uncharged; pen.dev per-user pricing ($16 and $48 per user), which charges every user where clients and viewers are free here.
 
 ### Cloud is the same host
 

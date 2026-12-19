@@ -1,11 +1,11 @@
 <script lang="ts">
   import { eventAttrs } from '../analytics/attrs';
 
-  let { amount, unit, cta, href, plan, tone = 'solid' }: { amount: string; unit: string; cta: string; href: string; plan: string; tone?: 'solid' | 'outline' } = $props();
+  let { amount, unit, cta, href, plan, tone = 'solid', prefix = '' }: { amount: string; unit: string; cta: string; href: string; plan: string; tone?: 'solid' | 'outline'; prefix?: string } = $props();
 </script>
 
 <div class="tag">
-  <p class="price"><span class="amount">{amount}</span> <span class="unit">{unit}</span></p>
+  <p class="price">{#if prefix}<span class="unit">{prefix}</span>{/if}<span class="amount">{amount}</span> <span class="unit">{unit}</span></p>
   <a class="cta" class:outline={tone === 'outline'} {href} {...eventAttrs('pricing_cta', { plan })}>{cta}</a>
 </div>
 

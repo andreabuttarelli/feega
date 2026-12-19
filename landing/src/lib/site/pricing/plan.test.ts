@@ -7,6 +7,7 @@ import { faqFor } from '../home';
 import { pricingMeta } from '../seo';
 import { homeJsonLd } from '../structured-data';
 import { TEAM_URL } from '../links';
+import { llmsTxt } from '../llms';
 
 describe('the Pro price', () => {
   it('is 15 per editor a month, in the currency of the visitor', () => {
@@ -57,6 +58,15 @@ describe('the Pro price', () => {
   });
 
 
+
+  it('lists the bands in llms.txt and as structured data offers', () => {
+    expect(llmsTxt()).toContain('editors 2 to 3 are €15 or $15 each a month');
+
+    const blocks = [...homeJsonLd(Currency.Eur).matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+    const offers = blocks.find((b) => b['@type'] === 'SoftwareApplication').offers;
+
+    expect(offers).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Pro, editors 4 to 10', price: 13, priceCurrency: 'EUR' })]));
+  });
 
   it('starts a team in the app', () => {
     expect(TEAM_URL).toBe('https://oh.feega.app/app/team');

@@ -3,6 +3,7 @@
   import { DOCS_URL, TEAM_URL } from '../links';
   import { primaryCta } from '../install';
   import PriceTag from './PriceTag.svelte';
+  import EditorBands from './EditorBands.svelte';
   import { ADD_ONS, FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, addOnLine, priceLabel, priceUnit, type CloudPlan } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
@@ -26,12 +27,16 @@
     <div class="strip canvas" aria-hidden="true"></div>
     <h3>{plan.name}</h3>
     <p class="for">{lower(TEAM_FOR)}</p>
-    <PriceTag amount={priceLabel(currency)} unit={priceUnit()} cta="go pro" href={TEAM_URL} tone="outline" plan="cloud" />
+    <PriceTag prefix="from" amount={priceLabel(currency)} unit={priceUnit()} cta="go pro" href={TEAM_URL} tone="outline" plan="cloud" />
     <ul>
       {#each TEAM_LINES as line (line)}<li>{lower(line)}</li>{/each}
     </ul>
   </article>
 </div>
+
+{#if details === 'show'}
+  <EditorBands {currency} />
+{/if}
 
 <ul class="addons">
   {#each ADD_ONS as addon (addon.title)}

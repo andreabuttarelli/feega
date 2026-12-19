@@ -45,11 +45,11 @@ All labelled `ready-for-human`.
 
 ## Decided 2026-12-19
 
-- Pricing: the existing pricing stays. Pro €15 per editor per month, €12 billed annually (-20%), 7-day trial. Clients and viewers are free. No workspace tiers, member caps or graduated bands.
+- Pricing: graduated per-editor bands, decided. 1 editor free, 2 to 3 at €15, 4 to 10 at €13, 11 to 25 at €11, 26 and up at €9 per editor per month, -20% annual, same numbers in USD, 7-day trial. 12 editors cost €143 a month. Clients and viewers are free. No workspace tiers or member caps.
 - Free includes the full editor, agents with your own subscriptions, Flows, local use and read-only share links. Pro unlocks realtime editing with others and the team workspace with synced projects and roles.
 - Cloud is free for a limited window (the existing free window).
-- Future options, not decided: compute tiers; an AI credits subscription through Vercel AI Gateway with a 10 to 15% markup; graduated editor discounts.
-- Considered, set aside for now: per-workspace pricing with member caps, no seats (Rakazo, Lovable), per-editor bands, and pen.dev per-user pricing ($16 and $48). Caps put a wall at each tier; no seats leaves the editors who drive agents uncharged; bands make the bill harder to predict; per-user pricing charges clients and viewers, who are free here.
+- Future options, not decided: compute tiers; an AI credits subscription through Vercel AI Gateway with a 10 to 15% markup.
+- Considered, set aside for now: per-workspace pricing with member caps, no seats (Rakazo, Lovable) and pen.dev per-user pricing ($16 and $48). Caps put a wall at each tier; no seats leaves the editors who drive agents uncharged; per-user pricing charges clients and viewers, who are free here.
 
 ## Open questions for the owner
 
