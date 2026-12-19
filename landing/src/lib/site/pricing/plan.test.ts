@@ -43,7 +43,7 @@ describe('the Pro price', () => {
 
   it('names both currencies where the visitor cannot be known', () => {
     expect(freeAnswer(priceCopyAny())).toContain('€15 or $15');
-    expect(pricingMeta(priceCopyAny()).description).toContain('€15 or $15 per editor a month, or €12 or $12 billed annually');
+    expect(pricingMeta(priceCopyAny()).description).toContain('€15 or $15 per editor a month');
   });
 
   it('puts the price of the visitor currency in the structured data offers', () => {

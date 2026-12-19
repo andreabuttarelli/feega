@@ -21,7 +21,7 @@ export const OG = {
 
 export const pricingMeta = (price: PriceCopy) => ({
   title: `Pricing: Feega is free, Pro from ${price.monthly} | Feega`,
-  description: `Feega is free. Pro is ${price.monthly} per editor a month, or ${price.annual} billed annually, with live share, collaboration, GitHub sync, roles, sections and templates. Viewers are free.`
+  description: `Feega is free. Pro is ${price.monthly} per editor a month, with live share, collaboration, GitHub sync, roles, sections and templates. Viewers are free.`
 });
 
 export const PRICING_META = pricingMeta(priceCopyAny());

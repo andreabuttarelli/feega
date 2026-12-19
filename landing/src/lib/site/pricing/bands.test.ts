@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BANDS, bandLabel, bandLines, bandOf, bandFill, bandOffers, bandsCopy, quote } from './bands';
 import { Currency } from '../../../../../packages/pricing/src/currency';
-import { CloudInterval } from '../../../../../packages/pricing/src/prices';
 
-const monthly = (editors: number) => quote(editors, CloudInterval.Monthly);
+const monthly = (editors: number) => quote(editors);
 
 describe('the editor bands', () => {
   it('charges 12 editors 143', () => {
@@ -24,11 +23,6 @@ describe('the editor bands', () => {
     expect(monthly(30).total).toBe(30 + 7 * 13 + 15 * 11 + 5 * 9);
   });
 
-  it('takes 20 percent off billed annually', () => {
-    expect(quote(12, CloudInterval.Annual).total).toBeCloseTo(114.4);
-    expect(quote(1, CloudInterval.Annual).total).toBe(0);
-  });
-
   it('averages the bill over the editors', () => {
     expect(monthly(12).average).toBeCloseTo(143 / 12);
   });
@@ -47,18 +41,17 @@ describe('the editor bands', () => {
   });
 
   it('labels each band with its price in the currency of the switch', () => {
-    expect(bandLabel(BANDS[0], Currency.Eur, CloudInterval.Monthly)).toBe('1 · free');
-    expect(bandLabel(BANDS[1], Currency.Eur, CloudInterval.Monthly)).toBe('2–3 · €15/editor/mo');
-    expect(bandLabel(BANDS[4], Currency.Usd, CloudInterval.Monthly)).toBe('26+ · $9/editor/mo');
-    expect(bandLabel(BANDS[2], Currency.Usd, CloudInterval.Annual)).toBe('4–10 · $10.40/editor/mo');
+    expect(bandLabel(BANDS[0], Currency.Eur)).toBe('1 · free');
+    expect(bandLabel(BANDS[1], Currency.Eur)).toBe('2–3 · €15/editor/mo');
+    expect(bandLabel(BANDS[4], Currency.Usd)).toBe('26+ · $9/editor/mo');
   });
 
   it('writes the box of a band', () => {
     const [free, pair, mid] = monthly(12).lines;
 
-    expect(bandLines(free, Currency.Eur, CloudInterval.Monthly)).toBe('1 editor free');
-    expect(bandLines(pair, Currency.Eur, CloudInterval.Monthly)).toBe('2 editors × €15 · €30');
-    expect(bandLines(mid, Currency.Usd, CloudInterval.Monthly)).toBe('7 editors × $13 · $91');
+    expect(bandLines(free, Currency.Eur)).toBe('1 editor free');
+    expect(bandLines(pair, Currency.Eur)).toBe('2 editors × €15 · €30');
+    expect(bandLines(mid, Currency.Usd)).toBe('7 editors × $13 · $91');
   });
 
   it('fills a band segment up to the knob', () => {
@@ -71,7 +64,7 @@ describe('the editor bands', () => {
 describe('the bands in words', () => {
   it('says every band in the currencies given', () => {
     expect(bandsCopy([Currency.Eur])).toBe(
-      'the first editor is free, editors 2 to 3 are €15 each a month, 4 to 10 are €13, 11 to 25 are €11 and from 26 are €9, with 20% off billed annually'
+      'the first editor is free, editors 2 to 3 are €15 each a month, 4 to 10 are €13, 11 to 25 are €11 and from 26 are €9'
     );
     expect(bandsCopy([Currency.Eur, Currency.Usd])).toContain('editors 2 to 3 are €15 or $15 each a month');
   });

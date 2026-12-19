@@ -1,23 +1,20 @@
 <script lang="ts">
   import { BANDS, MAX_EDITORS, MIN_EDITORS, bandFill, bandLabel, bandLines, bandOf, quote } from './bands';
-  import { CloudInterval, ANNUAL_SAVING_PERCENT, formatMoneyExact } from '../../../../../packages/pricing/src/prices';
+  import { formatMoneyExact } from '../../../../../packages/pricing/src/prices';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
   let { currency }: { currency: Currency } = $props();
 
   const DEFAULT_EDITORS = 12;
   const CENTS = 100;
-  const INTERVALS = [CloudInterval.Monthly, CloudInterval.Annual];
 
   let editors = $state(DEFAULT_EDITORS);
-  let interval = $state(CloudInterval.Monthly);
 
-  const bill = $derived(quote(editors, interval));
+  const bill = $derived(quote(editors));
   const active = $derived(bandOf(editors));
   const total = $derived(formatMoneyExact(bill.total, currency));
   const average = $derived(formatMoneyExact(Math.round(bill.average * CENTS) / CENTS, currency));
   const reached = $derived(new Map(bill.lines.map((line) => [line.band, line])));
-  const intervalName = (option: CloudInterval) => (option === CloudInterval.Annual ? `annual −${ANNUAL_SAVING_PERCENT}%` : 'monthly');
   const span = (index: number) => (BANDS[index + 1]?.from ?? MAX_EDITORS) - BANDS[index].from;
 </script>
 
@@ -26,12 +23,6 @@
     <div class="count">
       <h3 id="bands-title">your editors</h3>
       <output class="number" for="editors" data-testid="editors">{editors}</output>
-    </div>
-
-    <div class="interval" role="group" aria-label="billing interval">
-      {#each INTERVALS as option (option)}
-        <button type="button" class:on={interval === option} aria-pressed={interval === option} onclick={() => (interval = option)}>{intervalName(option)}</button>
-      {/each}
     </div>
   </header>
 
@@ -60,9 +51,9 @@
     {#each BANDS as band (band.from)}
       {@const line = reached.get(band)}
       <li class="band" class:reached={line} class:active={band === active}>
-        <span class="label">{bandLabel(band, currency, interval)}</span>
+        <span class="label">{bandLabel(band, currency)}</span>
         {#if line}
-          <span class="box">{bandLines(line, currency, interval)}</span>
+          <span class="box">{bandLines(line, currency)}</span>
         {:else}
           <span class="box empty" aria-hidden="true"></span>
         {/if}
@@ -71,7 +62,7 @@
   </ol>
 
   <div class="sum" aria-live="polite">
-    <p class="total"><span class="amount" data-testid="total">{total}</span> <span class="unit">{interval === CloudInterval.Annual ? '/mo, billed yearly' : '/mo'}</span></p>
+    <p class="total"><span class="amount" data-testid="total">{total}</span> <span class="unit">/mo</span></p>
     <p class="average">{average} per editor on average</p>
   </div>
 
@@ -119,41 +110,6 @@
     line-height: 1;
     letter-spacing: -0.05em;
     font-variant-numeric: tabular-nums;
-  }
-
-  .interval {
-    display: inline-flex;
-    gap: 4px;
-    padding: 3px;
-    border-radius: 100px;
-    box-shadow: inset 0 0 0 1px rgba(240, 238, 233, 0.3);
-  }
-
-  .interval button {
-    min-height: 32px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: 100px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 14px;
-    opacity: 0.65;
-    cursor: pointer;
-  }
-
-  .interval button:hover {
-    opacity: 1;
-  }
-
-  .interval button.on {
-    background: rgba(240, 238, 233, 0.14);
-    opacity: 1;
-  }
-
-  .interval button:focus-visible {
-    outline: 2px solid #ff5100;
-    outline-offset: 2px;
   }
 
   .control {
