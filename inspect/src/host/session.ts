@@ -118,7 +118,7 @@ import { reviewHost } from './visual/review-host';
 import { blastOf, tokenImpactOf } from './blast';
 import { keptServers, type KeptServers } from './kept-servers';
 import { detectWorkspace } from './workspace';
-import type { Workspace } from './workspace-model';
+import { Layout, type Workspace } from './workspace-model';
 import { forget, remember, type Memo } from './orphans';
 import { ProjectChoice, Stored, type Platform } from './platform';
 import { stylingOf } from './styling';
@@ -179,7 +179,10 @@ import { openAcpAgent } from './ai/acp-session';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
 import { agentTools } from './ai/agent-tools';
-import { loadMcp } from './ai/mcp/mcp-sources';
+import { loadMcpOf } from './ai/mcp/mcp-sources';
+import { briefOf, projectRootOf, rootsOf } from './ai/workspace-brief';
+import { runRouter } from './agent-runs/run-router';
+import { applyDelta } from './agent-runs/apply-delta';
 import { planMcp } from './ai/mcp/mcp-plan';
 import { editorMcp } from './ai/editor-mcp';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
@@ -330,6 +333,8 @@ const guessedRefusal = (server: Running | null): string | null => {
 };
 
 const EDIT_ID_CHARS = 4;
+const NO_RUNS = 'Agent worktrees are not available in this editor.';
+const MONOREPO_WORKTREE = 'A monorepo is one checkout: edit the other project inside your own worktree.';
 
 const destinationOf = (value: unknown) => (isDestination(value) ? value : DEFAULT_DESTINATION);
 
@@ -480,11 +485,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return agent ? { slug: agent.slug, prompt: rolePrompt(agent, agents), team: teamRoster(agents, agent.slug) } : null;
   };
 
-  const worktreesNow = (): Worktrees => {
-    const at = () => platform.agentWorktrees!(root);
+  const worktreesAt = (project: string): Worktrees => {
+    const at = () => platform.agentWorktrees!(project);
 
     return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
   };
+  const tipAt = async (project: string): Promise<string | null> => (project === root ? ((await book?.tip()) ?? null) : ((await execGit(['rev-parse', 'HEAD'], project).catch(() => '')).trim() || null));
   const parked = keptServers<Running>();
   const served = new Map<string, Promise<Running | null>>();
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
@@ -494,15 +500,20 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return found ? [{ dir: found.dir, working: run.status === RunStatus.Working }] : [];
   });
   const runsNow = platform.agentWorktrees
-    ? agentRuns({
-        worktrees: worktreesNow(),
-        host: ghHost(root),
-        branch: async () => (await gitEditTrees(root).probe()).branch,
-        base: async () => (await book?.tip()) ?? null,
-        working: (path) => readFile(join(root, path)).catch(() => null),
-        apply: (changes, by) => guarded(Reason.Apply, () => agentApplied(changes, by)),
+    ? runRouter({
+        current: () => root,
         post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
-        newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
+        make: (project, publish) =>
+          agentRuns({
+            worktrees: worktreesAt(project),
+            host: ghHost(project),
+            branch: async () => (await gitEditTrees(project).probe()).branch,
+            base: () => tipAt(project),
+            working: (path) => readFile(join(project, path)).catch(() => null),
+            apply: (changes, by) => guarded(Reason.Apply, () => (project === root ? agentApplied(changes, by) : applyDelta(project, changes))),
+            post: publish,
+            newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
+          })
       })
     : undefined;
   void runsNow?.sweep();
@@ -539,6 +550,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const userHome = platform.ai?.home ?? homedir();
 
+  const projectRoots = async (): Promise<string[]> => rootsOf(await workspaceNow(), workspace, root);
+  const serverUrlOf = async (path: string): Promise<string | null> => (path === app ? (running?.url ?? null) : ((await Promise.race([served.get(path) ?? null, null]))?.url ?? null));
+
+  async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string } | { error: string }> {
+    const found = await workspaceNow();
+    const target = projectRootOf(found, workspace, wanted);
+    if (!target || !runsNow) {
+      return { error: target ? NO_RUNS : `No project ${wanted} in this workspace.` };
+    }
+    if (found?.layout === Layout.Monorepo) {
+      return { error: MONOREPO_WORKTREE };
+    }
+
+    const checkout = await runsNow.extend(chat, target);
+
+    return checkout ? { dir: checkout.dir, branch: checkout.branch } : { error: NO_RUNS };
+  }
+
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
   const ai = aiChat({
@@ -559,14 +588,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     newId: randomUUID,
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
-    projects: () => [root],
+    projects: projectRoots,
+    workspace: (dir) => workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
     reviewSkills: () => void skillsAsked.refresh(),
-    skills: (agent, project) => briefFor(agent, userHome, [project]),
+    skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
     mcp: async (chat, agent) => {
       const workdir = runsNow?.dirOf(chat) ?? null;
-      const loaded = await loadMcp(userHome, root);
+      const roots = await projectRoots();
+      const loaded = await loadMcpOf(userHome, roots);
 
-      return [editorMcp(platform.launcher, workdir ?? root, chat, [root]), ...planMcp(agent, loaded.entries, loaded.approvals)];
+      return [editorMcp(platform.launcher, workdir ?? root, chat, roots), ...planMcp(agent, loaded.entries, loaded.approvals)];
     },
     runs: runsNow,
     agents: () => loadAgents(root),
@@ -1492,6 +1523,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       flows: { save: flowsNow.saveForAgent },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
+      worktree: { add: worktreeFor },
       apps: platform.teams?.apps,
       loop: designLoop.loop,
       score: designScore.ask,
@@ -2456,7 +2488,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiRetry]: (m) => void ai.retry(m.chat),
     [ToHost.AiRelease]: (m) => ai.release(m.chat),
     [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),
-    [ToHost.AgentToolsAsk]: (m) => void agentTools(m.agent as AcpId, userHome, root).then((tools) => post({ kind: ToView.AgentTools, tools })),
+    [ToHost.AgentToolsAsk]: (m) => void projectRoots().then((roots) => agentTools(m.agent as AcpId, userHome, roots)).then((tools) => post({ kind: ToView.AgentTools, tools })),
     [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 

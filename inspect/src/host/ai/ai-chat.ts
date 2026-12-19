@@ -37,6 +37,7 @@ export type ChatRuns = {
   begin: (agent: string, prompt: string) => Promise<{ id: string; dir: string } | null>;
   attach: (run: string, chat: string) => void;
   dirOf: (chat: string) => string | null;
+  dirsOf?: (chat: string) => string[];
   began: (chat: string) => void;
   ended: (chat: string, ending: { summary: string; plan: string[] }) => Promise<void>;
   reject: (run: string) => Promise<void>;
@@ -103,7 +104,8 @@ export type AiChatDeps = {
   configured: (category: string, value: string) => void;
   mcp: (chat: string, agent: AcpId) => McpServerSpec[] | Promise<McpServerSpec[]>;
   agents: () => Promise<AgentDef[]>;
-  projects?: () => string[];
+  projects?: () => string[] | Promise<string[]>;
+  workspace?: (dir: string) => Promise<string | null>;
   reviewSkills?: () => void;
   skills?: (agent: AcpId, project: string) => Promise<string | null>;
   alerts: AlertSink;
@@ -212,23 +214,35 @@ export function aiChat(deps: AiChatDeps) {
 
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? deps.root();
 
-  const otherProjects = (): string[] => (deps.projects?.() ?? []).filter((project) => project !== deps.root());
+  const otherProjects = async (): Promise<string[]> => ((await deps.projects?.()) ?? []).filter((project) => project !== deps.root());
 
-  const inRoot = (root: string, path: string): string => {
-    const rel = isAbsolute(path) ? relative(root, path) : path;
-    if (!inside(root, rel)) {
-      throw new Error(`${path} ${OUTSIDE}`);
+  type Placed = { root: string; rel: string };
+
+  const placed = (roots: string[], path: string): Placed => {
+    const candidates = isAbsolute(path) ? roots : roots.slice(0, 1);
+    for (const root of candidates) {
+      const rel = isAbsolute(path) ? relative(root, path) : path;
+      if (inside(root, rel)) {
+        return { root, rel };
+      }
     }
-    return rel;
+
+    throw new Error(`${path} ${OUTSIDE}`);
   };
 
+  const worktreesOf = (chat: Chat): string[] => (workdirOf(chat) ? (deps.runs?.dirsOf?.(chat.record.id) ?? [rootOf(chat)]) : [rootOf(chat)]);
+
   const files = (chat: Chat, label: () => string, watch: () => TurnWatch | null): AgentFiles => ({
-    read: async (path, from, count) => slice(await readFile(`${rootOf(chat)}/${inRoot(rootOf(chat), path)}`, 'utf8'), from, count),
+    read: async (path, from, count) => {
+      const { root, rel } = placed([...worktreesOf(chat), ...(await otherProjects())], path);
+
+      return slice(await readFile(`${root}/${rel}`, 'utf8'), from, count);
+    },
     write: async (path, content) => {
-      const rel = inRoot(rootOf(chat), path);
+      const { root, rel } = placed(worktreesOf(chat), path);
       if (workdirOf(chat)) {
-        await mkdir(dirname(join(rootOf(chat), rel)), { recursive: true });
-        await writeFile(join(rootOf(chat), rel), content);
+        await mkdir(dirname(join(root, rel)), { recursive: true });
+        await writeFile(join(root, rel), content);
       } else if ((await deps.propose?.write(chat.record.id, label(), rel, content)) === WriteRoute.Propose) {
         return;
       } else {
@@ -369,7 +383,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
+      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event) => heard(chat, event) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -545,12 +559,14 @@ export function aiChat(deps: AiChatDeps) {
     const update = roster !== (record.team ?? '') ? teamUpdate(roster) : null;
     record.team = roster;
 
-    const skills = record.handoff || !introduced(record.items) ? await deps.skills?.(record.agent, deps.root()) : null;
+    const starting = record.handoff || !introduced(record.items);
+    const workspace = starting ? await deps.workspace?.(rootOf(chat)) : null;
+    const skills = starting ? await deps.skills?.(record.agent, deps.root()) : null;
     const earlier = record.handoff ? handoffPrompt(record.handoff, record.items) : null;
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
-    return [role, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {

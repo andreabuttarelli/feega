@@ -803,7 +803,7 @@ describe('several chats at once', () => {
 });
 
 describe('a run chat in its own worktree', () => {
-  function runSetup(flags: string[] = []) {
+  function runSetup(flags: string[] = [], { projects, extra }: { projects?: string[]; extra?: string } = {}) {
     const worktree = mkdtempSync(join(tmpdir(), 'ai-chat-worktree-'));
     mkdirSync(join(worktree, 'src'));
     writeFileSync(join(worktree, 'src/Page.svelte'), 'in worktree\n');
@@ -814,11 +814,12 @@ describe('a run chat in its own worktree', () => {
       begin: async (agent, prompt) => (log.push(`begin ${agent}: ${prompt}`), { id: 'run-1', dir: worktree }),
       attach: (run, chat) => void (attached = [run, chat]),
       dirOf: (chat) => (attached?.[1] === chat ? worktree : null),
+      dirsOf: (chat) => (attached?.[1] === chat ? [worktree, ...(extra ? [extra] : [])] : []),
       began: (chat) => void log.push(`began ${chat}`),
       ended: async (chat, ending) => void endings.push({ chat, ...ending }),
       reject: async (run) => void log.push(`reject ${run}`)
     };
-    const t = setup({ flags, runs });
+    const t = setup({ flags, runs, projects });
     writeFileSync(join(t.root, 'src.txt'), 'in project');
 
     return { ...t, worktree, log, endings, runs };
@@ -845,6 +846,42 @@ describe('a run chat in its own worktree', () => {
     await done(t, 1);
 
     expect(t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'worktree copy')).toBe(true);
+  });
+
+  it('reads files of the other projects of the workspace at their roots', async () => {
+    const other = mkdtempSync(join(tmpdir(), 'ai-chat-other-'));
+    writeFileSync(join(other, 'api.ts'), 'export const route = 1;');
+    const t = runSetup([], { projects: [other] });
+
+    await t.chat.sendRun(AcpId.OpenCode, `read ${join(other, 'api.ts')}`, null);
+    await done(t, 1);
+
+    expect(t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'export const route = 1;')).toBe(true);
+  });
+
+  it('refuses a read outside the project, its worktrees and the other projects', async () => {
+    const stray = mkdtempSync(join(tmpdir(), 'ai-chat-stray-'));
+    writeFileSync(join(stray, 'secret.txt'), 'nope');
+    const t = runSetup([], { projects: [] });
+
+    await t.chat.sendRun(AcpId.OpenCode, `read ${join(stray, 'secret.txt')}`, null);
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Failed || e.kind === AgentEventKind.Done));
+
+    expect(t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'nope')).toBe(false);
+  });
+
+  it('writes into the extra worktree a run opened in another repo', async () => {
+    const extra = mkdtempSync(join(tmpdir(), 'ai-chat-extra-'));
+    const t = runSetup([], { extra });
+
+    void t.chat.sendRun(AcpId.OpenCode, `write ${join(extra, 'api.ts')}`, null);
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Permission));
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission)!;
+    await t.chat.answer(ask.kind === AgentEventKind.Permission ? ask.id : '', 'allow');
+    await done(t, 1);
+
+    expect(readFileSync(join(extra, 'api.ts'), 'utf8')).toBe('written by the agent\n');
+    expect(t.writes).toEqual([]);
   });
 
   it('writes an ACP file write into the worktree, without the project history', async () => {

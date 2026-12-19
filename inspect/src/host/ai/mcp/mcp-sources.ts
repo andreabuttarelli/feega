@@ -87,3 +87,21 @@ export const loadMcp = async (home: string, project: string): Promise<LoadedMcp>
     }
   };
 };
+
+const union = (lists: string[][]): string[] => [...new Set(lists.flat())];
+
+const firstOfEach = (entries: McpEntry[]): McpEntry[] => [...new Map(entries.reverse().map((entry) => [entry.name, entry])).values()].reverse();
+
+export const loadMcpOf = async (home: string, projects: string[]): Promise<LoadedMcp> => {
+  const loaded = await Promise.all(projects.map((project) => loadMcp(home, project)));
+
+  return {
+    entries: firstOfEach(loaded.flatMap((each) => each.entries)),
+    approvals: {
+      enabled: union(loaded.map((each) => each.approvals.enabled)),
+      disabled: union(loaded.map((each) => each.approvals.disabled)),
+      disabledUser: union(loaded.map((each) => each.approvals.disabledUser)),
+      all: loaded.some((each) => each.approvals.all)
+    }
+  };
+};

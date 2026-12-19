@@ -57,3 +57,12 @@ A flow can start on one project and end on another. Tell Feega which production 
 ```
 
 A step on a listed host is played in the project it stands for, with real clicks and real pictures, and the cards of both projects sit in the same flow with arrows across. That project starts the first time a flow needs it. A host that is not listed is pictured through your browser, as before.
+
+## Agents in a workspace
+
+An agent started in the editor knows it is in a workspace. Its first message lists every project with its name, folder, framework and dev server address, marks the one you are on, and gives the hosts map. Its skills and tool servers come from all the projects, and it can read the folders of the other projects.
+
+- **Monorepo.** One repo, so the agent's worktree already holds every project.
+- **Sibling repos.** The agent's worktree is in the repo of the project you are on. When a change spans repos, such as an API in one and its page in another, the agent opens a worktree in the second repo with `feega_worktree` and edits there. Each worktree is its own run to review, with its own branch and pull request. A run that changes nothing in a repo is dropped.
+
+Approving a run applies it to its own repo, even if you have moved to another project since.

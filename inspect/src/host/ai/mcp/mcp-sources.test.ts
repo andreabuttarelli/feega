@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { McpScope } from './mcp-types';
-import { loadMcp } from './mcp-sources';
+import { loadMcp, loadMcpOf } from './mcp-sources';
 
 const made: string[] = [];
 
@@ -72,5 +72,22 @@ describe('loadMcp', () => {
 
   it('finds nothing and does not fail when no config exists', async () => {
     expect(await loadMcp(folder(), folder())).toEqual({ entries: [], approvals: { enabled: [], disabled: [], disabledUser: [], all: false } });
+  });
+});
+
+describe('loadMcpOf', () => {
+  it('reads the servers of every project of a workspace, the current one first, each name once', async () => {
+    const home = folder();
+    const landing = folder();
+    const app = folder();
+    put(landing, '.mcp.json', { mcpServers: { shared: stdio('from-landing'), l: stdio('l') } });
+    put(app, '.mcp.json', { mcpServers: { shared: stdio('from-app'), a: stdio('a') } });
+    put(home, '.claude.json', { projects: { [app]: { enabledMcpjsonServers: ['a'] } } });
+
+    const loaded = await loadMcpOf(home, [landing, app]);
+
+    expect(loaded.entries.map((entry) => entry.name).sort()).toEqual(['a', 'l', 'shared']);
+    expect(loaded.entries.find((entry) => entry.name === 'shared')?.command).toBe('from-landing');
+    expect(loaded.approvals.enabled).toEqual(['a']);
   });
 });

@@ -30,8 +30,8 @@ describe('what an agent has loaded', () => {
     put(home, '.claude/skills/mine/SKILL.md', '---\nname: mine\ndescription: d\n---\n');
     put(project, '.codex/skills/own/SKILL.md', '---\nname: own\ndescription: d\n---\n');
 
-    const claude = await agentTools(AcpId.Claude, home, project);
-    const codex = await agentTools(AcpId.Codex, home, project);
+    const claude = await agentTools(AcpId.Claude, home, [project]);
+    const codex = await agentTools(AcpId.Codex, home, [project]);
 
     expect(claude.skills.map((s) => [s.name, s.where, s.load])).toEqual([['mine', '~/.claude/skills', SkillLoad.Itself], ['own', '.codex/skills', SkillLoad.Listed]]);
     expect(codex.skills.map((s) => [s.name, s.load])).toEqual([['mine', SkillLoad.Listed], ['own', SkillLoad.Itself]]);
@@ -42,7 +42,7 @@ describe('what an agent has loaded', () => {
     const project = folder();
     put(project, '.mcp.json', JSON.stringify({ mcpServers: { db: { command: 'db', env: { TOKEN: 'secret' } } } }));
 
-    const tools = await agentTools(AcpId.Goose, home, project);
+    const tools = await agentTools(AcpId.Goose, home, [project]);
 
     expect(tools.mcp).toMatchObject([{ name: 'db', source: '.mcp.json', status: McpStatus.NeedsApproval }]);
     expect(JSON.stringify(tools)).not.toContain('secret');
