@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, ADD_ONS } from './plan';
+import { PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, ADD_ONS, addOnLine } from './plan';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { priceCopy, priceCopyAny } from '../../../../../packages/pricing/src/prices';
 import { faqFor } from '../home';
@@ -19,6 +19,16 @@ describe('the Pro price', () => {
   it('labels the price per seat a month, with the add-ons listed', () => {
     expect(priceUnit()).toBe('/mo/seat');
     expect(ADD_ONS.map((a) => a.title)).toEqual(['Feega credits', 'Cloud compute']);
+  });
+
+  it('writes the add-on prices in the currency of the switch', () => {
+    const lines = (currency: Currency) => ADD_ONS.map((a) => addOnLine(a, currency));
+
+    expect(lines(Currency.Eur)[0]).toContain('from €20/mo');
+    expect(lines(Currency.Eur)[1]).toContain('from €25/mo');
+    expect(lines(Currency.Usd)[0]).toContain('from $20/mo');
+    expect(lines(Currency.Usd)[1]).toContain('from $25/mo');
+    expect(lines(Currency.Usd).join(' ')).not.toContain('€');
   });
 
   it('says the price in one currency only, never both, once the visitor is known', () => {

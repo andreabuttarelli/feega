@@ -1,5 +1,5 @@
 import type { Currency } from '../../../../../packages/pricing/src/currency';
-import { priceCopy, type PriceCopy } from '../../../../../packages/pricing/src/prices';
+import { formatMoney, priceCopy, type PriceCopy } from '../../../../../packages/pricing/src/prices';
 
 export type CloudPlan = {
   name: string;
@@ -15,12 +15,14 @@ export const priceLabel = (currency: Currency): string => priceCopy(currency).mo
 
 export const priceUnit = (): string => '/mo/seat';
 
-export type AddOn = { title: string; line: string };
+export type AddOn = { title: string; from: number; line: string };
 
 export const ADD_ONS: readonly AddOn[] = [
-  { title: 'Feega credits', line: 'from €20/mo · AI model usage at near cost, no setup' },
-  { title: 'Cloud compute', line: 'from €25/mo · more machine hours and bigger machines for your team' }
+  { title: 'Feega credits', from: 20, line: 'AI model usage at near cost, no setup' },
+  { title: 'Cloud compute', from: 25, line: 'more machine hours and bigger machines for your team' }
 ];
+
+export const addOnLine = (addon: AddOn, currency: Currency): string => `from ${formatMoney(addon.from, currency)}/mo · ${addon.line}`;
 
 export const FREE_FOR = 'The editor, plus Feega Cloud in the browser for one editor.';
 

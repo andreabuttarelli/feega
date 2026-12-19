@@ -3,7 +3,7 @@
   import { DOCS_URL, TEAM_URL } from '../links';
   import { primaryCta } from '../install';
   import PriceTag from './PriceTag.svelte';
-  import { ADD_ONS, FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, priceLabel, priceUnit, type CloudPlan } from './plan';
+  import { ADD_ONS, FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, addOnLine, priceLabel, priceUnit, type CloudPlan } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
   let { plan, currency, details = 'hide' }: { plan: CloudPlan; currency: Currency; details?: 'show' | 'hide' } = $props();
@@ -38,7 +38,7 @@
     <li>
       <div class="text">
         <h3>{lower(addon.title)}</h3>
-        <p>{lower(addon.line)}</p>
+        <p>{lower(addOnLine(addon, currency))}</p>
       </div>
       <span class="soon">coming soon</span>
     </li>
