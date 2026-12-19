@@ -62,9 +62,9 @@
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
   import { Freezing } from './canvas-pool';
-  import { PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, loadKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, type Measured } from './page-view';
+  import { PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, loadKeys, pageDevices, pageHeights, pageKeys, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
-  import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
+  import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, NEIGHBOUR_GAP, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
   import { sectionedLayout } from './flow-sections';
   import { flowStates } from './flow-states.svelte';
@@ -188,7 +188,7 @@
   const roomy = $derived(sectionedLayout(rows, focus === null ? cards.gates : {}, focus === null ? devices : pageDevices(focus), heights, shownTrees));
   const auto = $derived(focus === null ? roomy : { ...roomy, ...snugPage(roomy) });
   const fullNow = $derived(focus === null ? full : pageKeys(focus));
-  const placed = $derived(placedFrames(auto.frames, focus === null ? boxes : {}, focus === null ? hidden : [], focus === null ? copies : [], fullNow, heights));
+  const placed = $derived(placedFrames(auto.frames, focus === null ? boxes : {}, focus === null ? hidden : [], focus === null ? copies : [], fullNow, heights, focus === null ? NEIGHBOUR_GAP : PAGE_GAP));
   const boxedBounds = $derived([...Object.values(focus === null ? boxes : {}).map((box) => ({ x: box.x, y: box.y, width: box.w, height: box.h })), ...(fullNow.length > 0 ? placed : [])].reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.width, height: box.height }), auto.bounds));
   const layout = $derived({ ...auto, frames: gesture ? placed.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : placed, bounds: boxedBounds });
   const RECORDED_OFFSET = 700;

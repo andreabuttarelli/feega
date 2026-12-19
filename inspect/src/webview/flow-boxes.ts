@@ -73,25 +73,25 @@ function expanded(frames: CanvasFrame[], full: string[], heights: Record<string,
   return result;
 }
 
-const apart = (a: CanvasFrame, b: CanvasFrame) => a.x >= b.x + b.width + NEIGHBOUR_GAP || b.x >= a.x + a.width + NEIGHBOUR_GAP || a.y >= b.y + b.height + NEIGHBOUR_GAP || b.y >= a.y + a.height + NEIGHBOUR_GAP;
+const apart = (a: CanvasFrame, b: CanvasFrame, gap: number) => a.x >= b.x + b.width + gap || b.x >= a.x + a.width + gap || a.y >= b.y + b.height + gap || b.y >= a.y + a.height + gap;
 
 const MAX_PUSHES = 400;
 
-export function cleared(frames: CanvasFrame[], grown: string[]): CanvasFrame[] {
+export function cleared(frames: CanvasFrame[], grown: string[], gap: number = NEIGHBOUR_GAP): CanvasFrame[] {
   const result = frames.map((frame) => ({ ...frame }));
   const queue = result.filter((frame) => grown.includes(frame.key));
   for (let pushes = 0; queue.length > 0 && pushes < MAX_PUSHES; pushes++) {
     const anchor = queue.shift()!;
     for (const other of result) {
-      if (other === anchor || apart(anchor, other)) {
+      if (other === anchor || apart(anchor, other, gap)) {
         continue;
       }
       const below = other.y + other.height / 2 - (anchor.y + anchor.height / 2);
       const beside = other.x + other.width / 2 - (anchor.x + anchor.width / 2);
       if (Math.abs(below) * anchor.width >= Math.abs(beside) * anchor.height) {
-        other.y = below >= 0 ? anchor.y + anchor.height + NEIGHBOUR_GAP : anchor.y - other.height - NEIGHBOUR_GAP;
+        other.y = below >= 0 ? anchor.y + anchor.height + gap : anchor.y - other.height - gap;
       } else {
-        other.x = beside >= 0 ? anchor.x + anchor.width + NEIGHBOUR_GAP : anchor.x - other.width - NEIGHBOUR_GAP;
+        other.x = beside >= 0 ? anchor.x + anchor.width + gap : anchor.x - other.width - gap;
       }
       queue.push(other);
     }
@@ -102,7 +102,7 @@ export function cleared(frames: CanvasFrame[], grown: string[]): CanvasFrame[] {
 
 export const restHeight = (key: string, boxes: Record<string, FrameBox>, frames: CanvasFrame[]) => boxes[key]?.h ?? frames.find((frame) => frame.key === key)?.height ?? MIN_SIDE;
 
-export function placedFrames(frames: CanvasFrame[], boxes: Record<string, FrameBox>, hidden: string[], copies: string[] = [], full: string[] = [], heights: Record<string, number> = {}): CanvasFrame[] {
+export function placedFrames(frames: CanvasFrame[], boxes: Record<string, FrameBox>, hidden: string[], copies: string[] = [], full: string[] = [], heights: Record<string, number> = {}, gap: number = NEIGHBOUR_GAP): CanvasFrame[] {
   const gone = new Set(hidden);
   const own = frames
     .filter((frame) => !isPage(frame) || !gone.has(frame.key))
@@ -122,7 +122,7 @@ export function placedFrames(frames: CanvasFrame[], boxes: Record<string, FrameB
   const auto = new Map(frames.map((frame) => [frame.key, frame]));
   const grown = [...full, ...Object.keys(boxes).filter((key) => auto.has(key) && auto.get(key)!.width * auto.get(key)!.height < boxes[key].w * boxes[key].h)];
 
-  return cleared(expanded([...own, ...made], full, heights), grown);
+  return cleared(expanded([...own, ...made], full, heights), grown, gap);
 }
 
 export function resizedBox(box: FrameBox, handle: Handle, dx: number, dy: number): FrameBox {

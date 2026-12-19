@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { focusedKey, liveKeys, loadKeys, nextPages, pageHeights, pageKeys, prefetchFrames } from './page-view';
+import { PAGE_GAP, focusedKey, liveKeys, loadKeys, nextPages, pageHeights, pageKeys, prefetchFrames, snugPage } from './page-view';
+import { columnsOfPages, layoutFlows } from './flow-layout';
+import { placedFrames } from './flow-boxes';
+import { Size } from './sizes';
 
 describe('page heights', () => {
   const targetOf = (key: string) => (key.startsWith('/blog/[slug]') ? '/blog/b' : key.split('::')[0]);
@@ -83,5 +86,28 @@ describe('page view', () => {
       [390, 844]
     ]);
     expect(prefetchFrames(rows, '/blog/[slug]').map((f) => f.key)).toEqual(['/::desktop', '/::xl', '/::tablet', '/::phone']);
+  });
+});
+
+describe('devices row', () => {
+  const ORDER = [Size.Desktop, Size.Xl, Size.Tablet, Size.Phone];
+  const pages = [{ route: '/a', dynamic: false }];
+  const heightsOf = (tablet: number, phone: number) => ({ '/a::desktop': 900, '/a::xl': 900, '/a::tablet': tablet, '/a::phone': phone });
+
+  it.each([
+    [6000, 900],
+    [3000, 8000],
+    [2400, 1200],
+    [20000, 20000]
+  ])('a focused page with a %i tablet and a %i phone keeps every device in one row', (tablet, phone) => {
+    const heights = heightsOf(tablet, phone);
+    const roomy = layoutFlows(pages, columnsOfPages(['/a']), { '/a': [Size.Xl, Size.Tablet, Size.Phone] }, heights);
+    const auto = { ...roomy, ...snugPage(roomy) };
+    const frames = placedFrames(auto.frames, {}, [], [], pageKeys('/a'), heights, PAGE_GAP);
+    const bySize = ORDER.map((size) => frames.find((f) => f.size === size)!);
+
+    expect(new Set(bySize.map((f) => f.y)).size).toBe(1);
+    expect(bySize.map((f) => f.x)).toEqual([...bySize.map((f) => f.x)].sort((a, b) => a - b));
+    bySize.slice(1).forEach((f, i) => expect(f.x - (bySize[i].x + bySize[i].width)).toBe(PAGE_GAP));
   });
 });
