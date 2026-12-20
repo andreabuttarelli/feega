@@ -76,3 +76,21 @@ describe('what a waiting approval tells the agent', () => {
     expect(await tools.feega_memory_remember.run({ text: 'x' })).toMatchObject({ outcome: 'pending' });
   });
 });
+
+describe('feega_memory_search', () => {
+  it('searches the past chats of the project and returns where to read each one', async () => {
+    const hit = { id: 'c1', title: 'Hero', archived: true, file: '.feega/chats/c1.jsonl', line: 2, snippet: 'the hero' };
+    const { tools, calls } = rig({ chats: [hit] });
+
+    const out = await tools.feega_memory_search.run({ query: 'hero shadow', limit: 5 });
+
+    expect(calls).toEqual([{ path: '/memory/search?q=hero+shadow&limit=5' }]);
+    expect(out).toEqual({ chats: [hit] });
+  });
+
+  it('turns the reason of a refusal into an error', async () => {
+    const { tools } = rig({ error: 'Searching chats needs some words in q.' });
+
+    await expect(tools.feega_memory_search.run({ query: ' ' })).rejects.toThrow('needs some words');
+  });
+});

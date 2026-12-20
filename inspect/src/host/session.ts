@@ -208,6 +208,7 @@ import { planMcp } from './ai/mcp/mcp-plan';
 import { editorMcp } from './ai/editor-mcp';
 import { memoryFor } from './memory/memory-files';
 import { chatFacts } from './memory/chat-facts';
+import { chatFilesOf } from './chats/chat-files';
 import { memoryHost } from './memory/memory-host';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
@@ -602,6 +603,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
+  const chatsOnDisk = chatFilesOf(() => root);
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     alerts: agentAlerts,
@@ -626,6 +628,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     workspace: (dir) => workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
+    archive: chatsOnDisk,
     skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
     mcp: async (chat, agent) => {
       const workdir = runsNow?.dirOf(chat) ?? null;
@@ -1619,7 +1622,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       flows: { save: flowsNow.saveForAgent },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
-      memory: { write: agentMemory.write, list: agentMemory.list },
+      memory: { write: agentMemory.write, list: agentMemory.list, search: chatsOnDisk.search },
       worktree: { add: worktreeFor },
       apps: platform.teams?.apps,
       loop: designLoop.loop,

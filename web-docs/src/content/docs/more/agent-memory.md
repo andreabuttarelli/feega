@@ -59,3 +59,25 @@ If you do not answer, the agent is told to carry on, and the note stays waiting.
 ### The log
 
 Every change goes to `.feega/memory-log.jsonl`, one line each: who, which chat, what, and whether it was applied, refused, approved or rejected. Notes you edit by hand in the files are not logged. The log is committed with the project, and Feega marks it to merge by union, so two branches that both add lines do not conflict.
+
+## Switching agents and long chats
+
+When you switch a chat to another coding agent, or a chat hits the context limit and restarts, the new session gets a summary of the chat, not a cut of it:
+
+- the tool calls, with their arguments and how each ended;
+- the files each edit changed and what changed in them;
+- errors, word for word, with their first lines;
+- what teammates said, what you allowed or refused, and the plan;
+- your messages and the agent's answers, whole up to 1,200 characters, and for longer ones the start and the end.
+
+Each line carries `#N`, the line of the raw transcript it comes from. Older turns that do not fit become a short digest: what you asked, files changed, errors, teammate messages and decisions. Nothing is thrown away.
+
+### The raw transcript
+
+Every chat is saved whole, one JSON item per line, in `.feega/chats/<id>.jsonl`. The folder keeps itself out of git. The agent is told the path and can read any line to see what the summary shortened.
+
+### Past chats
+
+The chat list shows your 50 latest chats. When there are more, the oldest leave the list but are moved to the archive: their transcripts stay in `.feega/chats/` and are marked archived in `.feega/chats/index.json`. Nothing is deleted.
+
+An agent finds any past chat, archived or not, with `feega_memory` and the action `search`: it gets the title, a snippet, and the transcript file and line to read.

@@ -185,7 +185,8 @@ export const FAMILIES: Family[] = [
       remember: { tool: 'feega_memory_remember', hint: 'save one short note, at most 300 characters; needs text, optional scope agent (default) or shared' },
       update: { tool: 'feega_memory_update', hint: 'rewrite a note you saved; needs match (some of its words, exactly one note) and text' },
       forget: { tool: 'feega_memory_forget', hint: 'remove a note you saved; needs match' },
-      list: { tool: 'feega_memory_list', hint: 'the notes of a scope as they are in the file now' }
+      list: { tool: 'feega_memory_list', hint: 'the notes of a scope as they are in the file now' },
+      search: { tool: 'feega_memory_search', hint: 'search past chats of the project, archived ones included; each hit has the transcript file and line to read; needs query' }
     }
   }
 ];

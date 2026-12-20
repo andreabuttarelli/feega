@@ -55,6 +55,19 @@ export function memoryTools(ask: Ask, chat: string | undefined): Record<string, 
 
         return reply;
       }
+    },
+    feega_memory_search: {
+      description: 'Search the past chats of this project, the archived ones included, for some words. Each hit gives the chat title, a snippet, and the transcript file and line: read that line in the file to see the exchange in full. Nothing is ever deleted from the transcripts.',
+      input: { query: z.string().describe('Words to look for'), limit: z.number().int().min(1).max(30).optional().describe('How many chats to return, default 10'), project: PROJECT },
+      run: async ({ query, limit, project }: { query: string; limit?: number; project?: string }) => {
+        const asked = new URLSearchParams({ q: query, ...(limit && { limit: String(limit) }) });
+        const reply = await ask(`/memory/search?${asked}`, project);
+        if (typeof reply.error === 'string') {
+          throw new Error(reply.error);
+        }
+
+        return reply;
+      }
     }
   };
 }

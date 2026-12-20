@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
-import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
+import { chatFiles, type ChatFiles } from '../chats/chat-files';
+import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatArchive, type ChatRecord, type ChatRuns } from './ai-chat';
 import { imageStore } from './image-store';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
@@ -37,9 +38,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; projects?: string[]; spend?: SpendGuard };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatArchive; projects?: string[]; spend?: SpendGuard };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, projects, spend, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -107,13 +108,14 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     agents: async () => [],
     skills,
     memory,
+    archive,
     projects: projects ? () => [root, ...projects] : undefined,
     idleMs
   });
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -169,6 +171,58 @@ describe('switching the provider mid-chat', () => {
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
     expect(reply).toContain('make the title shorter');
     expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
+describe('chats that outlive the list', () => {
+  const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+  const old = (i: number): ChatRecord => ({ id: `old-${i}`, agent: AcpId.OpenCode, title: `old ${i}`, createdAt: i, updatedAt: i, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.User, text: `question ${i}`, context: null }] });
+
+  it('keeps the raw transcript of a chat on disk once the turn ends', async () => {
+    const t = setup({ archive: chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-'))) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    const kept = await t.archive!.read('chat-1');
+    expect(kept.some((item) => item.kind === ItemKind.User && item.text === 'echo')).toBe(true);
+    t.chat.close();
+  });
+
+  it('hands the new provider a summary that points to the raw transcript', async () => {
+    const t = setup({ archive: chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-'))) });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('make the title shorter', null);
+    await done(t, 1);
+
+    await t.chat.switchAgent(AcpId.Grok);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+
+    expect(said(t)).toContain('.feega/chats/chat-1.jsonl');
+    expect(said(t)).toContain('make the title shorter');
+    t.chat.close();
+  });
+
+  it('moves the chats past the live limit to the archive instead of dropping them', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-')));
+    const t = setup({ archive: files, saved: Array.from({ length: LIVE_CHATS + 2 }, (_, i) => old(i)) });
+    t.chat.list();
+
+    await t.chat.start(AcpId.OpenCode);
+    await eventually(() => t.saved().length > 0);
+    const archived = async () => Object.values(await files.index()).filter((row) => row.archived);
+    for (let tries = 0; tries < 500 && (await archived()).length < 3; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    expect(t.saved()).toHaveLength(LIVE_CHATS);
+    const index = await files.index();
+    expect(Object.values(index).filter((row) => row.archived).map((row) => row.id).sort()).toEqual(['old-0', 'old-1', 'old-2']);
+    expect(await files.read('old-0')).toHaveLength(1);
+    expect((await files.search('question 1', 100)).map((hit) => [hit.id, hit.archived])).toContainEqual(['old-1', true]);
     t.chat.close();
   });
 });

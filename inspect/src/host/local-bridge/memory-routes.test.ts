@@ -6,12 +6,14 @@ import { memoryRoutes, type MemoryState } from './memory-routes';
 
 function rig() {
   const asked: MemoryAsk[] = [];
+  const searched: [string, number][] = [];
   const state: MemoryState = {
     write: async (ask) => (asked.push(ask), { outcome: Outcome.Applied, note: 'Saved.' }),
-    list: async () => ({ file: '.feega/MEMORY.md', notes: ['a'] })
+    list: async () => ({ file: '.feega/MEMORY.md', notes: ['a'] }),
+    search: async (query, limit) => (searched.push([query, limit]), [{ id: 'c1', title: 'Hero', archived: true, file: '.feega/chats/c1.jsonl', line: 2, snippet: 'the hero' }])
   };
 
-  return { asked, routes: memoryRoutes(state) };
+  return { asked, searched, routes: memoryRoutes(state) };
 }
 
 const none = new URLSearchParams();
@@ -64,5 +66,20 @@ describe('/memory/list', () => {
 
     expect(await t.routes['/memory/list'](new URLSearchParams({ scope: 'shared' }), null)).toHaveProperty('error');
     expect(await t.routes['/memory/list'](new URLSearchParams({ chat: 'c1', scope: 'x' }), null)).toHaveProperty('error');
+  });
+});
+
+describe('/memory/search', () => {
+  it('searches past chats, archived ones included, with a bounded limit', async () => {
+    const t = rig();
+
+    const out = await t.routes['/memory/search'](new URLSearchParams({ q: ' hero ', limit: '500' }), null);
+
+    expect(out).toMatchObject({ chats: [{ id: 'c1', archived: true, file: '.feega/chats/c1.jsonl', line: 2 }] });
+    expect(t.searched).toEqual([['hero', 30]]);
+  });
+
+  it('refuses a search without words', async () => {
+    expect(await rig().routes['/memory/search'](new URLSearchParams(), null)).toHaveProperty('error');
   });
 });
