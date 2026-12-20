@@ -10,6 +10,7 @@ const CHANGELOG_MODULE = 'virtual:changelog-entries';
 const CHANGELOG_DIR = resolve(import.meta.dirname, '../src/lib/content/changelog');
 const LIBRARY_DIR = resolve(import.meta.dirname, '../packages/library');
 const PLUGIN_REGISTRY_DIR = resolve(import.meta.dirname, '../packages/plugin-registry');
+const INSPECT_WEBVIEW_DIR = resolve(import.meta.dirname, '../inspect/src');
 const PRICING_DIR = resolve(import.meta.dirname, '../packages/pricing');
 const ENTRY_FILE = /^2.*\.ts$/;
 const TEST_FILE = /\.test\.ts$/;
@@ -68,6 +69,6 @@ export default defineConfig(async () => ({
   define: { __FEEGA_VERSION__: JSON.stringify(await latestVersion()), __OG_IMAGE_VERSION__: JSON.stringify(ogImageVersion()) },
   esbuild: { tsconfigRaw: '{}' },
   plugins: [sveltekit(), changelogEntries()],
-  server: { fs: { allow: [CHANGELOG_DIR, LIBRARY_DIR, PLUGIN_REGISTRY_DIR, PRICING_DIR] } },
+  server: { fs: { allow: [CHANGELOG_DIR, LIBRARY_DIR, PLUGIN_REGISTRY_DIR, PRICING_DIR, INSPECT_WEBVIEW_DIR] } },
   test: { exclude: ['e2e/**', 'node_modules/**'], css: { include: [/packages\/library\/.+\.css/] } }
 }));

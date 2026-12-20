@@ -10,7 +10,7 @@
   import { HeadlineSize } from './headline-size';
   import type { Snippet } from 'svelte';
 
-  let { headline = HERO_HEADLINE, size = HeadlineSize.Display, lead, art }: { headline?: string; size?: HeadlineSize; lead?: Snippet; art?: Snippet } = $props();
+  let { headline = HERO_HEADLINE, size = HeadlineSize.Display, lead, art, title }: { headline?: string; size?: HeadlineSize; lead?: Snippet; art?: Snippet; title?: Snippet } = $props();
 </script>
 
 <svelte:head>
@@ -20,7 +20,7 @@
 {#snippet agents(list: readonly AgentChip[], joiner: string)}{#each list as c, i}{#if i > 0}{i === list.length - 1 ? ` ${joiner} ` : ', '}{/if}<span class="chip"><span class="icon">{@html c.icon}</span><b>{c.name}</b></span>{/each}{/snippet}
 
 <section class="hero" id="hero">
-  <h1 class="site-display" class:compact={size === HeadlineSize.Compact} data-agent-id="hero-title">{lower(headline)}</h1>
+  <h1 class="site-display" class:compact={size === HeadlineSize.Compact} class:sans={title} data-agent-id="hero-title">{#if title}{@render title()}{:else}{lower(headline)}{/if}</h1>
 
   <p class="lead" data-agent-id="hero-lead">
     {#if lead}
@@ -139,6 +139,13 @@
     display: block;
     width: 100%;
     height: auto;
+  }
+
+  h1.sans {
+    font-family: var(--sx-font);
+    font-weight: 600;
+    letter-spacing: -0.05em;
+    line-height: 1;
   }
 
   h1.compact {
