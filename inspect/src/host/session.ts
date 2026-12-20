@@ -821,7 +821,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return { ...ledger.reviews.get(change.id)!, ...(blast ? { blast } : {}), ...(ledger.shots.has(change.id) ? { shots: true } : {}), ...(text ? { text } : {}), ...(review ? { review } : {}) };
   }
 
-  async function postHistory() {
+  let historyTurn: Promise<unknown> = Promise.resolve();
+
+  function postHistory(): Promise<void> {
+    const turn = historyTurn.then(writeHistory, writeHistory);
+    historyTurn = turn;
+
+    return turn;
+  }
+
+  async function writeHistory() {
     await platform.store(Stored.History, edits.snapshot());
     await postSession();
     await post({ kind: ToView.Ignored, entries: await ignoredProblems(root) });
@@ -933,7 +942,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       void personasNow.edited(out.path);
       if (usage) {
         const tracker = usage;
-        void editDetails(out, ask, replay).then((details) => tracker.edit(editKind, details));
+        void editDetails(out, ask, replay).then((details) => tracker.edit(editKind, details)).catch(() => undefined);
       }
     }
     const written = edits.latest();
@@ -958,7 +967,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     classes.invalidate();
     const saved = ask ? (liveAtOf(ask.at) ?? undefined) : undefined;
     await post(out.ok ? { kind: ToView.Edited, ok: true, change: replay === Replay.Fresh ? (written ?? undefined) : undefined, fromHistory: replay === Replay.History, written: out.written, saved, note: out.note, select: out.selected, inject: out.created ? ask?.css : undefined } : { kind: ToView.Edited, ok: false, reason: out.reason, at: out.at });
-    void postHistory();
+    await postHistory();
     return out;
   }
 
