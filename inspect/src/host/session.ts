@@ -187,7 +187,7 @@ import { rememberedCheck } from './dictation/remembered';
 import { cloudOf, cloudProviderOf } from './dictation/cloud';
 import { Engine, enginesFor, transcribeIn } from './dictation/engine-order';
 import type { LiveTakes } from './dictation/capture';
-import { loadAgents, removeAgent, saveAgent, withTeam } from './agent-files';
+import { removeAgent, saveAgent, seedTeam, withTeam } from './agent-files';
 import { rolePrompt } from '../agents/agent-def';
 import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host';
 import { watchAgentSources } from './agent-import/watching';
@@ -511,7 +511,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   let agentSourcesWatching = watchAgentSources(root, homedir(), () => void agentImporting.changed());
   const roleOf = async (slug: string | undefined): Promise<RoleStart | null> => {
-    const agents = await loadAgents(root);
+    const agents = await withTeam(root, firstProvider());
     const agent = slug ? agents.find((each) => each.slug === slug) : undefined;
 
     return agent ? { slug: agent.slug, prompt: rolePrompt(agent, agents), team: teamRoster(agents, agent.slug) } : null;
@@ -642,7 +642,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return [editorMcp(platform.launcher, workdir ?? root, chat, roots), ...planMcp(agent, loaded.entries, loaded.approvals)];
     },
     runs: runsNow,
-    agents: () => loadAgents(root),
+    agents: () => withTeam(root, firstProvider()),
     spend: storedSpend(() => root),
     approvalExpiryMs: () => governance().approvals.expiryMs,
     policy: {
@@ -2609,8 +2609,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent, await roleOf(m.slug))),
     [ToHost.AiSwitch]: (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat)),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
-    [ToHost.AgentDefSave]: async (m) => (await saveAgent(root, m.agent), sendAgentDefs()),
-    [ToHost.AgentDefRemove]: async (m) => (await removeAgent(root, m.slug), sendAgentDefs()),
+    [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider()), await saveAgent(root, m.agent), sendAgentDefs()),
+    [ToHost.AgentDefRemove]: async (m) => (await seedTeam(root, firstProvider()), await removeAgent(root, m.slug), sendAgentDefs()),
     [ToHost.AgentsFoundList]: () => void agentImporting.changed(),
     [ToHost.AgentImportAdd]: (m) => agentImporting.add(m.refs),
     [ToHost.AgentImportIgnore]: (m) => agentImporting.ignore(m.refs),

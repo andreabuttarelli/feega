@@ -266,6 +266,20 @@ describe('files an agent changes without asking us', () => {
     await t.session.stop();
   });
 
+  it('does not list the files the editor writes for the project while the agent works', async () => {
+    const t = setup();
+
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await t.send({ kind: ToHost.AiSend, text: 'disk src/Fresh.svelte', context: null, images: [] });
+    await t.send({ kind: ToHost.AgentDefsList });
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Done));
+    await quiet(t.sent);
+
+    expect(t.changes().map((c) => c.files)).toEqual([['src/Fresh.svelte']]);
+    expect(t.exists('.feega/agents')).toBe(false);
+    await t.session.stop();
+  });
+
   it('lists a file once when the agent writes both ways', async () => {
     const t = setup();
 
