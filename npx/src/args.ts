@@ -149,7 +149,7 @@ const WAKE_USAGE = `
 
 Usage: npx feega wake [dir] [--install | --uninstall]
        npx feega wake [dir] [--status] [--pause 1h|tomorrow|resume] [--resume] [--off | --on]
-                            [--budget N] [--skip <signal>] [--unskip <signal>]
+                            [--budget N] [--tokens N] [--skip <signal>] [--unskip <signal>]
 
 Checks the project for something that needs work, quietly. When nothing
 changed since the last check it exits at once: no dev server, no agent.
@@ -167,7 +167,8 @@ you run --install.
 The settings live in .feega/signals/wake.json on this computer. --status
 shows them, with why waiting requests were held. By default wakeups are on,
 limited to 3 runs a day and 200000 tokens a run. --pause stops runs for an
-hour or until tomorrow, --budget sets the runs a day, --skip never runs a
+hour or until tomorrow, --budget sets the runs a day, --tokens the tokens a run (both are yours to
+change; 3 and 200000 are only where they start), --skip never runs a
 kind of signal (new-commits, idle-session, broken-flow, ...).`;
 
 const PR_COMMENT_USAGE = `
@@ -353,6 +354,7 @@ function importRun(rest: string[], cwd: string): Args {
 const VALUE_FLAGS: Record<string, (value: string) => Change | null> = {
   '--pause': (value) => (value in PAUSES ? { pause: value as Change['pause'] } : null),
   '--budget': (value) => (/^\d+$/.test(value) ? { budget: Number(value) } : null),
+  '--tokens': (value) => (/^[1-9]\d*$/.test(value) ? { tokens: Number(value) } : null),
   '--skip': (value) => (KINDS.has(value) ? { skip: value as SignalKind } : null),
   '--unskip': (value) => (KINDS.has(value) ? { unskip: value as SignalKind } : null)
 };

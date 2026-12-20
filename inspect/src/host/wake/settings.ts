@@ -30,7 +30,7 @@ export type WakeSettings = {
   held: Hold | null;
 };
 
-export type Change = { pause?: '1h' | 'tomorrow' | 'resume'; budget?: number; enabled?: boolean; skip?: SignalKind; unskip?: SignalKind };
+export type Change = { pause?: '1h' | 'tomorrow' | 'resume'; budget?: number; tokens?: number; enabled?: boolean; skip?: SignalKind; unskip?: SignalKind };
 
 export const DEFAULTS: WakeSettings = { enabled: true, skipped: [], dailyBudget: DAILY_BUDGET, tokenCap: TOKEN_CAP, pausedUntil: null, usage: { day: '', runs: 0 }, held: null };
 
@@ -82,6 +82,9 @@ export function change(settings: WakeSettings, edit: Change, now: number): WakeS
   }
   if (edit.budget !== undefined && Number.isInteger(edit.budget) && edit.budget >= 0) {
     next.dailyBudget = edit.budget;
+  }
+  if (edit.tokens !== undefined && Number.isInteger(edit.tokens) && edit.tokens > 0) {
+    next.tokenCap = edit.tokens;
   }
   if (edit.enabled !== undefined) {
     next.enabled = edit.enabled;

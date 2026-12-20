@@ -14,10 +14,12 @@ function spy(setup: Setup = {}) {
   const calls: string[] = [];
   const saved: Proposal[] = [];
   const settled: string[] = [];
+  const notes: (string | null)[] = [];
   let tree = 'clean';
   const kept = { current: { ...DEFAULTS, ...setup.settings } };
   const ports: WakePorts = {
     project: 'app',
+    run: { set: async (info) => void notes.push(info ? info.agent : null) },
     settings: { load: async () => kept.current, save: async (next) => void (kept.current = next) },
     lock: { take: async () => !setup.locked, free: async () => void calls.push('free') },
     due: async () => setup.due ?? [],
@@ -38,7 +40,7 @@ function spy(setup: Setup = {}) {
     newId: () => 'abc12345'
   };
 
-  return { ports, calls, saved, settled, kept };
+  return { ports, calls, saved, settled, kept, notes };
 }
 
 describe('wake', () => {
@@ -142,5 +144,13 @@ describe('wake', () => {
     await wake(ports);
 
     expect(kept.current.usage).toEqual({ day: '2026-12-20', runs: 1 });
+  });
+
+  it('tells who is working while the agent runs, and clears it after', async () => {
+    const { ports, notes } = spy({ due: [request('a')] });
+
+    await wake(ports);
+
+    expect(notes).toEqual(['developer', null]);
   });
 });

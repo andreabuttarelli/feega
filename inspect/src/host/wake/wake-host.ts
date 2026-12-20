@@ -20,6 +20,7 @@ import { projectFacts } from '../signals/signal-facts';
 import { loadSignals, saveSignals } from '../signals/signal-store';
 import { parseSettings, type WakeSettings } from './settings';
 import { wake, type WakePorts, type WakeResult } from './wake';
+import { runStatus } from './run-status';
 import { RUN_LIMIT_MS, fileLock } from './wake-lock';
 import { promptOf, runAgent } from './wake-agent';
 
@@ -97,6 +98,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
   return {
     project: root.split(/[\\/]/).pop() ?? root,
     settings: settingsStore(root),
+    run: runStatus(root),
     lock: fileLock(root, now),
     due: () => due(root),
     settle: (request) => settle(root, request),

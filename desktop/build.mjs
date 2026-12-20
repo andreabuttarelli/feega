@@ -34,10 +34,11 @@ const node = { bundle: true, platform: 'node', format: 'cjs', target: 'node20', 
 await build({ ...node, entryPoints: [here('src/main/main.ts')], outfile: here('dist/main.cjs') });
 await build({ ...node, entryPoints: [here('src/main/preload.ts')], outfile: here('dist/preload.cjs') });
 await build({ ...node, entryPoints: [here('src/main/view-preload.ts')], outfile: here('dist/view-preload.cjs') });
+await build({ ...node, entryPoints: [here('src/main/wake-preload.ts')], outfile: here('dist/wake-preload.cjs') });
 await build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', entryPoints: [here('src/renderer/renderer.ts')], outfile: here('dist/renderer/renderer.js'), plugins: [libraryItems] });
 
 await mkdir(here('dist/renderer'), { recursive: true });
-const STATIC = ['index.html', 'style.css', 'fonts.css', 'pixel-band.png', 'fonts'];
+const STATIC = ['index.html', 'wake-settings.html', 'style.css', 'fonts.css', 'pixel-band.png', 'fonts'];
 
 for (const name of STATIC) {
   await cp(here(`src/renderer/${name}`), here(`dist/renderer/${name}`), { recursive: true });

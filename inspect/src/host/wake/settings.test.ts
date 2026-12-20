@@ -47,6 +47,11 @@ describe('changing settings', () => {
     expect(change(skipped, { unskip: SignalKind.NewCommits }, NOW).skipped).toEqual([]);
   });
 
+  it('sets the tokens per run, and ignores one that is not a positive whole number', () => {
+    expect(change(DEFAULTS, { tokens: 50_000 }, NOW).tokenCap).toBe(50_000);
+    expect(change(DEFAULTS, { tokens: 0 }, NOW).tokenCap).toBe(DEFAULTS.tokenCap);
+  });
+
   it('ignores a budget that is not a whole number of runs', () => {
     expect(change(DEFAULTS, { budget: -2 }, NOW).dailyBudget).toBe(DEFAULTS.dailyBudget);
   });

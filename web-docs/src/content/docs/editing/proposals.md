@@ -54,7 +54,7 @@ The project needs to have been opened in Feega once, so there is a baseline to c
 
 ### Settings and budget
 
-Wakeups are on by default and conservative: at most 3 runs a day and 200000 tokens a run, counted from your own agent. The settings are kept in `.feega/signals/wake.json` on this computer, and Git ignores them.
+Wakeups are on by default and conservative: at most 3 runs a day and 200000 tokens a run, counted from your own agent. Both are only where the settings start: change them with `--budget` and `--tokens`, or in the Feega tray menu. The settings are kept in `.feega/signals/wake.json` on this computer, and Git ignores them.
 
 | Command | Does |
 |---|---|
@@ -62,6 +62,24 @@ Wakeups are on by default and conservative: at most 3 runs a day and 200000 toke
 | `npx feega wake --pause 1h` | Stops runs for an hour. `--pause tomorrow` stops them until midnight, `--resume` lifts it |
 | `npx feega wake --off` | Turns wakeups off. `--on` turns them back on |
 | `npx feega wake --budget 5` | Sets the runs a day |
+| `npx feega wake --tokens 50000` | Sets the tokens a run may use before it is stopped |
 | `npx feega wake --skip new-commits` | Never runs that kind of signal. `--unskip` undoes it |
 
 While paused, off or over budget, a waiting request stays waiting and nothing runs. `--status` says which. A run that passes its token cap is stopped and recorded as failed. A skipped signal is dropped.
+
+## The tray (desktop app)
+
+The Feega desktop app keeps an icon in the menu bar (system tray on Windows and Linux). Closing the window hides it and the app keeps running; Quit in the tray menu, or Quit Feega in the app menu, ends it.
+
+The menu shows, for the projects you have open:
+
+- The agent that is working and one line of what it does.
+- Each ready proposal with its agent, project and one line, and two actions: Open (brings Feega to that project) and Discard (deletes the variant).
+- Pause 1 hour and Pause until tomorrow, or Resume while paused. A pause applies to every open project.
+- Wake settings…, also under the Feega menu.
+
+With nothing going on the menu is just the pauses, Wake settings and Quit.
+
+### Wake settings
+
+A small window for the active project with the same settings as `npx feega wake`, stored in the same `.feega/signals/wake.json`: wakeups on or off, runs a day and tokens a run (type any number; 3 and 200000 are only where they start), pause for an hour or until tomorrow or resume, and the signal kinds never to wake for. It also shows the status text that `--status` prints, including why waiting requests were held.

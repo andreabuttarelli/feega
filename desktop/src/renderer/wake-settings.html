@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Wake settings</title>
+    <style>
+      :root { color-scheme: light dark; font: 14px -apple-system, system-ui, sans-serif; }
+      body { margin: 0; padding: 24px; display: grid; gap: 20px; }
+      h1 { font-size: 18px; margin: 0; }
+      .project { opacity: 0.6; font-size: 12px; word-break: break-all; }
+      label.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      input[type='number'] { width: 120px; padding: 6px 8px; font: inherit; }
+      fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+      legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+      .pauses { display: flex; gap: 8px; }
+      button { font: inherit; padding: 6px 12px; }
+      pre { margin: 0; padding: 12px; background: rgba(127, 127, 127, 0.12); border-radius: 8px; white-space: pre-wrap; font: 12px ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <div>
+      <h1>Wake settings</h1>
+      <div class="project" id="project"></div>
+    </div>
+    <label class="row"><span>Wake agents on their own</span><input type="checkbox" id="enabled" /></label>
+    <label class="row"><span>Runs a day</span><input type="number" id="budget" min="0" step="1" /></label>
+    <label class="row"><span>Tokens a run</span><input type="number" id="tokens" min="1" step="1000" /></label>
+    <fieldset>
+      <legend>Pause</legend>
+      <div class="pauses">
+        <button data-pause="1h">1 hour</button>
+        <button data-pause="tomorrow">Until tomorrow</button>
+        <button data-pause="resume">Resume</button>
+      </div>
+    </fieldset>
+    <fieldset id="kinds"><legend>Never wake for</legend></fieldset>
+    <pre id="status"></pre>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let kinds = [];
+
+      function show(view) {
+        if (!view) return;
+        const s = view.settings;
+        $('project').textContent = view.project;
+        $('enabled').checked = s.enabled;
+        if (document.activeElement !== $('budget')) $('budget').value = s.dailyBudget;
+        if (document.activeElement !== $('tokens')) $('tokens').value = s.tokenCap;
+        $('status').textContent = view.status;
+        if (!kinds.length) {
+          kinds = view.kinds;
+          for (const kind of kinds) {
+            const label = document.createElement('label');
+            label.className = 'row';
+            const text = document.createElement('span');
+            text.textContent = kind;
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.dataset.kind = kind;
+            box.addEventListener('change', () => save(box.checked ? { skip: kind } : { unskip: kind }));
+            label.append(text, box);
+            $('kinds').append(label);
+          }
+        }
+        for (const box of document.querySelectorAll('[data-kind]')) box.checked = s.skipped.includes(box.dataset.kind);
+      }
+
+      const save = (edit) => window.feegaWake.change(edit).then(show);
+
+      $('enabled').addEventListener('change', (e) => save({ enabled: e.target.checked }));
+      $('budget').addEventListener('change', (e) => save({ budget: Number(e.target.value) }));
+      $('tokens').addEventListener('change', (e) => save({ tokens: Number(e.target.value) }));
+      for (const button of document.querySelectorAll('[data-pause]')) button.addEventListener('click', () => save({ pause: button.dataset.pause }));
+      window.addEventListener('wake-reload', () => window.feegaWake.read().then(show));
+      window.feegaWake.read().then(show);
+    </script>
+  </body>
+</html>

@@ -1,15 +1,18 @@
 import { Menu, type MenuItemConstructorOptions } from 'electron';
 import { platformRow } from './platform';
 
-export type MenuActions = { showSettings: () => void; checkUpdates: () => void; cloud: boolean; setCloud: (on: boolean) => void };
+export const WAKE_MENU_ID = 'wake-settings';
 
-export function installMenu({ showSettings, checkUpdates, cloud, setCloud }: MenuActions) {
+export type MenuActions = { showSettings: () => void; showWake: () => void; checkUpdates: () => void; cloud: boolean; setCloud: (on: boolean) => void };
+
+export function installMenu({ showSettings, showWake, checkUpdates, cloud, setCloud }: MenuActions) {
   const settings: MenuItemConstructorOptions = { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: showSettings };
+  const wake: MenuItemConstructorOptions = { id: WAKE_MENU_ID, label: 'Wake settings…', click: showWake };
   const updates: MenuItemConstructorOptions = { label: 'Check for Updates…', click: checkUpdates };
   const cloudItem: MenuItemConstructorOptions = { label: 'Feega Cloud (beta)', type: 'checkbox', checked: cloud, click: (item) => setCloud(item.checked) };
   const appMenu: MenuItemConstructorOptions = platformRow(process.platform).appMenu
-    ? { label: 'Feega', submenu: [{ role: 'about' }, updates, { type: 'separator' }, settings, cloudItem, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }
-    : { label: 'File', submenu: [settings, cloudItem, updates, { type: 'separator' }, { role: 'quit' }] };
+    ? { label: 'Feega', submenu: [{ role: 'about' }, updates, { type: 'separator' }, settings, wake, cloudItem, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }
+    : { label: 'File', submenu: [settings, wake, cloudItem, updates, { type: 'separator' }, { role: 'quit' }] };
   const editMenu: MenuItemConstructorOptions = {
     label: 'Edit',
     submenu: [

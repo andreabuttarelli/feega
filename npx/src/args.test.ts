@@ -207,6 +207,7 @@ describe('npx feega wake', () => {
     expect(argsOf(['wake', '--pause', 'tomorrow'], at)).toMatchObject({ edit: { pause: 'tomorrow' } });
     expect(argsOf(['wake', '--resume'], at)).toMatchObject({ edit: { pause: 'resume' } });
     expect(argsOf(['wake', '--budget', '5'], at)).toMatchObject({ edit: { budget: 5 } });
+    expect(argsOf(['wake', '--tokens', '50000'], at)).toMatchObject({ edit: { tokens: 50000 } });
     expect(argsOf(['wake', '--off'], at)).toMatchObject({ edit: { enabled: false } });
     expect(argsOf(['wake', '--on'], at)).toMatchObject({ edit: { enabled: true } });
     expect(argsOf(['wake', '--skip', 'new-commits'], at)).toMatchObject({ edit: { skip: 'new-commits' } });
@@ -216,6 +217,7 @@ describe('npx feega wake', () => {
   it('wake settings: refuses a value it cannot use', () => {
     expect(argsOf(['wake', '--pause', 'soon'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['wake', '--budget', 'many'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['wake', '--tokens', '0'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['wake', '--skip', 'nonsense'], '/w')).toMatchObject({ run: Run.Error });
   });
 });

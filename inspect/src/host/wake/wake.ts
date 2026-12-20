@@ -1,5 +1,6 @@
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
+import type { RunInfo } from './run-status';
 import { Verdict, admit, spend, type WakeSettings } from './settings';
 
 export enum WakeResult {
@@ -17,6 +18,7 @@ export type Job = { request: ProposalRequest; variant: string; tokenCap: number 
 
 export type WakePorts = {
   project: string;
+  run: { set: (info: RunInfo | null) => Promise<void> };
   settings: { load: () => Promise<WakeSettings>; save: (settings: WakeSettings) => Promise<void> };
   lock: { take: () => Promise<boolean>; free: () => Promise<void> };
   due: () => Promise<ProposalRequest[]>;
@@ -55,6 +57,7 @@ async function work(ports: WakePorts, request: ProposalRequest, tokenCap: number
   let failure = '';
 
   try {
+    await ports.run.set({ agent: request.agent, line: `${request.signal.kind} on ${request.signal.route}` });
     stop = await ports.server.start();
     before = await ports.tree();
     reply = await ports.agent.run(job);
@@ -62,6 +65,7 @@ async function work(ports: WakePorts, request: ProposalRequest, tokenCap: number
     failure = messageOf(error);
   } finally {
     stop();
+    await ports.run.set(null);
   }
 
   if (failure || (await ports.tree()) !== before) {
