@@ -29,11 +29,11 @@ const mountHint = (props: Partial<{ onask: (prompt: string) => void }> = {}) => 
 const logoOf = () => document.querySelector('[data-testid="flows-empty-logo"]') as HTMLElement | null;
 
 describe('the hint of an empty Flows view', () => {
-  it('sits at the centre of the canvas', () => {
+  it('sits above the flows', () => {
     mountHint();
 
     const hint = document.querySelector('[data-testid="flows-empty"]') as HTMLElement;
-    expect(hint.dataset.place).toBe('center');
+    expect(hint.dataset.place).toBe('top');
     expect(hint.textContent).toContain(FLOWS_EMPTY_TITLE);
   });
 

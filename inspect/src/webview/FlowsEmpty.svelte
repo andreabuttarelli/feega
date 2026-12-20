@@ -11,7 +11,7 @@
   const mark = $derived(markOf(agent.id, agent.label));
 </script>
 
-<div class="empty" data-testid="flows-empty" data-place="center">
+<div class="empty" data-testid="flows-empty" data-place="top">
   <span class="logo" title={agent.label} aria-label={agent.label} data-testid="flows-empty-logo">
     {#if mark.logo}<svg viewBox={mark.logo.viewBox} width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d={mark.logo.path} /></svg>{:else}{mark.initial}{/if}
   </span>
@@ -23,7 +23,7 @@
 <style>
   .empty {
     position: absolute;
-    top: 50%;
+    top: 8%;
     left: 50%;
     z-index: 5;
     display: flex;
@@ -39,7 +39,7 @@
       0 6px 20px color-mix(in srgb, #000 28%, transparent);
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
   }
 
   .logo {
@@ -78,6 +78,4 @@
     background: var(--ui-input);
     color: var(--ui-text);
   }
-
-
 </style>
