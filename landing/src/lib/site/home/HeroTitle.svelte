@@ -1,5 +1,18 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import PersonaAvatar from '../../../../../inspect/src/webview/PersonaAvatar.svelte';
+  import { Idle } from '../../../../../inspect/src/webview/avatar-motion';
+
+  const AVATAR_COLOR = '#ff5100';
+  const AVATAR_SEED = 'feega';
+
+  let mounted = $state(false);
+
+  onMount(() => (mounted = true));
+</script>
+
 <span class="line">design in your codebase.</span>
-<span class="line quiet">watch it get better.</span>
+<span class="line quiet">watch it <span class="avatar">{#if mounted}<PersonaAvatar seed={AVATAR_SEED} face="happy" color={AVATAR_COLOR} idle={Idle.Alive} label="Feega" />{/if}</span> get better.</span>
 
 <style>
   .line {
@@ -9,6 +22,25 @@
     font-weight: 500;
     font-size: min(1em, calc((100vw - var(--hero-gutters)) / var(--line-ems)));
     white-space: nowrap;
+  }
+
+  @media (max-width: 640px) {
+    .line {
+      font-size: clamp(48px, 14vw, 56px);
+      white-space: normal;
+    }
+  }
+
+  .avatar {
+    display: inline-block;
+    width: 0.7em;
+    height: 0.7em;
+    vertical-align: baseline;
+  }
+
+  .avatar :global(svg) {
+    width: 100%;
+    height: 100%;
   }
 
   .quiet {
