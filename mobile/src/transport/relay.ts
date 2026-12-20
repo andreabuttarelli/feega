@@ -1,0 +1,47 @@
+export enum HostKind {
+  Own = 'own',
+  Cloud = 'cloud'
+}
+
+export type Host = { id: string; name: string; kind: HostKind; online: boolean };
+
+export type SocketTarget = { url: string; headers?: Record<string, string> };
+
+type Reply = { ok: boolean; status: number; headers: Headers; json: () => Promise<any> };
+
+export type Send = (url: string, init: { method?: string; headers: Record<string, string>; redirect?: 'manual' }) => Promise<Reply>;
+
+export type Api = { base: string; token: string; send: Send };
+
+const HOST_KIND: Record<string, HostKind> = { own: HostKind.Own, cloud: HostKind.Cloud };
+const SOCKET_PATH = '/feega-host';
+const NO_COOKIE = 'The relay did not accept the ticket.';
+const SECURE_TO_SOCKET: Record<string, string> = { 'https:': 'wss:', 'http:': 'ws:' };
+
+const authorized = (api: Api) => ({ authorization: `Bearer ${api.token}` });
+
+export async function listHosts(api: Api): Promise<Host[]> {
+  const reply = await api.send(`${api.base}/api/v1/hosts`, { method: 'GET', headers: authorized(api) });
+  const { machines } = await reply.json();
+
+  return machines.map((row: any) => ({ id: row.id, name: row.name, kind: HOST_KIND[row.kind] ?? HostKind.Own, online: row.online }));
+}
+
+export async function attachHost(api: Api, id: string): Promise<{ url: string }> {
+  const reply = await api.send(`${api.base}/api/v1/hosts/${id}/attach`, { method: 'POST', headers: authorized(api) });
+  const { url } = await reply.json();
+
+  return { url };
+}
+
+export async function relayLinkOf(authUrl: string, send: Send): Promise<SocketTarget> {
+  const reply = await send(authUrl, { method: 'GET', headers: {}, redirect: 'manual' });
+  const cookie = reply.headers.get('set-cookie')?.split(';')[0];
+  if (!cookie) {
+    throw new Error(NO_COOKIE);
+  }
+
+  const origin = new URL(authUrl);
+
+  return { url: `${SECURE_TO_SOCKET[origin.protocol]}//${origin.host}${SOCKET_PATH}`, headers: { cookie } };
+}
