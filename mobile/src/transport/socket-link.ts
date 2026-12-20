@@ -8,6 +8,8 @@ export function openSocket(target: SocketTarget): Promise<HostLink> {
     const Socket = WebSocket as unknown as new (url: string, protocols?: string[] | null, options?: { headers?: Record<string, string> }) => WebSocket;
     const socket = new Socket(target.url, null, target.headers ? { headers: target.headers } : undefined);
     const handlers = new Set<(message: Wire) => void>();
+    const closers = new Set<() => void>();
+    let shut = false;
 
     socket.onmessage = (event) => {
       try {
@@ -18,10 +20,24 @@ export function openSocket(target: SocketTarget): Promise<HostLink> {
       }
     };
     socket.onerror = () => reject(new Error('Could not reach the computer.'));
+    socket.onclose = () => {
+      shut = true;
+      closers.forEach((handle) => handle());
+    };
     socket.onopen = () =>
       resolve({
         send: (message) => socket.send(JSON.stringify(message)),
-        listen: (handle) => (handlers.add(handle), () => void handlers.delete(handle))
+        listen: (handle) => (handlers.add(handle), () => void handlers.delete(handle)),
+        closed: (handle) => {
+          if (shut) {
+            handle();
+            return () => undefined;
+          }
+
+          closers.add(handle);
+
+          return () => void closers.delete(handle);
+        }
       });
   });
 }

@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { brand, face, font, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
@@ -20,6 +20,8 @@ export default function Connect() {
   const [mode, setMode] = useState(Mode.Pick);
   const [hosts, setHosts] = useState<Host[]>([]);
   const [note, setNote] = useState('');
+  const [pasted, setPasted] = useState('');
+  const { paste } = useLocalSearchParams<{ paste?: string }>();
   const [permission, askPermission] = useCameraPermissions();
 
   useEffect(() => {
@@ -36,6 +38,16 @@ export default function Connect() {
       setNote((error as Error).message);
       setMode(Mode.Pick);
     }
+  };
+
+  const pastedLink = () => {
+    const offer = parsePairing(pasted.trim());
+    if (!offer) {
+      setNote('That is not a pairing link. It starts with feega://pair.');
+      return;
+    }
+
+    void attach({ kind: ConnectionKind.Lan, offer });
   };
 
   const scanned = ({ data }: { data: string }) => {
@@ -72,6 +84,8 @@ export default function Connect() {
 
       <Text style={styles.section}>this network</Text>
       <Button label="scan a code" look={ButtonLook.Orange} onPress={() => setMode(Mode.Scan)} />
+      <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="paste a pairing link" placeholderTextColor={brand.ink3} autoCapitalize="none" autoCorrect={false} />
+      <Button label="connect with the link" look={ButtonLook.Outline} disabled={!pasted.trim()} onPress={pastedLink} />
 
       <Text style={styles.section}>my computers</Text>
       {remote.length ? remote : <Text style={styles.hint}>none yet. sign in to feega on your computer.</Text>}
@@ -95,5 +109,6 @@ const styles = StyleSheet.create({
   rowTitle: { color: brand.ink, fontFamily: face.strong, fontSize: 17 },
   rowMeta: { color: brand.accentSoft, fontFamily: face.body, fontSize: 15 },
   hint: { color: brand.ink2, fontFamily: face.body, fontSize: 15, lineHeight: 22 },
+  input: { height: 52, borderRadius: 999, borderWidth: 1, borderColor: brand.lineStrong, color: brand.ink, paddingHorizontal: space.s5, fontFamily: face.body, fontSize: 17 },
   camera: { flex: 1, borderRadius: radius.lg }
 });

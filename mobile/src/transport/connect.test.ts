@@ -9,7 +9,7 @@ const ports = (): ConnectPorts & { opened: string[] } => {
     opened,
     pair: async (offer) => (opened.push(`pair:${offer.host}`), { url: `ws://${offer.host}/phone?session=s` }),
     relay: async (id) => (opened.push(`relay:${id}`), { url: `wss://${id}/feega-host`, headers: { cookie: 'c=1' } }),
-    open: async (link) => (opened.push(`open:${link.url}`), { send: () => undefined, listen: () => () => undefined })
+    open: async (link) => (opened.push(`open:${link.url}`), { send: () => undefined, listen: () => () => undefined, closed: () => () => undefined })
   };
 };
 

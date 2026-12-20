@@ -5,15 +5,52 @@ import { EventKind, ItemKind, ProposalState, ToolState, Verdict, type ThreadEven
 const fakeLink = () => {
   const sent: any[] = [];
   const handlers = new Set<(message: any) => void>();
+  const closers = new Set<() => void>();
   const link: HostLink = {
     send: (message) => void sent.push(message),
-    listen: (handle) => (handlers.add(handle), () => void handlers.delete(handle))
+    listen: (handle) => (handlers.add(handle), () => void handlers.delete(handle)),
+    closed: (handle) => (closers.add(handle), () => void closers.delete(handle))
   };
 
-  return { link, sent, hear: (message: unknown) => handlers.forEach((handle) => handle(message)) };
+  return { link, sent, hear: (message: unknown) => handlers.forEach((handle) => handle(message)), drop: () => closers.forEach((handle) => handle()) };
 };
 
+describe('a host that goes away', () => {
+  it('fails a pending ask instead of hanging', async () => {
+    const { link, drop } = fakeLink();
+    const pending = new HostTransport(link).listThreads();
+    drop();
+
+    await expect(pending).rejects.toThrow(/closed|lost/i);
+  });
+
+  it('fails an ask made after the close', async () => {
+    const { link, drop } = fakeLink();
+    const transport = new HostTransport(link);
+    drop();
+
+    await expect(transport.proposals()).rejects.toThrow(/closed|lost/i);
+  });
+
+  it('tells whoever listens that the link closed', () => {
+    const { link, drop } = fakeLink();
+    const seen: string[] = [];
+    new HostTransport(link).closed(() => seen.push('closed'));
+    drop();
+
+    expect(seen).toEqual(['closed']);
+  });
+});
+
 describe('HostTransport', () => {
+  it('shows the last line the host reports for a chat', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).listThreads();
+    hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: null, title: 'T', last: 'One slider replaces three steps.', updatedAt: 1, running: false }] });
+
+    expect((await pending)[0].last).toBe('One slider replaces three steps.');
+  });
+
   it('lists chats through the editor protocol', async () => {
     const { link, sent, hear } = fakeLink();
     const transport = new HostTransport(link);

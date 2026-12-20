@@ -3,6 +3,13 @@ import { Route, type Item, type Proposal, type Thread, type ThreadEvent, type Tr
 export type Source = { id: string; label: string; project?: string | null; transport: Transport };
 
 const SEPARATOR = '|';
+const SOURCE_TIMEOUT_MS = 8000;
+
+const within = <T,>(ms: number, work: Promise<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The computer did not answer in time.')), ms);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 
 const join = (source: string, id: string) => `${source}${SEPARATOR}${id}`;
 
@@ -15,7 +22,7 @@ export const projectNames = (threads: Thread[], proposals: Proposal[]): string[]
 export class Hub implements Transport {
   readonly route = Route.Host;
 
-  constructor(private sources: Source[]) {}
+  constructor(private sources: Source[], private timeoutMs: number = SOURCE_TIMEOUT_MS) {}
 
   private owner(id: string): { source: Source; local: string } {
     const cut = id.indexOf(SEPARATOR);
@@ -28,7 +35,7 @@ export class Hub implements Transport {
   }
 
   private async gather<T>(read: (source: Source) => Promise<T[]>): Promise<T[]> {
-    const settled = await Promise.allSettled(this.sources.map(read));
+    const settled = await Promise.allSettled(this.sources.map((source) => within(this.timeoutMs, read(source))));
 
     return settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   }

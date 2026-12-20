@@ -5,8 +5,10 @@ type Wire = { kind: string; [key: string]: any };
 export interface HostLink {
   send(message: Wire): void;
   listen(handle: (message: Wire) => void): Unsubscribe;
+  closed(handle: () => void): Unsubscribe;
 }
 
+const LINK_LOST = 'The connection to the computer was lost.';
 const REDO_UNSUPPORTED = 'Redo needs the host to accept it: the editor protocol has no redo message yet.';
 
 const TOOL_STATE: Record<string, ToolState> = {
@@ -54,10 +56,28 @@ const proposalOf = (row: Wire): Proposal => ({
 });
 
 export class HostTransport implements Transport {
-  constructor(private link: HostLink, readonly route: Route = Route.Host) {}
+  private lost = false;
+  private pending = new Set<() => void>();
+
+  constructor(private link: HostLink, readonly route: Route = Route.Host) {
+    link.closed(() => {
+      this.lost = true;
+      this.pending.forEach((fail) => fail());
+    });
+  }
+
+  closed(handle: () => void): Unsubscribe {
+    return this.link.closed(handle);
+  }
 
   private ask<T>(request: Wire, answer: (message: Wire) => T | undefined): Promise<T> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      if (this.lost) {
+        reject(new Error(LINK_LOST));
+        return;
+      }
+
+      const fail = () => (stop(), reject(new Error(LINK_LOST)));
       const stop = this.link.listen((message) => {
         const value = answer(message);
         if (value === undefined) {
@@ -65,8 +85,10 @@ export class HostTransport implements Transport {
         }
 
         stop();
+        this.pending.delete(fail);
         resolve(value);
       });
+      this.pending.add(fail);
       this.link.send(request);
     });
   }
@@ -75,7 +97,7 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: '', updatedAt: chat.updatedAt, running: chat.running, project: chat.slug ?? '' }))
+        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: chat.slug ?? '' }))
     );
   }
 

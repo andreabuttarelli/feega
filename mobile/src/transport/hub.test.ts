@@ -106,6 +106,24 @@ describe('inProject', () => {
   });
 });
 
+describe('a computer that never answers', () => {
+  const silent: Transport = { ...failing, listThreads: () => new Promise(() => undefined), proposals: () => new Promise(() => undefined) };
+
+  it('does not stall the others past the timeout', async () => {
+    const live = fake([thread('c1', 'site', 1)], [proposal('p1', 'site')]);
+    const hub = new Hub(
+      [
+        { id: 'hung', label: 'Hung', transport: silent },
+        { id: 'mac', label: 'Mac', transport: live.transport }
+      ],
+      20
+    );
+
+    expect((await hub.listThreads()).map((t) => t.id)).toEqual(['mac|c1']);
+    expect((await hub.proposals()).map((p) => p.id)).toEqual(['mac|p1']);
+  });
+});
+
 describe('a computer linked to a project', () => {
   it('tags its threads and proposals with that project, whatever the computer reports', async () => {
     const linked = fake([thread('c1', 'whatever', 10)], [proposal('p1', '')]);

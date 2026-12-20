@@ -5,7 +5,7 @@ import { useApp } from '../../src/app-state';
 import { inProject } from '../../src/transport/hub';
 import { useTransport } from '../../src/transport/context';
 import { ProposalState, Verdict, type Proposal } from '../../src/transport/types';
-import { color, font, radius, space } from '../../src/theme';
+import { brand, font, radius, space } from '../../src/theme';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
 
 const UNDO_WINDOW_MS = 4000;
@@ -104,17 +104,17 @@ export default function Swipes() {
           </View>
           <View style={styles.actions}>
             <Pressable style={styles.circle} onPress={() => card.current?.fling(Verdict.Discard)} accessibilityLabel="Discard">
-              <X size={18} color={color.text2} />
+              <X size={18} color={brand.ink} />
             </Pressable>
             <Pressable style={[styles.circle, queue.length < MIN_TO_DEFER && styles.disabled]} disabled={queue.length < MIN_TO_DEFER} onPress={defer} accessibilityLabel="Decide later">
-              <Clock size={16} color={color.text2} />
+              <Clock size={16} color={brand.ink} />
             </Pressable>
             <Pressable style={styles.primary} onPress={() => card.current?.fling(Verdict.Accept)} accessibilityLabel="Accept">
-              <Check size={16} color={color.panel} />
+              <Check size={16} color={brand.bg} />
               <Text style={styles.primaryText}>Apply changes</Text>
             </Pressable>
             <Pressable style={styles.circle} onPress={() => card.current?.fling(Verdict.Redo)} accessibilityLabel="Another version">
-              <RefreshCw size={16} color={color.text2} />
+              <RefreshCw size={16} color={brand.ink} />
             </Pressable>
           </View>
         </>
@@ -126,7 +126,7 @@ export default function Swipes() {
       )}
       {lead ? (
         <Pressable style={styles.undo} onPress={undo}>
-          <Undo2 size={12} color={color.text2} />
+          <Undo2 size={12} color={brand.ink2} />
           <Text style={styles.undoText}>Undo {VERDICT_LABEL[lead.verdict]}</Text>
         </Pressable>
       ) : null}
@@ -135,22 +135,22 @@ export default function Swipes() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.dialog },
+  screen: { flex: 1, backgroundColor: brand.bg },
   content: { gap: space.s4, paddingHorizontal: space.s4, paddingTop: space.s1 + space.s3, paddingBottom: space.s6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  track: { flex: 1, height: 4, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
-  fill: { height: 4, borderRadius: radius.full, backgroundColor: color.text },
-  count: { color: color.text2, fontSize: font.sm, fontWeight: '500' },
+  track: { flex: 1, height: 4, overflow: 'hidden', borderRadius: radius.full, backgroundColor: brand.line },
+  fill: { height: 4, borderRadius: radius.full, backgroundColor: brand.ink },
+  count: { color: brand.ink2, fontSize: font.sm, fontWeight: '500' },
   stack: { paddingBottom: STACK_FOOT_PX },
-  behind: { position: 'absolute', top: 0, left: 0, right: 0, bottom: STACK_FOOT_PX, borderRadius: radius.card, backgroundColor: color.deckBehind, borderWidth: 1, borderColor: color.divider },
+  behind: { position: 'absolute', top: 0, left: 0, right: 0, bottom: STACK_FOOT_PX, borderRadius: radius.card, backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingTop: space.s1 },
-  circle: { width: ACTION_SIZE, height: ACTION_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.panel, borderWidth: 1, borderColor: color.divider, boxShadow: '0 2px 8px rgba(0,0,0,0.1)' },
+  circle: { width: ACTION_SIZE, height: ACTION_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: brand.card, borderWidth: 1, borderColor: brand.lineStrong },
   disabled: { opacity: 0.4 },
-  primary: { flex: 1, height: ACTION_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: space.s5, borderRadius: radius.full, backgroundColor: color.text, boxShadow: '0 4px 14px rgba(0,0,0,0.2)' },
-  primaryText: { color: color.panel, fontSize: 14, fontWeight: '600', letterSpacing: -0.14 },
-  empty: { alignItems: 'center', gap: 10, paddingVertical: 56, paddingHorizontal: 28, borderRadius: radius.card, backgroundColor: color.panel, borderWidth: 1, borderColor: color.divider },
-  emptyTitle: { color: color.text, fontSize: font.body, fontWeight: '600', letterSpacing: -0.15 },
-  emptyHint: { maxWidth: 300, color: color.text3, fontSize: font.xs, lineHeight: 16.5, textAlign: 'center' },
-  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 10, borderWidth: 1, borderColor: color.divider, borderRadius: radius.full, backgroundColor: color.panel },
-  undoText: { color: color.text2, fontSize: font.xs }
+  primary: { flex: 1, height: ACTION_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: space.s5, borderRadius: radius.full, backgroundColor: brand.ink },
+  primaryText: { color: brand.bg, fontSize: 14, fontWeight: '600', letterSpacing: -0.14 },
+  empty: { alignItems: 'center', gap: 10, paddingVertical: 56, paddingHorizontal: 28, borderRadius: radius.card, backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line },
+  emptyTitle: { color: brand.ink, fontSize: font.body, fontWeight: '600', letterSpacing: -0.15 },
+  emptyHint: { maxWidth: 300, color: brand.ink2, fontSize: font.xs, lineHeight: 16.5, textAlign: 'center' },
+  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 10, borderWidth: 1, borderColor: brand.line, borderRadius: radius.full, backgroundColor: brand.card },
+  undoText: { color: brand.ink2, fontSize: font.xs }
 });

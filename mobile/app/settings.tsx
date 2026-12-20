@@ -3,12 +3,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
 import { brand, face, radius, space } from '../src/theme';
+import { Recovery } from '../src/transport/reconnect';
 import { Button, ButtonLook } from '../src/ui/Button';
 
 const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.SignedOut]: 'session expired, sign in again',
   [Reach.NoOrganization]: 'no workspace yet, create one on oh.feega.app',
   [Reach.Offline]: 'offline, account not loaded'
+};
+
+const OFFLINE_NOTE: Record<Recovery, string> = {
+  [Recovery.Retry]: 'offline, reconnecting',
+  [Recovery.Repair]: 'offline, pair again'
 };
 
 export default function Settings() {
@@ -37,7 +43,10 @@ export default function Settings() {
         {!demo && !linked.length ? <Text style={styles.value}>nothing</Text> : null}
         {linked.map((link) => (
           <View key={link.id} style={styles.row}>
-            <Text style={styles.value}>{link.label}</Text>
+            <View style={styles.name}>
+              <Text style={styles.value}>{link.label}</Text>
+              {link.online ? null : <Text style={styles.offline}>{OFFLINE_NOTE[link.recovery]}</Text>}
+            </View>
             <Pressable accessibilityRole="button" accessibilityLabel={`Disconnect ${link.label}`} onPress={() => void drop(link.id)}>
               <Text style={styles.remove}>disconnect</Text>
             </Pressable>
@@ -45,6 +54,7 @@ export default function Settings() {
         ))}
       </View>
       <Button label="connect a computer" look={ButtonLook.Orange} onPress={() => router.push('/connect')} />
+      <Button label="paste a pairing link" look={ButtonLook.Outline} onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
       <Button label={demo ? 'leave the demo' : 'sign out'} look={ButtonLook.Outline} onPress={() => void signOut()} />
     </View>
   );
@@ -56,5 +66,7 @@ const styles = StyleSheet.create({
   key: { color: brand.ink3, fontFamily: face.body, fontSize: 15 },
   value: { color: brand.ink, fontFamily: face.strong, fontSize: 19, letterSpacing: -0.3 },
   row: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, padding: space.s4 },
+  name: { flex: 1, gap: 2 },
+  offline: { color: brand.accent, fontFamily: face.body, fontSize: 14 },
   remove: { color: brand.accent, fontFamily: face.strong, fontSize: 15 }
 });

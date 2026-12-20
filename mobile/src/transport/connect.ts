@@ -1,7 +1,7 @@
 import { HostTransport, type HostLink } from './host';
 import type { PairingOffer } from './host-pair';
 import type { SocketTarget } from './relay';
-import { Route, type Transport } from './types';
+import { Route } from './types';
 
 export enum ConnectionKind {
   Lan = 'lan',
@@ -40,7 +40,7 @@ const ADAPTERS: Record<ConnectionKind, Adapter> = {
   }
 };
 
-export async function connect(connection: Connection, ports: ConnectPorts): Promise<Transport> {
+export async function connect(connection: Connection, ports: ConnectPorts): Promise<HostTransport> {
   const adapter = ADAPTERS[connection.kind];
   const link = await ports.open(await adapter.target(connection, ports));
 
