@@ -475,6 +475,7 @@ export enum ToHost {
   SkillHintNever = 'skill-hint-never',
   ImageChoose = 'image-choose',
   ImageUpload = 'image-upload',
+  ImagesList = 'images-list',
   ImageReplace = 'image-replace',
   Wiring = 'wiring',
   Classes = 'classes',
@@ -901,6 +902,7 @@ export enum ToView {
   SkillHint = 'skill-hint',
   TelemetryNotice = 'telemetry-notice',
   ImageSaved = 'image-saved',
+  ProjectImages = 'project-images',
   Wiring = 'wiring',
   Classes = 'classes',
   Comments = 'comments',
@@ -1156,6 +1158,7 @@ export type HostMessage =
   | { kind: ToHost.SkillHintNever }
   | { kind: ToHost.ImageChoose }
   | { kind: ToHost.ImageUpload; name: string; data: string }
+  | { kind: ToHost.ImagesList }
   | { kind: ToHost.ImageReplace; at: string; name?: string; data?: string }
   | { kind: ToHost.Wiring; at: string; instance?: number }
   | { kind: ToHost.Classes; at: string }
@@ -1388,6 +1391,7 @@ export type ViewMessage =
   | { kind: ToView.SkillHint; command: string }
   | { kind: ToView.TelemetryNotice; text: string }
   | { kind: ToView.ImageSaved; url: string }
+  | { kind: ToView.ProjectImages; urls: string[] }
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }

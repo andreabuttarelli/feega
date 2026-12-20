@@ -2975,6 +2975,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.IconResults]: (m) => iconsFound({ id: m.id, library: m.library, hits: m.hits, error: m.error ?? '' }),
     [ToView.IconPreview]: (m) => iconDrawn(m.name, m.svg),
     [ToView.ImageSaved]: (m) => (imageSaved.url = m.url),
+    [ToView.ProjectImages]: (m) => (projectImages = m.urls),
     [ToView.Classes]: (m) => (classesState.view = m.view),
     [ToView.ContentState]: (m) => (contentState = m.state),
     [ToView.DataList]: (m) => takeViews(m.views),
@@ -3906,6 +3907,8 @@ import { canvasSurface } from './canvas-surface';
   let mount = $state<Mounted | null>(null);
   let usageAsked = false;
   let showGrid = $state(false);
+  let projectImages = $state<string[]>([]);
+  const propEnv = $derived({ palette, routes: pages.map((page) => page.route), images: projectImages, components: projectComponents.map((row) => row.name) });
   const variants = $derived(variantsOf(mount?.controls ?? []));
 
   function askUsageProps() {
@@ -4969,7 +4972,7 @@ import { canvasSurface } from './canvas-surface';
       <Tabs.Content value={Tab.Properties}>
         {@const { picked, several } = barShown}
         {#if mount && viewing === View.Focus && mount.controls.length}
-          <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} />
+          <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} touched={mount.touched} env={propEnv} />
         {/if}
         {#if several}
           <div class="what" data-testid="multi-selection">

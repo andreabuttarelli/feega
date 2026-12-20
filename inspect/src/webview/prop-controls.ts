@@ -17,7 +17,7 @@ export enum ControlKind {
 
 export type Scalar = string | number | boolean;
 export type PropValue = Scalar | null | PropValue[] | { [key: string]: PropValue };
-export type PropControl = { name: string; kind: ControlKind; required?: boolean; options?: Scalar[]; default?: PropValue };
+export type PropControl = { name: string; kind: ControlKind; required?: boolean; options?: Scalar[]; default?: PropValue; min?: number; max?: number; step?: number; unit?: string; multiline?: boolean; label?: string; hidden?: boolean; item?: PropControl; fields?: PropControl[] };
 export type Variant = { label: string; props: Record<string, PropValue> };
 export type Variants = { variants: Variant[] | null; dropped: string[]; total: number };
 
