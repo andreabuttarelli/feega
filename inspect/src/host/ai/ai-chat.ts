@@ -611,7 +611,7 @@ export function aiChat(deps: AiChatDeps) {
       await deps.archive?.save(metaOf(record), record.items).catch(() => undefined);
     }
     const earlier = record.handoff ? handoffPrompt(record.handoff, record.items, deps.archive?.pathOf(record.id) ?? null) : null;
-    const memory = await remembered(record, starting);
+    const memory = await remembered(record, Boolean(starting));
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 

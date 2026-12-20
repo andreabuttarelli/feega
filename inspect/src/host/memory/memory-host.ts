@@ -1,8 +1,10 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { LOG_FILE, By, Scope, Status, lineOf, ownedBy, parseLog, pendingOf, type Change, type Decision, type Entry } from '../../memory/memory-log';
+import { createHash } from 'node:crypto';
+import { LOG_FILE, By, Scope, Status, lineOf, ownedBy, parseLog, pendingOf, recentOf, type Change, type Decision, type Entry } from '../../memory/memory-log';
 import { OpKind, apply, type Op } from '../../memory/memory-ops';
-import { SHARED_FILE, agentFile, notesOf } from '../../memory/memory-text';
+import { SHARED_FILE, agentFile, lineDelta, notesOf } from '../../memory/memory-text';
+import type { MemoryView, PartView, PendingRow } from '../../memory/memory-view';
 import { writeAtomic } from '../settings-safe/atomic-write';
 import { UNATTENDED } from './taint';
 
@@ -11,6 +13,10 @@ const ATTRIBUTES_FILE = '.feega/.gitattributes';
 const MERGE_RULES = ['MEMORY.md merge=union', 'memory-log.jsonl merge=union'];
 const ALLOW = 'Allow';
 const NO_AGENT = 'This chat belongs to no agent. Write to the shared memory with scope shared.';
+const RECENT_ROWS = 15;
+const VERSION_CHARS = 12;
+const STALE = 'The file changed while you were editing. Showing the latest version, nothing was overwritten.';
+const BAD_AGENT = 'That is not an agent name.';
 const NOT_PENDING = 'That change is not waiting for an answer.';
 
 export enum Outcome {
@@ -35,6 +41,7 @@ export type MemoryHostDeps = {
   now: () => number;
   newId: () => string;
   waitMs: number;
+  changed?: (slug: string | null) => void;
 };
 
 type Place = { scope: Scope; agent: string | null; file: string };
@@ -62,8 +69,12 @@ const opOf = (change: Change): Op | null => {
       return change.text === null || change.match === null ? null : { kind: OpKind.Update, match: change.match, text: change.text };
     case OpKind.Forget:
       return change.match === null ? null : { kind: OpKind.Forget, match: change.match };
+    case OpKind.Edit:
+      return null;
   }
 };
+
+const versionOf = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, VERSION_CHARS);
 
 const textOfOp = (op: Op): string | null => (op.kind === OpKind.Forget ? null : op.text);
 
@@ -160,7 +171,7 @@ export function memoryHost(deps: MemoryHostDeps) {
 
       return pending;
     });
-    const settled = deps.confirm(questionOf(place, ask.op, taint), ALLOW).then((yes) => settle(change.id, yes));
+    const settled = deps.confirm(questionOf(place, ask.op, taint), ALLOW).then((yes) => settle(change.id, yes)).then((reply) => (deps.changed?.(place.agent), reply));
     const unanswered = new Promise<null>((resolve) => setTimeout(resolve, deps.waitMs, null));
     settled.catch(() => undefined);
 
@@ -174,7 +185,10 @@ export function memoryHost(deps: MemoryHostDeps) {
       return { outcome: Outcome.Refused, note: NO_AGENT };
     }
 
-    return facts.taint === null ? direct(ask, place) : asking(ask, place, facts.taint);
+    const reply = await (facts.taint === null ? direct(ask, place) : asking(ask, place, facts.taint));
+    deps.changed?.(facts.slug);
+
+    return reply;
   }
 
   async function list({ chat, scope }: { chat: string; scope: Scope }): Promise<Listed> {
@@ -187,7 +201,47 @@ export function memoryHost(deps: MemoryHostDeps) {
     return { file: place.file, notes };
   }
 
-  return { write, list, decide: settle, pending: async (): Promise<Change[]> => pendingOf(await entries()), recent: async (count: number): Promise<Entry[]> => (await entries()).slice(-count) };
+  async function part(place: Place | null, file: string): Promise<PartView> {
+    const text = place ? await textAt(place.file) : '';
+
+    return { file, text, version: versionOf(text) };
+  }
+
+  async function view(slug: string, notice: string | null = null): Promise<MemoryView> {
+    const log = await entries();
+    const mine = placeOf(Scope.Agent, slug);
+    const pending: PendingRow[] = pendingOf(log)
+      .filter((change) => change.scope === Scope.Shared || change.agent === slug)
+      .map((change) => ({ id: change.id, scope: change.scope, line: recentOf([change], 1)[0].line, taint: change.taint ?? '' }));
+
+    return { slug, shared: await part(placeOf(Scope.Shared, null), SHARED_FILE), agent: await part(mine, agentFile(slug)), pending, recent: recentOf(log, RECENT_ROWS), notice };
+  }
+
+  async function edit({ slug, scope, text, base }: { slug: string; scope: Scope; text: string; base: string }): Promise<MemoryView> {
+    const place = placeOf(scope, slug);
+    if (!place) {
+      return view(slug, BAD_AGENT);
+    }
+
+    const stale = await serial(async () => {
+      const before = await textAt(place.file);
+      if (versionOf(before) !== base) {
+        return true;
+      }
+      const { added, removed } = lineDelta(before, text);
+      if (added === 0 && removed === 0) {
+        return false;
+      }
+      await writeAtomic(join(deps.root(), place.file), text);
+      await append({ type: 'change', id: deps.newId(), at: deps.now(), scope, agent: place.agent, chat: null, by: By.User, op: OpKind.Edit, text: null, match: null, status: Status.Applied, taint: null, wrote: null, removed: null, note: `+${added} -${removed} lines` });
+
+      return false;
+    });
+
+    return view(slug, stale ? STALE : null);
+  }
+
+  return { write, list, view, edit, decide: settle, pending: async (): Promise<Change[]> => pendingOf(await entries()), recent: async (count: number): Promise<Entry[]> => (await entries()).slice(-count) };
 }
 
 export type MemoryHost = ReturnType<typeof memoryHost>;

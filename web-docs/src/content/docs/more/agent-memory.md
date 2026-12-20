@@ -91,3 +91,13 @@ Memory is part of the project, so it travels the way the project does:
 - **Feega Cloud.** A cloud session clones the repository, so memory comes with the clone and goes back with the commit or pull request.
 
 Feega keeps no copy of your memory on its servers.
+
+## The Memory panel
+
+Open an agent and click **Agent settings**. Under its tools, **Memory** shows:
+
+- two tabs: the agent's own memory and the **Project** memory, each a text box with its file path under it. Type, and the change is saved when you leave the box;
+- **Waiting for you**: notes an agent wants to save after reading untrusted content, each with what it read and **Allow** or **Deny**;
+- **Recent changes**: the last 15 entries of the log, who made each (agent or you), and whether it was refused, rejected or still waiting.
+
+If an agent saves a note while you are typing, Feega does not overwrite it: it shows the latest file and tells you the file changed. Your own edits are logged as edited by hand, with the lines added and removed, and the notes you change become yours, which agents will not touch.

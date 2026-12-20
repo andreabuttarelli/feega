@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { chatFiles, type ChatFiles } from '../chats/chat-files';
-import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatArchive, type ChatRecord, type ChatRuns } from './ai-chat';
+import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
 import { imageStore } from './image-store';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
@@ -38,7 +38,7 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatArchive; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
 
 function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));

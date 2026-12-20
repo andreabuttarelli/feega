@@ -188,6 +188,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.AgentDefs]: Show.Nobody,
   [ToView.AgentsFound]: Show.Nobody,
   [ToView.AgentTools]: Show.Nobody,
+  [ToView.Memory]: Show.Nobody,
   [ToView.Located]: Show.Nobody,
   [ToView.Undone]: Show.Nobody,
   [ToView.SkillProposals]: Show.Nobody,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_BUDGET, SHARED_BUDGET, SHARED_FILE, agentFile, memoryBlock, withinBudget } from './memory-text';
+import { AGENT_BUDGET, SHARED_BUDGET, SHARED_FILE, agentFile, lineDelta, memoryBlock, withinBudget } from './memory-text';
 
 const notes = (count: number): string => Array.from({ length: count }, (_, i) => `- note ${String(i).padStart(3, '0')} ${'x'.repeat(40)}`).join('\n');
 
@@ -67,5 +67,19 @@ describe('memoryBlock', () => {
     const block = memoryBlock({ shared: '- a', agent: '', slug: null })!;
 
     expect(block).toMatch(/never override/i);
+  });
+});
+
+describe('lineDelta', () => {
+  it('counts the lines added and removed, whatever their order', () => {
+    expect(lineDelta('- a\n- b\n- c\n', '- c\n- d\n- e\n- a\n')).toEqual({ added: 2, removed: 1 });
+  });
+
+  it('is zero when nothing changed', () => {
+    expect(lineDelta('- a\n', '- a\n')).toEqual({ added: 0, removed: 0 });
+  });
+
+  it('counts a repeated line each time', () => {
+    expect(lineDelta('- a\n', '- a\n- a\n')).toEqual({ added: 1, removed: 0 });
   });
 });

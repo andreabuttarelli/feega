@@ -73,3 +73,32 @@ export function ownedBy(entries: Entry[], scope: Scope, agent: string | null): S
 
   return owned;
 }
+
+export type RecentRow = { id: string; at: number; by: By; scope: Scope; agent: string | null; status: Status; line: string };
+
+const wordsOf = (change: Change): string => {
+  switch (change.op) {
+    case OpKind.Remember:
+      return `remembered "${change.text}"`;
+    case OpKind.Update:
+      return `updated "${change.match}" to "${change.text}"`;
+    case OpKind.Forget:
+      return `forgot "${change.match}"`;
+    case OpKind.Edit:
+      return `edited by hand: ${change.note}`;
+  }
+};
+
+export function recentOf(entries: Entry[], count: number): RecentRow[] {
+  return entries
+    .filter((entry): entry is Change => entry.type === 'change')
+    .toReversed()
+    .slice(0, count)
+    .map((change) => {
+      const decided = decisionOf(entries, change.id);
+      const status = decided?.status ?? change.status;
+      const reason = change.status === Status.Refused && change.note ? `: ${change.note}` : '';
+
+      return { id: change.id, at: change.at, by: change.by, scope: change.scope, agent: change.agent, status, line: `${wordsOf(change)}${reason}` };
+    });
+}

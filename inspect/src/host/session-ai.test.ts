@@ -8,6 +8,7 @@ import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
+import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
 import { AgentEventKind, type Launch, type OpenAgent } from './ai/agent-session';
 import { openAcpAgent } from './ai/acp-session';
@@ -84,6 +85,27 @@ describe('the AI panel in the session', () => {
 
     const answer = sent.find((m) => m.kind === ToView.AgentTools);
     expect(answer && answer.kind === ToView.AgentTools && [answer.tools.skills.map((s) => s.name), answer.tools.mcp.map((m) => m.name)]).toEqual([['deploy'], ['db']]);
+    await session.stop();
+  });
+
+  it('shows the memory of an agent, saves what the user types, and gives it to the next chat', async () => {
+    const { send, sent, events, read, session } = setup();
+    const memories = () => sent.flatMap((m) => (m.kind === ToView.Memory ? [m.memory] : []));
+
+    await send({ kind: ToHost.MemoryAsk, slug: 'designer' });
+    await eventually(() => memories().length === 1);
+    const opened = memories()[0];
+    await send({ kind: ToHost.MemorySave, slug: 'designer', scope: Scope.Shared, text: '- the footer stays dark\n', base: opened.shared.version });
+    await eventually(() => memories().length === 2);
+
+    expect(memories()[1].shared.text).toBe('- the footer stays dark\n');
+    expect(read('.feega/MEMORY.md')).toBe('- the footer stays dark\n');
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+
+    expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('- the footer stays dark');
     await session.stop();
   });
 

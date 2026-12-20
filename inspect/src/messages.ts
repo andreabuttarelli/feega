@@ -10,6 +10,8 @@ import type { RunView } from './host/agent-runs/run-view';
 import type { TreeSwitch } from './host/tree-switch';
 import type { ProposedSkill } from './host/ai/skills/skill-proposals';
 import type { AgentTools } from './host/ai/agent-tools-types';
+import type { Scope as MemoryScope } from './memory/memory-log';
+import type { MemoryView } from './memory/memory-view';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
@@ -611,6 +613,9 @@ export enum ToHost {
   AiPolicy = 'ai-policy',
   SkillDecide = 'skill-decide',
   AgentToolsAsk = 'agent-tools-ask',
+  MemoryAsk = 'memory-ask',
+  MemorySave = 'memory-save',
+  MemoryDecide = 'memory-decide',
   AiOpen = 'ai-open',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
@@ -928,6 +933,7 @@ export enum ToView {
   AiEvent = 'ai-event',
   SkillProposals = 'skill-proposals',
   AgentTools = 'agent-tools',
+  Memory = 'memory',
   Located = 'located',
   Undone = 'undone',
   Patch = 'patch',
@@ -1288,6 +1294,9 @@ export type HostMessage =
   | { kind: ToHost.AiPolicy; policy: Policy }
   | { kind: ToHost.SkillDecide; name: string; decision: SkillDecision }
   | { kind: ToHost.AgentToolsAsk; agent: string }
+  | { kind: ToHost.MemoryAsk; slug: string }
+  | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
+  | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
   | { kind: ToHost.AiOpen; chat: string }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
@@ -1449,6 +1458,7 @@ export type ViewMessage =
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
+  | { kind: ToView.Memory; memory: MemoryView }
   | { kind: ToView.Located; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.Patch; at: string; css?: Record<string, string>; text?: string; state?: ElementState; route?: string }
   | { kind: ToView.Undone; redo: boolean; label: string; project?: string; route?: string; viewport?: number; selector?: string }

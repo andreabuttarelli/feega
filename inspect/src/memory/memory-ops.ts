@@ -10,7 +10,8 @@ const BULLET_MARK = /^(?:[-*](?:\s+|$))+/;
 export enum OpKind {
   Remember = 'remember',
   Update = 'update',
-  Forget = 'forget'
+  Forget = 'forget',
+  Edit = 'edit'
 }
 
 export type Op = { kind: OpKind.Remember; text: string } | { kind: OpKind.Update; match: string; text: string } | { kind: OpKind.Forget; match: string };

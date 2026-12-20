@@ -234,6 +234,19 @@ o liste con un modello in più, e in CI sono verdi. Causa: i test leggono la con
 (chiavi Kie, Stripe) invece dei default vuoti. Mossa: sposta `.env` fuori dal worktree prima di
 `vitest`, rimettilo solo per l'e2e.
 
+### `npm ci` rifiuta un lock fuori sync, e macOS non ha `timeout`
+Segnale: `npm ci` in un worktree nuovo cade con `Missing: @feega/host-client@0.0.0 from lock file`.
+Mossa: `npm install --ignore-scripts`, poi `git checkout -- package-lock.json` così il lock non
+finisce nel commit. Un `timeout 300 npx tsc ... | grep errore` su macOS non esegue tsc
+(`command not found`, scartato dal grep) e il silenzio sembra un controllo pulito: lancia tsc senza
+`timeout`, salva il log, e controlla che abbia righe prima di fidarti del filtro.
+
+### Un'attesa breve su una promessa che si risolve da sola è un test che sfarfalla
+Segnale: un test con `waitMs: 20` su una conferma che si risolve subito passa da solo e diventa
+rosso quando la suite gira in parallelo (la gara con il timer la perde la promessa). Mossa: attesa
+lunga (secondi) dove la promessa deve risolversi, attesa corta solo nel test della promessa che non
+si risolve mai.
+
 ## Test: distinguere il tuo difetto dal rumore
 
 ### Un test "lento a intermittenza" può non essere lento affatto

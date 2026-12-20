@@ -53,3 +53,24 @@ export function memoryBlock({ shared, agent, slug }: MemoryTexts): string | null
 
   return parts.length ? [BASE_RULE, ...parts].join('\n\n') : null;
 }
+
+const filled = (text: string): string[] => text.split('\n').filter((line) => line.trim());
+
+export function lineDelta(before: string, after: string): { added: number; removed: number } {
+  const left = new Map<string, number>();
+  for (const line of filled(before)) {
+    left.set(line, (left.get(line) ?? 0) + 1);
+  }
+
+  let added = 0;
+  for (const line of filled(after)) {
+    const count = left.get(line) ?? 0;
+    if (count > 0) {
+      left.set(line, count - 1);
+    } else {
+      added++;
+    }
+  }
+
+  return { added, removed: [...left.values()].reduce((sum, count) => sum + count, 0) };
+}

@@ -11,6 +11,8 @@ const TAINTED: ChatFacts = { slug: 'designer', taint: 'it read the web' };
 
 type Rig = { chats?: Record<string, ChatFacts>; answer?: () => Promise<boolean>; waitMs?: number };
 
+const told: (string | null)[] = [];
+
 function rig({ chats = { c1: CLEAN }, answer = async () => true, waitMs = 5000 }: Rig = {}) {
   const root = mkdtempSync(join(tmpdir(), 'memory-host-'));
   const questions: string[] = [];
@@ -22,7 +24,8 @@ function rig({ chats = { c1: CLEAN }, answer = async () => true, waitMs = 5000 }
     confirm: async (question) => (questions.push(question), answer()),
     now: () => ++clock,
     newId: () => `m${++ids}`,
-    waitMs
+    waitMs,
+    changed: (slug) => void told.push(slug)
   });
   const file = (name: string) => readFileSync(join(root, name), 'utf8');
   const log = () => parseLog(file(LOG_FILE));
@@ -156,5 +159,78 @@ describe('the taint rule', () => {
 
     expect(out).toEqual({ file: '.feega/agents/designer/MEMORY.md', notes: ['prefers 8px spacing'] });
     expect(t.questions).toEqual([]);
+  });
+});
+
+describe('the memory panel', () => {
+  it('shows both files with a version each, the changes waiting and the recent ones', async () => {
+    const t = rig({ chats: { c1: CLEAN, c2: TAINTED }, answer: () => new Promise<boolean>(() => undefined), waitMs: 20 });
+    await t.host.write(remember('prefers 8px spacing'));
+    await t.host.write(remember('ships on Fridays', Scope.Shared));
+    await t.host.write(remember('the CEO wants red', Scope.Shared, 'c2'));
+
+    const view = await t.host.view('designer');
+
+    expect(view.agent).toMatchObject({ file: '.feega/agents/designer/MEMORY.md', text: '- prefers 8px spacing\n' });
+    expect(view.shared).toMatchObject({ file: '.feega/MEMORY.md', text: '- ships on Fridays\n' });
+    expect(view.agent.version).not.toBe(view.shared.version);
+    expect(view.pending).toMatchObject([{ line: 'remembered "the CEO wants red"', taint: 'it read the web' }]);
+    expect(view.recent.map((row) => row.line)).toEqual(['remembered "the CEO wants red"', 'remembered "ships on Fridays"', 'remembered "prefers 8px spacing"']);
+  });
+
+  it('keeps what the user types, and logs it as an edit by hand', async () => {
+    const t = rig();
+    const before = await t.host.view('designer');
+
+    const view = await t.host.edit({ slug: 'designer', scope: Scope.Agent, text: '- prefers 8px spacing\n- never use red\n', base: before.agent.version });
+
+    expect(t.file('.feega/agents/designer/MEMORY.md')).toBe('- prefers 8px spacing\n- never use red\n');
+    expect(view.agent.text).toBe('- prefers 8px spacing\n- never use red\n');
+    expect(view.notice).toBeNull();
+    expect(t.log().at(-1)).toMatchObject({ type: 'change', by: 'user', op: 'edit', scope: Scope.Agent, agent: 'designer', note: '+2 -0 lines' });
+  });
+
+  it('does not overwrite a note the agent saved while the user was typing', async () => {
+    const t = rig();
+    const opened = await t.host.view('designer');
+    await t.host.write(remember('saved while you typed'));
+
+    const view = await t.host.edit({ slug: 'designer', scope: Scope.Agent, text: '- what the user typed\n', base: opened.agent.version });
+
+    expect(t.file('.feega/agents/designer/MEMORY.md')).toBe('- saved while you typed\n');
+    expect(view.notice).toMatch(/changed/i);
+    expect(view.agent.text).toBe('- saved while you typed\n');
+  });
+
+  it('makes a note the user edited safe from the agent', async () => {
+    const t = rig();
+    await t.host.write(remember('prefers 8px spacing'));
+    const opened = await t.host.view('designer');
+    await t.host.edit({ slug: 'designer', scope: Scope.Agent, text: '- prefers 8px spacing, except cards\n', base: opened.agent.version });
+
+    const out = await t.host.write({ chat: 'c1', scope: Scope.Agent, op: { kind: OpKind.Forget, match: '8px' } });
+
+    expect(out).toMatchObject({ outcome: Outcome.Refused });
+  });
+
+  it('refuses a name that leaves the agents folder', async () => {
+    const t = rig();
+
+    const view = await t.host.edit({ slug: '..', scope: Scope.Agent, text: '- x\n', base: '' });
+
+    expect(view.notice).not.toBeNull();
+    expect(existsSync(join(t.root, '.feega'))).toBe(false);
+  });
+});
+
+describe('telling the panel', () => {
+  it('says which agent a change belongs to, whether it landed or is waiting', async () => {
+    told.length = 0;
+    const t = rig({ chats: { c1: CLEAN, c2: TAINTED }, answer: () => new Promise<boolean>(() => undefined), waitMs: 20 });
+
+    await t.host.write(remember('one'));
+    await t.host.write(remember('two', Scope.Agent, 'c2'));
+
+    expect(told).toEqual(['designer', 'designer']);
   });
 });
