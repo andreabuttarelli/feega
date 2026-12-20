@@ -18,9 +18,10 @@
   .line {
     --hero-gutters: 40px;
     --line-ems: 11.6;
+    --desktop-scale: 0.75em;
     display: block;
     font-weight: 500;
-    font-size: min(1em, calc((100vw - var(--hero-gutters)) / var(--line-ems)));
+    font-size: min(var(--desktop-scale), calc((100vw - var(--hero-gutters)) / var(--line-ems)));
     white-space: nowrap;
   }
 
