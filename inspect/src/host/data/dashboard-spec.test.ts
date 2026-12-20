@@ -48,7 +48,7 @@ describe('parseDashboard', () => {
   });
 
   it('rejects an unknown block kind and lists the valid ones', () => {
-    expect(problem({ title: 'x', blocks: [{ kind: 'script', code: 'alert(1)' }] })).toMatch(/blocks\[0\].kind must be one of metric, chart, table, list, markdown/);
+    expect(problem({ title: 'x', blocks: [{ kind: 'script', code: 'alert(1)' }] })).toMatch(/blocks\[0\].kind must be one of metric, chart, funnel, breakdown, cohort, top, donut, table, list, markdown/);
   });
 
   it('points at the block that is wrong', () => {
@@ -60,7 +60,7 @@ describe('parseDashboard', () => {
   });
 
   it('rejects an unknown source kind', () => {
-    expect(problem({ title: 'x', blocks: [{ kind: 'table', source: { kind: 'postgres' } }] })).toMatch(/collection or file/);
+    expect(problem({ title: 'x', blocks: [{ kind: 'table', source: { kind: 'postgres' } }] })).toMatch(/collection, file, flows, checks or analytics/);
   });
 
   it('rejects a file path that leaves the repository', () => {

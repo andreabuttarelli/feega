@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DataKind, EMPTY_HINT, isEmpty, keptSelection, matching, type DataLists } from './data-mode';
+import { DataKind, EMPTY_HINT, isEmpty, keptSelection, matching, movedBefore, type DataLists } from './data-mode';
 
 const lists = (over: Partial<DataLists> = {}): DataLists => ({
   tables: [{ id: 'posts', title: 'Posts' }],
@@ -43,5 +43,19 @@ describe('data mode lists', () => {
 
   it('tells the user an agent can make a view', () => {
     expect(EMPTY_HINT).toMatch(/ask your agent for a dashboard of/i);
+  });
+});
+
+describe('moving a view in the list', () => {
+  const ids = ['a', 'b', 'c'];
+
+  it('takes the place of the view it is dropped on', () => {
+    expect(movedBefore(ids, 'c', 'a')).toEqual(['c', 'a', 'b']);
+    expect(movedBefore(ids, 'a', 'c')).toEqual(['b', 'c', 'a']);
+  });
+
+  it('changes nothing when dropped on itself or on something unknown', () => {
+    expect(movedBefore(ids, 'a', 'a')).toEqual(ids);
+    expect(movedBefore(ids, 'a', 'x')).toEqual(ids);
   });
 });

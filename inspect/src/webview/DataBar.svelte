@@ -5,9 +5,11 @@
   import Table2 from '@lucide/svelte/icons/table-2';
   import { DataKind, EMPTY_LINE, isEmpty, matching, type DataLists, type DataSelection } from './data-mode';
 
-  type Props = { lists: DataLists; selection: DataSelection | null; onpick: (selection: DataSelection) => void };
+  type Props = { lists: DataLists; selection: DataSelection | null; onpick: (selection: DataSelection) => void; onmove?: (dragged: string, onto: string) => void };
 
-  let { lists, selection, onpick }: Props = $props();
+  let { lists, selection, onpick, onmove = () => undefined }: Props = $props();
+
+  let dragged: string | null = null;
 
   let query = $state('');
 
@@ -37,8 +39,8 @@
         <h3>Views</h3>
         <ul>
           {#each shown.views as view (`${view.kind}:${view.id}`)}
-            <li>
-              <button type="button" class:on={isOn(view.kind, view.id)} data-testid="data-view-item" data-id={view.id} onclick={() => onpick({ kind: view.kind, id: view.id })}>
+            <li ondragover={(event) => event.preventDefault()} ondrop={(event) => (event.preventDefault(), dragged && onmove(dragged, view.id), (dragged = null))}>
+              <button type="button" class:on={isOn(view.kind, view.id)} draggable="true" ondragstart={() => (dragged = view.id)} data-testid="data-view-item" data-id={view.id} onclick={() => onpick({ kind: view.kind, id: view.id })}>
                 {#if view.kind === DataKind.Dashboard}<LayoutDashboard size={14} />{:else}<ChartColumn size={14} />{/if}
                 <span class="title">{view.title}</span>
               </button>

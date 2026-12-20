@@ -3,22 +3,30 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { markdown } from './ai-markdown';
+  import DashChart from './DashChart.svelte';
+  import DashControls from './DashControls.svelte';
   import { ResultKind, type DashboardResult } from '../host/data/dashboard-run';
-  import { ChartType, type Row } from '../host/data/data-model';
-  import { chartBox, label, plotOf, text } from './data-view';
+  import type { ControlState } from '../host/data/dashboard-controls';
+  import { arcsOf, compact, sparkOf } from './dashboard-charts';
+  import { label, text } from './data-view';
+  import { SortDir, nextSorting, sortedRows, type Sorting } from './sorted-rows';
 
-  type Props = { result: DashboardResult; onrefresh: () => void };
+  type Props = { result: DashboardResult; onrefresh: () => void; oncontrols?: (state: ControlState) => void };
 
-  let { result, onrefresh }: Props = $props();
+  let { result, onrefresh, oncontrols = () => undefined }: Props = $props();
 
   const NO_VALUE = '–';
+  const SPARK = { w: 100, h: 24 };
+  const DONUT = { radius: 60, inner: 38 };
+  const PERCENT = 100;
 
-  let hovered = $state<{ block: number; point: number } | null>(null);
+  let sorting = $state<Record<number, Sorting>>({});
 
-  const pointsAsRows = (points: { x: string; y: number }[]): Row[] => points.map((p) => ({ x: p.x, y: p.y }));
   const numberOf = (value: number | null) => (value === null ? NO_VALUE : Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
   const deltaOf = (delta: number) => `${delta > 0 ? '+' : ''}${delta}%`;
-  const tick = (name: string) => (name.length > 10 ? name.slice(5) : name);
+  const entries = $derived(result.blocks.map((block, index) => ({ block, index, heading: block.section && block.section !== result.blocks[index - 1]?.section ? block.section : null })));
+  const arrow = (sort: Sorting | undefined, column: string) => (sort?.column === column ? (sort.dir === SortDir.Asc ? ' ↑' : ' ↓') : '');
+  const ariaSort = (sort: Sorting | undefined, column: string) => (sort?.column === column ? (sort.dir === SortDir.Asc ? 'ascending' : 'descending') : 'none');
 </script>
 
 <div class="dash" data-testid="dashboard-view">
@@ -30,18 +38,26 @@
     <button type="button" class="refresh" title="Refresh" aria-label="Refresh" data-testid="dashboard-refresh" onclick={onrefresh}><RefreshCw size={14} /></button>
   </header>
 
+  {#if result.controls}
+    <DashControls spec={result.controls} current={result.state} options={result.options} onchange={oncontrols} />
+  {/if}
+
   <div class="grid">
-    {#each result.blocks as block, index (index)}
+    {#each entries as { block, index, heading } (index)}
+      {#if heading}<h3 class="section" data-testid="dashboard-section">{heading}</h3>{/if}
       {#if block.kind === ResultKind.Metric}
-        <section class="tile" data-testid="block-metric">
+        <section class="tile" style={`--span: ${block.span}`} data-testid="block-metric">
           <span class="cap">{block.title}</span>
           <span class="value">{numberOf(block.value)}</span>
           {#if block.delta !== null}
             <span class="delta" class:down={block.delta < 0} data-testid="block-delta">{#if block.delta < 0}<ArrowDownRight size={13} />{:else}<ArrowUpRight size={13} />{/if}{deltaOf(block.delta)}</span>
           {/if}
+          {#if block.spark && block.spark.length > 1}
+            <svg class="spark" viewBox={`0 0 ${SPARK.w} ${SPARK.h}`} preserveAspectRatio="none" aria-hidden="true" data-testid="block-spark"><path d={sparkOf(block.spark, SPARK.w, SPARK.h)} /></svg>
+          {/if}
         </section>
       {:else}
-        <section class="card" data-testid={`block-${block.kind}`}>
+        <section class="card" style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
           {#if block.title}<h3>{block.title}</h3>{/if}
           {#if block.kind === ResultKind.Error}
             <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
@@ -59,10 +75,10 @@
             {#if block.rows.length}
               <div class="scroll">
                 <table>
-                  <thead><tr>{#each block.columns as column (column)}<th>{label(column)}</th>{/each}</tr></thead>
+                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}</tr></thead>
                   <tbody>
-                    {#each block.rows as row, i (i)}
-                      <tr>{#each block.columns as column (column)}<td>{text(row[column])}</td>{/each}</tr>
+                    {#each sortedRows(block.rows, sorting[index] ?? null) as row, i (i)}
+                      <tr>{#each block.columns as column (column)}<td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>{/each}</tr>
                     {/each}
                   </tbody>
                 </table>
@@ -71,31 +87,52 @@
               <p class="none">No rows.</p>
             {/if}
           {:else if block.kind === ResultKind.Chart}
-            {@const plot = plotOf(pointsAsRows(block.points), 'x', 'y')}
-            {#if block.points.length}
-              <svg viewBox={`0 0 ${chartBox.w} ${chartBox.h}`} role="img" aria-label={block.title || result.title} onpointerleave={() => (hovered = null)}>
-                {#each plot.ticks as t (t.y)}
-                  <line x1={chartBox.left} x2={chartBox.w - chartBox.right} y1={t.y} y2={t.y} class="rule" />
-                  <text x={chartBox.left - 8} y={t.y + 4} class="axis" text-anchor="end">{t.text}</text>
-                {/each}
-                {#if block.chart === ChartType.Bar}
-                  {#each plot.points as p, i (i)}
-                    <rect x={p.x - plot.step * 0.32} y={p.y} width={plot.step * 0.64} height={plot.floor - p.y} rx="3" class="bar" class:hot={hovered?.block === index && hovered.point === i} onpointerenter={() => (hovered = { block: index, point: i })} role="presentation" />
-                  {/each}
-                {:else}
-                  <path d={plot.points.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ')} class="stroke" />
-                  {#each plot.points as p, i (i)}<circle cx={p.x} cy={p.y} r={hovered?.block === index && hovered.point === i ? 5 : 3} class="dot" onpointerenter={() => (hovered = { block: index, point: i })} role="presentation" />{/each}
-                {/if}
-                {#each plot.points as p, i (i)}
-                  {#if plot.points.length <= 8 || i % Math.ceil(plot.points.length / 8) === 0}<text x={p.x} y={chartBox.h - 8} class="axis" text-anchor="middle">{tick(p.name)}</text>{/if}
-                {/each}
-                {#if hovered?.block === index}
-                  {@const p = plot.points[hovered.point]}
-                  <g class="tip" transform={`translate(${Math.min(Math.max(p.x, 60), chartBox.w - 60)},${Math.max(p.y - 12, 22)})`}><rect x="-48" y="-18" width="96" height="22" rx="6" /><text text-anchor="middle" y="-3">{p.name}: {text(p.value)}</text></g>
-                {/if}
-              </svg>
+            <DashChart labels={block.labels} series={block.series} chart={block.chart} title={block.title || result.title} />
+          {:else if block.kind === ResultKind.Funnel}
+            <ol class="funnel">
+              {#each block.steps as step (step.label)}
+                <li data-testid="funnel-step">
+                  <span class="row"><span>{step.label}</span><span><strong>{step.count.toLocaleString()}</strong>{#if step.step !== null}<span class="muted"> · {step.step}% of the step before</span>{/if}</span></span>
+                  <span class="meter"><i style={`width: ${step.overall}%`}></i></span>
+                </li>
+              {/each}
+            </ol>
+          {:else if block.kind === ResultKind.Top}
+            {@const peak = Math.max(1, ...block.items.map((item) => item.value))}
+            <ol class="top">
+              {#each block.items as item (item.label)}
+                <li data-testid="top-item">
+                  <span class="row"><span>{item.label}</span><span><strong>{compact(item.value)}</strong>{#if item.delta !== null}<span class="muted"> {deltaOf(item.delta)}</span>{/if}</span></span>
+                  <span class="meter"><i style={`width: ${(item.value / peak) * PERCENT}%`}></i></span>
+                </li>
+              {:else}
+                <li class="none">No rows.</li>
+              {/each}
+            </ol>
+          {:else if block.kind === ResultKind.Donut}
+            {@const arcs = arcsOf(block.slices, DONUT.radius, DONUT.inner)}
+            {#if arcs.length}
+              <div class="donut">
+                <svg viewBox={`0 0 ${DONUT.radius * 2} ${DONUT.radius * 2}`} role="img" aria-label={block.title}>{#each arcs as arc (arc.label)}<path d={arc.d} fill={arc.colour} />{/each}</svg>
+                <ul>{#each arcs as arc (arc.label)}<li data-testid="donut-slice"><i style={`--c: ${arc.colour}`}></i>{arc.label} <span class="sub">{arc.share}%</span></li>{/each}</ul>
+              </div>
             {:else}
               <p class="none">No numbers to draw.</p>
+            {/if}
+          {:else if block.kind === ResultKind.Cohort}
+            {#if block.rows.length}
+              <div class="scroll cohort">
+                <table>
+                  <thead><tr><th>Cohort</th>{#each block.periods as period (period)}<th>{period}</th>{/each}</tr></thead>
+                  <tbody>
+                    {#each block.rows as row (row.cohort)}
+                      <tr><td>{row.cohort}</td>{#each row.cells as cell, i (i)}<td class={cell === null ? 'empty' : 'cell'} style={cell === null ? '' : `--v: ${cell}`} data-testid="cohort-cell">{cell === null ? NO_VALUE : `${cell}%`}</td>{/each}</tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else}
+              <p class="none">No rows.</p>
             {/if}
           {/if}
         </section>
@@ -156,8 +193,36 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 12px;
+    container-type: inline-size;
+  }
+
+  .grid > * {
+    grid-column: span var(--span, 12);
+  }
+
+  @container (max-width: 720px) {
+    .grid > * {
+      grid-column: span min(12, calc(var(--span, 12) * 2));
+    }
+  }
+
+  @container (max-width: 480px) {
+    .grid > * {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .grid > .section {
+    grid-column: 1 / -1;
+    margin: 12px 0 0;
+    padding-top: 4px;
+    color: var(--ui-text-3);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
 
   .tile,
@@ -177,7 +242,6 @@
   }
 
   .card {
-    grid-column: 1 / -1;
     padding: 16px;
   }
 
@@ -268,47 +332,117 @@
     white-space: nowrap;
   }
 
-  svg {
+  .spark {
     display: block;
     width: 100%;
-    height: auto;
+    height: 24px;
+    margin-top: 4px;
+    overflow: visible;
   }
 
-  .rule {
-    stroke: var(--ui-divider);
-  }
-
-  .axis {
-    fill: var(--ui-text-3);
-    font-size: 10.5px;
-  }
-
-  .stroke {
+  .spark path {
     fill: none;
     stroke: var(--ui-accent);
-    stroke-width: 2;
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
   }
 
-  .dot,
-  .bar {
-    fill: var(--ui-accent);
+  th.sortable {
+    cursor: pointer;
+    user-select: none;
   }
 
-  .bar {
-    opacity: 0.75;
+  th.sortable:hover {
+    color: var(--ui-text);
   }
 
-  .bar.hot {
-    opacity: 1;
+  .funnel,
+  .top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  .tip rect {
-    fill: var(--ui-text);
+  .funnel li,
+  .top li {
+    display: grid;
+    gap: 4px;
   }
 
-  .tip text {
-    fill: var(--ui-panel);
-    font-size: 10.5px;
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .row .muted {
+    color: var(--ui-text-3);
+  }
+
+  .meter {
+    display: flex;
+    justify-content: flex-start;
+    height: 8px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    overflow: hidden;
+  }
+
+  .meter i {
+    display: block;
+    margin: 0;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--ui-accent);
+  }
+
+  .donut {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .donut svg {
+    width: 120px;
+    height: 120px;
+    flex: none;
+  }
+
+  .donut ul {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .donut li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .donut li i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--c);
+  }
+
+  .cohort td.cell {
+    text-align: center;
+    background: color-mix(in srgb, var(--ui-accent) calc(var(--v, 0) * 0.7%), transparent);
+  }
+
+  .cohort td.empty {
+    text-align: center;
+    color: var(--ui-text-3);
   }
 
   .md :global(h1),

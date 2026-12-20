@@ -72,11 +72,12 @@
   import DataBar from './DataBar.svelte';
   import DataHome from './DataHome.svelte';
   import DashboardView from './DashboardView.svelte';
-  import { DataKind, keptSelection, type DataLists, type DataSelection } from './data-mode';
+  import { DataKind, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
   import type { DashboardRow } from '../host/data/dashboard-store';
+  import type { ControlState } from '../host/data/dashboard-controls';
   import { EMPTY_NAV, NavTargetKind, type Nav, type NavTarget } from '../host/nav/nav-spec';
-  import { orderedBy, pageSections } from '../host/nav/nav-ops';
+  import { orderedBy } from '../host/nav/nav-ops';
   import { dropPin, livePins, unpinned } from './nav-pins';
   import { highlightSelector } from './data-view';
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
@@ -1138,6 +1139,7 @@ import { canvasSurface } from './canvas-surface';
   let collectionSets = $state<CollectionView[]>([]);
   let dashboards = $state<DashboardRow[]>([]);
   let nav = $state<Nav>(EMPTY_NAV);
+  let dashboardControls = $state<Record<string, ControlState>>({});
   let dashboardResults = $state<Record<string, DashboardResult>>({});
   let dataAt = $state<DataSelection | null>(null);
   let collectionsListed = $state(false);
@@ -2886,7 +2888,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && toHost({ kind: ToHost.DashboardRun, id: dataAt.id }))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
+    [ToView.FilesChanged]: (m) => (m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm), void pictures.poke()),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
@@ -2952,7 +2954,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DashboardList]: (m) => (dashboards = m.dashboards),
     [ToView.NavState]: (m) => (nav = m.nav),
-    [ToView.DashboardResult]: (m) => (dashboardResults = { ...dashboardResults, [m.result.id]: m.result }),
+    [ToView.DashboardResult]: (m) => ((dashboardResults = { ...dashboardResults, [m.result.id]: m.result }), (dashboardControls = { ...dashboardControls, [m.result.id]: m.result.state })),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
     [ToView.InvitePrepared]: () => undefined,
     [ToView.InviteAccountState]: () => undefined,
@@ -3066,6 +3068,10 @@ import { canvasSurface } from './canvas-surface';
     savePrefs();
   }
 
+  function runDashboard(id: string, controls: ControlState | undefined = dashboardControls[id]) {
+    toHost({ kind: ToHost.DashboardRun, id, ...(controls && { controls }) });
+  }
+
   function loadData() {
     toHost({ kind: ToHost.Data });
     toHost({ kind: ToHost.Dashboards });
@@ -3078,7 +3084,6 @@ import { canvasSurface } from './canvas-surface';
   });
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
 
-  const pageOrder = $derived(pageSections(listedPages, (page) => page.route, nav.pages).flatMap((section) => section.pages.map((page) => page.route)));
   const railPins = $derived(livePins(nav, { views: dataLists.views.map((v) => v.id), tables: dataLists.tables.map((t) => t.id), pages: listedPages.map((page) => page.route) }));
   const pinActive = $derived<NavTarget | null>(editorMode === EditorMode.Data && dataAt ? { kind: dataAt.kind === DataKind.Table ? NavTargetKind.Table : NavTargetKind.View, id: dataAt.id } : null);
 
@@ -3098,7 +3103,7 @@ import { canvasSurface } from './canvas-surface';
 
   function pickData(next: DataSelection) {
     dataAt = next;
-    next.kind === DataKind.Dashboard && toHost({ kind: ToHost.DashboardRun, id: next.id });
+    next.kind === DataKind.Dashboard && runDashboard(next.id);
     next.kind === DataKind.View && ((dataOpen = next.id), (dataOutcomes = {}), (dataBusy = true), toHost({ kind: ToHost.DataRun, id: next.id }));
   }
 
@@ -4651,7 +4656,7 @@ import { canvasSurface } from './canvas-surface';
   </header>
   <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
     {#if row.left === LeftPanel.Tables}
-      <DataBar lists={dataLists} selection={dataAt} onpick={pickData} />
+      <DataBar lists={dataLists} selection={dataAt} onpick={pickData} onmove={(dragged, onto) => writeNav({ ...nav, views: movedBefore(dataLists.views.map((v) => v.id), dragged, onto) })} />
     {:else if row.left === LeftPanel.Collections}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else if row.left === LeftPanel.Editor}
@@ -4667,7 +4672,7 @@ import { canvasSurface } from './canvas-surface';
     <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
       {#snippet pages()}
       <ProjectMenu workspace={workspaceView} onpick={(app) => ((url = ''), toHost({ kind: ToHost.PickApp, app, route }))} />
-      <PagesList onwarm={(route) => (warmRoute = route)} order={pageOrder} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) })} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
+      <PagesList onwarm={(route) => (warmRoute = route)} pagesNav={nav.pages} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) })} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
       <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}
       {#snippet layersTree()}
@@ -5029,7 +5034,7 @@ import { canvasSurface } from './canvas-surface';
     <div class="agents-main" data-testid="data-main">
       {#if dataAt?.kind === DataKind.Dashboard}
         {#if dashboardResults[dataAt.id]}
-          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && toHost({ kind: ToHost.DashboardRun, id: dataAt.id })} />
+          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}

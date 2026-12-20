@@ -2,7 +2,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { VIEW_INSTRUCTIONS, viewTools } from './view-tools';
+
+const growth = JSON.parse(readFileSync(new URL('../../../inspect/test/fixtures/analytics/dashboard.json', import.meta.url), 'utf8'));
 
 const notes = { title: 'Notes', blocks: [{ kind: 'markdown', text: '# Hi' }] };
 
@@ -30,6 +33,17 @@ describe('view tools', () => {
     expect(await tools.feega_view_list.run({})).toEqual({ views: [] });
   });
 
+  it('saves a full analytics dashboard with grid, controls and every analytics block', async () => {
+    expect(await tools.feega_view_create.run({ id: 'growth', view: growth })).toEqual({ id: 'growth', file: '.feega/views/growth.json' });
+  });
+
+  it('rejects a dashboard with the block and the reason', async () => {
+    const view = { ...growth, blocks: [{ kind: 'funnel', source: { kind: 'flows' }, stage: 'kind', steps: ['open'] }] };
+
+    await expect(tools.feega_view_create.run({ id: 'bad', view })).rejects.toThrow('blocks[0].steps needs at least two values of the stage column');
+    await expect(tools.feega_view_create.run({ id: 'bad', view: { ...growth, controls: { ranges: ['7d'], range: '90d' } } })).rejects.toThrow('controls.range must be one of the ranges offered: 7d');
+  });
+
   it('refuses to create over an existing view, and to update a missing one', async () => {
     await tools.feega_view_create.run({ id: 'notes', view: notes });
 
@@ -42,7 +56,7 @@ describe('view tools', () => {
 
     await tools.feega_view_update.run({ id: 'notes', view: { ...notes, title: 'Renamed' } });
 
-    expect(await tools.feega_view_get.run({ id: 'notes' })).toEqual({ id: 'notes', view: { title: 'Renamed', description: '', blocks: [{ kind: 'markdown', title: undefined, text: '# Hi', path: undefined }] } });
+    expect(await tools.feega_view_get.run({ id: 'notes' })).toEqual({ id: 'notes', view: { title: 'Renamed', description: '', controls: null, blocks: [{ kind: 'markdown', title: undefined, span: undefined, section: undefined, text: '# Hi', path: undefined }] } });
   });
 
   it('deletes a view and says when there is none', async () => {
@@ -61,7 +75,7 @@ describe('view tools', () => {
   });
 
   it('teaches the agent the spec, with no code in a view', () => {
-    expect(VIEW_INSTRUCTIONS).toMatch(/metric, chart, table, list, markdown/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/metric, chart, funnel, breakdown, cohort, top, donut, table, list, markdown/);
     expect(VIEW_INSTRUCTIONS).toMatch(/never code/i);
     expect(tools.feega_view_create.description).toContain(VIEW_INSTRUCTIONS);
   });

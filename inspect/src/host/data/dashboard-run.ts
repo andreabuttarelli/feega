@@ -1,59 +1,69 @@
-import { Agg, BlockKind, type Block, type BlockSource, type Dashboard } from './dashboard-spec';
-import { ChartType, type Cell, type Row } from './data-model';
+import { Interval, initialControls, type ControlState, type ControlsSpec } from './dashboard-controls';
+import { groupedValues, rowsIn, spansOf, timeSeries, valueOf, withFilters, type Series, type Spans } from './dashboard-query';
+import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, type Metric } from './dashboard-spec';
+import type { Cell, Row } from './data-model';
 
 export enum ResultKind {
   Metric = 'metric',
   Chart = 'chart',
+  Funnel = 'funnel',
   Table = 'table',
+  Cohort = 'cohort',
+  Top = 'top',
+  Donut = 'donut',
   List = 'list',
   Markdown = 'markdown',
   Error = 'error'
 }
 
-export type ChartPoint = { x: string; y: number };
+export type FunnelStep = { label: string; count: number; step: number | null; overall: number };
+export type CohortRow = { cohort: string; cells: (number | null)[] };
+export type Ranked = { label: string; value: number; delta: number | null };
+export type ChartSeries = Series & { dashed?: boolean };
 
-export type BlockResult =
-  | { kind: ResultKind.Metric; title: string; value: number | null; delta: number | null }
-  | { kind: ResultKind.Chart; title: string; chart: ChartType; points: ChartPoint[] }
+type Body =
+  | { kind: ResultKind.Metric; title: string; value: number | null; delta: number | null; spark: number[] | null }
+  | { kind: ResultKind.Chart; title: string; chart: ChartStyle; labels: string[]; series: ChartSeries[] }
+  | { kind: ResultKind.Funnel; title: string; steps: FunnelStep[] }
   | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[] }
+  | { kind: ResultKind.Cohort; title: string; periods: string[]; rows: CohortRow[] }
+  | { kind: ResultKind.Top; title: string; items: Ranked[] }
+  | { kind: ResultKind.Donut; title: string; slices: { label: string; value: number }[] }
   | { kind: ResultKind.List; title: string; items: { label: string; subtitle?: string }[] }
   | { kind: ResultKind.Markdown; title: string; text: string }
   | { kind: ResultKind.Error; title: string; problem: string };
 
-export type DashboardResult = { id: string; title: string; description: string; blocks: BlockResult[]; at: number };
+export type BlockResult = Body & { span: number; section?: string };
 
-type Deps = { read: (source: BlockSource) => Promise<Row[]>; readText: (path: string) => Promise<string>; now: () => number };
+export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number };
+
+export type RunDeps = { read: (source: BlockSource) => Promise<Row[]>; readText: (path: string) => Promise<string>; now: () => number };
+
+type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText'] };
 
 const DAY_MS = 86_400_000;
 const PERCENT = 100;
 const TENTH = 10;
+const TOP_DEFAULT = 5;
+const FULL_ROW = 12;
+
+const SPAN: Record<BlockKind, number> = {
+  [BlockKind.Metric]: 3,
+  [BlockKind.Chart]: FULL_ROW,
+  [BlockKind.Funnel]: 6,
+  [BlockKind.Breakdown]: FULL_ROW,
+  [BlockKind.Cohort]: FULL_ROW,
+  [BlockKind.Top]: 6,
+  [BlockKind.Donut]: 4,
+  [BlockKind.Table]: FULL_ROW,
+  [BlockKind.List]: 6,
+  [BlockKind.Markdown]: FULL_ROW
+};
 
 const num = (cell: Cell | undefined): number | null => (typeof cell === 'number' && Number.isFinite(cell) ? cell : null);
 const show = (cell: Cell | undefined): string => (cell === null || cell === undefined ? '' : String(cell));
-
-const AGGREGATE: Record<Agg, (values: number[]) => number> = {
-  [Agg.Count]: (values) => values.length,
-  [Agg.Sum]: (values) => values.reduce((total, v) => total + v, 0),
-  [Agg.Avg]: (values) => (values.length ? AGGREGATE[Agg.Sum](values) / values.length : 0),
-  [Agg.Min]: (values) => Math.min(...values),
-  [Agg.Max]: (values) => Math.max(...values)
-};
-
-function valueOf(rows: Row[], agg: Agg, field?: string): number | null {
-  if (agg === Agg.Count) {
-    return rows.length;
-  }
-  const values = rows.flatMap((row) => num(row[field ?? ''])?.valueOf() ?? []);
-
-  return values.length ? AGGREGATE[agg](values) : null;
-}
-
-const within = (rows: Row[], by: string, from: number, to: number) =>
-  rows.filter((row) => {
-    const time = Date.parse(show(row[by]));
-
-    return time > from && time <= to;
-  });
+const round = (value: number) => Math.round(value * TENTH) / TENTH;
+const change = (value: number | null, before: number | null) => (value === null || !before ? null : round(((value - before) / before) * PERCENT));
 
 function sortedBy(rows: Row[], sort: string): Row[] {
   const [column, dir] = sort.split(' ');
@@ -61,63 +71,159 @@ function sortedBy(rows: Row[], sort: string): Row[] {
 
   return [...rows].sort((a, b) => {
     const [x, y] = [a[column], b[column]];
-    if (typeof x === 'number' && typeof y === 'number') {
-      return (x - y) * sign;
-    }
 
-    return show(x).localeCompare(show(y)) * sign;
+    return typeof x === 'number' && typeof y === 'number' ? (x - y) * sign : show(x).localeCompare(show(y)) * sign;
   });
 }
 
-const BLOCKS: { [K in BlockKind]: (block: Extract<Block, { kind: K }>, rows: Row[], deps: Deps) => BlockResult | Promise<BlockResult> } = {
-  [BlockKind.Metric]: (block, rows, deps) => {
+type Scoped = { now: Row[]; before: Row[] | null };
+
+type Data = Exclude<Block, { kind: BlockKind.Markdown }>;
+
+function scope(block: Data, rows: Row[], { state, spans }: Context): Scoped {
+  const kept = withFilters(withFilters(rows, block.where ?? {}), state.filters);
+  const by = 'by' in block ? block.by : undefined;
+  if (!by) {
+    return { now: kept, before: null };
+  }
+
+  return { now: rowsIn(kept, by, spans.current), before: state.compare ? rowsIn(kept, by, spans.previous) : null };
+}
+
+const metricLabel = (metric: Metric) => metric.label ?? (metric.field ? `${metric.agg} ${metric.field}` : 'Count');
+
+type Run<K extends BlockKind> = (block: Extract<Block, { kind: K }>, rows: Row[], ctx: Context) => Body | Promise<Body>;
+
+const BLOCKS: { [K in BlockKind]: Run<K> } = {
+  [BlockKind.Metric]: (block, rows, ctx) => {
     const title = block.title ?? '';
-    if (!block.days || !block.by) {
-      return { kind: ResultKind.Metric, title, value: valueOf(rows, block.agg, block.field), delta: null };
+    if (block.days && block.by) {
+      const span = block.days * DAY_MS;
+      const kept = withFilters(withFilters(rows, block.where ?? {}), ctx.state.filters);
+      const inside = (from: number, to: number) => kept.filter((row) => Date.parse(show(row[block.by!])) > from && Date.parse(show(row[block.by!])) <= to);
+      const value = valueOf(inside(ctx.now - span, ctx.now), block.agg, block.field);
+
+      return { kind: ResultKind.Metric, title, value, delta: change(value, valueOf(inside(ctx.now - 2 * span, ctx.now - span), block.agg, block.field)), spark: null };
     }
-    const now = deps.now();
-    const span = block.days * DAY_MS;
-    const value = valueOf(within(rows, block.by, now - span, now), block.agg, block.field);
-    const before = valueOf(within(rows, block.by, now - 2 * span, now - span), block.agg, block.field);
-    const delta = value === null || !before ? null : Math.round(((value - before) / before) * PERCENT * TENTH) / TENTH;
+    const { now, before } = scope(block, rows, ctx);
+    const value = valueOf(now, block.agg, block.field);
+    const spark = block.by ? timeSeries(now, { by: block.by, interval: Interval.Day, agg: block.agg, field: block.field }, ctx.spans.current).series[0].values : null;
 
-    return { kind: ResultKind.Metric, title, value, delta };
+    return { kind: ResultKind.Metric, title, value, delta: before ? change(value, valueOf(before, block.agg, block.field)) : null, spark };
   },
-  [BlockKind.Chart]: (block, rows) => ({
-    kind: ResultKind.Chart,
-    title: block.title ?? '',
-    chart: block.chart,
-    points: rows.flatMap((row) => {
-      const y = num(row[block.y]);
+  [BlockKind.Chart]: (block, rows, ctx) => {
+    const title = block.title ?? '';
+    if (block.by) {
+      const { now, before } = scope(block, rows, ctx);
+      const query = { by: block.by, interval: block.interval, agg: block.agg, field: block.field, group: block.group };
+      const current = timeSeries(now, query, ctx.spans.current);
+      const previous = before && !block.group ? timeSeries(before, query, ctx.spans.previous).series[0].values.slice(0, current.labels.length) : null;
+      const series: ChartSeries[] = [...current.series, ...(previous ? [{ name: 'Previous', values: previous, dashed: true }] : [])];
 
-      return y === null ? [] : [{ x: show(row[block.x]), y }];
-    })
-  }),
-  [BlockKind.Table]: (block, rows) => {
-    const ordered = block.sort ? sortedBy(rows, block.sort) : rows;
+      return { kind: ResultKind.Chart, title, chart: block.chart, labels: current.labels, series };
+    }
+    const names = block.series?.length ? block.series : [block.y!];
+    const kept = scope(block, rows, ctx).now.filter((row) => names.some((name) => num(row[name]) !== null));
 
-    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(rows[0] ?? {}), rows: ordered.slice(0, block.limit) };
+    return { kind: ResultKind.Chart, title, chart: block.chart, labels: kept.map((row) => show(row[block.x!])), series: names.map((name) => ({ name, values: kept.map((row) => num(row[name]) ?? 0) })) };
   },
-  [BlockKind.List]: (block, rows) => ({
+  [BlockKind.Funnel]: (block, rows, ctx) => {
+    const { now } = scope(block, rows, ctx);
+    const counts = block.steps.map((label) => now.filter((row) => show(row[block.stage]) === label).length);
+    const steps = block.steps.map((label, index) => ({
+      label,
+      count: counts[index],
+      step: index === 0 ? null : counts[index - 1] ? round((counts[index] / counts[index - 1]) * PERCENT) : 0,
+      overall: counts[0] ? round((counts[index] / counts[0]) * PERCENT) : 0
+    }));
+
+    return { kind: ResultKind.Funnel, title: block.title ?? '', steps };
+  },
+  [BlockKind.Breakdown]: (block, rows, ctx) => {
+    const { now, before } = scope(block, rows, ctx);
+    const groups = [...new Set(now.map((row) => show(row[block.group])))];
+    const labels = block.metrics.map(metricLabel);
+    const inGroup = (set: Row[], group: string) => set.filter((row) => show(row[block.group]) === group);
+    const table = groups.map((group) => ({
+      [block.group]: group,
+      ...Object.fromEntries(block.metrics.map((metric, index) => [labels[index], valueOf(inGroup(now, group), metric.agg, metric.field)])),
+      ...(before && { Change: change(valueOf(inGroup(now, group), block.metrics[0].agg, block.metrics[0].field), valueOf(inGroup(before, group), block.metrics[0].agg, block.metrics[0].field)) })
+    })) as Row[];
+    const ordered = sortedBy(table, block.sort ?? `${labels[0]} desc`).slice(0, block.limit);
+
+    return { kind: ResultKind.Table, title: block.title ?? '', columns: [block.group, ...labels, ...(before ? ['Change'] : [])], rows: ordered };
+  },
+  [BlockKind.Cohort]: (block, rows, ctx) => {
+    const { now } = scope(block, rows, ctx);
+    const periods = [...new Set(now.map((row) => show(row[block.period])))].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+    const cohorts = [...new Set(now.map((row) => show(row[block.cohort])))];
+    const cell = (cohort: string, period: string) => num(now.find((row) => show(row[block.cohort]) === cohort && show(row[block.period]) === period)?.[block.value]);
+    const share = (cohort: string, period: string, base: number | null) => {
+      const value = cell(cohort, period);
+
+      return base && value !== null ? Math.round((value / base) * PERCENT) : null;
+    };
+    const table = cohorts.map((cohort) => ({ cohort, cells: periods.map((period) => share(cohort, period, cell(cohort, periods[0]))) }));
+
+    return { kind: ResultKind.Cohort, title: block.title ?? '', periods, rows: table };
+  },
+  [BlockKind.Top]: (block, rows, ctx) => {
+    const { now, before } = scope(block, rows, ctx);
+    const previous = before ? groupedValues(before, block.group, block.agg, block.field) : [];
+    const items = groupedValues(now, block.group, block.agg, block.field, block.limit ?? TOP_DEFAULT).map((item) => ({ ...item, delta: before ? change(item.value, previous.find((p) => p.label === item.label)?.value ?? null) : null }));
+
+    return { kind: ResultKind.Top, title: block.title ?? '', items };
+  },
+  [BlockKind.Donut]: (block, rows, ctx) => ({ kind: ResultKind.Donut, title: block.title ?? '', slices: groupedValues(scope(block, rows, ctx).now, block.group, block.agg, block.field, block.limit ?? TOP_DEFAULT) }),
+  [BlockKind.Table]: (block, rows, ctx) => {
+    const { now } = scope(block, rows, ctx);
+    const ordered = block.sort ? sortedBy(now, block.sort) : now;
+
+    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit) };
+  },
+  [BlockKind.List]: (block, rows, ctx) => ({
     kind: ResultKind.List,
     title: block.title ?? '',
-    items: rows.slice(0, block.limit).map((row) => ({ label: show(row[block.label]), ...(block.subtitle && { subtitle: show(row[block.subtitle]) }) }))
+    items: scope(block, rows, ctx).now.slice(0, block.limit).map((row) => ({ label: show(row[block.label]), ...(block.subtitle && { subtitle: show(row[block.subtitle]) }) }))
   }),
-  [BlockKind.Markdown]: async (block, _rows, deps) => ({ kind: ResultKind.Markdown, title: block.title ?? '', text: block.text ?? (await deps.readText(block.path ?? '')) })
+  [BlockKind.Markdown]: async (block, _rows, ctx) => ({ kind: ResultKind.Markdown, title: block.title ?? '', text: block.text ?? (await ctx.readText(block.path ?? '')) })
 };
 
-async function runBlock(block: Block, deps: Deps): Promise<BlockResult> {
-  try {
-    const rows = block.kind === BlockKind.Markdown ? [] : await deps.read(block.source);
+function reader(read: RunDeps['read']) {
+  const seen = new Map<string, Promise<Row[]>>();
 
-    return await (BLOCKS[block.kind] as (b: Block, r: Row[], d: Deps) => BlockResult | Promise<BlockResult>)(block, rows, deps);
+  return {
+    read: (source: BlockSource) => {
+      const key = JSON.stringify(source);
+      seen.set(key, seen.get(key) ?? read(source));
+
+      return seen.get(key)!;
+    },
+    loaded: async (): Promise<Row[]> => (await Promise.allSettled([...seen.values()])).flatMap((settled) => (settled.status === 'fulfilled' ? settled.value : []))
+  };
+}
+
+async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row[]>, ctx: Context): Promise<BlockResult> {
+  const layout = { span: block.span ?? SPAN[block.kind], ...(block.section && { section: block.section }) };
+  try {
+    const rows = block.kind === BlockKind.Markdown ? [] : await read(block.source);
+    const body = await (BLOCKS[block.kind] as (b: Block, r: Row[], c: Context) => Body | Promise<Body>)(block, rows, ctx);
+
+    return { ...body, ...layout };
   } catch (error) {
-    return { kind: ResultKind.Error, title: block.title ?? '', problem: (error as Error).message };
+    return { kind: ResultKind.Error, title: block.title ?? '', problem: (error as Error).message, ...layout };
   }
 }
 
-export async function runDashboard(id: string, dashboard: Dashboard, deps: Deps): Promise<DashboardResult> {
-  const blocks = await Promise.all(dashboard.blocks.map((block) => runBlock(block, deps)));
+const optionsOf = (fields: string[], rows: Row[]): Record<string, string[]> => Object.fromEntries(fields.map((field) => [field, [...new Set(rows.flatMap((row) => (field in row ? [show(row[field])] : [])))].sort()]));
 
-  return { id, title: dashboard.title, description: dashboard.description, blocks, at: deps.now() };
+export async function runDashboard(id: string, dashboard: Dashboard, deps: RunDeps, asked?: ControlState): Promise<DashboardResult> {
+  const state = asked ?? initialControls(dashboard.controls);
+  const now = deps.now();
+  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText };
+  const source = reader(deps.read);
+  const blocks = await Promise.all(dashboard.blocks.map((block) => runBlock(block, source.read, ctx)));
+  const options = optionsOf(dashboard.controls?.filters ?? [], await source.loaded());
+
+  return { id, title: dashboard.title, description: dashboard.description, controls: dashboard.controls, state, options, blocks, at: now };
 }

@@ -8,13 +8,15 @@
   import NewPageCta from './NewPageCta.svelte';
   import IssueBadge from './IssueBadge.svelte';
   import type { PageRow } from './pages';
+  import type { Nav } from '../host/nav/nav-spec';
+  import { pageSections } from '../host/nav/nav-ops';
   import type { PageProblems } from './site-issues';
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void; onwarm?: (route: string | null) => void; order?: string[] };
+  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void; onwarm?: (route: string | null) => void; pagesNav?: Nav['pages'] };
 
-  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined, onwarm = () => undefined, order = [] }: Props = $props();
+  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined, onwarm = () => undefined, pagesNav = { order: [], groups: [] } }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -27,7 +29,11 @@
   const opened = $derived(new Set(open));
   const problemsOf = (route: string) => problems.find((page) => page.route === route && page.count > 0);
   const listed = $derived(onlyProblems ? rows.filter((row) => problemsOf(row.route)) : rows);
-  const shown = $derived(visiblePages(buildPagesTree(listed, query, order), opened, searching));
+  const sections = $derived(
+    pageSections(listed, (row) => row.route, pagesNav)
+      .map((section) => ({ title: section.title, shown: visiblePages(buildPagesTree(section.pages, query, section.title === null ? pagesNav.order : section.pages.map((row) => row.route)), opened, searching) }))
+      .filter((section) => section.shown.length > 0)
+  );
   const withProblems = $derived(problems.filter((page) => page.count > 0).length);
   const fresh = freshKeys(() => rows.map((row) => row.route));
 
@@ -93,7 +99,9 @@
 {#if creating}<NewPage {items} {oncreate} ondone={() => (creating = false)} />{/if}
 
 <div role="tree" aria-label="Pages" data-testid="pages" bind:this={tree}>
-  {#each shown as at (at.node.id)}
+  {#each sections as section (section.title ?? '')}
+  {#if section.title !== null}<div class="group-head" data-testid="page-group">{section.title}</div>{/if}
+  {#each section.shown as at (at.node.id)}
     {@const node = at.node}
     {@const parent = node.children.length > 0}
     <div
@@ -124,12 +132,23 @@
       {#if hasNoExample(node.row)}<span class="no-example" data-testid={node.row?.finding ? 'finding-example' : 'no-example'}>{node.row?.finding ? 'finding example…' : 'no example'}</span>{/if}
       {#if node.row && problemsOf(node.row.route)}<button type="button" class="issues" tabindex="-1" onclick={(e) => (e.stopPropagation(), onissue(problemsOf(node.row!.route)!))}><IssueBadge problems={problemsOf(node.row.route)!} /></button>{/if}
     </div>
-  {:else}
-    <p class="empty" data-testid="pages-empty">{rows.length ? (onlyProblems && query.trim() === '' ? 'No page has problems.' : 'No page matches.') : 'No pages found yet. Pages you visit in the preview appear here.'}</p>
   {/each}
+  {/each}
+  {#if sections.length === 0}
+    <p class="empty" data-testid="pages-empty">{rows.length ? (onlyProblems && query.trim() === '' ? 'No page has problems.' : 'No page matches.') : 'No pages found yet. Pages you visit in the preview appear here.'}</p>
+  {/if}
 </div>
 
 <style>
+  .group-head {
+    padding: 10px 12px 2px;
+    color: var(--ui-text-3);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
   .search {
     display: flex;
     align-items: center;

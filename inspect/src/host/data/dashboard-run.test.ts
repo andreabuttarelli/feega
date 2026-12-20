@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ChartType, type Row } from './data-model';
-import { Agg, BlockKind, BlockSourceKind, type Block, type BlockSource, type Dashboard } from './dashboard-spec';
+import type { Row } from './data-model';
+import { Agg, BlockKind, BlockSourceKind, ChartStyle, type Block, type BlockSource, type Dashboard } from './dashboard-spec';
 import { ResultKind, runDashboard } from './dashboard-run';
+import { Interval } from './dashboard-controls';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -17,7 +18,7 @@ const rows: Row[] = [
 ];
 
 const run = (blocks: Block[], read: (s: BlockSource) => Promise<Row[]> = async () => rows, texts: Record<string, string> = {}) => {
-  const dashboard: Dashboard = { title: 'T', description: '', blocks };
+  const dashboard: Dashboard = { title: 'T', description: '', controls: null, blocks };
 
   return runDashboard('t', dashboard, { read, readText: async (path) => texts[path] ?? Promise.reject(new Error(`No file ${path}`)), now: () => NOW });
 };
@@ -53,15 +54,15 @@ describe('runDashboard', () => {
   });
 
   it('draws a chart from two columns', async () => {
-    const result = await run([{ kind: BlockKind.Chart, source, x: 'title', y: 'views', chart: ChartType.Bar }]);
+    const result = await run([{ kind: BlockKind.Chart, source, x: 'title', y: 'views', chart: ChartStyle.Bar, interval: Interval.Day, agg: Agg.Count }]);
 
-    expect(result.blocks[0]).toMatchObject({ kind: ResultKind.Chart, chart: 'bar', points: [{ x: 'A', y: 10 }, { x: 'B', y: 30 }, { x: 'C', y: 20 }, { x: 'D', y: 5 }] });
+    expect(result.blocks[0]).toMatchObject({ kind: ResultKind.Chart, chart: 'bar', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'views', values: [10, 30, 20, 5] }] });
   });
 
   it('skips chart rows whose y is not a number', async () => {
-    const result = await run([{ kind: BlockKind.Chart, source, x: 'title', y: 'views', chart: ChartType.Line }], async () => [{ title: 'A', views: 'many' }, { title: 'B', views: 2 }]);
+    const result = await run([{ kind: BlockKind.Chart, source, x: 'title', y: 'views', chart: ChartStyle.Line, interval: Interval.Day, agg: Agg.Count }], async () => [{ title: 'A', views: 'many' }, { title: 'B', views: 2 }]);
 
-    expect(result.blocks[0]).toMatchObject({ points: [{ x: 'B', y: 2 }] });
+    expect(result.blocks[0]).toMatchObject({ labels: ['B'], series: [{ name: 'views', values: [2] }] });
   });
 
   it('sorts and limits a table and keeps the asked columns', async () => {

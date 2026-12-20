@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../messages';
 import { Decision } from '../content/publish-policy';
 import { problemWith, typeOfCell } from './column-types';
+import { initialControls, type ControlState } from './dashboard-controls';
 import { runDashboard, ResultKind, type DashboardResult } from './dashboard-run';
 import { BlockSourceKind, type BlockSource } from './dashboard-spec';
 import { VIEWS_DIR, dashboardStore } from './dashboard-store';
@@ -10,11 +11,12 @@ import { Audience, ColumnType, FileFormat, ROW_MAX, ROW_PAGE, Shape, SourceKind,
 import { envOf } from './env-file';
 import type { PgPort } from './pg-port';
 import type { HttpPort } from './source-http';
+import { isAdapterSource, readAdapter, type AnalyticsPort } from './source-adapters';
 import { readSource, writeSource, type SourceDeps } from './sources';
 import { parseView } from './view-spec';
 
 type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun }>;
-type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]> };
+type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]>; analytics?: AnalyticsPort };
 type Loaded = { ok: true; spec: ViewSpec } | { ok: false; problem: string };
 
 export { VIEWS_DIR };
@@ -24,7 +26,7 @@ const NEEDS_APPROVAL = 'Your agency has to approve data changes. Ask them to mak
 
 const isScalar = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
-export function dataHost({ root, fence, appUrl, post, pg, http, writes, collections }: Deps) {
+export function dataHost({ root, fence, appUrl, post, pg, http, writes, collections, analytics }: Deps) {
   async function ids(): Promise<string[]> {
     const names = await readdir(join(root(), VIEWS_DIR)).catch(() => [] as string[]);
 
@@ -133,6 +135,9 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
   }
 
   async function readBlockSource(source: BlockSource, context: Awaited<ReturnType<typeof deps>>): Promise<Row[]> {
+    if (isAdapterSource(source)) {
+      return readAdapter(source, { root: root(), analytics });
+    }
     if (source.kind === BlockSourceKind.File) {
       return readSource({ kind: SourceKind.Files, path: source.path, format: source.format, at: source.at }, context);
     }
@@ -150,14 +155,14 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     return String(row?.body ?? '');
   }
 
-  async function dashboard(id: string): Promise<DashboardResult> {
+  async function dashboard(id: string, asked?: ControlState): Promise<DashboardResult> {
     const loaded = await dashboardStore(root()).read(id);
     if (!loaded.ok) {
-      return { id, title: id, description: '', blocks: [{ kind: ResultKind.Error, title: '', problem: loaded.problem }], at: Date.now() };
+      return { id, title: id, description: '', controls: null, state: initialControls(null), options: {}, blocks: [{ kind: ResultKind.Error, title: '', problem: loaded.problem, span: 12 }], at: Date.now() };
     }
     const context = await deps();
 
-    return runDashboard(id, loaded.dashboard, { read: (source) => readBlockSource(source, context), readText: (path) => readMarkdownFile(path, context), now: Date.now });
+    return runDashboard(id, loaded.dashboard, { read: (source) => readBlockSource(source, context), readText: (path) => readMarkdownFile(path, context), now: Date.now }, asked);
   }
 
   const handlers = {
@@ -165,7 +170,7 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     [ToHost.DataRun]: (m: Extract<DataMessage, { kind: ToHost.DataRun }>, asking: Audience) => run(m.id, asking, m.limit),
     [ToHost.DataWrite]: write,
     [ToHost.Dashboards]: async () => post({ kind: ToView.DashboardList, dashboards: await dashboardStore(root()).list() }),
-    [ToHost.DashboardRun]: async (m: Extract<DataMessage, { kind: ToHost.DashboardRun }>) => post({ kind: ToView.DashboardResult, result: await dashboard(m.id) })
+    [ToHost.DashboardRun]: async (m: Extract<DataMessage, { kind: ToHost.DashboardRun }>) => post({ kind: ToView.DashboardResult, result: await dashboard(m.id, m.controls) })
   } as Record<DataMessage['kind'], (m: never, asking: Audience) => Promise<unknown>>;
 
   return { handle: (m: DataMessage, asking = Audience.Agency) => handlers[m.kind](m as never, asking) };

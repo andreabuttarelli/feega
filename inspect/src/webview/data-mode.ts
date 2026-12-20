@@ -36,3 +36,14 @@ export function matching({ tables, views }: DataLists, query: string): DataLists
 
   return needle ? { tables: tables.filter(hit), views: views.filter(hit) } : { tables, views };
 }
+
+export function movedBefore(ids: string[], dragged: string, onto: string): string[] {
+  const from = ids.indexOf(dragged);
+  const to = ids.indexOf(onto);
+  if (from < 0 || to < 0 || from === to) {
+    return ids;
+  }
+  const rest = ids.filter((id) => id !== dragged);
+
+  return [...rest.slice(0, to), dragged, ...rest.slice(to)];
+}

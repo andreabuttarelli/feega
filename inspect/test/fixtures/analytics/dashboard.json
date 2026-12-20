@@ -1,0 +1,20 @@
+{
+  "title": "Growth",
+  "description": "Traffic, conversion and retention of the last quarter",
+  "controls": { "ranges": ["7d", "30d", "90d", "custom"], "range": "30d", "compare": true, "filters": ["channel", "device"] },
+  "blocks": [
+    { "kind": "metric", "section": "Traffic", "title": "Visits", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "agg": "count", "by": "day", "where": { "event": "visit" } },
+    { "kind": "metric", "title": "Signups", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "agg": "count", "by": "day", "where": { "event": "signup" } },
+    { "kind": "metric", "title": "Paid", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "agg": "count", "by": "day", "where": { "event": "paid" } },
+    { "kind": "metric", "title": "Revenue", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "agg": "sum", "field": "value", "by": "day" },
+    { "kind": "chart", "title": "Visits by channel", "span": 8, "chart": "area", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "by": "day", "interval": "day", "agg": "count", "group": "channel", "where": { "event": "visit" } },
+    { "kind": "donut", "title": "Visits by device", "span": 4, "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "group": "device", "agg": "count", "by": "day", "where": { "event": "visit" } },
+    { "kind": "funnel", "section": "Conversion", "title": "From visit to paid", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "stage": "event", "steps": ["visit", "signup", "paid"], "by": "day" },
+    { "kind": "top", "title": "Top pages", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "group": "page", "agg": "count", "by": "day", "limit": 5, "where": { "event": "visit" } },
+    { "kind": "chart", "title": "Signups by channel", "span": 6, "chart": "stacked", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "by": "day", "interval": "week", "agg": "count", "group": "channel", "where": { "event": "signup" } },
+    { "kind": "chart", "title": "Revenue", "span": 6, "chart": "line", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "by": "day", "interval": "day", "agg": "sum", "field": "value" },
+    { "kind": "breakdown", "section": "Channels", "title": "Where the money comes from", "source": { "kind": "file", "path": "sample-data/events.csv", "format": "csv" }, "group": "channel", "by": "day", "metrics": [{ "agg": "count", "label": "Events" }, { "agg": "sum", "field": "value", "label": "Revenue" }], "sort": "Revenue desc" },
+    { "kind": "cohort", "section": "Retention", "title": "Weekly cohorts", "source": { "kind": "file", "path": "sample-data/cohorts.csv", "format": "csv" }, "cohort": "week", "period": "n", "value": "active" },
+    { "kind": "markdown", "text": "Paid is counted when the first invoice is paid. Retention is the share of a cohort still active." }
+  ]
+}

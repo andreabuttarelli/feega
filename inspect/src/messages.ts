@@ -34,6 +34,7 @@ import type { Layout, Project } from './host/workspace-model';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { DashboardResult } from './host/data/dashboard-run';
 import type { DashboardRow } from './host/data/dashboard-store';
+import type { ControlState } from './host/data/dashboard-controls';
 import type { Ignored as NavIgnored, Nav } from './host/nav/nav-spec';
 import type { ExternalShot } from './host/external-shot';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
@@ -1180,7 +1181,7 @@ export type HostMessage =
   | { kind: ToHost.Dashboards }
   | { kind: ToHost.Nav }
   | { kind: ToHost.NavWrite; nav: Nav }
-  | { kind: ToHost.DashboardRun; id: string }
+  | { kind: ToHost.DashboardRun; id: string; controls?: ControlState }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
