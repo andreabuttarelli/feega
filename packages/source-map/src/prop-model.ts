@@ -20,7 +20,7 @@ export type PropValue = Scalar | null | PropValue[] | { [key: string]: PropValue
 
 export type Extras = { multiline?: boolean; min?: number; max?: number; step?: number; unit?: string };
 
-export type PropControl = { name: string; kind: PropKind; required: boolean; options?: Scalar[]; default?: PropValue } & Extras;
+export type PropControl = { name: string; kind: PropKind; required: boolean; options?: Scalar[]; default?: PropValue; item?: PropControl; fields?: PropControl[] } & Extras;
 
 export enum TypeTag {
   String = 'string',
@@ -37,11 +37,11 @@ export enum TypeTag {
   Date = 'date'
 }
 
-export type PropType = { tag: TypeTag; members?: PropType[]; literal?: Scalar };
+export type PropType = { tag: TypeTag; members?: PropType[]; literal?: Scalar; element?: PropType; fields?: PropMember[] };
 
 export type PropMember = { name: string; optional: boolean; type: PropType | null; fallback?: PropValue };
 
-type Typed = { kind: PropKind; options?: Scalar[] } & Extras;
+type Typed = { kind: PropKind; options?: Scalar[]; item?: PropControl; fields?: PropControl[] } & Extras;
 
 const CHILDREN = 'children';
 const COLOR_VALUE = /^(#[0-9a-f]{3,8}|(rgb|hsl|oklch|lab)a?\(.*\))$/i;
@@ -80,6 +80,20 @@ function unionKind(type: PropType): Typed | null {
 }
 
 const kind = (value: PropKind) => (): Typed => ({ kind: value });
+
+const ITEM_NAME = 'item';
+
+function arrayKind(type: PropType): Typed {
+  const item = type.element ? controlOf({ name: ITEM_NAME, optional: false, type: type.element, fallback: undefined }) : null;
+
+  return { kind: PropKind.Array, ...(item && { item }) };
+}
+
+function objectKind(type: PropType): Typed {
+  const fields = (type.fields ?? []).flatMap((member) => controlOf(member) ?? []);
+
+  return { kind: PropKind.Object, ...(fields.length > 0 && { fields }) };
+}
 const none = (): null => null;
 
 const KIND_OF: Record<TypeTag, (type: PropType) => Typed | null> = {
@@ -88,8 +102,8 @@ const KIND_OF: Record<TypeTag, (type: PropType) => Typed | null> = {
   [TypeTag.Boolean]: kind(PropKind.Toggle),
   [TypeTag.Node]: kind(PropKind.Children),
   [TypeTag.Function]: kind(PropKind.Callback),
-  [TypeTag.Array]: kind(PropKind.Array),
-  [TypeTag.Object]: kind(PropKind.Object),
+  [TypeTag.Array]: arrayKind,
+  [TypeTag.Object]: objectKind,
   [TypeTag.Date]: kind(PropKind.Date),
   [TypeTag.Union]: unionKind,
   [TypeTag.Literal]: none,
