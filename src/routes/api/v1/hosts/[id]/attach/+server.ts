@@ -32,5 +32,7 @@ export const POST: RequestHandler = async ({ request, params }) => {
   const claims = { sid: host.id, role, sub: call.user.id, org: host.org_id, exp: now + TICKET_TTL_S, sx: now + CLIENT_TOKEN_TTL_S, aud: Audience.Auth, name: person?.name, ...(person?.avatar && { avatar: person.avatar }) };
   const token = await signToken(claims, key);
 
-  return json({ url: visitorAuthUrl(host.id, token, HOME), role, expiresIn: CLIENT_TOKEN_TTL_S, hostKey: host.public_key ?? null }, { status: Http.Ok });
+  const fragment = host.public_key ? `#hk=${host.public_key}` : '';
+
+  return json({ url: `${visitorAuthUrl(host.id, token, HOME)}${fragment}`, role, expiresIn: CLIENT_TOKEN_TTL_S, hostKey: host.public_key ?? null }, { status: Http.Ok });
 };

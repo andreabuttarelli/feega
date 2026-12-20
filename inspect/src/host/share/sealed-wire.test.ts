@@ -75,6 +75,28 @@ describe('the sealed wire of an editor socket', () => {
     expect(delivered).toEqual([]);
   });
 
+  it('serves a client that does not seal when the host allows plain text, and still seals for one that does', async () => {
+    const identity = await hostKeyPair();
+    const plainWire = sealedWire({ identity, hostId: HOST, allowPlain: true });
+    const sent: string[] = [];
+    const delivered: string[] = [];
+    const send = (text: string) => void sent.push(text);
+
+    plainWire.toVisitor('{"kind":"state"}', send);
+    await plainWire.fromVisitor('{"kind":"edit"}', send, (text) => void delivered.push(text));
+    plainWire.toVisitor('{"kind":"saved"}', send);
+
+    expect(delivered).toEqual(['{"kind":"edit"}']);
+    expect(sent).toEqual(['{"kind":"state"}', '{"kind":"saved"}']);
+
+    const sealedOne = sealedWire({ identity, hostId: HOST, allowPlain: true });
+    const out: string[] = [];
+    const start = clientStart();
+    await sealedOne.fromVisitor(JSON.stringify({ kind: 'e2ee', ...start.hello }), (text) => void out.push(text), () => undefined);
+
+    expect(JSON.parse(out[0]).kind).toBe('e2ee');
+  });
+
   it('passes text through when the host does not seal', async () => {
     const sent: string[] = [];
     const delivered: string[] = [];

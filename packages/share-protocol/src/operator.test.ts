@@ -39,5 +39,6 @@ describe('addresses of a relay you run', () => {
     expect(originOf('wss://my.relay:8443/host', SID)).toBe(`https://${SID}.my.relay:8443`);
     expect(originOf('ws://localhost:8787/host', SID)).toBe(`http://${SID}.localhost:8787`);
     expect(clientLink('wss://my.relay:8443', SID, 'tok')).toBe(`https://${SID}.my.relay:8443/__feega/auth?token=tok`);
+    expect(clientLink('wss://my.relay:8443', SID, 'tok', 'HOSTKEY')).toBe(`https://${SID}.my.relay:8443/__feega/auth?token=tok#hk=HOSTKEY`);
   });
 });

@@ -264,7 +264,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
   return runHostCommand({
     command: args.command,
     mode: operated ? HostMode.Operator : HostMode.Account,
-    options: { roots: args.roots, name: args.name, relay: args.relay, web: args.web, seal: args.seal },
+    options: { roots: args.roots, name: args.name, relay: args.relay, web: args.web, allowUnsealed: args.allowUnsealed },
     files,
     api: apiOf(args.relay ?? relayUrlOf(process.env), web),
     web,
@@ -297,7 +297,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: config.sealed ? { identity: { publicKey, privateKey }, hostId: config.id } : undefined })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) } })
       });
       await editor.close();
 
@@ -385,7 +385,10 @@ async function main(): Promise<number> {
     return hostMain(args);
   }
   if (args.run === Run.Relay) {
-    return runRelayCommand({ args, env: process.env, store: keyStore(homedir()), say });
+    const files = hostFiles(homedir());
+    const localHostKey = async (sid: string) => ((await files.read())?.id === sid ? (await files.key()).publicKey : null);
+
+    return runRelayCommand({ args, env: process.env, store: keyStore(homedir()), say, localHostKey });
   }
   if (args.run === Run.SignIn) {
     await offerCommand();

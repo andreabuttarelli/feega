@@ -6,6 +6,7 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hostKeyPair, type HostKeyPair } from '../../packages/share-protocol/src/host-proof';
 import { clientFinish, clientStart } from '../../packages/share-protocol/src/seal';
+import { sealedSocket } from '../../packages/share-protocol/src/sealed-socket';
 import { SealState, sealedClient } from '../../packages/share-protocol/src/seal-client';
 import { newSid } from '../../packages/share-protocol/src/sid';
 import { shareClient, type ShareClient } from '../../inspect/src/host/share/client';
@@ -64,7 +65,7 @@ describe('the relay never sees the editor conversation of a sealed host', () => 
     editor?.close();
   });
 
-  async function connect(sid: string, sealed: boolean) {
+  async function connect(sid: string, sealed: boolean, allowPlain = false) {
     const through = await tap(relay.port);
     taps.push(through);
     const host = shareClient({
@@ -73,7 +74,7 @@ describe('the relay never sees the editor conversation of a sealed host', () => 
       editorUrl: `http://${LOOPBACK}:${editorPort}`,
       appUrl: `http://${LOOPBACK}:${appPort}`,
       visitorOrigin: `http://${sid}.localhost:${relay.port}`,
-      ...(sealed && { seal: { identity, hostId: sid } })
+      ...(sealed && { seal: { identity, hostId: sid, ...(allowPlain && { allowPlain: true as const }) } })
     });
     hosts.push(host);
     await host.ready;
@@ -140,6 +141,39 @@ describe('the relay never sees the editor conversation of a sealed host', () => 
     const impostor = await hostKeyPair();
 
     expect(await clientFinish(impostor.publicKey, sid, start, welcome)).toBeNull();
+    visitor.socket.terminate();
+  });
+
+  it('keeps the relay blind when the web editor talks through its sealed socket', async () => {
+    const sid = newSid();
+    const through = await connect(sid, true);
+    const cookie = await cookieOf(sid, 'editor', 'ada', 'Ada');
+    const raw = new WebSocket(`ws://${LOOPBACK}:${relay.port}${SOCKET_PATH}`, { headers: { host: `${sid}.localhost:${relay.port}`, cookie } });
+    const wire: string[] = [];
+    const original = raw.send.bind(raw);
+    raw.send = ((data: string) => (wire.push(String(data)), original(data))) as typeof raw.send;
+    raw.on('message', (data) => void wire.push(String(data)));
+    const socket = sealedSocket(raw as never, { hostKey: identity.publicKey, hostId: sid });
+    const heard: string[] = [];
+    socket.addEventListener('message', (event) => void heard.push(String(event.data)));
+    await new Promise<void>((resolve) => socket.addEventListener('open', () => resolve()));
+
+    socket.send(JSON.stringify({ kind: ToHost.Edit, ask: { at: MARKER } }));
+    const reply = await until(() => heard[0]);
+
+    expect(reply).toContain(MARKER);
+    expect([...through.seen, ...wire].join('\n')).not.toContain(MARKER);
+    raw.terminate();
+  });
+
+  it('serves a plain client only when the host allows unsealed clients', async () => {
+    const sid = newSid();
+    await connect(sid, true, true);
+    const visitor = await openVisitor(relay, sid, SOCKET_PATH, await cookieOf(sid, 'editor', 'ada', 'Ada'));
+
+    visitor.socket.send(JSON.stringify({ kind: ToHost.Edit, ask: { at: MARKER } }));
+
+    expect(await until(() => visitor.inbox[0])).toContain(EDITOR_ECHO);
     visitor.socket.terminate();
   });
 });

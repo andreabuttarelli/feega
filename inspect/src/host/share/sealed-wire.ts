@@ -11,7 +11,7 @@ export type Wire = {
   toVisitor: (text: string, send: Say) => void;
 };
 
-export type SealOptions = { identity: HostKeyPair; hostId: string };
+export type SealOptions = { identity: HostKeyPair; hostId: string; allowPlain?: true };
 
 export const openWire: Wire = {
   fromVisitor: async (text, _send, deliver) => deliver(text),
@@ -28,8 +28,9 @@ function helloOf(text: string): { eph: string } | null {
   }
 }
 
-export function sealedWire({ identity, hostId }: SealOptions): Wire {
+export function sealedWire({ identity, hostId, allowPlain }: SealOptions): Wire {
   let channel: Channel | null = null;
+  let plain = false;
   const held: string[] = [];
 
   return {
@@ -41,8 +42,21 @@ export function sealedWire({ identity, hostId }: SealOptions): Wire {
         return;
       }
 
+      if (plain) {
+        deliver(text);
+
+        return;
+      }
+
       const hello = helloOf(text);
       const accepted = hello && (await hostAccept(identity, hostId, hello));
+      if (!accepted && allowPlain && !hello) {
+        plain = true;
+        held.splice(0).forEach((line) => send(line));
+        deliver(text);
+
+        return;
+      }
       if (!accepted) {
         return;
       }
@@ -52,6 +66,11 @@ export function sealedWire({ identity, hostId }: SealOptions): Wire {
       held.splice(0).forEach((line) => send(accepted.channel.sealText(line)));
     },
     toVisitor: (text, send) => {
+      if (plain) {
+        send(text);
+
+        return;
+      }
       if (channel) {
         send(channel.sealText(text));
 

@@ -62,14 +62,22 @@ describe('npx feega host', () => {
     expect(await files.read()).toMatchObject({ id: 'abcdefghij', name: 'Studio Mac', roots: ['/work/web'], caps: { agents: true, terminal: false } });
   });
 
-  it('remembers --seal in host.json and hands the host key to the link', async () => {
+  it('hands the host key to the link, and remembers --allow-unsealed in host.json', async () => {
     const seen: string[] = [];
-    const { deps, files } = rig({ options: { roots: [], seal: true }, link: async (opening) => (seen.push(`${opening.publicKey.length > 10}`), LinkEnd.Stopped) });
+    const { deps, files } = rig({ options: { roots: [], allowUnsealed: true }, link: async (opening) => (seen.push(`${opening.publicKey.length > 10}`), LinkEnd.Stopped) });
 
     await runHostCommand(deps);
 
-    expect(await files.read()).toMatchObject({ sealed: true });
+    expect(await files.read()).toMatchObject({ allowUnsealed: true });
     expect(seen).toEqual(['true']);
+
+  });
+
+  it('serves only sealed clients unless told otherwise', async () => {
+    const strict = rig({ options: { roots: [] } });
+    await runHostCommand(strict.deps);
+
+    expect((await strict.files.read())?.allowUnsealed).toBeUndefined();
   });
 
   it('names the host after the computer when no name is given', async () => {

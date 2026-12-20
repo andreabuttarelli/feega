@@ -12,7 +12,7 @@ export enum HostMode {
   Operator = 'operator'
 }
 
-export type HostOptions = { roots: string[]; name?: string; relay?: string; web?: string; seal?: true };
+export type HostOptions = { roots: string[]; name?: string; relay?: string; web?: string; allowUnsealed?: true };
 
 export type Opening = { config: HostConfig; privateKey: string; publicKey: string };
 
@@ -40,7 +40,7 @@ const LINK_EXIT: Record<LinkEnd, number> = { [LinkEnd.Stopped]: OK, [LinkEnd.Rev
 const DEFAULT_CAPS = { agents: true, terminal: false };
 const HOSTS_PATH = '/app/hosts';
 
-const sealedOf = (seal: true | undefined) => (seal ? { sealed: true as const } : {});
+const unsealedOf = (allow: true | undefined) => (allow ? { allowUnsealed: true as const } : {});
 
 const hostsPage = (web: string) => `${web.replace(/\/+$/, '')}${HOSTS_PATH}`;
 
@@ -60,7 +60,7 @@ async function operated(deps: HostCommandDeps): Promise<HostConfig | null> {
   const { files, options } = deps;
   const kept = await files.read();
   const relay = relayHostUrl(options.relay ?? kept?.relay ?? deps.relay);
-  const config: HostConfig = { id: kept?.id ?? newSid(), name: options.name ?? kept?.name ?? deps.hostname, web: baseOf(relay), relay, roots: options.roots.length ? options.roots : (kept?.roots ?? []), caps: kept?.caps ?? DEFAULT_CAPS, selfHosted: true, ...sealedOf(options.seal ?? kept?.sealed) };
+  const config: HostConfig = { id: kept?.id ?? newSid(), name: options.name ?? kept?.name ?? deps.hostname, web: baseOf(relay), relay, roots: options.roots.length ? options.roots : (kept?.roots ?? []), caps: kept?.caps ?? DEFAULT_CAPS, selfHosted: true, ...unsealedOf(options.allowUnsealed ?? kept?.allowUnsealed) };
   await files.write(config);
 
   return config;
@@ -74,7 +74,7 @@ async function paired(deps: HostCommandDeps): Promise<HostConfig | null> {
   const { files, options, say } = deps;
   const kept = await files.read();
   if (kept) {
-    const next = { ...kept, relay: options.relay ?? kept.relay, roots: options.roots.length ? options.roots : kept.roots, ...sealedOf(options.seal ?? kept.sealed) };
+    const next = { ...kept, relay: options.relay ?? kept.relay, roots: options.roots.length ? options.roots : kept.roots, ...unsealedOf(options.allowUnsealed ?? kept.allowUnsealed) };
     await files.write(next);
 
     return next;
@@ -96,7 +96,7 @@ async function paired(deps: HostCommandDeps): Promise<HostConfig | null> {
     return null;
   }
 
-  const config: HostConfig = { id: pair.id, name, web: options.web ?? deps.web, relay: options.relay ?? deps.relay, roots: options.roots, caps: DEFAULT_CAPS, ...sealedOf(options.seal) };
+  const config: HostConfig = { id: pair.id, name, web: options.web ?? deps.web, relay: options.relay ?? deps.relay, roots: options.roots, caps: DEFAULT_CAPS, ...unsealedOf(options.allowUnsealed) };
   await files.write(config);
   say(`feega host: pairing code ${pair.code}`);
   say(`feega host: open ${hostsPage(config.web)} and enter it to pair this computer.`);

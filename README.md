@@ -76,7 +76,7 @@ docker compose up -d
 npx feega host --relay wss://relay.example.com --root web
 ```
 
-`docker compose` starts the relay and a Caddy TLS front, with automatic Let's Encrypt or your own certificate. `npx feega relay token --client` makes a link for each person. Add `--seal` to the host to encrypt editing end to end. More in the [docs](https://docs.feega.app/more/self-host/).
+`docker compose` starts the relay and a Caddy TLS front, with automatic Let's Encrypt or your own certificate. `npx feega relay token --client` makes a link for each person. The editing conversation is encrypted end to end by default. More in the [docs](https://docs.feega.app/more/self-host/).
 
 ## Frameworks
 

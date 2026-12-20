@@ -88,6 +88,15 @@ describe('POST /api/v1/hosts/:id/attach', () => {
     expect(body.hostKey).toBe('PUBLIC-KEY-OF-THE-HOST');
   });
 
+  it('puts the host key in the fragment of the sign-in address, which the relay never receives', async () => {
+    as('ada', seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    const body = (await (await call(attach)).json()) as { url: string };
+
+    expect(new URL(body.url).hash).toBe('#hk=PUBLIC-KEY-OF-THE-HOST');
+    expect(new URL(body.url).searchParams.get('hk')).toBeNull();
+  });
+
   it('says nothing about a key for a host that has none', async () => {
     as('ada', seed());
 
