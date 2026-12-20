@@ -88,7 +88,10 @@
     }
   };
 
+  const PHONE_WINDOW_WIDTH = 840;
+
   let mounted = $state(false);
+  let stageWidth = $state(PHONE_WINDOW_WIDTH);
   let active = $state<ViewId>('teams');
 
   const meta = $derived(VIEW_META[active]);
@@ -104,7 +107,7 @@
     <p>agents build custom database views, charts, and dashboards inside your editor.</p>
   </header>
 
-  <div class="stage">
+  <div class="stage" bind:clientWidth={stageWidth} style:--phone-scale={stageWidth / PHONE_WINDOW_WIDTH}>
     <div class="window">
       <div class="titlebar" aria-hidden="true">
         <i class="r"></i><i class="y"></i><i class="g"></i>
@@ -746,7 +749,25 @@
     background: #ff5100;
   }
 
-  @media (min-width: 720px) {
+  @media (max-width: 719px) {
+    .stage {
+      position: relative;
+      aspect-ratio: 840 / 500;
+      padding: 0;
+    }
+
+    .window {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 840px;
+      height: 500px;
+      min-height: 0;
+      transform: scale(var(--phone-scale));
+      transform-origin: top left;
+    }
+  }
+
+  @media all {
     .chrome {
       grid-template-columns: 164px minmax(0, 1fr);
       gap: 0;
