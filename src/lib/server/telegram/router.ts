@@ -16,7 +16,10 @@ export enum Intent {
   PickProject = 'pick-project',
   PickChat = 'pick-chat',
   Apply = 'apply',
-  Skip = 'skip'
+  Skip = 'skip',
+  Approvals = 'approvals',
+  Allow = 'allow',
+  Deny = 'deny'
 }
 
 export type Routed = { intent: Intent; arg: string; chat: number; user: number; callbackId?: string; messageId?: number };
@@ -26,6 +29,7 @@ const COMMANDS: Record<string, Intent> = {
   '/disconnect': Intent.Disconnect,
   '/projects': Intent.Projects,
   '/agents': Intent.Agents,
+  '/approvals': Intent.Approvals,
   '/help': Intent.Help
 };
 
@@ -33,7 +37,9 @@ const BUTTONS: Record<string, Intent> = {
   p: Intent.PickProject,
   c: Intent.PickChat,
   a: Intent.Apply,
-  s: Intent.Skip
+  s: Intent.Skip,
+  y: Intent.Allow,
+  n: Intent.Deny
 };
 
 const BUTTON_PREFIX = Object.fromEntries(Object.entries(BUTTONS).map(([prefix, intent]) => [intent, prefix])) as Record<string, string>;

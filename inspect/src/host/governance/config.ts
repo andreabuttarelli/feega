@@ -1,14 +1,15 @@
 import { statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_BLOCKS, type BlockList } from './hard-blocks';
+import { DEFAULT_EXPIRY_MS } from './approvals';
 import { DEFAULT_LIMITS, type Caps, type Limits } from './spend';
 import { isActionClass, isMode, tableOf, type Overrides, type PolicyTable, type Rules } from './policy-table';
 
 export const GOVERNANCE_FILE = join('.feega', 'governance.json');
 
-export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> }; blocks: BlockList; limits: Limits };
+export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> }; blocks: BlockList; limits: Limits; approvals: { expiryMs: number } };
 
-export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} }, blocks: NO_BLOCKS, limits: DEFAULT_LIMITS };
+export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} }, blocks: NO_BLOCKS, limits: DEFAULT_LIMITS, approvals: { expiryMs: DEFAULT_EXPIRY_MS } };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -32,12 +33,16 @@ const limitsOf = (raw: unknown): Limits => {
   return { project: isRecord(given.project) ? capsOf(given.project) : DEFAULT_LIMITS.project, agents: capsByName(given.agents), routines: capsByName(given.routines) };
 };
 
+const MINUTE_MS = 60_000;
+
+const expiryOf = (raw: unknown): number => (isRecord(raw) && typeof raw.expiryMinutes === 'number' && raw.expiryMinutes > 0 ? raw.expiryMinutes * MINUTE_MS : DEFAULT_EXPIRY_MS);
+
 export function parseGovernance(text: string): Governance {
   try {
     const raw: unknown = JSON.parse(text);
     const policy = isRecord(raw) && isRecord(raw.policy) ? raw.policy : {};
 
-    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) }, blocks: blocksOf(isRecord(raw) ? raw.blocks : undefined), limits: limitsOf(isRecord(raw) ? raw.limits : undefined) };
+    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) }, blocks: blocksOf(isRecord(raw) ? raw.blocks : undefined), limits: limitsOf(isRecord(raw) ? raw.limits : undefined), approvals: { expiryMs: expiryOf(isRecord(raw) ? raw.approvals : undefined) } };
   } catch {
     return EMPTY_GOVERNANCE;
   }

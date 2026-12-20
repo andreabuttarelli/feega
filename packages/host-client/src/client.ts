@@ -11,6 +11,8 @@ export type Chat = { id: string; agent: string; project: string; title: string; 
 
 export type ProposalCard = { id: string; agent: string; project: string; route: string; line: string };
 
+export type ApprovalCard = { id: string; chat: string; permission: string; agent: string; project: string; line: string; reason?: string; allowId: string | null; denyId: string | null; expiresAt: number };
+
 export enum ChatEventKind {
   Text = 'text',
   Done = 'done',
@@ -26,12 +28,15 @@ const ToHost = {
   Send: 'ai-send',
   ProposalsList: 'proposals-list',
   ProposalAccept: 'proposal-accept',
-  ProposalDiscard: 'proposal-discard'
+  ProposalDiscard: 'proposal-discard',
+  ApprovalsList: 'approvals-list',
+  Answer: 'ai-answer'
 } as const;
 
 const ToClient = {
   Chats: 'ai-chats',
   Proposals: 'proposals',
+  Approvals: 'approvals',
   Event: 'ai-event'
 } as const;
 
@@ -94,6 +99,18 @@ export class HostClient {
 
   proposals(): Promise<ProposalCard[]> {
     return this.ask({ kind: ToHost.ProposalsList }, (message) => (message.kind === ToClient.Proposals ? message.proposals.filter((row: Wire) => row.state === READY).map(cardOf) : undefined));
+  }
+
+  approvals(): Promise<ApprovalCard[]> {
+    return this.ask({ kind: ToHost.ApprovalsList }, (message) => (message.kind === ToClient.Approvals ? (message.approvals as ApprovalCard[]) : undefined));
+  }
+
+  async allow(card: ApprovalCard): Promise<void> {
+    card.allowId && this.link.send({ kind: ToHost.Answer, id: card.permission, optionId: card.allowId, chat: card.chat });
+  }
+
+  async deny(card: ApprovalCard): Promise<void> {
+    this.link.send({ kind: ToHost.Answer, id: card.permission, optionId: card.denyId, chat: card.chat });
   }
 
   async say({ text, chat, agent, project }: Say): Promise<void> {

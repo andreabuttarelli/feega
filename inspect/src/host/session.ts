@@ -640,6 +640,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     runs: runsNow,
     agents: () => loadAgents(root),
     spend: storedSpend(() => root),
+    approvalExpiryMs: () => governance().approvals.expiryMs,
     policy: {
       get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
       stance: (agent) => rulesFor(governance(), PRESETS[policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions])], agent),
@@ -2565,6 +2566,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
     [ToHost.AiList]: () => (ai.list(), runsNow?.show()),
+    [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
     [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent, await roleOf(m.slug))),
     [ToHost.AiSwitch]: (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat)),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),

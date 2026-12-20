@@ -1,4 +1,4 @@
-import { cardText, proposalKeyboard } from './cards';
+import { approvalKeyboard, approvalText, cardText, proposalKeyboard } from './cards';
 import type { BotApi } from './bot-api';
 import type { HostOpener } from './host-session';
 import type { Link, Links } from './links';
@@ -14,13 +14,19 @@ async function notifyOne(deps: NotifyDeps, link: Link): Promise<number> {
   const { client, hostId } = await deps.hosts.open(link);
 
   try {
-    const [chats, cards] = await Promise.all([client.chats(), client.proposals()]);
+    const [chats, cards, approvals] = await Promise.all([client.chats(), client.proposals(), client.approvals().catch(() => [])]);
     const seeded = link.state.proposals !== undefined;
     const known = new Set(link.state.proposals ?? []);
     const fresh = seeded ? cards.filter((card) => !known.has(card.id)) : [];
     const running = new Set(chats.filter((chat) => chat.running).map((chat) => chat.id));
     const finished = chats.filter((chat) => !chat.running && (link.state.running ?? []).includes(chat.id));
 
+    const knownApprovals = new Set(link.state.approvals ?? []);
+    const waiting = approvals.filter((card) => !knownApprovals.has(card.id));
+
+    for (const card of waiting) {
+      await deps.api.send(link.chatId, approvalText(card), approvalKeyboard(card));
+    }
     for (const card of fresh) {
       await deps.api.send(link.chatId, cardText(card), proposalKeyboard(card));
     }
@@ -30,9 +36,9 @@ async function notifyOne(deps: NotifyDeps, link: Link): Promise<number> {
 
     const current = (await deps.links.find(link.telegramUserId)) ?? link;
 
-    await deps.links.patch(link.telegramUserId, { ...current.state, host: hostId, proposals: cards.map((card) => card.id), running: [...running] });
+    await deps.links.patch(link.telegramUserId, { ...current.state, host: hostId, proposals: cards.map((card) => card.id), approvals: approvals.map((card) => card.id), running: [...running] });
 
-    return fresh.length + finished.length;
+    return waiting.length + fresh.length + finished.length;
   } finally {
     client.close();
   }

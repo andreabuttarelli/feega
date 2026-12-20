@@ -194,7 +194,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
     return new Promise((resolve) => {
       asking.set(id, (optionId) => resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected', optionId } }));
-      deps.emit({ kind: AgentEventKind.Permission, id, tool, options });
+      deps.emit({ kind: AgentEventKind.Permission, id, tool, options, ...(reason && { reason }) });
     });
   };
 

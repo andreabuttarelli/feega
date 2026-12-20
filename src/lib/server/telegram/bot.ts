@@ -1,9 +1,9 @@
-import { ChatEventKind, type Chat, type ChatEvent, type ProposalCard } from '../../../../packages/host-client/src';
+import { ChatEventKind, type ApprovalCard, type Chat, type ChatEvent, type ProposalCard } from '../../../../packages/host-client/src';
 import type { BotApi, Keyboard } from './bot-api';
 import { HostOffline, type HostOpener, type Opened } from './host-session';
 import type { Link, Links, LinkState } from './links';
 import { redeemLinkToken, type TokenStore } from './link-token';
-import { cardText } from './cards';
+import { approvalKeyboard, approvalText, cardText } from './cards';
 import { callbackData, Intent, keyOf, routeUpdate, type Routed, type Update } from './router';
 import { StreamedReply } from './stream';
 import { Text } from './texts';
@@ -164,6 +164,40 @@ async function decide(context: Context): Promise<void> {
   }
 }
 
+const ANSWER: Record<string, { act: (opened: Opened, card: ApprovalCard) => Promise<void>; done: string }> = {
+  [Intent.Allow]: { act: ({ client }, card) => client.allow(card), done: Text.Allowed },
+  [Intent.Deny]: { act: ({ client }, card) => client.deny(card), done: Text.Denied }
+};
+
+async function approvals(context: Context): Promise<void> {
+  const cards = await withHost(context, ({ client }) => client.approvals());
+  if (!cards.length) {
+    await reply(context, Text.NoApprovals);
+    return;
+  }
+
+  for (const card of cards) {
+    await reply(context, approvalText(card), approvalKeyboard(card));
+  }
+}
+
+async function answer(context: Context): Promise<void> {
+  const verdict = ANSWER[context.routed.intent];
+  const card = await withHost(context, async (opened) => {
+    const match = found(await opened.client.approvals(), context.routed.arg, (value) => value.id);
+    if (match) {
+      await verdict.act(opened, match);
+    }
+
+    return match;
+  });
+
+  await context.api.answer(context.routed.callbackId!, card ? verdict.done : Text.Handled);
+  if (card) {
+    await context.api.edit(context.routed.chat, context.routed.messageId!, `${approvalText(card)}\n\n${verdict.done}`);
+  }
+}
+
 const HANDLERS: Record<Intent, Handler> = {
   [Intent.Start]: { needsLink: false, run: start },
   [Intent.Help]: { needsLink: false, run: (context) => reply(context, Text.Help) },
@@ -174,7 +208,10 @@ const HANDLERS: Record<Intent, Handler> = {
   [Intent.PickChat]: { needsLink: true, run: pickChat },
   [Intent.Say]: { needsLink: true, run: say },
   [Intent.Apply]: { needsLink: true, run: decide },
-  [Intent.Skip]: { needsLink: true, run: decide }
+  [Intent.Skip]: { needsLink: true, run: decide },
+  [Intent.Approvals]: { needsLink: true, run: approvals },
+  [Intent.Allow]: { needsLink: true, run: answer },
+  [Intent.Deny]: { needsLink: true, run: answer }
 };
 
 export function createBot(deps: BotDeps): (update: Update) => Promise<void> {

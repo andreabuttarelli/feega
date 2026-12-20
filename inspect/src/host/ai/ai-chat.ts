@@ -12,6 +12,7 @@ import { refusalText, vet, type Run } from '../../agents/team';
 import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '../../agents/team-roster';
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
+import { DEFAULT_EXPIRY_MS, approvalKey, approvalRow, type ApprovalRow } from '../governance/approvals';
 import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, type Policy, type Stance } from './permission-policy';
 import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
@@ -116,6 +117,7 @@ export type AiChatDeps = {
   record: (path: string, before: string, after: string, agent: string) => Promise<void>;
   policy: { get: () => Policy; set: (policy: Policy) => void; stance?: (agent: string) => Stance };
   spend?: SpendGuard;
+  approvalExpiryMs?: () => number;
   store: ChatStore;
   images: ImageStore;
   attachments?: (root: string, chat: string, files: Attached[]) => Promise<string[]>;
@@ -211,6 +213,37 @@ export function aiChat(deps: AiChatDeps) {
     deps.store.save(ordered.slice(0, LIVE_CHATS));
   };
 
+  const unanswered = new Map<string, { chat: string; openedAt: number; timer: ReturnType<typeof setTimeout> }>();
+
+  const settled = (chat: string, permission: string) => {
+    const key = approvalKey(chat, permission);
+    clearTimeout(unanswered.get(key)?.timer);
+    unanswered.delete(key);
+  };
+
+  const settledAll = (chat: string) => [...unanswered.entries()].filter(([, one]) => one.chat === chat).forEach(([key]) => settled(chat, key.slice(chat.length + 1)));
+
+  const expired = (chat: Chat, permission: string) => {
+    const ask = chat.record.items.find((item) => item.kind === ItemKind.Permission && item.id === permission && item.answer === undefined);
+    if (ask?.kind !== ItemKind.Permission) {
+      return;
+    }
+    answer(permission, ask.options.find((option) => !option.allows)?.id ?? null, chat.record.id);
+    deliver(chat, { kind: AgentEventKind.Notice, text: `Nobody answered in ${Math.round((deps.approvalExpiryMs?.() ?? DEFAULT_EXPIRY_MS) / 60_000)} minutes. The approval expired and Feega denied it.` });
+    persist();
+    if (chat.record.id === active) {
+      snapshot(chat);
+    }
+  };
+
+  const waited = (chat: Chat, permission: string) => {
+    const ttl = deps.approvalExpiryMs?.() ?? DEFAULT_EXPIRY_MS;
+    const timer = setTimeout(() => expired(chat, permission), ttl);
+    timer.unref?.();
+    settled(chat.record.id, permission);
+    unanswered.set(approvalKey(chat.record.id, permission), { chat: chat.record.id, openedAt: deps.now(), timer });
+  };
+
   const unrest = (chat: Chat) => {
     if (chat.idle) {
       clearTimeout(chat.idle);
@@ -238,6 +271,7 @@ export function aiChat(deps: AiChatDeps) {
     const session = chat.live;
     chat.live = null;
     unrest(chat);
+    settledAll(chat.record.id);
     session?.stop();
     await deps.detached?.stop(chat.record.id);
   };
@@ -365,6 +399,7 @@ export function aiChat(deps: AiChatDeps) {
       record.usage = { used: event.used, size: event.size };
       charged(chat, tokens);
     }
+    event.kind === AgentEventKind.Permission && waited(chat, event.id);
     post({ kind: ToView.AiEvent, event, chat: record.id });
     const spot = toolPoint(record.slug ?? labelOf(record.agent), event, deps.root());
     if (spot) {
@@ -375,6 +410,7 @@ export function aiChat(deps: AiChatDeps) {
       void deps.alerts.raise(alert);
     }
     if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
+      settledAll(record.id);
       deps.alerts.clear(record.id);
       chat.busy = false;
       chat.live = event.kind === AgentEventKind.Failed ? null : chat.live;
@@ -963,6 +999,7 @@ export function aiChat(deps: AiChatDeps) {
     const name = ask?.kind === ItemKind.Permission ? (ask.options.find((o) => o.id === optionId)?.name ?? 'Cancelled') : '';
     chat.record.items = answered(chat.record.items, id, name);
     chat.live?.answer(id, optionId);
+    settled(chat.record.id, id);
     deps.alerts.clear(chat.record.id);
   }
 
@@ -1088,6 +1125,14 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     answer,
-    close: () => [...chats.values()].forEach((c) => (unrest(c), c.live?.close(), (c.live = null)))
+    approvals: (): ApprovalRow[] =>
+      [...chats.values()].flatMap((chat) =>
+        chat.record.items.flatMap((item) => {
+          const one = item.kind === ItemKind.Permission && item.answer === undefined ? unanswered.get(approvalKey(chat.record.id, item.id)) : undefined;
+
+          return item.kind === ItemKind.Permission && one ? [approvalRow({ chat: chat.record.id, agent: chat.record.agent, project: chat.record.slug ?? '', item, openedAt: one.openedAt, ttlMs: deps.approvalExpiryMs?.() ?? DEFAULT_EXPIRY_MS })] : [];
+        })
+      ),
+    close: () => [...chats.values()].forEach((c) => (unrest(c), settledAll(c.record.id), c.live?.close(), (c.live = null)))
   };
 }

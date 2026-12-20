@@ -11,6 +11,7 @@ import { Text } from './texts';
 
 const NOW = new Date('2026-12-20T10:00:00Z');
 const LINK: Link = { orgId: 'org', userId: 'ada', telegramUserId: 9, chatId: 5, state: {} };
+const APPROVAL = { id: 'c1:2', chat: 'c1', permission: '2', agent: 'claude', project: 'site', line: 'run a command', allowId: 'allow', denyId: 'reject', expiresAt: Date.parse('2026-12-20T10:30:00Z') };
 const PROPOSAL = { id: 'prop-1', agent: 'claude', project: 'site', route: '/', line: 'Tighten the hero', state: 'ready' };
 
 function setup({ linked = true, offline = false }: { linked?: boolean; offline?: boolean } = {}) {
@@ -18,6 +19,9 @@ function setup({ linked = true, offline = false }: { linked?: boolean; offline?:
   const link: HostLink = {
     send: (message) => {
       sent.push(message);
+      if (message.kind === 'approvals-list') {
+        queueMicrotask(() => listeners.forEach((listen) => listen({ kind: 'approvals', approvals: [APPROVAL] })));
+      }
       if (message.kind === 'proposals-list') {
         queueMicrotask(() => listeners.forEach((listen) => listen({ kind: 'proposals', proposals: [PROPOSAL] })));
       }
@@ -63,6 +67,40 @@ describe('bot', () => {
     await bot(press(callbackData(Intent.Skip, PROPOSAL.id)));
 
     expect(sent).toContainEqual({ kind: 'proposal-discard', id: 'prop-1' });
+  });
+
+  it('lists waiting approvals with allow and deny buttons', async () => {
+    const { bot, api } = setup();
+
+    await bot(text('/approvals'));
+
+    expect(api.send).toHaveBeenCalledWith(5, expect.stringContaining('claude'), [[{ text: 'allow', data: callbackData(Intent.Allow, APPROVAL.id) }, { text: 'deny', data: callbackData(Intent.Deny, APPROVAL.id) }]]);
+  });
+
+  it('allow answers the agent with its allowing option', async () => {
+    const { bot, api, sent } = setup();
+
+    await bot(press(callbackData(Intent.Allow, APPROVAL.id)));
+
+    expect(sent).toContainEqual({ kind: 'ai-answer', id: '2', optionId: 'allow', chat: 'c1' });
+    expect(api.answer).toHaveBeenCalledWith('cb', Text.Allowed);
+  });
+
+  it('deny answers the agent with its rejecting option', async () => {
+    const { bot, sent } = setup();
+
+    await bot(press(callbackData(Intent.Deny, APPROVAL.id)));
+
+    expect(sent).toContainEqual({ kind: 'ai-answer', id: '2', optionId: 'reject', chat: 'c1' });
+  });
+
+  it('a button for an approval that expired or was answered decides nothing', async () => {
+    const { bot, api, sent } = setup();
+
+    await bot(press(callbackData(Intent.Allow, 'c9:9')));
+
+    expect(sent.some((message) => message.kind === 'ai-answer')).toBe(false);
+    expect(api.answer).toHaveBeenCalledWith('cb', Text.Handled);
   });
 
   it('a button for a proposal that is gone decides nothing', async () => {

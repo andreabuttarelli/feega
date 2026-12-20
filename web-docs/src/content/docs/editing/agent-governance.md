@@ -81,3 +81,13 @@ A web page, an email, a GitHub issue or comment, a webhook payload or a scraped 
 A tainted run no longer sends outside the project or writes to memory on its own, even if the table says `allow`: Feega asks you first, and says why. Changing `.feega/governance.json` always asks, and a tainted run cannot write the file at all. Reading and editing project files go on as the table says. `block` stays `block`.
 
 Feega recognises a source from the tool the agent used: a fetch, a web search, `curl` or `wget`, an email, GitHub or webhook tool, a scraper, `gh issue` or `gh pr`. A tool Feega cannot recognise does not taint the run.
+
+## Approvals that expire
+
+When an agent needs your answer, the chat shows an approval card with Allow and Reject. If nobody answers in 30 minutes, Feega denies it, and the chat says so. Change the time in `.feega/governance.json`:
+
+```json
+{ "approvals": { "expiryMinutes": 10 } }
+```
+
+You can answer from the editor, or from the Feega Telegram bot: `/approvals` lists what is waiting, each with Allow and Deny buttons, and the bot sends a new approval as it appears. The bot needs `npx feega host` running on your computer, and the editor shows the answer once you reopen the chat.

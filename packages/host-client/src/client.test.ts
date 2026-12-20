@@ -48,6 +48,27 @@ describe('HostClient', () => {
     expect(sent).toEqual([{ kind: 'proposal-accept', id: 'p1' }, { kind: 'proposal-discard', id: 'p2' }]);
   });
 
+  it('lists the approvals waiting for an answer', async () => {
+    const rows = [{ id: 'c1:2', chat: 'c1', permission: '2', agent: 'claude', project: 'site', line: 'run a command', reason: 'Asking because this run read a web page.', allowId: 'allow', denyId: 'reject', expiresAt: 5000 }];
+    const { link, sent } = fakeLink(() => [{ kind: 'approvals', approvals: rows }]);
+
+    const cards = await new HostClient(link).approvals();
+
+    expect(sent).toEqual([{ kind: 'approvals-list' }]);
+    expect(cards).toEqual([{ id: 'c1:2', chat: 'c1', permission: '2', agent: 'claude', project: 'site', line: 'run a command', reason: 'Asking because this run read a web page.', allowId: 'allow', denyId: 'reject', expiresAt: 5000 }]);
+  });
+
+  it('answers an approval through ai-answer with the option the agent offered', async () => {
+    const { link, sent } = fakeLink();
+    const client = new HostClient(link);
+    const card = { id: 'c1:2', chat: 'c1', permission: '2', agent: 'claude', project: 'site', line: 'run a command', allowId: 'allow', denyId: 'reject', expiresAt: 5000 };
+
+    await client.allow(card);
+    await client.deny(card);
+
+    expect(sent).toEqual([{ kind: 'ai-answer', id: '2', optionId: 'allow', chat: 'c1' }, { kind: 'ai-answer', id: '2', optionId: 'reject', chat: 'c1' }]);
+  });
+
   it('sends into an existing chat, or starts one with an agent', async () => {
     const { link, sent } = fakeLink();
     const client = new HostClient(link);

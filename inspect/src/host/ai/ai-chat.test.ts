@@ -38,9 +38,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatArchive; projects?: string[]; spend?: SpendGuard };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatArchive; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -96,6 +96,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     runs,
     policy: { get: () => Policy.Ask, set: () => undefined },
     spend,
+    approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: () => ++clock,
     newId: () => `chat-${++ids}`,
@@ -1069,6 +1070,52 @@ describe('spending caps', () => {
 
     expect(noticesOf(t)).toEqual([expect.stringMatching(/the project used 53000 of 50000 tokens/)]);
     expect(await t.chat.send('echo', null)).toEqual({ error: expect.stringMatching(/Daily cap reached/) });
+    t.chat.close();
+  });
+});
+
+describe('approvals', () => {
+  const asked = (t: ReturnType<typeof setup>) => t.events().some((e) => e.kind === AgentEventKind.Permission);
+
+  it('lists a permission the agent is waiting on, with the options it offered', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+
+    expect(t.chat.approvals()).toEqual([expect.objectContaining({ chat: 'chat-1', agent: AcpId.OpenCode, allowId: 'allow', denyId: 'reject' })]);
+    t.chat.close();
+  });
+
+  it('denies a permission nobody answered in time, says so, and stops listing it', async () => {
+    const t = setup({ approvalMs: 60 });
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'denied'));
+
+    expect(noticesOf(t)).toEqual([expect.stringMatching(/expired.*denied/i)]);
+    expect(t.chat.approvals()).toEqual([]);
+    expect(readFileSync(join(t.root, 'a.txt'), 'utf8')).toBe('x');
+    t.chat.close();
+  });
+
+  it('does not deny what the user allowed before the time ran out', async () => {
+    const t = setup({ approvalMs: 200 });
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission);
+    if (ask?.kind === AgentEventKind.Permission) {
+      t.chat.answer(ask.id, 'allow');
+    }
+    await done(t, 1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(noticesOf(t)).toEqual([]);
+    expect(t.chat.approvals()).toEqual([]);
     t.chat.close();
   });
 });

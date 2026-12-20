@@ -1,5 +1,5 @@
 export const Text = {
-  Help: 'Chat with your Feega agents.\n\n/projects  pick the active project\n/agents  pick a chat on it\n/disconnect  unlink this Telegram\n\nAnything else you write goes to the active chat.',
+  Help: 'Chat with your Feega agents.\n\n/projects  pick the active project\n/agents  pick a chat on it\n/approvals  answer what agents are waiting on\n/disconnect  unlink this Telegram\n\nAnything else you write goes to the active chat.',
   NotLinked: 'This Telegram is not linked to a Feega account. Open Settings in oh.feega.app, choose Connect Telegram and follow the link.',
   BadToken: 'That link expired or was already used. Make a new one in Feega settings.',
   Linked: 'Connected. Send /projects to pick a project, or just write to your agent.',
@@ -15,6 +15,9 @@ export const Text = {
   Gone: 'That is gone. Run the command again.',
   Applied: 'Applied.',
   Skipped: 'Skipped.',
+  Allowed: 'Allowed.',
+  Denied: 'Denied.',
+  NoApprovals: 'Nothing is waiting for your approval.',
   Handled: 'Already handled.',
   StillWorking: 'Still working. I will message you here when it finishes.',
   AgentFailed: 'The agent failed.',

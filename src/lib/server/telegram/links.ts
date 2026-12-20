@@ -1,4 +1,4 @@
-export type LinkState = { host?: string; project?: string; chat?: string; proposals?: string[]; running?: string[] };
+export type LinkState = { host?: string; project?: string; chat?: string; proposals?: string[]; approvals?: string[]; running?: string[] };
 
 export type Link = { orgId: string; userId: string; telegramUserId: number; chatId: number; state: LinkState };
 

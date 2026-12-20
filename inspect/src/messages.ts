@@ -72,6 +72,7 @@ import type { Attached } from './attachments';
 import type { Alert } from './host/ai/agent-alert';
 import type { ConnectAction, Item } from './host/ai/transcript';
 import type { AgentEntry } from './agent-steps';
+import type { ApprovalRow } from './host/governance/approvals';
 import type { Policy } from './host/ai/permission-policy';
 import type { LiveEditAsk } from '@feega/live-edit/live-ask';
 import type { Place } from '@feega/live-edit/move-node';
@@ -576,6 +577,7 @@ export enum ToHost {
   Cursor = 'cursor',
   View = 'view',
   AiList = 'ai-list',
+  ApprovalsList = 'approvals-list',
   AgentDefsList = 'agent-defs-list',
   AgentDefSave = 'agent-def-save',
   AgentDefRemove = 'agent-def-remove',
@@ -927,6 +929,7 @@ export enum ToView {
   Patch = 'patch',
   AiPolicy = 'ai-policy',
   AiChats = 'ai-chats',
+  Approvals = 'approvals',
   AiChat = 'ai-chat',
   AiImagePicked = 'ai-image-picked',
   AiImageData = 'ai-image-data',
@@ -1246,6 +1249,7 @@ export type HostMessage =
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
+  | { kind: ToHost.ApprovalsList }
   | { kind: ToHost.AgentDefsList }
   | { kind: ToHost.AgentDefSave; agent: AgentDef }
   | { kind: ToHost.AgentDefRemove; slug: string }
@@ -1445,6 +1449,7 @@ export type ViewMessage =
   | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.TreeSwitch; state: TreeSwitch }
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
+  | { kind: ToView.Approvals; approvals: ApprovalRow[] }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
   | { kind: ToView.ShowChat; chat: string }
