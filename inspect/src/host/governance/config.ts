@@ -7,9 +7,9 @@ import { isActionClass, isMode, tableOf, type Overrides, type PolicyTable, type 
 
 export const GOVERNANCE_FILE = join('.feega', 'governance.json');
 
-export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> }; blocks: BlockList; limits: Limits; approvals: { expiryMs: number } };
+export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> }; blocks: BlockList; limits: Limits; approvals: { expiryMs: number }; autoReview: boolean };
 
-export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} }, blocks: NO_BLOCKS, limits: DEFAULT_LIMITS, approvals: { expiryMs: DEFAULT_EXPIRY_MS } };
+export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} }, blocks: NO_BLOCKS, limits: DEFAULT_LIMITS, approvals: { expiryMs: DEFAULT_EXPIRY_MS }, autoReview: false };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -42,7 +42,7 @@ export function parseGovernance(text: string): Governance {
     const raw: unknown = JSON.parse(text);
     const policy = isRecord(raw) && isRecord(raw.policy) ? raw.policy : {};
 
-    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) }, blocks: blocksOf(isRecord(raw) ? raw.blocks : undefined), limits: limitsOf(isRecord(raw) ? raw.limits : undefined), approvals: { expiryMs: expiryOf(isRecord(raw) ? raw.approvals : undefined) } };
+    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) }, blocks: blocksOf(isRecord(raw) ? raw.blocks : undefined), limits: limitsOf(isRecord(raw) ? raw.limits : undefined), approvals: { expiryMs: expiryOf(isRecord(raw) ? raw.approvals : undefined) }, autoReview: isRecord(raw) && raw.autoReview === true };
   } catch {
     return EMPTY_GOVERNANCE;
   }
@@ -50,7 +50,8 @@ export function parseGovernance(text: string): Governance {
 
 export const rulesFor = (governance: Governance, base: PolicyTable, agent: string): Rules => ({
   table: tableOf(base, governance.policy.default, governance.policy.agents[agent]),
-  blocks: governance.blocks
+  blocks: governance.blocks,
+  review: governance.autoReview
 });
 
 export function governanceReader(root: () => string): () => Governance {

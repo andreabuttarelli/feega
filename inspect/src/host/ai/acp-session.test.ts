@@ -331,6 +331,41 @@ describe('the ACP session', () => {
     expect(notices[1]).toMatch(/needs your approval/);
   });
 
+  describe('the auto-reviewer', () => {
+    const runs = { table: allMode(Mode.Allow) };
+
+    it('is off by default: a risky command runs when the table allows it', async () => {
+      const { events, session } = await open(runs);
+      sessions.push(session);
+
+      await session.send('exec git+reset+--hard+HEAD');
+
+      expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+      expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'ran')).toBe(true);
+    });
+
+    it('asks before a risky command when it is on, and says why', async () => {
+      const { events, session } = await open({ ...runs, review: true });
+      sessions.push(session);
+
+      void session.send('exec git+reset+--hard+HEAD');
+      await eventually(() => events.some((e) => e.kind === AgentEventKind.Permission));
+
+      const ask = events.find((e) => e.kind === AgentEventKind.Permission);
+      expect(ask?.kind === AgentEventKind.Permission && ask.reason).toMatch(/hard reset/);
+    });
+
+    it('lets a harmless command through when it is on', async () => {
+      const { events, session } = await open({ ...runs, review: true });
+      sessions.push(session);
+
+      await session.send('exec ls');
+
+      expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+      expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'ran')).toBe(true);
+    });
+  });
+
   it('still asks for a write when the policy is Ask every time', async () => {
     const { dir, events, session } = await open(Policy.Ask);
     sessions.push(session);

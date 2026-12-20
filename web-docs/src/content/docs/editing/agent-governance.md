@@ -1,6 +1,6 @@
 ---
 title: Agent permissions
-description: A table of what each agent may do on its own, ask about or never do, set per agent with project defaults.
+description: What each agent may do on its own, ask about or never do, plus hard blocks, daily caps, untrusted-content tainting and approvals that expire.
 sidebar:
   order: 60
 ---
@@ -91,3 +91,13 @@ When an agent needs your answer, the chat shows an approval card with Allow and 
 ```
 
 You can answer from the editor, or from the Feega Telegram bot: `/approvals` lists what is waiting, each with Allow and Deny buttons, and the bot sends a new approval as it appears. The bot needs `npx feega host` running on your computer, and the editor shows the answer once you reopen the chat.
+
+## Auto-reviewer
+
+Off by default. When you turn it on, every allowed action that is not a plain read gets a risk score before it runs, and a risky one asks you instead of running. It only ever tightens: a question or a block stays as it was.
+
+```json
+{ "autoReview": true }
+```
+
+The reviewer is a fixed set of rules, with no model behind it and no cost. It rates as high a command that runs as an administrator, a hard reset, `git clean`, a package publish, a push to `main` or `master`, a recursive `chmod` or `chown`, dropping data, or writing to a disk. It rates as medium a network write, a push, a global install, a message sent outside the project, a memory write and a file delete. The chat says which rule fired.

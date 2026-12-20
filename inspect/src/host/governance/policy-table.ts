@@ -11,7 +11,7 @@ export type PolicyTable = Record<ActionClass, Mode>;
 
 export type Overrides = Partial<PolicyTable>;
 
-export type Rules = { table: PolicyTable; blocks?: BlockList };
+export type Rules = { table: PolicyTable; blocks?: BlockList; review?: boolean };
 
 const NEVER_ALLOWED: Overrides = { [ActionClass.Approve]: Mode.Block };
 

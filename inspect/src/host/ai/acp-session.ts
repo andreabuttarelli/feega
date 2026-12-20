@@ -7,6 +7,8 @@ import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermission
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
 import { Mode } from '../governance/policy-table';
 import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
+import { ActionClass, classOf } from '../governance/action-class';
+import { ruleReviewer } from '../governance/auto-reviewer';
 import { isPolicyFile } from '../governance/decide';
 import { taintOf, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
@@ -182,11 +184,19 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
-  const permitted = (request: RequestPermissionRequest): Promise<typeof CANCELLED | { outcome: { outcome: 'selected'; optionId: string } }> => {
+  const reviewOf = async (tool: ToolView) => {
+    const actionClass = classOf(tool);
+
+    return actionClass === ActionClass.Read ? undefined : await (deps.reviewer ?? ruleReviewer)({ ...tool, actionClass });
+  };
+
+  const permitted = async (request: RequestPermissionRequest): Promise<typeof CANCELLED | { outcome: { outcome: 'selected'; optionId: string } }> => {
     const id = String(++asked);
     const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
-    const { mode, optionId, reason } = answerOf(deps.policy(), tool, options, taint);
+    const first = answerOf(deps.policy(), tool, options, taint);
+    const review = rulesOf(deps.policy()).review && first.mode === Mode.Allow ? await reviewOf(tool) : undefined;
+    const { mode, optionId, reason } = review ? answerOf(deps.policy(), tool, options, taint, review) : first;
     reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
     if (mode !== Mode.Ask) {
       deps.emit({ kind: AgentEventKind.Tool, tool });

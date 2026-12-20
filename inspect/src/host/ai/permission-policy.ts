@@ -1,5 +1,6 @@
 import { ActionClass, type ToolFacts } from '../governance/action-class';
 import { decide } from '../governance/decide';
+import { reviewed, type Review } from '../governance/auto-reviewer';
 import type { TaintSource } from '../governance/taint';
 import { Mode, allMode, type PolicyTable, type Rules } from '../governance/policy-table';
 import type { OptionView } from './agent-session';
@@ -32,8 +33,9 @@ export const rulesOf = (stance: Stance): Rules => (typeof stance === 'string' ? 
 
 export const isPolicy = (value: unknown): value is Policy => POLICY_ROWS.some((row) => row.id === value);
 
-export function answerOf(stance: Stance, tool: ToolFacts, options: OptionView[], taint: TaintSource[] = []): Answer {
-  const { mode, reason } = decide(rulesOf(stance), tool, taint);
+export function answerOf(stance: Stance, tool: ToolFacts, options: OptionView[], taint: TaintSource[] = [], review?: Review): Answer {
+  const decision = decide(rulesOf(stance), tool, taint);
+  const { mode, reason } = review ? reviewed(decision, review) : decision;
   const allowing = options.find((o) => o.allows)?.id ?? null;
   const rejecting = options.find((o) => !o.allows)?.id ?? null;
   if (mode === Mode.Allow && allowing !== null) {

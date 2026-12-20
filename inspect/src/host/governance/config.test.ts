@@ -48,6 +48,12 @@ describe('the governance file', () => {
     expect(parseGovernance(JSON.stringify({ approvals: { expiryMinutes: -1 } })).approvals.expiryMs).toBe(30 * 60_000);
   });
 
+  it('keeps the auto-reviewer off unless asked', () => {
+    expect(parseGovernance('{}').autoReview).toBe(false);
+    expect(parseGovernance(JSON.stringify({ autoReview: true })).autoReview).toBe(true);
+    expect(rulesFor(parseGovernance('{}'), allMode(Mode.Ask), 'claude').review).toBe(false);
+  });
+
   it('resolves the rules of one agent over a base table', () => {
     const parsed = parseGovernance(JSON.stringify({ policy: { default: { edit: 'allow' }, agents: { codex: { edit: 'block' } } } }));
     const base = allMode(Mode.Ask);
