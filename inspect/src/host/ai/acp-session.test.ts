@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -283,6 +283,29 @@ describe('the ACP session', () => {
     expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
     expect(written).toEqual({});
     expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'denied')).toBe(true);
+  });
+
+  it('refuses a write into a credentials folder even when everything is allowed', async () => {
+    const { dir, events, written, session } = await open(Policy.All);
+    sessions.push(session);
+
+    await session.send(`write ${join(dir, '.ssh', 'config')}`);
+
+    expect(written).toEqual({});
+    expect(events.some((e) => e.kind === AgentEventKind.Notice && /SSH key folder/.test(e.text))).toBe(true);
+  });
+
+  it('refuses to read a credentials file for the agent', async () => {
+    const { dir, events, session } = await open(Policy.All);
+    sessions.push(session);
+    const key = join(dir, '.ssh', 'id_rsa');
+    mkdirSync(join(dir, '.ssh'));
+    writeFileSync(key, 'PRIVATE');
+
+    await session.send(`read ${key}`).catch(() => undefined);
+
+    expect(events.some((e) => e.kind === AgentEventKind.Text && e.text.includes('PRIVATE'))).toBe(false);
+    expect(events.some((e) => e.kind === AgentEventKind.Notice)).toBe(true);
   });
 
   it('still asks for a write when the policy is Ask every time', async () => {

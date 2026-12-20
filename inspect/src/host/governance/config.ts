@@ -1,12 +1,13 @@
 import { statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { NO_BLOCKS, type BlockList } from './hard-blocks';
 import { isActionClass, isMode, tableOf, type Overrides, type PolicyTable, type Rules } from './policy-table';
 
 export const GOVERNANCE_FILE = join('.feega', 'governance.json');
 
-export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> } };
+export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> }; blocks: BlockList };
 
-export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} } };
+export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} }, blocks: NO_BLOCKS };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -14,19 +15,24 @@ const overridesOf = (raw: unknown): Overrides => (isRecord(raw) ? Object.fromEnt
 
 const agentsOf = (raw: unknown): Record<string, Overrides> => (isRecord(raw) ? Object.fromEntries(Object.entries(raw).map(([agent, rows]) => [agent, overridesOf(rows)])) : {});
 
+const stringsOf = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((each): each is string => typeof each === 'string') : []);
+
+const blocksOf = (raw: unknown): BlockList => (isRecord(raw) ? { commands: stringsOf(raw.commands), paths: stringsOf(raw.paths) } : NO_BLOCKS);
+
 export function parseGovernance(text: string): Governance {
   try {
     const raw: unknown = JSON.parse(text);
     const policy = isRecord(raw) && isRecord(raw.policy) ? raw.policy : {};
 
-    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) } };
+    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) }, blocks: blocksOf(isRecord(raw) ? raw.blocks : undefined) };
   } catch {
     return EMPTY_GOVERNANCE;
   }
 }
 
 export const rulesFor = (governance: Governance, base: PolicyTable, agent: string): Rules => ({
-  table: tableOf(base, governance.policy.default, governance.policy.agents[agent])
+  table: tableOf(base, governance.policy.default, governance.policy.agents[agent]),
+  blocks: governance.blocks
 });
 
 export function governanceReader(root: () => string): () => Governance {

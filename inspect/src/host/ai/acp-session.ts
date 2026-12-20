@@ -6,7 +6,8 @@ import { Readable, Writable } from 'node:stream';
 import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type SessionNotification, type ToolCall, type ToolCallContent, type ToolCallUpdate } from '@agentclientprotocol/sdk';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
 import { Mode } from '../governance/policy-table';
-import { answerOf } from './permission-policy';
+import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
+import { answerOf, rulesOf } from './permission-policy';
 import { AgentEventKind, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
@@ -177,9 +178,10 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     const id = String(++asked);
     const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
-    const { mode, optionId } = answerOf(deps.policy(), tool, options);
+    const { mode, optionId, reason } = answerOf(deps.policy(), tool, options);
     if (mode !== Mode.Ask) {
       deps.emit({ kind: AgentEventKind.Tool, tool });
+      reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
       return Promise.resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId } });
     }
     return new Promise((resolve) => {
@@ -188,11 +190,23 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     });
   };
 
+  const guarded = (path: string, touch: Touch) => {
+    const reason = blockedPath(path, rulesOf(deps.policy()).blocks ?? NO_BLOCKS, touch);
+    if (reason !== null) {
+      deps.emit({ kind: AgentEventKind.Notice, text: reason });
+      throw new Error(reason);
+    }
+  };
+
   const app = client({ name: CLIENT_NAME })
     .onNotification(methods.client.session.update, (cx) => updated(cx.params))
     .onRequest(methods.client.session.requestPermission, (cx) => permitted(cx.params))
-    .onRequest(methods.client.fs.readTextFile, async (cx) => ({ content: await deps.files.read(cx.params.path, cx.params.line ?? undefined, cx.params.limit ?? undefined) }))
+    .onRequest(methods.client.fs.readTextFile, async (cx) => {
+      guarded(cx.params.path, Touch.Read);
+      return { content: await deps.files.read(cx.params.path, cx.params.line ?? undefined, cx.params.limit ?? undefined) };
+    })
     .onRequest(methods.client.fs.writeTextFile, async (cx) => {
+      guarded(cx.params.path, Touch.Write);
       await deps.files.write(cx.params.path, cx.params.content);
       return {};
     });

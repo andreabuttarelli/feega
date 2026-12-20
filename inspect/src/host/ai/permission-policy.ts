@@ -25,21 +25,21 @@ export const PRESETS: Record<Policy, PolicyTable> = {
 
 export type Stance = Policy | Rules;
 
-export type Answer = { mode: Mode; optionId: string | null };
+export type Answer = { mode: Mode; optionId: string | null; reason?: string };
 
-const rulesOf = (stance: Stance): Rules => (typeof stance === 'string' ? { table: PRESETS[stance] } : stance);
+export const rulesOf = (stance: Stance): Rules => (typeof stance === 'string' ? { table: PRESETS[stance] } : stance);
 
 export const isPolicy = (value: unknown): value is Policy => POLICY_ROWS.some((row) => row.id === value);
 
 export function answerOf(stance: Stance, tool: ToolFacts, options: OptionView[]): Answer {
-  const { mode } = decide(rulesOf(stance), tool);
+  const { mode, reason } = decide(rulesOf(stance), tool);
   const allowing = options.find((o) => o.allows)?.id ?? null;
   const rejecting = options.find((o) => !o.allows)?.id ?? null;
   if (mode === Mode.Allow && allowing !== null) {
     return { mode, optionId: allowing };
   }
   if (mode === Mode.Block) {
-    return { mode, optionId: rejecting };
+    return { mode, optionId: rejecting, ...(reason && { reason }) };
   }
 
   return { mode: Mode.Ask, optionId: null };

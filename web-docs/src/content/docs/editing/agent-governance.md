@@ -31,3 +31,27 @@ The preset you pick in the AI tab (**Ask every time**, **Allow edits, ask for co
 An agent's row wins over the project default, and the project default wins over the preset. Unknown classes and answers are ignored. `approve` stays `block` whatever the file says.
 
 The table applies to agents that ask Feega for permission. An agent started in its own bypass mode does not ask, so keep it out of that mode.
+
+## Hard blocks
+
+Some things are refused whatever the table says, even under **Allow all**:
+
+- a recursive forced delete (`rm -rf`)
+- a force push
+- a download piped into a shell
+- sending an env file out with a network tool
+- any access to credentials: `~/.ssh`, `~/.aws`, GPG keys, Google Cloud, Kubernetes and Docker logins, `.npmrc`, `.netrc`, `.git-credentials`, the keychain
+- writing to a `.env` file (`.env.example` is fine)
+
+The agent is refused, and the chat shows why. Add your own in `.feega/governance.json`. Commands are regular expressions, paths are globs:
+
+```json
+{
+  "blocks": {
+    "commands": ["terraform\\s+destroy"],
+    "paths": ["secrets/**", "*.pem"]
+  }
+}
+```
+
+An entry that is not a valid expression is ignored.

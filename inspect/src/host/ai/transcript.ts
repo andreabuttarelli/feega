@@ -63,6 +63,8 @@ export const heard = (items: Item[], event: AgentEvent): Item[] => {
     case AgentEventKind.Config:
     case AgentEventKind.Usage:
       return items;
+    case AgentEventKind.Notice:
+      return [...items, { kind: ItemKind.Note, text: event.text }];
     case AgentEventKind.Failed: {
       const last = items.at(-1);
       if (last?.kind === ItemKind.Error && last.text === event.reason) {

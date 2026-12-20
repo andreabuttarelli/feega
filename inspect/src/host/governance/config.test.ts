@@ -22,6 +22,13 @@ describe('the governance file', () => {
     expect(parsed.policy.default).toEqual({ [ActionClass.Edit]: Mode.Block });
   });
 
+  it('keeps the commands and paths the user blocks', () => {
+    const parsed = parseGovernance(JSON.stringify({ blocks: { commands: ['terraform\\s+destroy', 7], paths: ['secrets/**'] } }));
+
+    expect(parsed.blocks).toEqual({ commands: ['terraform\\s+destroy'], paths: ['secrets/**'] });
+    expect(rulesFor(parsed, allMode(Mode.Ask), 'claude').blocks).toEqual(parsed.blocks);
+  });
+
   it('resolves the rules of one agent over a base table', () => {
     const parsed = parseGovernance(JSON.stringify({ policy: { default: { edit: 'allow' }, agents: { codex: { edit: 'block' } } } }));
     const base = allMode(Mode.Ask);

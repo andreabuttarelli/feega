@@ -1,4 +1,5 @@
 import { ActionClass } from './action-class';
+import type { BlockList } from './hard-blocks';
 
 export enum Mode {
   Allow = 'allow',
@@ -10,7 +11,7 @@ export type PolicyTable = Record<ActionClass, Mode>;
 
 export type Overrides = Partial<PolicyTable>;
 
-export type Rules = { table: PolicyTable };
+export type Rules = { table: PolicyTable; blocks?: BlockList };
 
 const NEVER_ALLOWED: Overrides = { [ActionClass.Approve]: Mode.Block };
 
