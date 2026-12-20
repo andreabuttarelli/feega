@@ -8,7 +8,7 @@ import { UNATTENDED } from './taint';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const ATTRIBUTES_FILE = '.feega/.gitattributes';
-const LOG_MERGE = 'memory-log.jsonl merge=union\n';
+const MERGE_RULES = ['MEMORY.md merge=union', 'memory-log.jsonl merge=union'];
 const ALLOW = 'Allow';
 const NO_AGENT = 'This chat belongs to no agent. Write to the shared memory with scope shared.';
 const NOT_PENDING = 'That change is not waiting for an answer.';
@@ -83,13 +83,19 @@ export function memoryHost(deps: MemoryHostDeps) {
 
   const entries = async (): Promise<Entry[]> => parseLog(await textAt(LOG_FILE));
 
+  async function ensureMergeRules(): Promise<void> {
+    const file = join(deps.root(), ATTRIBUTES_FILE);
+    const have = (await readFile(file, 'utf8').catch(() => '')).split('\n');
+    const missing = MERGE_RULES.filter((rule) => !have.includes(rule));
+    if (missing.length) {
+      await writeFile(file, [...have.filter(Boolean), ...missing].join('\n') + '\n');
+    }
+  }
+
   async function append(entry: Entry): Promise<void> {
     const file = join(deps.root(), LOG_FILE);
     await mkdir(dirname(file), { recursive: true });
-    const attributes = join(deps.root(), ATTRIBUTES_FILE);
-    if (!(await readFile(attributes).then(() => true, () => false))) {
-      await writeFile(attributes, LOG_MERGE);
-    }
+    await ensureMergeRules();
     await appendFile(file, lineOf(entry));
   }
 

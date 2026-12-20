@@ -81,3 +81,13 @@ Every chat is saved whole, one JSON item per line, in `.feega/chats/<id>.jsonl`.
 The chat list shows your 50 latest chats. When there are more, the oldest leave the list but are moved to the archive: their transcripts stay in `.feega/chats/` and are marked archived in `.feega/chats/index.json`. Nothing is deleted.
 
 An agent finds any past chat, archived or not, with `feega_memory` and the action `search`: it gets the title, a snippet, and the transcript file and line to read.
+
+## Teams
+
+Memory is part of the project, so it travels the way the project does:
+
+- **Git.** Commit `.feega/MEMORY.md`, `.feega/agents/*/MEMORY.md` and `.feega/memory-log.jsonl` and your teammates' agents read them after they pull. Feega writes `.feega/.gitattributes` so notes two people add on two branches merge without a conflict. Only `.feega/chats/` stays out of git.
+- **A host.** When you [run a host](/more/run-a-host/), the agents run on it and save notes into the host's project folder, never into an agent worktree. Everyone connected sees the same file.
+- **Feega Cloud.** A cloud session clones the repository, so memory comes with the clone and goes back with the commit or pull request.
+
+Feega keeps no copy of your memory on its servers.
