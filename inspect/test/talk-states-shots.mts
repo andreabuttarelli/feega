@@ -54,21 +54,10 @@ const shot = async (name: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}-full.png`) });
 };
 
-await page.locator('[data-testid="layers-tab"]').click();
-await page.locator('[data-testid="page-row"]').first().waitFor();
-await page.locator('[data-testid=flows-mode]').click();
-await page.locator('[data-testid="pages-canvas"]').waitFor();
-await page.waitForFunction(() => document.querySelectorAll('[data-testid="canvas-frame"]').length >= 1, undefined, { timeout: 90_000 });
-await page.keyboard.press('0');
-await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="canvas-frame"] iframe')].some((f) => f.getAttribute('data-ready') === 'true'), undefined, { timeout: 90_000 });
-await page.waitForTimeout(2500);
-const firstFrame = page.frameLocator('[data-testid="canvas-frame"] iframe').first().locator('h1, h2, p, a').first();
-const first = (await firstFrame.boundingBox())!;
-await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
-await page.waitForTimeout(1200);
-await page.keyboard.press('Escape');
-await page.locator('[data-testid=frame-edit]').first().click({ force: true });
-await page.waitForTimeout(6000);
+await page.locator('[data-testid=flows-mode]').click().catch(() => undefined);
+await talkButton.waitFor({ timeout: 60_000 });
+await page.getByText('skip', { exact: true }).click({ timeout: 3000 }).catch(() => undefined);
+await page.waitForTimeout(800);
 
 await talkButton.click();
 await dot.waitFor({ timeout: 10_000 });
