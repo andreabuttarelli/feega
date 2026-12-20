@@ -105,6 +105,7 @@ import { appStateOf } from './share/page-answers';
 import { SignedIn, shareSession } from './share/share-session';
 import { shareActionOf } from './share/p2p/transport';
 import { copyImage, listImages, previewImage } from './image-copy';
+import { propsBridge } from './prop-bridge';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
 import { driftExceptions } from './design-config';
@@ -1647,6 +1648,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       git: branchesNow,
       sync: { sync: gitChanges.refresh, update: gitChanges.update, pr: prWatching.refresh },
       drift: { apply: (ask) => drift.apply(ask) },
+      props: propsBridge(root, (ask) => applyProps(ask, Gate.Apply)),
       point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) }
     })
     ?.catch(() => null);
