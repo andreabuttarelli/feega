@@ -60,3 +60,13 @@ export const baseOf = (relay: string): string => {
 };
 
 export const clientLink = (relay: string, sid: string, token: string, hostKey?: string): string => `${originOf(relay, sid)}${AUTH_PATH}?token=${token}${hostKey ? `#hk=${hostKey}` : ''}`;
+
+export function isRelayLink(text: string): boolean {
+  try {
+    const link = new URL(text);
+
+    return (link.protocol === 'https:' || link.protocol === 'http:') && link.pathname === AUTH_PATH && link.searchParams.has('token');
+  } catch {
+    return false;
+  }
+}

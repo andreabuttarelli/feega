@@ -5,6 +5,7 @@
   import type { Machine } from '$lib/server/cloud/machines';
   import type { MachineDone, MachineFailed } from '$lib/server/cloud/machines-page';
   import Face from './Face.svelte';
+  import { isRelayLink } from '../../../../packages/share-protocol/src/operator';
 
   type Form = (MachineDone | MachineFailed) | null | undefined;
 
@@ -22,6 +23,14 @@
 
   const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const metaOf = (machine: Machine) => [`${$_('app.machines.owner')}: ${machine.owner.name}`, platformLabel(machine.platform), machine.version].filter(Boolean).join(' · ');
+
+  let relayLink = $state('');
+
+  const openRelay = (event: SubmitEvent) => {
+    event.preventDefault();
+    const link = relayLink.trim();
+    isRelayLink(link) && location.assign(link);
+  };
 
   const submitting = () => {
     pending = true;
@@ -45,6 +54,15 @@
       <input class="name-input" name="code" placeholder="ABCD-2345" autocomplete="off" required aria-label={$_('app.machines.codeLabel')} disabled={pending} />
       <label class="remote-choice"><input type="checkbox" name="remote" /> {$_('app.machines.allowRemote')}</label>
       <button type="submit" class="fd-pill compact" disabled={pending}>{$_('app.machines.pair')}</button>
+    </div>
+  </form>
+
+  <form class="pair" data-testid="machines-relay" onsubmit={openRelay}>
+    <strong>{$_('app.machines.relayTitle')}</strong>
+    <span class="seen">{$_('app.machines.relayHint')}</span>
+    <div class="pair-row">
+      <input class="name-input" name="relayLink" bind:value={relayLink} placeholder="https://abcdefghij.relay.example.com/__feega/auth?token=…" autocomplete="off" required aria-label={$_('app.machines.relayLabel')} />
+      <button type="submit" class="fd-pill compact" disabled={!isRelayLink(relayLink.trim())}>{$_('app.machines.relayOpen')}</button>
     </div>
   </form>
 

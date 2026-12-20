@@ -225,6 +225,11 @@
           "default": true,
           "description": "After an edit, replay the recorded flows it touches in the background and warn when one breaks."
         },
+        "feegaInspect.relayUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Address of a relay you run, such as wss://relay.example.com. Empty uses the Feega relay."
+        },
         "feegaInspect.motion": {
           "type": "boolean",
           "default": false,

@@ -22,7 +22,8 @@ export enum SettingKey {
   AutoReplayFlows = 'feegaInspect.autoReplayFlows',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
-  KeepRunning = 'feega.agents.keepRunning'
+  KeepRunning = 'feega.agents.keepRunning',
+  RelayUrl = 'feegaInspect.relayUrl'
 }
 
 export enum StylingChoice {
@@ -151,6 +152,12 @@ export const SETTINGS: SettingRow[] = [
     label: 'Replay flows after edits',
     hint: 'After you edit, Feega replays the recorded flows the edit touches in the background and warns you when one breaks.',
     fallback: true
+  },
+  {
+    key: SettingKey.RelayUrl, group: SettingGroup.General,
+    label: 'My relay',
+    hint: 'Address of a relay you run, such as wss://relay.example.com. Empty: the Feega relay. Its signing key stays in FEEGA_RELAY_SIGNING_KEY or the key file, never here.',
+    fallback: ''
   },
   {
     key: SettingKey.Motion, group: SettingGroup.General,

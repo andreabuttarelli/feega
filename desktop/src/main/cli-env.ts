@@ -1,17 +1,19 @@
 import { join } from 'node:path';
-import { SETTINGS_FILE_ENV } from '../../../inspect/src/settings';
+import { SETTINGS_FILE_ENV, SettingKey } from '../../../inspect/src/settings';
 import { Editor, SURFACE_ENV } from '../../../inspect/src/host/usage';
-import { editorSettingsPath } from './editor-settings';
+import { editorSettings, editorSettingsPath } from './editor-settings';
 
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 const ON = '1';
 const CACHE_DIR = 'editor-data';
 const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
+const RELAY_URL_ENV = 'FEEGA_RELAY_URL';
 
 export type EnvOptions = { editorPort: number; cloud: boolean };
 
 export function cliEnv(base: NodeJS.ProcessEnv, options: EnvOptions, userData: string, dictationApp?: string): NodeJS.ProcessEnv {
   const { FEEGA_CLOUD: _inherited, ...rest } = base;
+  const relay = editorSettings(editorSettingsPath(userData)).get()[SettingKey.RelayUrl];
   return {
     ...rest,
     ELECTRON_RUN_AS_NODE: ON,
@@ -20,6 +22,7 @@ export function cliEnv(base: NodeJS.ProcessEnv, options: EnvOptions, userData: s
     XDG_CACHE_HOME: join(userData, CACHE_DIR),
     [SETTINGS_FILE_ENV]: editorSettingsPath(userData),
     [SURFACE_ENV]: Editor.Desktop,
+    ...(relay ? { [RELAY_URL_ENV]: String(relay) } : {}),
     ...(options.cloud ? { FEEGA_CLOUD: ON } : {}),
     ...(dictationApp ? { [DICTATION_APP_ENV]: dictationApp } : {})
   };

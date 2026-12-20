@@ -1,4 +1,8 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SettingKey } from '../../../inspect/src/settings';
+import { editorSettings, editorSettingsPath } from './editor-settings';
 import { describe, expect, it } from 'vitest';
 import { cliEnv } from './cli-env';
 
@@ -31,6 +35,15 @@ describe('cliEnv', () => {
 
   it('points the editor at the settings file the desktop Settings page edits', () => {
     expect(cliEnv(base, options, '/data').FEEGA_SETTINGS_FILE).toBe(join('/data', 'editor-settings.json'));
+  });
+
+  it('points the host at the relay from Settings, and leaves the default when it is empty', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'feega-env-'));
+    editorSettings(editorSettingsPath(dir)).set(SettingKey.RelayUrl, 'wss://relay.mine.dev');
+    const empty = mkdtempSync(join(tmpdir(), 'feega-env-'));
+
+    expect(cliEnv(base, options, dir).FEEGA_RELAY_URL).toBe('wss://relay.mine.dev');
+    expect(cliEnv(base, options, empty).FEEGA_RELAY_URL).toBeUndefined();
   });
 
   it('reports usage as the desktop app, not npx', () => {

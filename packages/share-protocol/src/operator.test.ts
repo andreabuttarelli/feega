@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { Audience, verifyToken } from './token';
-import { Mint, clientLink, mintToken, originOf, relayHostUrl } from './operator';
+import { Mint, clientLink, isRelayLink, mintToken, originOf, relayHostUrl } from './operator';
 
 const KEY = 'operator-key-for-tests';
 const SID = 'abcdefghij';
 const NOW_S = Math.floor(Date.now() / 1000);
+
+describe('a link from feega relay token', () => {
+  it('is recognised, with or without the host key, and nothing else is', () => {
+    expect(isRelayLink(`https://${SID}.my.relay:8443/__feega/auth?token=t#hk=K`)).toBe(true);
+    expect(isRelayLink(`http://${SID}.localhost:8787/__feega/auth?token=t`)).toBe(true);
+    expect(isRelayLink(`https://${SID}.my.relay/other?token=t`)).toBe(false);
+    expect(isRelayLink(`https://${SID}.my.relay/__feega/auth`)).toBe(false);
+    expect(isRelayLink('javascript:alert(1)')).toBe(false);
+    expect(isRelayLink('not a link')).toBe(false);
+  });
+});
 
 describe('tokens the operator of a relay signs', () => {
   it('mints a host token the relay accepts for that host only', async () => {
