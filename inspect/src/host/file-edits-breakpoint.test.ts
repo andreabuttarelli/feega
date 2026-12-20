@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ALL_SIZES } from '@feega/live-edit/breakpoints';
-import { ClassFamily, LiveProp, arbitraryFamily } from '@feega/live-edit/live-fields';
+import { ALL_SIZES, rangeName } from '@feega/live-edit/breakpoints';
+import { ClassFamily, LiveProp, Side, arbitraryFamily } from '@feega/live-edit/live-fields';
 import { tailwindToken } from '@feega/live-edit/tailwind-property';
 import { fileEdits } from './file-edits';
 
@@ -114,5 +114,23 @@ describe('a style edit at a breakpoint', () => {
     await fileEdits(root).edit({ at: 'src/Page.svelte:1:1', prop: LiveProp.Class, family: ClassFamily.Display, value: 'hidden' });
 
     expect(read(root)).toContain('class="px-4 py-8 hidden"');
+  });
+});
+
+describe('a padding edit on the tablet frame range', () => {
+  const padding = (breakpoint: string) => ({ at: 'src/Page.svelte:1:1', prop: LiveProp.Padding, side: Side.All, value: '32', css: { 'padding-top': '32px', 'padding-right': '32px', 'padding-bottom': '32px', 'padding-left': '32px' }, breakpoint });
+
+  it('writes the range variant in Tailwind with the project screens', async () => {
+    const root = app(TAILWIND, '<section class="p-4">x</section>\n', { 'src/app.css': '@theme { --breakpoint-tablet: 600px; --breakpoint-desktop: 809px; }' });
+    await fileEdits(root).edit(padding(rangeName(600, 809)));
+
+    expect(read(root)).toContain('class="p-4 tablet:max-desktop:p-8"');
+  });
+
+  it('reuses the media query the project already has in CSS', async () => {
+    const root = app(PLAIN, '<section class="box">x</section>\n<style>\n  .box {\n    color: red;\n  }\n  @media (min-width: 600px) and (max-width: 808px) {\n    .box {\n      margin: 0;\n    }\n  }\n</style>\n');
+    await fileEdits(root).edit(padding(rangeName(600, 809)));
+
+    expect(read(root)).toContain('@media (min-width: 600px) and (max-width: 808px) {\n    .box {\n      margin: 0;\n      padding: 32px;');
   });
 });
