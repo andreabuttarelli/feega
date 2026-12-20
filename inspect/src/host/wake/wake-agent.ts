@@ -12,9 +12,10 @@ const OVER_CAP = 'The agent used more tokens than its cap.';
 
 export const allowed = (tool: ToolView): boolean => READ_KINDS.has(tool.kind) || SAFE_TOOLS.test(tool.title);
 
-export const promptOf = (instructions: string, { request, variant }: Job): string =>
+export const promptOf = (instructions: string, { request, variant }: Job, memory: string | null = null): string =>
   [
     instructions,
+    ...(memory ? [memory] : []),
     `Feega woke you on a signal: ${request.signal.kind} on page ${request.signal.route} (${request.signal.fingerprint}).`,
     `Work in the page variant ${variant}: write every file you change with feega_variant_write using id ${variant}.`,
     'Do not edit project files, run commands, commit or push. Change only what the signal calls for and keep the diff small.',

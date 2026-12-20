@@ -36,9 +36,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; projects?: string[] };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; projects?: string[] };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -104,6 +104,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
     agents: async () => [],
     skills,
+    memory,
     projects: projects ? () => [root, ...projects] : undefined,
     idleMs
   });
@@ -297,6 +298,36 @@ describe('what the agent can see', () => {
     await done(t, 2);
 
     expect(said(t).split('SKILLS FOR opencode')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('gives the agent its memory on the first message and again only when the memory changed', async () => {
+    let memory = 'MEMORY ONE';
+    const t = setup({ memory: async () => memory });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+    memory = 'MEMORY TWO';
+    await t.chat.send('echo', null);
+    await done(t, 3);
+
+    expect(said(t).split('MEMORY ONE')).toHaveLength(2);
+    expect(said(t).split('MEMORY TWO')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('asks for the memory of the agent the chat belongs to', async () => {
+    const asked: (string | null)[] = [];
+    const t = setup({ memory: async (slug) => (asked.push(slug), null) });
+
+    await t.chat.start(AcpId.OpenCode, { slug: 'designer', prompt: 'You are Designer', team: '' });
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(asked).toEqual(['designer']);
     t.chat.close();
   });
 

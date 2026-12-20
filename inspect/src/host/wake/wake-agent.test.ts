@@ -41,6 +41,13 @@ describe('the wakeup prompt', () => {
     expect(text).toContain(SignalKind.NewCommits);
     expect(text).toMatch(/do not edit project files/i);
   });
+
+  it('carries the memory of the agent right after its instructions', () => {
+    const text = promptOf('Keep the diff small.', job, 'MEMORY BLOCK');
+
+    expect(text.indexOf('MEMORY BLOCK')).toBeGreaterThan(text.indexOf('Keep the diff small.'));
+    expect(text.indexOf('MEMORY BLOCK')).toBeLessThan(text.indexOf('Feega woke you'));
+  });
 });
 
 describe('running the agent', () => {

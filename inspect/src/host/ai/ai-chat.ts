@@ -15,6 +15,7 @@ import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error'
 import { isPolicy, type Policy } from './permission-policy';
 import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
+import { createHash } from 'node:crypto';
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { turnWatch, type TurnWatch } from './turn-changes';
@@ -74,11 +75,13 @@ const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPref
 
 const SILENCED: AlertKind[] = [AlertKind.Finished];
 
+const keyOf = (text: string): string => createHash('sha1').update(text).digest('hex');
+
 const introduced = (items: Item[]): boolean => items.some((item) => item.kind === ItemKind.User || item.kind === ItemKind.Peer);
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
 
 export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
 
@@ -115,6 +118,7 @@ export type AiChatDeps = {
   workspace?: (dir: string) => Promise<string | null>;
   reviewSkills?: () => void;
   skills?: (agent: AcpId, project: string) => Promise<string | null>;
+  memory?: (slug: string | null) => Promise<string | null>;
   alerts: AlertSink;
   runs?: ChatRuns;
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
@@ -503,6 +507,16 @@ export function aiChat(deps: AiChatDeps) {
 
   const freshTurn = (chat: Chat): Turn => ({ run: { messages: 0, stopped: false }, chain: [chat.record.slug ?? chat.record.id] });
 
+  async function remembered(record: ChatRecord, starting: boolean): Promise<string | null> {
+    const memory = (await deps.memory?.(record.slug ?? null)) ?? null;
+    if (memory === null || (!starting && keyOf(memory) === record.memorySeen)) {
+      return null;
+    }
+    record.memorySeen = keyOf(memory);
+
+    return memory;
+  }
+
   async function framed(chat: Chat, body: string): Promise<string> {
     const { record } = chat;
     const roster = record.slug ? teamRoster(await deps.agents(), record.slug) : (record.team ?? '');
@@ -513,10 +527,11 @@ export function aiChat(deps: AiChatDeps) {
     const workspace = starting ? await deps.workspace?.(rootOf(chat)) : null;
     const skills = starting ? await deps.skills?.(record.agent, deps.root()) : null;
     const earlier = record.handoff ? handoffPrompt(record.handoff, record.items) : null;
+    const memory = await remembered(record, starting);
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
-    return [role, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, memory, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {

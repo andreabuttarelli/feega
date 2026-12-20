@@ -201,6 +201,7 @@ import { runRouter } from './agent-runs/run-router';
 import { applyDelta } from './agent-runs/apply-delta';
 import { planMcp } from './ai/mcp/mcp-plan';
 import { editorMcp } from './ai/editor-mcp';
+import { memoryFor } from './memory/memory-files';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
 import { viewAsker } from './view-ask';
@@ -614,6 +615,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     projects: projectRoots,
     workspace: (dir) => workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
     reviewSkills: () => void skillsAsked.refresh(),
+    memory: (slug) => memoryFor(root, slug),
     skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
     mcp: async (chat, agent) => {
       const workdir = runsNow?.dirOf(chat) ?? null;

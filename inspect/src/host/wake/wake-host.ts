@@ -9,6 +9,7 @@ import { AcpId, acpAgents, launchOf } from '../ai/acp-agents';
 import { adapters, runNpm } from '../ai/adapters';
 import { openAcpAgent } from '../ai/acp-session';
 import { editorMcp } from '../ai/editor-mcp';
+import { memoryFor } from '../memory/memory-files';
 import { Attach, startDev } from '../dev-server';
 import { runnerOf } from '../git-runner';
 import { InstallPolicy } from '../install-policy';
@@ -127,7 +128,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
         const def = await agentOf(root, job.request.agent);
         const launch = await launchFor(def.provider as AcpId, env);
 
-        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap }, promptOf(def.instructions, job));
+        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap }, promptOf(def.instructions, job, await memoryFor(root, def.slug)));
       }
     },
     save: (proposal) => saveProposal(root, proposal),
