@@ -46,7 +46,10 @@ jobs:
         shell: bash
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
       - run: npx vitest run --root . --dir desktop desktop/src
-      - run: npx vitest run scripts/p2p-addon.test.ts
+      - run: npx vitest run scripts/p2p-addon.test.ts scripts/build-dictate.test.ts
+      - name: Universal Apple speech helper
+        if: startsWith(matrix.name, 'mac-')
+        run: node scripts/build-dictate.mjs
       - run: npm run build
         working-directory: desktop
       - name: Import the Developer ID certificate

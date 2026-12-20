@@ -23,4 +23,13 @@ describe('planOf', () => {
   it('refuses a target the addon does not ship for', () => {
     expect(() => planOf(['freebsd-x64'])).toThrow(/freebsd-x64/);
   });
+
+  it('ships the dictation helper in the Mac packages only', () => {
+    const shipsHelper = Object.fromEntries(planOf([]).map((step: { target: string; dictation: boolean }) => [step.target, step.dictation]));
+
+    expect(shipsHelper['darwin-arm64']).toBe(true);
+    expect(shipsHelper['darwin-x64']).toBe(true);
+    expect(shipsHelper['linux-x64']).toBe(false);
+    expect(shipsHelper['win32-x64']).toBe(false);
+  });
 });

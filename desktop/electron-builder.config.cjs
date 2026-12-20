@@ -112,5 +112,5 @@ const config = {
 
 module.exports = {
   ...config,
-  mac: { ...config.mac, identity: signed ? undefined : null, hardenedRuntime: signed, notarize: notarized, entitlements: 'build/entitlements.mac.plist', entitlementsInherit: 'build/entitlements.mac.plist' }
+  mac: { ...config.mac, extraResources: [{ from: '../native/dictation', to: 'dictation' }], identity: signed ? undefined : null, hardenedRuntime: signed, notarize: notarized, entitlements: 'build/entitlements.mac.plist', entitlementsInherit: 'build/entitlements.mac.plist' }
 };

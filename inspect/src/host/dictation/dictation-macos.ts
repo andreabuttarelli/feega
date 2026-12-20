@@ -21,7 +21,7 @@ const ALIVE_CHECK_MS = 1000;
 const CHECK_FLAG = '--check';
 const APPLE_ANSWER_MS = 45_000;
 
-const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
+export const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>app.feega.dictation</string>

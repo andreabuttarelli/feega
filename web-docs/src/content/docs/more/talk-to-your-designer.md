@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-**Talk** is the first button of the floating bar at the bottom of the canvas. On a Mac it is always there. The first click sets voice up once (Whisper and a speech model, with progress on the button), as described in [Dictation](/more/chat-with-your-agent/#dictation), then you click again to talk.
+**Talk** is the first button of the floating bar at the bottom of the canvas. On a Mac it is always there. On a Mac it works at once with Apple speech recognition, with no download. Where Apple speech is not available for your language, the first click sets voice up once (Whisper and a speech model, with progress on the button), as described in [Dictation](/more/chat-with-your-agent/#dictation), then you click again to talk. While you talk, a live bubble shows the words as Apple recognizes them.
 
 Click **Talk** and work as you normally do, saying what you want: "make this one bigger, then move that one up". A red dot and a timer show it is recording. Click again to send. Press Esc to throw the recording away.
 

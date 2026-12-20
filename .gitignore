@@ -129,3 +129,4 @@ site-extension/*.zip
 
 # relay visitor bundles built from packages/share-visitor
 relay/src/generated/
+/native/

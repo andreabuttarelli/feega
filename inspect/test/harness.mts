@@ -177,7 +177,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const refusals: string[] = [];
   const heardAloud = async () => ({ text: 'make this one bigger', segments: [{ text: 'make this one bigger', t: 500, d: 6000 }] });
   const fakeMic = async (on: (event: HelperEvent) => void) => {
-    setTimeout(() => on({ kind: HelperEventKind.Ready }), 100);
+    setTimeout(() => on({ kind: HelperEventKind.Ready, live: false }), 100);
 
     return { stop: () => void setTimeout(() => on({ kind: HelperEventKind.Exit }), 100) };
   };

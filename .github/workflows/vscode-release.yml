@@ -25,9 +25,29 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
-      - run: npx vitest run inspect/src npx/src packages scripts/p2p-addon.test.ts scripts/package-vsix.test.ts
+      - run: npx vitest run inspect/src npx/src packages scripts/p2p-addon.test.ts scripts/package-vsix.test.ts scripts/build-dictate.test.ts
+
+  dictation:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Universal Apple speech helper
+        run: |
+          node scripts/build-dictate.mjs
+          tar -C native/dictation -cf dictation.tar "Feega Dictation.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feega-dictation
+          path: dictation.tar
+          retention-days: 7
 
   build:
+    needs: dictation
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +58,13 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
+      - uses: actions/download-artifact@v4
+        with:
+          name: feega-dictation
+      - name: Place the Apple speech helper
+        run: |
+          mkdir -p native/dictation
+          tar -C native/dictation -xf dictation.tar
       - name: Version from the tag
         if: env.TAGGED == 'true'
         working-directory: inspect
