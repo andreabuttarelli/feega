@@ -7,7 +7,9 @@ import { useTransport } from '../../src/transport/context';
 import { ProposalState, Verdict, type Proposal } from '../../src/transport/types';
 import { brand, font, radius, space } from '../../src/theme';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
+import { router } from 'expo-router';
 import { Column } from '../../src/layout';
+import { Button, ButtonLook } from '../../src/ui/Button';
 import { inColumn } from '../../src/ui/Centered';
 
 const UNDO_WINDOW_MS = 4000;
@@ -28,7 +30,7 @@ type Decision = { proposal: Proposal; verdict: Verdict; timer: ReturnType<typeof
 
 function Swipes() {
   const transport = useTransport();
-  const { project } = useApp();
+  const { project, connected } = useApp();
   const [queue, setQueue] = useState<Proposal[]>([]);
   const [total, setTotal] = useState(0);
   const [lead, setLead] = useState<Decision | null>(null);
@@ -124,6 +126,7 @@ function Swipes() {
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>Nothing new right now</Text>
           <Text style={styles.emptyHint}>Proposals and agent runs waiting for your review show up here.</Text>
+          {connected ? null : <Button label="connect a computer" look={ButtonLook.Orange} onPress={() => router.push('/connect')} />}
         </View>
       )}
       {lead ? (

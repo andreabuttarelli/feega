@@ -1,0 +1,31 @@
+import { Route, type Item, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+
+const NOT_CONNECTED = 'Connect a computer first.';
+
+export class EmptyTransport implements Transport {
+  readonly route = Route.Host;
+
+  async listThreads(): Promise<Thread[]> {
+    return [];
+  }
+
+  async history(): Promise<Item[]> {
+    return [];
+  }
+
+  watch(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async send(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async proposals(): Promise<Proposal[]> {
+    return [];
+  }
+
+  async decide(_id: string, _verdict: Verdict): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+}

@@ -13,6 +13,8 @@ export type Send = (url: string, init: { method?: string; headers: Record<string
 
 export type Api = { base: string; token: string; send: Send };
 
+export const webFetch: Send = (url, init) => fetch(url, init) as unknown as ReturnType<Send>;
+
 const HOST_KIND: Record<string, HostKind> = { own: HostKind.Own, cloud: HostKind.Cloud };
 const SOCKET_PATH = '/feega-host';
 const NO_COOKIE = 'The relay did not accept the ticket.';

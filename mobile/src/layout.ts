@@ -4,6 +4,11 @@ export enum Size {
   Wide = 'wide'
 }
 
+export enum Nav {
+  Bottom = 'bottom',
+  Sidebar = 'sidebar'
+}
+
 export enum Column {
   Form = 560,
   List = 720,
@@ -13,10 +18,10 @@ export enum Column {
 export const MEDIUM_FROM = 600;
 export const WIDE_FROM = 900;
 
-export const LAYOUT: Record<Size, { columns: number; twoPane: boolean }> = {
-  [Size.Phone]: { columns: 1, twoPane: false },
-  [Size.Medium]: { columns: 2, twoPane: false },
-  [Size.Wide]: { columns: 3, twoPane: true }
+export const LAYOUT: Record<Size, { columns: number; twoPane: boolean; nav: Nav }> = {
+  [Size.Phone]: { columns: 1, twoPane: false, nav: Nav.Bottom },
+  [Size.Medium]: { columns: 2, twoPane: false, nav: Nav.Bottom },
+  [Size.Wide]: { columns: 3, twoPane: true, nav: Nav.Sidebar }
 };
 
 export const sizeOf = (width: number): Size => {

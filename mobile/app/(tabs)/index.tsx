@@ -9,6 +9,7 @@ import { brand, face, space } from '../../src/theme';
 import { Column } from '../../src/layout';
 import { Avatar } from '../../src/ui/Avatar';
 import { Centered, useLayout } from '../../src/ui/Centered';
+import { ConnectPrompt } from '../../src/ui/ConnectPrompt';
 import { ThreadView } from '../../src/ui/ThreadView';
 
 const MINUTE_MS = 60_000;
@@ -43,6 +44,7 @@ export default function Chats() {
     <FlatList
       data={threads}
       keyExtractor={(thread) => thread.id}
+      ListEmptyComponent={<ConnectPrompt connectedNote="no chats yet. start one in your editor." offlineNote="no computer connected yet. your agents' chats show up here." />}
       ItemSeparatorComponent={() => <View style={styles.sep} />}
       renderItem={({ item }) => (
         <Pressable style={[styles.row, twoPane && open === item.id && styles.selected]} onPress={() => pick(item.id)}>

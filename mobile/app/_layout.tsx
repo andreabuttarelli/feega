@@ -6,13 +6,13 @@ import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { brand, color } from '../src/theme';
 
 function Routes() {
-  const { phase, onboarded, session, transport, demo } = useApp();
+  const { phase, onboarded, session, demo } = useApp();
   if (phase === Phase.Loading) {
     return null;
   }
 
   const signedIn = session !== null;
-  const ready = demo || (signedIn && transport !== null);
+  const ready = demo || signedIn;
 
   return (
     <Stack screenOptions={{ headerStyle: { backgroundColor: brand.bg }, headerShadowVisible: false, headerTintColor: brand.ink, contentStyle: { backgroundColor: color.backdrop } }}>

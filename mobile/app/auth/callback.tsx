@@ -16,7 +16,7 @@ export default function AuthCallback() {
       return;
     }
 
-    finish(link).then((message) => (message ? setProblem(message) : router.replace('/connect')));
+    finish(link).then((message) => (message ? setProblem(message) : router.replace('/')));
   }, [link]);
 
   return (

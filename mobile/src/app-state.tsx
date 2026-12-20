@@ -6,12 +6,13 @@ import { fetchAccount, Reach, type AccountReach } from './account';
 import { supabase } from './auth/supabase';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
+import { EmptyTransport } from './transport/empty';
 import { FixtureTransport } from './transport/fixture';
 import { Hub, type Source } from './transport/hub';
 import type { HostTransport } from './transport/host';
 import { Recovery, recoveryOf, retryDelay } from './transport/reconnect';
 import { pair } from './transport/host-pair';
-import { attachHost, listHosts, relayLinkOf, type Api } from './transport/relay';
+import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transport/relay';
 import { openSocket } from './transport/socket-link';
 import type { Transport } from './transport/types';
 
@@ -32,7 +33,8 @@ type AppState = {
   session: Session | null;
   demo: boolean;
   account: AccountReach | null;
-  transport: Transport | null;
+  transport: Transport;
+  connected: boolean;
   linked: { id: string; label: string; online: boolean; recovery: Recovery }[];
   project: string | null;
   setProject: (project: string | null) => void;
@@ -53,6 +55,7 @@ const persisted = {
 };
 
 const demoTransport = new FixtureTransport();
+const emptyTransport = new EmptyTransport();
 
 const idOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? `lan-${connection.offer.host.replaceAll('.', '-')}` : connection.hostId);
 
@@ -72,7 +75,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   linksNow.current = links;
   const latestUse = useRef<(connection: Connection) => Promise<void>>(async () => undefined);
 
-  const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: fetch as unknown as Api['send'] } : null), [session]);
+  const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: webFetch } : null), [session]);
 
   const ports = useCallback(
     (): ConnectPorts => ({
@@ -85,7 +88,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
         const ticket = await attachHost(current, hostId);
 
-        return relayLinkOf(ticket.url, fetch as unknown as Api['send']);
+        return relayLinkOf(ticket.url, webFetch);
       },
       open: openSocket
     }),
@@ -203,7 +206,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
 
     (async () => {
-      const first = await fetchAccount({ base: API_BASE, token: session.access_token, send: fetch as unknown as Api['send'] });
+      const first = await fetchAccount({ base: API_BASE, token: session.access_token, send: webFetch });
       if (first.reach !== Reach.SignedOut) {
         setAccount(first);
         return;
@@ -211,7 +214,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
       const renewed = await supabase.auth.refreshSession();
       const token = renewed.data.session?.access_token;
-      setAccount(token ? await fetchAccount({ base: API_BASE, token, send: fetch as unknown as Api['send'] }) : first);
+      setAccount(token ? await fetchAccount({ base: API_BASE, token, send: webFetch }) : first);
     })();
   }, [session]);
 
@@ -226,7 +229,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       session,
       demo,
       account,
-      transport: demo ? demoTransport : hub,
+      transport: demo ? demoTransport : hub ?? emptyTransport,
+      connected: demo || hub !== null,
       linked: links.map((link) => ({ id: link.id, label: connectionLabel(link.connection), online: !offline.includes(link.id), recovery: recoveryOf(link.connection.kind) })),
       project,
       setProject,

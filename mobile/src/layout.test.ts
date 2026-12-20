@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Column, LAYOUT, Size, layoutFor, sizeOf } from './layout';
+import { Column, LAYOUT, Nav, Size, layoutFor, sizeOf } from './layout';
 
 describe('sizeOf', () => {
   it.each([
@@ -20,6 +20,14 @@ describe('LAYOUT', () => {
     expect(LAYOUT[Size.Phone].twoPane).toBe(false);
     expect(LAYOUT[Size.Medium].twoPane).toBe(false);
     expect(LAYOUT[Size.Wide].twoPane).toBe(true);
+  });
+
+  it('drops the bottom tab bar for a sidebar only on wide windows', () => {
+    expect(LAYOUT[Size.Phone].nav).toBe(Nav.Bottom);
+    expect(LAYOUT[Size.Medium].nav).toBe(Nav.Bottom);
+    expect(LAYOUT[Size.Wide].nav).toBe(Nav.Sidebar);
+    expect(layoutFor(1180).nav).toBe(Nav.Sidebar);
+    expect(layoutFor(820).nav).toBe(Nav.Bottom);
   });
 
   it('grows the project grid from one to three columns', () => {
