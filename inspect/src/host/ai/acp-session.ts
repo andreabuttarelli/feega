@@ -5,7 +5,8 @@ import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type SessionNotification, type ToolCall, type ToolCallContent, type ToolCallUpdate } from '@agentclientprotocol/sdk';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
-import { autoAnswer } from './permission-policy';
+import { Mode } from '../governance/policy-table';
+import { answerOf } from './permission-policy';
 import { AgentEventKind, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
@@ -25,6 +26,12 @@ const STATUSES: Record<string, ToolStatus> = {
 
 const diffsOf = (content: ToolCallContent[] | null | undefined): DiffView[] =>
   (content ?? []).flatMap((part) => (part.type === 'diff' ? [{ path: part.path, before: part.oldText ?? null, after: part.newText }] : []));
+
+const commandOf = (input: unknown): string | undefined => {
+  const given = (input as { command?: unknown } | null | undefined)?.command;
+
+  return typeof given === 'string' ? given : undefined;
+};
 
 const CATEGORIES = new Set<string>(Object.values(ConfigCategory));
 
@@ -134,7 +141,9 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       title: update.title ?? known?.title ?? '',
       kind: update.kind ?? known?.kind ?? 'other',
       status: update.status ? STATUSES[update.status] : (known?.status ?? ToolStatus.Pending),
-      diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? [])
+      diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? []),
+      command: commandOf(update.rawInput) ?? known?.command,
+      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths
     };
     tools.set(next.id, next);
     return next;
@@ -168,10 +177,10 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     const id = String(++asked);
     const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
-    const auto = autoAnswer(deps.policy(), tool.kind, options);
-    if (auto !== null) {
+    const { mode, optionId } = answerOf(deps.policy(), tool, options);
+    if (mode !== Mode.Ask) {
       deps.emit({ kind: AgentEventKind.Tool, tool });
-      return Promise.resolve({ outcome: { outcome: 'selected' as const, optionId: auto } });
+      return Promise.resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId } });
     }
     return new Promise((resolve) => {
       asking.set(id, (optionId) => resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected', optionId } }));

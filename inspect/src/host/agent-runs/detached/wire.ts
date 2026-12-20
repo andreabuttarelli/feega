@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net';
 import type { AgentEvent, Launch, McpServerSpec, Picture } from '../../ai/agent-session';
-import type { Policy } from '../../ai/permission-policy';
+import type { Stance } from '../../ai/permission-policy';
 
 export enum Op {
   Attach = 'attach',
@@ -29,13 +29,13 @@ export enum FileCall {
 }
 
 export type Command =
-  | { op: Op.Attach; from: number; policy: Policy; relay: boolean }
-  | { op: Op.Send; rid: number; prompt: string; images: Picture[]; policy: Policy }
+  | { op: Op.Attach; from: number; policy: Stance; relay: boolean }
+  | { op: Op.Send; rid: number; prompt: string; images: Picture[]; policy: Stance }
   | { op: Op.Cancel; rid: number }
   | { op: Op.Answer; id: string; optionId: string | null }
   | { op: Op.Mode; rid: number; id: string }
   | { op: Op.Config; rid: number; id: string; value: string }
-  | { op: Op.Policy; policy: Policy }
+  | { op: Op.Policy; policy: Stance }
   | { op: Op.Detach }
   | { op: Op.Stop }
   | { op: Op.FileResult; id: number; content?: string; error?: string };
@@ -49,7 +49,7 @@ export type Message =
   | { frame: Frame.File; id: number; call: FileCall; path: string; from?: number; count?: number; content?: string }
   | { frame: Frame.Failed; reason: string };
 
-export type SupervisorSpec = { chat: string; launch: Launch; cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; policy: Policy };
+export type SupervisorSpec = { chat: string; launch: Launch; cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; policy: Stance };
 
 export const send = (socket: Socket, message: Command | Message) => {
   if (!socket.destroyed) {

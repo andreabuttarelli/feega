@@ -190,7 +190,8 @@ import { imageStore } from './ai/image-store';
 import { placeFiles } from './ai/attachment-files';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
-import { policyOf } from './ai/permission-policy';
+import { PRESETS, policyOf } from './ai/permission-policy';
+import { governanceReader, rulesFor } from './governance/config';
 import { openAcpAgent } from './ai/acp-session';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
@@ -467,6 +468,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   let edits = historyHere(History.Restore);
   const queue = editQueue();
+  const governance = governanceReader(() => root);
   const agentAlerts = alerts({
     port: platform.alerts,
     settings: () => platform.settings(),
@@ -626,6 +628,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     agents: () => loadAgents(root),
     policy: {
       get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
+      stance: (agent) => rulesFor(governance(), PRESETS[policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions])], agent),
       set: (policy) => void platform.store(Stored.AiPolicy, policy)
     },
     write: agentWrote,

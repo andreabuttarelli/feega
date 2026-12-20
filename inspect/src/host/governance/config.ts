@@ -1,0 +1,48 @@
+import { statSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isActionClass, isMode, tableOf, type Overrides, type PolicyTable, type Rules } from './policy-table';
+
+export const GOVERNANCE_FILE = join('.feega', 'governance.json');
+
+export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> } };
+
+export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} } };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const overridesOf = (raw: unknown): Overrides => (isRecord(raw) ? Object.fromEntries(Object.entries(raw).filter(([name, mode]) => isActionClass(name) && isMode(mode))) : {});
+
+const agentsOf = (raw: unknown): Record<string, Overrides> => (isRecord(raw) ? Object.fromEntries(Object.entries(raw).map(([agent, rows]) => [agent, overridesOf(rows)])) : {});
+
+export function parseGovernance(text: string): Governance {
+  try {
+    const raw: unknown = JSON.parse(text);
+    const policy = isRecord(raw) && isRecord(raw.policy) ? raw.policy : {};
+
+    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) } };
+  } catch {
+    return EMPTY_GOVERNANCE;
+  }
+}
+
+export const rulesFor = (governance: Governance, base: PolicyTable, agent: string): Rules => ({
+  table: tableOf(base, governance.policy.default, governance.policy.agents[agent])
+});
+
+export function governanceReader(root: () => string): () => Governance {
+  let kept: { path: string; mtime: number; value: Governance } | undefined;
+
+  return () => {
+    const path = join(root(), GOVERNANCE_FILE);
+    try {
+      const mtime = statSync(path).mtimeMs;
+      if (kept?.path !== path || kept.mtime !== mtime) {
+        kept = { path, mtime, value: parseGovernance(readFileSync(path, 'utf8')) };
+      }
+
+      return kept.value;
+    } catch {
+      return EMPTY_GOVERNANCE;
+    }
+  };
+}

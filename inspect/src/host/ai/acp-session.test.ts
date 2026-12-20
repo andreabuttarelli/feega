@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession } from './agent-session';
 import { openAcpAgent } from './acp-session';
-import { Policy } from './permission-policy';
+import { ActionClass } from '../governance/action-class';
+import { Mode, allMode } from '../governance/policy-table';
+import { Policy, type Stance } from './permission-policy';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
@@ -22,7 +24,7 @@ const eventually = async (check: () => boolean) => {
 
 const SHOT_SERVER = { name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: '/work/app' } };
 
-const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = []) => {
+const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = []) => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-'));
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
@@ -270,6 +272,17 @@ describe('the ACP session', () => {
 
     expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
     expect(written[target]).toBe('written by the agent\n');
+  });
+
+  it('refuses a write on its own when the table blocks edits', async () => {
+    const { dir, events, written, session } = await open({ table: { ...allMode(Mode.Ask), [ActionClass.Edit]: Mode.Block } });
+    sessions.push(session);
+
+    await session.send(`write ${join(dir, 'a.txt')}`);
+
+    expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+    expect(written).toEqual({});
+    expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'denied')).toBe(true);
   });
 
   it('still asks for a write when the policy is Ask every time', async () => {
