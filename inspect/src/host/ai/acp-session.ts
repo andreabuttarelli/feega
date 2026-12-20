@@ -7,6 +7,8 @@ import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermission
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
 import { Mode } from '../governance/policy-table';
 import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
+import { isPolicyFile } from '../governance/decide';
+import { taintOf, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
 import { AgentEventKind, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
 import { promptBlocks } from './prompt-blocks';
@@ -16,6 +18,7 @@ const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
 const RESUMED_MODEL_WARNING = /This session was recorded with model \S+ but is resuming with \S+\./;
+const POLICY_REFUSED = 'Blocked: a run that read untrusted content cannot change the rules agents follow.';
 const ALLOWS = new Set(['allow_once', 'allow_always']);
 
 const STATUSES: Record<string, ToolStatus> = {
@@ -81,6 +84,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
   let asked = 0;
+  let taint: TaintSource[] = [];
   let sessionId = '';
   let available: ModeView[] = [];
   let configs: ConfigView[] = [];
@@ -162,7 +166,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     } else if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
       deps.emit({ kind: AgentEventKind.Thought, text: update.content.text });
     } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
-      deps.emit({ kind: AgentEventKind.Tool, tool: toolOf(update) });
+      const tool = toolOf(update);
+      deps.emit({ kind: AgentEventKind.Tool, tool });
+      if (tool.status === ToolStatus.Running || tool.status === ToolStatus.Done) {
+        tainted(tool);
+      }
     } else if (update.sessionUpdate === 'current_mode_update') {
       modeChanged(update.currentModeId);
     } else if (update.sessionUpdate === 'config_option_update') {
@@ -178,10 +186,10 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     const id = String(++asked);
     const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
-    const { mode, optionId, reason } = answerOf(deps.policy(), tool, options);
+    const { mode, optionId, reason } = answerOf(deps.policy(), tool, options, taint);
+    reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
     if (mode !== Mode.Ask) {
       deps.emit({ kind: AgentEventKind.Tool, tool });
-      reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
       return Promise.resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId } });
     }
     return new Promise((resolve) => {
@@ -190,8 +198,17 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     });
   };
 
+  const tainted = (tool: ToolView) => {
+    const source = taintOf(tool);
+    if (source === null || taint.includes(source)) {
+      return;
+    }
+    taint = tainting(taint, source);
+    deps.emit({ kind: AgentEventKind.Notice, text: `This run read ${source}. Sending, writing memory and changing the rules now need your approval.` });
+  };
+
   const guarded = (path: string, touch: Touch) => {
-    const reason = blockedPath(path, rulesOf(deps.policy()).blocks ?? NO_BLOCKS, touch);
+    const reason = blockedPath(path, rulesOf(deps.policy()).blocks ?? NO_BLOCKS, touch) ?? (touch === Touch.Write && taint.length && isPolicyFile(path) ? POLICY_REFUSED : null);
     if (reason !== null) {
       deps.emit({ kind: AgentEventKind.Notice, text: reason });
       throw new Error(reason);

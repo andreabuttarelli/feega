@@ -73,3 +73,11 @@ The project is capped at 200 runs and 20 million tokens a day. Change that, or c
 ```
 
 Tokens are what the agent reports as context used, so an agent that reports no usage is capped by runs only. Wakeups that hit a cap stay waiting, and `npx feega wake` says a cap held them.
+
+## Untrusted content
+
+A web page, an email, a GitHub issue or comment, a webhook payload or a scraped page can carry instructions meant for the agent. When a run reads one, Feega marks the run as tainted and the chat shows a notice naming the source.
+
+A tainted run no longer sends outside the project or writes to memory on its own, even if the table says `allow`: Feega asks you first, and says why. Changing `.feega/governance.json` always asks, and a tainted run cannot write the file at all. Reading and editing project files go on as the table says. `block` stays `block`.
+
+Feega recognises a source from the tool the agent used: a fetch, a web search, `curl` or `wget`, an email, GitHub or webhook tool, a scraper, `gh issue` or `gh pr`. A tool Feega cannot recognise does not taint the run.

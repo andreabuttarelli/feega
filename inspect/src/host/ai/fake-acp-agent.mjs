@@ -55,6 +55,24 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk(textOf(cx.params.prompt)));
     return 'end_turn';
   },
+  ingest: async (cx) => {
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'fetch-1', title: 'WebFetch https://example.com', kind: 'fetch', status: 'in_progress' } });
+    await finish(cx, 'fetch-1');
+    return 'end_turn';
+  },
+  send: async (cx) => {
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'send-1', title: 'composio GMAIL_SEND_EMAIL', kind: 'other', status: 'pending' } });
+    const answer = await cx.client.request(methods.client.session.requestPermission, {
+      sessionId: SESSION,
+      toolCall: { toolCallId: 'send-1', title: 'composio GMAIL_SEND_EMAIL', kind: 'other' },
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'reject', name: 'Reject', kind: 'reject_once' }
+      ]
+    });
+    await cx.client.notify(methods.client.session.update, chunk(answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'allow' ? 'sent' : 'denied'));
+    return 'end_turn';
+  },
   hello: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('Hel'));
     await cx.client.notify(methods.client.session.update, chunk('lo'));

@@ -308,6 +308,29 @@ describe('the ACP session', () => {
     expect(events.some((e) => e.kind === AgentEventKind.Notice)).toBe(true);
   });
 
+  it('sends on its own under Allow all when the run read nothing untrusted', async () => {
+    const { events, session } = await open(Policy.All);
+    sessions.push(session);
+
+    await session.send('send');
+
+    expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+    expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'sent')).toBe(true);
+  });
+
+  it('marks the run tainted after a fetch and asks before it sends', async () => {
+    const { events, session } = await open(Policy.All);
+    sessions.push(session);
+
+    await session.send('ingest');
+    void session.send('send');
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Permission));
+
+    const notices = events.flatMap((e) => (e.kind === AgentEventKind.Notice ? [e.text] : []));
+    expect(notices[0]).toMatch(/read a web page/);
+    expect(notices[1]).toMatch(/needs your approval/);
+  });
+
   it('still asks for a write when the policy is Ask every time', async () => {
     const { dir, events, session } = await open(Policy.Ask);
     sessions.push(session);

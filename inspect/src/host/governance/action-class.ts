@@ -10,7 +10,7 @@ export enum ActionClass {
 
 export type ToolFacts = { kind: string; title: string; command?: string; paths?: string[] };
 
-const word = (names: string): RegExp => new RegExp(`(?<![a-z])(${names})(?![a-z])`, 'i');
+export const word = (names: string): RegExp => new RegExp(`(?<![a-z])(${names})(?![a-z])`, 'i');
 
 const BY_TITLE: { pattern: RegExp; actionClass: ActionClass }[] = [
   { pattern: word('approve|accept[_ ]proposal|proposal[_ ]accept'), actionClass: ActionClass.Approve },
