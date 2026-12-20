@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { checkoutReturnUrls, CheckoutOutcome, checkoutOutcomeOf } from './billing-path';
+import { checkoutReturnUrls, CheckoutOutcome, checkoutOutcomeOf, checkoutSessionOf } from './billing-path';
+
+describe('checkoutSessionOf', () => {
+  it('reads the session id of a paid return and nothing else', () => {
+    expect(checkoutSessionOf(new URL('https://oh.feega.app/app/settings/billing?checkout=success&session_id=cs_1'))).toBe('cs_1');
+    expect(checkoutSessionOf(new URL('https://oh.feega.app/app/settings/billing?checkout=canceled&session_id=cs_1'))).toBeNull();
+    expect(checkoutSessionOf(new URL('https://oh.feega.app/app/settings/billing'))).toBeNull();
+  });
+});
 
 describe('checkoutReturnUrls', () => {
   const billing = 'https://oh.feega.app/p/proj_1/settings/billing';

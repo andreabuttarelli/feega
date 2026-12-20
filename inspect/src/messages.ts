@@ -773,6 +773,8 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
+export type AiCredits = { balance: number; buyUrl: string };
+
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 
 export enum TalkState {
@@ -895,6 +897,7 @@ export enum ToView {
   AgentPresence = 'agent-presence',
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
+  AiCredits = 'ai-credits',
   AgentDefs = 'agent-defs',
   AgentsFound = 'agents-found',
   AgentPoint = 'agent-point',
@@ -1389,6 +1392,7 @@ export type ViewMessage =
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
+  | { kind: ToView.AiCredits; credits: AiCredits | null }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
   | { kind: ToView.AgentsFound; found: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }

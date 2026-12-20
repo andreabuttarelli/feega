@@ -8,6 +8,7 @@ import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
 import { teamPageUrl, type Team } from './teams';
 import type { AnswerInput, InviteResult, ProfileView } from './onboarding-profile';
+import type { AiCredits } from '../messages';
 
 export const CLOUD_BASE = 'https://oh.feega.app';
 
@@ -18,6 +19,7 @@ const SEATS_EXHAUSTED = 'seats_exhausted';
 const SEATS_REQUIRED = 'seats_required';
 const TEAM_REQUIRED = 'team_required';
 const BILLING_PATH = '/app/settings/billing';
+const GATEWAY_PATH = '/api/v1/ai';
 
 export enum VisitorRole {
   Viewer = 'viewer',
@@ -170,6 +172,12 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     github: async () => githubMenuOf(await call<{ state?: string; login?: string | null }>(Verb.Get, '/me/github'), base),
     pull: async (repo: string, branch: string) => (await call<{ pull: PullState | null }>(Verb.Get, `/me/github/pull?${new URLSearchParams({ repo, branch })}`)).pull,
     teamUrl: teamPageUrl(base),
+    gatewayUrl: `${base}${GATEWAY_PATH}`,
+    credits: async (): Promise<AiCredits> => {
+      const { balance, buyUrl } = await call<AiCredits>(Verb.Get, '/me/credits');
+
+      return { balance, buyUrl };
+    },
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
     onboarding: () => call<ProfileView>(Verb.Get, '/me/onboarding'),

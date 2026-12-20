@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-Feega has no AI of its own. It sits next to your agent: you design in Feega, your agent codes, both write the same files.
+Feega has no AI of its own. It sits next to your agent: you design in Feega, your agent codes, both write the same files. No agent installed? [Feega credits](/more/feega-credits/) run the models on Feega.
 
 ## Install the skill
 

@@ -6,7 +6,8 @@
   import { currencyCookie } from '../../../../../packages/pricing/src/cookie';
   import { formatMoney, priceOf } from '../../../../../packages/pricing/src/prices';
   import { CheckoutOutcome } from '$lib/billing-path';
-  import { BillingBusy as Busy, BillingLinkError, checkoutLink, portalLink, type BillingLinkResult } from '$lib/settings/billing-links';
+  import CreditsCard from './CreditsCard.svelte';
+  import { BillingBusy as Busy, BillingLinkError, checkoutLink, confirmCredits, portalLink, type BillingLinkResult } from '$lib/settings/billing-links';
   import { BillingPlan } from '$lib/billing-plan';
   import type { load as sectionLoad } from '$lib/server/settings/pages/billing';
   import { invalidateAll } from '$app/navigation';
@@ -16,7 +17,13 @@
   import PixelBand from './PixelBand.svelte';
   import '../../../../../packages/site-theme/tokens.css';
 
-  let { data, outcome = CheckoutOutcome.None }: { data: Awaited<ReturnType<typeof sectionLoad>>; outcome?: CheckoutOutcome } = $props();
+  let { data, outcome = CheckoutOutcome.None, sessionId = null }: { data: Awaited<ReturnType<typeof sectionLoad>>; outcome?: CheckoutOutcome; sessionId?: string | null } = $props();
+
+  $effect(() => {
+    if (sessionId) {
+      void confirmCredits(sessionId).then(() => invalidateAll());
+    }
+  });
 
   const INCLUDES = ['include1', 'include2', 'include3', 'include4'] as const;
   const EDITOR_LINES = ['editorLine1', 'editorLine2', 'editorLine3'] as const;
@@ -340,6 +347,10 @@
         <dd>{$_('app.settings.billing.noRenewal')}</dd>
       </div>
     </dl>
+  {/if}
+
+  {#if data.credits}
+    <CreditsCard balance={data.credits.balance} packs={data.credits.packs} canManage={data.canManage} />
   {/if}
 
   <section class="faq" data-testid="billing-faq">

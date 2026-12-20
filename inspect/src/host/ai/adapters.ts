@@ -42,7 +42,7 @@ export const runNpm = (args: string[]): Promise<void> =>
   });
 
 export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
-  const installing = new Map<AcpId, Promise<void>>();
+  const installing = new Map<string, Promise<void>>();
 
   const spec = (id: AcpId) => {
     const found = adapterOf(id);
@@ -74,8 +74,9 @@ export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
   };
 
   const install = (id: AcpId): Promise<void> => {
-    const running = installing.get(id) ?? run(id).finally(() => installing.delete(id));
-    installing.set(id, running);
+    const folder = folderOf(id);
+    const running = installing.get(folder) ?? run(id).finally(() => installing.delete(folder));
+    installing.set(folder, running);
     return running;
   };
 

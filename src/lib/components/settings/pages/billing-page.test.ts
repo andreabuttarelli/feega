@@ -11,10 +11,33 @@ import BillingPage from './BillingPage.svelte';
 
 type Data = Parameters<typeof BillingPage>[1]['data'];
 
-const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null };
-const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null };
+const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null, credits: null };
+const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null, credits: null };
 
 const html = (data: Data, outcome = CheckoutOutcome.None) => render(BillingPage, { props: { data, outcome } }).body;
+
+describe('billing page, Feega credits', () => {
+  const credits = { balance: 1234, packs: [{ price: 10, credits: 1000 }, { price: 20, credits: 2000 }] };
+
+  it('shows the balance and one buy button per pack to the owner', () => {
+    const body = html({ ...FREE, credits });
+
+    expect(body).toContain('data-testid="credits-balance"');
+    expect(body).toContain('1,234 credits left');
+    expect(body.match(/data-testid="credits-buy"/g)).toHaveLength(2);
+  });
+
+  it('shows the balance without buy buttons to someone who cannot manage billing', () => {
+    const body = html({ ...FREE, canManage: false, credits });
+
+    expect(body).toContain('1,234 credits left');
+    expect(body).not.toContain('data-testid="credits-buy"');
+  });
+
+  it('leaves the credits out when the balance could not be read', () => {
+    expect(html(FREE)).not.toContain('data-testid="billing-credits"');
+  });
+});
 
 describe('billing page, Free editor', () => {
   it('names the plan, offers the upgrade and the annual price with its saving', () => {

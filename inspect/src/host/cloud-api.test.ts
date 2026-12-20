@@ -43,6 +43,19 @@ describe('cloud api client pull request line', () => {
   });
 });
 
+describe('cloud api client Feega credits', () => {
+  it('reads the balance and the buy page of the account with the bearer token', async () => {
+    const { api, calls } = recorder(200, { balance: 420, packs: [], currency: 'eur', buyUrl: 'https://oh.test/app/settings/billing' });
+
+    expect(await api.credits()).toEqual({ balance: 420, buyUrl: 'https://oh.test/app/settings/billing' });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/credits', method: 'GET', auth: 'Bearer jwt-1' });
+  });
+
+  it('points the editor models at the metered gateway of the same web app', () => {
+    expect(recorder(200, {}).api.gatewayUrl).toBe('https://oh.test/api/v1/ai');
+  });
+});
+
 describe('cloud api client team drafts', () => {
   const ORIGIN = 'https://cliente.com';
 

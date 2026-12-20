@@ -23,6 +23,8 @@ export type BillingLinkResult = { url: string; currency: Currency | null; error?
 
 const CHECKOUT_API = '/api/v1/org/billing/checkout';
 const PORTAL_API = '/api/v1/org/billing/portal';
+const ONE_TIME_API = '/api/v1/org/billing/checkout/one-time';
+const VERIFY_API = '/api/v1/org/billing/checkout/verify';
 
 const ERROR_OF: Record<string, BillingLinkError> = {
   not_org_owner: BillingLinkError.NotOwner,
@@ -44,4 +46,14 @@ export async function checkoutLink(interval: CloudIntervalName, currency: Curren
 
 export async function portalLink(): Promise<BillingLinkResult> {
   return resultOf(await sendJson(withOrg(PORTAL_API), 'POST', {}));
+}
+
+export async function creditsLink(credits: number): Promise<BillingLinkResult> {
+  return resultOf(await sendJson(withOrg(ONE_TIME_API), 'POST', { credits }));
+}
+
+export async function confirmCredits(sessionId: string): Promise<boolean> {
+  const sent = await sendJson(withOrg(VERIFY_API), 'POST', { session_id: sessionId });
+
+  return sent.ok && sent.body.paid === true;
 }

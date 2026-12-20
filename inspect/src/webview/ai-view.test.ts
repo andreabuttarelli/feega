@@ -3,8 +3,25 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { Dot, SendBlock, agoOf, defaultAgent, isDanger, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { Dot, LOW_CREDITS, SendBlock, agoOf, creditsLineOf, defaultAgent, isDanger, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
+
+describe('the Feega credits line', () => {
+  const buyUrl = 'https://oh.test/app/settings/billing';
+
+  it('asks for a sign-in while the balance is unknown', () => {
+    expect(creditsLineOf(null)).toEqual({ text: 'Sign in to use Feega credits', buy: false });
+  });
+
+  it('shows the balance and no buy link while there is plenty', () => {
+    expect(creditsLineOf({ balance: 1234, buyUrl })).toEqual({ text: '1,234 credits', buy: false });
+  });
+
+  it('offers to buy credits once the balance is at the low mark or below', () => {
+    expect(creditsLineOf({ balance: LOW_CREDITS, buyUrl })).toEqual({ text: `${LOW_CREDITS} credits`, buy: true });
+    expect(creditsLineOf({ balance: 0, buyUrl })).toEqual({ text: '0 credits', buy: true });
+  });
+});
 
 describe('the agent status', () => {
   it('is green when ready and amber while working', () => {

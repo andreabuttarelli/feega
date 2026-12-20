@@ -21,17 +21,20 @@ export enum AcpId {
   Qoder = 'qoder',
   Droid = 'droid',
   Vibe = 'vibe',
-  Antigravity = 'antigravity'
+  Antigravity = 'antigravity',
+  Feega = 'feega'
 }
 
 export type AdapterSpec = { pkg: string; version: string };
 
-type Entry = { label: string; launch: Launch | null; adapter: AdapterSpec | null; clues: Clue[]; install: string };
+type Entry = { label: string; launch: Launch | null; adapter: AdapterSpec | null; clues: Clue[]; install: string; gateway?: true };
 
 const binary = (value: string): Clue[] => [{ probe: Probe.Binary, value }];
 
+const CLAUDE_ADAPTER: AdapterSpec = { pkg: '@agentclientprotocol/claude-agent-acp', version: '0.110.0' };
+
 const ENTRIES: Record<AcpId, Entry> = {
-  [AcpId.Claude]: { label: 'Claude Code', launch: null, adapter: { pkg: '@agentclientprotocol/claude-agent-acp', version: '0.110.0' }, clues: AGENT_CLUES[AgentId.ClaudeCode], install: 'npm i -g @anthropic-ai/claude-code' },
+  [AcpId.Claude]: { label: 'Claude Code', launch: null, adapter: CLAUDE_ADAPTER, clues: AGENT_CLUES[AgentId.ClaudeCode], install: 'npm i -g @anthropic-ai/claude-code' },
   [AcpId.Codex]: { label: 'Codex', launch: null, adapter: { pkg: '@agentclientprotocol/codex-acp', version: '2.15.0' }, clues: AGENT_CLUES[AgentId.Codex], install: 'npm i -g @openai/codex' },
   [AcpId.OpenCode]: { label: 'OpenCode', launch: { command: 'opencode', args: ['acp'] }, adapter: null, clues: binary('opencode'), install: 'npm i -g opencode-ai' },
   [AcpId.Gemini]: { label: 'Gemini CLI', launch: { command: 'gemini', args: ['--acp'] }, adapter: null, clues: AGENT_CLUES[AgentId.Gemini], install: 'npm i -g @google/gemini-cli' },
@@ -49,13 +52,16 @@ const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Qoder]: { label: 'Qoder', launch: { command: 'qodercli', args: ['--acp'] }, adapter: null, clues: binary('qodercli'), install: 'npm i -g @qoder-ai/qodercli' },
   [AcpId.Droid]: { label: 'Factory Droid', launch: { command: 'droid', args: ['exec', '--output-format', 'acp'] }, adapter: null, clues: binary('droid'), install: 'curl -fsSL https://app.factory.ai/cli | sh' },
   [AcpId.Vibe]: { label: 'Mistral Vibe', launch: { command: 'vibe-acp', args: [] }, adapter: null, clues: binary('vibe-acp'), install: 'uv tool install mistral-vibe' },
-  [AcpId.Antigravity]: { label: 'Antigravity', launch: { command: 'agy', args: ['acp'] }, adapter: null, clues: binary('agy'), install: 'https://antigravity.google' }
+  [AcpId.Antigravity]: { label: 'Antigravity', launch: { command: 'agy', args: ['acp'] }, adapter: null, clues: binary('agy'), install: 'https://antigravity.google' },
+  [AcpId.Feega]: { label: 'Feega', launch: null, adapter: CLAUDE_ADAPTER, clues: [{ probe: Probe.SignedIn, value: '' }], install: 'Sign in to Feega', gateway: true }
 };
 
 export type AcpAgent = { id: AcpId; label: string; installed: boolean; install: string; adapter: boolean };
 
 export const acpAgents = (env: AgentEnv): AcpAgent[] =>
   (Object.keys(ENTRIES) as AcpId[]).map((id) => ({ id, label: ENTRIES[id].label, installed: ENTRIES[id].clues.some((clue) => seen(env, clue)), install: ENTRIES[id].install, adapter: ENTRIES[id].adapter !== null }));
+
+export const usesGateway = (id: AcpId): boolean => ENTRIES[id].gateway === true;
 
 export const launchOf = (id: AcpId): Launch | null => ENTRIES[id].launch;
 

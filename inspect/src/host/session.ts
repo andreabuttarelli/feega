@@ -200,7 +200,7 @@ import { viewAsker } from './view-ask';
 import { mailbox } from '../swarm/mailbox';
 import { personasHost } from './personas-host';
 import { swarmCommands } from './swarm-commands';
-import { machineEnv } from './agents';
+import { machineEnv, type AgentEnv } from './agents';
 import { listRoutes, listRoutesFast, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
 import { generatorPages, routeRuntime } from './route-runtime';
@@ -217,6 +217,7 @@ import { memoryProfileStore } from './profile-store';
 import { profileChoices } from './profile-usage';
 import { teamsHost } from './teams-host';
 import { CLOUD_BASE } from './cloud-api';
+import { accountToken } from './account';
 import { diskFiles } from './invite/disk-files';
 import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
@@ -474,13 +475,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         root: project
       })
     : () => undefined;
-  const firstProvider = (): string | null => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).find((agent) => agent.installed)?.id ?? null;
+  let signedIn = false;
+  const agentEnv = (): AgentEnv => ({ ...(platform.ai?.env ?? (() => machineEnv()))(), signedIn });
+  const firstProvider = (): string | null => acpAgents(agentEnv()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider()) });
   const importStates = () => platform.stored<Record<string, ImportState>>(Stored.AgentImports) ?? {};
   const agentImporting = agentImportHost({
     root: () => root,
     home: homedir(),
-    installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id),
+    installed: () => acpAgents(agentEnv()).filter((agent) => agent.installed).map((agent) => agent.id),
     fallback: () => firstProvider() ?? AcpId.Claude,
     state: { load: () => importStates()[root] ?? NO_STATE, save: (state) => platform.store(Stored.AgentImports, { ...importStates(), [root]: state }) },
     post: (message) => post(message),
@@ -586,9 +589,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
+    gateway: async () => {
+      const token = await accountToken(platform.account);
+      const url = platform.teams?.gatewayUrl;
+
+      return token && url ? { url, token } : null;
+    },
+    credits: () => (platform.teams?.credits?.() ?? Promise.resolve(null)).catch(() => null),
     alerts: agentAlerts,
     root: () => root,
-    env: platform.ai?.env ?? (() => machineEnv()),
+    env: agentEnv,
     open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always ? detached.open : openAcpAgent)(launch, deps)),
     detached,
     listed: platform.ai ? undefined : (agent) => (agent === AcpId.Codex ? codexListed() : null),
@@ -673,7 +683,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let personasWatching = personasNow.watch();
   const swarmCmds = swarmCommands({ send: (id, cmd) => void post({ kind: ToView.SwarmCmd, id, cmd }), waitMs: SWARM_WAIT_MS });
   const swarmBox = mailbox({ send: (persona, action) => void post({ kind: ToView.SwarmAct, persona, action }), waitMs: SWARM_WAIT_MS });
-  let signedIn = false;
   let editKind = EditKind.Other;
   const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
   const aiStats = usage ? aiUsage(usage) : null;
@@ -1375,7 +1384,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     accountShown = mark;
+    const was = signedIn;
     signedIn = state === AccountState.SignedIn;
+    if (signedIn !== was) {
+      ai.refreshProviders();
+    }
     return post({ kind: ToView.Account, state, email });
   };
 

@@ -4,6 +4,7 @@ import type { AppsApi } from './apps-host';
 import type { GithubApi } from './github-account';
 import type { ProfileApi } from './onboarding-profile';
 import type { InviteApi } from './invite/invite-api';
+import type { AiCredits } from '../messages';
 
 export const TEAM_PAGE_PATH = '/app/team';
 
@@ -13,6 +14,8 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   teamUrl: string;
   teams: () => Promise<Team[]>;
   chooseTeam: (orgId: string) => Promise<unknown>;
+  gatewayUrl?: string;
+  credits?: () => Promise<AiCredits>;
   invite?: InviteApi;
   siteEdit?: TeamApi;
   figma?: FigmaApi;

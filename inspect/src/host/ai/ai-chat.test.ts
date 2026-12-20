@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
-import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
+import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
@@ -36,9 +36,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; projects?: string[] };
+type Options = { signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; projects?: string[] };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -81,7 +81,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
   };
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude', appName: '', extensions: [] }),
+    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude', appName: '', extensions: [], signedIn }),
     open,
     confirm: async () => confirmed,
     where: () => 'project: /work/app\ndev server: http://localhost:5173',
@@ -105,6 +105,8 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     agents: async () => [],
     skills,
     projects: projects ? () => [root, ...projects] : undefined,
+    gateway: async () => gateway,
+    credits: async () => credits,
     idleMs
   });
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
@@ -449,6 +451,68 @@ describe('the adapter in the chat', () => {
 
     expect(t.installs).toEqual([]);
     expect(t.launched).toEqual([ADAPTER_LAUNCH]);
+    t.chat.close();
+  });
+
+  it('runs Feega on the Claude adapter, pointed at the Feega gateway with the account token', async () => {
+    const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+
+    await t.chat.start(AcpId.Feega);
+
+    expect(t.launched.at(-1)).toEqual({ ...ADAPTER_LAUNCH, env: { ...ADAPTER_LAUNCH.env, ANTHROPIC_BASE_URL: 'https://oh.test/api/v1/ai', ANTHROPIC_AUTH_TOKEN: 'jwt-123' } });
+    t.chat.close();
+  });
+
+  it('asks the user to sign in instead of opening Feega with no account', async () => {
+    const t = setup({ ready: [AcpId.Feega], signedIn: false, gateway: null });
+
+    await t.chat.start(AcpId.Feega);
+
+    const failed = t.events().filter((e) => e.kind === AgentEventKind.Failed).at(-1);
+    expect(failed && failed.kind === AgentEventKind.Failed && failed.reason).toBe('Sign in to Feega to use Feega credits.');
+    expect(t.launched).toEqual([]);
+    t.chat.close();
+  });
+
+  it('asks for a new sign-in when the account has no usable token', async () => {
+    const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: null });
+
+    await t.chat.start(AcpId.Feega);
+
+    const failed = t.events().filter((e) => e.kind === AgentEventKind.Failed).at(-1);
+    expect(failed && failed.kind === AgentEventKind.Failed && failed.reason).toBe('Sign in to Feega to use Feega credits.');
+    expect(t.launched).toEqual([]);
+    t.chat.close();
+  });
+
+  it('never hands the account token to a provider that is not Feega', async () => {
+    const t = setup({ ready: [AcpId.Claude], gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+
+    await t.chat.start(AcpId.Claude);
+
+    expect(t.launched).toEqual([ADAPTER_LAUNCH]);
+    t.chat.close();
+  });
+
+  it('tells the panel the Feega balance and where to buy more when the list opens', async () => {
+    const credits = { balance: 42, buyUrl: 'https://oh.test/app/settings/billing' };
+    const t = setup({ credits });
+
+    t.chat.list();
+
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiCredits));
+    expect(t.sent.filter((m) => m.kind === ToView.AiCredits)).toEqual([{ kind: ToView.AiCredits, credits }]);
+    t.chat.close();
+  });
+
+  it('tells the panel the providers and the balance again when asked to refresh', async () => {
+    const credits = { balance: 7, buyUrl: 'https://oh.test/app/settings/billing' };
+    const t = setup({ credits });
+
+    t.chat.refreshProviders();
+
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiCredits));
+    expect(t.sent.map((m) => m.kind)).toEqual([ToView.AiAgents, ToView.AiCredits]);
     t.chat.close();
   });
 

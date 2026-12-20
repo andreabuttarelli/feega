@@ -3,9 +3,9 @@ import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type ChatRow, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
-import { AcpId, acpAgents, launchOf } from './acp-agents';
+import { AcpId, acpAgents, launchOf, usesGateway } from './acp-agents';
 import type { Adapters } from './adapters';
 import { rolePrompt, type AgentDef } from '../../agents/agent-def';
 import { refusalText, vet, type Run } from '../../agents/team';
@@ -13,7 +13,7 @@ import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '.
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
 import { isPolicy, type Policy } from './permission-policy';
-import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
@@ -119,7 +119,15 @@ export type AiChatDeps = {
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
   idleMs: number;
   listed?: (agent: AcpId) => string[] | null;
+  gateway?: () => Promise<GatewayAccess | null>;
+  credits?: () => Promise<AiCredits | null>;
 };
+
+export type GatewayAccess = { url: string; token: string };
+
+const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' } as const;
+
+const SIGN_IN_FOR_FEEGA = 'Sign in to Feega to use Feega credits.';
 
 const FALLBACK_LOGIN = 'sign in to it in a terminal';
 
@@ -360,6 +368,17 @@ export function aiChat(deps: AiChatDeps) {
     }
   };
 
+  async function launchFor(id: AcpId, adapted: boolean): Promise<Launch | null> {
+    const launch = adapted ? deps.adapters.launch(id) : launchOf(id)!;
+    if (!usesGateway(id)) {
+      return launch;
+    }
+
+    const access = await deps.gateway?.();
+
+    return access ? { ...launch, env: { ...launch.env, [GATEWAY_ENV.url]: access.url, [GATEWAY_ENV.token]: access.token } } : null;
+  }
+
   async function connect(chat: Chat): Promise<boolean> {
     const { record } = chat;
     const agent = acpAgents(deps.env()).find((a) => a.id === record.agent);
@@ -367,7 +386,7 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     if (!agent.installed) {
-      failed(`${agent.label} is not installed. Install it with: ${agent.install}`, record.id);
+      failed(usesGateway(agent.id) ? SIGN_IN_FOR_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`, record.id);
       return false;
     }
     if (agent.adapter && !(await installed(chat, agent.id))) {
@@ -380,7 +399,12 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event, at) => heard(chat, event, at) });
+      const launch = await launchFor(agent.id, agent.adapter);
+      if (!launch) {
+        failed(SIGN_IN_FOR_FEEGA, record.id);
+        return false;
+      }
+      const session = await deps.open(launch, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: deps.policy.get, emit: (event, at) => heard(chat, event, at) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -796,7 +820,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function prepare() {
     const rows: AdapterRow[] = acpAgents(deps.env())
-      .filter((a) => a.installed && a.adapter)
+      .filter((a) => a.installed && a.adapter && !usesGateway(a.id))
       .map(({ id, label }) => ({ agent: id, label, state: deps.adapters.ready(id) ? AdapterState.Ready : AdapterState.Installing }));
     const announce = () => post({ kind: ToView.Adapters, rows: rows.map((r) => ({ ...r })) });
     announce();
@@ -810,6 +834,11 @@ export function aiChat(deps: AiChatDeps) {
       }
       announce();
     }
+  }
+
+  function announceProviders() {
+    post({ kind: ToView.AiAgents, agents: acpAgents(deps.env()) });
+    void deps.credits?.().then((credits) => post({ kind: ToView.AiCredits, credits }));
   }
 
   function open(id: string) {
@@ -950,10 +979,11 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   return {
+    refreshProviders: announceProviders,
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
-      post({ kind: ToView.AiAgents, agents: acpAgents(deps.env()) });
+      announceProviders();
       deps.reviewSkills?.();
       snapshot(current());
       postChats();

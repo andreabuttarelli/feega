@@ -7,7 +7,8 @@ export enum Probe {
   Binary = 'binary',
   Dir = 'dir',
   App = 'app',
-  Extension = 'extension'
+  Extension = 'extension',
+  SignedIn = 'signed-in'
 }
 
 export type Clue = { probe: Probe; value: string };
@@ -19,6 +20,7 @@ export type AgentEnv = {
   appName: string;
   extensions: string[];
   suffixes?: string[];
+  signedIn?: boolean;
 };
 
 export const AGENT_CLUES: Record<AgentId, Clue[]> = {
@@ -40,7 +42,8 @@ const PROBES: Record<Probe, (env: AgentEnv, value: string) => boolean> = {
   },
   [Probe.Dir]: (env, value) => env.exists(join(env.home, value)),
   [Probe.App]: (env, value) => env.appName.toLowerCase().includes(value),
-  [Probe.Extension]: (env, value) => env.extensions.includes(value)
+  [Probe.Extension]: (env, value) => env.extensions.includes(value),
+  [Probe.SignedIn]: (env) => env.signedIn === true
 };
 
 export const seen = (env: AgentEnv, { probe, value }: Clue): boolean => {

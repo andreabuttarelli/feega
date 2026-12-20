@@ -17,6 +17,10 @@ export function checkoutReturnUrls(billingUrl: string): { successUrl: string; ca
   };
 }
 
+export function checkoutSessionOf(url: URL): string | null {
+  return checkoutOutcomeOf(url) === CheckoutOutcome.Paid ? url.searchParams.get(SESSION_PARAM) : null;
+}
+
 export function checkoutOutcomeOf(url: URL): CheckoutOutcome {
   const outcome = url.searchParams.get(OUTCOME_PARAM);
   if (outcome === 'canceled') {

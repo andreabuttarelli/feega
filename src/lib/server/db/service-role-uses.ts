@@ -199,6 +199,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['share_sessions', 'share_members', 'share_comments', 'orgs_invites', 'orgs_members', 'profiles']
   },
   {
+    path: 'src/lib/server/ai-credits/ledger-db.ts — creditLedger (routes /api/v1/ai/v1/messages and /api/v1/org/billing/checkout/verify, the hourly /api/v1/billing/seats/reconcile cron)',
+    why: "credit_ledger grants nothing to anon/authenticated for writes, so a member can never mint or spend credits. The metered model route runs after Bearer auth: the org is the caller's active org (activeOrgIdOf or the API key's org), never a request value, and it only calls the service-role function debit_credits, which serialises per org, never takes the balance below zero and takes a request id only once. Checkout verification and the hourly cron only call grant_checkout_credits for a Stripe Checkout Session that Stripe itself reports as paid, tagged app=feega, in payment mode, for a listed pack, and (for verification) tagged with the caller's own org; the grant is keyed checkout:<session id>, the same key the Stripe Sync trigger uses, so the two never add up. It reads and writes nothing else.",
+    tables: ['credit_ledger']
+  },
+  {
     path: 'src/lib/server/site-edit/service-db.ts — scheduleDb (cron /api/v1/site-edit/schedules/run)',
     why: "A scheduled publish runs from a cron with no user and no JWT. The cron route checks the CRON_SECRET bearer, then claims the rows of site_schedules that are due with one UPDATE ... WHERE status = 'scheduled' (a second run finds none), and publishes each snapshot with the org's own GitHub connection after re-reading the org_sites row of that schedule's org and origin. It clears only the site_drafts rows that still equal the snapshot and records the outcome on the schedule row. org_id and origin come from the schedule row written by a signed-in member, never from a request.",
     tables: ['site_schedules', 'site_drafts', 'org_sites']

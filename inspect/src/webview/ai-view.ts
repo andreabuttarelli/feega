@@ -1,4 +1,4 @@
-import { AgentId, AiState, type ChatRow } from '../messages';
+import { AgentId, AiState, type AiCredits, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -63,6 +63,18 @@ export const sendBlock = ({ agent, detected, state }: SendContext): SendBlock | 
 };
 
 const LOGO_IDS: Record<string, AgentId> = { claude: AgentId.ClaudeCode, codex: AgentId.Codex, cursor: AgentId.Cursor, copilot: AgentId.Copilot, gemini: AgentId.Gemini };
+
+export const LOW_CREDITS = 50;
+
+export type CreditsLine = { text: string; buy: boolean };
+
+export function creditsLineOf(credits: AiCredits | null): CreditsLine {
+  if (!credits) {
+    return { text: 'Sign in to use Feega credits', buy: false };
+  }
+
+  return { text: `${credits.balance.toLocaleString('en-US')} credits`, buy: credits.balance <= LOW_CREDITS };
+}
 
 export type AgentMark = { logo: AgentLogo | null; initial: string };
 

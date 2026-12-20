@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEnv } from '../agents';
-import { AcpId, acpAgents, adapterOf, launchOf } from './acp-agents';
+import { AcpId, acpAgents, adapterOf, launchOf, usesGateway } from './acp-agents';
 
 const envWith = (held: string[], suffixes: string[] = ['']): AgentEnv => ({ path: ['/usr/bin'], home: '/home/me', exists: (p) => held.includes(p), appName: 'Visual Studio Code', extensions: [], suffixes });
 
@@ -33,7 +33,7 @@ describe('the ACP agent catalog', () => {
   it('flags the agents that run through an npx adapter', () => {
     const all = acpAgents(envWith([]));
 
-    expect(all.filter((a) => a.adapter).map((a) => a.id)).toEqual([AcpId.Claude, AcpId.Codex, AcpId.Pi]);
+    expect(all.filter((a) => a.adapter).map((a) => a.id)).toEqual([AcpId.Claude, AcpId.Codex, AcpId.Pi, AcpId.Feega]);
   });
 
   it('launches each agent the way its ACP entry says', () => {
@@ -63,5 +63,18 @@ describe('the ACP agent catalog', () => {
     expect(byId(envWith(['/usr/bin/pi']), AcpId.Pi).installed).toBe(true);
     expect(byId(envWith(['/usr/bin/vibe-acp']), AcpId.Vibe).installed).toBe(true);
     expect(byId(envWith(['/usr/bin/agy']), AcpId.Antigravity).installed).toBe(true);
+  });
+
+  it('lists Feega next to the other providers, ready once the account is signed in', () => {
+    const feega = byId({ ...envWith([]), signedIn: true }, AcpId.Feega);
+
+    expect(byId(envWith([]), AcpId.Feega).installed).toBe(false);
+    expect(feega).toMatchObject({ label: 'Feega', installed: true, adapter: true });
+    expect(adapterOf(AcpId.Feega)).toEqual(adapterOf(AcpId.Claude));
+    expect(launchOf(AcpId.Feega)).toBeNull();
+  });
+
+  it('sends only Feega through the Feega gateway', () => {
+    expect(Object.values(AcpId).filter(usesGateway)).toEqual([AcpId.Feega]);
   });
 });

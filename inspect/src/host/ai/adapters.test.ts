@@ -42,6 +42,15 @@ describe('the adapter store', () => {
     });
   });
 
+  it('installs the shared Claude adapter once when Claude Code and Feega ask together', async () => {
+    const t = setup();
+
+    await Promise.all([t.store.install(AcpId.Claude), t.store.install(AcpId.Feega)]);
+
+    expect(t.calls).toHaveLength(1);
+    expect(t.store.ready(AcpId.Feega)).toBe(true);
+  });
+
   it('installs once when asked twice at the same time', async () => {
     const t = setup();
 

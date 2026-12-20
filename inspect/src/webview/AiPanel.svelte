@@ -51,7 +51,7 @@
   import FileIcon from '@lucide/svelte/icons/file';
   import Upload from '@lucide/svelte/icons/upload';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, sendBlock, statusOf, valueName } from './ai-view';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind } from '../host/ai/transcript';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
@@ -60,7 +60,7 @@
   import { swipe } from './swipe-state.svelte';
   import { runLine } from './run-card';
   import WorkingDot from './WorkingDot.svelte';
-  import type { AcpId } from '../host/ai/acp-agents';
+  import { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
   import ChatFooter from './ChatFooter.svelte';
   import { worktreeOf } from './chat-worktree';
@@ -549,9 +549,13 @@
             <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => pick(agent.id)}>
               {@render glyph(agent.id, agent.label, PICKER_LOGO_PX)}
               <span class="agent-name">{agent.label}</span>
+              {#if agent.id === AcpId.Feega}<span class="credits" data-testid="ai-credits">{creditsLineOf(ai.credits).text}</span>{/if}
               {#if agent.id === store.agent}<Check size={12} />{/if}
               <span class="dot {agent.id === store.agent ? status.dot : 'green'}"></span>
             </button>
+            {#if agent.id === AcpId.Feega && ai.credits && creditsLineOf(ai.credits).buy}
+              <button type="button" class="agent-option buy" data-testid="ai-buy-credits" onclick={() => tohost({ kind: ToHost.External, url: ai.credits?.buyUrl ?? '' })}>Buy credits</button>
+            {/if}
           {/each}
           {#if !available.length}<p class="menu-note">No coding agent found on this machine.</p>{/if}
           {#if missing.length}
@@ -1119,6 +1123,16 @@
     font-family: inherit;
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
+  }
+
+  .credits {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .agent-option.buy {
+    padding-left: 27px;
+    color: var(--ui-accent, var(--ui-text));
   }
 
   .menu-label,

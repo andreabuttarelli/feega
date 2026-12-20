@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const rpc = vi.fn();
+
+vi.mock('$lib/server/cli-auth', () => ({ openOrg: vi.fn() }));
+vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://feega.test' }));
+
+import { GET } from './+server';
+import { openOrg } from '$lib/server/cli-auth';
+import { TOP_UPS } from '$lib/credit-ladder';
+
+const call = () => {
+  const url = new URL('https://feega.test/api/v1/me/credits');
+
+  return (GET as (event: unknown) => Promise<Response>)({ request: new Request(url, { headers: { authorization: 'Bearer good' } }), url });
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(openOrg).mockResolvedValue({ call: { supabase: { rpc }, user: { id: 'user-1' }, orgId: 'org-1', apiKey: undefined } } as never);
+});
+
+describe('GET /api/v1/me/credits', () => {
+  it('returns the balance of the caller org with the packs and the buy page', async () => {
+    rpc.mockResolvedValue({ data: 420, error: null });
+
+    const response = await call();
+
+    expect(rpc).toHaveBeenCalledWith('org_credit_balance', { _org_id: 'org-1' });
+    expect(await response.json()).toEqual({ balance: 420, packs: TOP_UPS, currency: 'eur', buyUrl: 'https://feega.test/app/settings/billing' });
+  });
+
+  it('turns away a caller without a valid token', async () => {
+    vi.mocked(openOrg).mockResolvedValue({ error: Response.json({ error: 'Invalid or expired token' }, { status: 401 }) } as never);
+
+    expect((await call()).status).toBe(401);
+  });
+});
