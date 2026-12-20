@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGENTS, QUICK_ASK_SLUG, agentFromMarkdown, agentToMarkdown, rolePrompt, slugOf, uniqueSlug } from './agent-def';
+import { DEFAULT_AGENTS, ORCHESTRATOR_RULE, QUICK_ASK_SLUG, agentFromMarkdown, agentToMarkdown, rolePrompt, slugOf, uniqueSlug } from './agent-def';
 
 describe('agent definitions', () => {
   it('ships Designer, Developer, SEO & GEO and Growth', () => {
@@ -43,5 +43,15 @@ describe('agent definitions', () => {
     expect(prompt).toContain('Designer');
     expect(prompt).toContain(DEFAULT_AGENTS[0].role);
     expect(prompt).toContain(DEFAULT_AGENTS[0].instructions);
+  });
+
+  it('makes every agent an orchestrator that builds through subagents in their own worktrees', () => {
+    DEFAULT_AGENTS.forEach((agent) => {
+      const prompt = rolePrompt(agent);
+
+      expect(prompt).toContain(ORCHESTRATOR_RULE);
+      expect(prompt).toContain('subagent');
+      expect(prompt).toContain('worktree');
+    });
   });
 });

@@ -202,15 +202,6 @@
           ],
           "description": "How much of the agent's work the chat shows: Conversation (messages and one activity line), Steps (adds one row per tool call) or Full (everything, with output)."
         },
-        "feegaInspect.agentCheckout": {
-          "type": "string",
-          "default": "worktree",
-          "enum": [
-            "worktree",
-            "main"
-          ],
-          "description": "Where AI agents work. A separate worktree: an agent edits a copy of your project and nothing lands until you approve. The main checkout: it edits your files directly, like a normal chat, and the changes show up in Changes with undo."
-        },
         "feega.agents.keepRunning": {
           "type": "string",
           "default": "always",

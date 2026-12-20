@@ -96,7 +96,6 @@ import { driftHost } from './drift-host';
 import { driftExceptions } from './design-config';
 import { ignoredProblems } from './ignored-config';
 import { sessions, type Saved } from './git-session/sessions';
-import { AgentCheckout, checkoutOf } from './agent-runs/checkout';
 import { agentEntry } from './agent-runs/entry';
 import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
@@ -257,7 +256,6 @@ const SWARM_WAIT_MS = 20000;
 const REMOTE_AGENT = 'Claude (remote)';
 const AGENT_PROP = 'agent';
 const RUN_ID_CHARS = 8;
-const NOT_ISOLATED = 'This folder is not a git repository: the agent works in your files directly, not in an isolated copy.';
 const INVITE_AGENT = 'Feega invite';
 const VIEW_CONTEXT_MS = 4000;
 const SOURCES_MS = 6000;
@@ -854,30 +852,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await runsNow?.reject(id);
   }
 
-  const checkoutNow = () => checkoutOf(platform.settings()[SettingKey.AgentCheckout]);
-
   const authored = ({ origin, task }: { origin?: MessageOrigin; task?: TaskCard }): Sender | undefined => (origin === MessageOrigin.Feega ? { origin, task } : undefined);
 
-  let notIsolatedTold = false;
-
   async function sentFromPanel(m: Extract<HostMessage, { kind: ToHost.AiSend }>) {
-    const asked = m.run && !m.chat ? m.run : null;
-    const isolate = asked !== null && checkoutNow() === AgentCheckout.Worktree;
-    const role = asked ? await roleOf(m.slug) : null;
-    const started = asked && isolate ? await ai.sendRun(asked, m.text, m.context, m.images, role, authored(m), m.files) : false;
-    if (isolate && !started) {
-      void platform.notify(NOT_ISOLATED);
+    if (m.run && !m.chat) {
+      await ai.start(m.run, await roleOf(m.slug));
     }
-    if (asked && !isolate) {
-      await ai.start(asked, role);
-    }
-    if (!asked && checkoutNow() === AgentCheckout.Worktree && runsNow && !(await ai.isolate(m.chat, m.text)) && !notIsolatedTold) {
-      notIsolatedTold = true;
-      void platform.notify(NOT_ISOLATED);
-    }
-    if (!started) {
-      await ai.send(m.text, m.context, m.images, m.chat, authored(m), m.files);
-    }
+
+    await ai.send(m.text, m.context, m.images, m.chat, authored(m), m.files);
   }
 
   async function agentUndid(change: number) {

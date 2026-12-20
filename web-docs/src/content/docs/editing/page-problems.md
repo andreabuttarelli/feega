@@ -43,7 +43,7 @@ In the desktop app, the dock or taskbar badge counts the problems of your open p
 
 ## Fixes on the way
 
-Once the report is ready, your agent starts fixing the worst problems by itself: up to 3 a day per project, errors and warnings only, never the same problem twice. Each fix runs in its own copy of the project and changes nothing until you apply it. The report card shows how many are on the way, and **Review them** opens the agents panel to apply or reject each one. It uses the agent of your open chat, or the first one installed, on your own subscription. Visitors never start one.
+Once the report is ready, your agent starts fixing the worst problems by itself: up to 3 a day per project, errors and warnings only, never the same problem twice. Fixes run one at a time in your project folder and show up in **Changes**, where you can undo them. The report card shows how many are on the way, and **Review them** opens the agents panel. It uses the agent of your open chat, or the first one installed, on your own subscription. Visitors never start one.
 
 ## Design checks
 

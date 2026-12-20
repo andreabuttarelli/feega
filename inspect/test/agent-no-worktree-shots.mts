@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { openAcpAgent } from '../src/host/ai/acp-session.ts';
 import { DARK, openPanel } from './harness.mts';
 
-const SHOTS = process.env.SHOTS_DIR ?? join(homedir(), 'Documents/feega-media/chat-worktree');
+const SHOTS = process.env.SHOTS_DIR ?? join(homedir(), 'Documents/feega-media/agent-no-worktree');
 const SOURCE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
 const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
 const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.meta.url));
@@ -16,7 +16,7 @@ const PAGE = 'src/routes/+page.svelte';
 const IDENTITY = { GIT_AUTHOR_NAME: 'Demo', GIT_AUTHOR_EMAIL: 'demo@example.com', GIT_COMMITTER_NAME: 'Demo', GIT_COMMITTER_EMAIL: 'demo@example.com' };
 mkdirSync(SHOTS, { recursive: true });
 
-const parent = realpathSync(mkdtempSync(join(tmpdir(), 'chat-worktree-shots-')));
+const parent = realpathSync(mkdtempSync(join(tmpdir(), 'agent-no-worktree-shots-')));
 const root = join(parent, 'site');
 mkdirSync(root);
 cpSync(SOURCE, root, { recursive: true });
@@ -46,35 +46,22 @@ await page.locator('[data-testid=rail-agent][data-slug=ui-polisher]').click();
 await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });
 const input = page.locator('[data-testid=ai-input]');
 
-await input.fill('park');
+await input.fill('echo');
 await input.press('Enter');
-const banner = page.locator('[data-testid=run-banner]');
-await banner.waitFor({ timeout: 15_000 });
-assert.equal(await page.locator('[data-testid=run-banner-text]').textContent(), 'Working in its own copy · Follow live');
-await page.screenshot({ path: join(SHOTS, '1-banner-working.png') });
-
-await page.locator('[data-testid=run-banner-follow]').click();
-await page.locator('[data-testid=run-banner-back]').waitFor({ timeout: 10_000 });
-assert.match((await page.locator('[data-testid=run-banner-text]').textContent()) ?? '', /^Following /);
-await page.screenshot({ path: join(SHOTS, '2-banner-following.png') });
-
-await page.locator('[data-testid=run-banner-back]').click();
-await page.locator('[data-testid=run-banner-follow]').waitFor({ timeout: 10_000 });
-
-await page.locator('[data-testid=ai-cancel]').click();
-await page.locator('[data-testid=run-banner-apply]').waitFor({ timeout: 15_000 });
-await page.screenshot({ path: join(SHOTS, '3-banner-finished.png') });
+await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });
+await page.waitForTimeout(SETTLE_MS);
+assert.equal(await page.locator('[data-testid=run-banner]').count(), 0, 'a question shows no worktree banner');
+assert.equal(existsSync(trees), false, 'a question creates no worktree');
+await page.screenshot({ path: join(SHOTS, '1-question.png') });
 
 await input.fill('disk src/routes/+page.svelte');
 await input.press('Enter');
-await page.locator('[data-testid=agent-review][data-status=review]').waitFor({ timeout: 20_000 });
 await page.waitForTimeout(SETTLE_MS);
 
-const worktrees = existsSync(trees) ? readdirSync(trees) : [];
-assert.equal(worktrees.length, 1, 'one worktree for the one chat');
-assert.equal(readFileSync(join(root, PAGE), 'utf8'), original, 'the main checkout is untouched');
-assert.notEqual(readFileSync(join(trees, worktrees[0], PAGE), 'utf8'), original, 'the change is in the worktree');
-assert.equal(git('status', '--porcelain').trim(), '');
-await page.screenshot({ path: join(SHOTS, '4-second-turn.png') });
+assert.equal(await page.locator('[data-testid=run-banner]').count(), 0, 'an edit shows no worktree banner');
+assert.equal(await page.locator('[data-testid=ai-run-note]').count(), 0);
+assert.equal(existsSync(trees) ? readdirSync(trees).length : 0, 0, 'no worktree');
+assert.notEqual(readFileSync(join(root, PAGE), 'utf8'), original, 'the change is in the project folder');
+await page.screenshot({ path: join(SHOTS, '2-edit-in-project.png') });
 await panel.close();
 process.exit(0);

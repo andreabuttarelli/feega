@@ -494,58 +494,6 @@ export function aiChat(deps: AiChatDeps) {
     return sendIn(chat, { text, context, images, files, by });
   }
 
-  async function sendRun(agent: AcpId, text: string, context: string | null, images: Picture[] = [], role: RoleStart | null = null, by?: Sender, files: Attached[] = []): Promise<boolean> {
-    load();
-    const checkout = await deps.runs?.begin(labelOf(agent), by?.task?.title ?? text);
-    if (!deps.runs || !checkout) {
-      return false;
-    }
-
-    const chat = created(agent, role);
-    deps.runs.attach(checkout.id, chat.record.id);
-    active = chat.record.id;
-    snapshot(chat);
-    if (!(await connect(chat))) {
-      chats.delete(chat.record.id);
-      active = rows()[0]?.id ?? null;
-      snapshot(current());
-      postChats();
-      await deps.runs.reject(checkout.id);
-      return true;
-    }
-
-    persist();
-    deps.created(chats.size, live().length);
-    state(chat);
-    await sendIn(chat, { text, context, images, files, by });
-
-    return true;
-  }
-
-  async function isolate(id: string | undefined, prompt: string): Promise<boolean> {
-    const chat = target(id);
-    if (!chat || !deps.runs) {
-      return false;
-    }
-    if (workdirOf(chat)) {
-      return true;
-    }
-    if (chat.busy || chat.opening) {
-      return false;
-    }
-
-    const checkout = await deps.runs.begin(labelOf(chat.record.agent), prompt);
-    if (!checkout) {
-      return false;
-    }
-
-    deps.runs.attach(checkout.id, chat.record.id);
-    await halt(chat);
-    chat.record.sessionId = null;
-
-    return true;
-  }
-
   const freshTurn = (chat: Chat): Turn => ({ run: { messages: 0, stopped: false }, chain: [chat.record.slug ?? chat.record.id] });
 
   async function framed(chat: Chat, body: string): Promise<string> {
@@ -1027,8 +975,6 @@ export function aiChat(deps: AiChatDeps) {
     start,
     switchAgent,
     send,
-    sendRun,
-    isolate,
     image,
     open,
     rename,

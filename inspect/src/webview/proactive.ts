@@ -1,4 +1,3 @@
-import { AgentCheckout } from '../host/agent-runs/checkout';
 import type { ProjectReport, ReportItem } from './project-report';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
 import { Group, RULES, Severity } from './site-issues';
@@ -48,9 +47,4 @@ export const ledgerOf = (saved: { day: string; runs?: Record<string, number>; ke
 
 export const providerOf = (open: string | null, agents: { id: string; installed: boolean }[]): string | null => open ?? agents.find((agent) => agent.installed)?.id ?? null;
 
-const BATCH_OF: Record<AgentCheckout, (runs: FixRun[], busy: number) => FixRun[]> = {
-  [AgentCheckout.Worktree]: (runs) => runs,
-  [AgentCheckout.Main]: (runs, busy) => (busy > 0 ? [] : runs.slice(0, 1))
-};
-
-export const fixBatch = (runs: FixRun[], checkout: AgentCheckout, busy: number): FixRun[] => BATCH_OF[checkout](runs, busy);
+export const fixBatch = (runs: FixRun[], busy: number): FixRun[] => (busy > 0 ? [] : runs.slice(0, 1));

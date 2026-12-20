@@ -332,7 +332,6 @@ import { canvasSurface } from './canvas-surface';
   import { partialReport, projectReport, reportSummary, type ProjectReport } from './project-report';
   import { fixBatch, ledgerAfter, ledgerOf, nextRuns, providerOf, type Ledger } from './proactive';
   import { runPrompt, taskOf } from './fix-run';
-  import { checkoutOf } from '../host/agent-runs/checkout';
   import type { Entered } from '../host/agent-runs/entry';
   import WorktreeFrame from './WorktreeFrame.svelte';
   import SwitchVeil from './SwitchVeil.svelte';
@@ -707,7 +706,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const today = localDay();
-    const runs = fixBatch(nextRuns(source, ledger, today), checkout, working);
+    const runs = fixBatch(nextRuns(source, ledger, today), working);
     if (runs.length === 0) {
       return;
     }
@@ -973,7 +972,6 @@ import { canvasSurface } from './canvas-surface';
   const rowShown = $derived(rowShownOf(viewsAt, tabRow, viewTabs, inCloud ? Embedding.Cloud : Embedding.Standalone));
   const rowPx = $derived(rowShown ? rowH : 0);
   let settings = $state<Settings | null>(null);
-  const checkout = $derived(checkoutOf(settings?.[SettingKey.AgentCheckout]));
   saveDetailWith((level) => toHost({ kind: ToHost.Setting, key: SettingKey.ChatDetail, value: level }));
   let facts = $state<ReportFacts | null>(null);
   let account = $state<AccountView>({ state: AccountState.SignedOut });

@@ -12,7 +12,6 @@ import { memoryAccountStore } from '../src/host/account.ts';
 import { gitRepo } from '../src/host/git-session/git-cli.ts';
 import { gitWorktrees } from '../src/host/agent-runs/git-worktrees.ts';
 import { nodeGit } from '../src/host/node-git.ts';
-import { AgentCheckout } from '../src/host/agent-runs/checkout.ts';
 import { SETTINGS, SettingKey } from '../src/settings.ts';
 import { AgentEventKind } from '../src/host/ai/agent-session.ts';
 import { inspectSession } from '../src/host/session.ts';
@@ -59,7 +58,7 @@ const platform = {
     void page?.evaluate((msg) => window.postMessage(msg, '*'), m as never).catch(() => undefined);
   },
   receive: (h: typeof handle) => void (handle = h),
-  settings: () => ({ ...Object.fromEntries(SETTINGS.map((row) => [row.key, row.fallback])), [SettingKey.AgentCheckout]: CASE === '2' ? AgentCheckout.Worktree : AgentCheckout.Main }),
+  settings: () => ({ ...Object.fromEntries(SETTINGS.map((row) => [row.key, row.fallback])) }),
   stored: () => undefined,
   store: async () => undefined,
   log: (line: string) => process.env.LOG && console.log('log', line),

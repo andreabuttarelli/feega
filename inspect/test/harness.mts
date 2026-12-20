@@ -340,6 +340,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         root: () => appRoot,
         agents: aiOverride.agents ?? (async () => []),
         mcp: () => [],
+        record: async (path, before, after, agent) => void (await edits.agentRecord(path, before, after, agent)),
         attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
         images: imageStore({ dir: process.env.CHAT_IMAGES_DIR ?? join(tmpdir(), 'feega-harness-images'), maxBytes: IMAGE_CAP_BYTES }),
         alerts: { raise: async () => undefined, clear: () => undefined },
@@ -617,8 +618,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AiSend) {
       const sending = m as unknown as { context: string | null; images: Picture[]; files?: Attached[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
       const by = sending.origin === MessageOrigin.Feega ? { origin: sending.origin, task: sending.task } : undefined;
-      !sending.run && runs && (await ai?.isolate(sending.chat, m.text!));
-      void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images, null, by, sending.files) : ai?.send(m.text!, sending.context, sending.images, sending.chat, by, sending.files));
+      sending.run && !sending.chat && (await ai?.start(sending.run, null));
+      void ai?.send(m.text!, sending.context, sending.images, sending.chat, by, sending.files);
     }
     if (m.kind === ToHost.AgentTasks) {
       const { tasks } = m as unknown as { tasks: { slug: string; text: string; connect?: never[] }[] };

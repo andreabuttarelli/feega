@@ -189,7 +189,6 @@
   };
   const switchFailure = (reply: ViewMessage) => (reply.kind === ToView.TreeSwitch && reply.state.phase === SwitchPhase.Failed ? reply.state.error : null);
   const bannerAct = (action: BannerAction) => run && request(BANNER_MESSAGES[action](run.id), [BANNER_REPLIES[action], ToView.TreeSwitch], { done: (reply) => reply.kind !== ToView.TreeSwitch || switchFailure(reply) !== null, failure: switchFailure });
-  const RUN_NOTE = 'The agent edits a copy of your project. Nothing lands until you approve.';
 
   $effect(() => {
     tohost({ kind: ToHost.AiList });
@@ -686,9 +685,6 @@
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
     <input type="file" class="file" accept={ACCEPT} multiple tabindex="-1" aria-hidden="true" data-testid="ai-file" bind:this={fileInput} onchange={onfiles} />
-    {#if isolated}
-      <p class="run-note" data-testid="ai-run-note" role="status">{RUN_NOTE} <button type="button" class="link" data-testid="ai-run-off" onclick={() => (ai.run = false)}>Edit directly</button></p>
-    {/if}
     {#if chip}
       <span class="chip" data-testid="ai-chip" title={chip.title}>{@render chipBody(chip)}<button type="button" aria-label="Remove the selection from the message" onclick={() => ((dropped = context), onclearcontext(ContextClearReason.Dismissed))}><X size={11} /></button></span>
     {/if}
@@ -1488,8 +1484,7 @@
     font-size: var(--ui-text-xs);
   }
 
-  .run-link .link,
-  .run-note .link {
+  .run-link .link {
     padding: 0;
     border: 0;
     background: none;
@@ -1497,15 +1492,6 @@
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
-  }
-
-  .run-note {
-    margin: 0;
-    padding: 4px 8px;
-    border-radius: var(--ui-radius-md);
-    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
   }
 
   .sent-images {

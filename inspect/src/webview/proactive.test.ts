@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { AgentCheckout } from '../host/agent-runs/checkout';
 import { FIXES_PER_RUN, RUNS_PER_DAY, agentFor, fixBatch, ledgerAfter, nextRuns, providerOf, type FixRun, type Ledger } from './proactive';
 import { IssueKind, Severity, pageProblems, type Issue } from './site-issues';
 import type { ProjectReport } from './project-report';
@@ -85,16 +84,12 @@ describe('providerOf', () => {
 describe('fixBatch', () => {
   const runs = nextRuns(reportOf([issue(IssueKind.LinkBroken, Severity.Error), issue(IssueKind.TitleLong, Severity.Warning)]), EMPTY, '2026-12-15');
 
-  it('starts them all in worktrees, where agents do not meet', () => {
-    expect(fixBatch(runs, AgentCheckout.Worktree, 2)).toEqual(runs);
+  it('starts one run at a time', () => {
+    expect(fixBatch(runs, 0)).toEqual(runs.slice(0, 1));
   });
 
-  it('starts one run at a time in the main checkout', () => {
-    expect(fixBatch(runs, AgentCheckout.Main, 0)).toEqual(runs.slice(0, 1));
-  });
-
-  it('waits in the main checkout while an agent is busy', () => {
-    expect(fixBatch(runs, AgentCheckout.Main, 1)).toEqual([]);
+  it('waits while an agent is busy', () => {
+    expect(fixBatch(runs, 1)).toEqual([]);
   });
 });
 

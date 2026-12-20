@@ -5,6 +5,8 @@ export type AgentDef = { slug: string; name: string; role: string; provider: str
 
 export const POINT_RULE = 'Before and while you work on a page or an element, call feega_point with its route and selector (or file and line) and a few words on what you do. The user sees your cursor there.';
 
+export const ORCHESTRATOR_RULE = 'You are an orchestrator: you never do the building yourself. Answer questions and plan in the project folder, then delegate every change to your own subagents. Each subagent works in its own git worktree. When one finishes, merge or bring its result back into the project folder, so the user sees the change on the canvas, and clean up its worktree.';
+
 export const AGENTS_DIR = '.feega/agents';
 export const QUICK_ASK_SLUG = 'designer';
 
@@ -72,7 +74,7 @@ export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
 }
 
 export function rolePrompt(agent: AgentDef, team: Teammate[] = []): string {
-  const base = `You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}\n\n${POINT_RULE}`;
+  const base = `You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}\n\n${ORCHESTRATOR_RULE}\n\n${POINT_RULE}`;
   const roster = teamRoster(team, agent.slug);
 
   return roster ? `${base}\n\n${roster}` : base;

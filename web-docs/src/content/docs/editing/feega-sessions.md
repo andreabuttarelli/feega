@@ -25,7 +25,7 @@ Without a git repository the menu says **No git** and offers only **Changes**. T
 
 ## Where your edits go
 
-The same menu has **Where my edits go**, which sets where your own edits, the ones you make by hand in Feega, land. It does not change where [agent runs](/more/ask-your-agent/) work: they always use their own worktree.
+The same menu has **Where my edits go**, which sets where your own edits, the ones you make by hand in Feega, land. It does not change where [agents](/more/ask-your-agent/) work: they edit your project folder.
 
 - **Current branch** (default): edits change the files of your checked-out branch, with the session described above.
 - **Separate worktree**: edits go to a Feega worktree on a new branch, `feega/edit-<id>`, based on your current commit. It lives in `.feega-worktrees/<id>` beside your project. Your branch, your index and your uncommitted work are never touched. The preview runs from the worktree: Feega restarts the dev server there, and installs dependencies once if the worktree has none.
