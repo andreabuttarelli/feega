@@ -2134,3 +2134,9 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## Old text ghosts behind a live frame on a page with no background
 **Signal:** after a text edit the page frame shows old and new text overlaid, the phone frame shows duplicate lines; the frame DOM holds a single `main`. **Cause:** the canvas keeps the picture under the live iframe, the iframe is transparent, and a page that paints no background lets the stale picture show through. **Move:** a shown live iframe gets an opaque backing (`PAGE_BACKING`), like a browser tab; `la pagina live copre la figura anche se non ha uno sfondo suo` holds it. Reproduce with `inspect/test/i18n-wrapper-shots.mts` (run with `vite-node`, own `PANEL_PORT`, after `npm run build` in `inspect/`).
+
+## A test row without `revoked_at: null` reads as revoked
+**Signal:** a route test answers 410 `host_revoked` for a host nobody revoked. **Cause:** `admit` tests `revoked_at !== null`, the real column is null, and a seeded `fakeDb` row that leaves the field out holds `undefined`. **Move:** seed `revoked_at: null` (and `paired_at` when the test pairs); code that creates a host sets the nulls explicitly, as `startPairing` does.
+
+## The relay e2e needs its own install and its own cwd
+**Signal:** `Could not resolve vitest.e2e.config.ts` from the repo root, or `wrangler` not found. **Move:** `npm ci --prefix relay`, then `npm run test:e2e --prefix relay -- e2e/<file>`. The relay config aliases only `$lib`, so a test that imports server code mocks `$env/dynamic/private` with `vi.mock`.

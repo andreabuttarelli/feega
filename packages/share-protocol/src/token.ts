@@ -10,7 +10,7 @@ export enum Audience {
   Admin = 'admin'
 }
 
-export type Claims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; aud?: Audience; sx?: number; name?: string; avatar?: string; guest?: true; ask?: AskKind; lvl?: Level; perm?: true };
+export type Claims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; aud?: Audience; sx?: number; name?: string; avatar?: string; guest?: true; ask?: AskKind; lvl?: Level; perm?: true; cap?: number };
 
 export type SigningKey = { kid: string; secret: string };
 
@@ -69,7 +69,7 @@ export async function signToken(claims: Claims, key: string | SigningKey): Promi
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
 function claimsOf(value: Record<string, unknown>): Claims | null {
-  const valid = isSid(value.sid) && ROLES.includes(value.role as string) && nonEmpty(value.sub) && nonEmpty(value.org) && typeof value.exp === 'number' && Number.isFinite(value.exp) && (value.name === undefined || typeof value.name === 'string') && (value.avatar === undefined || typeof value.avatar === 'string') && (value.guest === undefined || value.guest === true) && (value.ask === undefined || isAskKind(value.ask)) && (value.lvl === undefined || isLevel(value.lvl)) && (value.aud === undefined || AUDIENCES.includes(value.aud as string)) && (value.sx === undefined || (typeof value.sx === 'number' && Number.isFinite(value.sx))) && (value.perm === undefined || value.perm === true);
+  const valid = isSid(value.sid) && ROLES.includes(value.role as string) && nonEmpty(value.sub) && nonEmpty(value.org) && typeof value.exp === 'number' && Number.isFinite(value.exp) && (value.name === undefined || typeof value.name === 'string') && (value.avatar === undefined || typeof value.avatar === 'string') && (value.guest === undefined || value.guest === true) && (value.ask === undefined || isAskKind(value.ask)) && (value.lvl === undefined || isLevel(value.lvl)) && (value.aud === undefined || AUDIENCES.includes(value.aud as string)) && (value.sx === undefined || (typeof value.sx === 'number' && Number.isFinite(value.sx))) && (value.perm === undefined || value.perm === true) && (value.cap === undefined || (typeof value.cap === 'number' && Number.isFinite(value.cap) && value.cap > 0));
   return valid ? (value as Claims) : null;
 }
 

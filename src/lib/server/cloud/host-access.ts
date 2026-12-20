@@ -5,6 +5,8 @@ export enum Admission {
   Admitted = 'admitted',
   NotMember = 'not_member',
   Revoked = 'host_revoked',
+  NotPaired = 'not_paired',
+  RemoteOff = 'remote_off',
   NotShared = 'not_shared',
   Removed = 'removed_from_host'
 }
@@ -12,7 +14,7 @@ export enum Admission {
 export type Refusal = Exclude<Admission, Admission.Admitted>;
 
 export type HostFacts = {
-  host: { owner_user_id: string; shared: boolean; revoked_at: string | null };
+  host: { owner_user_id: string; shared: boolean; revoked_at: string | null; paired_at?: string | null; remote_enabled?: boolean };
   userId: string;
   orgRole: OrgRole | null;
   member: { role: VisitorRole; removed_at: string | null } | null;
@@ -27,6 +29,8 @@ const RANK: Record<VisitorRole, number> = { viewer: 0, editor: 1 };
 const REFUSALS: readonly [Refusal, (facts: HostFacts) => boolean][] = [
   [Admission.NotMember, ({ orgRole }) => orgRole === null],
   [Admission.Revoked, ({ host }) => host.revoked_at !== null],
+  [Admission.NotPaired, ({ host }) => host.paired_at === null],
+  [Admission.RemoteOff, ({ host }) => host.remote_enabled === false],
   [Admission.NotShared, ({ host, userId }) => !host.shared && host.owner_user_id !== userId],
   [Admission.Removed, ({ member }) => Boolean(member?.removed_at)]
 ];

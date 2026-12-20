@@ -207,5 +207,10 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     path: 'src/lib/server/cloud/host-reaper.ts — reaperDb (cron /api/v1/hosts/reap)',
     why: 'A host unseen for 30 days is revoked by a cron with no user and no JWT. The route checks the CRON_SECRET bearer, then selects hosts that are not revoked and whose last_seen_at (or created_at, when never seen) is past the cutoff, sets revoked_at on each and tells the relay to close its room. It reads no other table and takes no org or id from a request.',
     tables: ['hosts']
+  },
+  {
+    path: 'src/lib/server/cloud/host-link-db.ts — linkDb (route /api/v1/hosts/[id]/token)',
+    why: "A headless host (npx feega host) runs on the owner's machine for weeks and holds no Supabase session, so no JWT exists on this path. The caller proves itself with an ed25519 signature, made with the private key whose public half was registered at pairing, over the host id, the action and a timestamp that must be within a minute. The route reads the one hosts row of the id in the URL, checks the signature against that row's public_key, refuses a revoked host, an unpaired one and one with remote access off, and writes only last_seen_at, version and platform of that row. org_id and the owner come from the row, never from the request.",
+    tables: ['hosts']
   }
 ] as const;

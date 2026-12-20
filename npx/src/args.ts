@@ -25,6 +25,7 @@ export enum Run {
   Check = 'check',
   Import = 'import',
   Score = 'score',
+  Host = 'host',
   Wake = 'wake',
   WakeSettings = 'wake-settings',
   Error = 'error'
@@ -36,6 +37,14 @@ export enum Schedule {
   Now = 'now',
   Install = 'install',
   Uninstall = 'uninstall'
+}
+
+export enum HostCommand {
+  Run = 'run',
+  Install = 'install',
+  Uninstall = 'uninstall',
+  Revoke = 'revoke',
+  Status = 'status'
 }
 
 export enum Output {
@@ -62,6 +71,7 @@ export type Args =
   | { run: Run.Check; url: string; routes: string[]; out: string }
   | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.Score; url: string; output: Output; out: string }
+  | { run: Run.Host; command: HostCommand; roots: string[]; web?: string; relay?: string; name?: string }
   | { run: Run.Wake; dir: string; schedule: Schedule }
   | { run: Run.WakeSettings; dir: string; edit: Change | null }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
@@ -172,6 +182,27 @@ change; 3 and 200000 are only where they start), --auto-open opens Feega
 when a proposal is ready instead of only notifying, --skip never runs a
 kind of signal (new-commits, idle-session, broken-flow, ...).`;
 
+const HOST_USAGE = `
+
+Usage: npx feega host [--root <dir>]... [--name <name>] [--relay <wss://address>]
+       npx feega host install | uninstall | status | revoke
+
+Runs this computer as an always-on Feega host: your team opens it from
+oh.feega.app in any browser, while the dev server and the agents run here.
+Needs only Node. The first run signs you in, prints a pairing code and waits
+until you confirm it on the Hosts page. Remote access stays off until you
+tick it there. The key that proves this computer lives in ~/.feega, readable
+only by you.
+
+  --root <dir>   a project folder to serve (repeat for several)
+  --name <name>  the name on the Hosts page (default: this computer)
+  --relay <addr> a relay you run yourself, e.g. wss://my.relay:8443/host
+  install        start the host at login and keep it running (macOS
+                 LaunchAgent, Linux systemd user service)
+  uninstall      remove that service
+  status         show this host and whether it is paired
+  revoke         revoke this host in your account and delete its key`;
+
 const PR_COMMENT_USAGE = `
 
 Usage: npx feega pr-comment <report.json> [--repo owner/name] [--pr N]
@@ -213,7 +244,7 @@ copy and AI-slop tells, and saves a screenshot of each size in [dir]
 (default: feega-score). --json prints the full result for a coding agent.
 Needs Node and a browser: it installs Playwright for itself on first use.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + HOST_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
@@ -225,6 +256,10 @@ const CHECK_COMMAND = 'check';
 const IMPORT_COMMAND = 'import';
 const SCORE_COMMAND = 'score';
 const WAKE_COMMAND = 'wake';
+const HOST_COMMAND = 'host';
+const HOST_COMMANDS: Record<string, HostCommand> = { install: HostCommand.Install, uninstall: HostCommand.Uninstall, revoke: HostCommand.Revoke, status: HostCommand.Status };
+const HOST_VALUE_FLAGS = ['--root', '--name', '--relay', '--web'];
+const WEBSOCKET_ADDRESS = /^wss?:\/\/\S+$/;
 const SCHEDULE_FLAGS: Record<string, Schedule> = { '--install': Schedule.Install, '--uninstall': Schedule.Uninstall };
 const JSON_FLAG = '--json';
 const OUT_FLAG = '--out';
@@ -366,6 +401,37 @@ const KINDS = new Set<string>(Object.values(SignalKind));
 
 const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true }, '--auto-open': { autoOpen: true }, '--no-auto-open': { autoOpen: false } };
 
+function hostRun(rest: string[], cwd: string): Args {
+  const [first, ...flags] = rest;
+  const command = first && !first.startsWith('-') ? HOST_COMMANDS[first] : HostCommand.Run;
+  if (!command) {
+    return { run: Run.Error, reason: `unknown host command ${first}` };
+  }
+
+  const options = command === HostCommand.Run && first && first.startsWith('-') ? rest : flags;
+  const found: { roots: string[]; web?: string; relay?: string; name?: string } = { roots: [] };
+  for (let i = 0; i < options.length; i += 2) {
+    const flag = options[i];
+    const value = options[i + 1];
+    if (!HOST_VALUE_FLAGS.includes(flag) || !value) {
+      return { run: Run.Error, reason: `unknown or invalid option ${flag}` };
+    }
+    if (flag === '--root') {
+      found.roots.push(resolve(cwd, value));
+    } else if (flag === '--name') {
+      found.name = value;
+    } else if (flag === '--web') {
+      found.web = value;
+    } else if (!WEBSOCKET_ADDRESS.test(value)) {
+      return { run: Run.Error, reason: '--relay must be a ws:// or wss:// address' };
+    } else {
+      found.relay = value;
+    }
+  }
+
+  return { run: Run.Host, command, roots: found.roots, web: found.web, relay: found.relay, name: found.name };
+}
+
 function wakeRun(rest: string[], cwd: string): Args {
   let schedule = Schedule.Now;
   let edit: Change = {};
@@ -433,6 +499,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === CHECK_COMMAND) {
     return checkRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === HOST_COMMAND) {
+    return hostRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === WAKE_COMMAND) {

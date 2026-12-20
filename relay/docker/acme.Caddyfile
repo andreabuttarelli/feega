@@ -1,0 +1,25 @@
+{
+	auto_https disable_redirects
+	on_demand_tls {
+		ask http://127.0.0.1:9123/allowed
+	}
+}
+
+127.0.0.1:9123 {
+	@own query domain={$RELAY_DOMAIN}
+	@sub query domain=*.{$RELAY_DOMAIN}
+	respond @own 200
+	respond @sub 200
+	respond 403
+}
+
+:8443 {
+	tls {
+		on_demand
+		issuer acme {
+			alt_http_port 8080
+			alt_tlsalpn_port 8443
+		}
+	}
+	reverse_proxy feega-relay:8787
+}

@@ -80,6 +80,15 @@ describe('POST /api/v1/hosts/:id/attach', () => {
     expect(claims).toMatchObject({ sid: HID, role: 'editor', sub: 'ada', org: ORG, name: 'Ada', aud: Audience.Auth });
   });
 
+  it('makes the client session last 10 minutes', async () => {
+    as('ada', seed());
+
+    const claims = await claimsOf(await call(attach), 'url');
+
+    expect(claims.sx! - Math.floor(Date.now() / 1000)).toBeGreaterThan(9 * 60);
+    expect(claims.sx! - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(10 * 60);
+  });
+
   it('hands an org viewer a viewer ticket', async () => {
     as('vera', seed());
 

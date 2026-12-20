@@ -170,6 +170,26 @@ describe('switching the provider mid-chat', () => {
   });
 });
 
+describe('the chat list', () => {
+  it('carries the last thing the agent said', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.rows()[0]?.last).toContain('echo');
+    t.chat.close();
+  });
+
+  it('has no last line before the agent has said anything', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    expect(t.rows()[0]?.last).toBe('');
+    t.chat.close();
+  });
+});
+
 describe('what a switched chat stores', () => {
   it('keeps the handoff and the selection out of the visible transcript', async () => {
     const t = setup();

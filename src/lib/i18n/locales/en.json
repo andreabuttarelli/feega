@@ -364,8 +364,16 @@
       "title": "Machines",
       "lead": "The computers your team shares, and who is on them.",
       "empty": "A team machine is a computer that runs your app and that everyone on the team can open live.",
-      "addTitle": "Add this machine",
-      "addSoon": "Coming soon.",
+      "addTitle": "Pair a host",
+      "addHint": "Run npx feega host on the machine, then enter the code it prints.",
+      "codeLabel": "Pairing code",
+      "allowRemote": "Allow remote access",
+      "pair": "Pair",
+      "pending": "Waiting for pairing",
+      "remoteOn": "Remote access on",
+      "remoteOff": "Remote access off",
+      "turnOnRemote": "Turn on remote access",
+      "turnOffRemote": "Turn off remote access",
       "owner": "Owner",
       "own": "Own",
       "cloud": "Cloud",
@@ -388,13 +396,17 @@
       "done": {
         "rename": "Machine renamed.",
         "removeMember": "Person removed.",
-        "revoke": "Machine revoked."
+        "revoke": "Machine revoked.",
+        "pair": "Host paired.",
+        "remote": "Remote access updated."
       },
       "error": {
         "not_found": "That machine is gone.",
         "not_allowed": "Only the owner of the machine or an admin can do that.",
         "invalid_name": "Give the machine a name of up to 200 characters.",
         "cannot_remove_owner": "The owner cannot be removed from their own machine.",
+        "unknown_code": "No waiting host has that code. Check the terminal.",
+        "code_expired": "That code expired. Run npx feega host again.",
         "generic": "Something went wrong. Try again."
       }
     },

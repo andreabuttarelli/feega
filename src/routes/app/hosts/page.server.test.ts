@@ -11,6 +11,8 @@ vi.mock('$lib/server/cloud/relay-admin', () => ({
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { actions, load } from './+page.server';
 
+const { pair } = actions;
+
 const ORG = 'org-1';
 const HID = 'abcdefghij';
 
@@ -41,7 +43,7 @@ type Out = { machines: { name: string; canManage: boolean }[]; org: { name: stri
 type Done = { status?: number; data?: { error?: string } } | { done: string };
 
 const loaded = (userId: string, db: FakeDb | null) => (load as unknown as (e: unknown) => Promise<Out>)(event(userId, db));
-const act = (name: 'rename' | 'removeMember' | 'revoke', userId: string, db: FakeDb, form: Record<string, string>) => (actions[name] as unknown as (e: unknown) => Promise<Done>)(event(userId, db, { id: HID, ...form }));
+const act = (name: 'rename' | 'removeMember' | 'revoke' | 'remote', userId: string, db: FakeDb, form: Record<string, string>) => (actions[name] as unknown as (e: unknown) => Promise<Done>)(event(userId, db, { id: HID, ...form }));
 
 beforeEach(() => {
   mocks.memberships = [member('developer')];
@@ -107,5 +109,48 @@ describe('/app/hosts actions', () => {
 
     expect(await act('revoke', 'bo', db, {})).toMatchObject({ status: 403 });
     expect(db.tables.hosts[0].revoked_at).toBeNull();
+  });
+});
+
+describe('/app/hosts pairing', () => {
+  const waiting = (): FakeDb =>
+    fakeDb({
+      hosts: [{ id: HID, org_id: ORG, owner_user_id: 'owner', name: 'Mac', kind: 'own', shared: true, revoked_at: null, last_seen_at: null, paired_at: null, remote_enabled: false, pairing_code: 'ABCD-2345', created_at: new Date().toISOString() }],
+      host_members: []
+    });
+
+  const pairIt = (userId: string, db: FakeDb, form: Record<string, string>) => (pair as unknown as (e: unknown) => Promise<Done>)(event(userId, db, form));
+
+  it('confirms the code the terminal printed and keeps remote access off by default', async () => {
+    const db = waiting();
+
+    expect(await pairIt('owner', db, { code: 'abcd 2345' })).toEqual({ done: 'pair' });
+
+    expect(db.tables.hosts[0]).toMatchObject({ remote_enabled: false, pairing_code: null });
+    expect(db.tables.hosts[0].paired_at).toBeTruthy();
+  });
+
+  it('turns remote access on when the owner ticks the box', async () => {
+    const db = waiting();
+
+    await pairIt('owner', db, { code: 'ABCD-2345', remote: 'on' });
+
+    expect(db.tables.hosts[0].remote_enabled).toBe(true);
+  });
+
+  it('refuses a code that matches no waiting host of the user', async () => {
+    expect(await pairIt('owner', waiting(), { code: 'ZZZZ-9999' })).toMatchObject({ status: 404, data: { error: 'unknown_code' } });
+    expect(await pairIt('bo', waiting(), { code: 'ABCD-2345' })).toMatchObject({ status: 404, data: { error: 'unknown_code' } });
+  });
+
+  it('lets only the owner switch remote access, not an admin', async () => {
+    mocks.memberships = [member('admin')];
+    const db = seed();
+
+    expect(await act('remote', 'admin', db, { on: 'true' })).toMatchObject({ status: 403 });
+
+    mocks.memberships = [member('developer')];
+    expect(await act('remote', 'owner', db, { on: 'true' })).toEqual({ done: 'remote' });
+    expect(db.tables.hosts[0].remote_enabled).toBe(true);
   });
 });

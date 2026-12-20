@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createServer, request, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { buildVisitorAssets } from '../scripts/build-visitor.mjs';
@@ -47,23 +47,46 @@ export function localApp() {
 
 export type Relay = { port: number; stop: () => void };
 
-export async function bootRelay(vars: string[] = []): Promise<Relay> {
+type Launch = { command: string; args: string[]; ready: string; stop: () => void };
+
+const varOf = (entry: string) => {
+  const at = entry.indexOf(':');
+
+  return [entry.slice(0, at), entry.slice(at + 1)] as const;
+};
+
+function wranglerLaunch(port: number, vars: string[]): Launch {
+  const flags = [`VISITOR_BASE:localhost:${port}`, `WEB_ORIGIN:${WEB_ORIGIN}`, `RELAY_SIGNING_SECRET:${SECRET}`, ...vars].flatMap((entry) => ['--var', entry]);
+
+  return { command: 'npx', args: ['wrangler', 'dev', '--local', '--ip', LOOPBACK, '--port', String(port), '--inspector-port', '0', '--infer-origin-from-routes', 'false', ...flags], ready: 'Ready on', stop: () => undefined };
+}
+
+function containerLaunch(image: string, port: number, vars: string[], volume: string | undefined): Launch {
+  const name = `feega-e2e-${port}`;
+  const env = [`VISITOR_BASE=localhost:${port}`, `WEB_ORIGIN=${WEB_ORIGIN}`, `RELAY_SIGNING_SECRET=${SECRET}`, ...vars.map((entry) => varOf(entry).join('='))].flatMap((entry) => ['-e', entry]);
+
+  return { command: 'docker', args: ['run', '--rm', '--name', name, '-p', `${LOOPBACK}:${port}:8787`, ...(volume ? ['-v', `${volume}:/data`] : []), ...env, image], ready: 'Listening on', stop: () => void spawnSync('docker', ['stop', '-t', '1', name]) };
+}
+
+export async function bootRelay(vars: string[] = [], volume?: string): Promise<Relay> {
   await buildVisitorAssets();
   const port = await freePort();
-  const args = ['wrangler', 'dev', '--local', '--ip', LOOPBACK, '--port', String(port), '--inspector-port', '0', '--infer-origin-from-routes', 'false', '--var', `VISITOR_BASE:localhost:${port}`, '--var', `WEB_ORIGIN:${WEB_ORIGIN}`, '--var', `RELAY_SIGNING_SECRET:${SECRET}`, ...vars.flatMap((entry) => ["--var", entry])];
-  const child: ChildProcess = spawn('npx', args, { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] });
+  const image = process.env.RELAY_E2E_IMAGE;
+  const launch = image ? containerLaunch(image, port, vars, volume) : wranglerLaunch(port, vars);
+  const child: ChildProcess = spawn(launch.command, launch.args, { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] });
   const log: string[] = [];
   child.stdout?.on('data', (chunk) => log.push(String(chunk)));
   child.stderr?.on('data', (chunk) => log.push(String(chunk)));
   const deadline = Date.now() + BOOT_MS;
-  while (!log.join('').includes('Ready on') && Date.now() < deadline) {
+  while (!log.join('').includes(launch.ready) && Date.now() < deadline) {
     await sleep(200);
   }
-  if (!log.join('').includes('Ready on')) {
+  if (!log.join('').includes(launch.ready)) {
+    launch.stop();
     child.kill();
     throw new Error(`relay did not start:\n${log.join('')}`);
   }
-  return { port, stop: () => child.kill('SIGTERM') };
+  return { port, stop: () => (launch.stop(), child.kill('SIGTERM')) };
 }
 
 const AUDIENCES: Record<Claims['role'], Audience> = { host: Audience.Host, editor: Audience.Visitor, viewer: Audience.Visitor, agent: Audience.Agent };

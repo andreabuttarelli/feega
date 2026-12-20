@@ -21,6 +21,8 @@ export type Env = {
   P2P_ANSWER_MS?: string;
   OFFER_BURST?: string;
   OFFERS_PER_SECOND?: string;
+  RELAY_FALLBACK_CAP_BYTES?: string;
+  RELAY_THROTTLE_BYTES_PER_S?: string;
 };
 
 export const stunOf = (env: Env): string[] => (env.P2P_STUN ? env.P2P_STUN.split(',').map((url) => url.trim()).filter(Boolean) : [...DEFAULT_STUN]);
@@ -40,6 +42,7 @@ export const AGENT_HEADER = 'x-feega-agent';
 export const HOST_SUB_HEADER = 'x-feega-host-sub';
 export const VISITOR_EXP_HEADER = 'x-feega-visitor-exp';
 export const PERM_HEADER = 'x-feega-perm';
+export const CAP_HEADER = 'x-feega-cap';
 export const ADMIN_HEADER = 'x-feega-admin';
 
 export enum Intent {
