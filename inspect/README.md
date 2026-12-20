@@ -53,7 +53,7 @@ React, Next.js, Svelte, SvelteKit, Vue, Astro and plain HTML, with Tailwind or C
 
 ## Privacy
 
-No account needed. Your code never leaves your machine.
+Works without an account. Sign in to unlock sync and sharing. Your code never leaves your machine.
 
 ## Telemetry
 

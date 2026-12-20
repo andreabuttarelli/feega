@@ -29,4 +29,4 @@ Installing needs the network and Node.js. If Node.js is missing or too old, the 
 
 ## Account
 
-No account is needed. After your first project the app offers once to create a free account, with **Sign in** and **Later**. Later is remembered.
+An account is optional. After your first project the app offers once to create a free account, with **Sign in** and **Later**. Later is remembered.

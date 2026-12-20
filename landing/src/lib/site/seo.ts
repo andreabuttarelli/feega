@@ -43,7 +43,7 @@ export const robotsFor = (path: string): string => (PITCH_PRIVATE_PATHS.includes
 
 export const DOWNLOAD_META = {
   title: 'Download Feega: free VS Code extension | Feega',
-  description: 'Download Feega for VS Code, Cursor, Windsurf and VSCodium, or run npx feega. Free, open source, no account.'
+  description: 'Download Feega for VS Code, Cursor, Windsurf and VSCodium, or run npx feega. Free, open source, account optional.'
 } as const;
 
 export const THANKS_META = {
