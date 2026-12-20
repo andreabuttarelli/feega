@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HostCommand } from '../args';
 import { Reply, type HostApi } from './api';
-import { runHostCommand, type HostCommandDeps } from './command';
+import { HostMode, runHostCommand, type HostCommandDeps } from './command';
+import { isSid } from '../../../packages/share-protocol/src/sid';
 import { hostFiles } from './files';
 import { LinkEnd } from './link';
 
@@ -23,6 +24,7 @@ function rig(over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) {
 
   const deps: HostCommandDeps = {
     command: HostCommand.Run,
+    mode: HostMode.Account,
     options: { roots: ['/work/web'], name: 'Studio Mac' },
     files,
     api: {
@@ -168,5 +170,50 @@ describe('npx feega host status', () => {
 
     expect(await runHostCommand(deps)).toBe(1);
     expect(said.join('\n')).toContain('not a host');
+  });
+});
+
+describe('npx feega host on a relay you run', () => {
+  const operator = (over: Partial<HostCommandDeps> = {}) => rig({ mode: HostMode.Operator, options: { roots: ['/work/web'], relay: 'wss://my.relay:8443' }, bearer: async () => null, ...over });
+
+  it('needs no account: no sign-in, no pairing code, links under a new host id', async () => {
+    const { deps, calls, files, said } = operator();
+
+    expect(await runHostCommand(deps)).toBe(0);
+
+    const config = await files.read();
+    expect(isSid(config?.id)).toBe(true);
+    expect(config).toMatchObject({ relay: 'wss://my.relay:8443/host', web: 'https://my.relay:8443', roots: ['/work/web'], selfHosted: true });
+    expect(calls).toEqual([`link:${config?.id}:wss://my.relay:8443/host`]);
+    expect(said.join('\n')).not.toContain('pairing code');
+  });
+
+  it('keeps the same host id on the next run', async () => {
+    const first = operator();
+    await runHostCommand(first.deps);
+    const id = (await first.files.read())?.id;
+
+    const second = operator();
+    await runHostCommand(second.deps);
+
+    expect(second.calls).toEqual([`link:${id}:wss://my.relay:8443/host`]);
+  });
+
+  it('forgets its key and service on revoke, without asking any account', async () => {
+    await runHostCommand(operator().deps);
+    const { deps, calls, files } = operator({ command: HostCommand.Revoke });
+
+    expect(await runHostCommand(deps)).toBe(0);
+
+    expect(calls).toEqual(['uninstall']);
+    expect(await files.read()).toBeNull();
+  });
+
+  it('shows the host id and the relay as status', async () => {
+    await runHostCommand(operator().deps);
+    const { deps, said } = operator({ command: HostCommand.Status });
+
+    expect(await runHostCommand(deps)).toBe(0);
+    expect(said.join('\n')).toContain('my.relay:8443');
   });
 });

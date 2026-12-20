@@ -1,7 +1,8 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
-import { Browser, HostCommand, Output, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Browser, HostCommand, Output, RelayCommand, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Mint } from '../../packages/share-protocol/src/operator';
 import { Entry } from './project-choice';
 import { Check } from '../../cli/lib/figma-sites/import-site';
 
@@ -252,5 +253,31 @@ describe('npx feega host', () => {
 
   it('is in the usage', () => {
     expect(usageOf()).toContain('npx feega host');
+  });
+});
+
+describe('npx feega relay', () => {
+  it('makes the signing key', () => {
+    expect(argsOf(['relay', 'key'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Key });
+  });
+
+  it('mints a host token for a host id', () => {
+    expect(argsOf(['relay', 'token', '--host', '--sid', 'abcdefghij'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Host, sid: 'abcdefghij', role: undefined, name: undefined, ttlS: undefined, relay: undefined });
+  });
+
+  it('mints a client link with a role, a name, a lifetime and the relay', () => {
+    expect(argsOf(['relay', 'token', '--client', '--sid', 'abcdefghij', '--relay', 'wss://my.relay:8443', '--role', 'viewer', '--name', 'Ada', '--ttl', '3600'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Client, sid: 'abcdefghij', role: 'viewer', name: 'Ada', ttlS: 3600, relay: 'wss://my.relay:8443' });
+  });
+
+  it('refuses a token without a kind, a bad host id, a bad role, a bad lifetime and an unknown word', () => {
+    expect(argsOf(['relay', 'token'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'token', '--host', '--sid', 'NOPE'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'token', '--client', '--role', 'owner'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'token', '--host', '--ttl', '0'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'serve'], '/w')).toMatchObject({ run: Run.Error });
+  });
+
+  it('is in the usage text', () => {
+    expect(usageOf()).toContain('feega relay token');
   });
 });
