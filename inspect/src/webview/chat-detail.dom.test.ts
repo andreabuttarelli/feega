@@ -71,7 +71,7 @@ describe('Conversation level, the default', () => {
     open(ChatDetail.Conversation, AiState.Busy);
 
     expect(all('ai-activity')).toHaveLength(1);
-    expect(all('ai-activity')[0].textContent).toBe('Editing +page.svelte…');
+    expect(all('ai-activity')[0].textContent?.trim()).toBe('Editing +page.svelte…');
     expect(all('ai-thinking')).toHaveLength(0);
   });
 

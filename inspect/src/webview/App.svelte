@@ -377,6 +377,7 @@ import { canvasSurface } from './canvas-surface';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
+  import { fileRefsHeard } from './file-refs.svelte';
   import { dictationHeard } from './dictation.svelte';
   import { voiceOfferHeard } from './voice-offer.svelte';
   import { liveHeard } from './live-text.svelte';
@@ -2940,6 +2941,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
+    [ToView.FileRefs]: (m) => fileRefsHeard(m.resolved),
     [ToView.SkillProposals]: aiHeard,
     [ToView.AgentTools]: aiHeard,
     [ToView.Memory]: aiHeard,

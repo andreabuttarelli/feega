@@ -127,7 +127,7 @@ export type IconHit = { name: string; label?: string; source: IconSource; svg?: 
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
-export type Source = { file: string; line: number; col: number };
+export type Source = { file: string; line: number; col: number; endLine?: number };
 
 export enum MessageOrigin {
   User = 'user',
@@ -622,6 +622,8 @@ export enum ToHost {
   MemorySave = 'memory-save',
   MemoryDecide = 'memory-decide',
   AiOpen = 'ai-open',
+  OpenFile = 'open-file',
+  FileRefs = 'file-refs',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
@@ -947,6 +949,7 @@ export enum ToView {
   Undone = 'undone',
   Patch = 'patch',
   AiPolicy = 'ai-policy',
+  FileRefs = 'file-refs',
   AiChats = 'ai-chats',
   Approvals = 'approvals',
   AiChat = 'ai-chat',
@@ -1311,6 +1314,8 @@ export type HostMessage =
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
   | { kind: ToHost.AiOpen; chat: string }
+  | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
+  | { kind: ToHost.FileRefs; paths: string[] }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry; chat?: string }
@@ -1471,6 +1476,7 @@ export type ViewMessage =
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
+  | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }

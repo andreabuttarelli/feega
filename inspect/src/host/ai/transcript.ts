@@ -34,7 +34,7 @@ export type Item =
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
 
 const CANCELLED = 'cancelled';
-const STOPPED = 'Stopped';
+export const STOPPED = 'Stopped';
 
 const grown = (items: Item[], kind: ItemKind.Agent | ItemKind.Thought, text: string): Item[] => {
   const last = items.at(-1);

@@ -80,6 +80,12 @@ By default the chat shows the conversation: your messages, the agent's replies, 
 
 Change it with **Chat detail** in the agent settings (the gear in the chat header) or with `feegaInspect.chatDetail`: **Conversation**, **Steps** (adds one collapsed row per tool call, without output) or **Full** (everything the agent does, with its output).
 
+## File links
+
+A file the agent mentions shows as a blue file chip: a link to a file, a path in backticks, or a path in plain text such as `src/lib/Button.svelte:42`. The chip shows the path and the line range. Click it to open the file in your editor at that line. Feega draws a chip only for a file that exists in your project. Paths outside the project, with `..`, or through a symlink that leaves it stay plain text and never open.
+
+A small avatar of the agent sits beside the status line (Working, Thinking, Stopped). It moves while the agent works, stays still once it stops, and reacts when the status changes or you hover it.
+
 ## Notifications
 
 When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The message names the agent and the project, never code or your prompt: "Claude Code finished in shop", "Claude Code needs permission to run a command". Stopping a turn yourself sends nothing.

@@ -53,8 +53,9 @@
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-  import { ItemKind } from '../host/ai/transcript';
+  import { ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf } from '../host/governance/action-class';
+  import { fileLookup, forgetMissing, unaskedPaths } from './file-refs.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
   import { activityOf, changesAt } from './chat-activity';
@@ -111,6 +112,8 @@
   };
 
   const COPIED_MS = 1200;
+  const STATUS_AVATAR_PX = 18;
+  const FALLBACK_AGENT = 'agent';
 
   function copyCode(event: MouseEvent) {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
@@ -122,6 +125,33 @@
     button.textContent = 'Copied';
     setTimeout(() => (button.textContent = 'Copy'), COPIED_MS);
   }
+
+  function openChip(event: MouseEvent) {
+    const chip = (event.target as Element).closest<HTMLElement>('.file-chip');
+    if (!chip?.dataset.file) {
+      return;
+    }
+    const { file, line, end } = chip.dataset;
+    host({ kind: ToHost.OpenFile, file, line: line === undefined ? undefined : Number(line), endLine: end === undefined ? undefined : Number(end) });
+  }
+
+  function agentClick(event: MouseEvent) {
+    openChip(event);
+    copyCode(event);
+  }
+
+  $effect(() => {
+    const paths = unaskedPaths(store.items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : [])));
+    if (paths.length) {
+      untrack(() => host({ kind: ToHost.FileRefs, paths }));
+    }
+  });
+
+  $effect(() => {
+    if (store.state === AiState.Ready) {
+      untrack(forgetMissing);
+    }
+  });
 
   let menu = $state(false);
   let input = $state<HTMLTextAreaElement>();
@@ -522,6 +552,13 @@
   </div>
 {/snippet}
 
+{#snippet runStatus(text: string, working: boolean)}
+  <p class="status" data-testid={working ? 'ai-activity' : 'ai-stopped'} aria-live="polite">
+    <AgentAvatar seed={seed ?? current?.id ?? FALLBACK_AGENT} provider={current?.id ?? FALLBACK_AGENT} label={current?.label ?? FALLBACK_AGENT} size={STATUS_AVATAR_PX} badge={Badge.Hidden} busy={working} still={!working} react={text} />
+    <span>{text}</span>
+  </p>
+{/snippet}
+
 <div class="ai" data-testid="ai-panel">
   <Tooltip.Provider delayDuration={250}>
   <header>
@@ -628,7 +665,7 @@
         <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} />
       {:else if item.kind === ItemKind.Agent}
         <div class="reply">
-          <div class="agent" role="presentation" onclick={copyCode}>{@html markdown(item.text)}</div>
+          <div class="agent" role="presentation" onclick={agentClick}>{@html markdown(item.text, fileLookup)}</div>
         </div>
         {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
       {:else if item.kind === ItemKind.Thought}
@@ -656,7 +693,7 @@
         <p class="error">{item.text}</p>
         {#if item === store.items.at(-1) && store.state === AiState.Ready}<button type="button" class="connect" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
       {:else}
-        <p class="note">{item.text}</p>
+        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
       {/if}
       {@const changed = changes.get(i)}
       {#if changed && !(busy && i === store.items.length - 1)}
@@ -672,7 +709,7 @@
         <button type="button" class="link" data-testid="agent-review-swipe" onclick={() => (swipe.open = true)}>Review in Swipe</button>
       </p>
     {/each}
-    {#if activity}<p class="activity" data-testid="ai-activity" aria-live="polite">{activity}</p>{/if}
+    {#if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
   </div>
 
@@ -1658,11 +1695,61 @@
     transform: rotate(90deg);
   }
 
-  .activity {
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
-    padding: 4px 0 4px 22px;
+    padding: 4px 0;
     color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .agent :global(.file-chip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+    color: var(--ui-accent-text, color-mix(in srgb, var(--ui-accent) 70%, var(--ui-text)));
+    font: inherit;
+    font-family: var(--ui-mono, ui-monospace, monospace);
+    font-size: 13px;
+    line-height: 1.5;
+    vertical-align: baseline;
+    cursor: pointer;
+  }
+
+  .agent :global(.file-chip:hover) {
+    background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  }
+
+  .agent :global(.file-chip:focus-visible) {
+    outline: 1px solid var(--ui-accent);
+  }
+
+  .agent :global(.file-chip .file-icon) {
+    flex: none;
+  }
+
+  .agent :global(.file-chip .name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agent :global(.file-chip .dir) {
+    opacity: 0.6;
+  }
+
+  .agent :global(.file-chip .lines) {
+    flex: none;
+    margin-left: -3px;
+    opacity: 0.8;
   }
 
   .tool-title {
@@ -1804,7 +1891,7 @@
   .thinking {
     display: flex;
     gap: 4px;
-    padding: 4px 0 4px 22px;
+    padding: 4px 0;
   }
 
   .thinking span {

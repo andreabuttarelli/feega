@@ -166,6 +166,7 @@ import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
 import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
 import { appSwitch, plannedRoot } from './app-root';
+import { projectFile, projectFiles } from './file-refs';
 import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
@@ -2661,6 +2662,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
     [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),
     [ToHost.AiOpen]: (m) => ai.open(m.chat),
+    [ToHost.FileRefs]: async (m) => post({ kind: ToView.FileRefs, resolved: await projectFiles(root, m.paths) }),
+    [ToHost.OpenFile]: async (m) => {
+      const file = await projectFile(root, m.file);
+      if (file === null) {
+        return;
+      }
+      await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
+    },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat),
     [ToHost.AiRetry]: (m) => void ai.retry(m.chat),
