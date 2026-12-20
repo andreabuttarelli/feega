@@ -47,3 +47,7 @@ Requests wait in `.feega/signals/` (git ignores it). `feega_proposal signals_pen
 The agent may read the project and write into its variant only. It cannot edit project files, run commands or commit, and a run that changes the files anyway is recorded as failed with its variant discarded. A run stops after ten minutes. Two wakeups never overlap. No usage statistics are sent.
 
 The project needs to have been opened in Feega once, so there is a baseline to compare against.
+
+### Run it in the background
+
+`npx feega wake --install` registers one background job for you that runs the check every 30 minutes and when the project git history moves. It uses a LaunchAgent on macOS, a systemd user timer on Linux and a scheduled task on Windows. On macOS Feega first says that the job shows under Background Items in System Settings. Installing again replaces the job, so there is one per user, pointing at the folder you ran it in. `npx feega wake --uninstall` removes it and every file it wrote. Nothing is installed unless you run `--install`. The job keeps `FEEGA_TELEMETRY` and `DO_NOT_TRACK` as they were when you installed it.

@@ -29,6 +29,12 @@ export enum Run {
 
 export const opensBrowser = (browser: Browser, interactive: boolean): boolean => browser === Browser.Open && interactive;
 
+export enum Schedule {
+  Now = 'now',
+  Install = 'install',
+  Uninstall = 'uninstall'
+}
+
 export enum Output {
   Table = 'table',
   Json = 'json'
@@ -53,7 +59,7 @@ export type Args =
   | { run: Run.Check; url: string; routes: string[]; out: string }
   | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.Score; url: string; output: Output; out: string }
-  | { run: Run.Wake; dir: string }
+  | { run: Run.Wake; dir: string; schedule: Schedule }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
@@ -137,14 +143,20 @@ left out of the numbers.`;
 
 const WAKE_USAGE = `
 
-Usage: npx feega wake [dir]
+Usage: npx feega wake [dir] [--install | --uninstall]
 
 Checks the project for something that needs work, quietly. When nothing
 changed since the last check it exits at once: no dev server, no agent.
 Otherwise it runs the agent whose role fits, on your own agent
 subscription, in a page variant, and leaves a proposal in the Proposals
 inbox. Your files and your branch are never touched. Needs the editor
-to have opened this project once.`;
+to have opened this project once.
+
+--install registers one background job for this user that runs the check
+every 30 minutes and when the git history moves (macOS LaunchAgent, Linux
+systemd user timer, Windows scheduled task). Installing again replaces it.
+--uninstall removes it and every file it wrote. Nothing is installed unless
+you run --install.`;
 
 const PR_COMMENT_USAGE = `
 
@@ -199,6 +211,7 @@ const CHECK_COMMAND = 'check';
 const IMPORT_COMMAND = 'import';
 const SCORE_COMMAND = 'score';
 const WAKE_COMMAND = 'wake';
+const SCHEDULE_FLAGS: Record<string, Schedule> = { '--install': Schedule.Install, '--uninstall': Schedule.Uninstall };
 const JSON_FLAG = '--json';
 const OUT_FLAG = '--out';
 const DEFAULT_SHOTS = 'feega-score';
@@ -326,12 +339,13 @@ function importRun(rest: string[], cwd: string): Args {
 }
 
 function wakeRun(rest: string[], cwd: string): Args {
-  const unknown = rest.find((arg) => arg.startsWith('-'));
+  const unknown = rest.find((arg) => arg.startsWith('-') && !SCHEDULE_FLAGS[arg]);
   if (unknown) {
     return { run: Run.Error, reason: `unknown option ${unknown}` };
   }
+  const flag = rest.find((arg) => SCHEDULE_FLAGS[arg]);
 
-  return { run: Run.Wake, dir: resolve(cwd, rest[0] ?? '') };
+  return { run: Run.Wake, dir: resolve(cwd, rest.find((arg) => !arg.startsWith('-')) ?? ''), schedule: flag ? SCHEDULE_FLAGS[flag] : Schedule.Now };
 }
 
 export function argsOf(argv: string[], cwd: string): Args {

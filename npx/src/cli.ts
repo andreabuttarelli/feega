@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ import { nodePlatform } from '../../inspect/src/host/node-platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
-import { Run, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
+import { Run, Schedule, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
 import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
 import { npmLatest } from '../../inspect/src/host/whats-new';
 import { editorServer } from '../../inspect/src/host/editor-server';
@@ -32,6 +33,7 @@ import { runCheck } from './check/command';
 import { openGrader } from './score/browser';
 import { runScore } from './score/command';
 import { runWake } from './wake-cli';
+import { Os, disclosureOf, install as installJob, jobOf, uninstall as uninstallJob, type Exec } from '../../inspect/src/host/wake/scheduler';
 import { wakeOnce } from '../../inspect/src/host/wake/wake-host';
 import { runImportCommand } from './import-command';
 import { homeMigration, runImport } from '../../cli/lib/figma-sites/run-import';
@@ -125,6 +127,15 @@ async function look(dir: string): Promise<Look> {
   const blocked = await blockerAt(diskFolder(found));
 
   return blocked ? { outcome: Outcome.Blocked, reason: blocked } : { outcome: Outcome.Root, root: found };
+}
+
+const execJob: Exec = (command, args) => new Promise((resolve, reject) => execFile(command, args, (error) => (error ? reject(error) : resolve())));
+
+async function scheduled(mode: Schedule.Install | Schedule.Uninstall, root: string): Promise<void> {
+  const deps = { os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob };
+  const job = jobOf({ dir: root, env: process.env });
+
+  await (mode === Schedule.Install ? installJob(deps, job) : uninstallJob(deps, job));
 }
 
 async function rootOf(dir: string): Promise<string | null> {
@@ -263,7 +274,7 @@ async function main(): Promise<number> {
     return runScore({ url: args.url, output: args.output, out: args.out, say, open: () => openGrader((line) => say(`feega: ${line}`), __dirname) });
   }
   if (args.run === Run.Wake) {
-    return runWake({ dir: args.dir, find: rootOf, wake: (root) => wakeOnce({ root, launcher: join(__dirname, 'launcher'), env: process.env }), say });
+    return runWake({ dir: args.dir, schedule: args.schedule, find: rootOf, register: scheduled, disclosure: disclosureOf(process.platform as Os), wake: (root) => wakeOnce({ root, launcher: join(__dirname, 'launcher'), env: process.env }), say });
   }
   if (args.run === Run.Import) {
     return runImportCommand({ url: args.url, dir: args.dir, cwd: process.cwd(), check: args.check, say, run: runImport });

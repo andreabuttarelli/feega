@@ -1,0 +1,87 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`generated definitions > Linux: a service and a timer 1`] = `
+[
+  "[Unit]
+Description=Feega wakeup
+
+[Service]
+Type=oneshot
+Environment="PATH=/usr/bin"
+Environment="FEEGA_TELEMETRY=0"
+ExecStart="npx" "feega" "wake" "/work/my app"
+",
+  "[Unit]
+Description=Feega wakeup timer
+
+[Timer]
+OnCalendar=*:0/30
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+",
+]
+`;
+
+exports[`generated definitions > Windows: one scheduled task and no file 1`] = `
+[
+  [
+    "schtasks",
+    "/Create",
+    "/F",
+    "/SC",
+    "MINUTE",
+    "/MO",
+    "30",
+    "/TN",
+    "FeegaWake",
+    "/TR",
+    ""npx" "feega" "wake" "/work/my app"",
+  ],
+]
+`;
+
+exports[`generated definitions > macOS: a LaunchAgent with a calendar interval and a watched path 1`] = `
+"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>app.feega.wake</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>npx</string>
+    <string>feega</string>
+    <string>wake</string>
+    <string>/work/my app</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/bin</string>
+    <key>FEEGA_TELEMETRY</key>
+    <string>0</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+    <dict>
+      <key>Minute</key>
+      <integer>30</integer>
+    </dict>
+  </array>
+  <key>WatchPaths</key>
+  <array>
+    <string>/work/my app/.git/logs/HEAD</string>
+  </array>
+  <key>RunAtLoad</key>
+  <false/>
+</dict>
+</plist>
+"
+`;

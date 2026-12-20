@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
-import { Browser, Output, Run, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Browser, Output, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
 import { Entry } from './project-choice';
 import { Check } from '../../cli/lib/figma-sites/import-site';
 
@@ -185,8 +185,10 @@ describe('npx feega score', () => {
 
 describe('npx feega wake', () => {
   it('takes the current folder, or the one given', () => {
-    expect(argsOf(['wake'], resolve('/work'))).toEqual({ run: Run.Wake, dir: resolve('/work') });
-    expect(argsOf(['wake', 'web'], resolve('/work'))).toEqual({ run: Run.Wake, dir: resolve('/work', 'web') });
+    expect(argsOf(['wake'], resolve('/work'))).toEqual({ run: Run.Wake, dir: resolve('/work'), schedule: Schedule.Now });
+    expect(argsOf(['wake', 'web'], resolve('/work'))).toEqual({ run: Run.Wake, dir: resolve('/work', 'web'), schedule: Schedule.Now });
+    expect(argsOf(['wake', '--install', 'web'], resolve('/work'))).toEqual({ run: Run.Wake, dir: resolve('/work', 'web'), schedule: Schedule.Install });
+    expect(argsOf(['wake', '--uninstall'], resolve('/work'))).toMatchObject({ schedule: Schedule.Uninstall });
   });
 
   it('refuses an option it does not know', () => {
