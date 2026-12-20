@@ -23,6 +23,7 @@
       <div class="project" id="project"></div>
     </div>
     <label class="row"><span>Wake agents on their own</span><input type="checkbox" id="enabled" /></label>
+    <label class="row"><span>Open Feega when a proposal is ready</span><input type="checkbox" id="autoOpen" /></label>
     <label class="row"><span>Runs a day</span><input type="number" id="budget" min="0" step="1" /></label>
     <label class="row"><span>Tokens a run</span><input type="number" id="tokens" min="1" step="1000" /></label>
     <fieldset>
@@ -44,6 +45,7 @@
         const s = view.settings;
         $('project').textContent = view.project;
         $('enabled').checked = s.enabled;
+        $('autoOpen').checked = s.autoOpen;
         if (document.activeElement !== $('budget')) $('budget').value = s.dailyBudget;
         if (document.activeElement !== $('tokens')) $('tokens').value = s.tokenCap;
         $('status').textContent = view.status;
@@ -68,6 +70,7 @@
       const save = (edit) => window.feegaWake.change(edit).then(show);
 
       $('enabled').addEventListener('change', (e) => save({ enabled: e.target.checked }));
+      $('autoOpen').addEventListener('change', (e) => save({ autoOpen: e.target.checked }));
       $('budget').addEventListener('change', (e) => save({ budget: Number(e.target.value) }));
       $('tokens').addEventListener('change', (e) => save({ tokens: Number(e.target.value) }));
       for (const button of document.querySelectorAll('[data-pause]')) button.addEventListener('click', () => save({ pause: button.dataset.pause }));

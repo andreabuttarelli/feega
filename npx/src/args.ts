@@ -149,7 +149,7 @@ const WAKE_USAGE = `
 
 Usage: npx feega wake [dir] [--install | --uninstall]
        npx feega wake [dir] [--status] [--pause 1h|tomorrow|resume] [--resume] [--off | --on]
-                            [--budget N] [--tokens N] [--skip <signal>] [--unskip <signal>]
+                            [--budget N] [--tokens N] [--auto-open | --no-auto-open] [--skip <signal>] [--unskip <signal>]
 
 Checks the project for something that needs work, quietly. When nothing
 changed since the last check it exits at once: no dev server, no agent.
@@ -168,7 +168,8 @@ The settings live in .feega/signals/wake.json on this computer. --status
 shows them, with why waiting requests were held. By default wakeups are on,
 limited to 3 runs a day and 200000 tokens a run. --pause stops runs for an
 hour or until tomorrow, --budget sets the runs a day, --tokens the tokens a run (both are yours to
-change; 3 and 200000 are only where they start), --skip never runs a
+change; 3 and 200000 are only where they start), --auto-open opens Feega
+when a proposal is ready instead of only notifying, --skip never runs a
 kind of signal (new-commits, idle-session, broken-flow, ...).`;
 
 const PR_COMMENT_USAGE = `
@@ -363,7 +364,7 @@ const PAUSES: Record<string, true> = { '1h': true, tomorrow: true, resume: true 
 
 const KINDS = new Set<string>(Object.values(SignalKind));
 
-const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true } };
+const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true }, '--auto-open': { autoOpen: true }, '--no-auto-open': { autoOpen: false } };
 
 function wakeRun(rest: string[], cwd: string): Args {
   let schedule = Schedule.Now;

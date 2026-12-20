@@ -80,6 +80,15 @@ The menu shows, for the projects you have open:
 
 With nothing going on the menu is just the pauses, Wake settings and Quit.
 
+### Notifications and opening Feega
+
+When a proposal becomes ready you get one notification, and only one: nothing for progress, nothing for a run that found no change or failed. The text names the agent and the one line.
+
+- **Desktop app:** the notification comes from the app, even with the window closed, as long as Notifications is on in Settings. Clicking it brings Feega to that project. Feega also answers links of the form `feega://proposal?dir=<project folder>&id=<proposal id>` the same way, launching the app first if it is closed.
+- **`npx feega wake` or the background job:** the job sends an operating system notification itself (macOS, Linux `notify-send`, Windows balloon tip). That notification does not open Feega when clicked. Turn on `--auto-open`, or the checkbox in Wake settings, and the job opens the proposal link instead, which launches the desktop app on the project.
+
+`npx feega wake --auto-open` and `--no-auto-open` change it. Each proposal is announced once, whichever of the two gets there first.
+
 ### Wake settings
 
 A small window for the active project with the same settings as `npx feega wake`, stored in the same `.feega/signals/wake.json`: wakeups on or off, runs a day and tokens a run (type any number; 3 and 200000 are only where they start), pause for an hour or until tomorrow or resume, and the signal kinds never to wake for. It also shows the status text that `--status` prints, including why waiting requests were held.

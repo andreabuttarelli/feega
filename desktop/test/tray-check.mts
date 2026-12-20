@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +28,19 @@ try {
   await window.waitForTimeout(SETTLE_MS * 2);
   await window.evaluate((dir) => (globalThis as any).feega.openDir(dir), project);
   await window.waitForTimeout(SETTLE_MS * 3);
+
+  const notified = join(project, '.feega', 'signals', 'notified.json');
+  console.log('announced once:', existsSync(notified) ? readFileSync(notified, 'utf8') : 'NOT ANNOUNCED');
+
+  const other = mkdtempSync(join(tmpdir(), 'tray-other-'));
+  writeFileSync(join(other, 'package.json'), JSON.stringify({ name: 'blog', devDependencies: { vite: '^5.0.0' } }));
+  writeFileSync(join(other, 'index.html'), '<h1>blog</h1>');
+  const tabsBefore: { tabs: unknown[] } = await window.evaluate(() => (globalThis as any).feega.state());
+  const link = 'feega://proposal?' + new URLSearchParams({ dir: other, id: 'p9' });
+  spawn(electronPath, [DESKTOP, '--user-data-dir=' + userData, link], { stdio: 'ignore', env: { ...process.env, FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' } });
+  await window.waitForTimeout(SETTLE_MS * 3);
+  const tabsAfter: { tabs: unknown[] } = await window.evaluate(() => (globalThis as any).feega.state());
+  console.log('tabs before and after the deep link:', tabsBefore.tabs.length, tabsAfter.tabs.length);
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   const hidden = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ visible: w.isVisible(), destroyed: w.isDestroyed() })));

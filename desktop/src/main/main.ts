@@ -4,6 +4,8 @@ import { desktopAlerts } from './alerts';
 import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
+import { proposalAlerts } from './proposal-alerts';
+import { proposalTargetOf } from '../../../inspect/src/host/wake/proposal-link';
 import { wakeSettingsWindow } from './wake-window';
 import { changeSettings, discardProposal, wakeView } from './wake-data';
 import { desktopReport, fileNudgeRecords } from './desktop-report';
@@ -62,6 +64,7 @@ const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
 const FAILURE_LINES = 3;
 const TRAY_ICON_SIZE = 18;
+const PROPOSAL_POLL_MS = 5000;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
 const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
@@ -245,8 +248,20 @@ app.whenReady().then(() => {
   const wakeDirs = () => tabs.list().map((info) => info.dir);
   const showWakeSettings = wakeSettingsWindow(Date.now);
   const pauseAll = (pause: 'resume' | '1h' | 'tomorrow') => Promise.all(wakeDirs().map((dir) => changeSettings(dir, { pause }, Date.now())));
+  const openProposal = (dir: string) => (focusWindow(), openDir(dir));
+  const announced = proposalAlerts({
+    enabled: () => editor.get()[SettingKey.Notifications] === true,
+    notify: (text, click) => {
+      const note = new Notification({ title: APP_NAME, body: text });
+      note.on('click', click);
+      note.show();
+    },
+    open: openProposal
+  });
+  const announceTimer = setInterval(() => void announced(wakeDirs()).catch(() => undefined), PROPOSAL_POLL_MS);
+  announceTimer.unref();
   const TRAY_ACTS: Record<Act, (item: Item) => Promise<unknown> | void> = {
-    [Act.Open]: (item) => (focusWindow(), openDir(item.dir!)),
+    [Act.Open]: (item) => openProposal(item.dir!),
     [Act.Discard]: (item) => discardProposal(item.dir!, item.id!),
     [Act.Pause]: () => pauseAll('1h'),
     [Act.PauseDay]: () => pauseAll('tomorrow'),
@@ -514,6 +529,11 @@ app.whenReady().then(() => {
   void menuView.webContents.loadFile(join(__dirname, 'renderer', 'index.html'), { hash: MENU_HASH });
 
   deliverLink = (url) => {
+    const proposal = proposalTargetOf(url);
+    if (proposal) {
+      openProposal(proposal.dir);
+      return;
+    }
     const open = openRequestOf(url);
     if (open) {
       void openRequested(open);

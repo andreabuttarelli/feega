@@ -52,6 +52,11 @@ describe('changing settings', () => {
     expect(change(DEFAULTS, { tokens: 0 }, NOW).tokenCap).toBe(DEFAULTS.tokenCap);
   });
 
+  it('turns auto-open on and off', () => {
+    expect(DEFAULTS.autoOpen).toBe(false);
+    expect(change(DEFAULTS, { autoOpen: true }, NOW).autoOpen).toBe(true);
+  });
+
   it('ignores a budget that is not a whole number of runs', () => {
     expect(change(DEFAULTS, { budget: -2 }, NOW).dailyBudget).toBe(DEFAULTS.dailyBudget);
   });

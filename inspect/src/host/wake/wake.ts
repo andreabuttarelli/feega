@@ -1,5 +1,6 @@
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
+import { Delivery } from './announce';
 import type { RunInfo } from './run-status';
 import { Verdict, admit, spend, type WakeSettings } from './settings';
 
@@ -18,6 +19,7 @@ export type Job = { request: ProposalRequest; variant: string; tokenCap: number 
 
 export type WakePorts = {
   project: string;
+  announce: (proposal: Proposal, delivery: Delivery) => Promise<void>;
   run: { set: (info: RunInfo | null) => Promise<void> };
   settings: { load: () => Promise<WakeSettings>; save: (settings: WakeSettings) => Promise<void> };
   lock: { take: () => Promise<boolean>; free: () => Promise<void> };
@@ -48,7 +50,7 @@ const recordOf = (ports: WakePorts, { request }: Job, variant: string, line: str
   at: ports.now()
 });
 
-async function work(ports: WakePorts, request: ProposalRequest, tokenCap: number): Promise<void> {
+async function work(ports: WakePorts, request: ProposalRequest, tokenCap: number): Promise<Proposal | null> {
   const variant = await ports.variants.create(`${request.agent} ${request.signal.kind}`, request.signal.route);
   const job = { request, variant, tokenCap };
   let before = '';
@@ -72,14 +74,17 @@ async function work(ports: WakePorts, request: ProposalRequest, tokenCap: number
     await ports.variants.discard(variant);
     await ports.save(recordOf(ports, job, variant, failure || TOUCHED_BASE, ProposalState.Failed));
 
-    return;
+    return null;
   }
   if (!(await ports.variants.changed(variant))) {
     await ports.variants.discard(variant);
 
-    return;
+    return null;
   }
-  await ports.save(recordOf(ports, job, variant, lineOf(reply), ProposalState.Ready));
+  const offered = recordOf(ports, job, variant, lineOf(reply), ProposalState.Ready);
+  await ports.save(offered);
+
+  return offered;
 }
 
 export async function wake(ports: WakePorts): Promise<WakeResult> {
@@ -108,7 +113,10 @@ export async function wake(ports: WakePorts): Promise<WakeResult> {
       }
       settings = spend(settings, now);
       await ports.settings.save(settings);
-      await work(ports, request, settings.tokenCap);
+      const offered = await work(ports, request, settings.tokenCap);
+      if (offered) {
+        await ports.announce(offered, settings.autoOpen ? Delivery.Open : Delivery.Notify);
+      }
       await ports.settle(request);
       worked += 1;
     }

@@ -20,6 +20,9 @@ import { projectFacts } from '../signals/signal-facts';
 import { loadSignals, saveSignals } from '../signals/signal-store';
 import { parseSettings, type WakeSettings } from './settings';
 import { wake, type WakePorts, type WakeResult } from './wake';
+import { execFile } from 'node:child_process';
+import { announce } from './announce';
+import { Os, type Exec } from './scheduler';
 import { runStatus } from './run-status';
 import { RUN_LIMIT_MS, fileLock } from './wake-lock';
 import { promptOf, runAgent } from './wake-agent';
@@ -36,6 +39,8 @@ export const settingsStore = (root: string) => ({
     await writeFile(join(root, SETTINGS_FILE), `${JSON.stringify(settings, null, 2)}\n`);
   }
 });
+
+const execProgram: Exec = (command, args) => new Promise((resolve, reject) => execFile(command, args, (error) => (error ? reject(error) : resolve())));
 
 export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number };
 
@@ -99,6 +104,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
     project: root.split(/[\\/]/).pop() ?? root,
     settings: settingsStore(root),
     run: runStatus(root),
+    announce: (proposal, delivery) => announce({ os: process.platform as Os, root, exec: execProgram }, proposal, delivery).catch(() => undefined),
     lock: fileLock(root, now),
     due: () => due(root),
     settle: (request) => settle(root, request),

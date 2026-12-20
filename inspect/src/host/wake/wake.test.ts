@@ -4,6 +4,7 @@ import type { ProposalRequest } from '../signals/gate';
 import { SignalKind } from '../signals/signal';
 import { SignalKind as Kind } from '../signals/signal';
 import { DEFAULTS, Hold, type WakeSettings } from './settings';
+import { Delivery } from './announce';
 import { MAX_RUNS, WakeResult, wake, type WakePorts } from './wake';
 
 const request = (fingerprint: string): ProposalRequest => ({ agent: 'developer', signal: { kind: SignalKind.NewCommits, project: 'app', route: '/', fingerprint } });
@@ -15,10 +16,12 @@ function spy(setup: Setup = {}) {
   const saved: Proposal[] = [];
   const settled: string[] = [];
   const notes: (string | null)[] = [];
+  const announced: string[] = [];
   let tree = 'clean';
   const kept = { current: { ...DEFAULTS, ...setup.settings } };
   const ports: WakePorts = {
     project: 'app',
+    announce: async (p, delivery) => void announced.push(`${p.id}:${delivery}`),
     run: { set: async (info) => void notes.push(info ? info.agent : null) },
     settings: { load: async () => kept.current, save: async (next) => void (kept.current = next) },
     lock: { take: async () => !setup.locked, free: async () => void calls.push('free') },
@@ -40,7 +43,7 @@ function spy(setup: Setup = {}) {
     newId: () => 'abc12345'
   };
 
-  return { ports, calls, saved, settled, kept, notes };
+  return { ports, calls, saved, settled, kept, notes, announced };
 }
 
 describe('wake', () => {
@@ -152,5 +155,31 @@ describe('wake', () => {
     await wake(ports);
 
     expect(notes).toEqual(['developer', null]);
+  });
+
+  it('announces a ready proposal once, by notification', async () => {
+    const { ports, announced } = spy({ due: [request('a')] });
+
+    await wake(ports);
+
+    expect(announced).toEqual([`abc12345:${Delivery.Notify}`]);
+  });
+
+  it('opens Feega instead when the setting says so', async () => {
+    const { ports, announced } = spy({ due: [request('a')], settings: { autoOpen: true } });
+
+    await wake(ports);
+
+    expect(announced).toEqual([`abc12345:${Delivery.Open}`]);
+  });
+
+  it('announces nothing for a failed run or an empty variant', async () => {
+    const failed = spy({ due: [request('a')], touches: true });
+    const empty = spy({ due: [request('a')], changed: false });
+
+    await wake(failed.ports);
+    await wake(empty.ports);
+
+    expect([...failed.announced, ...empty.announced]).toEqual([]);
   });
 });

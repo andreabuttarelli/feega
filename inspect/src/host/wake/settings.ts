@@ -28,11 +28,12 @@ export type WakeSettings = {
   pausedUntil: number | null;
   usage: Usage;
   held: Hold | null;
+  autoOpen: boolean;
 };
 
-export type Change = { pause?: '1h' | 'tomorrow' | 'resume'; budget?: number; tokens?: number; enabled?: boolean; skip?: SignalKind; unskip?: SignalKind };
+export type Change = { pause?: '1h' | 'tomorrow' | 'resume'; budget?: number; tokens?: number; autoOpen?: boolean; enabled?: boolean; skip?: SignalKind; unskip?: SignalKind };
 
-export const DEFAULTS: WakeSettings = { enabled: true, skipped: [], dailyBudget: DAILY_BUDGET, tokenCap: TOKEN_CAP, pausedUntil: null, usage: { day: '', runs: 0 }, held: null };
+export const DEFAULTS: WakeSettings = { enabled: true, skipped: [], dailyBudget: DAILY_BUDGET, tokenCap: TOKEN_CAP, pausedUntil: null, usage: { day: '', runs: 0 }, held: null, autoOpen: false };
 
 const KINDS = new Set<string>(Object.values(SignalKind));
 
@@ -86,6 +87,9 @@ export function change(settings: WakeSettings, edit: Change, now: number): WakeS
   if (edit.tokens !== undefined && Number.isInteger(edit.tokens) && edit.tokens > 0) {
     next.tokenCap = edit.tokens;
   }
+  if (edit.autoOpen !== undefined) {
+    next.autoOpen = edit.autoOpen;
+  }
   if (edit.enabled !== undefined) {
     next.enabled = edit.enabled;
   }
@@ -110,6 +114,7 @@ export function parseSettings(text: string): WakeSettings {
       tokenCap: Number.isInteger(raw.tokenCap) && raw.tokenCap! > 0 ? raw.tokenCap! : DEFAULTS.tokenCap,
       pausedUntil: typeof raw.pausedUntil === 'number' ? raw.pausedUntil : null,
       usage: raw.usage && typeof raw.usage.day === 'string' && Number.isInteger(raw.usage.runs) ? raw.usage : DEFAULTS.usage,
+      autoOpen: raw.autoOpen === true,
       held: Object.values(Hold).includes(raw.held as Hold) ? (raw.held as Hold) : null
     };
   } catch {
@@ -129,6 +134,7 @@ export function statusOf(settings: WakeSettings, now: number): string {
     `daily budget: ${runsToday(settings, now)} of ${settings.dailyBudget} runs used`,
     `token cap per run: ${settings.tokenCap}`,
     settings.pausedUntil !== null && settings.pausedUntil > now ? `paused until ${new Date(settings.pausedUntil).toISOString()}` : null,
+    settings.autoOpen ? 'open Feega automatically when a proposal is ready' : null,
     settings.skipped.length ? `skipped signals: ${settings.skipped.join(', ')}` : null,
     settings.held ? HELD_TEXT[settings.held] : null
   ];
