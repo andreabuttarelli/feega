@@ -34,7 +34,7 @@
   </div>
   {#if grid && variants.variants}<p class="note" data-testid="variants-note">{note}</p>{/if}
   {#each shownControls(controls) as control (control.name)}
-    <PropRow {control} value={values[control.name]} {env} edited={touched.includes(control.name)} onchange={(value) => onchange(control.name, value)} onreset={() => onchange(control.name, undefined)} />
+    <PropRow {control} value={values[control.name]} {env} edited={touched.includes(control.name) && values[control.name] !== undefined} onchange={(value) => onchange(control.name, value)} onreset={() => onchange(control.name, undefined)} />
     {#if dynamic.includes(control.name)}<p class="note" data-testid="dynamic-{control.name}">{control.name} is an expression in the usage: showing the default.</p>{/if}
   {/each}
   {#if handlers.length}

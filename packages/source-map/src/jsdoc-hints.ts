@@ -3,7 +3,7 @@ import { PropKind, type PropControl } from './prop-model.ts';
 type Hints = { min?: number; max?: number; step?: number; unit?: string; control?: string; label?: string; hidden?: boolean };
 
 const MEMBER_DOC = /\/\*\*([\s\S]*?)\*\/\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\??\s*:/g;
-const TAG = /^\s*\*?\s*@(\w+)[ \t]*(.*)$/;
+const TAG = /@(\w+)[ \t]*([^@\r\n]*)/g;
 const NUMERIC_TAGS = new Set(['min', 'max', 'step']);
 const TEXT_TAGS = new Set(['unit', 'control', 'label']);
 const FLAG_TAGS = new Set(['hidden']);
@@ -33,13 +33,9 @@ function parsedTag(name: string, value: string): Hints {
   return FLAG_TAGS.has(name) ? { hidden: true } : {};
 }
 
-function hintsOfDoc(doc: string): Hints {
-  return doc.split('\n').reduce<Hints>((hints, line) => {
-    const [, name, value] = line.match(TAG) ?? [];
+const cleaned = (value: string) => value.replace(/\*+\/?\s*$/, '').trim();
 
-    return name ? { ...hints, ...parsedTag(name, value) } : hints;
-  }, {});
-}
+const hintsOfDoc = (doc: string): Hints => [...doc.matchAll(TAG)].reduce<Hints>((hints, [, name, value]) => ({ ...hints, ...parsedTag(name, cleaned(value)) }), {});
 
 export function hintsOf(source: string): Map<string, Hints> {
   const found = new Map<string, Hints>();

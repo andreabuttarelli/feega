@@ -1391,7 +1391,7 @@ export type ViewMessage =
   | { kind: ToView.SkillHint; command: string }
   | { kind: ToView.TelemetryNotice; text: string }
   | { kind: ToView.ImageSaved; url: string }
-  | { kind: ToView.ProjectImages; urls: string[] }
+  | { kind: ToView.ProjectImages; urls: string[]; previews: Record<string, string> }
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }

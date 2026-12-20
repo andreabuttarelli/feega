@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { IMAGE_LIST_CAP, listImages } from './image-copy';
+import { IMAGE_LIST_CAP, PREVIEW_CAP, listImages, previewsOf } from './image-copy';
 
 const BYTES = new Uint8Array([1]);
 
@@ -38,5 +38,24 @@ describe('listImages', () => {
     const files = Array.from({ length: IMAGE_LIST_CAP + 5 }, (_, n) => `public/i${n}.png`);
 
     expect(await listImages(app({ react: '1' }, files))).toHaveLength(IMAGE_LIST_CAP);
+  });
+});
+
+describe('previewsOf', () => {
+  it('gives a data url for each listed image', async () => {
+    const dir = app({ react: '1' }, ['public/a.png']);
+
+    expect(await previewsOf(dir, ['/a.png'])).toEqual({ '/a.png': expect.stringMatching(/^data:image\/png;base64,/) });
+  });
+
+  it('skips an image that is not there', async () => {
+    expect(await previewsOf(app({ react: '1' }, []), ['/gone.png'])).toEqual({});
+  });
+
+  it('previews only the first few', async () => {
+    const files = Array.from({ length: PREVIEW_CAP + 3 }, (_, n) => `public/i${n}.png`);
+    const dir = app({ react: '1' }, files);
+
+    expect(Object.keys(await previewsOf(dir, files.map((f) => f.replace('public', ''))))).toHaveLength(PREVIEW_CAP);
   });
 });

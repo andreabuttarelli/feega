@@ -105,7 +105,7 @@ import { AskKind, Asker } from '../../../packages/share-protocol/src/ask';
 import { appStateOf } from './share/page-answers';
 import { SignedIn, shareSession } from './share/share-session';
 import { shareActionOf } from './share/p2p/transport';
-import { copyImage, listImages, previewImage } from './image-copy';
+import { copyImage, listImages, previewImage, previewsOf } from './image-copy';
 import { propsBridge } from './prop-bridge';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
@@ -998,7 +998,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function imagesListed() {
-    await post({ kind: ToView.ProjectImages, urls: await listImages(join(root, running?.plan.appDir ?? '')) });
+    const appRoot = join(root, running?.plan.appDir ?? '');
+    const urls = await listImages(appRoot);
+    await post({ kind: ToView.ProjectImages, urls, previews: await previewsOf(appRoot, urls) });
   }
 
   async function contentUploaded(at: string, name: string, bytes: Uint8Array) {

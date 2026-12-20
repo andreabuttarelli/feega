@@ -88,6 +88,12 @@ describe('the Props section controls', () => {
     expect(changes).toEqual([['title', undefined]]);
   });
 
+  it('offers no reset once the prop is back to unset', () => {
+    show([{ name: 'title', kind: ControlKind.Text }], {}, ['title']);
+
+    expect(row('title').querySelector('[data-testid=prop-reset]')).toBeNull();
+  });
+
   it('offers no reset on a prop nobody touched', () => {
     show([{ name: 'title', kind: ControlKind.Text }], { title: 'x' });
 
