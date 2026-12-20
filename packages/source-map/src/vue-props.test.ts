@@ -51,8 +51,8 @@ describe('vueControlsOf', () => {
 
   it('unwraps factory defaults of withDefaults', () => {
     expect(controls("withDefaults(defineProps<{ items?: string[]; theme?: { a: number } }>(), { items: () => ['x'], theme: () => ({ a: 1 }) });")).toEqual([
-      { name: 'items', kind: PropKind.Array, required: false, default: ['x'] },
-      { name: 'theme', kind: PropKind.Object, required: false, default: { a: 1 } }
+      { name: 'items', kind: PropKind.Array, required: false, default: ['x'], item: { name: 'item', kind: PropKind.Text, required: true } },
+      { name: 'theme', kind: PropKind.Object, required: false, default: { a: 1 }, fields: [{ name: 'a', kind: PropKind.Number, required: true }] }
     ]);
   });
 
