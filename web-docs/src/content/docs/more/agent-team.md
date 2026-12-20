@@ -7,6 +7,8 @@ sidebar:
 
 Each agent in the rail is one markdown file in `.feega/agents/<slug>.md`, with a name, a role and a provider. Agents form a team: each one knows the others, and can send them a message and get an answer, without you relaying it.
 
+The default team (Designer, Developer, Growth, SEO & GEO) exists in memory until you save, edit or remove an agent. Only then Feega writes the files into your project.
+
 It runs on the coding agent and login you already use. Feega adds no model and no billing.
 
 ## The default team

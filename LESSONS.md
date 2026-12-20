@@ -2172,3 +2172,6 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## The webview bundle pulls in a node module through a shared file
 **Signal:** `node build.mjs` in `inspect/` fails with `"mkdir" is not exported by "__vite-browser-external"`. **Cause:** a webview file imports an enum from a host file that also imports `node:fs`, and the bundler follows the whole file. **Move:** put the enum in a node-free file and re-export it from the host one. `bundle-node-free.test.ts` walks relative, `@feega/*` and dynamic imports and flags bare builtins (`fs/promises`) as well as `node:` ones. In a worktree, `npm ci` fails on dev when the lock is out of sync: use `npm install --no-package-lock --ignore-scripts`, then `npx svelte-kit sync`.
+
+## A session-ai test lists extra "agent" changes about one run in three
+**Signal:** `lists a file created straight on disk` gets 3 changes instead of 1, the extras summarised "agent → OpenCode". **Cause:** the turn watch counts every file that changes while the agent works, and listing the agents made the editor write `.feega/agents/*.md` and `.team` into the project at that moment. **Move:** a read that the view repeats never writes; the team is written only on a save or a remove. `session-ai.test.ts` holds it.
