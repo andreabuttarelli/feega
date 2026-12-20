@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Link, Tabs } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { dash } from '../../src/dashboard';
 import { Nav } from '../../src/layout';
 import { brand, face } from '../../src/theme';
 import { useLayout } from '../../src/ui/Centered';
@@ -36,7 +37,7 @@ export default function TabsLayout() {
             tabBarActiveTintColor: brand.accent,
             tabBarInactiveTintColor: brand.ink3,
             tabBarLabelStyle: { fontFamily: face.strong, fontSize: 12, lineHeight: 16 },
-            sceneStyle: { backgroundColor: brand.bg }
+            sceneStyle: { backgroundColor: sidebar ? dash.app : brand.bg }
           }}
         >
           <Tabs.Screen name="index" options={{ title: 'chats', tabBarIcon: ({ color: tint, size }) => <Ionicons name="chatbubbles" color={tint as string} size={size} /> }} />

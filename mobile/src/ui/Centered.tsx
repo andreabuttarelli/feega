@@ -23,6 +23,6 @@ export const inColumn = (Screen: ComponentType, width: Column) =>
   };
 
 const styles = StyleSheet.create({
-  outer: { flex: 1, alignItems: 'center', backgroundColor: brand.bg },
+  outer: { flex: 1, alignItems: 'center', backgroundColor: 'transparent' },
   inner: { flex: 1, width: '100%' }
 });
