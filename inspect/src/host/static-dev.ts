@@ -1,4 +1,4 @@
-import { access, readFile, readdir, stat } from 'node:fs/promises';
+import { access, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { rejectsRequest } from './local-guard';
 import { extname, join, normalize, sep } from 'node:path';
@@ -80,6 +80,8 @@ export async function staticFolderOf(root: string): Promise<string | null> {
   return null;
 }
 
+const inside = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
+
 async function fileOf(dir: string, urlPath: string, entry: string): Promise<string | null | 'forbidden'> {
   const relative = normalize(decodeURIComponent(urlPath.split('?')[0])).replace(/^[\\/]+/, '');
   if (relative.startsWith('..') || HIDDEN.test(relative)) {
@@ -88,6 +90,11 @@ async function fileOf(dir: string, urlPath: string, entry: string): Promise<stri
 
   const path = join(dir, relative);
   if (!path.startsWith(dir + sep) && path !== dir) {
+    return 'forbidden';
+  }
+
+  const real = await realpath(path).catch(() => null);
+  if (real !== null && !inside(await realpath(dir), real)) {
     return 'forbidden';
   }
 

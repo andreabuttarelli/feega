@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request as httpRequest } from 'node:http';
@@ -125,6 +125,31 @@ describe('a plain site and the Host header', () => {
 
     expect(await status(`localhost:${port}`)).toBe(200);
     expect(await status(`rebind.example:${port}`)).toBe(403);
+    served.close();
+  });
+});
+
+
+describe('a plain site and a link that leads out of its folder', () => {
+  it('refuses to serve the file behind the link', async () => {
+    const outside = site({ 'secret.txt': 'private' });
+    const dir = site({ 'index.html': 'x' });
+    symlinkSync(join(outside, 'secret.txt'), join(dir, 'leak.txt'));
+    const served = await serveStatic(dir);
+
+    const leak = await fetch(`${served.url}leak.txt`);
+
+    expect(leak.status).toBe(403);
+    expect(await leak.text()).not.toContain('private');
+    served.close();
+  });
+
+  it('still serves a link that stays inside', async () => {
+    const dir = site({ 'index.html': 'x', 'real.txt': 'fine' });
+    symlinkSync(join(dir, 'real.txt'), join(dir, 'alias.txt'));
+    const served = await serveStatic(dir);
+
+    expect(await (await fetch(`${served.url}alias.txt`)).text()).toBe('fine');
     served.close();
   });
 });
