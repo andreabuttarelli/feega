@@ -261,3 +261,128 @@ export const nightCell =
 
     return ramp(NIGHT_SKY, Math.pow(depth, NIGHT_SKY_CURVE), x, y);
   };
+
+const CITY_SEED = 67;
+const BLUE_BAND_SHARE = 0.9;
+const BLUE_BAND_LEVEL = 0.66;
+const BLUE_BAND_CURVE = 1.7;
+const SUNSET_SHARE = 0.42;
+const SUNSET_WIDTH = 0.45;
+const SUNSET_LEVEL = 0.4;
+const NIGHT = '#00071c';
+const CITY_SKY = ['#000', NIGHT, DEEP, NAVY, BLUE, ORANGE, AMBER];
+const FRONT_WALL = '#070302';
+const FRONT_DARK_WINDOW = '#160805';
+const BACK_WALL = CHAR;
+const WINDOW_ODDS = 0.45;
+const WINDOW_SIZE = 2;
+const WINDOW_PITCH = 4;
+const WINDOW_SIDE_MARGIN = 2;
+const WINDOW_ROOF_MARGIN = 3;
+const WINDOW_FLOOR_MARGIN = 3;
+
+enum Crown {
+  Flat,
+  Antenna,
+  Tank,
+  Step,
+}
+
+const CROWNS = [Crown.Flat, Crown.Flat, Crown.Antenna, Crown.Tank, Crown.Step];
+const CROWN_RISE: Record<Crown, number> = { [Crown.Flat]: 0, [Crown.Antenna]: 5, [Crown.Tank]: 3, [Crown.Step]: 3 };
+
+type RowSpec = { minWidth: number; maxWidth: number; minShare: number; maxShare: number; maxGap: number; seed: number };
+
+type Tower = { left: number; width: number; height: number; crown: Crown };
+
+const FRONT_ROW: RowSpec = { minWidth: 8, maxWidth: 14, minShare: 0.12, maxShare: 0.24, maxGap: 2, seed: CITY_SEED };
+const BACK_ROW: RowSpec = { minWidth: 6, maxWidth: 12, minShare: 0.1, maxShare: 0.2, maxGap: 0, seed: CITY_SEED + 9 };
+
+const between = (low: number, high: number, t: number): number => low + Math.floor(t * (high - low + 1));
+
+const towersAcross = (cols: number, rows: number, spec: RowSpec): (Tower | undefined)[] => {
+  const columns: (Tower | undefined)[] = new Array(cols).fill(undefined);
+  let left = -between(0, spec.maxWidth - 1, hash(0, 0, spec.seed));
+  let index = 0;
+
+  while (left < cols) {
+    const width = between(spec.minWidth, spec.maxWidth, hash(index, 1, spec.seed));
+    const share = spec.minShare + hash(index, 2, spec.seed) * (spec.maxShare - spec.minShare);
+    const crown = CROWNS[between(0, CROWNS.length - 1, hash(index, 3, spec.seed))];
+    const tower = { left, width, height: Math.round(share * rows), crown };
+
+    for (let x = Math.max(left, 0); x < Math.min(left + width, cols); x++) {
+      columns[x] = tower;
+    }
+
+    left += width + between(0, spec.maxGap, hash(index, 4, spec.seed));
+    index++;
+  }
+
+  return columns;
+};
+
+const crownRise = (tower: Tower, x: number): number => {
+  const local = x - tower.left;
+  const mid = Math.floor(tower.width / 2);
+
+  if (tower.crown === Crown.Antenna) {
+    return local === mid ? CROWN_RISE[Crown.Antenna] : 0;
+  }
+
+  if (tower.crown === Crown.Tank) {
+    return Math.abs(local - mid) <= 1 ? CROWN_RISE[Crown.Tank] : 0;
+  }
+
+  if (tower.crown === Crown.Step) {
+    return local >= 2 && local < tower.width - 2 ? CROWN_RISE[Crown.Step] : 0;
+  }
+
+  return 0;
+};
+
+const windowColour = (tower: Tower, x: number, above: number): string => {
+  const across = x - tower.left - WINDOW_SIDE_MARGIN;
+  const down = tower.height - above - WINDOW_ROOF_MARGIN;
+  const fits = across >= 0 && down >= 0 && above >= WINDOW_FLOOR_MARGIN;
+  const inside = across % WINDOW_PITCH < WINDOW_SIZE && down % WINDOW_PITCH < WINDOW_SIZE;
+  const room = tower.width - WINDOW_SIDE_MARGIN * 2;
+  const complete = Math.floor(across / WINDOW_PITCH) * WINDOW_PITCH + WINDOW_SIZE <= room;
+
+  if (!fits || !inside || !complete) {
+    return FRONT_WALL;
+  }
+
+  const lit = hash(tower.left + Math.floor(across / WINDOW_PITCH), Math.floor(down / WINDOW_PITCH), CITY_SEED) > WINDOW_ODDS;
+  if (!lit) {
+    return FRONT_DARK_WINDOW;
+  }
+
+  return hash(Math.floor(across / WINDOW_PITCH), Math.floor(down / WINDOW_PITCH), CITY_SEED + 1) > 0.5 ? AMBER : ORANGE;
+};
+
+export const cityCell = ({ cols, rows }: { cols: number; rows: number }): Cell => {
+  const front = towersAcross(cols, rows, FRONT_ROW);
+  const back = towersAcross(cols, rows, BACK_ROW);
+
+  return (x, y) => {
+    const above = rows - y;
+    const near = front[x];
+    const far = back[x];
+
+    if (near && above <= near.height + crownRise(near, x)) {
+      return above <= near.height ? windowColour(near, x, above) : FRONT_WALL;
+    }
+
+    if (far && above <= far.height + crownRise(far, x)) {
+      return BACK_WALL;
+    }
+
+    const rise = above / rows;
+    const blue = Math.pow(Math.max(0, 1 - rise / BLUE_BAND_SHARE), BLUE_BAND_CURVE) * BLUE_BAND_LEVEL;
+    const centre = Math.exp(-Math.pow((x - cols / 2) / (cols * SUNSET_WIDTH), 2));
+    const sunset = Math.max(0, 1 - rise / SUNSET_SHARE) * centre * SUNSET_LEVEL;
+
+    return ramp(CITY_SKY, blue + sunset, x, y);
+  };
+};
