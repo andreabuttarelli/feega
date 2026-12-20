@@ -23,6 +23,7 @@ import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
 import { REST, restFrame, restable } from './rest.js';
+import { diffTree } from './tree-patch.js';
 import { LinkKind, classifyLink } from './link-guard.js';
 import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
@@ -49,6 +50,7 @@ export const SCROLLED = 'feega:scrolled';
 export const REVEAL = 'feega:reveal';
 export const TREE = 'feega:tree';
 export const TREE_RESULT = 'feega:tree:result';
+export const TREE_PATCH = 'feega:tree:patch';
 export const HIDE = 'feega:hide';
 export const FOCUS = 'feega:focus';
 export const FOCUS_CANVAS = 'feega:focus-canvas';
@@ -86,6 +88,7 @@ const EDITABLE = 'plaintext-only';
 const TREE_REFRESH_MS = 150;
 const TREE_MAX_WAIT_MS = 2000;
 const TREE_BUILD_SHARE = 8;
+const TREE_PATCH_MAX_OPS = 200;
 const TREE_ATTRIBUTES = ['class', 'id', 'style', 'aria-label', 'alt', SOURCE_ATTR];
 const THEME_REBUILD_MS = 100;
 const CHECKED_REFRESH_MS = 500;
@@ -108,7 +111,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   let treeTimer = null;
   let forcedTimer = null;
   let themeTimer = null;
-  let treeSent = '';
+  let treeSent = null;
+  let treeSeq = 0;
   let treeWait = TREE_REFRESH_MS;
   let resting = false;
   const toParent = (message) => (emit ? emit(message) : win.parent?.postMessage(message, '*'));
@@ -151,8 +155,23 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
 
   function sendTree(tree = treeOf(doc, { bare: nested })) {
-    treeSent = JSON.stringify(tree);
-    reply({ type: TREE_RESULT, tree });
+    treeSent = tree;
+    treeSeq += 1;
+    reply({ type: TREE_RESULT, tree, seq: treeSeq });
+  }
+
+  function sendTreeChange(tree) {
+    const ops = treeSent ? diffTree(treeSent, tree) : null;
+    if (!ops || ops.length > TREE_PATCH_MAX_OPS) {
+      sendTree(tree);
+      return;
+    }
+    if (ops.length === 0) {
+      return;
+    }
+    treeSent = tree;
+    treeSeq += 1;
+    reply({ type: TREE_PATCH, ops, seq: treeSeq });
   }
 
   function refreshTree() {
@@ -164,7 +183,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       const started = win.performance.now();
       stampSources(doc);
       const tree = treeOf(doc, { bare: nested });
-      JSON.stringify(tree) !== treeSent && sendTree(tree);
+      sendTreeChange(tree);
       treeWait = Math.min(TREE_MAX_WAIT_MS, Math.max(TREE_REFRESH_MS, (win.performance.now() - started) * TREE_BUILD_SHARE));
     }, treeWait);
   }

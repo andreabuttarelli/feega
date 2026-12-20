@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_READY, CAPTURED, EXTERNAL_LINK, FOCUSED, KEY, LINKS, MODE, OPEN_EXTERNAL, PREVIEW, PREVIEW_SETTLE, TEXT_CANCEL, TRACKED, TREE_RESULT } from '../messages';
+import { BRIDGE_READY, CAPTURED, EXTERNAL_LINK, FOCUSED, KEY, LINKS, MODE, OPEN_EXTERNAL, PREVIEW, PREVIEW_SETTLE, TEXT_CANCEL, TRACKED, TREE, TREE_PATCH, TREE_RESULT } from '../messages';
 import { CAPTURE_TIMEOUT_MS, pageBridge } from './page-bridge';
 
 const ORIGIN = 'http://localhost:5173';
@@ -111,6 +111,29 @@ describe('the page tab and the focus tab share one frame', () => {
     post({ type: TREE_RESULT, tree: 'focus again', focus: true });
 
     expect(trees).toEqual(['page', 'focus again']);
+  });
+
+  it('rebuilds the tree from a full tree and the patch that follows', () => {
+    const post = pageWindow();
+    const trees: unknown[] = [];
+    pageBridge(() => null, { tree: (tree: unknown) => trees.push(tree) } as never);
+
+    post({ type: TREE_RESULT, tree: [{ name: 'a', seen: { text: '1' } }], seq: 1 });
+    post({ type: TREE_PATCH, ops: [{ at: [0, 'seen', 'text'], set: '2' }], seq: 2 });
+
+    expect(trees).toEqual([[{ name: 'a', seen: { text: '1' } }], [{ name: 'a', seen: { text: '2' } }]]);
+  });
+
+  it('asks the page for the whole tree when a patch has no base', () => {
+    const post = pageWindow();
+    const asked: unknown[] = [];
+    const frame = { src: `${ORIGIN}/`, contentWindow: { postMessage: (message: unknown) => asked.push(message) } } as unknown as HTMLIFrameElement;
+    const trees: unknown[] = [];
+    pageBridge(() => frame, { tree: (tree: unknown) => trees.push(tree) } as never);
+
+    post({ type: TREE_PATCH, ops: [{ at: [0], set: 1 }], seq: 5 });
+
+    expect({ trees, asked }).toEqual({ trees: [], asked: [{ type: TREE }] });
   });
 
   it('tells a page that is ready from a focus tab that is ready', () => {

@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from './bridge.js';
+import { latestTree } from './tree-replies';
 import { GUESS_ATTR, HTML_SOURCE, PAGE_SOURCE, inspectElement, treeOf } from './runtime.js';
 
 const textOf = (n: { source: { file: string; line: number; col: number } | null }) => (n.source ? `${n.source.file}:${n.source.line}:${n.source.col}` : null);
@@ -106,25 +107,24 @@ describe('a tree asked before the app rendered', () => {
   it('is sent again once the page fills in', async () => {
     const win = new JSDOM('<body><div id="root"></div></body>').window;
     installBridge(win as unknown as Window);
-    const replies: { type: string; tree?: { children: { children: unknown[] }[] }[] }[] = [];
+    const replies: { type: string; tree?: unknown; ops?: { at: (string | number)[]; set: unknown }[] }[] = [];
     const parent = { postMessage: (data: { type: string }) => replies.push(data) };
     win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:tree' }, source: parent as unknown as Window }));
     win.document.getElementById('root')!.innerHTML = '<main data-feega-src="src/App.jsx:3:5">hi</main>';
     await new Promise((resolve) => setTimeout(resolve, 400));
 
-    const trees = replies.filter((r) => r.type === 'feega:tree:result');
-    const last = trees.at(-1)!.tree![0];
+    const trees = replies.filter((r) => r.type.startsWith('feega:tree:'));
     expect(trees.length).toBeGreaterThan(1);
-    expect(JSON.stringify(last)).toContain('src/App.jsx');
+    expect(JSON.stringify(latestTree(replies))).toContain('src/App.jsx');
   });
 });
 
 describe('a tree asked before the page changed in place', () => {
   const askTree = (win: JSDOM['window']) => {
-    const replies: { type: string; tree?: unknown }[] = [];
+    const replies: { type: string; tree?: unknown; ops?: { at: (string | number)[]; set: unknown }[] }[] = [];
     const parent = { postMessage: (data: { type: string }) => replies.push(data) };
     win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:tree' }, source: parent as unknown as Window }));
-    return () => JSON.stringify(replies.filter((r) => r.type === 'feega:tree:result').at(-1)!.tree);
+    return () => JSON.stringify(latestTree(replies));
   };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
 
@@ -218,7 +218,9 @@ describe('a tree kept fresh on a page that never stops changing', () => {
     const replies: { type: string }[] = [];
     const parent = { postMessage: (data: { type: string }) => replies.push(data) };
     win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:tree' }, source: parent as unknown as Window }));
-    return () => replies.filter((r) => r.type === 'feega:tree:result').length;
+    const sent = () => replies.filter((r) => r.type.startsWith('feega:tree:')).length;
+
+    return Object.assign(sent, { replies });
   };
   const restOf = (win: JSDOM['window'], on: boolean) => win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:rest', on } }));
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -239,6 +241,17 @@ describe('a tree kept fresh on a page that never stops changing', () => {
     await keepChanging(win, 1500);
 
     expect(sent()).toBeLessThanOrEqual(3);
+  });
+
+  it('sends the whole tree first and only the changed field after', async () => {
+    const win = pageWith();
+    installBridge(win as unknown as Window);
+    const sent = treesOf(win);
+
+    await keepChanging(win, 400);
+
+    const [first, ...later] = sent.replies as { type: string; seq: number; ops?: unknown[] }[];
+    expect({ first: first.type, later: [...new Set(later.map((m) => m.type))], seqs: sent.replies.map((m) => (m as { seq: number }).seq) }).toEqual({ first: 'feega:tree:result', later: ['feega:tree:patch'], seqs: sent.replies.map((_, i) => i + 1) });
   });
 
   it('is not rebuilt while the frame rests, and comes back when it wakes', async () => {
