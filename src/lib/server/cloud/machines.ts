@@ -45,6 +45,13 @@ export async function renameHost(db: SupabaseClient, host: Pick<HostRow, 'id'>, 
   }
 }
 
+export async function setHostShared(db: SupabaseClient, host: Pick<HostRow, 'id'>, shared: boolean): Promise<void> {
+  const { error } = await db.from('hosts').update({ shared }).eq('id', host.id);
+  if (error) {
+    throw failure(error);
+  }
+}
+
 async function rowsOf<T>(read: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const { data, error } = await read;
   if (error) {

@@ -2,19 +2,24 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BlockSourceKind, Provider, type BlockSource } from './dashboard-spec';
 import type { Row } from './data-model';
+import type { RemoteReader } from './remote-reader';
+import type { Remote } from './remote-spec';
 
 type Analytics = Extract<BlockSource, { kind: BlockSourceKind.Analytics }>;
 type Local = Exclude<BlockSource, { kind: BlockSourceKind.Collection | BlockSourceKind.File }>;
 
 export type AnalyticsPort = (source: Analytics) => Promise<Row[]>;
-export type AdapterDeps = { root: string; analytics?: AnalyticsPort };
+export type AdapterDeps = { root: string; analytics?: AnalyticsPort; remote?: Pick<RemoteReader, 'read'> };
+
+const NO_REMOTE = 'Connections are not available here';
+const viaRemote = (source: Remote, { remote }: AdapterDeps): Promise<Row[]> => (remote ? remote.read(source) : Promise.reject(new Error(NO_REMOTE)));
 
 type FlowFile = { name?: string; slug?: string; start?: string; audience?: string; steps?: { url?: string; kind?: string; label?: string }[]; findings?: { step?: number; kind?: string; message?: string; suggestion?: string; route?: string }[] };
 
 const FLOWS_DIR = '.feega/flows';
 const JSON_FILE = /\.json$/;
 
-const PROVIDER_NAMES: Record<Provider, string> = {
+export const PROVIDER_NAMES: Record<Provider, string> = {
   [Provider.Posthog]: 'PostHog',
   [Provider.Plausible]: 'Plausible',
   [Provider.Ga4]: 'Google Analytics'
@@ -34,6 +39,9 @@ const ADAPTERS: { [K in Local['kind']]: (source: Extract<Local, { kind: K }>, de
     ),
   [BlockSourceKind.Checks]: async (_source, { root }) =>
     (await flowsOf(root)).flatMap((flow) => (flow.findings ?? []).map((finding) => ({ flow: flow.name ?? '', slug: flow.slug ?? '', step: finding.step ?? 0, kind: finding.kind ?? '', message: finding.message ?? '', suggestion: finding.suggestion ?? '', route: finding.route ?? '' }))),
+  [BlockSourceKind.Composio]: viaRemote,
+  [BlockSourceKind.Http]: viaRemote,
+  [BlockSourceKind.Mcp]: viaRemote,
   [BlockSourceKind.Analytics]: (source, { analytics }) =>
     analytics ? analytics(source) : Promise.reject(new Error(`${PROVIDER_NAMES[source.provider]} is not connected. Connect it in the team integrations to read "${source.report}"`))
 };

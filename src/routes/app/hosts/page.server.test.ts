@@ -48,7 +48,7 @@ beforeEach(() => {
   mocks.relayed = [];
 });
 
-describe('/app/machines load', () => {
+describe('/app/hosts load', () => {
   it('sends a signed-out visitor to login', async () => {
     await expect(loaded('x', null)).rejects.toMatchObject({ status: 303, location: '/login' });
   });
@@ -61,7 +61,7 @@ describe('/app/machines load', () => {
   });
 });
 
-describe('/app/machines actions', () => {
+describe('/app/hosts actions', () => {
   it('renames a machine the user owns', async () => {
     const db = seed();
 

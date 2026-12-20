@@ -1,5 +1,9 @@
 import { DEFAULT_RANGES, Interval, Range, type ControlsSpec } from './dashboard-controls';
 import { FileFormat } from './data-model';
+import { parseAction, parseRemote, type Action, type Remote } from './remote-spec';
+import { BlockSourceKind } from './spec-kit';
+
+export { BlockSourceKind };
 
 export enum BlockKind {
   Metric = 'metric',
@@ -11,7 +15,9 @@ export enum BlockKind {
   Donut = 'donut',
   Table = 'table',
   List = 'list',
-  Markdown = 'markdown'
+  Markdown = 'markdown',
+  Button = 'button',
+  Form = 'form'
 }
 
 export enum Agg {
@@ -30,14 +36,6 @@ export enum ChartStyle {
   Grouped = 'grouped'
 }
 
-export enum BlockSourceKind {
-  Collection = 'collection',
-  File = 'file',
-  Flows = 'flows',
-  Checks = 'checks',
-  Analytics = 'analytics'
-}
-
 export enum Provider {
   Posthog = 'posthog',
   Plausible = 'plausible',
@@ -49,11 +47,18 @@ export type BlockSource =
   | { kind: BlockSourceKind.File; path: string; format: FileFormat.Json | FileFormat.Csv; at?: string }
   | { kind: BlockSourceKind.Flows }
   | { kind: BlockSourceKind.Checks }
-  | { kind: BlockSourceKind.Analytics; provider: Provider; report: string; params?: Record<string, string> };
+  | { kind: BlockSourceKind.Analytics; provider: Provider; report: string; params?: Record<string, string> }
+  | Remote;
 
 export type Metric = { agg: Agg; field?: string; label?: string };
 export type Where = Record<string, string>;
 export type Layout = { title?: string; span?: number; section?: string };
+export enum FieldType {
+  Text = 'text',
+  Number = 'number'
+}
+export type Field = { name: string; label: string; type: FieldType };
+export type RowAction = { label: string; action: Action };
 type Data = Layout & { source: BlockSource; where?: Where };
 type Grouped = { group: string; agg: Agg; field?: string; by?: string; limit?: number };
 
@@ -65,9 +70,11 @@ export type Block =
   | (Data & { kind: BlockKind.Cohort; cohort: string; period: string; value: string })
   | (Data & Grouped & { kind: BlockKind.Top })
   | (Data & Grouped & { kind: BlockKind.Donut })
-  | (Data & { kind: BlockKind.Table; columns?: string[]; sort?: string; limit?: number; by?: string })
+  | (Data & { kind: BlockKind.Table; columns?: string[]; sort?: string; limit?: number; by?: string; rowActions?: RowAction[] })
   | (Data & { kind: BlockKind.List; label: string; subtitle?: string; limit?: number })
-  | (Layout & { kind: BlockKind.Markdown; text?: string; path?: string });
+  | (Layout & { kind: BlockKind.Markdown; text?: string; path?: string })
+  | (Layout & { kind: BlockKind.Button; label: string; action: Action })
+  | (Layout & { kind: BlockKind.Form; fields: Field[]; submit: string; action: Action });
 
 export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[] };
 
@@ -118,6 +125,9 @@ const SOURCES: Record<BlockSourceKind, SourceRule> = {
   },
   [BlockSourceKind.Flows]: () => ({ ok: true, value: { kind: BlockSourceKind.Flows } }),
   [BlockSourceKind.Checks]: () => ({ ok: true, value: { kind: BlockSourceKind.Checks } }),
+  [BlockSourceKind.Composio]: (raw, at) => parseRemote(raw, `${at}.source`),
+  [BlockSourceKind.Http]: (raw, at) => parseRemote(raw, `${at}.source`),
+  [BlockSourceKind.Mcp]: (raw, at) => parseRemote(raw, `${at}.source`),
   [BlockSourceKind.Analytics]: (raw, at) => {
     const provider = oneOf(Object.values(Provider), raw.provider);
     if (!provider) {
@@ -133,7 +143,7 @@ const SOURCES: Record<BlockSourceKind, SourceRule> = {
   }
 };
 
-const SOURCE_KINDS = `${list(Object.values(BlockSourceKind).slice(0, -1))} or ${BlockSourceKind.Analytics}`;
+const SOURCE_KINDS = `${list(Object.values(BlockSourceKind).slice(0, -1))} or ${Object.values(BlockSourceKind).at(-1)}`;
 
 function parseSource(raw: unknown, at: string): Parsed<BlockSource> {
   if (!isRecord(raw)) {
@@ -173,7 +183,7 @@ type BlockRule = (raw: Raw, at: string) => Parsed<Record<string, unknown>>;
 const done = (value: Record<string, unknown>): Parsed<Record<string, unknown>> => ({ ok: true, value });
 const sortOf = (raw: Raw, at: string): string | null => (text(raw, 'sort') && !SORT.test(text(raw, 'sort')!) ? `${at}.sort must be a column name, optionally followed by asc or desc` : null);
 
-const RULES: Record<Exclude<BlockKind, BlockKind.Markdown>, BlockRule> = {
+const RULES: Record<Exclude<BlockKind, BlockKind.Markdown | BlockKind.Button | BlockKind.Form>, BlockRule> = {
   [BlockKind.Metric]: (raw, at) => {
     const aggregate = aggOf(raw, at);
     if (!aggregate.ok) {
@@ -236,9 +246,87 @@ const RULES: Record<Exclude<BlockKind, BlockKind.Markdown>, BlockRule> = {
   },
   [BlockKind.Top]: (raw, at) => groupedRule(raw, at),
   [BlockKind.Donut]: (raw, at) => groupedRule(raw, at),
-  [BlockKind.Table]: (raw, at) => sortOf(raw, at) ? bad(sortOf(raw, at)!) : done({ columns: strings(raw.columns), sort: text(raw, 'sort'), limit: count(raw, 'limit'), by: text(raw, 'by') }),
+  [BlockKind.Table]: (raw, at) => {
+    if (sortOf(raw, at)) {
+      return bad(sortOf(raw, at)!);
+    }
+    const rowActions = parseRowActions(raw.rowActions, at);
+
+    return rowActions.ok ? done({ columns: strings(raw.columns), sort: text(raw, 'sort'), limit: count(raw, 'limit'), by: text(raw, 'by'), ...(rowActions.value && { rowActions: rowActions.value }) }) : rowActions;
+  },
   [BlockKind.List]: (raw, at) => (text(raw, 'label') ? done({ label: text(raw, 'label'), subtitle: text(raw, 'subtitle'), limit: count(raw, 'limit') }) : bad(`${at}.label must name the column shown on each line`))
 };
+
+const NO_ROW = { row: false, input: [] as string[] };
+const BUTTON_TEXT = 'the text of the button';
+
+function parseRowActions(raw: unknown, at: string): Parsed<RowAction[] | undefined> {
+  if (raw === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (!Array.isArray(raw)) {
+    return bad(`${at}.rowActions must be a list of { label, action }`);
+  }
+  const actions: RowAction[] = [];
+  for (const [index, one] of raw.entries()) {
+    const here = `${at}.rowActions[${index}]`;
+    const label = isRecord(one) ? text(one, 'label') : undefined;
+    if (!label) {
+      return bad(`${here}.label must be ${BUTTON_TEXT}`);
+    }
+    const action = parseAction((one as Raw).action, `${here}.action`, { row: true, input: [] });
+    if (!action.ok) {
+      return action;
+    }
+    actions.push({ label, action: action.value });
+  }
+
+  return { ok: true, value: actions };
+}
+
+function parseButton(raw: Raw, at: string, layout: Layout): Parsed<Block> {
+  const label = text(raw, 'label');
+  if (!label) {
+    return bad(`${at}.label must be ${BUTTON_TEXT}`);
+  }
+  const action = parseAction(raw.action, `${at}.action`, NO_ROW);
+
+  return action.ok ? { ok: true, value: { kind: BlockKind.Button, ...layout, label, action: action.value } } : action;
+}
+
+const FIELD_NAME = /^[A-Za-z_][\w-]{0,31}$/;
+const FIELD_TYPES = Object.values(FieldType);
+
+function parseFields(raw: unknown, at: string): Parsed<Field[]> {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return bad(`${at}.fields needs at least one field, as { name, label?, type? }`);
+  }
+  const fields: Field[] = [];
+  for (const [index, one] of raw.entries()) {
+    const here = `${at}.fields[${index}]`;
+    const name = isRecord(one) ? text(one, 'name') : undefined;
+    if (!name || !FIELD_NAME.test(name)) {
+      return bad(`${here}.name must be a short word with no spaces`);
+    }
+    const type = (one as Raw).type === undefined ? FieldType.Text : oneOf(FIELD_TYPES, (one as Raw).type);
+    if (!type) {
+      return bad(`${here}.type must be one of ${list(FIELD_TYPES)}`);
+    }
+    fields.push({ name, label: text(one as Raw, 'label') ?? name, type });
+  }
+
+  return { ok: true, value: fields };
+}
+
+function parseForm(raw: Raw, at: string, layout: Layout): Parsed<Block> {
+  const fields = parseFields(raw.fields, at);
+  if (!fields.ok) {
+    return fields;
+  }
+  const action = parseAction(raw.action, `${at}.action`, { row: false, input: fields.value.map((field) => field.name) });
+
+  return action.ok ? { ok: true, value: { kind: BlockKind.Form, ...layout, fields: fields.value, submit: text(raw, 'submit') ?? 'Submit', action: action.value } } : action;
+}
 
 function groupedRule(raw: Raw, at: string): Parsed<Record<string, unknown>> {
   const group = needs(raw, at, 'group');
@@ -287,6 +375,12 @@ function parseBlock(raw: unknown, index: number): Parsed<Block> {
   }
   if (kind === BlockKind.Markdown) {
     return parseMarkdown(raw, at, layout.value);
+  }
+  if (kind === BlockKind.Button) {
+    return parseButton(raw, at, layout.value);
+  }
+  if (kind === BlockKind.Form) {
+    return parseForm(raw, at, layout.value);
   }
   const source = parseSource(raw.source, at);
   if (!source.ok) {

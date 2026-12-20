@@ -28,6 +28,11 @@ import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
 import { teamMode } from './content/team-mode';
 import { dataHost } from './data/data-host';
+import { mcpPort } from './data/mcp-port';
+import { connectSdk } from './data/mcp-sdk';
+import { realRemoteHttp } from './data/real-http';
+import { storedGate } from './data/stored-gate';
+import { loadMcp } from './ai/mcp/mcp-sources';
 import { navHost } from './nav/nav-host';
 import { audienceOf } from './content/content-role';
 import { realPg } from './data/pg-port';
@@ -1333,7 +1338,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const ownPorts = () => [running?.upstream, running?.url].flatMap((url) => (url && URL.canParse(url) ? [Number(new URL(url).port)] : []));
   const externalOffersShown = async () => post({ kind: ToView.ExternalOffers, offers: await externalOffers(workspace, await factsOf(workspace), ownPorts()) });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
-  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })) });
+  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: { http: realRemoteHttp, composio: platform.teams?.apps ? (tool, args) => platform.teams!.apps!.runTool(tool, args) : undefined, mcp: mcpPort({ entries: async () => (await loadMcp(homedir(), appRootNow())).entries, connect: connectSdk }) }, gate: storedGate({ read: () => platform.stored<Record<string, true>>(Stored.ViewActions) ?? undefined, write: (value) => platform.store(Stored.ViewActions, value), root: appRootNow }) } });
   const navNow = navHost({ root: appRootNow, post });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
@@ -2446,6 +2451,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.NavWrite]: (m) => navNow.handle(m),
     [ToHost.DashboardRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ActionPrepare]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ActionEnable]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ActionConfirm]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale, m.rendered) }),
     [ToHost.TranslationsList]: async (m) => post({ kind: ToView.Translations, table: await translationTable(root, m.locale) }),
     [ToHost.TranslationWrite]: async (m) => {

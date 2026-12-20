@@ -22,7 +22,7 @@ function page(machines: object[]) {
   return render(Page, { props: { data: { org: { id: 'org-1', name: 'Acme' }, machines }, form: null } as never }).body;
 }
 
-describe('the /app/machines page', () => {
+describe('the /app/hosts page', () => {
   it('has one lowercase title', () => {
     expect(page([])).toMatch(/<h1[^>]*>machines<\/h1>/);
   });

@@ -12,7 +12,7 @@ export enum NavItem {
 }
 
 export const STUDIOS_PATH = `${DASHBOARD_PATH}/studios`;
-export const MACHINES_PATH = `${DASHBOARD_PATH}/machines`;
+export const MACHINES_PATH = `${DASHBOARD_PATH}/hosts`;
 const DOWNLOAD_URL = 'https://www.feega.app/download';
 
 type NavEntry = { id: NavItem; href: string; labelKey: string; exact: string[]; under: string[] };

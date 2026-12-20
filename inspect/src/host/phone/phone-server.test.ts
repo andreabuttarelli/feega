@@ -43,6 +43,25 @@ describe('the phone server', () => {
     expect(second.status).toBe(401);
   });
 
+  it('answers the preflight of a browser pairing from another origin', async () => {
+    const offer = await started().enable();
+    const reply = await fetch(`http://${offer.host}:${offer.port}/pair`, { method: 'OPTIONS', headers: { origin: 'http://localhost:8081', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
+
+    expect(reply.status).toBe(204);
+    expect(reply.headers.get('access-control-allow-origin')).toBe('*');
+    expect(reply.headers.get('access-control-allow-methods')).toContain('POST');
+    expect(reply.headers.get('access-control-allow-headers')?.toLowerCase()).toContain('content-type');
+  });
+
+  it('lets the browser read the pairing reply, and nothing else', async () => {
+    const offer = await started().enable();
+    const paired = await pair(offer, offer.token);
+    const elsewhere = await fetch(`http://${offer.host}:${offer.port}/other`, { method: 'OPTIONS' });
+
+    expect(paired.headers.get('access-control-allow-origin')).toBe('*');
+    expect(elsewhere.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
   it('takes a socket only with a session it issued', async () => {
     const offer = await started().enable();
     const { session } = await (await pair(offer, offer.token)).json();

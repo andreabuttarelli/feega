@@ -74,6 +74,7 @@
   import DashboardView from './DashboardView.svelte';
   import { DataKind, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
+  import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
   import type { DashboardRow } from '../host/data/dashboard-store';
   import type { ControlState } from '../host/data/dashboard-controls';
   import { EMPTY_NAV, NavTargetKind, type Nav, type NavTarget } from '../host/nav/nav-spec';
@@ -1141,6 +1142,8 @@ import { canvasSurface } from './canvas-surface';
   let nav = $state<Nav>(EMPTY_NAV);
   let dashboardControls = $state<Record<string, ControlState>>({});
   let dashboardResults = $state<Record<string, DashboardResult>>({});
+  let actionPreview = $state<ActionPreview | null>(null);
+  let actionNote = $state<ActionNote | null>(null);
   let dataAt = $state<DataSelection | null>(null);
   let collectionsListed = $state(false);
   const mdEntries = entriesPort({ send: (message) => toHost(message), encode: (file) => readAsBase64(file), refusal: (file) => imageRefusal(file.name, file.size) });
@@ -2954,6 +2957,8 @@ import { canvasSurface } from './canvas-surface';
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DashboardList]: (m) => (dashboards = m.dashboards),
     [ToView.NavState]: (m) => (nav = m.nav),
+    [ToView.ActionPreview]: (m) => (actionPreview = { token: m.token, id: m.id, block: m.block, label: m.label, target: m.target, payload: m.payload, enabled: m.enabled }),
+    [ToView.ActionDone]: (m) => ((actionPreview = null), (actionNote = { ok: m.ok, message: m.message })),
     [ToView.DashboardResult]: (m) => ((dashboardResults = { ...dashboardResults, [m.result.id]: m.result }), (dashboardControls = { ...dashboardControls, [m.result.id]: m.result.state })),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
     [ToView.InvitePrepared]: () => undefined,
@@ -3066,6 +3071,11 @@ import { canvasSurface } from './canvas-surface';
     next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }), pickPageIfOpen());
     next === EditorMode.Data && loadData();
     savePrefs();
+  }
+
+  function prepareAction(id: string, request: ActionRequest) {
+    actionNote = null;
+    toHost({ kind: ToHost.ActionPrepare, id, ...request });
   }
 
   function runDashboard(id: string, controls: ControlState | undefined = dashboardControls[id]) {
@@ -5034,7 +5044,7 @@ import { canvasSurface } from './canvas-surface';
     <div class="agents-main" data-testid="data-main">
       {#if dataAt?.kind === DataKind.Dashboard}
         {#if dashboardResults[dataAt.id]}
-          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} />
+          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token) => toHost({ kind: ToHost.ActionConfirm, token })} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}

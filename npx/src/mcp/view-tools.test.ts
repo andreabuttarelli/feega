@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { VIEW_INSTRUCTIONS, viewTools } from './view-tools';
+import { STRIPE_EXAMPLE, VIEW_INSTRUCTIONS, viewTools } from './view-tools';
 
 const growth = JSON.parse(readFileSync(new URL('../../../inspect/test/fixtures/analytics/dashboard.json', import.meta.url), 'utf8'));
 
@@ -74,8 +74,25 @@ describe('view tools', () => {
     expect(JSON.parse(await readFile(join(root, '.feega/views/notes.json'), 'utf8'))).toEqual(notes);
   });
 
+  it('teaches real data and real actions, with a Stripe example that the store accepts', async () => {
+    expect(VIEW_INSTRUCTIONS).toContain('STRIPE_CREATE_REFUND');
+    expect(VIEW_INSTRUCTIONS).toContain(JSON.stringify(STRIPE_EXAMPLE));
+    expect(VIEW_INSTRUCTIONS).toMatch(/composio/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/rowActions/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/the user turns actions on/i);
+    expect(VIEW_INSTRUCTIONS).toMatch(/never a secret/i);
+
+    await expect(tools.feega_view_create.run({ id: 'stripe', view: STRIPE_EXAMPLE })).resolves.toEqual({ id: 'stripe', file: '.feega/views/stripe.json' });
+  });
+
+  it('refuses a view that carries a secret in the open', async () => {
+    const leaky = { title: 'x', blocks: [{ kind: 'metric', source: { kind: 'http', url: 'https://api.example.com/x', headers: { authorization: 'Bearer sk_live_1' } } }] };
+
+    await expect(tools.feega_view_create.run({ id: 'leaky', view: leaky })).rejects.toThrow(/headers is not allowed/);
+  });
+
   it('teaches the agent the spec, with no code in a view', () => {
-    expect(VIEW_INSTRUCTIONS).toMatch(/metric, chart, funnel, breakdown, cohort, top, donut, table, list, markdown/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/metric, chart, funnel, breakdown, cohort, top, donut, table, list, markdown, button, form/);
     expect(VIEW_INSTRUCTIONS).toMatch(/never code/i);
     expect(tools.feega_view_create.description).toContain(VIEW_INSTRUCTIONS);
   });

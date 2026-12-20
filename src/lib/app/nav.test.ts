@@ -16,7 +16,7 @@ describe('app navigation', () => {
     ['/app/p/ada--site', NavItem.Projects],
     ['/app/links', NavItem.Links],
     ['/app/studios', NavItem.Studios],
-    ['/app/machines', NavItem.Machines],
+    ['/app/hosts', NavItem.Machines],
     ['/app/team', NavItem.Team],
     ['/app/settings/profile', NavItem.Settings],
     ['/app/settings/billing', NavItem.Settings]
