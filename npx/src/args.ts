@@ -365,7 +365,7 @@ const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '
 
 function wakeRun(rest: string[], cwd: string): Args {
   let schedule = Schedule.Now;
-  let edit: Change | null = null;
+  let edit: Change = {};
   let settings = false;
   let dir = '';
 
@@ -392,7 +392,7 @@ function wakeRun(rest: string[], cwd: string): Args {
     }
   }
 
-  return settings ? { run: Run.WakeSettings, dir: resolve(cwd, dir), edit } : { run: Run.Wake, dir: resolve(cwd, dir), schedule };
+  return settings ? { run: Run.WakeSettings, dir: resolve(cwd, dir), edit: Object.keys(edit).length ? edit : null } : { run: Run.Wake, dir: resolve(cwd, dir), schedule };
 }
 
 export function argsOf(argv: string[], cwd: string): Args {
