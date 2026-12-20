@@ -6,17 +6,20 @@ import { Route } from './types';
 export enum ConnectionKind {
   Lan = 'lan',
   Remote = 'remote',
-  Cloud = 'cloud'
+  Cloud = 'cloud',
+  Link = 'link'
 }
 
 export type Connection =
   | { kind: ConnectionKind.Lan; offer: PairingOffer }
   | { kind: ConnectionKind.Remote; hostId: string; name: string }
-  | { kind: ConnectionKind.Cloud; hostId: string; name: string };
+  | { kind: ConnectionKind.Cloud; hostId: string; name: string }
+  | { kind: ConnectionKind.Link; link: string; name: string };
 
 export type ConnectPorts = {
   pair: (offer: PairingOffer) => Promise<SocketTarget>;
   relay: (hostId: string) => Promise<SocketTarget>;
+  link: (link: string) => Promise<SocketTarget>;
   open: (target: SocketTarget) => Promise<HostLink>;
 };
 
@@ -32,6 +35,11 @@ const ADAPTERS: Record<ConnectionKind, Adapter> = {
     target: (connection: Extract<Connection, { kind: ConnectionKind.Remote }>, ports) => ports.relay(connection.hostId),
     route: Route.Host,
     label: (connection: Extract<Connection, { kind: ConnectionKind.Remote }>) => connection.name
+  },
+  [ConnectionKind.Link]: {
+    target: (connection: Extract<Connection, { kind: ConnectionKind.Link }>, ports) => ports.link(connection.link),
+    route: Route.Host,
+    label: (connection: Extract<Connection, { kind: ConnectionKind.Link }>) => connection.name
   },
   [ConnectionKind.Cloud]: {
     target: (connection: Extract<Connection, { kind: ConnectionKind.Cloud }>, ports) => ports.relay(connection.hostId),

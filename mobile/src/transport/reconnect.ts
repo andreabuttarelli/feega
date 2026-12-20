@@ -8,7 +8,8 @@ export enum Recovery {
 const RECOVERY: Record<ConnectionKind, Recovery> = {
   [ConnectionKind.Lan]: Recovery.Repair,
   [ConnectionKind.Remote]: Recovery.Retry,
-  [ConnectionKind.Cloud]: Recovery.Retry
+  [ConnectionKind.Cloud]: Recovery.Retry,
+  [ConnectionKind.Link]: Recovery.Repair
 };
 
 const FIRST_DELAY_MS = 1000;

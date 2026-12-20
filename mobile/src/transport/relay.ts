@@ -5,7 +5,7 @@ export enum HostKind {
 
 export type Host = { id: string; name: string; kind: HostKind; online: boolean; projectId: string | null };
 
-export type SocketTarget = { url: string; headers?: Record<string, string> };
+export type SocketTarget = { url: string; headers?: Record<string, string>; seal?: { hostKey: string; hostId: string } };
 
 type Reply = { ok: boolean; status: number; headers: Headers; json: () => Promise<any> };
 
@@ -17,6 +17,7 @@ export const webFetch: Send = (url, init) => fetch(url, init) as unknown as Retu
 
 const HOST_KIND: Record<string, HostKind> = { own: HostKind.Own, cloud: HostKind.Cloud };
 const SOCKET_PATH = '/feega-host';
+const HOST_KEY_PARAM = 'hk';
 const NO_COOKIE = 'The relay did not accept the ticket.';
 const SECURE_TO_SOCKET: Record<string, string> = { 'https:': 'wss:', 'http:': 'ws:' };
 
@@ -45,5 +46,7 @@ export async function relayLinkOf(authUrl: string, send: Send): Promise<SocketTa
 
   const origin = new URL(authUrl);
 
-  return { url: `${SECURE_TO_SOCKET[origin.protocol]}//${origin.host}${SOCKET_PATH}`, headers: { cookie } };
+  const hostKey = new URLSearchParams(origin.hash.replace(/^#/, '')).get(HOST_KEY_PARAM);
+
+  return { url: `${SECURE_TO_SOCKET[origin.protocol]}//${origin.host}${SOCKET_PATH}`, headers: { cookie }, seal: hostKey ? { hostKey, hostId: origin.host.split('.')[0] } : undefined };
 }

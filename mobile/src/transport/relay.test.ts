@@ -52,8 +52,29 @@ describe('relayLinkOf', () => {
 
     expect(await relayLinkOf('https://s-h1.example.app/__feega/auth?token=t&next=%2F', send as never)).toEqual({
       url: 'wss://s-h1.example.app/feega-host',
-      headers: { cookie: 'feega_visit=abc123' }
+      headers: { cookie: 'feega_visit=abc123' },
+      seal: undefined
     });
+  });
+
+  it('asks the socket to be sealed with the host key the address carries, which never went to the relay', async () => {
+    const headers = new Headers({ 'set-cookie': 'feega_visit=abc123; Path=/' });
+    const send = async () => ({ ok: true, status: 302, headers, json: async () => ({}) });
+    const key = 'k'.repeat(43);
+
+    const target = await relayLinkOf(`https://abcdefghij.example.app/__feega/auth?token=t&next=%2F#hk=${key}`, send as never);
+
+    expect(target.seal).toEqual({ hostKey: key, hostId: 'abcdefghij' });
+  });
+
+  it('works for a relay you run, from the link feega relay token prints', async () => {
+    const headers = new Headers({ 'set-cookie': 'feega_visit=abc123; Path=/' });
+    const send = async () => ({ ok: true, status: 302, headers, json: async () => ({}) });
+
+    const target = await relayLinkOf('http://abcdefghij.my.relay:8443/__feega/auth?token=t', send as never);
+
+    expect(target.url).toBe('ws://abcdefghij.my.relay:8443/feega-host');
+    expect(target.seal).toBeUndefined();
   });
 
   it('fails when the relay sets no cookie', async () => {

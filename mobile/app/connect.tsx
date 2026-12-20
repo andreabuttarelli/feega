@@ -23,6 +23,7 @@ function Connect() {
   const [hosts, setHosts] = useState<Host[]>([]);
   const [note, setNote] = useState('');
   const [pasted, setPasted] = useState('');
+  const [mine, setMine] = useState('');
   const { paste } = useLocalSearchParams<{ paste?: string }>();
   const [permission, askPermission] = useCameraPermissions();
 
@@ -50,6 +51,16 @@ function Connect() {
     }
 
     void attach({ kind: ConnectionKind.Lan, offer });
+  };
+
+  const myRelay = () => {
+    const address = mine.trim();
+    if (!/^https?:\/\/\S+\/__feega\/auth\?token=\S+$/.test(address)) {
+      setNote('That is not a relay link. Run npx feega relay token --client on your computer.');
+      return;
+    }
+
+    void attach({ kind: ConnectionKind.Link, link: address, name: new URL(address).host });
   };
 
   const scanned = ({ data }: { data: string }) => {
@@ -91,6 +102,10 @@ function Connect() {
 
       <Text style={styles.section}>my computers</Text>
       {remote.length ? remote : <Text style={styles.hint}>none yet. sign in to feega on your computer.</Text>}
+
+      <Text style={styles.section}>use my relay</Text>
+      <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="paste the link from feega relay token" placeholderTextColor={brand.ink3} autoCapitalize="none" autoCorrect={false} />
+      <Button label="connect to my relay" look={ButtonLook.Outline} disabled={!mine.trim()} onPress={myRelay} />
 
       <Text style={styles.section}>feega cloud</Text>
       {cloud.length ? cloud : <Text style={styles.hint}>no cloud machines.</Text>}

@@ -8,6 +8,7 @@ const ports = (): ConnectPorts & { opened: string[] } => {
   return {
     opened,
     pair: async (offer) => (opened.push(`pair:${offer.host}`), { url: `ws://${offer.host}/phone?session=s` }),
+    link: async (address) => (opened.push(`link:${address}`), { url: `wss://${address}/feega-host`, headers: { cookie: 'c=1' } }),
     relay: async (id) => (opened.push(`relay:${id}`), { url: `wss://${id}/feega-host`, headers: { cookie: 'c=1' } }),
     open: async (link) => (opened.push(`open:${link.url}`), { send: () => undefined, listen: () => () => undefined, closed: () => () => undefined })
   };
@@ -28,6 +29,15 @@ describe('connect', () => {
 
     expect(transport.route).toBe(Route.Host);
     expect(p.opened).toEqual(['relay:h1', 'open:wss://h1/feega-host']);
+  });
+
+  it('a relay you run is reached with the link feega relay token prints, no account', async () => {
+    const p = ports();
+    const transport = await connect({ kind: ConnectionKind.Link, link: 'my.relay', name: 'My relay' }, p);
+
+    expect(transport.route).toBe(Route.Host);
+    expect(p.opened).toEqual(['link:my.relay', 'open:wss://my.relay/feega-host']);
+    expect(connectionLabel({ kind: ConnectionKind.Link, link: 'my.relay', name: 'My relay' })).toBe('My relay');
   });
 
   it('a Feega Cloud machine goes through the relay and is the cloud route', async () => {

@@ -61,9 +61,17 @@ const persisted = {
 const demoTransport = new FixtureTransport();
 const emptyTransport = new EmptyTransport();
 
-const idOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? `lan-${connection.offer.host.replaceAll('.', '-')}` : connection.hostId);
+const idOf = (connection: Connection): string => {
+  if (connection.kind === ConnectionKind.Lan) {
+    return `lan-${connection.offer.host.replaceAll('.', '-')}`;
+  }
+
+  return connection.kind === ConnectionKind.Link ? `link-${connection.name}` : connection.hostId;
+};
 
 const nameOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? connection.offer.host : connection.name);
+
+const isTemporary = (connection: Connection): connection is Extract<Connection, { kind: ConnectionKind.Lan | ConnectionKind.Link }> => connection.kind === ConnectionKind.Lan || connection.kind === ConnectionKind.Link;
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState(Phase.Loading);
@@ -95,6 +103,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
         return relayLinkOf(ticket.url, webFetch);
       },
+      link: (link) => relayLinkOf(link, webFetch),
       open: openSocket
     }),
     [api]
@@ -114,14 +123,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const remember = useCallback(async (next: Linked[]) => {
-    const keep = next.map((link) => link.connection).filter((connection) => connection.kind !== ConnectionKind.Lan);
+    const keep = next.map((link) => link.connection).filter((connection) => !isTemporary(connection));
     await persisted.set(CONNECTIONS_KEY, JSON.stringify(keep));
   }, []);
 
   const linkedProject = useCallback(
     async (connection: Connection): Promise<string | null> => {
       const current = api();
-      if (!current || connection.kind === ConnectionKind.Lan) {
+      if (!current || isTemporary(connection)) {
         return null;
       }
 
