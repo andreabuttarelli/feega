@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
 import { ViewKind } from './views';
 import { Tab } from './tabs';
 
@@ -113,5 +113,20 @@ describe('the top bar', () => {
 
     expect(slim).toEqual([SwitchMode.DesignSystem, SwitchMode.Data]);
     expect(Object.values(SwitchMode).every((mode) => Object.values(TopBar).includes(MODES[mode].topBar))).toBe(true);
+  });
+});
+
+describe('picking a mode before the routes are listed', () => {
+  it('keeps Design and waits for the routes instead of falling back to Flows', () => {
+    expect(landingOfPick(SwitchMode.Design, null)).toEqual({ focus: null, awaitsRoutes: true });
+  });
+
+  it('focuses the page of Design when its route is already known', () => {
+    expect(landingOfPick(SwitchMode.Design, '/about')).toEqual({ focus: '/about', awaitsRoutes: false });
+  });
+
+  it('shows the Flows map with no page focused and nothing to wait for', () => {
+    expect(landingOfPick(SwitchMode.Flows, '/about')).toEqual({ focus: null, awaitsRoutes: false });
+    expect(landingOfPick(SwitchMode.Data, null)).toEqual({ focus: null, awaitsRoutes: false });
   });
 });

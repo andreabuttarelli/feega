@@ -138,7 +138,7 @@
   import { DEFAULT_CHAT_PX, columnsFit } from './chat-columns';
   import { viewContext } from './view-context';
   import { viewFacts } from './view-facts.svelte';
-  import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+  import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { BottomItem, PAGE_VIEW_ITEMS, bottomItemsOf } from './bottom-bar';
   import EditDestinationMenu from './EditDestinationMenu.svelte';
@@ -648,6 +648,7 @@ import { canvasSurface } from './canvas-surface';
   let canvasShown = $state<CanvasKind | null>(PAGE_MODES.has(DEFAULT_EDITOR_MODE) ? CanvasKind.Pages : null);
   let opensOnFlows = $state(PAGE_MODES.has(DEFAULT_EDITOR_MODE));
   let modePicked = false;
+  let designAwaitsRoutes = $state(false);
   let projectRoutes = $state<PageRoute[]>([]);
   let warmRoute = $state<string | null>(null);
   let projectComponents = $state<ComponentRow[]>([]);
@@ -2900,8 +2901,9 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Library]: (m) => (libraryItems = m.items),
     [ToView.Routes]: (m) => {
       projectRoutes = m.routes;
-      if (opensOnFlows && m.routes.length > 0) {
+      if ((opensOnFlows || designAwaitsRoutes) && m.routes.length > 0) {
         opensOnFlows = false;
+        designAwaitsRoutes = false;
         canvasShown = CanvasKind.Pages;
         pageFocus = m.routes.find((r) => r.route === shownRoute)?.route ?? m.routes[0].route;
       }
@@ -3020,9 +3022,11 @@ import { canvasSurface } from './canvas-surface';
   let modeSwitching = $state(false);
 
   function pickSwitch(next: SwitchMode) {
+    const landing = landingOfPick(next, pagedRoute());
     modePicked = true;
     opensOnFlows = false;
-    pageFocus = next === SwitchMode.Design ? pagedRoute() : null;
+    designAwaitsRoutes = landing.awaitsRoutes;
+    pageFocus = landing.focus;
     agentFocus.overlay = dockShown;
     modeSwitching = true;
     requestAnimationFrame(() => requestAnimationFrame(() => (modeSwitching = false)));
@@ -4082,7 +4086,7 @@ import { canvasSurface } from './canvas-surface';
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
   const branchNow = $derived(branch.view ? (triggerOf(branch.view)?.text ?? null) : null);
   $effect.pre(() => {
-    editorMode = modeAfterView(shown, editorMode, pageFocus !== null);
+    editorMode = modeAfterView(shown, editorMode, pageFocus !== null || designAwaitsRoutes);
   });
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
   const slim = $derived(row.topBar === TopBar.Git || (bare && shown !== ViewKind.PagesCanvas));
