@@ -35,6 +35,7 @@ const TABLE: Record<EditorMode, Record<Role, Look>> = {
   [EditorMode.Design]: { [Role.Agency]: FULL, [Role.Client]: CLIENT_CMS },
   [EditorMode.Flows]: { [Role.Agency]: FULL, [Role.Client]: CLIENT_CMS },
   [EditorMode.Cms]: { [Role.Agency]: AGENCY_CMS, [Role.Client]: CLIENT_CMS },
+  [EditorMode.Data]: { [Role.Agency]: AGENCY_CMS, [Role.Client]: CLIENT_CMS },
   [EditorMode.DesignSystem]: { [Role.Agency]: FULL, [Role.Client]: CLIENT_CMS },
   [EditorMode.Changes]: { [Role.Agency]: FULL, [Role.Client]: CLIENT_CMS }
 };

@@ -18,6 +18,7 @@ const FLOWS = EVERY_TOOL.filter((item) => ![BottomItem.DesignSwitch, ...CONTENT,
 const TABLE: Record<EditorMode, BottomItem[]> = {
   [EditorMode.Design]: EVERY_TOOL,
   [EditorMode.Flows]: FLOWS,
+  [EditorMode.Data]: FLOWS,
   [EditorMode.Cms]: CONTENT,
   [EditorMode.DesignSystem]: EVERY_TOOL,
   [EditorMode.Changes]: EVERY_TOOL

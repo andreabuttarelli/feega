@@ -12,7 +12,7 @@ describe('editor mode', () => {
     expect(editorModeOf(mode)).toBe(mode);
   });
 
-  it.each(['content', 'data'])('opens a %s mode saved before CMS in CMS', (saved) => {
+  it.each(['content'])('opens a %s mode saved before CMS in CMS', (saved) => {
     expect(editorModeOf(saved)).toBe(EditorMode.Cms);
   });
 
@@ -27,7 +27,7 @@ describe('the mode table', () => {
   });
 
   it('shows the modes in the order of the rail', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'Design system']);
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'Design system', 'Data']);
   });
 
   it('gives every mode its own icon', () => {
@@ -43,6 +43,7 @@ describe('the mode table', () => {
     expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
     expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
+    expect(panels(SwitchMode.Data)).toEqual([LeftPanel.Tables, RightPanel.None]);
     expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);
   });
 });
@@ -91,6 +92,7 @@ describe('what each mode renders', () => {
     expect(row(SwitchMode.Flows)).toEqual([Centre.Page, ViewRole.Main, true]);
     expect(row(SwitchMode.Cms)).toEqual([Centre.Cms, ViewRole.Preview, false]);
     expect(row(SwitchMode.DesignSystem)).toEqual([Centre.DesignSystem, ViewRole.Hidden, false]);
+    expect(row(SwitchMode.Data)).toEqual([Centre.Data, ViewRole.Hidden, false]);
   });
 });
 
@@ -100,16 +102,16 @@ describe('tabsOfSwitch', () => {
     expect(tabsOfSwitch(EditorMode.Changes)).toEqual([Tab.Properties]);
   });
 
-  it.each([EditorMode.Cms, EditorMode.Flows])('shows no tab in %s', (mode) => {
+  it.each([EditorMode.Cms, EditorMode.Flows, EditorMode.Data])('shows no tab in %s', (mode) => {
     expect(tabsOfSwitch(mode)).toEqual([]);
   });
 });
 
 describe('the top bar', () => {
-  it('is full on every mode and git-only on the design system page, never absent', () => {
+  it('is full on every mode and git-only on the design system and data pages, never absent', () => {
     const slim = Object.values(SwitchMode).filter((mode) => MODES[mode].topBar === TopBar.Git);
 
-    expect(slim).toEqual([SwitchMode.DesignSystem]);
+    expect(slim).toEqual([SwitchMode.DesignSystem, SwitchMode.Data]);
     expect(Object.values(SwitchMode).every((mode) => Object.values(TopBar).includes(MODES[mode].topBar))).toBe(true);
   });
 });

@@ -369,9 +369,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     : null;
 
   let audience = Audience.Agency;
-  const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto });
   const agency = agencyContent({ root: appRoot, edits });
   const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage, showImage: previewImage });
+  const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto, collections: async () => (await collections.list()).map(({ id, dir }) => ({ id, dir })) });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
 
   const swarmBox = mailbox({ send: (persona, action) => void reply({ kind: ToView.SwarmAct, persona, action }), waitMs: 20000 });
@@ -387,7 +387,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       refusals.push(m.kind);
       return;
     }
-    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite) {
+    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun) {
       await data.handle(m as unknown as Parameters<typeof data.handle>[0], audience);
       return;
     }

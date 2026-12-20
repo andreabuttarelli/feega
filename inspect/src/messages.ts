@@ -32,6 +32,8 @@ import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
 import type { Layout, Project } from './host/workspace-model';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
+import type { DashboardResult } from './host/data/dashboard-run';
+import type { DashboardRow } from './host/data/dashboard-store';
 import type { ExternalShot } from './host/external-shot';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
 import type { LocaleAsk, LocaleInfo } from './host/content/translations';
@@ -514,6 +516,8 @@ export enum ToHost {
   ContentPolicy = 'content-policy',
   Data = 'data',
   DataRun = 'data-run',
+  Dashboards = 'dashboards',
+  DashboardRun = 'dashboard-run',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
   LocaleList = 'locale-list',
@@ -936,6 +940,8 @@ export enum ToView {
   HandoffFacts = 'handoff-facts',
   DataList = 'data-list',
   DataResult = 'data-result',
+  DashboardList = 'dashboard-list',
+  DashboardResult = 'dashboard-result',
   DataWritten = 'data-written',
   ContentProbed = 'content-probed',
   Locales = 'locales',
@@ -1155,6 +1161,8 @@ export type HostMessage =
   | { kind: ToHost.ContentPolicy; policy?: Partial<PublishPolicy>; deploy?: string }
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
+  | { kind: ToHost.Dashboards }
+  | { kind: ToHost.DashboardRun; id: string }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
@@ -1337,6 +1345,8 @@ export type ViewMessage =
   | { kind: ToView.ContentSaved; id: string; ok: boolean; reason?: string; note?: string }
   | { kind: ToView.DataList; views: DataSummary[] }
   | { kind: ToView.DataResult; result: DataResult }
+  | { kind: ToView.DashboardList; dashboards: DashboardRow[] }
+  | { kind: ToView.DashboardResult; result: DashboardResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }
   | { kind: ToView.ExternalShot; id: number; shot: ExternalShot }
