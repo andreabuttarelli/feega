@@ -51,9 +51,30 @@ export const homeOf = (entries: Entry[], now: number): ProjectRow[] =>
 export const projectOfHost = (host: { projectId: string | null }, projects: { id: string; name: string }[]): string | null =>
   projects.find((project) => project.id === host.projectId)?.name ?? null;
 
-export async function listProjects(api: Api, now: number = Date.now()): Promise<ProjectRow[]> {
-  const reply = await api.send(`${api.base}/api/v1/projects`, { method: 'GET', headers: { authorization: `Bearer ${api.token}` } });
-  const { projects } = await reply.json();
+export const LIST_TIMEOUT_MS = 15_000;
 
-  return homeOf(projects, now);
+function timeout(): { expired: Promise<never>; stop: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('projects: timed out')), LIST_TIMEOUT_MS);
+  });
+
+  return { expired, stop: () => clearTimeout(timer) };
+}
+
+export async function listProjects(api: Api, now: number = Date.now()): Promise<ProjectRow[]> {
+  const limit = timeout();
+
+  try {
+    const reply = await Promise.race([api.send(`${api.base}/api/v1/projects`, { method: 'GET', headers: { authorization: `Bearer ${api.token}` } }), limit.expired]);
+    if (!reply.ok) {
+      throw new Error(`projects: ${reply.status}`);
+    }
+
+    const { projects } = await Promise.race([reply.json(), limit.expired]);
+
+    return homeOf(projects, now);
+  } finally {
+    limit.stop();
+  }
 }

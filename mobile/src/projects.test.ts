@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { Home, agoOf, homeOf, listProjects, projectOfHost } from './projects';
+import { describe, expect, it, vi } from 'vitest';
+import { Home, LIST_TIMEOUT_MS, agoOf, homeOf, listProjects, projectOfHost } from './projects';
 
 describe('projectOfHost', () => {
   const rows = [
@@ -75,5 +75,21 @@ describe('listProjects', () => {
 
     expect(calls).toEqual([['https://oh.feega.app/api/v1/projects', 'Bearer jwt']]);
     expect(rows).toHaveLength(1);
+  });
+
+  it('fails on a server error instead of returning an empty list', async () => {
+    const send = async () => ({ ok: false, status: 500, headers: new Headers(), json: async () => ({}) });
+
+    await expect(listProjects({ base: 'https://oh.feega.app', token: 'jwt', send: send as never }, NOW)).rejects.toThrow(/500/);
+  });
+
+  it('fails when the server never answers', async () => {
+    vi.useFakeTimers();
+    const send = () => new Promise<never>(() => undefined);
+    const outcome = expect(listProjects({ base: 'https://oh.feega.app', token: 'jwt', send: send as never }, NOW)).rejects.toThrow(/timed out/);
+
+    await vi.advanceTimersByTimeAsync(LIST_TIMEOUT_MS);
+    await outcome;
+    vi.useRealTimers();
   });
 });
