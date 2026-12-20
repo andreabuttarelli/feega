@@ -2131,3 +2131,6 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## The panel harness shows no pages for a Next app
 **Signal:** `page-row` never appears in `inspect/test` harness runs on a Next fixture, while SvelteKit works. **Cause:** the harness sends `ToView.App` without `project`, the webview treats it as a project switch and clears the routes it just received; SvelteKit gets them again from the runtime scan, Next does not. **Move:** send `ToHost.Routes` once after the panel opens (`page-switch-measure.mts`). Run harness scripts on your own `PANEL_PORT`: another agent holding 5999 serves you its panel.
+
+## Old text ghosts behind a live frame on a page with no background
+**Signal:** after a text edit the page frame shows old and new text overlaid, the phone frame shows duplicate lines; the frame DOM holds a single `main`. **Cause:** the canvas keeps the picture under the live iframe, the iframe is transparent, and a page that paints no background lets the stale picture show through. **Move:** a shown live iframe gets an opaque backing (`PAGE_BACKING`), like a browser tab; `la pagina live copre la figura anche se non ha uno sfondo suo` holds it. Reproduce with `inspect/test/i18n-wrapper-shots.mts` (run with `vite-node`, own `PANEL_PORT`, after `npm run build` in `inspect/`).

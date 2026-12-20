@@ -51,6 +51,15 @@ const open = async (snapshotGeometry: Geometry | undefined, extra: object = {}) 
 };
 
 describe('the swap from the picture to the live frame', () => {
+  it('la pagina live copre la figura anche se non ha uno sfondo suo', async () => {
+    await open(GEOMETRY);
+    paint(GEOMETRY);
+    flushSync();
+
+    expect(shown()).toBe(true);
+    expect(iframe().style.backgroundColor).toBe('rgb(255, 255, 255)');
+  });
+
   it('happens when the frame painted at the geometry of the picture', async () => {
     await open(GEOMETRY);
 
