@@ -75,6 +75,9 @@
   import { DataKind, keptSelection, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
   import type { DashboardRow } from '../host/data/dashboard-store';
+  import { EMPTY_NAV, NavTargetKind, type Nav, type NavTarget } from '../host/nav/nav-spec';
+  import { orderedBy, pageSections } from '../host/nav/nav-ops';
+  import { dropPin, livePins, unpinned } from './nav-pins';
   import { highlightSelector } from './data-view';
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
@@ -1134,6 +1137,7 @@ import { canvasSurface } from './canvas-surface';
   let cmsAt = $state<CmsSelection>({ kind: CollectionKind.Pages, route: '/' });
   let collectionSets = $state<CollectionView[]>([]);
   let dashboards = $state<DashboardRow[]>([]);
+  let nav = $state<Nav>(EMPTY_NAV);
   let dashboardResults = $state<Record<string, DashboardResult>>({});
   let dataAt = $state<DataSelection | null>(null);
   let collectionsListed = $state(false);
@@ -2882,7 +2886,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && toHost({ kind: ToHost.DashboardRun, id: dataAt.id }))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
+    [ToView.FilesChanged]: (m) => (m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && toHost({ kind: ToHost.DashboardRun, id: dataAt.id }))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm), void pictures.poke()),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
@@ -2947,6 +2951,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.EntryReply]: (m) => mdEntries.answered(m.id, m),
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DashboardList]: (m) => (dashboards = m.dashboards),
+    [ToView.NavState]: (m) => (nav = m.nav),
     [ToView.DashboardResult]: (m) => (dashboardResults = { ...dashboardResults, [m.result.id]: m.result }),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
     [ToView.InvitePrepared]: () => undefined,
@@ -2980,6 +2985,9 @@ import { canvasSurface } from './canvas-surface';
   toHost({ kind: ToHost.Ready });
   toHost({ kind: ToHost.Content });
   toHost({ kind: ToHost.Data });
+  toHost({ kind: ToHost.Dashboards });
+  toHost({ kind: ToHost.CollectionsList });
+  toHost({ kind: ToHost.Nav });
   toHost({ kind: ToHost.Routes });
 
   let modeSwitching = $state(false);
@@ -3066,9 +3074,27 @@ import { canvasSurface } from './canvas-surface';
 
   const dataLists = $derived<DataLists>({
     tables: collectionSets.map((set) => ({ id: set.id, title: set.name })),
-    views: [...dashboards.map((d) => ({ kind: DataKind.Dashboard as const, id: d.id, title: d.title })), ...dataViews.map((v) => ({ kind: DataKind.View as const, id: v.id, title: v.title }))]
+    views: orderedBy([...dashboards.map((d) => ({ kind: DataKind.Dashboard as const, id: d.id, title: d.title })), ...dataViews.map((v) => ({ kind: DataKind.View as const, id: v.id, title: v.title }))], nav.views, (v) => v.id)
   });
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
+
+  const pageOrder = $derived(pageSections(listedPages, (page) => page.route, nav.pages).flatMap((section) => section.pages.map((page) => page.route)));
+  const railPins = $derived(livePins(nav, { views: dataLists.views.map((v) => v.id), tables: dataLists.tables.map((t) => t.id), pages: listedPages.map((page) => page.route) }));
+  const pinActive = $derived<NavTarget | null>(editorMode === EditorMode.Data && dataAt ? { kind: dataAt.kind === DataKind.Table ? NavTargetKind.Table : NavTargetKind.View, id: dataAt.id } : null);
+
+  const writeNav = (next: Nav) => toHost({ kind: ToHost.NavWrite, nav: next });
+
+  function openNavPin(target: NavTarget) {
+    if (target.kind === NavTargetKind.Page) {
+      pickSwitch(SwitchMode.Design);
+      openPage(target.id);
+
+      return;
+    }
+    const entry = target.kind === NavTargetKind.Table ? { kind: DataKind.Table as const, id: target.id } : dataLists.views.find((v) => v.id === target.id);
+    pickSwitch(SwitchMode.Data);
+    entry && pickData({ kind: entry.kind, id: entry.id });
+  }
 
   function pickData(next: DataSelection) {
     dataAt = next;
@@ -3082,6 +3108,7 @@ import { canvasSurface } from './canvas-surface';
     next && (next.kind !== current?.kind || next.id !== current.id) && untrack(() => pickData(next));
   });
 
+  const touchesNav = (file: string) => file.endsWith('.feega/nav.json');
   const touchesViews = (file: string) => file.includes('.feega/views/') || file.endsWith('.env') || file.includes('.env.');
 
   function takeViews(views: DataSummary[]) {
@@ -4561,7 +4588,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
-<ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)}>
+<ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
   <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} onimport={importAgents} onskipimport={ignoreAgents} />
   {/snippet}
@@ -4640,7 +4667,7 @@ import { canvasSurface } from './canvas-surface';
     <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
       {#snippet pages()}
       <ProjectMenu workspace={workspaceView} onpick={(app) => ((url = ''), toHost({ kind: ToHost.PickApp, app, route }))} />
-      <PagesList onwarm={(route) => (warmRoute = route)} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) })} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
+      <PagesList onwarm={(route) => (warmRoute = route)} order={pageOrder} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) })} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
       <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}
       {#snippet layersTree()}

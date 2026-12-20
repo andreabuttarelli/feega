@@ -28,6 +28,7 @@ import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
 import { teamMode } from './content/team-mode';
 import { dataHost } from './data/data-host';
+import { navHost } from './nav/nav-host';
 import { audienceOf } from './content/content-role';
 import { realPg } from './data/pg-port';
 import { realHttp } from './data/source-http';
@@ -1333,6 +1334,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const externalOffersShown = async () => post({ kind: ToView.ExternalOffers, offers: await externalOffers(workspace, await factsOf(workspace), ownPorts()) });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
   const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })) });
+  const navNow = navHost({ root: appRootNow, post });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
   const NOT_APPROVED = 'The host has not approved this change.';
@@ -2440,6 +2442,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.Dashboards]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.Nav]: (m) => navNow.handle(m),
+    [ToHost.NavWrite]: (m) => navNow.handle(m),
     [ToHost.DashboardRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale, m.rendered) }),

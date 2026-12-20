@@ -68,3 +68,23 @@ Views that read a database or an API are the older kind, described in [Data view
 ## The agent tools
 
 The `feega_view` tool of the [Feega MCP](/more/connect-your-agent-via-mcp/) has five actions: `list`, `get`, `create`, `update` and `delete`. They check every view against the same rules as above and refuse a bad one with the reason, for example `blocks[1] needs x and y, the column names to draw`. They write files, so they work without the editor open.
+
+## Pin views to the sidebar
+
+`.feega/nav.json` is the navigation of the editor. It holds pinned entries, the order of the views and the order of the pages.
+
+```json
+{
+  "pins": [{ "target": { "kind": "view", "id": "launch" }, "label": "Launch week", "icon": "chart" }],
+  "views": ["launch", "signups"],
+  "pages": { "order": ["/", "/pricing"], "groups": [{ "title": "Marketing", "routes": ["/pricing"] }] }
+}
+```
+
+- A pin points at a `view`, a `table` or a `page` (a route that starts with a slash), with a `label` and one `icon` of `chart`, `table`, `dashboard`, `page`, `users`, `money`, `mail`, `star`, `bug` or `globe`.
+- A pin shows as its own icon under the modes. Click it to open that view, table or page.
+- Drag a pin onto another to reorder. Right click a pin to unpin it. Both write the same file.
+- `views` sets the order in Data mode and `pages.order` the order in the pages list. Anything you leave out follows.
+- An entry that does not follow these rules is ignored with the reason, and the rest still works. A pin whose target no longer exists is hidden.
+
+The `feega_nav` tool has the actions `get`, `pin`, `unpin`, `move_pin`, `reorder_views`, `reorder_pages` and `group_pages`. A bad change is refused with the reason and the file stays as it was. Groups of pages are saved and validated, and the pages list follows their order. It does not draw group headings yet.

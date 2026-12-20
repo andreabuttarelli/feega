@@ -34,6 +34,7 @@ import type { Layout, Project } from './host/workspace-model';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { DashboardResult } from './host/data/dashboard-run';
 import type { DashboardRow } from './host/data/dashboard-store';
+import type { Ignored as NavIgnored, Nav } from './host/nav/nav-spec';
 import type { ExternalShot } from './host/external-shot';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
 import type { LocaleAsk, LocaleInfo } from './host/content/translations';
@@ -517,6 +518,8 @@ export enum ToHost {
   Data = 'data',
   DataRun = 'data-run',
   Dashboards = 'dashboards',
+  Nav = 'nav',
+  NavWrite = 'nav-write',
   DashboardRun = 'dashboard-run',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
@@ -953,6 +956,7 @@ export enum ToView {
   DataList = 'data-list',
   DataResult = 'data-result',
   DashboardList = 'dashboard-list',
+  NavState = 'nav-state',
   DashboardResult = 'dashboard-result',
   DataWritten = 'data-written',
   ContentProbed = 'content-probed',
@@ -1174,6 +1178,8 @@ export type HostMessage =
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
   | { kind: ToHost.Dashboards }
+  | { kind: ToHost.Nav }
+  | { kind: ToHost.NavWrite; nav: Nav }
   | { kind: ToHost.DashboardRun; id: string }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
@@ -1361,6 +1367,7 @@ export type ViewMessage =
   | { kind: ToView.DataList; views: DataSummary[] }
   | { kind: ToView.DataResult; result: DataResult }
   | { kind: ToView.DashboardList; dashboards: DashboardRow[] }
+  | { kind: ToView.NavState; nav: Nav; ignored: NavIgnored[]; problem?: string }
   | { kind: ToView.DashboardResult; result: DashboardResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }

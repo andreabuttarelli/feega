@@ -6,6 +6,7 @@ import { swarmTools } from './swarm-tools';
 import { loopTools } from './loop-tools';
 import { personaTools } from './persona-tools';
 import { viewTools } from './view-tools';
+import { navTools } from './nav-tools';
 import { teamTools } from './team-tools';
 import { appTools } from './app-tools';
 import { editTools } from './edit-tools';
@@ -137,6 +138,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...swarmTools((path, project) => answer(path, wantOf({ project })), cwd),
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...viewTools((path, ask) => answer(path, wantOf(ask)), cwd),
+    ...navTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),

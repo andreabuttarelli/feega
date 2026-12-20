@@ -156,6 +156,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.DataList]: toClientList,
   [ToView.DataResult]: toClientResult,
   [ToView.DashboardList]: Show.Nobody,
+  [ToView.NavState]: Show.Nobody,
   [ToView.DashboardResult]: Show.Nobody,
   [ToView.DataWritten]: toClientWritten,
   [ToView.Settings]: Show.Nobody,

@@ -67,6 +67,19 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_nav',
+    summary: 'The navigation of the Feega editor, one file .feega/nav.json: pin views, tables and pages to the sidebar rail, order the views of the Data mode, order and group the pages. Changes show live and the user can undo them by hand. A bad change is rejected with the reason.',
+    actions: {
+      get: { tool: 'feega_nav_get', hint: 'the manifest, with the entries ignored and why; read before you change it' },
+      pin: { tool: 'feega_nav_pin', hint: 'pin a view, table or page to the rail; needs kind, id, label and icon from a fixed set' },
+      unpin: { tool: 'feega_nav_unpin', hint: 'remove a pin; needs kind and id' },
+      move_pin: { tool: 'feega_nav_move_pin', hint: 'move a pin to a place in the rail; needs kind, id, position' },
+      reorder_views: { tool: 'feega_nav_reorder_views', hint: 'order of the Data mode views; needs ids' },
+      reorder_pages: { tool: 'feega_nav_reorder_pages', hint: 'order of the pages; needs routes' },
+      group_pages: { tool: 'feega_nav_group_pages', hint: 'group pages under titles; needs groups of title and routes' }
+    }
+  },
+  {
     name: 'feega_swarm',
     summary: 'Test with agents: personas run on the real pages and you decide each turn. Rules are in the server instructions.',
     actions: {

@@ -9,6 +9,7 @@ const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const LANDING = join(REPO, 'landing');
 const DATA = join(LANDING, 'sample-data');
 const VIEW = join(LANDING, '.feega/views/launch.json');
+const NAV = join(LANDING, '.feega/nav.json');
 
 const visits = ['day,visits,signups', ...Array.from({ length: 14 }, (_, i) => `${new Date(Date.now() - (13 - i) * 86_400_000).toISOString().slice(0, 10)},${120 + ((i * 37) % 90) + i * 6},${8 + ((i * 5) % 9)}`)].join('\n');
 
@@ -28,20 +29,19 @@ const view = {
 mkdirSync(DATA, { recursive: true });
 writeFileSync(join(DATA, 'visits.csv'), `${visits}\n`);
 writeFileSync(VIEW, JSON.stringify(view, null, 2));
+writeFileSync(NAV, JSON.stringify({ pins: [{ target: { kind: 'view', id: 'launch' }, label: 'Launch week', icon: 'chart' }, { target: { kind: 'view', id: 'changelog' }, label: 'Changelog', icon: 'star' }], views: ['launch'] }));
 
 process.env.DATA_FENCE = REPO;
 const panel = await openPanel(LANDING, process.env.LIGHT ? LIGHT : DARK);
 const { page } = panel;
 
-page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
-page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()));
 try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(2500);
 
   await page.getByText('skip', { exact: true }).click({ timeout: 3000 }).catch(() => undefined);
-  await page.locator('[data-testid=data-mode]').click();
-  await page.locator('[data-testid=data-view-item]', { hasText: 'Launch week' }).click();
+  assert.equal(await page.locator('[data-testid=rail-pins] button').count() >= 1, true, 'pinned entry in the rail');
+  await page.locator('[data-testid=pin-view-launch]').click();
   await page.locator('[data-testid=dashboard-view]').waitFor();
   await page.waitForTimeout(800);
 
@@ -57,5 +57,6 @@ try {
   await panel.close();
   rmSync(DATA, { recursive: true, force: true });
   rmSync(VIEW, { force: true });
+  rmSync(NAV, { force: true });
 }
 process.exit(0);

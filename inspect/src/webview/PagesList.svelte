@@ -12,9 +12,9 @@
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void; onwarm?: (route: string | null) => void };
+  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void; onwarm?: (route: string | null) => void; order?: string[] };
 
-  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined, onwarm = () => undefined }: Props = $props();
+  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined, onwarm = () => undefined, order = [] }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -27,7 +27,7 @@
   const opened = $derived(new Set(open));
   const problemsOf = (route: string) => problems.find((page) => page.route === route && page.count > 0);
   const listed = $derived(onlyProblems ? rows.filter((row) => problemsOf(row.route)) : rows);
-  const shown = $derived(visiblePages(buildPagesTree(listed, query), opened, searching));
+  const shown = $derived(visiblePages(buildPagesTree(listed, query, order), opened, searching));
   const withProblems = $derived(problems.filter((page) => page.count > 0).length);
   const fresh = freshKeys(() => rows.map((row) => row.route));
 
