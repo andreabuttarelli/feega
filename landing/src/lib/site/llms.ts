@@ -11,6 +11,7 @@ import { FIGMA_SITES_META, FIGMA_SITES_PATH } from './figma-sites';
 import { AGENTS_META, AGENTS_PATH } from './agents';
 import { CONNECTORS_META, CONNECTORS_PATH } from './connectors';
 import { MCP_META, MCP_PATH } from './mcp';
+import { VISUAL_EDITOR_PATH } from './visual-editor';
 import { CLAUDE_CODE_COMMAND, MCP_CLIENT_CONFIG, MCP_URL, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../../packages/connect/src/connect';
 import { LEGAL_DOCS } from './legal';
 import { ALTERNATIVES, ALTERNATIVES_INDEX, ALTERNATIVES_PATH, alternativePath } from './alternatives';
@@ -77,6 +78,7 @@ const INSTALL_LINES = EXTENSION_PUBLISHED
 
 export const PAGE_TITLES: Record<string, string> = {
   '/': HOME_META.title,
+  [VISUAL_EDITOR_PATH]: HOME_META.title,
   [PRICING_PATH]: PRICING_META.title,
   [DOWNLOAD_PATH]: DOWNLOAD_META.title,
   [AGENCIES_PATH]: AGENCIES_META.title,

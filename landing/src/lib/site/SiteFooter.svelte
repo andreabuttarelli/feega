@@ -10,6 +10,7 @@
   import { AGENTS_PATH } from './agents';
   import { CONNECTORS_PATH } from './connectors';
   import { MCP_PATH } from './mcp';
+  import { VISUAL_EDITOR_PATH } from './visual-editor';
   import { DOWNLOAD_PATH } from './links';
   import { ALTERNATIVES_PATH } from './alternatives';
   import { HUBS } from './topics';
@@ -39,6 +40,7 @@
     <nav class="col" aria-label="Product">
       <p class="head">product</p>
       <a href="/">home</a>
+      <a href={VISUAL_EDITOR_PATH}>visual editor</a>
       <a href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'footer' })}>download</a>
       <a href={PRICING_PATH}>pricing</a>
       <a href={TEMPLATES_PATH}>templates</a>
