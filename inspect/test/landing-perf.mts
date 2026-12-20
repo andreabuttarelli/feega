@@ -376,6 +376,9 @@ try {
         })).then(async (rested) => `${f.url().slice(0, 60)} ${rested ? 'rests' : 'runs'} in ${await f.frameElement().then((el) => el.evaluate((n) => `${n.closest('[data-testid]')?.getAttribute('data-testid')}/${n.closest('[data-key]')?.getAttribute('data-key')}/${n.getAttribute('class')}/${n.getAttribute('aria-hidden')}`)).catch(() => '?')}`).catch(() => null)
       )
     );
+    results.playFrameNodes = await Promise.all(
+      page.frames().map(async (f) => ({ url: f.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 50) || '(panel)', nodes: await f.evaluate(() => document.getElementsByTagName('*').length).catch(() => -1), hidden: await f.frameElement().then((el) => el.getAttribute('aria-hidden') === 'true').catch(() => false) }))
+    );
     const where: Where = { page, target: frame, top: page, scrollAt: { x: box.x + box.width / 2, y: box.y + box.height / 2 } };
     const cdp = await page.context().newCDPSession(page);
     for (const throttle of THROTTLES) {
