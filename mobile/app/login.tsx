@@ -2,15 +2,21 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { AUTH_REDIRECT, sessionFromCallback } from '../src/auth/callback';
 import { useApp } from '../src/app-state';
+import { AUTH_REDIRECT, sessionFromCallback } from '../src/auth/callback';
 import { supabase } from '../src/auth/supabase';
-import { color, font, radius, space } from '../src/theme';
+import { brand, face, space } from '../src/theme';
+import { Wordmark } from '../src/ui/Brand';
 import { Button, ButtonLook } from '../src/ui/Button';
+import { GithubLogo, GoogleLogo } from '../src/ui/Logos';
+import { PixelCover } from '../src/ui/PixelCover';
 
 WebBrowser.maybeCompleteAuthSession();
 
 type Provider = 'github' | 'google';
+
+const COVER_HEIGHT = 150;
+const COVER_SEED = 5;
 
 async function finish(link: string): Promise<string | null> {
   const result = sessionFromCallback(link);
@@ -40,13 +46,13 @@ export default function Login() {
 
   const magic = async () => {
     const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: AUTH_REDIRECT } });
-    setNote(error ? error.message : 'Check your email and open the link on this phone.');
+    setNote(error ? error.message : 'check your email and open the link on this phone.');
   };
 
   const oauth = async (provider: Provider) => {
     const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true } });
     if (error || !data.url) {
-      setNote(error?.message ?? 'Could not start sign-in.');
+      setNote(error?.message ?? 'could not start sign-in.');
       return;
     }
 
@@ -61,25 +67,27 @@ export default function Login() {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.title}>Sign in to Feega</Text>
+      <Wordmark />
+      <PixelCover seed={COVER_SEED} height={COVER_HEIGHT} />
+      <Text style={styles.title}>sign in</Text>
       <View style={styles.group}>
-        <Button label="Continue with GitHub" onPress={() => void oauth('github')} />
-        <Button label="Continue with Google" look={ButtonLook.Quiet} onPress={() => void oauth('google')} />
+        <Button label="continue with github" look={ButtonLook.White} icon={<GithubLogo />} onPress={() => void oauth('github')} />
+        <Button label="continue with google" look={ButtonLook.Outline} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
       </View>
       <View style={styles.group}>
-        <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={color.text3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
-        <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
+        <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={brand.ink3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
+        <Button label="email me a link" look={ButtonLook.Outline} disabled={!email.includes('@')} onPress={() => void magic()} />
       </View>
-      <Button label="Try the demo" look={ButtonLook.Quiet} onPress={tryDemo} />
+      <Button label="try the demo" look={ButtonLook.Orange} onPress={tryDemo} />
       {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel, padding: space.s6, paddingTop: 96, gap: space.s6 },
-  title: { color: color.text, fontSize: 32, fontWeight: '650' as never, letterSpacing: -0.6 },
+  screen: { flex: 1, backgroundColor: brand.bg, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
+  title: { color: brand.ink, fontFamily: face.serif, fontSize: 56, lineHeight: 54, letterSpacing: -2.2 },
   group: { gap: space.s2 },
-  input: { height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.fieldBorder, backgroundColor: color.input, color: color.text, paddingHorizontal: space.s3, fontSize: font.body },
-  note: { color: color.text2, fontSize: font.md }
+  input: { height: 52, borderRadius: 999, borderWidth: 1, borderColor: brand.lineStrong, color: brand.ink, paddingHorizontal: space.s5, fontFamily: face.body, fontSize: 17 },
+  note: { color: brand.ink2, fontFamily: face.body, fontSize: 15 }
 });

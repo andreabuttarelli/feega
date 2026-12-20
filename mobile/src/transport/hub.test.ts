@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { Hub, inProject, projectNames, type Source } from './hub';
+import { EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Thread, type ThreadEvent, type Transport } from './types';
+
+const thread = (id: string, project: string, updatedAt: number): Thread => ({ id, agent: 'claude', title: id, last: '', updatedAt, running: false, project });
+
+const proposal = (id: string, project: string): Proposal => ({ id, agent: 'designer', title: id, route: '/', summary: '', paths: [], pr: null, note: null, state: ProposalState.Ready, beforeUrl: '', afterUrl: '', project });
+
+const fake = (threads: Thread[], proposals: Proposal[]) => {
+  const calls: string[] = [];
+  const listeners = new Map<string, (event: ThreadEvent) => void>();
+  const transport: Transport = {
+    route: Route.Host,
+    listThreads: async () => threads,
+    history: async (id) => (calls.push(`history:${id}`), [{ kind: 'agent', text: id } as unknown as Item]),
+    watch: (id, onEvent) => (listeners.set(id, onEvent), () => void listeners.delete(id)),
+    send: async (id, text) => void calls.push(`send:${id}:${text}`),
+    proposals: async () => proposals,
+    decide: async (id, verdict) => void calls.push(`decide:${id}:${verdict}`)
+  };
+
+  return { transport, calls, listeners };
+};
+
+const failing: Transport = {
+  route: Route.Host,
+  listThreads: async () => Promise.reject(new Error('offline')),
+  history: async () => [],
+  watch: () => () => undefined,
+  send: async () => undefined,
+  proposals: async () => Promise.reject(new Error('offline')),
+  decide: async () => undefined
+};
+
+describe('Hub', () => {
+  const a = fake([thread('c1', 'site', 10), thread('c2', 'shop', 30)], [proposal('p1', 'site')]);
+  const b = fake([thread('c1', 'blog', 20)], [proposal('p1', 'blog'), proposal('p2', 'blog')]);
+  const sources: Source[] = [
+    { id: 'mac', label: 'Studio Mac', transport: a.transport },
+    { id: 'cloud', label: 'Cloud 1', transport: b.transport }
+  ];
+
+  it('merges the threads of every host, newest first, with ids that cannot collide', async () => {
+    const threads = await new Hub(sources).listThreads();
+
+    expect(threads.map((t) => t.id)).toEqual(['mac|c2', 'cloud|c1', 'mac|c1']);
+    expect(threads.map((t) => t.project)).toEqual(['shop', 'blog', 'site']);
+  });
+
+  it('tags a thread with its host when the host names no project', async () => {
+    const lonely = fake([thread('c1', '', 1)], []);
+    const [only] = await new Hub([{ id: 'mac', label: 'Studio Mac', transport: lonely.transport }]).listThreads();
+
+    expect(only.project).toBe('Studio Mac');
+  });
+
+  it('merges proposals of every host and keeps their project', async () => {
+    const all = await new Hub(sources).proposals();
+
+    expect(all.map((p) => [p.id, p.project])).toEqual([
+      ['mac|p1', 'site'],
+      ['cloud|p1', 'blog'],
+      ['cloud|p2', 'blog']
+    ]);
+  });
+
+  it('keeps going when one host is offline', async () => {
+    const hub = new Hub([...sources, { id: 'gone', label: 'Old', transport: failing }]);
+
+    expect((await hub.listThreads()).length).toBe(3);
+    expect((await hub.proposals()).length).toBe(3);
+  });
+
+  it('sends a message, opens a chat and decides on the host that owns it', async () => {
+    const hub = new Hub(sources);
+    await hub.send('cloud|c1', 'hi');
+    await hub.history('mac|c2');
+    await hub.decide('cloud|p2', Verdict.Accept);
+
+    expect(b.calls).toEqual(['send:c1:hi', 'decide:p2:accept']);
+    expect(a.calls).toEqual(['history:c2']);
+  });
+
+  it('routes the events of one chat to its watcher', () => {
+    const seen: ThreadEvent[] = [];
+    new Hub(sources).watch('cloud|c1', (event) => seen.push(event));
+    b.listeners.get('c1')!({ kind: EventKind.Finished });
+
+    expect(seen).toEqual([{ kind: EventKind.Finished }]);
+  });
+
+  it('refuses an id from a host it does not know', async () => {
+    await expect(new Hub(sources).send('ghost|c1', 'hi')).rejects.toThrow(/ghost/);
+  });
+});
+
+describe('inProject', () => {
+  const items = [thread('a', 'site', 1), thread('b', 'shop', 2), thread('c', 'site', 3)];
+
+  it('All keeps everything', () => {
+    expect(inProject(items, null)).toHaveLength(3);
+  });
+
+  it('a project keeps its own', () => {
+    expect(inProject(items, 'site').map((t) => t.id)).toEqual(['a', 'c']);
+  });
+});
+
+describe('projectNames', () => {
+  it('lists each project once, in order of first appearance', () => {
+    expect(projectNames([thread('a', 'site', 1), thread('b', 'shop', 2), thread('c', 'site', 3)], [proposal('p', 'blog')])).toEqual(['site', 'shop', 'blog']);
+  });
+});

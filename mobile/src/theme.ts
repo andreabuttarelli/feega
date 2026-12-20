@@ -28,4 +28,25 @@ export const space = { s1: 4, s2: 8, s3: 12, s4: 16, s5: 20, s6: 24, s8: 32 } as
 
 export const font = { xs: 11, sm: 12, md: 13, note: 13.5, body: 15, card: 20 } as const;
 
-export const MONO = 'Menlo, ui-monospace, SFMono-Regular, monospace';
+export const brand = {
+  bg: '#000000',
+  bgTop: '#171717',
+  ink: '#f0eee9',
+  ink2: '#b4b1ab',
+  ink3: '#8a8780',
+  accent: '#ff5100',
+  accentSoft: '#ff8a3d',
+  blue: '#004dff',
+  line: '#2a2a2a',
+  lineStrong: '#4f4f4f',
+  card: '#111111'
+} as const;
+
+export const face = {
+  body: 'BdoGrotesk-Medium',
+  strong: 'BdoGrotesk-Semibold',
+  serif: 'InstrumentSerif-Regular',
+  mono: 'FragmentMono-Regular'
+} as const;
+
+export const MONO ='Menlo, ui-monospace, SFMono-Regular, monospace';

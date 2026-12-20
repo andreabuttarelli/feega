@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { supabase } from './auth/supabase';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { FixtureTransport } from './transport/fixture';
+import { Hub, type Source } from './transport/hub';
 import { pair } from './transport/host-pair';
 import { attachHost, relayLinkOf, type Api } from './transport/relay';
 import { openSocket } from './transport/socket-link';
@@ -12,26 +13,29 @@ import type { Transport } from './transport/types';
 
 export const API_BASE = 'https://oh.feega.app';
 const ONBOARDED_KEY = 'feega.onboarded';
-const CONNECTION_KEY = 'feega.connection';
+const CONNECTIONS_KEY = 'feega.connections';
 
 export enum Phase {
   Loading = 'loading',
   Ready = 'ready'
 }
 
+type Linked = { id: string; label: string; connection: Connection; source: Source };
+
 type AppState = {
   phase: Phase;
   onboarded: boolean;
   session: Session | null;
-  connection: Connection | null;
   demo: boolean;
   transport: Transport | null;
-  label: string;
+  linked: { id: string; label: string }[];
+  project: string | null;
+  setProject: (project: string | null) => void;
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
   use: (connection: Connection) => Promise<void>;
+  drop: (id: string) => Promise<void>;
   tryDemo: () => void;
-  leave: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -45,13 +49,17 @@ const persisted = {
 
 const demoTransport = new FixtureTransport();
 
+const idOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? `lan-${connection.offer.host.replaceAll('.', '-')}` : connection.hostId);
+
+const nameOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? connection.offer.host : connection.name);
+
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState(Phase.Loading);
   const [onboarded, setOnboarded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
-  const [connection, setConnection] = useState<Connection | null>(null);
   const [demo, setDemo] = useState(false);
-  const [transport, setTransport] = useState<Transport | null>(null);
+  const [links, setLinks] = useState<Linked[]>([]);
+  const [project, setProject] = useState<string | null>(null);
 
   const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: fetch as unknown as Api['send'] } : null), [session]);
 
@@ -86,59 +94,78 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const remember = useCallback(async (next: Linked[]) => {
+    const keep = next.map((link) => link.connection).filter((connection) => connection.kind !== ConnectionKind.Lan);
+    await persisted.set(CONNECTIONS_KEY, JSON.stringify(keep));
+  }, []);
+
   const use = useCallback(
-    async (next: Connection) => {
+    async (connection: Connection) => {
       setDemo(false);
-      const opened = await connect(next, ports());
-      setConnection(next);
-      setTransport(opened);
-      next.kind !== ConnectionKind.Lan && (await persisted.set(CONNECTION_KEY, JSON.stringify(next)));
+      const transport = await connect(connection, ports());
+      const link: Linked = { id: idOf(connection), label: nameOf(connection), connection, source: { id: idOf(connection), label: nameOf(connection), transport } };
+      setLinks((current) => {
+        const next = [...current.filter((existing) => existing.id !== link.id), link];
+        void remember(next);
+
+        return next;
+      });
     },
-    [ports]
+    [ports, remember]
   );
 
   useEffect(() => {
-    if (!session || transport) {
+    if (!session || links.length) {
       return;
     }
 
     (async () => {
-      const saved = await persisted.get(CONNECTION_KEY);
-      saved && (await use(JSON.parse(saved)).catch(() => persisted.remove(CONNECTION_KEY)));
+      const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
+      await Promise.allSettled(saved.map((connection) => use(connection)));
     })();
-  }, [session, transport, use]);
+  }, [session]);
+
+  const drop = useCallback(
+    async (id: string) => {
+      setLinks((current) => {
+        const next = current.filter((link) => link.id !== id);
+        void remember(next);
+
+        return next;
+      });
+    },
+    [remember]
+  );
+
+  const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source)) : null), [links]);
 
   const value = useMemo<AppState>(
     () => ({
       phase,
       onboarded,
       session,
-      connection,
       demo,
-      transport: demo ? demoTransport : transport,
-      label: demo ? 'Demo' : connection ? connectionLabel(connection) : '',
+      transport: demo ? demoTransport : hub,
+      linked: links.map((link) => ({ id: link.id, label: connectionLabel(link.connection) })),
+      project,
+      setProject,
       api,
       finishOnboarding: async () => {
         await persisted.set(ONBOARDED_KEY, '1');
         setOnboarded(true);
       },
       use,
+      drop,
       tryDemo: () => setDemo(true),
-      leave: async () => {
-        setDemo(false);
-        setConnection(null);
-        setTransport(null);
-        await persisted.remove(CONNECTION_KEY);
-      },
       signOut: async () => {
         setDemo(false);
-        setConnection(null);
-        setTransport(null);
-        await persisted.remove(CONNECTION_KEY);
+        setLinks([]);
+        setProject(null);
+        await persisted.remove(CONNECTIONS_KEY);
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, connection, demo, transport, api, use]
+    [phase, onboarded, session, demo, hub, links, project, api, use, drop]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

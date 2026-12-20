@@ -1,3 +1,4 @@
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -34,7 +35,19 @@ function Routes() {
   );
 }
 
+const FONTS = {
+  'BdoGrotesk-Medium': require('../assets/fonts/BdoGrotesk-Medium.ttf'),
+  'BdoGrotesk-Semibold': require('../assets/fonts/BdoGrotesk-Semibold.ttf'),
+  'InstrumentSerif-Regular': require('../assets/fonts/InstrumentSerif-Regular.ttf'),
+  'FragmentMono-Regular': require('../assets/fonts/FragmentMono-Regular.ttf')
+};
+
 export default function RootLayout() {
+  const [loaded] = useFonts(FONTS);
+  if (!loaded) {
+    return null;
+  }
+
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.backdrop }}>
       <AppStateProvider>

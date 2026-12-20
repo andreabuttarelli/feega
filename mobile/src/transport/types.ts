@@ -55,6 +55,7 @@ export type Proposal = {
   state: ProposalState;
   beforeUrl: string;
   afterUrl: string;
+  project: string;
 };
 
 export type Item =

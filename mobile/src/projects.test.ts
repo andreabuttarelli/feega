@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { Home, agoOf, homeOf, listProjects } from './projects';
+
+const NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
+
+const entry = (over: Record<string, unknown> = {}) => ({
+  id: 'p1',
+  name: 'feega-site',
+  framework: 'svelte',
+  repo: 'acme/site',
+  branch: 'main',
+  lastOpenedAt: '2026-12-20T11:00:00.000Z',
+  lastEditedAt: null,
+  lastEditedBy: null,
+  presence: [],
+  links: { live: 0, viewers: 0 },
+  liveLinkId: null,
+  sandbox: null,
+  ...over
+});
+
+describe('agoOf', () => {
+  it.each([
+    ['2026-12-20T11:59:30.000Z', 'now'],
+    ['2026-12-20T11:30:00.000Z', '30m'],
+    ['2026-12-20T09:00:00.000Z', '3h'],
+    ['2026-12-17T12:00:00.000Z', '3d']
+  ])('%s is %s', (iso, label) => {
+    expect(agoOf(NOW, iso)).toBe(label);
+  });
+});
+
+describe('homeOf', () => {
+  it('shows the later of opened and edited, and who edited', () => {
+    const [row] = homeOf([entry({ lastEditedAt: '2026-12-20T11:45:00.000Z', lastEditedBy: { id: 'u', name: 'Ada', avatar: null } })], NOW);
+
+    expect(row).toMatchObject({ id: 'p1', name: 'feega-site', activity: '15m', by: 'Ada', where: Home.Computer });
+  });
+
+  it('puts a project that has a sandbox on Feega Cloud', () => {
+    expect(homeOf([entry({ sandbox: 'running' })], NOW)[0].where).toBe(Home.Cloud);
+  });
+
+  it('flags the project people are working in right now', () => {
+    expect(homeOf([entry({ presence: [{ userId: 'u', name: 'Ada' }] })], NOW)[0].live).toBe(true);
+  });
+
+  it('keeps the order the dashboard gives', () => {
+    expect(homeOf([entry({ id: 'a' }), entry({ id: 'b' })], NOW).map((row) => row.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('listProjects', () => {
+  it('reads the projects of the account with the bearer token', async () => {
+    const calls: [string, string | undefined][] = [];
+    const send = async (url: string, init: { headers: Record<string, string> }) => (calls.push([url, init.headers.authorization]), { ok: true, status: 200, headers: new Headers(), json: async () => ({ projects: [entry()] }) });
+
+    const rows = await listProjects({ base: 'https://oh.feega.app', token: 'jwt', send: send as never }, NOW);
+
+    expect(calls).toEqual([['https://oh.feega.app/api/v1/projects', 'Bearer jwt']]);
+    expect(rows).toHaveLength(1);
+  });
+});

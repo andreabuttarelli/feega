@@ -1,0 +1,67 @@
+import { Route, type Item, type Proposal, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+
+export type Source = { id: string; label: string; transport: Transport };
+
+const SEPARATOR = '|';
+
+const join = (source: string, id: string) => `${source}${SEPARATOR}${id}`;
+
+export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
+
+export const projectNames = (threads: Thread[], proposals: Proposal[]): string[] => [...new Set([...threads, ...proposals].map((item) => item.project))];
+
+export class Hub implements Transport {
+  readonly route = Route.Host;
+
+  constructor(private sources: Source[]) {}
+
+  private owner(id: string): { source: Source; local: string } {
+    const cut = id.indexOf(SEPARATOR);
+    const source = this.sources.find((candidate) => candidate.id === id.slice(0, cut));
+    if (!source) {
+      throw new Error(`No connected computer named ${id.slice(0, cut)}.`);
+    }
+
+    return { source, local: id.slice(cut + 1) };
+  }
+
+  private async gather<T>(read: (source: Source) => Promise<T[]>): Promise<T[]> {
+    const settled = await Promise.allSettled(this.sources.map(read));
+
+    return settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+  }
+
+  async listThreads(): Promise<Thread[]> {
+    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: thread.project || source.label })));
+
+    return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async proposals(): Promise<Proposal[]> {
+    return this.gather(async (source) => (await source.transport.proposals()).map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: proposal.project || source.label })));
+  }
+
+  history(threadId: string): Promise<Item[]> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.history(local);
+  }
+
+  watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.watch(local, onEvent);
+  }
+
+  async send(threadId: string, text: string): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.send(local, text);
+  }
+
+  async decide(proposalId: string, verdict: Verdict): Promise<void> {
+    const { source, local } = this.owner(proposalId);
+
+    return source.transport.decide(local, verdict);
+  }
+}

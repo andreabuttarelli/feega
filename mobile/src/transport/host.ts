@@ -49,7 +49,8 @@ const proposalOf = (row: Wire): Proposal => ({
   note: null,
   state: PROPOSAL_STATE[row.state] ?? ProposalState.Ready,
   beforeUrl: '',
-  afterUrl: ''
+  afterUrl: '',
+  project: row.project
 });
 
 export class HostTransport implements Transport {

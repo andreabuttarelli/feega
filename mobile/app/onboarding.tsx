@@ -1,46 +1,114 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
-import { color, font, space } from '../src/theme';
+import { FixtureTransport } from '../src/transport/fixture';
+import { ItemKind, Verdict, type Item, type Proposal } from '../src/transport/types';
+import { brand, face, space } from '../src/theme';
+import { Wordmark } from '../src/ui/Brand';
 import { Button, ButtonLook } from '../src/ui/Button';
+import { PixelCover } from '../src/ui/PixelCover';
+import { Row } from '../src/ui/Row';
+import { SwipeCard } from '../src/ui/SwipeCard';
+
+enum Visual {
+  Chat = 'chat',
+  Swipe = 'swipe',
+  Connect = 'connect'
+}
 
 const STEPS = [
-  { title: 'Your agents, in your pocket', body: 'Chat with the agents that work on your project. Tap a preview to open the page full screen.' },
-  { title: 'Swipe what they made', body: 'Agents leave proposals. Swipe right to apply, left to discard, up to ask again.' },
-  { title: 'Connect your computer', body: 'Scan a code on your Wi-Fi, pick a computer you signed in on, or use Feega Cloud. Sign in first.' }
+  { visual: Visual.Chat, seed: 11, title: 'your agents, in your pocket', body: 'chat with the agents working on your project. tap a preview to open the page.' },
+  { visual: Visual.Swipe, seed: 23, title: 'swipe what they made', body: 'right applies it, left discards it, up asks again.' },
+  { visual: Visual.Connect, seed: 37, title: 'connect your computer', body: 'scan a code on your wi-fi, pick a computer you signed in on, or use feega cloud.' }
 ];
+
+const COVER_HEIGHT = 340;
+const demo = new FixtureTransport();
+
+const COMPUTERS = [
+  { name: 'studio mac', state: 'online' },
+  { name: 'feega cloud', state: 'online' }
+];
+
+function Chat({ items }: { items: Item[] }) {
+  const shown = items.filter((item) => item.kind !== ItemKind.Preview && item.kind !== ItemKind.Proposal).slice(0, 4);
+
+  return (
+    <View style={styles.sheet}>
+      {shown.map((item, index) => (
+        <Row key={index} item={item} />
+      ))}
+    </View>
+  );
+}
+
+function Swipe({ proposal }: { proposal: Proposal | undefined }) {
+  return <View style={styles.deck}>{proposal ? <SwipeCard proposal={proposal} onDecide={(_verdict: Verdict) => undefined} /> : null}</View>;
+}
+
+function Connect() {
+  return (
+    <View style={styles.sheet}>
+      {COMPUTERS.map((computer) => (
+        <View key={computer.name} style={styles.computer}>
+          <Text style={styles.computerName}>{computer.name}</Text>
+          <Text style={styles.computerState}>{computer.state}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export default function Onboarding() {
   const { finishOnboarding } = useApp();
   const [step, setStep] = useState(0);
+  const [items, setItems] = useState<Item[]>([]);
+  const [proposal, setProposal] = useState<Proposal>();
   const last = step === STEPS.length - 1;
+  const current = STEPS[step];
+
+  useEffect(() => {
+    demo.history('pricing').then(setItems);
+    demo.proposals().then((all) => setProposal(all.find((candidate) => candidate.note)));
+  }, []);
 
   return (
     <View style={styles.screen}>
-      <View style={styles.dots}>
-        {STEPS.map((_, index) => (
-          <View key={index} style={[styles.dot, index === step && styles.dotOn]} />
-        ))}
-      </View>
+      <Wordmark />
+      <PixelCover seed={current.seed} height={COVER_HEIGHT}>
+        {current.visual === Visual.Chat ? <Chat items={items} /> : null}
+        {current.visual === Visual.Swipe ? <Swipe proposal={proposal} /> : null}
+        {current.visual === Visual.Connect ? <Connect /> : null}
+      </PixelCover>
       <View style={styles.copy}>
-        <Text style={styles.title}>{STEPS[step].title}</Text>
-        <Text style={styles.body}>{STEPS[step].body}</Text>
+        <View style={styles.dots}>
+          {STEPS.map((_, index) => (
+            <View key={index} style={[styles.dot, index === step && styles.dotOn]} />
+          ))}
+        </View>
+        <Text style={styles.title}>{current.title}</Text>
+        <Text style={styles.body}>{current.body}</Text>
       </View>
       <View style={styles.actions}>
-        <Button label={last ? 'Sign in' : 'Next'} onPress={() => (last ? void finishOnboarding() : setStep(step + 1))} />
-        <Button label="Skip" look={ButtonLook.Quiet} onPress={() => void finishOnboarding()} />
+        <Button label={last ? 'sign in' : 'next'} look={ButtonLook.Orange} onPress={() => (last ? void finishOnboarding() : setStep(step + 1))} />
+        <Button label="skip" look={ButtonLook.Outline} onPress={() => void finishOnboarding()} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel, padding: space.s6, paddingTop: 96, justifyContent: 'space-between', paddingBottom: 48 },
-  dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 24, height: 4, borderRadius: 2, backgroundColor: color.divider },
-  dotOn: { backgroundColor: color.text },
-  copy: { gap: space.s3 },
-  title: { color: color.text, fontSize: 32, fontWeight: '650' as never, letterSpacing: -0.6, lineHeight: 38 },
-  body: { color: color.text2, fontSize: font.body + 2, lineHeight: 26 },
+  screen: { flex: 1, backgroundColor: brand.bg, paddingHorizontal: space.s5, paddingTop: 64, paddingBottom: 36, gap: space.s5, justifyContent: 'space-between' },
+  sheet: { flex: 1, margin: space.s4, padding: space.s3, gap: space.s2, backgroundColor: 'rgba(0,0,0,0.78)', borderRadius: 18, overflow: 'hidden' },
+  deck: { flex: 1, margin: space.s4, overflow: 'hidden', justifyContent: 'flex-start' },
+  computer: { flexDirection: 'row', justifyContent: 'space-between', padding: space.s3, borderRadius: 12, backgroundColor: '#1a1a1a' },
+  computerName: { color: brand.ink, fontFamily: face.strong, fontSize: 17 },
+  computerState: { color: brand.accentSoft, fontFamily: face.body, fontSize: 15 },
+  copy: { gap: space.s2 },
+  dots: { flexDirection: 'row', gap: 6, marginBottom: space.s2 },
+  dot: { width: 22, height: 4, borderRadius: 2, backgroundColor: brand.line },
+  dotOn: { backgroundColor: brand.accent },
+  title: { color: brand.ink, fontFamily: face.serif, fontSize: 46, lineHeight: 46, letterSpacing: -1.8 },
+  body: { color: brand.ink2, fontFamily: face.body, fontSize: 18, lineHeight: 27, letterSpacing: -0.2 },
   actions: { gap: space.s2 }
 });

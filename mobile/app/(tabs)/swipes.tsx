@@ -1,6 +1,8 @@
 import { Check, Clock, RefreshCw, Undo2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useApp } from '../../src/app-state';
+import { inProject } from '../../src/transport/hub';
 import { useTransport } from '../../src/transport/context';
 import { ProposalState, Verdict, type Proposal } from '../../src/transport/types';
 import { color, font, radius, space } from '../../src/theme';
@@ -24,6 +26,7 @@ type Decision = { proposal: Proposal; verdict: Verdict; timer: ReturnType<typeof
 
 export default function Swipes() {
   const transport = useTransport();
+  const { project } = useApp();
   const [queue, setQueue] = useState<Proposal[]>([]);
   const [total, setTotal] = useState(0);
   const [lead, setLead] = useState<Decision | null>(null);
@@ -33,11 +36,11 @@ export default function Swipes() {
 
   useEffect(() => {
     transport.proposals().then((all) => {
-      const ready = all.filter((p) => p.state === ProposalState.Ready);
+      const ready = inProject(all, project).filter((p) => p.state === ProposalState.Ready);
       setQueue(ready);
       setTotal(ready.length);
     });
-  }, [transport]);
+  }, [transport, project]);
 
   const commit = (proposal: Proposal, verdict: Verdict) => {
     transport.decide(proposal.id, verdict);

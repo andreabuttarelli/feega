@@ -40,7 +40,8 @@ const PROPOSALS: Proposal[] = [
     note: null,
     state: ProposalState.Ready,
     beforeUrl: pageUrl(Look.PricingBefore),
-    afterUrl: pageUrl(Look.PricingAfter)
+    afterUrl: pageUrl(Look.PricingAfter),
+    project: 'feega-site'
   },
   {
     id: 'p-hero',
@@ -53,7 +54,8 @@ const PROPOSALS: Proposal[] = [
     note: null,
     state: ProposalState.Ready,
     beforeUrl: pageUrl(Look.HeroBefore),
-    afterUrl: pageUrl(Look.HeroAfter)
+    afterUrl: pageUrl(Look.HeroAfter),
+    project: 'feega-site'
   },
   {
     id: 'p-checkout',
@@ -66,7 +68,8 @@ const PROPOSALS: Proposal[] = [
     note: 'Checkout had four steps: back, next, next, pay. It is one sheet now, with Apple Pay on top and the card form folded under it.\n\nNothing about tax or shipping changed.',
     state: ProposalState.Ready,
     beforeUrl: pageUrl(Look.CheckoutBefore),
-    afterUrl: pageUrl(Look.CheckoutAfter)
+    afterUrl: pageUrl(Look.CheckoutAfter),
+    project: 'shop'
   }
 ];
 

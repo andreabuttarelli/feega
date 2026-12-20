@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useApp } from '../../src/app-state';
+import { inProject } from '../../src/transport/hub';
 import { useTransport } from '../../src/transport/context';
 import type { Thread } from '../../src/transport/types';
 import { color, font, space } from '../../src/theme';
@@ -22,10 +24,12 @@ function ago(at: number): string {
 
 export default function Chats() {
   const transport = useTransport();
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const { project } = useApp();
+  const [all, setAll] = useState<Thread[]>([]);
+  const threads = inProject(all, project);
 
   useEffect(() => {
-    transport.listThreads().then(setThreads);
+    transport.listThreads().then(setAll);
   }, [transport]);
 
   return (

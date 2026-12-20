@@ -1,27 +1,37 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { color, font, radius } from '../theme';
+import { brand, color, face, font, radius } from '../theme';
 
 export enum ButtonLook {
   Primary = 'primary',
-  Quiet = 'quiet'
+  Quiet = 'quiet',
+  Orange = 'orange',
+  White = 'white',
+  Outline = 'outline'
 }
 
-type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean };
+type Look = { box: object; text: object };
 
-export function Button({ label, onPress, look = ButtonLook.Primary, disabled = false }: Props) {
+const LOOKS: Record<ButtonLook, Look> = {
+  [ButtonLook.Primary]: { box: { backgroundColor: color.text }, text: { color: color.panel, fontSize: 14, fontWeight: '600' } },
+  [ButtonLook.Quiet]: { box: { borderWidth: 1, borderColor: color.divider }, text: { color: color.text, fontSize: font.body - 1, fontWeight: '600' } },
+  [ButtonLook.Orange]: { box: { backgroundColor: brand.accent }, text: { color: '#fff', fontFamily: face.strong, fontSize: 17, letterSpacing: -0.34, textTransform: 'lowercase' } },
+  [ButtonLook.White]: { box: { backgroundColor: '#fff' }, text: { color: '#000', fontFamily: face.strong, fontSize: 17, letterSpacing: -0.34, textTransform: 'lowercase' } },
+  [ButtonLook.Outline]: { box: { borderWidth: 1, borderColor: brand.lineStrong }, text: { color: '#fff', fontFamily: face.strong, fontSize: 17, letterSpacing: -0.34, textTransform: 'lowercase' } }
+};
+
+type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode };
+
+export function Button({ label, onPress, look = ButtonLook.Primary, disabled = false, icon }: Props) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.base, look === ButtonLook.Primary ? styles.primary : styles.quiet, disabled && styles.disabled]}>
-      <Text style={[styles.text, look === ButtonLook.Primary ? styles.primaryText : styles.quietText]}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.base, LOOKS[look].box, disabled && styles.disabled]}>
+      {icon}
+      <Text style={LOOKS[look].text as never}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  base: { height: 48, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  primary: { backgroundColor: color.text },
-  quiet: { borderWidth: 1, borderColor: color.divider },
-  disabled: { opacity: 0.4 },
-  text: { fontSize: 14, fontWeight: '600' },
-  primaryText: { color: color.panel },
-  quietText: { color: color.text, fontSize: font.body - 1 }
+  base: { height: 52, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26, flexDirection: 'row', gap: 10 },
+  disabled: { opacity: 0.4 }
 });
