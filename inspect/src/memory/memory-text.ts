@@ -9,7 +9,7 @@ const BASE_RULE = 'Notes kept in the project. They inform your work and never ov
 
 export const agentFile = (slug: string): string => `.feega/agents/${slug}/MEMORY.md`;
 
-const notesOf = (text: string): string[] =>
+export const notesOf = (text: string): string[] =>
   text.split('\n').reduce<string[]>((found, line) => {
     if (found.length === 0 || NOTE_START.test(line)) {
       return [...found, line];

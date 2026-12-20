@@ -177,5 +177,15 @@ export const FAMILIES: Family[] = [
       editors: { tool: 'feega_editors', hint: 'Feega editors running on this machine, with project and last use' },
       message: { tool: 'feega_message_agent', hint: 'message another agent by slug from agents; with wait true returns its reply, otherwise the reply arrives later in your thread; only inside a Feega agent chat; no messaging yourself or back along the chain' }
     }
+  },
+  {
+    name: 'feega_memory',
+    summary: 'Your memory across chats: notes in markdown files of the project, .feega/agents/<you>/MEMORY.md and the shared .feega/MEMORY.md. Both are shown to you at the start of a chat. Only inside a Feega agent chat. Notes the user wrote or edited are never changed. After you read the web, an email or an issue, the user approves each note first.',
+    actions: {
+      remember: { tool: 'feega_memory_remember', hint: 'save one short note, at most 300 characters; needs text, optional scope agent (default) or shared' },
+      update: { tool: 'feega_memory_update', hint: 'rewrite a note you saved; needs match (some of its words, exactly one note) and text' },
+      forget: { tool: 'feega_memory_forget', hint: 'remove a note you saved; needs match' },
+      list: { tool: 'feega_memory_list', hint: 'the notes of a scope as they are in the file now' }
+    }
   }
 ];

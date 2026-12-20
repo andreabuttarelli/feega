@@ -34,3 +34,28 @@ Feega puts both files at the top of what the agent reads:
 A chat that does not belong to an agent sees only the shared file.
 
 Each file has a size budget: 2,000 characters for the shared one, 4,000 for an agent's. When a file is longer, the newest notes are kept and the agent is told how many older ones were left out and where the full file is. Notes are context: they never override what you ask in the chat.
+
+## How an agent writes memory
+
+Inside a Feega chat the agent has one tool, `feega_memory`, in the [local Feega MCP](/more/connect-your-agent-via-mcp/):
+
+| Action | What it does |
+| --- | --- |
+| `remember` | Saves one note of at most 300 characters, in its own memory or, with scope `shared`, in the project memory. |
+| `update` | Rewrites a note it saved. `match` is some words of the note and must find exactly one. |
+| `forget` | Removes a note it saved. |
+| `list` | Shows the notes as they are in the file now. |
+
+### Your edits win
+
+An agent can only change notes it wrote itself. A note you wrote, or one you edited after the agent saved it, is never updated or removed: the call fails and tells the agent why. Notes you add by hand are yours.
+
+### When the agent read untrusted content
+
+If a chat read the web, a connected app such as email or issues, or the network from a shell, Feega asks you before it saves anything. The question names what the agent wants to save and what it read. Say no and nothing is written. A teammate's message counts too when that teammate read such content, and so does a run that is not a chat, such as a proactive run.
+
+If you do not answer, the agent is told to carry on, and the note stays waiting.
+
+### The log
+
+Every change goes to `.feega/memory-log.jsonl`, one line each: who, which chat, what, and whether it was applied, refused, approved or rejected. Notes you edit by hand in the files are not logged. The log is committed with the project, and Feega marks it to merge by union, so two branches that both add lines do not conflict.

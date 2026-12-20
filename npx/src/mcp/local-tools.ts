@@ -13,6 +13,7 @@ import { editTools } from './edit-tools';
 import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
+import { memoryTools } from './memory-tools';
 import { deployTools } from './deploy-tools';
 import { variantTools } from './variant-tools';
 import { proposalTools } from './proposal-tools';
@@ -142,6 +143,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
+    ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...editTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...flowTools((path, project, body) => answer(path, wantOf({ project }), body)),

@@ -1019,6 +1019,19 @@ export function aiChat(deps: AiChatDeps) {
     task,
     reply,
     team,
+    transcripts: {
+      of: (id: string) => {
+        load();
+        const found = chats.get(id);
+
+        return found ? { slug: found.record.slug ?? null, items: found.record.items } : null;
+      },
+      ofSlug: (slug: string) => {
+        load();
+
+        return [...chats.values()].filter((found) => found.record.slug === slug).map((found) => found.record.items);
+      }
+    },
     answer,
     close: () => [...chats.values()].forEach((c) => (unrest(c), c.live?.close(), (c.live = null)))
   };

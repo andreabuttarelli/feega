@@ -202,6 +202,8 @@ import { applyDelta } from './agent-runs/apply-delta';
 import { planMcp } from './ai/mcp/mcp-plan';
 import { editorMcp } from './ai/editor-mcp';
 import { memoryFor } from './memory/memory-files';
+import { chatFacts } from './memory/chat-facts';
+import { memoryHost } from './memory/memory-host';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
 import { viewAsker } from './view-ask';
@@ -250,6 +252,8 @@ const ADAPTER_DIR = 'feega-adapters';
 const CHAT_IMAGES_DIR = 'feega-chat-images';
 const VISUAL_DIR = '.feega/visual';
 const DICTATION_DIR = 'feega-dictation';
+const MEMORY_ASK_MS = 5 * 60_000;
+const MEMORY_ID_CHARS = 8;
 const STREAM_EVERY_MS = 400;
 const APPLE_RETRY_MS = 30_000;
 const WARM_UP_SAMPLES = 16_000;
@@ -643,6 +647,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   });
   detached && void ai.reattach();
+  const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS });
   const approvals = new Map<string, Author>();
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
@@ -1583,6 +1588,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       flows: { save: flowsNow.saveForAgent },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
+      memory: { write: agentMemory.write, list: agentMemory.list },
       worktree: { add: worktreeFor },
       apps: platform.teams?.apps,
       loop: designLoop.loop,

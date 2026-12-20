@@ -54,7 +54,7 @@ describe('feega mcp tools', () => {
 
     const { tools } = await client.listTools();
 
-    expect(tools.map((t) => t.name).sort()).toEqual(['feega_app_tools', 'feega_changes', 'feega_check', 'feega_context', 'feega_deploy', 'feega_design', 'feega_edit', 'feega_flow_save', 'feega_git', 'feega_nav', 'feega_point', 'feega_review', 'feega_screenshot', 'feega_session', 'feega_swarm', 'feega_team', 'feega_tokens', 'feega_variant', 'feega_view', 'feega_worktree']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['feega_app_tools', 'feega_changes', 'feega_check', 'feega_context', 'feega_deploy', 'feega_design', 'feega_edit', 'feega_flow_save', 'feega_git', 'feega_memory', 'feega_nav', 'feega_point', 'feega_review', 'feega_screenshot', 'feega_session', 'feega_swarm', 'feega_team', 'feega_tokens', 'feega_variant', 'feega_view', 'feega_worktree']);
     expect(tools.find((t) => t.name === 'feega_session')!.inputSchema.properties).not.toHaveProperty('visitorsCanEdit');
     const session = tools.find((t) => t.name === 'feega_session')!.inputSchema as { required: string[]; oneOf: { properties: { action: { const: string } }; required?: string[] }[] };
     expect(session.required).toEqual(['action']);
