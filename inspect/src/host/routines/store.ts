@@ -1,8 +1,11 @@
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from '../settings-safe/atomic-write';
+import { Outcome } from './outcome';
 import type { NextRuns } from './ticker';
 import { parseRoutine, serializeRoutine, type Routine, type TriggerKind } from './routine';
+
+export { Outcome };
 
 export const ROUTINES_DIR = join('.feega', 'routines');
 
@@ -12,14 +15,6 @@ const IGNORED = `${NEXT_FILE}\n.hooks.json\n*.runs.jsonl\n`;
 const SUFFIX = '.json';
 const RUNS_SUFFIX = '.runs.jsonl';
 const DAY_CHARS = 10;
-
-export enum Outcome {
-  Proposed = 'proposed',
-  Nothing = 'nothing',
-  Failed = 'failed',
-  OverRuns = 'over-runs',
-  OverTokens = 'over-tokens'
-}
 
 export type Run = { at: string; trigger: TriggerKind; digest: string; agent: string; outcome: Outcome; tokens?: number; proposals: string[]; note?: string };
 

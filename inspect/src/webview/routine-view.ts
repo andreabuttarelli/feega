@@ -1,5 +1,5 @@
 import type { RoutineRow, RoutineRun } from '../host/routines/rows';
-import { Outcome } from '../host/routines/store';
+import { Outcome } from '../host/routines/outcome';
 
 export const HISTORY_SHOWN = 5;
 

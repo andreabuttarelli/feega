@@ -1,24 +1,9 @@
+import { By, Scope, Status } from './memory-kinds';
 import { OpKind, noteKey } from './memory-ops';
 
+export { By, Scope, Status };
+
 export const LOG_FILE = '.feega/memory-log.jsonl';
-
-export enum Scope {
-  Shared = 'shared',
-  Agent = 'agent'
-}
-
-export enum By {
-  Agent = 'agent',
-  User = 'user'
-}
-
-export enum Status {
-  Applied = 'applied',
-  Pending = 'pending',
-  Approved = 'approved',
-  Rejected = 'rejected',
-  Refused = 'refused'
-}
 
 export type Change = { type: 'change'; id: string; at: number; scope: Scope; agent: string | null; chat: string | null; by: By; op: OpKind; text: string | null; match: string | null; status: Status; taint: string | null; wrote: string | null; removed: string | null; note: string | null };
 

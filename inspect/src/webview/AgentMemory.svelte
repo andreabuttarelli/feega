@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { By, Scope, Status } from '../memory/memory-log';
+  import { By, Scope, Status } from '../memory/memory-kinds';
   import type { MemoryView } from '../memory/memory-view';
   import { ToHost, type HostMessage } from '../messages';
 
