@@ -26,6 +26,7 @@ const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
 const TITLE_MAX = 40;
+const LAST_LINE_MAX = 120;
 const KEPT_CHATS = 50;
 const NOT_IN_CHAT = 'This tool works only inside a Feega agent chat.';
 const STOPPED_TEXT = 'The user stopped this conversation.';
@@ -133,6 +134,12 @@ const LOGIN: Partial<Record<AcpId, string>> = {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+const lastLine = (items: ChatRecord['items']): string => {
+  const said = items.findLast((item) => item.kind === ItemKind.Agent) as { text: string } | undefined;
+
+  return (said?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, LAST_LINE_MAX);
+};
+
 const titleOf = (text: string): string => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).trimEnd()}…` : text);
 
 const titleFor = (text: string, by?: Sender): string => {
@@ -162,7 +169,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map(({ record, busy }) => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, updatedAt: record.updatedAt, running: busy }));
+      .map(({ record, busy }) => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, last: lastLine(record.items), updatedAt: record.updatedAt, running: busy }));
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
