@@ -108,6 +108,8 @@ const MANAGED_PAYMENTS = { enabled: true };
 
 const TAX_EXCLUSIVE = 'exclusive';
 
+const REVENUECAT_USER_KEY = 'app_user_id';
+
 export async function createOneTimeCreditCheckout(opts: {
   customerId: string;
   orgId: string;
@@ -159,11 +161,12 @@ export async function createSubscriptionCheckout(opts: {
     managed_payments: MANAGED_PAYMENTS,
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
+    client_reference_id: opts.orgId,
     subscription_data: {
-      metadata: { app: APP_TAG, org_id: opts.orgId, credits: String(opts.credits) },
+      metadata: { app: APP_TAG, org_id: opts.orgId, [REVENUECAT_USER_KEY]: opts.orgId, credits: String(opts.credits) },
       ...(opts.trialDays ? { trial_period_days: opts.trialDays } : {})
     },
-    metadata: { app: APP_TAG, org_id: opts.orgId }
+    metadata: { app: APP_TAG, org_id: opts.orgId, [REVENUECAT_USER_KEY]: opts.orgId }
   });
   if (!session.url) throw new Error('Stripe: no checkout URL');
 

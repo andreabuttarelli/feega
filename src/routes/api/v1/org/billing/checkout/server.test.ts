@@ -39,6 +39,8 @@ vi.mock('$lib/server/cloud-price-env', () => ({ sellableCurrencies: () => sellab
 vi.mock('$lib/server/billing-readiness', () => ({
 	billingGrantsReady: (...args: unknown[]) => billingGrantsReady(...args)
 }));
+const sellingBlock = vi.fn();
+vi.mock('$lib/server/subscription/paid-source-db', () => ({ sellingBlock: (...args: unknown[]) => sellingBlock(...args) }));
 vi.mock('$lib/server/team/seat-billing', () => ({ editorCount: async () => 2 }));
 vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://feega.test' }));
 
@@ -87,6 +89,19 @@ beforeEach(() => {
 	sellableCurrencies.mockReturnValue(['EUR']);
 	cloudPriceId.mockImplementation((interval: string, currency: string = 'EUR') => currency === 'USD' ? `price_usd_${interval}` : (interval === 'annual' ? 'price_cloud_y' : 'price_cloud_m'));
 	billingGrantsReady.mockResolvedValue(true);
+	sellingBlock.mockResolvedValue(null);
+});
+
+describe('POST /api/v1/org/billing/checkout for an org subscribed in the app stores', () => {
+	it('refuses with managed_in_store and creates no Stripe checkout', async () => {
+		sellingBlock.mockResolvedValue('store');
+
+		const { res, body } = await call({ interval: 'monthly' });
+
+		expect(res.status).toBe(409);
+		expect(body.error).toBe('managed_in_store');
+		expect(createSubscriptionCheckout).not.toHaveBeenCalled();
+	});
 });
 
 describe('POST /api/v1/org/billing/checkout with an interval', () => {

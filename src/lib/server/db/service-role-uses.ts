@@ -212,5 +212,10 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     path: 'src/lib/server/cloud/host-link-db.ts — linkDb (route /api/v1/hosts/[id]/token)',
     why: "A headless host (npx feega host) runs on the owner's machine for weeks and holds no Supabase session, so no JWT exists on this path. The caller proves itself with an ed25519 signature, made with the private key whose public half was registered at pairing, over the host id, the action and a timestamp that must be within a minute. The route reads the one hosts row of the id in the URL, checks the signature against that row's public_key, refuses a revoked host, an unpaired one and one with remote access off, and writes only last_seen_at, version and platform of that row. org_id and the owner come from the row, never from the request.",
     tables: ['hosts']
+  },
+  {
+    path: 'src/routes/api/v1/billing/revenuecat — storeSubscriptionPort (route POST /api/v1/billing/revenuecat)',
+    why: "RevenueCat calls this webhook from its servers when a store subscription changes: no user and no JWT exist, and billing_store_subscriptions grants the authenticated role select only. The route refuses any request whose Authorization header is not the REVENUECAT_WEBHOOK_SECRET bearer, then reads and writes the one row of the org named in the event's app_user_id (a UUID; anything else is ignored), skips events whose store is Stripe, and moves a row between two orgs only on a TRANSFER event. The org id comes from the secret-authenticated RevenueCat payload, never from a user request.",
+    tables: ['billing_store_subscriptions']
   }
 ] as const;

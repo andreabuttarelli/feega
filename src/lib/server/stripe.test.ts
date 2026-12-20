@@ -432,8 +432,9 @@ describe('createSubscriptionCheckout', () => {
 			managed_payments: { enabled: true },
 			success_url: 'https://app/return?ok=1',
 			cancel_url: 'https://app/return?cancel=1',
-			subscription_data: { metadata: { app: 'feega', org_id: 'org_1', credits: '500' }, trial_period_days: 7 },
-			metadata: { app: 'feega', org_id: 'org_1' }
+			client_reference_id: 'org_1',
+			subscription_data: { metadata: { app: 'feega', org_id: 'org_1', app_user_id: 'org_1', credits: '500' }, trial_period_days: 7 },
+			metadata: { app: 'feega', org_id: 'org_1', app_user_id: 'org_1' }
 		});
 	});
 

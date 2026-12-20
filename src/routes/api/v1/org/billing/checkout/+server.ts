@@ -13,6 +13,8 @@ import { appOrigin } from '$lib/server/app-url';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Db } from '$lib/server/db/client';
 import { TRIAL_DAYS } from '$lib/server/subscription/entitlements';
+import { Channel } from '$lib/server/subscription/paid-source';
+import { sellingBlock } from '$lib/server/subscription/paid-source-db';
 
 import { CHECKOUT_LINK, statusForFailure } from '@feega/api-contracts';
 
@@ -68,6 +70,9 @@ export const POST: RequestHandler = async ({ request, url }) => {
   }
   if (billing.subscriptionId) {
     return refuse('already_subscribed', { app_billing_url: appBillingUrl });
+  }
+  if (await sellingBlock(supabase as unknown as Db, orgId, Channel.Web)) {
+    return refuse('managed_in_store', { app_billing_url: appBillingUrl });
   }
 
   try {
