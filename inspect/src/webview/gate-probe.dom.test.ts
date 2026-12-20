@@ -52,6 +52,29 @@ describe('signedOutLanding', () => {
     expect(document.querySelector('iframe')).toBeNull();
   });
 
+  it('unloads the page once it has answered, so no route stays alive between probes', async () => {
+    const { land, close } = signedOutLanding('http://127.0.0.1:5000/', { settleMs: SETTLE_MS, timeoutMs: 500 });
+    const landed = land('/dashboard');
+    const frame = document.querySelector('iframe')!;
+
+    hear({ type: BRIDGE_READY, path: '/dashboard' });
+    await landed;
+
+    expect(frame.getAttribute('src')).toBe('about:blank');
+    close();
+  });
+
+  it('unloads the page when it never answers', async () => {
+    const { land, close } = signedOutLanding('http://127.0.0.1:5000/', { settleMs: SETTLE_MS, timeoutMs: 40 });
+    const landed = land('/slow');
+    const frame = document.querySelector('iframe')!;
+
+    await landed;
+
+    expect(frame.getAttribute('src')).toBe('about:blank');
+    close();
+  });
+
   it('puts the page to rest as soon as it answers, so its animations do not run unseen', async () => {
     const { land, close } = signedOutLanding('http://127.0.0.1:5000/', { settleMs: SETTLE_MS, timeoutMs: 500 });
     const landed = land('/dashboard');
