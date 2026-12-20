@@ -15,7 +15,7 @@ enum Mode {
 }
 
 export default function Connect() {
-  const { use, useDemo, api } = useApp();
+  const { use, tryDemo, api } = useApp();
   const router = useRouter();
   const [mode, setMode] = useState(Mode.Pick);
   const [hosts, setHosts] = useState<Host[]>([]);
@@ -79,7 +79,7 @@ export default function Connect() {
       <Text style={styles.section}>Feega Cloud</Text>
       {cloud.length ? cloud : <Text style={styles.hint}>No Cloud machines.</Text>}
 
-      <Button label="Try the demo" look={ButtonLook.Quiet} onPress={() => (useDemo(), router.replace('/'))} />
+      <Button label="Try the demo" look={ButtonLook.Quiet} onPress={() => (tryDemo(), router.replace('/'))} />
       {note ? <Text style={styles.hint}>{note}</Text> : null}
     </ScrollView>
   );

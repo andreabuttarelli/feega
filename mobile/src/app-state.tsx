@@ -30,7 +30,7 @@ type AppState = {
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
   use: (connection: Connection) => Promise<void>;
-  useDemo: () => void;
+  tryDemo: () => void;
   leave: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -123,7 +123,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setOnboarded(true);
       },
       use,
-      useDemo: () => setDemo(true),
+      tryDemo: () => setDemo(true),
       leave: async () => {
         setDemo(false);
         setConnection(null);

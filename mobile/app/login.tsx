@@ -3,6 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { AUTH_REDIRECT, sessionFromCallback } from '../src/auth/callback';
+import { useApp } from '../src/app-state';
 import { supabase } from '../src/auth/supabase';
 import { color, font, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
@@ -29,6 +30,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
   const incoming = Linking.useURL();
+  const { tryDemo } = useApp();
 
   useEffect(() => {
     if (incoming && incoming.startsWith(AUTH_REDIRECT)) {
@@ -68,6 +70,7 @@ export default function Login() {
         <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={color.text3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
         <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
       </View>
+      <Button label="Try the demo" look={ButtonLook.Quiet} onPress={tryDemo} />
       {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
   );
