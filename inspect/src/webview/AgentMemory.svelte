@@ -65,7 +65,7 @@
           <span class="line">{row.line}</span>
           <span class="meta">{row.taint}</span>
           <span class="actions">
-            <button type="button" data-testid="memory-allow" onclick={() => decide(row.id, true)}>Allow</button>
+            <button type="button" class="allow" data-testid="memory-allow" onclick={() => decide(row.id, true)}>Allow</button>
             <button type="button" data-testid="memory-deny" onclick={() => decide(row.id, false)}>Deny</button>
           </span>
         </div>
@@ -184,21 +184,30 @@
 
   .actions {
     display: flex;
-    gap: 8px;
+    gap: 6px;
+    justify-content: flex-end;
     padding-top: 4px;
   }
 
   .actions button {
-    padding: 0;
-    border: 0;
+    height: var(--ui-hit, 28px);
+    padding: 0 12px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
     background: none;
-    color: var(--ui-text-2);
+    color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-sm);
     cursor: pointer;
   }
 
   .actions button:hover {
-    color: var(--ui-text);
+    background: var(--ui-input-hover);
+  }
+
+  .actions button.allow {
+    border-color: transparent;
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
   }
 </style>

@@ -55,6 +55,9 @@ import { navHost } from '../src/host/nav/nav-host.ts';
 import { Audience } from '../src/host/data/data-model.ts';
 import { profileHost, type AnswerInput, type ProfileView } from '../src/host/onboarding-profile.ts';
 import { memoryProfileStore } from '../src/host/profile-store.ts';
+import { memoryHost } from '../src/host/memory/memory-host.ts';
+import { routineHost } from '../src/host/routines/host.ts';
+import { rowOf } from '../src/host/routines/rows.ts';
 import { profileChoices } from '../src/host/profile-usage.ts';
 import { startFor } from '../../src/lib/onboarding/profile.ts';
 import { Decision } from '../src/host/content/publish-policy.ts';
@@ -141,7 +144,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -355,6 +358,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         policy: { get: () => aiPolicy, set: (next) => (aiPolicy = next) },
         store: { load: () => aiStored, save: (records) => void (aiStored = records) },
         now: Date.now,
+        ...(options.approvalExpiryMs && { approvalExpiryMs: () => options.approvalExpiryMs! }),
         newId: randomUUID,
         created: () => undefined,
         configured: () => undefined,
@@ -386,6 +390,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     reply({ kind: ToView.Design, items: viewOf(await edits.designScan()) });
     await drift.show();
   };
+  const agentMemory = memoryHost({ root: () => appRoot, chat: () => null, confirm: async () => false, now: Date.now, newId: () => randomUUID().slice(0, 8), waitMs: 1 });
+  const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never });
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
     if (visitor && !gate.check(visitor, m).ok) {
       refusals.push(m.kind);
@@ -452,6 +458,20 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await history();
       await appShown();
       await variantsShown(out.ok ? undefined : out.reason);
+    }
+    const memoryAsk = m as unknown as Extract<HostMessage, { kind: ToHost.MemoryAsk | ToHost.MemorySave | ToHost.MemoryDecide }>;
+    if (memoryAsk.kind === ToHost.MemoryAsk) {
+      reply({ kind: ToView.Memory, memory: await agentMemory.view(memoryAsk.slug) });
+    }
+    if (memoryAsk.kind === ToHost.MemorySave) {
+      reply({ kind: ToView.Memory, memory: await agentMemory.edit(memoryAsk) });
+    }
+    if (memoryAsk.kind === ToHost.MemoryDecide) {
+      await agentMemory.decide(memoryAsk.id, memoryAsk.approve);
+      reply({ kind: ToView.Memory, memory: await agentMemory.view(memoryAsk.slug) });
+    }
+    if (m.kind === ToHost.RoutinesList) {
+      reply({ kind: ToView.Routines, routines: (await routines.list()).map(rowOf) });
     }
     if (m.kind === ToHost.ProposalsList) {
       await proposalsShown();
