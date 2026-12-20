@@ -44,13 +44,14 @@ body {
   --ui-input: color-mix(in srgb, var(--ui-text) 9%, var(--ui-panel));
   --ui-backdrop: color-mix(in srgb, var(--ui-text) 6%, var(--ui-bg));
   --ui-canvas-bg: color-mix(in srgb, #9a8a6a 9%, var(--ui-bg));
+  --ui-menu: color-mix(in srgb, var(--ui-text) 5%, var(--ui-panel));
   --ui-float: color-mix(in srgb, var(--ui-panel) 92%, transparent);
 }
 
 body.vscode-dark,
 body.vscode-high-contrast {
-  --ui-bg: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 80%, #000000);
-  --ui-panel: color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background)) 80%, #000000);
+  --ui-bg: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 60%, #000000);
+  --ui-panel: color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background)) 60%, #000000);
   --ui-thumb: #5a5a5e;
   --ui-thumb-ink: #ffffff;
   --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgb(204 204 204 / 0.6)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -123,7 +124,7 @@ input[type='color'] {
   min-width: 160px;
   padding: 4px;
   border-radius: var(--ui-radius-md);
-  background: var(--ui-panel);
+  background: var(--ui-menu);
   box-shadow: 0 0 0 1px var(--ui-divider), 0 12px 32px rgb(0 0 0 / 0.28);
   color: var(--ui-text);
   font-size: var(--ui-text-sm);
