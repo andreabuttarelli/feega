@@ -88,10 +88,10 @@
     }
   };
 
-  const PHONE_WINDOW_WIDTH = 840;
+  const WINDOW_WIDTH = 840;
 
   let mounted = $state(false);
-  let stageWidth = $state(PHONE_WINDOW_WIDTH);
+  let stageWidth = $state(WINDOW_WIDTH);
   let active = $state<ViewId>('teams');
 
   const meta = $derived(VIEW_META[active]);
@@ -107,7 +107,7 @@
     <p>agents build custom database views, charts, and dashboards inside your editor.</p>
   </header>
 
-  <div class="stage" bind:clientWidth={stageWidth} style:--phone-scale={stageWidth / PHONE_WINDOW_WIDTH}>
+  <div class="stage" bind:clientWidth={stageWidth} style:--scale={stageWidth / WINDOW_WIDTH}>
     <div class="window">
       <div class="titlebar" aria-hidden="true">
         <i class="r"></i><i class="y"></i><i class="g"></i>
@@ -306,22 +306,25 @@
   }
 
   .stage {
-    display: grid;
-    padding: 24px 0 0 24px;
+    position: relative;
+    aspect-ratio: 840 / 500;
     overflow: hidden;
     border-radius: 16px;
     background: #111;
   }
 
   .window {
+    position: absolute;
+    inset: 0 auto auto 0;
     display: grid;
     grid-template-rows: 26px minmax(0, 1fr);
-    width: calc(100% + 96px);
-    min-height: calc(100% + 28px);
+    width: 840px;
+    height: 500px;
     overflow: hidden;
+    transform: scale(var(--scale));
+    transform-origin: top left;
     border-radius: 10px 0 0 0;
     background: #181818;
-    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62);
   }
 
   .titlebar {
@@ -352,8 +355,7 @@
 
   .chrome {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: 164px minmax(0, 1fr);
     min-height: 0;
     overflow: hidden;
   }
@@ -464,12 +466,6 @@
     gap: 14px;
     min-width: 0;
     padding: 14px;
-  }
-
-  .panel-top,
-  .kpis,
-  .funnel {
-    margin-right: 104px;
   }
 
   .panel-top {
@@ -749,38 +745,20 @@
     background: #ff5100;
   }
 
+  .sidebar {
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
   @media (max-width: 719px) {
     .stage {
-      position: relative;
-      aspect-ratio: 840 / 500;
-      padding: 0;
+      aspect-ratio: 370 / 270;
+      background: #1a1a1a;
     }
 
     .window {
-      position: absolute;
-      inset: 0 auto auto 0;
-      width: 840px;
-      height: 500px;
-      min-height: 0;
-      transform: scale(var(--phone-scale));
-      transform-origin: top left;
-    }
-  }
-
-  @media all {
-    .chrome {
-      grid-template-columns: 164px minmax(0, 1fr);
-      gap: 0;
-    }
-
-    .sidebar {
-      border-right: 1px solid rgba(255, 255, 255, 0.06);
-    }
-
-    .panel-top,
-    .kpis,
-    .funnel {
-      margin-right: 104px;
+      inset: 24px auto auto 20px;
+      transform: scale(0.55);
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62);
     }
   }
 
@@ -788,22 +766,6 @@
     .views-box {
       grid-row: span 2;
       grid-template-rows: subgrid;
-    }
-
-    .stage {
-      padding: 32px 0 0 32px;
-    }
-
-    .window {
-      width: calc(100% + 112px);
-      min-height: calc(100% + 32px);
-      border-radius: 12px 0 0 0;
-    }
-
-    .panel-top,
-    .kpis,
-    .funnel {
-      margin-right: 120px;
     }
   }
 </style>

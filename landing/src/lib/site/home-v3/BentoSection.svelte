@@ -12,27 +12,27 @@
 <section class="bento" id="bento" aria-labelledby="bento-title">
   <Head id="bento" title="built for your team, your tools, and your stack" lead="bring your own provider, connect your apps, collaborate over a secure relay, and keep full control of your code." />
 
-  <Cell span="three" title="works with any provider" copy="bring claude, codex, antigravity, opencode, pi, and more.">
+  <Cell span="three" phone={{ width: 564, height: 369 }} title="works with any provider" copy="bring claude, codex, antigravity, opencode, pi, and more.">
     <ProvidersUi />
   </Cell>
 
-  <Cell span="three" title="connected to your apps" copy="proactive agents read analytics, issues, and designs, and push changes straight back.">
+  <Cell span="three" phone={{ width: 572, height: 293 }} title="connected to your apps" copy="proactive agents read analytics, issues, and designs, and push changes straight back.">
     <ConnectorsUi />
   </Cell>
 
-  <Cell span="four" title="built for teams. remote &amp; real-time" copy="share local projects over an encrypted E2E relay, edit together live, and let clients update copy in studios.">
+  <Cell span="four" phone={{ width: 880, height: 322 }} title="built for teams. remote &amp; real-time" copy="share local projects over an encrypted E2E relay, edit together live, and let clients update copy in studios.">
     <TeamRelayUi />
   </Cell>
 
-  <Cell span="two" title="talk to your canvas" copy="speak edits out loud while you inspect.">
+  <Cell span="two" phone={{ width: 520, height: 200 }} title="talk to your canvas" copy="speak edits out loud while you inspect.">
     <TalkCell />
   </Cell>
 
-  <Cell span="three" title="open source. local-first" copy="runs directly on your machine with zero lock-in, or self-host it wherever you want.">
+  <Cell span="three" phone={{ width: 568, height: 192 }} title="open source. local-first" copy="runs directly on your machine with zero lock-in, or self-host it wherever you want.">
     <RepoUi />
   </Cell>
 
-  <Cell span="three" title="runs on your stack" copy="your editor, your framework, your styles. no migration required.">
+  <Cell span="three" phone={{ width: 520, height: 120 }} title="runs on your stack" copy="your editor, your framework, your styles. no migration required.">
     <StackUi />
   </Cell>
 </section>

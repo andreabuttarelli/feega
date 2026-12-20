@@ -3,12 +3,11 @@
 
   export type Span = 'two' | 'three' | 'four' | 'full';
 
-  const PHONE_VISUAL_WIDTH = 560;
-  const PHONE_VISUAL_HEIGHT = 360;
+  type PhoneSize = { width: number; height: number };
 
-  let visualWidth = $state(PHONE_VISUAL_WIDTH);
+  let { title, copy, span = 'three', phone, children }: { title: string; copy: string; span?: Span; phone: PhoneSize; children: Snippet } = $props();
 
-  let { title, copy, span = 'three', children }: { title: string; copy: string; span?: Span; children: Snippet } = $props();
+  let visualWidth = $state(0);
 </script>
 
 <article class="cell {span}">
@@ -16,7 +15,7 @@
     <h3>{title}</h3>
     <p>{copy}</p>
   </header>
-  <div class="visual" bind:clientWidth={visualWidth} style:--phone-scale={visualWidth / PHONE_VISUAL_WIDTH}>
+  <div class="visual" bind:clientWidth={visualWidth} style:--scale={visualWidth / phone.width} style:--pw={phone.width} style:--ph={phone.height}>
     <div class="scaler">{@render children()}</div>
   </div>
 </article>
@@ -65,17 +64,21 @@
   }
 
   @media (max-width: 899px) {
+    .cell {
+      grid-template-rows: auto auto;
+    }
+
     .visual {
       display: block;
-      aspect-ratio: 560 / 360;
+      aspect-ratio: var(--pw) / var(--ph);
     }
 
     .scaler {
       display: grid;
       align-items: stretch;
-      width: 560px;
-      height: 360px;
-      transform: scale(var(--phone-scale));
+      width: calc(var(--pw) * 1px);
+      height: calc(var(--ph) * 1px);
+      transform: scale(var(--scale));
       transform-origin: top left;
     }
   }
