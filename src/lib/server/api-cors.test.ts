@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { corsPreflight, withCors } from './api-cors';
+import { corsPreflight, mobileWebOrigins, withCors } from './api-cors';
 
 const API = new URL('https://feega.app/api/v1/me/root');
 const ROUTE = new URL('https://feega.app/p/p1/c/c1/assets/a1');
@@ -44,6 +44,34 @@ describe('the server answers the native bundles across origins', () => {
       expect(headers.get('access-control-allow-credentials')).toBeNull();
       expect(headers.get('access-control-allow-origin')).not.toBe('*');
     }
+  });
+});
+
+describe('the mobile web build reads the API from its own origin', () => {
+  const origins = mobileWebOrigins(undefined);
+
+  it('defaults to the local Expo web ports', () => {
+    expect(origins).toEqual(['http://localhost:8099', 'http://localhost:8081']);
+  });
+
+  it('is set by MOBILE_WEB_ORIGINS when the deployment names its own', () => {
+    expect(mobileWebOrigins('https://m.feega.app, http://localhost:8082')).toEqual(['https://m.feega.app', 'http://localhost:8082']);
+  });
+
+  it.each(['me/bootstrap', 'projects', 'hosts', 'hosts/h1/attach'])('answers the preflight for %s with the bearer header', (path) => {
+    const request = new Request(`https://oh.feega.app/api/v1/${path}`, { method: 'OPTIONS', headers: { origin: 'http://localhost:8099', 'access-control-request-headers': 'authorization,content-type' } });
+    const answer = corsPreflight(request, origins);
+
+    expect(answer?.status).toBe(204);
+    expect(answer?.headers.get('access-control-allow-origin')).toBe('http://localhost:8099');
+    expect(answer?.headers.get('access-control-allow-headers')).toContain('authorization');
+    expect(answer?.headers.get('access-control-allow-credentials')).toBeNull();
+  });
+
+  it('keeps a page on another local port out', () => {
+    const request = new Request('https://oh.feega.app/api/v1/projects', { method: 'OPTIONS', headers: { origin: 'http://localhost:3000' } });
+
+    expect(corsPreflight(request, origins)).toBeNull();
   });
 });
 

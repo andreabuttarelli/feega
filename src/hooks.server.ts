@@ -16,7 +16,7 @@ import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { isCsrfForbidden } from '$lib/server/csrf';
 import { crossOriginIsolation } from '$lib/server/cloud/isolation';
 import { redirectFor } from '$lib/server/host-redirects';
-import { corsPreflight, extraOrigins, withCors } from '$lib/server/api-cors';
+import { corsPreflight, extraOrigins, mobileWebOrigins, withCors } from '$lib/server/api-cors';
 import { SessionSource, bearerSession, bearerTokenOf, sessionSourceOf } from '$lib/server/bearer-session';
 import { landingUrlFor } from '$lib/marketing';
 import type { RequestEvent } from '@sveltejs/kit';
@@ -60,7 +60,7 @@ function validSessionCookies(cookies: { name: string; value: string }[]) {
 const PERMANENT_REDIRECT = 308;
 
 const cors: Handle = async ({ event, resolve }) => {
-  const extra = extraOrigins(privateEnv.API_EXTRA_ORIGINS);
+  const extra = [...extraOrigins(privateEnv.API_EXTRA_ORIGINS), ...mobileWebOrigins(privateEnv.MOBILE_WEB_ORIGINS)];
   const preflight = corsPreflight(event.request, extra);
   if (preflight) {
     return preflight;
