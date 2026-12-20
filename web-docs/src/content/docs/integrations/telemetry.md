@@ -91,6 +91,8 @@ Sent once per session with `project_detected`.
 | `mcp_session` | An MCP client connected, to `npx feega mcp` or to `oh.feega.app/mcp`. | `agent` (the client, normalised to a known name or `other`; never the raw name or version) |
 | `setup_applied`, `setup_failed`, `skill_hint_shown`, `skill_installed`, `plugin_installed` | Project setup and skills. | `error_class` on failure |
 | `support_action` | A support link was used. | `item` |
+| `home_scan` | `npx feega` scanned common code folders for the home screen. | `found_bucket`: a count range of the apps found, never names or paths |
+| `preview_signed_in` | You signed in to the app inside the preview. | `action` (`sign_in_page` or `browser_sync`), `choice` (the browser family, for `browser_sync`) |
 | `error_host`, `error_webview` | An unhandled exception, reported once per session for each distinct error. | `error_class`, `area`; webview errors, and Cloud boot errors, also `error_hint`: the name of the source file and the message cut to 120 characters, with paths, URLs, emails and numbers removed |
 
 ## Field values
@@ -121,12 +123,18 @@ All values are fixed lists or short identifiers, never free text.
 | `launched_by` | What started Feega: an orchestrator (`orca`, `conductor`), an agent (`claude_code`, `cursor`, `codex`, `gemini`), a terminal or editor (`warp`, `zed`, `jetbrains`, `vscode`) or `terminal`. Read from the presence of the tool's environment variables, never their values. Setting `FEEGA_SOURCE` to one of these names overrides the detection. |
 | `lines_added`, `lines_removed`, `files_count`, `diff_count`, `message_count`, `tool_count`, `prop_count` | Numbers only. |
 
+Where it goes: the Feega server, which stores the events in a Supabase database. The [privacy policy](https://www.feega.app/privacy) covers the legal basis and your rights.
+
 Events are batched, sent every few minutes and when the session ends. A failed send is retried with
 the next batch and never slows the editor.
 
 ## What is never collected
 
 Code, class names, property values, text, file names and paths (only the extension of a changed file), folder names, URLs, commit messages, branch names of private repositories, prompts and agent replies, your account or email. A repository name is sent only as described under project details.
+
+## First-run notice
+
+The first time you run `npx feega`, and the first time the editor opens, Feega shows one line saying it sends anonymous usage stats and how to turn them off. Each shows once per machine and never blocks anything. It is not shown when telemetry is already off or in CI.
 
 ## Turn it off
 

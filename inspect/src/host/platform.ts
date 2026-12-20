@@ -36,6 +36,8 @@ export enum Stored {
   SkillHint = 'feegaInspect.skillHint',
   SkillHintShown = 'feegaInspect.skillHintShown',
   SkillInstalledSent = 'feegaInspect.skillInstalledSent',
+  TelemetryNoticeTerminal = 'feegaInspect.telemetryNoticeTerminal',
+  TelemetryNoticeEditor = 'feegaInspect.telemetryNoticeEditor',
   AiPolicy = 'feegaInspect.aiPolicy',
   AiChats = 'feegaInspect.aiChats',
   SignInChoice = 'feegaInspect.signInChoice',

@@ -53,7 +53,9 @@ React, Next.js, Svelte, SvelteKit, Vue, Astro and plain HTML, with Tailwind or C
 
 ## Privacy
 
-Works without an account. Sign in to unlock sync and sharing. Your code never leaves your machine.
+Works without an account. Sign in to unlock sync and sharing. Your code and file contents stay on your machine. Feega sends anonymous usage stats, listed below and in [the telemetry docs](https://docs.feega.app/integrations/telemetry/). Turn them off with `FEEGA_TELEMETRY=0` or the `feegaInspect.telemetry` setting.
+
+The first run shows a one-line notice about this, once.
 
 ## Telemetry
 

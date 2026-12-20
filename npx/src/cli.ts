@@ -10,6 +10,7 @@ import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
 import { friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
+import { NoticeSurface, TERMINAL_NOTICE, noticeOnce } from '../../inspect/src/host/telemetry-notice';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
@@ -444,6 +445,9 @@ async function main(): Promise<number> {
       say(`feega: preview of ${started.upstream} on ${started.url}`);
     }
     say(readyLine(editor.url));
+    if (await noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env })) {
+      say(TERMINAL_NOTICE);
+    }
     const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
     if (tip) {
       say(tip);

@@ -899,6 +899,7 @@ export enum ToView {
   Support = 'support',
   Agents = 'agents',
   SkillHint = 'skill-hint',
+  TelemetryNotice = 'telemetry-notice',
   ImageSaved = 'image-saved',
   Wiring = 'wiring',
   Classes = 'classes',
@@ -1385,6 +1386,7 @@ export type ViewMessage =
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
   | { kind: ToView.SkillHint; command: string }
+  | { kind: ToView.TelemetryNotice; text: string }
   | { kind: ToView.ImageSaved; url: string }
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }

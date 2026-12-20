@@ -37,5 +37,5 @@ export const DOWNLOAD_PAGE = {
     heading: 'requirements',
     items: [VSCODE_REQUIREMENT, 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro or Vite', 'Tailwind or plain CSS', 'macOS, Windows or Linux']
   },
-  privacy: 'runs locally. account optional. sends nothing.'
+  privacy: 'runs locally. account optional. anonymous usage stats, easy to turn off.'
 } as const;

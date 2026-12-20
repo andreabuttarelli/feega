@@ -188,6 +188,7 @@
   import { TASKS, taskTextOf } from './onboarding-tasks';
   import StarPrompt from './StarPrompt.svelte';
   import { STAR_URL, starVisible } from '../star-prompt';
+  import { TELEMETRY_DOCS_URL } from '../telemetry-docs';
   import ServerPopover from './ServerPopover.svelte';
   import SignInDialog from './SignInDialog.svelte';
   import SignInMenu from './SignInMenu.svelte';
@@ -800,6 +801,7 @@ import { canvasSurface } from './canvas-surface';
   let layers = $state<LayerNode[]>([]);
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
+  let telemetryNotice = $state<string | null>(null);
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
   let editorMode = $state<EditorMode>(DEFAULT_EDITOR_MODE);
@@ -871,6 +873,7 @@ import { canvasSurface } from './canvas-surface';
     [
       noSource && !noSourceDismissed && CanvasNotice.NoSource,
       skillHint && CanvasNotice.SkillHint,
+      telemetryNotice && CanvasNotice.TelemetryNotice,
       fontNotice && CanvasNotice.MissingFont,
       remoteWrite && CanvasNotice.RemoteWrite,
       (problem || saved || warning) && CanvasNotice.Status
@@ -2965,6 +2968,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask), replayFlow: flows.replayWhenFree }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
+    [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
     [ToView.ExternalShot]: (m) => externalShots.answer(m.id, m.shot),
@@ -4870,6 +4874,13 @@ import { canvasSurface } from './canvas-surface';
             <button type="button" class="link" data-action="skill-hint-never" onclick={() => (toHost({ kind: ToHost.SkillHintNever }), (skillHint = null))}>Don't show again</button>
             <button type="button" class="link" data-action="skill-hint-dismiss" onclick={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))}>Dismiss</button>
             <CloseButton onclose={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.TelemetryNotice}
+          <div class="notice telemetrynotice" data-testid="telemetry-notice">
+            <span>{telemetryNotice}</span>
+            <button type="button" class="link" data-action="telemetry-notice-learn" onclick={() => external.link(TELEMETRY_DOCS_URL)}>Turn off</button>
+            <CloseButton onclose={() => (telemetryNotice = null)} />
           </div>
         {/if}
         {#if id === CanvasNotice.MissingFont && fontNotice}

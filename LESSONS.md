@@ -2158,6 +2158,9 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 **Signal:** `vitest` fails on `@vivari/core/dist/assets` or `./.svelte-kit/tsconfig.json`, or `Unknown file extension ".svelte"` for `@lucide/svelte`. **Cause:** the root `vite.config.ts` needs a built `@vivari/core` and the root `tsconfig.json` extends a generated file. **Move:** `npm ci`, then `npx svelte-kit sync`, and run from `inspect/` with an untracked config that only sets `include` (`src/**/*.test.ts`), and for DOM tests the `svelte()` plugin, `environment: 'jsdom'` and `server.deps.inline: [/@lucide/]`.
 
 
+## Root `npm ci` fails on the lock, or half-installs on a full disk
+**Signal:** `npm ci` exits with `Missing: @feega/host-client@0.0.0 from lock file`, or `npm install` prints `TAR_ENTRY_ERROR ENOSPC` and `node_modules/@vivari/core/dist` is missing. **Move:** for the first, `npm install --ignore-scripts --no-package-lock` (the lock stays untouched). For the second, `df -h /System/Volumes/Data`, `npm cache clean --force`, `rm -rf node_modules`, install again; a partial tree never repairs itself.
+
 ## Play mode stutters on a page that mutates all the time
 **Signal:** play mode scrolls at 4 fps at 4x CPU while the same page in plain Chromium holds 30 to 60, and a trace shows `TimerFire` of 160 ms from `bridge.js` plus hundreds of `feega:tree:result` messages of ~440 KB. **Move:** the layers tree was rebuilt every 150 ms on an animated page and posted to the panel, from frames at rest too. Rest frames (`feega:rest`) hold the animation loop, the tree and the link scan, and the tree wait grows with its build time. Reproduce with `inspect/test/landing-perf.mts` (`ONLY=play,canvas`, `THROTTLES=1,4`, set `PANEL_PORT` when other agents run the harness) and `landing-play-frames.mts` for the frame strip.
 
