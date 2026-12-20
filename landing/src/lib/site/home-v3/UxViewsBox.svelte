@@ -89,12 +89,22 @@
   };
 
   const WINDOW_WIDTH = 840;
+  const WINDOW_HEIGHT = 500;
+  const STAGE_INSET = 28;
+  const CROP_OVERSHOOT = 1.06;
 
   let mounted = $state(false);
   let stageWidth = $state(WINDOW_WIDTH);
+  let stageHeight = $state(WINDOW_HEIGHT);
   let active = $state<ViewId>('teams');
 
   const meta = $derived(VIEW_META[active]);
+  const fitScale = $derived(
+    Math.max(
+      ((stageWidth - STAGE_INSET) / WINDOW_WIDTH) * CROP_OVERSHOOT,
+      ((stageHeight - STAGE_INSET) / WINDOW_HEIGHT) * CROP_OVERSHOOT
+    )
+  );
 
   onMount(() => {
     mounted = true;
@@ -107,7 +117,7 @@
     <p>agents build custom database views, charts, and dashboards inside your editor.</p>
   </header>
 
-  <div class="stage" bind:clientWidth={stageWidth} style:--scale={stageWidth / WINDOW_WIDTH}>
+  <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight} style:--scale={fitScale}>
     <div class="window">
       <div class="titlebar" aria-hidden="true">
         <i class="r"></i><i class="y"></i><i class="g"></i>
@@ -310,12 +320,14 @@
     aspect-ratio: 840 / 500;
     overflow: hidden;
     border-radius: 16px;
-    background: #111;
+    background-color: var(--ux-stage-color);
+    background-image: var(--ux-stage-dots);
+    background-size: var(--ux-stage-dot-size) var(--ux-stage-dot-size);
   }
 
   .window {
     position: absolute;
-    inset: 0 auto auto 0;
+    inset: 28px auto auto 28px;
     display: grid;
     grid-template-rows: 26px minmax(0, 1fr);
     width: 840px;
@@ -752,7 +764,6 @@
   @media (max-width: 719px) {
     .stage {
       aspect-ratio: 370 / 270;
-      background: #1a1a1a;
     }
 
     .window {
@@ -763,6 +774,10 @@
   }
 
   @media (min-width: 1100px) {
+    .stage {
+      aspect-ratio: auto;
+    }
+
     .views-box {
       grid-row: span 2;
       grid-template-rows: subgrid;

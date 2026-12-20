@@ -55,6 +55,9 @@
   }
 
   .row.bottom {
+    --ux-stage-color: #111;
+    --ux-stage-dots: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    --ux-stage-dot-size: 18px;
     margin-top: 52px;
     row-gap: 52px;
   }

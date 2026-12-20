@@ -545,6 +545,8 @@
   }
 
   .chat {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
     height: 100%;
@@ -552,8 +554,15 @@
   }
 
   .chat :global([data-testid='ai-panel']) {
+    flex: 1;
+    min-height: 0;
     height: 100%;
     padding-bottom: 10px;
+  }
+
+  .chat :global(.dock) {
+    flex: none;
+    margin-top: auto;
   }
 
   .chat :global([data-testid='ai-thread']) {

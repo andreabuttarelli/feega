@@ -348,9 +348,9 @@
     padding: 36px 20px 48px;
     overflow: hidden;
     border-radius: 16px;
-    background-color: #111;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-    background-size: 18px 18px;
+    background-color: var(--ux-stage-color);
+    background-image: var(--ux-stage-dots);
+    background-size: var(--ux-stage-dot-size) var(--ux-stage-dot-size);
   }
 
   .deck {
