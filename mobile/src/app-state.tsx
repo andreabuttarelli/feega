@@ -2,12 +2,14 @@ import type { Session } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
+import { fetchAccount, Reach, type AccountReach } from './account';
 import { supabase } from './auth/supabase';
+import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { FixtureTransport } from './transport/fixture';
 import { Hub, type Source } from './transport/hub';
 import { pair } from './transport/host-pair';
-import { attachHost, relayLinkOf, type Api } from './transport/relay';
+import { attachHost, listHosts, relayLinkOf, type Api } from './transport/relay';
 import { openSocket } from './transport/socket-link';
 import type { Transport } from './transport/types';
 
@@ -27,6 +29,7 @@ type AppState = {
   onboarded: boolean;
   session: Session | null;
   demo: boolean;
+  account: AccountReach | null;
   transport: Transport | null;
   linked: { id: string; label: string }[];
   project: string | null;
@@ -60,6 +63,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [demo, setDemo] = useState(false);
   const [links, setLinks] = useState<Linked[]>([]);
   const [project, setProject] = useState<string | null>(null);
+  const [account, setAccount] = useState<AccountReach | null>(null);
 
   const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: fetch as unknown as Api['send'] } : null), [session]);
 
@@ -99,11 +103,31 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     await persisted.set(CONNECTIONS_KEY, JSON.stringify(keep));
   }, []);
 
+  const linkedProject = useCallback(
+    async (connection: Connection): Promise<string | null> => {
+      const current = api();
+      if (!current || connection.kind === ConnectionKind.Lan) {
+        return null;
+      }
+
+      try {
+        const [hosts, projects] = await Promise.all([listHosts(current), listProjects(current)]);
+        const host = hosts.find((candidate) => candidate.id === connection.hostId);
+
+        return host ? projectOfHost(host, projects) : null;
+      } catch {
+        return null;
+      }
+    },
+    [api]
+  );
+
   const use = useCallback(
     async (connection: Connection) => {
       setDemo(false);
       const transport = await connect(connection, ports());
-      const link: Linked = { id: idOf(connection), label: nameOf(connection), connection, source: { id: idOf(connection), label: nameOf(connection), transport } };
+      const project = await linkedProject(connection);
+      const link: Linked = { id: idOf(connection), label: nameOf(connection), connection, source: { id: idOf(connection), label: nameOf(connection), project, transport } };
       setLinks((current) => {
         const next = [...current.filter((existing) => existing.id !== link.id), link];
         void remember(next);
@@ -111,7 +135,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [ports, remember]
+    [ports, remember, linkedProject]
   );
 
   useEffect(() => {
@@ -137,6 +161,25 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [remember]
   );
 
+  useEffect(() => {
+    if (!session) {
+      setAccount(null);
+      return;
+    }
+
+    (async () => {
+      const first = await fetchAccount({ base: API_BASE, token: session.access_token, send: fetch as unknown as Api['send'] });
+      if (first.reach !== Reach.SignedOut) {
+        setAccount(first);
+        return;
+      }
+
+      const renewed = await supabase.auth.refreshSession();
+      const token = renewed.data.session?.access_token;
+      setAccount(token ? await fetchAccount({ base: API_BASE, token, send: fetch as unknown as Api['send'] }) : first);
+    })();
+  }, [session]);
+
   const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source)) : null), [links]);
 
   const value = useMemo<AppState>(
@@ -145,6 +188,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       onboarded,
       session,
       demo,
+      account,
       transport: demo ? demoTransport : hub,
       linked: links.map((link) => ({ id: link.id, label: connectionLabel(link.connection) })),
       project,
@@ -165,7 +209,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, demo, hub, links, project, api, use, drop]
+    [phase, onboarded, session, demo, account, hub, links, project, api, use, drop]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

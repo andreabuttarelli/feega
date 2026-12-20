@@ -19,6 +19,7 @@ export type Machine = {
   lastSeenAt: string | null;
   platform: string | null;
   version: string | null;
+  projectId: string | null;
   people: MachinePerson[];
   canManage: boolean;
 };
@@ -68,6 +69,7 @@ export async function listMachines(db: SupabaseClient, viewer: Viewer, now: Date
     lastSeenAt: host.last_seen_at,
     platform: host.platform ?? null,
     version: host.version ?? null,
+    projectId: host.project_id ?? null,
     people: members.filter((member) => member.host_id === host.id).map((member) => ({ ...person(member.user_id), role: member.role })),
     canManage: mayManageHost(host, viewer.userId, viewer.orgRole)
   }));

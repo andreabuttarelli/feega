@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { Home, agoOf, homeOf, listProjects } from './projects';
+import { Home, agoOf, homeOf, listProjects, projectOfHost } from './projects';
+
+describe('projectOfHost', () => {
+  const rows = [
+    { id: 'p1', name: 'feega-site' },
+    { id: 'p2', name: 'shop' }
+  ];
+
+  it('names the project a host is linked to', () => {
+    expect(projectOfHost({ projectId: 'p2' }, rows)).toBe('shop');
+  });
+
+  it('is null when the host has no link or the project is gone', () => {
+    expect(projectOfHost({ projectId: null }, rows)).toBeNull();
+    expect(projectOfHost({ projectId: 'p9' }, rows)).toBeNull();
+  });
+});
 
 const NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
 

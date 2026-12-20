@@ -48,6 +48,9 @@ export const homeOf = (entries: Entry[], now: number): ProjectRow[] =>
     live: entry.presence.length > 0
   }));
 
+export const projectOfHost = (host: { projectId: string | null }, projects: { id: string; name: string }[]): string | null =>
+  projects.find((project) => project.id === host.projectId)?.name ?? null;
+
 export async function listProjects(api: Api, now: number = Date.now()): Promise<ProjectRow[]> {
   const reply = await api.send(`${api.base}/api/v1/projects`, { method: 'GET', headers: { authorization: `Bearer ${api.token}` } });
   const { projects } = await reply.json();

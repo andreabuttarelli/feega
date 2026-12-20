@@ -3,7 +3,7 @@ export enum HostKind {
   Cloud = 'cloud'
 }
 
-export type Host = { id: string; name: string; kind: HostKind; online: boolean };
+export type Host = { id: string; name: string; kind: HostKind; online: boolean; projectId: string | null };
 
 export type SocketTarget = { url: string; headers?: Record<string, string> };
 
@@ -24,7 +24,7 @@ export async function listHosts(api: Api): Promise<Host[]> {
   const reply = await api.send(`${api.base}/api/v1/hosts`, { method: 'GET', headers: authorized(api) });
   const { machines } = await reply.json();
 
-  return machines.map((row: any) => ({ id: row.id, name: row.name, kind: HOST_KIND[row.kind] ?? HostKind.Own, online: row.online }));
+  return machines.map((row: any) => ({ id: row.id, name: row.name, kind: HOST_KIND[row.kind] ?? HostKind.Own, online: row.online, projectId: row.projectId ?? null }));
 }
 
 export async function attachHost(api: Api, id: string): Promise<{ url: string }> {

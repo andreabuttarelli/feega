@@ -106,6 +106,23 @@ describe('inProject', () => {
   });
 });
 
+describe('a computer linked to a project', () => {
+  it('tags its threads and proposals with that project, whatever the computer reports', async () => {
+    const linked = fake([thread('c1', 'whatever', 10)], [proposal('p1', '')]);
+    const hub = new Hub([{ id: 'mac', label: 'Studio Mac', project: 'feega-site', transport: linked.transport }]);
+
+    expect((await hub.listThreads()).map((t) => t.project)).toEqual(['feega-site']);
+    expect((await hub.proposals()).map((p) => p.project)).toEqual(['feega-site']);
+  });
+
+  it('keeps matching by the reported name when no project is linked', async () => {
+    const unlinked = fake([thread('c1', 'shop', 10)], []);
+    const hub = new Hub([{ id: 'mac', label: 'Studio Mac', project: null, transport: unlinked.transport }]);
+
+    expect((await hub.listThreads()).map((t) => t.project)).toEqual(['shop']);
+  });
+});
+
 describe('projectNames', () => {
   it('lists each project once, in order of first appearance', () => {
     expect(projectNames([thread('a', 'site', 1), thread('b', 'shop', 2), thread('c', 'site', 3)], [proposal('p', 'blog')])).toEqual(['site', 'shop', 'blog']);

@@ -1,19 +1,36 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
 import { brand, face, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 
+const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
+  [Reach.SignedOut]: 'session expired, sign in again',
+  [Reach.NoOrganization]: 'no workspace yet, create one on oh.feega.app',
+  [Reach.Offline]: 'offline, account not loaded'
+};
+
 export default function Settings() {
-  const { session, linked, demo, drop, signOut } = useApp();
+  const { session, account, linked, demo, drop, signOut } = useApp();
   const router = useRouter();
+  const known = account?.reach === Reach.Ok ? account.account : null;
 
   return (
     <View style={styles.screen}>
       <View style={styles.block}>
         <Text style={styles.key}>account</Text>
-        <Text style={styles.value}>{session?.user.email ?? 'demo'}</Text>
+        <Text style={styles.value}>{known?.name ?? session?.user.email ?? 'demo'}</Text>
+        {known ? <Text style={styles.key}>{known.email}</Text> : null}
+        {account && !known ? <Text style={styles.key}>{NOTES[account.reach as Exclude<Reach, Reach.Ok>]}</Text> : null}
       </View>
+      {known ? (
+        <View style={styles.block}>
+          <Text style={styles.key}>workspace</Text>
+          <Text style={styles.value}>{known.org}</Text>
+          <Text style={styles.key}>{known.role}</Text>
+        </View>
+      ) : null}
       <View style={styles.block}>
         <Text style={styles.key}>connected computers</Text>
         {demo ? <Text style={styles.value}>demo</Text> : null}

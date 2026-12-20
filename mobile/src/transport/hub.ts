@@ -1,10 +1,12 @@
 import { Route, type Item, type Proposal, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
-export type Source = { id: string; label: string; transport: Transport };
+export type Source = { id: string; label: string; project?: string | null; transport: Transport };
 
 const SEPARATOR = '|';
 
 const join = (source: string, id: string) => `${source}${SEPARATOR}${id}`;
+
+const projectOf = (source: Source, reported: string): string => source.project || reported || source.label;
 
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
 
@@ -32,13 +34,13 @@ export class Hub implements Transport {
   }
 
   async listThreads(): Promise<Thread[]> {
-    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: thread.project || source.label })));
+    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectOf(source, thread.project) })));
 
     return rows.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   async proposals(): Promise<Proposal[]> {
-    return this.gather(async (source) => (await source.transport.proposals()).map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: proposal.project || source.label })));
+    return this.gather(async (source) => (await source.transport.proposals()).map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: projectOf(source, proposal.project) })));
   }
 
   history(threadId: string): Promise<Item[]> {

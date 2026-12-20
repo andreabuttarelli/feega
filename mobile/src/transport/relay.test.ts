@@ -22,9 +22,16 @@ describe('listHosts', () => {
 
     expect(calls[0]).toEqual({ url: 'https://oh.feega.app/api/v1/hosts', method: 'GET', auth: 'Bearer jwt' });
     expect(hosts).toEqual([
-      { id: 'h1', name: 'Studio Mac', kind: HostKind.Own, online: true },
-      { id: 'h2', name: 'Cloud 1', kind: HostKind.Cloud, online: false }
+      { id: 'h1', name: 'Studio Mac', kind: HostKind.Own, online: true, projectId: null },
+      { id: 'h2', name: 'Cloud 1', kind: HostKind.Cloud, online: false, projectId: null }
     ]);
+  });
+
+  it('carries the project a machine is linked to', async () => {
+    const { send } = api({ '/api/v1/hosts': { machines: [{ id: 'h1', name: 'Studio Mac', kind: 'own', online: true, projectId: 'p1' }] } });
+    const [host] = await listHosts({ base: 'https://oh.feega.app', token: 'jwt', send });
+
+    expect(host.projectId).toBe('p1');
   });
 });
 
