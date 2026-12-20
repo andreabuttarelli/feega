@@ -118,9 +118,13 @@
     <div class="cards">
       <article class="card wide">
         <div class="copy">
-          {@render ring('click', WIDE_RING, false, 'blue')}
-          <h3>conversion</h3>
-          <span class="label">user studies / analytics</span>
+          <div class="title-row">
+            {@render ring('click', WIDE_RING, false, 'blue')}
+            <div class="title-text">
+              <h3>conversion</h3>
+              <span class="label">user studies / analytics</span>
+            </div>
+          </div>
           <p>
             <span class="chip blue">{#if mounted}<PersonaAvatar seed="growth-agent" color={COLOR.blue} label="growth agent" size={16} idle={Idle.Alive} />{/if}growth agent</span>
             and
@@ -285,7 +289,7 @@
     color: #ff6230;
   }
 
-  .wide .copy > .label {
+  .wide .copy .label {
     color: #5b8dff;
   }
 
@@ -513,6 +517,38 @@
     color: rgba(255, 255, 255, 0.4);
   }
 
+  @media (max-width: 899px) {
+    .wide {
+      gap: 24px;
+    }
+
+    .copy {
+      display: grid;
+      align-content: start;
+      gap: 16px;
+    }
+
+    .title-row {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .title-text {
+      display: grid;
+      gap: 8px;
+    }
+
+    .metric {
+      gap: 18px;
+    }
+
+    .text {
+      gap: 8px;
+    }
+  }
+
   @media (min-width: 810px) {
     .inner {
       width: min(100% - 48px, var(--site-max));
@@ -520,6 +556,11 @@
   }
 
   @media (min-width: 900px) {
+    .title-row,
+    .title-text {
+      display: contents;
+    }
+
     .stage {
       padding: 204px 0 112px;
     }

@@ -977,7 +977,7 @@
     padding-bottom: 12px;
   }
 
-  @media (min-width: 560px) {
+  @container design (min-width: 480px) {
     .nav-btns,
     .peers-wrap,
     .share-wrap,
@@ -1004,7 +1004,7 @@
     }
   }
 
-  @media (min-width: 1100px) {
+  @container design (min-width: 480px) {
     .box {
       padding: 28px 28px 28px 0;
     }

@@ -218,6 +218,13 @@
     aspect-ratio: 16 / 10;
   }
 
+  @media (max-width: 1099px) {
+    .window {
+      top: 8%;
+      transform: none;
+    }
+  }
+
   @media (min-width: 1100px) {
     .hero-band {
       grid-template-columns: 1fr 1fr;
