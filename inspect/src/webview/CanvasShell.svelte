@@ -10,7 +10,7 @@
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { shotOf } from './canvas-shot';
-  import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, THAW } from '../messages';
+  import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, THAW } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
@@ -55,6 +55,7 @@
     frameLabels?: 'always' | 'hover';
     onstatus?: (key: string, status: MountStatus) => void;
     reload?: Record<string, number>;
+    warm?: string | null;
     snapshots?: Record<string, Snapshot>;
     unrendered?: string[];
     refreshing?: string[];
@@ -77,7 +78,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -368,6 +369,17 @@
 
     steer(frame.key, pathOf(to));
   }
+
+  $effect(() => {
+    const path = warm;
+    if (path === null) {
+      return;
+    }
+    untrack(() => {
+      const key = frames.map((frame) => frame.key).find((one) => bridged.has(one));
+      key && post(key, { type: PREFETCH, path });
+    });
+  });
 
   function steer(key: string, path: string) {
     const id = ++navigations;

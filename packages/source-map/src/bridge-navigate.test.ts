@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { installBridge } from './bridge.js';
-import { NAVIGATE, NAVIGATED } from './client-route.js';
+import { NAVIGATE, NAVIGATED, PREFETCH } from './client-route.js';
 import { PAINTED } from './paint-signal.js';
 import { READY } from './bridge.js';
 
@@ -70,5 +70,20 @@ describe('navigating a page frame', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(locations).toEqual([]);
+  });
+});
+
+describe('warming a page the editor may open next', () => {
+  it('fetches the page and leaves the frame where it is', async () => {
+    const { win, heard, tell } = framed('design');
+    const fetched: string[] = [];
+    Object.assign(win, { fetch: (path: string) => (fetched.push(path), Promise.resolve()) });
+    heard.length = 0;
+
+    tell({ type: PREFETCH, path: '/changelog' });
+
+    expect(fetched).toEqual(['/changelog']);
+    expect(win.location.pathname).toBe('/pricing');
+    expect(heard.filter((m) => m.type === NAVIGATED)).toEqual([]);
   });
 });

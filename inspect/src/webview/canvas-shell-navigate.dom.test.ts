@@ -2,7 +2,7 @@ import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import CanvasShell from './CanvasShell.svelte';
 import { liveProps } from './live-props.svelte';
-import { BRIDGE_READY, NAVIGATE, NAVIGATED } from '../messages';
+import { BRIDGE_READY, NAVIGATE, NAVIGATED, PREFETCH } from '../messages';
 
 const ORIGIN = 'http://localhost:5173';
 const SIDE = 400;
@@ -36,7 +36,8 @@ function show(route: string) {
     onopen: () => undefined,
     onclose: () => undefined,
     card,
-    reload: {} as Record<string, number>
+    reload: {} as Record<string, number>,
+    warm: null as string | null
   });
   mounted = mount(CanvasShell as never, { target: document.body, props });
   flushSync();
@@ -154,5 +155,22 @@ describe('switching the page a device frame shows', () => {
     flushSync();
 
     expect(frame.dataset.ready).toBe('true');
+  });
+});
+
+describe('warming the page the editor may open next', () => {
+  it('asks one live frame to fetch it and leaves the frames where they are', async () => {
+    const props = show('/pricing');
+    await settled();
+    flushSync();
+    const frame = iframe()!;
+    const sent = bridged(frame);
+
+    props.warm = '/changelog';
+    flushSync();
+
+    expect(sent.filter((m) => m.type === PREFETCH)).toEqual([expect.objectContaining({ path: '/changelog' })]);
+    expect(sent.filter((m) => m.type === NAVIGATE)).toEqual([]);
+    expect(iframe()).toBe(frame);
   });
 });

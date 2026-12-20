@@ -2128,3 +2128,6 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## Talk always ends "Could not read your words"
 **Signal:** every Talk on a Mac ends Unheard, `.catch(() => null)` hides the error, the recording is intact. **Cause:** the live partial pass and the final pass converted the same `audio.caf` to the same `audio.wav`/`audio.json`; the one that finished first deleted the other's copy and whisper-cli failed. **Move:** every read gets its own temp names, and a transcription error is shown, never swallowed; `a partial read and the final one on the same recording` holds it.
+
+## The panel harness shows no pages for a Next app
+**Signal:** `page-row` never appears in `inspect/test` harness runs on a Next fixture, while SvelteKit works. **Cause:** the harness sends `ToView.App` without `project`, the webview treats it as a project switch and clears the routes it just received; SvelteKit gets them again from the runtime scan, Next does not. **Move:** send `ToHost.Routes` once after the panel opens (`page-switch-measure.mts`). Run harness scripts on your own `PANEL_PORT`: another agent holding 5999 serves you its panel.

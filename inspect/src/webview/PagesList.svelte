@@ -12,9 +12,9 @@
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void };
+  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void; onwarm?: (route: string | null) => void };
 
-  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined }: Props = $props();
+  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined, onwarm = () => undefined }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -111,6 +111,7 @@
       data-testid={node.row ? 'page-row' : 'page-folder'}
       data-route={node.row?.route}
       onclick={() => activate(at)}
+      onmouseenter={() => onwarm(node.row && !node.row.dynamic ? node.row.route : null)}
       onkeydown={(e) => onKey(e, at)}
     >
       {#if parent}

@@ -1476,6 +1476,7 @@ export const THAW = 'feega:thaw';
 export const REST = 'feega:rest';
 export const NAVIGATE = 'feega:navigate';
 export const NAVIGATED = 'feega:navigated';
+export const PREFETCH = 'feega:prefetch';
 export const PAINTED = 'feega:painted';
 export const PAGE_HEIGHT = 'feega:height';
 export const THEME = 'feega:theme';

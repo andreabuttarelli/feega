@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
-import { navigateTo, steered } from './client-route.js';
+import { navigateTo, prefetchPath, steered } from './client-route.js';
 
 const timing = { pollMs: 5, capMs: 100 };
 
@@ -76,5 +76,41 @@ describe('navigateTo', () => {
     await going;
 
     expect(steered(win)).toBe(false);
+  });
+});
+
+describe('prefetchPath', () => {
+  it('hovers a link the SvelteKit router preloads, then removes it', () => {
+    const win = pageAt('/pricing');
+    Object.assign(win, { __sveltekit_abc: {} });
+    const preloaded: string[] = [];
+    win.document.addEventListener('mousemove', (event) => {
+      const link = (event.target as Element).closest('a[data-sveltekit-preload-code]') as HTMLAnchorElement | null;
+      link && preloaded.push(new URL(link.href).pathname);
+    });
+
+    prefetchPath(win, '/changelog');
+
+    expect(preloaded).toEqual(['/changelog']);
+    expect(win.document.querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it('fetches the page itself when the app has no preloading router', () => {
+    const win = pageAt('/pricing');
+    const fetched = vi.fn(() => Promise.resolve());
+    Object.assign(win, { fetch: fetched });
+
+    prefetchPath(win, '/changelog');
+
+    expect(fetched).toHaveBeenCalledWith('/changelog', expect.objectContaining({ credentials: 'same-origin' }));
+  });
+
+  it('does not move the page', () => {
+    const win = pageAt('/pricing');
+    Object.assign(win, { fetch: () => Promise.resolve() });
+
+    prefetchPath(win, '/changelog');
+
+    expect(win.location.pathname).toBe('/pricing');
   });
 });

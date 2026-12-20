@@ -24,7 +24,7 @@ import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from '
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
 import { REST, restable } from './rest.js';
 import { LinkKind, classifyLink } from './link-guard.js';
-import { NAVIGATE, NAVIGATED, navigateTo, steered } from './client-route.js';
+import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
@@ -229,6 +229,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       navigateTo(win, request.path, (result) => arrived(request.id, result));
       mode = was;
     },
+    [PREFETCH]: (request) => prefetchPath(win, request.path),
     [CAPTURE]: (request) => {
       const answer = reply;
       captured(win, request, render).then(
