@@ -31,9 +31,12 @@ export const commonOf = (list: Styles[]): Record<string, Shared<string | number>
 
 export const kebab = (style: Record<string, string>) => Object.fromEntries(Object.entries(style).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v]));
 
+const appearanceBefore = (css: Styles, styles: Styles): Styles => Object.fromEntries(Object.keys(css).map((name) => [name, styles[name] ?? '']));
+
 export function askOf(target: Target, row: Row, value: string, token: string | undefined, context: AskContext): EditAsk {
   const { prop, side, family, value: written } = row.change(value);
   const was = previousOf(row, target.styles);
+  const css = kebab(row.preview(value));
 
   return {
     at: sourceText(target.source),
@@ -44,7 +47,8 @@ export function askOf(target: Target, row: Row, value: string, token: string | u
     token,
     rem: target.rem,
     viewport: target.viewport,
-    css: kebab(row.preview(value)),
+    css,
+    undoCss: appearanceBefore(css, target.styles),
     scope: context.scope,
     cls: context.cls,
     inner: target.inner,

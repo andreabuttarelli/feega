@@ -2845,6 +2845,7 @@ import { canvasSurface } from './canvas-surface';
         go(m.route);
       }
     },
+    [ToView.Patch]: (m) => patchFrame(m),
     [ToView.Undone]: (m) => void showUndone(m),
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
@@ -3109,6 +3110,18 @@ import { canvasSurface } from './canvas-surface';
   function saveCells(changes: DataChange[]) {
     dataOutcomes = {};
     dataOpen && changes.forEach((c) => toHost({ kind: ToHost.DataWrite, id: dataOpen!, key: c.key, column: c.column, value: c.value, confirmed: true }));
+  }
+
+  function patchFrame(m: Extract<ViewMessage, { kind: ToView.Patch }>) {
+    if (m.route && m.route !== route) {
+      return;
+    }
+    const source = sourceFrom(m.at);
+    if (m.css) {
+      bridge.preview(source, m.css, undefined, m.state);
+      return;
+    }
+    m.text !== undefined && bridge.previewText(source, m.text);
   }
 
   async function showUndone(m: Extract<ViewMessage, { kind: ToView.Undone }>) {
