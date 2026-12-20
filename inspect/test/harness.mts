@@ -390,7 +390,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       refusals.push(m.kind);
       return;
     }
-    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm) {
+    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm || m.kind === ToHost.FnApprove || m.kind === ToHost.TableEdit) {
       await data.handle(m as unknown as Parameters<typeof data.handle>[0], audience);
       return;
     }

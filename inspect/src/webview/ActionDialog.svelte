@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { ActionPreview } from './dashboard-actions';
 
-  type Props = { preview: ActionPreview; onenable: (id: string) => void; onconfirm: (token: string) => void; oncancel: () => void };
+  type Props = { preview: ActionPreview; onenable: (id: string) => void; onconfirm: (token: string, quiet: boolean) => void; oncancel: () => void };
 
   let { preview, onenable, onconfirm, oncancel }: Props = $props();
+
+  let quiet = $state(false);
 
   const payloadText = $derived(JSON.stringify(preview.payload, null, 2));
 </script>
@@ -18,10 +20,13 @@
     {#if !preview.enabled}
       <p class="off" data-testid="action-off">Actions are off for this view. Turn them on once to let it change things outside Feega.</p>
     {/if}
+    {#if preview.muteFn && preview.enabled}
+      <label class="quiet"><input type="checkbox" data-testid="action-quiet" bind:checked={quiet} /> Do not ask again for {preview.muteFn} in this view</label>
+    {/if}
     <div class="buttons">
       <button type="button" class="ghost" data-testid="action-cancel" onclick={oncancel}>Cancel</button>
       {#if preview.enabled}
-        <button type="button" class="go" data-testid="action-confirm" onclick={() => onconfirm(preview.token)}>Run</button>
+        <button type="button" class="go" data-testid="action-confirm" onclick={() => onconfirm(preview.token, quiet)}>Run</button>
       {:else}
         <button type="button" class="go" data-testid="action-enable" onclick={() => onenable(preview.id)}>Turn on actions</button>
       {/if}
@@ -86,6 +91,14 @@
     padding: 8px 10px;
     border-radius: var(--ui-radius-md, 8px);
     background: color-mix(in srgb, var(--ui-orange) 10%, transparent);
+    color: var(--ui-text-2);
+  }
+
+  .quiet {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
     color: var(--ui-text-2);
   }
 

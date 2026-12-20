@@ -11,7 +11,10 @@
   import { label, text } from './data-view';
   import { SortDir, nextSorting, sortedRows, type Sorting } from './sorted-rows';
   import ActionDialog from './ActionDialog.svelte';
-  import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
+  import type { ActionNote, ActionPreview, ActionRequest, EditRequest } from './dashboard-actions';
+  import { inputOf } from '../host/data/column-types';
+  import { ColumnType, type Row } from '../host/data/data-model';
+  import { FnOp } from '../host/data/fn-spec';
 
   type Props = {
     result: DashboardResult;
@@ -21,14 +24,17 @@
     note?: ActionNote | null;
     onact?: (request: ActionRequest) => void;
     onenable?: (id: string) => void;
-    onconfirm?: (token: string) => void;
+    onconfirm?: (token: string, quiet: boolean) => void;
+    onedit?: (request: EditRequest) => void;
+    onapprove?: (key: string) => void;
+    onviewsource?: (file: string) => void;
     oncancel?: () => void;
     ondismiss?: () => void;
   };
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, oncancel = nothing, ondismiss = nothing }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing }: Props = $props();
 
   let typed = $state<Record<number, Record<string, string>>>({});
 
@@ -38,6 +44,36 @@
   const PERCENT = 100;
 
   let sorting = $state<Record<number, Sorting>>({});
+  let editing = $state<{ block: number; row: number; column: string } | null>(null);
+  let draft = $state('');
+  let adding = $state<number | null>(null);
+  let fresh = $state<Record<string, string>>({});
+
+  type Writes = NonNullable<Extract<DashboardResult['blocks'][number], { kind: ResultKind.Table }>['writable']>;
+
+  const typeOf = (writes: Writes, column: string) => writes.types[column] ?? ColumnType.Text;
+
+  function startEdit(block: number, row: number, column: string, current: unknown) {
+    editing = { block, row, column };
+    draft = current === null || current === undefined ? '' : String(current);
+  }
+
+  function commitEdit(writes: Writes, rows: Row[], index: number) {
+    const at = editing;
+    editing = null;
+    if (!at) {
+      return;
+    }
+    const value = inputOf(typeOf(writes, at.column), draft);
+    value !== rows[at.row][at.column] && onedit({ block: index, op: FnOp.Update, row: at.row, changes: { [at.column]: value } });
+  }
+
+  function addRow(writes: Writes, index: number) {
+    const changes = Object.fromEntries(writes.columns.filter((column) => (fresh[column] ?? '') !== '').map((column) => [column, inputOf(typeOf(writes, column), fresh[column])]));
+    adding = null;
+    fresh = {};
+    onedit({ block: index, op: FnOp.Create, changes });
+  }
 
   const numberOf = (value: number | null) => (value === null ? NO_VALUE : Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
   const deltaOf = (delta: number) => `${delta > 0 ? '+' : ''}${delta}%`;
@@ -60,6 +96,20 @@
       <span>{note.message}</span>
       <button type="button" aria-label="Dismiss" data-testid="action-note-dismiss" onclick={ondismiss}>×</button>
     </div>
+  {/if}
+
+  {#if result.functions}
+    {@const fns = result.functions}
+    {#if fns.problem}
+      <div class="note bad" role="status" data-testid="fn-problem"><span>{fns.problem}</span></div>
+    {:else if !fns.approved}
+      <div class="approval" data-testid="fn-approval">
+        <h3>Approve the functions of this view</h3>
+        <p>This view runs code from <button type="button" class="link" data-testid="fn-source" onclick={() => onviewsource(fns.file)}>{fns.file}</button>. Nothing in it runs until you approve this version. A change to the file, or to a file it imports, asks again.</p>
+        <ul>{#each fns.names as name (name)}<li data-testid="fn-name"><code>{name}</code> <span class="sub">{fns.reads.includes(name) ? 'reads data, runs without asking' : 'may change data, asks every time'}</span></li>{/each}</ul>
+        <button type="button" class="act" data-testid="fn-approve" onclick={() => onapprove(fns.key)}>Approve this version</button>
+      </div>
+    {/if}
   {/if}
 
   {#if result.controls}
@@ -105,19 +155,47 @@
               {/each}
             </ul>
           {:else if block.kind === ResultKind.Table}
+            {@const writes = block.writable}
+            {@const editable = writes ? block.columns.filter((column) => writes.columns.includes(column)) : []}
+            {@const canDelete = writes?.ops.includes(FnOp.Remove) === true}
             {#if block.rows.length}
               <div class="scroll">
                 <table>
-                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions}<th></th>{/if}</tr></thead>
+                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions || canDelete}<th></th>{/if}</tr></thead>
                   <tbody>
                     {#each sortedRows(block.rows, sorting[index] ?? null) as row, i (i)}
-                      <tr>{#each block.columns as column (column)}<td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>{/each}{#if block.rowActions}<td class="acts">{#each block.rowActions as action, a (a)}<button type="button" class="act small" data-testid="row-action" onclick={() => onact({ block: index, rowAction: a, row: block.rows.indexOf(row) })}>{action}</button>{/each}</td>{/if}</tr>
+                      {@const at = block.rows.indexOf(row)}
+                      <tr>
+                        {#each block.columns as column (column)}
+                          {#if writes && editable.includes(column) && editing?.block === index && editing.row === at && editing.column === column}
+                            <td class="editing"><input data-testid="cell-input" aria-label={label(column)} bind:value={draft} onkeydown={(event) => (event.key === 'Enter' ? commitEdit(writes, block.rows, index) : event.key === 'Escape' && (editing = null))} onblur={() => (editing = null)} /></td>
+                          {:else if editable.includes(column)}
+                            <td class="editable" role="button" tabindex="0" data-testid="cell-editable" title="Click to edit" onclick={() => startEdit(index, at, column, row[column])} onkeydown={(event) => event.key === 'Enter' && startEdit(index, at, column, row[column])}>{text(row[column])}</td>
+                          {:else}
+                            <td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>
+                          {/if}
+                        {/each}
+                        {#if block.rowActions || canDelete}<td class="acts">{#each block.rowActions ?? [] as action, a (a)}<button type="button" class="act small" data-testid="row-action" onclick={() => onact({ block: index, rowAction: a, row: at })}>{action}</button>{/each}{#if canDelete}<button type="button" class="act small" data-testid="row-delete" onclick={() => onedit({ block: index, op: FnOp.Remove, row: at })}>Delete</button>{/if}</td>{/if}
+                      </tr>
                     {/each}
                   </tbody>
                 </table>
               </div>
             {:else}
               <p class="none">No rows.</p>
+            {/if}
+            {#if writes?.ops.includes(FnOp.Create)}
+              {#if adding === index}
+                <form class="adding" onsubmit={(event) => (event.preventDefault(), addRow(writes, index))}>
+                  {#each writes.columns as column (column)}
+                    <label><span>{label(column)}</span><input data-testid="new-cell" value={fresh[column] ?? ''} oninput={(event) => (fresh = { ...fresh, [column]: event.currentTarget.value })} /></label>
+                  {/each}
+                  <button type="submit" class="act" data-testid="row-add-submit">Add</button>
+                  <button type="button" class="act small" onclick={() => ((adding = null), (fresh = {}))}>Cancel</button>
+                </form>
+              {:else}
+                <button type="button" class="act small add" data-testid="row-add" onclick={() => (adding = index)}>Add row</button>
+              {/if}
             {/if}
           {:else if block.kind === ResultKind.Chart}
             <DashChart labels={block.labels} series={block.series} chart={block.chart} title={block.title || result.title} />
@@ -533,6 +611,78 @@
 
   .acts {
     text-align: right;
+  }
+
+  .editable {
+    cursor: text;
+  }
+
+  .editable:hover {
+    background: var(--ui-hover);
+  }
+
+  .editing input,
+  .adding input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--ui-accent);
+    border-radius: var(--ui-radius-md, 8px);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .adding {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .adding label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--ui-text-3);
+  }
+
+  .add {
+    margin-top: 10px;
+  }
+
+  .approval {
+    margin-bottom: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--ui-orange);
+    border-radius: var(--ui-radius-lg, 10px);
+    background: color-mix(in srgb, var(--ui-orange) 8%, transparent);
+  }
+
+  .approval h3 {
+    margin: 0 0 6px;
+  }
+
+  .approval p {
+    margin: 0 0 8px;
+    color: var(--ui-text-2);
+  }
+
+  .approval ul {
+    margin: 0 0 10px;
+    padding-left: 18px;
+  }
+
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .form {

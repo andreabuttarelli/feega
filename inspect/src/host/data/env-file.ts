@@ -44,9 +44,14 @@ function cloudVarsOf(host: HostEnv): Record<string, string> {
   return Object.fromEntries(names.flatMap((name) => (host[name] ? [[name, host[name] as string]] : [])));
 }
 
-export async function envOf(root: string, host: HostEnv = process.env): Promise<Env> {
+export async function fileVars(root: string): Promise<Record<string, string>> {
   const files = await Promise.all(ENV_FILES.map((name) => readFile(join(root, name), 'utf8').catch(() => '')));
-  const vars = { ...Object.assign({}, ...files.map(parseEnv)), ...cloudVarsOf(host) } as Record<string, string>;
+
+  return Object.assign({}, ...files.map(parseEnv));
+}
+
+export async function envOf(root: string, host: HostEnv = process.env): Promise<Env> {
+  const vars = { ...(await fileVars(root)), ...cloudVarsOf(host) } as Record<string, string>;
 
   function value(name: string): string {
     const found = vars[name];

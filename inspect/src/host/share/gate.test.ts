@@ -40,7 +40,7 @@ describe('editGate', () => {
   it('never lets a visitor drive the host machine', () => {
     const gate = editGate(() => 0);
 
-    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentResolve, ToHost.ImageChoose, ToHost.Data, ToHost.DataRun, ToHost.DataWrite, ToHost.Dashboards, ToHost.DashboardRun, ToHost.ActionPrepare, ToHost.ActionEnable, ToHost.ActionConfirm, ToHost.Nav, ToHost.NavWrite]) {
+    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentResolve, ToHost.ImageChoose, ToHost.Data, ToHost.DataRun, ToHost.DataWrite, ToHost.Dashboards, ToHost.DashboardRun, ToHost.ActionPrepare, ToHost.ActionEnable, ToHost.ActionConfirm, ToHost.FnApprove, ToHost.TableEdit, ToHost.Nav, ToHost.NavWrite]) {
       expect(gate.check(ada, { kind })).toEqual({ ok: false, reason: 'only the host can do that', quiet: true });
     }
   });

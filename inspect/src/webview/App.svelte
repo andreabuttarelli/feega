@@ -2957,7 +2957,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DashboardList]: (m) => (dashboards = m.dashboards),
     [ToView.NavState]: (m) => (nav = m.nav),
-    [ToView.ActionPreview]: (m) => (actionPreview = { token: m.token, id: m.id, block: m.block, label: m.label, target: m.target, payload: m.payload, enabled: m.enabled }),
+    [ToView.ActionPreview]: (m) => (actionPreview = { token: m.token, id: m.id, block: m.block, label: m.label, target: m.target, payload: m.payload, enabled: m.enabled, muteFn: m.muteFn }),
     [ToView.ActionDone]: (m) => ((actionPreview = null), (actionNote = { ok: m.ok, message: m.message })),
     [ToView.DashboardResult]: (m) => ((dashboardResults = { ...dashboardResults, [m.result.id]: m.result }), (dashboardControls = { ...dashboardControls, [m.result.id]: m.result.state })),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
@@ -5044,7 +5044,7 @@ import { canvasSurface } from './canvas-surface';
     <div class="agents-main" data-testid="data-main">
       {#if dataAt?.kind === DataKind.Dashboard}
         {#if dashboardResults[dataAt.id]}
-          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token) => toHost({ kind: ToHost.ActionConfirm, token })} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
+          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token, quiet) => toHost({ kind: ToHost.ActionConfirm, token, ...(quiet && { quiet }) })} onedit={(request) => dataAt && toHost({ kind: ToHost.TableEdit, id: dataAt.id, ...request })} onapprove={(key) => dataAt && toHost({ kind: ToHost.FnApprove, id: dataAt.id, key })} onviewsource={(file) => toHost({ kind: ToHost.Open, at: { file, line: 1, col: 1 } })} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}

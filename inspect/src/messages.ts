@@ -32,6 +32,7 @@ import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
 import type { Layout, Project } from './host/workspace-model';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
+import type { FnOp } from './host/data/fn-spec';
 import type { DashboardResult } from './host/data/dashboard-run';
 import type { DashboardRow } from './host/data/dashboard-store';
 import type { ControlState } from './host/data/dashboard-controls';
@@ -525,6 +526,8 @@ export enum ToHost {
   ActionPrepare = 'action-prepare',
   ActionEnable = 'action-enable',
   ActionConfirm = 'action-confirm',
+  FnApprove = 'fn-approve',
+  TableEdit = 'table-edit',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
   LocaleList = 'locale-list',
@@ -1189,7 +1192,9 @@ export type HostMessage =
   | { kind: ToHost.DashboardRun; id: string; controls?: ControlState }
   | { kind: ToHost.ActionPrepare; id: string; block: number; rowAction?: number; row?: number; input?: Record<string, string> }
   | { kind: ToHost.ActionEnable; id: string }
-  | { kind: ToHost.ActionConfirm; token: string }
+  | { kind: ToHost.ActionConfirm; token: string; quiet?: boolean }
+  | { kind: ToHost.FnApprove; id: string; key: string }
+  | { kind: ToHost.TableEdit; id: string; block: number; op: FnOp; row?: number; changes?: Record<string, Cell> }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
@@ -1378,7 +1383,7 @@ export type ViewMessage =
   | { kind: ToView.DashboardList; dashboards: DashboardRow[] }
   | { kind: ToView.NavState; nav: Nav; ignored: NavIgnored[]; problem?: string }
   | { kind: ToView.DashboardResult; result: DashboardResult }
-  | { kind: ToView.ActionPreview; token: string; id: string; block: number; label: string; target: string; payload: unknown; enabled: boolean }
+  | { kind: ToView.ActionPreview; token: string; id: string; block: number; label: string; target: string; payload: unknown; enabled: boolean; muteFn?: string }
   | { kind: ToView.ActionDone; id: string; block: number; ok: boolean; message: string }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }

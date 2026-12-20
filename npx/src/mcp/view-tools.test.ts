@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { STRIPE_EXAMPLE, VIEW_INSTRUCTIONS, viewTools } from './view-tools';
+import { FUNCTIONS_EXAMPLE, STRIPE_EXAMPLE, VIEW_INSTRUCTIONS, viewTools } from './view-tools';
 
 const growth = JSON.parse(readFileSync(new URL('../../../inspect/test/fixtures/analytics/dashboard.json', import.meta.url), 'utf8'));
 
@@ -97,3 +97,24 @@ describe('view tools', () => {
     expect(tools.feega_view_create.description).toContain(VIEW_INSTRUCTIONS);
   });
 });
+
+describe('functions in a view', () => {
+  it('teaches the contract and the safety rules, with an example spec the store accepts', async () => {
+    expect(VIEW_INSTRUCTIONS).toContain(JSON.stringify(FUNCTIONS_EXAMPLE));
+    expect(VIEW_INSTRUCTIONS).toMatch(/update\(key, patch\)/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/You cannot approve, turn on or confirm anything/);
+    expect(await tools.feega_view_create.run({ id: 'posts', view: FUNCTIONS_EXAMPLE })).toEqual({ id: 'posts', file: '.feega/views/posts.json' });
+  });
+
+  it('reads a spec back in a form it accepts again', async () => {
+    await tools.feega_view_create.run({ id: 'posts', view: FUNCTIONS_EXAMPLE });
+    const { view } = (await tools.feega_view_get.run({ id: 'posts' })) as { view: unknown };
+
+    expect(await tools.feega_view_update.run({ id: 'posts', view: JSON.parse(JSON.stringify(view)) })).toEqual({ id: 'posts', file: '.feega/views/posts.json' });
+  });
+
+  it('offers no tool that approves, turns on or confirms anything, so an agent cannot', () => {
+    expect(Object.keys(tools).filter((name) => /approve|enable|confirm|trust|allow/i.test(name))).toEqual([]);
+  });
+});
+

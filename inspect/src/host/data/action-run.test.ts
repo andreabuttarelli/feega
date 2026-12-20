@@ -61,7 +61,7 @@ describe('runAction', () => {
 
     expect(outcome).toEqual({ ok: true, message: 'Done', data: { id: 're_1' } });
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0])).toEqual({ at: '2026-12-20T12:00:00.000Z', target: 'Composio tool STRIPE_CREATE_REFUND', payload: { charge: 'ch_1', amount: 500, note: 'Refund of ch_1 for x' }, ok: true, result: { id: 're_1' } });
+    expect(JSON.parse(lines[0])).toEqual({ at: '2026-12-20T12:00:00.000Z', actor: 'owner', input: expect.stringMatching(/^[0-9a-f]{16}$/), ms: expect.any(Number), target: 'Composio tool STRIPE_CREATE_REFUND', payload: { charge: 'ch_1', amount: 500, note: 'Refund of ch_1 for x' }, ok: true, result: { id: 're_1' } });
   });
 
   it('reports a failure, logs it, and does not throw', async () => {

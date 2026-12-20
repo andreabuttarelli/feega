@@ -1,7 +1,8 @@
 import { DEFAULT_RANGES, Interval, Range, type ControlsSpec } from './dashboard-controls';
 import { FileFormat } from './data-model';
-import { parseAction, parseRemote, type Action, type Remote } from './remote-spec';
-import { BlockSourceKind } from './spec-kit';
+import { parseAnyAction, parseFnSource, parseFunctions, parseWritable, readsOf, type AnyAction, type FnConfig, type FnSource, type Writable } from './fn-spec';
+import { parseRemote, type Remote } from './remote-spec';
+import { BlockSourceKind, insideRepository } from './spec-kit';
 
 export { BlockSourceKind };
 
@@ -48,7 +49,8 @@ export type BlockSource =
   | { kind: BlockSourceKind.Flows }
   | { kind: BlockSourceKind.Checks }
   | { kind: BlockSourceKind.Analytics; provider: Provider; report: string; params?: Record<string, string> }
-  | Remote;
+  | Remote
+  | FnSource;
 
 export type Metric = { agg: Agg; field?: string; label?: string };
 export type Where = Record<string, string>;
@@ -58,7 +60,7 @@ export enum FieldType {
   Number = 'number'
 }
 export type Field = { name: string; label: string; type: FieldType };
-export type RowAction = { label: string; action: Action };
+export type RowAction = { label: string; action: AnyAction };
 type Data = Layout & { source: BlockSource; where?: Where };
 type Grouped = { group: string; agg: Agg; field?: string; by?: string; limit?: number };
 
@@ -70,13 +72,13 @@ export type Block =
   | (Data & { kind: BlockKind.Cohort; cohort: string; period: string; value: string })
   | (Data & Grouped & { kind: BlockKind.Top })
   | (Data & Grouped & { kind: BlockKind.Donut })
-  | (Data & { kind: BlockKind.Table; columns?: string[]; sort?: string; limit?: number; by?: string; rowActions?: RowAction[] })
+  | (Data & { kind: BlockKind.Table; columns?: string[]; sort?: string; limit?: number; by?: string; rowActions?: RowAction[]; writable?: Writable })
   | (Data & { kind: BlockKind.List; label: string; subtitle?: string; limit?: number })
   | (Layout & { kind: BlockKind.Markdown; text?: string; path?: string })
-  | (Layout & { kind: BlockKind.Button; label: string; action: Action })
-  | (Layout & { kind: BlockKind.Form; fields: Field[]; submit: string; action: Action });
+  | (Layout & { kind: BlockKind.Button; label: string; action: AnyAction })
+  | (Layout & { kind: BlockKind.Form; fields: Field[]; submit: string; action: AnyAction });
 
-export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[] };
+export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[]; functions?: FnConfig };
 
 export type ParsedDashboard = { ok: true; dashboard: Dashboard } | { ok: false; problem: string };
 
@@ -91,6 +93,7 @@ const list = (values: string[]) => values.join(', ');
 const AGGS = Object.values(Agg);
 const KINDS = list(Object.values(BlockKind));
 
+const good = <T>(value: T): { ok: true; value: T } => ({ ok: true, value });
 const bad = (problem: string): { ok: false; problem: string } => ({ ok: false, problem });
 const text = (raw: Raw, key: string) => (typeof raw[key] === 'string' && raw[key] ? (raw[key] as string) : undefined);
 const count = (raw: Raw, key: string) => (Number.isInteger(raw[key]) && (raw[key] as number) > 0 ? (raw[key] as number) : undefined);
@@ -98,9 +101,7 @@ const isRecord = (value: unknown): value is Raw => value !== null && typeof valu
 const strings = (value: unknown) => (Array.isArray(value) && value.every((c) => typeof c === 'string') ? (value as string[]) : undefined);
 const oneOf = <T extends string>(values: T[], raw: unknown): T | undefined => values.find((v) => v === raw);
 
-const ABSOLUTE = /^([\\/]|[A-Za-z]:)/;
-
-export const insideRepository = (path: string) => !ABSOLUTE.test(path) && !path.split(/[\\/]/).includes('..');
+export { insideRepository };
 
 type SourceRule = (raw: Raw, at: string) => Parsed<BlockSource>;
 
@@ -125,6 +126,7 @@ const SOURCES: Record<BlockSourceKind, SourceRule> = {
   },
   [BlockSourceKind.Flows]: () => ({ ok: true, value: { kind: BlockSourceKind.Flows } }),
   [BlockSourceKind.Checks]: () => ({ ok: true, value: { kind: BlockSourceKind.Checks } }),
+  [BlockSourceKind.Fn]: (raw, at) => parseFnSource(raw, at),
   [BlockSourceKind.Composio]: (raw, at) => parseRemote(raw, `${at}.source`),
   [BlockSourceKind.Http]: (raw, at) => parseRemote(raw, `${at}.source`),
   [BlockSourceKind.Mcp]: (raw, at) => parseRemote(raw, `${at}.source`),
@@ -149,7 +151,7 @@ function parseSource(raw: unknown, at: string): Parsed<BlockSource> {
   if (!isRecord(raw)) {
     return bad(`${at}.source is required: one of ${SOURCE_KINDS}`);
   }
-  const kind = oneOf(Object.values(BlockSourceKind), raw.kind);
+  const kind = oneOf(Object.values(BlockSourceKind), raw.kind ?? (typeof raw.fn === 'string' ? BlockSourceKind.Fn : undefined));
 
   return kind ? SOURCES[kind](raw, at) : bad(`${at}.source.kind must be ${SOURCE_KINDS}`);
 }
@@ -274,7 +276,7 @@ function parseRowActions(raw: unknown, at: string): Parsed<RowAction[] | undefin
     if (!label) {
       return bad(`${here}.label must be ${BUTTON_TEXT}`);
     }
-    const action = parseAction((one as Raw).action, `${here}.action`, { row: true, input: [] });
+    const action = parseAnyAction((one as Raw).action, `${here}.action`, { row: true, input: [] });
     if (!action.ok) {
       return action;
     }
@@ -289,7 +291,7 @@ function parseButton(raw: Raw, at: string, layout: Layout): Parsed<Block> {
   if (!label) {
     return bad(`${at}.label must be ${BUTTON_TEXT}`);
   }
-  const action = parseAction(raw.action, `${at}.action`, NO_ROW);
+  const action = parseAnyAction(raw.action, `${at}.action`, NO_ROW);
 
   return action.ok ? { ok: true, value: { kind: BlockKind.Button, ...layout, label, action: action.value } } : action;
 }
@@ -323,7 +325,7 @@ function parseForm(raw: Raw, at: string, layout: Layout): Parsed<Block> {
   if (!fields.ok) {
     return fields;
   }
-  const action = parseAction(raw.action, `${at}.action`, { row: false, input: fields.value.map((field) => field.name) });
+  const action = parseAnyAction(raw.action, `${at}.action`, { row: false, input: fields.value.map((field) => field.name) });
 
   return action.ok ? { ok: true, value: { kind: BlockKind.Form, ...layout, fields: fields.value, submit: text(raw, 'submit') ?? 'Submit', action: action.value } } : action;
 }
@@ -391,8 +393,12 @@ function parseBlock(raw: unknown, index: number): Parsed<Block> {
     return where;
   }
   const rule = RULES[kind](raw, at);
+  const writable = kind === BlockKind.Table ? parseWritable(raw.writable, at, source.value) : good(undefined);
+  if (!writable.ok) {
+    return writable;
+  }
 
-  return rule.ok ? { ok: true, value: { kind, ...layout.value, source: source.value, where: where.value, ...rule.value } as Block } : rule;
+  return rule.ok ? { ok: true, value: { kind, ...layout.value, source: source.value, where: where.value, ...rule.value, ...(writable.value && { writable: writable.value }) } as Block } : rule;
 }
 
 function parseControls(raw: unknown): Parsed<ControlsSpec | null> {
@@ -425,6 +431,10 @@ export function parseDashboard(textual: string): ParsedDashboard {
   if (!controls.ok) {
     return controls;
   }
+  const functions = parseFunctions(raw.functions);
+  if (!functions.ok) {
+    return functions;
+  }
   const blocks: Block[] = [];
   for (const [index, one] of raw.blocks.entries()) {
     const parsed = parseBlock(one, index);
@@ -433,8 +443,12 @@ export function parseDashboard(textual: string): ParsedDashboard {
     }
     blocks.push(parsed.value);
   }
+  const unread = blocks.findIndex((block) => 'source' in block && block.source.kind === BlockSourceKind.Fn && !readsOf(functions.value).has(block.source.fn));
+  if (unread >= 0) {
+    return bad(`blocks[${unread}].source.fn must be list or named in functions.read. Only read functions load data`);
+  }
 
-  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', controls: controls.value, blocks } };
+  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', controls: controls.value, blocks, ...(functions.value && { functions: functions.value }) } };
 }
 
 export const isDashboardText = (textual: string): boolean => {

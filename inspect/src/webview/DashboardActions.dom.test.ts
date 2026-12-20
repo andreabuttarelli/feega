@@ -16,13 +16,13 @@ afterEach(() => {
 
 const result = (blocks: BlockResult[]): DashboardResult => ({ id: 'rev', title: 'Revenue', description: '', controls: null, state: DEFAULT_CONTROLS, options: {}, blocks, at: 0 });
 
-type Extra = { preview?: ActionPreview | null; note?: ActionNote | null };
+type Extra = { preview?: ActionPreview | null; note?: ActionNote | null; functions?: DashboardResult['functions'] };
 
-const handlers = () => ({ onact: vi.fn(), onenable: vi.fn(), onconfirm: vi.fn(), oncancel: vi.fn(), ondismiss: vi.fn() });
+const handlers = () => ({ onact: vi.fn(), onenable: vi.fn(), onconfirm: vi.fn(), oncancel: vi.fn(), ondismiss: vi.fn(), onedit: vi.fn(), onapprove: vi.fn(), onviewsource: vi.fn() });
 
 const show = (blocks: BlockResult[], extra: Extra = {}) => {
   const spies = handlers();
-  mounted = mount(DashboardView, { target: document.body, props: { result: result(blocks), onrefresh: () => undefined, preview: null, note: null, ...spies, ...extra } });
+  mounted = mount(DashboardView, { target: document.body, props: { result: { ...result(blocks), ...(extra.functions && { functions: extra.functions }) }, onrefresh: () => undefined, preview: null, note: null, ...spies, ...extra } });
   flushSync();
 
   return spies;
@@ -116,7 +116,7 @@ describe('the confirmation', () => {
     q('action-confirm').click();
     q('action-cancel').click();
 
-    expect(onconfirm).toHaveBeenCalledWith('t1');
+    expect(onconfirm).toHaveBeenCalledWith('t1', false);
     expect(oncancel).toHaveBeenCalled();
   });
 });
@@ -129,5 +129,96 @@ describe('the result note', () => {
     q('action-note-dismiss').click();
 
     expect(ondismiss).toHaveBeenCalled();
+  });
+});
+
+const writable: BlockResult = {
+  kind: ResultKind.Table,
+  title: 'Notes',
+  columns: ['id', 'title'],
+  rows: [{ id: 1, title: 'First' }, { id: 2, title: '<img src=x onerror=alert(1)>' }],
+  writable: { key: ['id'], columns: ['title'], ops: ['update', 'create', 'remove'] as never, types: { title: 'text' as never } },
+  span: 12
+};
+
+describe('an approval is asked before any function runs', () => {
+  const functions = { file: '.feega/views/notes.functions.ts', names: ['list', 'update'], reads: ['list'], key: 'k1', approved: false, writes: false };
+
+  it('lists the functions and the file, opens the source, and approves only on a click', () => {
+    const { onapprove, onviewsource } = show([writable], { functions });
+
+    expect(all('fn-name').map((li) => li.textContent)).toEqual(['list reads data, runs without asking', 'update may change data, asks every time']);
+    q('fn-source').click();
+    expect(onviewsource).toHaveBeenCalledWith('.feega/views/notes.functions.ts');
+    expect(onapprove).not.toHaveBeenCalled();
+    q('fn-approve').click();
+    expect(onapprove).toHaveBeenCalledWith('k1');
+  });
+
+  it('shows no banner once this version is approved', () => {
+    show([writable], { functions: { ...functions, approved: true } });
+
+    expect(q('fn-approval')).toBeNull();
+  });
+});
+
+describe('editing a table that maps to functions', () => {
+  it('edits a cell inline and sends the typed change, never the whole table', () => {
+    const { onedit } = show([writable]);
+    all('cell-editable')[0].click();
+    flushSync();
+    const input = q('cell-input') as HTMLInputElement;
+    input.value = 'Renamed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(onedit).toHaveBeenCalledWith({ block: 0, op: 'update', row: 0, changes: { title: 'Renamed' } });
+  });
+
+  it('sends nothing when Escape cancels or the value did not change', () => {
+    const { onedit } = show([writable]);
+    all('cell-editable')[0].click();
+    flushSync();
+    q('cell-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    all('cell-editable')[0].click();
+    flushSync();
+    q('cell-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(onedit).not.toHaveBeenCalled();
+  });
+
+  it('leaves the key column and the columns outside the allow-list as plain text', () => {
+    show([writable]);
+
+    expect(all('cell-editable')).toHaveLength(2);
+  });
+
+  it('deletes one row and adds one row, each as its own request', () => {
+    const { onedit } = show([writable]);
+    all('row-delete')[1].click();
+    q('row-add').click();
+    flushSync();
+    const input = q('new-cell') as HTMLInputElement;
+    input.value = 'Third';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    q('row-add-submit').click();
+
+    expect(onedit.mock.calls.map(([request]) => request)).toEqual([{ block: 0, op: 'remove', row: 1 }, { block: 0, op: 'create', changes: { title: 'Third' } }]);
+  });
+
+  it('draws a cell that holds markup as text, never as markup', () => {
+    show([writable]);
+
+    expect(document.querySelector('img')).toBeNull();
+    expect(all('cell-editable')[1].textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+
+  it('offers do-not-ask-again in the confirmation of a function, and passes the tick with the token', () => {
+    const { onconfirm } = show([writable], { preview: { ...preview, enabled: true, muteFn: 'update' } });
+    (q('action-quiet') as HTMLInputElement).click();
+    flushSync();
+    q('action-confirm').click();
+
+    expect(onconfirm).toHaveBeenCalledWith('t1', true);
   });
 });

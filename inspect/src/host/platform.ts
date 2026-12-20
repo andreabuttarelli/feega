@@ -44,7 +44,8 @@ export enum Stored {
   EditSession = 'feegaInspect.editSession',
   ReportNudge = 'feegaInspect.reportNudge',
   AgentImports = 'feegaInspect.agentImports',
-  ViewActions = 'feegaInspect.viewActions'
+  ViewActions = 'feegaInspect.viewActions',
+  ViewFunctions = 'feegaInspect.viewFunctions'
 }
 
 import type { EditTrees } from './edit-destination/trees';

@@ -1,7 +1,9 @@
 import { Interval, initialControls, type ControlState, type ControlsSpec } from './dashboard-controls';
 import { groupedValues, rowsIn, spansOf, timeSeries, valueOf, withFilters, type Series, type Spans } from './dashboard-query';
 import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, type Field, type Metric } from './dashboard-spec';
-import type { Cell, Row } from './data-model';
+import { columnTypeOf } from './column-types';
+import type { Cell, ColumnType, Row } from './data-model';
+import type { FnOp } from './fn-spec';
 
 export enum ResultKind {
   Metric = 'metric',
@@ -27,7 +29,7 @@ type Body =
   | { kind: ResultKind.Metric; title: string; value: number | null; delta: number | null; spark: number[] | null }
   | { kind: ResultKind.Chart; title: string; chart: ChartStyle; labels: string[]; series: ChartSeries[] }
   | { kind: ResultKind.Funnel; title: string; steps: FunnelStep[] }
-  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[]; rowActions?: string[] }
+  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[]; rowActions?: string[]; writable?: TableWrites }
   | { kind: ResultKind.Cohort; title: string; periods: string[]; rows: CohortRow[] }
   | { kind: ResultKind.Top; title: string; items: Ranked[] }
   | { kind: ResultKind.Donut; title: string; slices: { label: string; value: number }[] }
@@ -37,9 +39,13 @@ type Body =
   | { kind: ResultKind.Form; title: string; fields: Field[]; submit: string }
   | { kind: ResultKind.Error; title: string; problem: string };
 
+export type TableWrites = { key: string[]; columns: string[]; ops: FnOp[]; types: Record<string, ColumnType> };
+
 export type BlockResult = Body & { span: number; section?: string };
 
-export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number };
+export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; functions?: FnView };
+
+export type FnView = { file: string; names: string[]; reads: string[]; key: string; approved: boolean; writes: boolean; problem?: string };
 
 export type RunDeps = { read: (source: BlockSource) => Promise<Row[]>; readText: (path: string) => Promise<string>; now: () => number };
 
@@ -186,7 +192,7 @@ const BLOCKS: { [K in BlockKind]: Run<K> } = {
     const { now } = scope(block, rows, ctx);
     const ordered = block.sort ? sortedBy(now, block.sort) : now;
 
-    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit), ...(block.rowActions && { rowActions: block.rowActions.map((one) => one.label) }) };
+    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit), ...(block.rowActions && { rowActions: block.rowActions.map((one) => one.label) }), ...(block.writable && { writable: { ...block.writable, types: Object.fromEntries(block.writable.columns.map((column) => [column, columnTypeOf(undefined, now, column)])) } }) };
   },
   [BlockKind.List]: (block, rows, ctx) => ({
     kind: ResultKind.List,

@@ -117,9 +117,61 @@ Feega runs the action, never the page. Before each run you see the exact target 
 
 Actions are off for every view until you turn them on, once per view, from the dialog of its first action. An agent cannot turn them on. Every run is added to `.feega/views/<id>.log.jsonl` with secrets masked, and the blocks read again after a successful run.
 
+## Functions: your own code, your own service
+
+For a database, Supabase, Airtable or an internal API that no source above reaches, your agent writes a **functions file** next to the view: `.feega/views/<id>.functions.ts` (or `.js`, `.mjs`). It uses the clients and the env of your project. Feega ships no adapter for any service: it runs the functions, wires them to the view and keeps them safe.
+
+```ts
+import { db } from '../../src/lib/db';
+
+export async function list(params) {
+  return db.post.findMany({ orderBy: { id: 'asc' } });
+}
+export async function update(key, patch) {
+  await db.post.update({ where: { id: key.id }, data: patch });
+}
+export async function create(row) {
+  await db.post.create({ data: row });
+}
+export async function remove(key) {
+  await db.post.delete({ where: { id: key.id } });
+}
+```
+
+Every function takes plain JSON and returns JSON. `list` returns an array of flat objects, one per row. `create(row)`, `update(key, patch)` and `remove(key)` change one record each. Any other name is a custom action that takes one payload object.
+
+```json
+{
+  "title": "Posts",
+  "functions": { "read": ["search"], "args": { "update": ["object", "object"] } },
+  "blocks": [
+    { "kind": "table", "source": { "fn": "list" }, "columns": ["id", "title", "published"],
+      "writable": { "key": ["id"], "columns": ["title", "published"], "ops": ["update", "create", "remove"] } },
+    { "kind": "button", "label": "Reindex", "action": { "fn": "reindex", "payload": { "full": true } } }
+  ]
+}
+```
+
+- **Table source.** `{ "fn": "list" }`, or another function named in `functions.read`, with optional `params` passed as the only input. A table can only load from a read function.
+- **Editing a table.** `writable` lists the `key` columns of a row, the `columns` that may be edited (never a key) and the `ops` offered, `update`, `create` and `remove`. Click a cell to edit it, press Enter, and Feega calls `update(key, patch)` with the key of that row and the changed value. `Add row` calls `create(row)` and `Delete` calls `remove(key)`. Only columns in the list can change. The table must load from a function.
+- **Buttons, forms and row actions.** `{ "fn": "reindex", "payload": { "id": "{{row.id}}" } }`. A function can never be marked `safe`.
+- **Input shape.** `functions.args` lists the type of each input of a function (`string`, `number`, `boolean`, `object`, `array`, `any`). A call that does not match is refused. Output that is not JSON, or a `list` that is not an array of objects, shows as an error in the block.
+
+### How it stays safe
+
+- **Nothing runs until you approve it.** A view with a functions file shows its path, its function names and a **View source** link. Click **Approve this version** once. This holds for read functions too. Any change to the file, to a local file it imports, or to `functions.read` asks again and also turns changes off.
+- **Reads run, changes ask.** `list` and the names in `functions.read` run without asking once approved. Every other call shows the function, the file and the exact JSON input, and waits for **Run**. You turn changes on for the view once, from the first of those dialogs. Tick **Do not ask again** to skip the dialog for one function in this view until the file changes. One call per click: there are no bulk changes.
+- **A separate process.** Each call runs in a child process in your project folder, never inside the editor, with only `PATH` and the variables your `.env` files declare. No Feega or account token is passed. A call ends after 15 seconds or 1 MB of output, and everything it started is stopped.
+- **Text only.** Rows are drawn as text. Control characters are removed.
+- **A rate limit.** At most 30 changes a minute per view, for functions and for `composio`, `http` and `mcp` actions alike.
+- **A log.** Each call is added to `.feega/views/<id>.log.jsonl` with the time, who, the function, a hash of the input, the outcome and how long it took. Keys that look like credentials are masked.
+- **Only you approve.** Approve and turn on changes work from your own editor. A teammate in a shared session can run what you approved, each change after their own confirmation, and cannot approve or turn on anything. An agent cannot either: the `feega_view` tool only writes view files.
+
+The threat model is in the repository, in `docs/adr/0007-view-functions-threat-model.md`.
+
 ## The agent tools
 
-The `feega_view` tool of the [Feega MCP](/more/connect-your-agent-via-mcp/) has five actions: `list`, `get`, `create`, `update` and `delete`. They check every view against the same rules as above and refuse a bad one with the reason, for example `blocks[1] needs x and y, the column names to draw`. They write files, so they work without the editor open. The same rules check a full dashboard: a funnel with one step, or a default range that the controls do not offer, is refused with the reason.
+The `feega_view` tool of the [Feega MCP](/more/connect-your-agent-via-mcp/) has five actions: `list`, `get`, `create`, `update` and `delete`. They check every view against the same rules as above and refuse a bad one with the reason, for example `blocks[1] needs x and y, the column names to draw`. They write files, so they work without the editor open. They document the functions contract and an example functions file, and they cannot approve, turn on or confirm anything. The same rules check a full dashboard: a funnel with one step, or a default range that the controls do not offer, is refused with the reason.
 
 ## Pin views to the sidebar
 

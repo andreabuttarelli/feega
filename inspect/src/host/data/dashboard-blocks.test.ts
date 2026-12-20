@@ -136,6 +136,6 @@ describe('sources', () => {
   });
 
   it('names every source kind when the kind is wrong', () => {
-    expect(problem({ kind: 'table', source: { kind: 'postgres' } })).toMatch(/collection, file, flows, checks, analytics, composio, http or mcp/);
+    expect(problem({ kind: 'table', source: { kind: 'postgres' } })).toMatch(/collection, file, flows, checks, analytics, composio, http, mcp or fn/);
   });
 });

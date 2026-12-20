@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ToHost, ToView, type ViewMessage } from '../../messages';
 import { actionHost, type ActionsGate } from './action-host';
 import { ResultKind, type DashboardResult } from './dashboard-run';
+import { fnHost } from './fn-host';
+import { memoryFnGate } from './fn-gate';
 import type { RemotePorts } from './remote-ports';
 
 const KEY = 'sk_live_abcdef123456';
@@ -34,7 +36,7 @@ async function setup(ports: Partial<RemotePorts> = {}) {
   const refresh = vi.fn(async () => undefined);
   const clear = vi.fn();
   const full = { http: vi.fn(async () => ({ status: 200, text: '{"pong":true}' })), composio: vi.fn(async () => ({ id: 're_1' })), ...ports } as RemotePorts;
-  const host = actionHost({ root: () => root, post: (m) => void posted.push(m), ports: full, gate, last: () => result(), refresh, forget: clear, now: () => Date.parse('2026-12-20T12:00:00Z') });
+  const host = actionHost({ root: () => root, post: (m) => void posted.push(m), ports: full, gate, fns: fnHost({ root: () => root, gate: memoryFnGate(), runner: vi.fn() }), last: () => result(), refresh, forget: clear, now: () => Date.parse('2026-12-20T12:00:00Z') });
   const of = (kind: ToView) => posted.filter((m) => m.kind === kind) as never[] as Record<string, unknown>[];
   const log = () => readFile(join(root, '.feega/views/rev.log.jsonl'), 'utf8').catch(() => '');
 
@@ -148,5 +150,52 @@ describe('safe read', () => {
     expect(ports.http).toHaveBeenCalledWith({ url: 'https://api.example.com/ping', method: 'GET', headers: { authorization: `Bearer ${KEY}` } });
     expect(of(ToView.ActionDone)[0]).toMatchObject({ ok: true });
     expect(await log()).not.toContain(KEY);
+  });
+});
+
+describe('8 and 9. composio and mcp actions share the gate, the confirmation, the log and the rate limit', () => {
+  const danger = { kind: ToHost.ActionPrepare as const, id: 'rev', block: 3 };
+
+  async function run(host: Awaited<ReturnType<typeof setup>>['host'], of: Awaited<ReturnType<typeof setup>>['of'], actor?: { id: string; owner: boolean }) {
+    await host.handle(danger, actor);
+    await host.handle({ kind: ToHost.ActionConfirm, token: of(ToView.ActionPreview).at(-1)!.token as string }, actor);
+  }
+
+  it('refuses the 31st change of a view inside a minute, with a clear message, and runs nothing for it', async () => {
+    const { host, of, ports } = await setup();
+    await host.handle({ kind: ToHost.ActionEnable, id: 'rev' });
+    for (let one = 0; one < 31; one += 1) {
+      await run(host, of);
+    }
+
+    expect(ports.composio).toHaveBeenCalledTimes(30);
+    expect(of(ToView.ActionDone).at(-1)).toMatchObject({ ok: false, message: 'Too many changes: 30 a minute for this view. Wait a moment and try again' });
+  });
+
+  it('does not count a safe read against the limit', async () => {
+    const { host, of, ports } = await setup();
+    for (let one = 0; one < 40; one += 1) {
+      await host.handle({ kind: ToHost.ActionPrepare, id: 'rev', block: 1 });
+    }
+
+    expect(ports.http).toHaveBeenCalledTimes(40);
+    expect(of(ToView.ActionDone).every((done) => done.ok === true)).toBe(true);
+  });
+
+  it('logs who confirmed it', async () => {
+    const { host, of, log } = await setup();
+    const teammate = { id: 'u2', owner: false };
+    await host.handle({ kind: ToHost.ActionEnable, id: 'rev' });
+    await run(host, of, teammate);
+
+    expect(JSON.parse((await log()).trim())).toMatchObject({ actor: 'u2', target: 'Composio tool STRIPE_DELETE', ok: true });
+  });
+
+  it('does not let a teammate turn actions on', async () => {
+    const { host, of, gate } = await setup();
+    await host.handle({ kind: ToHost.ActionEnable, id: 'rev' }, { id: 'u2', owner: false });
+
+    expect(gate.enabled('rev')).toBe(false);
+    expect(of(ToView.ActionDone)[0]).toMatchObject({ ok: false, message: 'Only the owner of this editor can approve or turn on actions' });
   });
 });

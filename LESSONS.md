@@ -2140,3 +2140,7 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## The relay e2e needs its own install and its own cwd
 **Signal:** `Could not resolve vitest.e2e.config.ts` from the repo root, or `wrangler` not found. **Move:** `npm ci --prefix relay`, then `npm run test:e2e --prefix relay -- e2e/<file>`. The relay config aliases only `$lib`, so a test that imports server code mocks `$env/dynamic/private` with `vi.mock`.
+
+## `inspect` tests will not start in a fresh worktree
+**Signal:** `vitest` fails on `@vivari/core/dist/assets` or `./.svelte-kit/tsconfig.json`, or `Unknown file extension ".svelte"` for `@lucide/svelte`. **Cause:** the root `vite.config.ts` needs a built `@vivari/core` and the root `tsconfig.json` extends a generated file. **Move:** `npm ci`, then `npx svelte-kit sync`, and run from `inspect/` with an untracked config that only sets `include` (`src/**/*.test.ts`), and for DOM tests the `svelte()` plugin, `environment: 'jsdom'` and `server.deps.inline: [/@lucide/]`.
+

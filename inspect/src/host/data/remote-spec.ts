@@ -168,7 +168,7 @@ export function bindingsOf(value: unknown): string[] {
   return isRecord(value) ? Object.values(value).flatMap(bindingsOf) : [];
 }
 
-function checkBindings(action: Raw, at: string, scope: BindScope): string | null {
+export function checkBindings(action: Raw, at: string, scope: BindScope): string | null {
   for (const inner of bindingsOf(action)) {
     const match = BOUND.exec(inner);
     if (!match) {
