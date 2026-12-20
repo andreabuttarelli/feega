@@ -119,6 +119,36 @@ Actions are off for every view until you turn them on, once per view, from the d
 
 When Data mode has no views, or a view has no rows, **Ask your agent** opens the agent chat with a prompt in the box, not sent. Read it, change it and send it yourself. The prompt asks the agent to inspect the data layer and create views and a functions file, read-only first.
 
+## Column display
+
+A table block can say how each column is drawn with `display`, and your agent picks it from the data. It infers the values of an enum from the rows or the schema.
+
+```json
+{ "kind": "table", "source": { "fn": "list" }, "display": {
+  "status": { "kind": "enum", "values": { "draft": { "label": "Draft", "color": "gray" }, "live": { "label": "Live", "color": "green" } } },
+  "price": { "kind": "currency", "code": "EUR" },
+  "published": { "kind": "date" },
+  "done": { "kind": "progress" },
+  "site": { "kind": "link", "label": "Open" }
+} }
+```
+
+| Kind | Draws |
+|---|---|
+| `enum` | A chip per value, with a label and a colour. A value you did not list gets a gray chip |
+| `badge` | The text as a gray chip |
+| `boolean` | A check or a dot |
+| `number`, `currency`, `percent` | A formatted number, with `decimals`, a `unit` or a currency `code`. `percent` reads 0.25 as 25% |
+| `date`, `relative` | A date, or "3 days ago" |
+| `link` | A link that opens in your browser. Only `http` and `https` |
+| `avatar` | The initials of a name. Never an image |
+| `progress` | A bar for a value from 0 to 1 |
+| `code`, `longtext` | Monospace text, or text cut short with the full text on hover |
+
+Colours are names from a fixed palette: `gray`, `orange`, `blue`, `green`, `red`, `yellow`. Any kind also takes `align` (`left`, `right`, `center`) and `width` (`narrow`, `medium`, `wide`). A spec cannot carry CSS, HTML or a script, and every value is drawn as text.
+
+In an editable table the display decides the editor: an enum is a select with only the declared values, a boolean is a toggle, a number or currency is a number input and a date is a date input. Each edit still shows its exact input and asks.
+
 ## Functions: your own code, your own service
 
 For a database, Supabase, Airtable or an internal API that no source above reaches, your agent writes a **functions file** next to the view: `.feega/views/<id>.functions.ts` (or `.js`, `.mjs`). It uses the clients and the env of your project. Feega ships no adapter for any service: it runs the functions, wires them to the view and keeps them safe.

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { FUNCTIONS_EXAMPLE, STRIPE_EXAMPLE, VIEW_INSTRUCTIONS, viewTools } from './view-tools';
+import { DISPLAY_INSTRUCTIONS, FUNCTIONS_EXAMPLE, STRIPE_EXAMPLE, VIEW_INSTRUCTIONS, viewTools } from './view-tools';
 
 const growth = JSON.parse(readFileSync(new URL('../../../inspect/test/fixtures/analytics/dashboard.json', import.meta.url), 'utf8'));
 
@@ -115,6 +115,23 @@ describe('functions in a view', () => {
 
   it('offers no tool that approves, turns on or confirms anything, so an agent cannot', () => {
     expect(Object.keys(tools).filter((name) => /approve|enable|confirm|trust|allow/i.test(name))).toEqual([]);
+  });
+});
+
+describe('display in a view', () => {
+  it('teaches the kinds, the palette and the safety rule, in the instructions the agent reads', () => {
+    expect(VIEW_INSTRUCTIONS).toContain(DISPLAY_INSTRUCTIONS);
+    expect(DISPLAY_INSTRUCTIONS).toMatch(/gray, orange, blue, green, red, yellow/);
+    expect(DISPLAY_INSTRUCTIONS).toMatch(/infer the values/);
+    expect(DISPLAY_INSTRUCTIONS).toMatch(/No css, html or script/);
+  });
+
+  it('refuses a colour outside the palette with the reason, and accepts the example that uses display', async () => {
+    const view = { ...FUNCTIONS_EXAMPLE, blocks: [{ ...(FUNCTIONS_EXAMPLE.blocks[0] as object), display: { status: { kind: 'enum', values: { a: { color: '#f00' } } } } }] };
+
+    await expect(tools.feega_view_create.run({ id: 'x', view })).rejects.toThrow(/display\.status\.values\.a\.color/);
+    expect(JSON.stringify(FUNCTIONS_EXAMPLE)).toContain('"display"');
+    expect(await tools.feega_view_create.run({ id: 'posts', view: FUNCTIONS_EXAMPLE })).toEqual({ id: 'posts', file: '.feega/views/posts.json' });
   });
 });
 

@@ -1,3 +1,4 @@
+import type { Display } from './display-spec';
 import { Interval, initialControls, type ControlState, type ControlsSpec } from './dashboard-controls';
 import { groupedValues, rowsIn, spansOf, timeSeries, valueOf, withFilters, type Series, type Spans } from './dashboard-query';
 import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, type Field, type Metric } from './dashboard-spec';
@@ -29,7 +30,7 @@ type Body =
   | { kind: ResultKind.Metric; title: string; value: number | null; delta: number | null; spark: number[] | null }
   | { kind: ResultKind.Chart; title: string; chart: ChartStyle; labels: string[]; series: ChartSeries[] }
   | { kind: ResultKind.Funnel; title: string; steps: FunnelStep[] }
-  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[]; rowActions?: string[]; writable?: TableWrites }
+  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[]; rowActions?: string[]; writable?: TableWrites; display?: Record<string, Display> }
   | { kind: ResultKind.Cohort; title: string; periods: string[]; rows: CohortRow[] }
   | { kind: ResultKind.Top; title: string; items: Ranked[] }
   | { kind: ResultKind.Donut; title: string; slices: { label: string; value: number }[] }
@@ -192,7 +193,7 @@ const BLOCKS: { [K in BlockKind]: Run<K> } = {
     const { now } = scope(block, rows, ctx);
     const ordered = block.sort ? sortedBy(now, block.sort) : now;
 
-    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit), ...(block.rowActions && { rowActions: block.rowActions.map((one) => one.label) }), ...(block.writable && { writable: { ...block.writable, types: Object.fromEntries(block.writable.columns.map((column) => [column, columnTypeOf(undefined, now, column)])) } }) };
+    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit), ...(block.rowActions && { rowActions: block.rowActions.map((one) => one.label) }), ...(block.display && { display: block.display }), ...(block.writable && { writable: { ...block.writable, types: Object.fromEntries(block.writable.columns.map((column) => [column, columnTypeOf(undefined, now, column)])) } }) };
   },
   [BlockKind.List]: (block, rows, ctx) => ({
     kind: ResultKind.List,

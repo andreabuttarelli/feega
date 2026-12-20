@@ -222,3 +222,81 @@ describe('editing a table that maps to functions', () => {
     expect(onconfirm).toHaveBeenCalledWith('t1', true);
   });
 });
+
+describe('columns drawn by their declared display', () => {
+  const shaped = (display: Record<string, unknown>, columns: string[], rows: Record<string, unknown>[], writableColumns: string[] = [], types: Record<string, string> = {}): BlockResult =>
+    ({ kind: ResultKind.Table, title: 'Tasks', columns, rows, display, ...(writableColumns.length && { writable: { key: ['id'], columns: writableColumns, ops: ['update'], types } }), span: 12 }) as unknown as BlockResult;
+
+  const tasks = shaped(
+    { status: { kind: 'enum', values: { open: { label: 'Open', color: 'green' } } }, done: { kind: 'boolean' }, price: { kind: 'currency', code: 'EUR' }, ref: { kind: 'link' }, owner: { kind: 'avatar' }, share: { kind: 'progress' } },
+    ['id', 'status', 'done', 'price', 'ref', 'owner', 'share'],
+    [{ id: 1, status: 'open', done: true, price: 12.5, ref: 'https://feega.app/a', owner: 'Ada Lovelace', share: 0.5 }]
+  );
+
+  it('draws chips, a check, a currency, a safe link, initials and a bar', () => {
+    show([tasks]);
+
+    expect(q('cell-chip').textContent).toBe('Open');
+    expect(q('cell-chip').getAttribute('data-color')).toBe('green');
+    expect(q('cell-check').getAttribute('data-on')).toBe('true');
+    expect(document.body.textContent).toContain('€12.50');
+    expect(q('cell-link').getAttribute('rel')).toBe('noopener noreferrer');
+    expect(q('cell-avatar').textContent).toBe('AL');
+    expect(q('cell-bar')).not.toBeNull();
+  });
+
+  it('opens a link through the host and never navigates the webview', () => {
+    const onlink = vi.fn();
+    mounted = mount(DashboardView, { target: document.body, props: { result: result([tasks]), onrefresh: () => undefined, preview: null, note: null, onlink } });
+    flushSync();
+
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    q('cell-link').dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(onlink).toHaveBeenCalledWith('https://feega.app/a');
+  });
+
+  it('draws a javascript link as text and markup as text', () => {
+    show([shaped({ ref: { kind: 'link' }, note: { kind: 'badge' } }, ['id', 'ref', 'note'], [{ id: 1, ref: 'javascript:alert(1)', note: '<img src=x onerror=alert(1)>' }])]);
+
+    expect(document.querySelector('a')).toBeNull();
+    expect(document.querySelector('img')).toBeNull();
+    expect(q('cell-chip').textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+
+  it('edits an enum through a select with only the declared values', () => {
+    const block = shaped({ status: { kind: 'enum', values: { open: { color: 'green' }, closed: { color: 'gray' } } } }, ['id', 'status'], [{ id: 1, status: 'open' }], ['status']);
+    const { onedit } = show([block]);
+    all('cell-editable')[0].click();
+    flushSync();
+    const select = q('cell-select') as HTMLSelectElement;
+
+    expect([...select.options].map((o) => o.value)).toEqual(['open', 'closed']);
+    select.value = 'closed';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(onedit).toHaveBeenCalledWith({ block: 0, op: 'update', row: 0, changes: { status: 'closed' } });
+  });
+
+  it('edits a boolean with a toggle, a number with a number input and a date with a date input', () => {
+    const { onedit } = show([shaped({ done: { kind: 'boolean' } }, ['id', 'done'], [{ id: 1, done: false }], ['done'])]);
+    q('cell-toggle').click();
+
+    expect(onedit).toHaveBeenCalledWith({ block: 0, op: 'update', row: 0, changes: { done: true } });
+    document.body.innerHTML = '';
+
+    show([shaped({ price: { kind: 'currency', code: 'EUR' } }, ['id', 'price'], [{ id: 1, price: 5 }], ['price'], { price: 'number' })]);
+    all('cell-editable')[0].click();
+    flushSync();
+    expect((q('cell-input') as HTMLInputElement).type).toBe('number');
+    document.body.innerHTML = '';
+
+    show([shaped({ due: { kind: 'date' } }, ['id', 'due'], [{ id: 1, due: '2026-12-07' }], ['due'], { due: 'date' })]);
+    all('cell-editable')[0].click();
+    flushSync();
+    expect((q('cell-input') as HTMLInputElement).type).toBe('date');
+    expect((q('cell-input') as HTMLInputElement).value).toBe('2026-12-07');
+  });
+});
+

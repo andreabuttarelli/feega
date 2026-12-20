@@ -15,6 +15,8 @@
   import { inputOf } from '../host/data/column-types';
   import { ColumnType, type Row } from '../host/data/data-model';
   import { FnOp } from '../host/data/fn-spec';
+  import type { Display } from '../host/data/display-spec';
+  import { CellView, EditorKind, cellView, editorOf } from './display-cell';
 
   type Props = {
     result: DashboardResult;
@@ -30,11 +32,12 @@
     onviewsource?: (file: string) => void;
     oncancel?: () => void;
     ondismiss?: () => void;
+    onlink?: (url: string) => void;
   };
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink }: Props = $props();
 
   let typed = $state<Record<number, Record<string, string>>>({});
 
@@ -42,6 +45,8 @@
   const SPARK = { w: 100, h: 24 };
   const DONUT = { radius: 60, inner: 38 };
   const PERCENT = 100;
+  const DATE_CHARS = 10;
+  const now = Date.now();
 
   let sorting = $state<Record<number, Sorting>>({});
   let editing = $state<{ block: number; row: number; column: string } | null>(null);
@@ -49,14 +54,19 @@
   let adding = $state<number | null>(null);
   let fresh = $state<Record<string, string>>({});
 
+  type Cell = ReturnType<typeof cellView>;
+
   type Writes = NonNullable<Extract<DashboardResult['blocks'][number], { kind: ResultKind.Table }>['writable']>;
 
   const typeOf = (writes: Writes, column: string) => writes.types[column] ?? ColumnType.Text;
 
-  function startEdit(block: number, row: number, column: string, current: unknown) {
+  function startEdit(block: number, row: number, column: string, current: unknown, editor: EditorKind) {
     editing = { block, row, column };
-    draft = current === null || current === undefined ? '' : String(current);
+    const plain = current === null || current === undefined ? '' : String(current);
+    draft = editor === EditorKind.Date ? plain.slice(0, DATE_CHARS) : plain;
   }
+
+  const alignOf = (shape: Display | undefined, value: unknown) => shape?.align ?? (typeof value === 'number' ? 'right' : undefined);
 
   function commitEdit(writes: Writes, rows: Row[], index: number) {
     const at = editing;
@@ -81,6 +91,22 @@
   const arrow = (sort: Sorting | undefined, column: string) => (sort?.column === column ? (sort.dir === SortDir.Asc ? ' ↑' : ' ↓') : '');
   const ariaSort = (sort: Sorting | undefined, column: string) => (sort?.column === column ? (sort.dir === SortDir.Asc ? 'ascending' : 'descending') : 'none');
 </script>
+
+{#snippet drawn(cell: Cell)}
+  {#if cell.kind === CellView.Chip}
+    <span class="chip" data-color={cell.color} data-testid="cell-chip">{cell.text}</span>
+  {:else if cell.kind === CellView.Check}
+    <span class="check" data-on={cell.on} title={cell.text} aria-label={cell.text} data-testid="cell-check">{cell.on ? '✓' : '·'}</span>
+  {:else if cell.kind === CellView.Link}
+    <a href={cell.href} rel="noopener noreferrer" data-testid="cell-link" onclick={(event) => (event.preventDefault(), onlink?.(cell.href))}>{cell.text}</a>
+  {:else if cell.kind === CellView.Initials}
+    <span class="avatar" title={cell.name} data-testid="cell-avatar">{cell.text}</span>
+  {:else if cell.kind === CellView.Bar}
+    <span class="meter" title={cell.text} data-testid="cell-bar"><i style:width={`${cell.share * PERCENT}%`}></i></span>
+  {:else}
+    <span class:mono={cell.mono} title={cell.tooltip} data-testid="cell-text">{cell.text}</span>
+  {/if}
+{/snippet}
 
 <div class="dash" data-testid="dashboard-view">
   <header>
@@ -167,12 +193,24 @@
                       {@const at = block.rows.indexOf(row)}
                       <tr>
                         {#each block.columns as column (column)}
-                          {#if writes && editable.includes(column) && editing?.block === index && editing.row === at && editing.column === column}
-                            <td class="editing"><input data-testid="cell-input" aria-label={label(column)} bind:value={draft} onkeydown={(event) => (event.key === 'Enter' ? commitEdit(writes, block.rows, index) : event.key === 'Escape' && (editing = null))} onblur={() => (editing = null)} /></td>
+                          {@const shape = block.display?.[column]}
+                          {@const editor = editorOf(shape, writes ? typeOf(writes, column) : ColumnType.Text)}
+                          {#if writes && editable.includes(column) && editing?.block === index && editing.row === at && editing.column === column && editor.kind !== EditorKind.Toggle}
+                            <td class="editing" data-align={shape?.align} data-width={shape?.width}>
+                              {#if editor.kind === EditorKind.Select}
+                                <select data-testid="cell-select" aria-label={label(column)} bind:value={draft} onchange={() => commitEdit(writes, block.rows, index)} onblur={() => (editing = null)} onkeydown={(event) => event.key === 'Escape' && (editing = null)}>
+                                  {#each editor.options as option (option)}<option value={option}>{(shape && 'values' in shape && shape.values[option]?.label) || option}</option>{/each}
+                                </select>
+                              {:else}
+                                <input data-testid="cell-input" type={editor.kind === EditorKind.Number ? 'number' : editor.kind === EditorKind.Date ? 'date' : 'text'} aria-label={label(column)} bind:value={draft} onkeydown={(event) => (event.key === 'Enter' ? commitEdit(writes, block.rows, index) : event.key === 'Escape' && (editing = null))} onblur={() => (editing = null)} />
+                              {/if}
+                            </td>
+                          {:else if editable.includes(column) && editor.kind === EditorKind.Toggle}
+                            <td class="editable" data-align={shape?.align} data-width={shape?.width}><button type="button" class="toggle" role="switch" aria-checked={row[column] === true} aria-label={label(column)} data-testid="cell-toggle" onclick={() => onedit({ block: index, op: FnOp.Update, row: at, changes: { [column]: row[column] !== true } })}>{@render drawn(cellView(shape, row[column], now))}</button></td>
                           {:else if editable.includes(column)}
-                            <td class="editable" role="button" tabindex="0" data-testid="cell-editable" title="Click to edit" onclick={() => startEdit(index, at, column, row[column])} onkeydown={(event) => event.key === 'Enter' && startEdit(index, at, column, row[column])}>{text(row[column])}</td>
+                            <td class="editable" role="button" tabindex="0" data-testid="cell-editable" title="Click to edit" data-align={shape?.align ?? alignOf(shape, row[column])} data-width={shape?.width} onclick={() => startEdit(index, at, column, row[column], editor.kind)} onkeydown={(event) => event.key === 'Enter' && startEdit(index, at, column, row[column], editor.kind)}>{@render drawn(cellView(shape, row[column], now))}</td>
                           {:else}
-                            <td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>
+                            <td data-align={shape?.align ?? alignOf(shape, row[column])} data-width={shape?.width}>{#if column === 'Change' && typeof row[column] === 'number'}{deltaOf(row[column] as number)}{:else if shape}{@render drawn(cellView(shape, row[column], now))}{:else}{text(row[column])}{/if}</td>
                           {/if}
                         {/each}
                         {#if block.rowActions || canDelete}<td class="acts">{#each block.rowActions ?? [] as action, a (a)}<button type="button" class="act small" data-testid="row-action" onclick={() => onact({ block: index, rowAction: a, row: at })}>{action}</button>{/each}{#if canDelete}<button type="button" class="act small" data-testid="row-delete" onclick={() => onedit({ block: index, op: FnOp.Remove, row: at })}>Delete</button>{/if}</td>{/if}
@@ -748,5 +786,108 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 11.5px;
     word-break: break-word;
+  }
+
+  td[data-align='right'] {
+    text-align: right;
+  }
+
+  td[data-align='center'] {
+    text-align: center;
+  }
+
+  td[data-width='narrow'] {
+    width: 90px;
+  }
+
+  td[data-width='medium'] {
+    width: 200px;
+  }
+
+  td[data-width='wide'] {
+    width: 420px;
+  }
+
+  .chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--chip, var(--ui-text-3)) 18%, transparent);
+    color: var(--chip, var(--ui-text-2));
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .chip[data-color='orange'] {
+    --chip: #f97316;
+  }
+
+  .chip[data-color='blue'] {
+    --chip: #3b82f6;
+  }
+
+  .chip[data-color='green'] {
+    --chip: #22c55e;
+  }
+
+  .chip[data-color='red'] {
+    --chip: #ef4444;
+  }
+
+  .chip[data-color='yellow'] {
+    --chip: #eab308;
+  }
+
+  .check {
+    color: var(--ui-text-3);
+  }
+
+  .check[data-on='true'] {
+    color: #22c55e;
+  }
+
+  .avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-accent) 20%, transparent);
+    color: var(--ui-accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .meter {
+    display: inline-block;
+    width: 80px;
+    height: 6px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-border);
+    vertical-align: middle;
+    overflow: hidden;
+  }
+
+  .meter i {
+    display: block;
+    height: 100%;
+    background: var(--ui-accent);
+  }
+
+  .mono {
+    font-family: var(--ui-mono, ui-monospace, monospace);
+    font-size: 12px;
+  }
+
+  .toggle {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  td a {
+    color: var(--ui-accent);
   }
 </style>

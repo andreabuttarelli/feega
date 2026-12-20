@@ -1,3 +1,4 @@
+import { parseDisplays, type Display } from './display-spec';
 import { DEFAULT_RANGES, Interval, Range, type ControlsSpec } from './dashboard-controls';
 import { FileFormat } from './data-model';
 import { parseAnyAction, parseFnSource, parseFunctions, parseWritable, readsOf, type AnyAction, type FnConfig, type FnSource, type Writable } from './fn-spec';
@@ -72,7 +73,7 @@ export type Block =
   | (Data & { kind: BlockKind.Cohort; cohort: string; period: string; value: string })
   | (Data & Grouped & { kind: BlockKind.Top })
   | (Data & Grouped & { kind: BlockKind.Donut })
-  | (Data & { kind: BlockKind.Table; columns?: string[]; sort?: string; limit?: number; by?: string; rowActions?: RowAction[]; writable?: Writable })
+  | (Data & { kind: BlockKind.Table; columns?: string[]; sort?: string; limit?: number; by?: string; rowActions?: RowAction[]; writable?: Writable; display?: Record<string, Display> })
   | (Data & { kind: BlockKind.List; label: string; subtitle?: string; limit?: number })
   | (Layout & { kind: BlockKind.Markdown; text?: string; path?: string })
   | (Layout & { kind: BlockKind.Button; label: string; action: AnyAction })
@@ -253,8 +254,12 @@ const RULES: Record<Exclude<BlockKind, BlockKind.Markdown | BlockKind.Button | B
       return bad(sortOf(raw, at)!);
     }
     const rowActions = parseRowActions(raw.rowActions, at);
+    const display = parseDisplays(raw.display, `${at}.display`);
+    if (!display.ok) {
+      return display;
+    }
 
-    return rowActions.ok ? done({ columns: strings(raw.columns), sort: text(raw, 'sort'), limit: count(raw, 'limit'), by: text(raw, 'by'), ...(rowActions.value && { rowActions: rowActions.value }) }) : rowActions;
+    return rowActions.ok ? done({ columns: strings(raw.columns), sort: text(raw, 'sort'), limit: count(raw, 'limit'), by: text(raw, 'by'), ...(rowActions.value && { rowActions: rowActions.value }), ...(display.value && { display: display.value }) }) : rowActions;
   },
   [BlockKind.List]: (raw, at) => (text(raw, 'label') ? done({ label: text(raw, 'label'), subtitle: text(raw, 'subtitle'), limit: count(raw, 'limit') }) : bad(`${at}.label must name the column shown on each line`))
 };
