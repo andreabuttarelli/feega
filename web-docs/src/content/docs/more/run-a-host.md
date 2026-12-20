@@ -1,0 +1,59 @@
+---
+title: Run Feega as a host
+description: Turn any computer with Node into an always-on Feega host your team opens from the browser, paired with a code, with remote access off until you allow it.
+sidebar:
+  order: 30
+---
+
+A host is a computer that runs your app, its dev server and your agents, while you and your team open it from `oh.feega.app` in any browser. It needs only Node 20 or newer. No Docker, no account on that machine other than yours.
+
+## Start a host
+
+On the computer that should host:
+
+```bash
+npx feega host --root ~/code/my-app
+```
+
+1. The first run signs you in with a short code, the same way `npx feega sign-in --device` does.
+2. It prints a pairing code such as `ABCD-2345` and the page to confirm it.
+3. Open **Hosts** (`oh.feega.app/app/hosts`), enter the code under **Pair a host**, and tick **Allow remote access** if your team should be able to open it.
+
+The host appears in the list with its state, version and last seen time. Until you confirm the code, nobody can open it, and until you tick **Allow remote access**, the host stays connected to your account but closed to everyone, you included.
+
+`--name` sets the name on the page (default: the computer name). `--root` can be repeated.
+
+## Keep it running
+
+```bash
+npx feega host install
+```
+
+Registers a LaunchAgent on macOS or a systemd user service on Linux that starts the host at login and restarts it if it stops. Run `npx feega host` once first and confirm the code, because pairing needs you. `npx feega host uninstall` removes the service.
+
+`npx feega host status` says whether the host is waiting for its code, paired, or has remote access off.
+
+## What it keeps on the computer
+
+| File | What |
+|---|---|
+| `~/.feega/host-key.json` | The key that proves this computer, readable only by you. It never leaves the computer. |
+| `~/.feega/host.json` | The host id, name, the relay it connects to, the project folders and what agents may do. |
+
+The host connects out to the relay. Nothing listens on your network, so no port needs opening.
+
+## Who can open it
+
+Members of your team open the host from the Hosts page according to their team role: viewers see it, developers edit. On the Hosts page the owner can turn **team sharing** off for a host, so only the owner opens it, and can turn **remote access** off at any time. The owner and team admins can revoke a host.
+
+## Revoke
+
+```bash
+npx feega host revoke
+```
+
+Revokes the host in your account, disconnects everyone at once, removes the service and deletes the key. You can also revoke it from the Hosts page. A host that nobody has heard from for 30 days is revoked automatically.
+
+## Use your own relay
+
+`--relay wss://my.relay:8443/host` connects to a relay you run yourself instead of the Feega one.

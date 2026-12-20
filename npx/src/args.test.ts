@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
-import { Browser, Output, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Browser, HostCommand, Output, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
 import { Entry } from './project-choice';
 import { Check } from '../../cli/lib/figma-sites/import-site';
 
@@ -221,5 +221,36 @@ describe('npx feega wake', () => {
     expect(argsOf(['wake', '--budget', 'many'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['wake', '--tokens', '0'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['wake', '--skip', 'nonsense'], '/w')).toMatchObject({ run: Run.Error });
+  });
+});
+
+describe('npx feega host', () => {
+  it('runs the host by default, with the roots and name it was given', () => {
+    expect(argsOf(['host'], resolve('/work'))).toEqual({ run: Run.Host, command: HostCommand.Run, roots: [], web: undefined, relay: undefined, name: undefined });
+    expect(argsOf(['host', '--root', 'web', '--root', '/abs/api', '--name', 'Studio Mac'], resolve('/work'))).toMatchObject({ roots: [resolve('/work', 'web'), resolve('/abs/api')], name: 'Studio Mac' });
+  });
+
+  it.each([
+    ['install', HostCommand.Install],
+    ['uninstall', HostCommand.Uninstall],
+    ['revoke', HostCommand.Revoke],
+    ['status', HostCommand.Status]
+  ])('%s is a host command', (word, command) => {
+    expect(argsOf(['host', word], '/w')).toMatchObject({ run: Run.Host, command });
+  });
+
+  it('takes a relay and a web address from options', () => {
+    expect(argsOf(['host', '--relay', 'wss://my.relay:8443/host', '--web', 'https://feega.example'], '/w')).toMatchObject({ relay: 'wss://my.relay:8443/host', web: 'https://feega.example' });
+  });
+
+  it('refuses an unknown command, an unknown option and a relay that is not a websocket address', () => {
+    expect(argsOf(['host', 'fly'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['host', '--nope'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['host', '--relay', 'http://x'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['host', '--root'], '/w')).toMatchObject({ run: Run.Error });
+  });
+
+  it('is in the usage', () => {
+    expect(usageOf()).toContain('npx feega host');
   });
 });

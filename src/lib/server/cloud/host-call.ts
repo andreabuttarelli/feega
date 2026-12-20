@@ -7,6 +7,8 @@ import type { VisitorRole } from './sessions';
 const REFUSED_WITH: Record<Refusal, { status: Http; error: string }> = {
   [Admission.NotMember]: { status: Http.NotFound, error: 'host_not_found' },
   [Admission.Revoked]: { status: Http.Gone, error: 'host_revoked' },
+  [Admission.NotPaired]: { status: Http.Conflict, error: 'not_paired' },
+  [Admission.RemoteOff]: { status: Http.Forbidden, error: 'remote_off' },
   [Admission.NotShared]: { status: Http.Forbidden, error: 'not_shared' },
   [Admission.Removed]: { status: Http.Forbidden, error: 'removed_from_host' }
 };

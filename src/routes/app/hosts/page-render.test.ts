@@ -13,7 +13,9 @@ const MAC = {
   platform: 'darwin',
   version: '1.4.0',
   people: [{ userId: 'bo', name: 'Bo', avatar: null, role: 'editor' }],
-  canManage: true
+  canManage: true,
+  paired: true,
+  remote: true
 };
 
 const CLOUD = { ...MAC, id: 'bcdefghijk', name: 'Cloud box', kind: 'cloud', online: false, platform: 'linux', version: '1.3.2', people: [], canManage: false };
@@ -27,12 +29,13 @@ describe('the /app/hosts page', () => {
     expect(page([])).toMatch(/<h1[^>]*>machines<\/h1>/);
   });
 
-  it('explains a team machine and says adding one is coming soon when there are none', () => {
+  it('explains a team machine and offers the pairing form when there are none', () => {
     const body = page([]);
 
     expect(body).toContain('A team machine is a computer');
-    expect(body).toContain('Add this machine');
-    expect(body).toContain('Coming soon.');
+    expect(body).toContain('Pair a host');
+    expect(body).toContain('npx feega host');
+    expect(body).toContain('name="code"');
   });
 
   it('shows name, owner, kind, state, platform, version and people of each machine', () => {
@@ -61,5 +64,15 @@ describe('the /app/hosts page', () => {
     expect(readOnly).not.toContain('Rename');
     expect(readOnly).not.toContain('Revoke');
     expect(readOnly).not.toContain('Remove');
+  });
+
+  it('shows a host that waits for its code, and lets the owner switch remote access', () => {
+    const waiting = page([{ ...MAC, paired: false, remote: false, canManage: true, isOwner: true }]);
+    const paired = page([{ ...MAC, isOwner: true }]);
+
+    expect(waiting).toContain('Waiting for pairing');
+    expect(paired).toContain('Remote access on');
+    expect(paired).toContain('Turn off remote access');
+    expect(page([{ ...MAC, isOwner: false }])).not.toContain('Turn off remote access');
   });
 });
