@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../../src/app-state';
 import { Home, homeOf, listProjects, type ProjectRow } from '../../src/projects';
-import { color, font, radius, space } from '../../src/theme';
+import { brand, face, radius, space } from '../../src/theme';
 
 const DEMO_NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
 
@@ -15,7 +15,7 @@ const DEMO = homeOf(
   DEMO_NOW
 );
 
-const WHERE_LABEL: Record<Home, string> = { [Home.Computer]: 'Your computer', [Home.Cloud]: 'Feega Cloud' };
+const WHERE_LABEL: Record<Home, string> = { [Home.Computer]: 'your computer', [Home.Cloud]: 'feega cloud' };
 
 export default function Projects() {
   const { api, demo, setProject } = useApp();
@@ -36,7 +36,7 @@ export default function Projects() {
       data={rows}
       keyExtractor={(row) => row.id}
       contentContainerStyle={styles.list}
-      ListEmptyComponent={<Text style={styles.empty}>No projects yet.</Text>}
+      ListEmptyComponent={<Text style={styles.empty}>no projects yet.</Text>}
       renderItem={({ item }) => (
         <Pressable accessibilityRole="button" accessibilityLabel={item.name} style={styles.card} onPress={() => open(item.name)}>
           <View style={styles.top}>
@@ -48,7 +48,7 @@ export default function Projects() {
             {item.activity}
             {item.by ? ` · ${item.by}` : ''}
           </Text>
-          <Text style={styles.where}>{WHERE_LABEL[item.where]}</Text>
+          <Text style={[styles.where, item.where === Home.Cloud && styles.cloud]}>{WHERE_LABEL[item.where]}</Text>
         </Pressable>
       )}
     />
@@ -57,11 +57,12 @@ export default function Projects() {
 
 const styles = StyleSheet.create({
   list: { padding: space.s4, gap: space.s3 },
-  card: { backgroundColor: color.dialog, borderRadius: radius.card, padding: space.s5, gap: 6 },
+  card: { backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, padding: space.s5, gap: 6 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  name: { color: color.text, fontSize: font.card, fontWeight: '600', flexShrink: 1 },
-  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.done },
-  meta: { color: color.text2, fontSize: font.md },
-  where: { color: color.accent, fontSize: font.md },
-  empty: { color: color.text2, textAlign: 'center', marginTop: 48 }
+  name: { color: brand.ink, fontFamily: face.strong, fontSize: 24, letterSpacing: -0.8, flexShrink: 1 },
+  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: brand.accent },
+  meta: { color: brand.ink3, fontFamily: face.body, fontSize: 15 },
+  where: { color: brand.accentSoft, fontFamily: face.strong, fontSize: 15 },
+  cloud: { color: brand.blue },
+  empty: { color: brand.ink3, fontFamily: face.body, textAlign: 'center', marginTop: 48 }
 });

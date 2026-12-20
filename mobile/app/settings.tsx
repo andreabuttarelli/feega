@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
-import { color, font, radius, space } from '../src/theme';
+import { brand, face, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 
 export default function Settings() {
@@ -11,33 +11,33 @@ export default function Settings() {
   return (
     <View style={styles.screen}>
       <View style={styles.block}>
-        <Text style={styles.key}>Account</Text>
-        <Text style={styles.value}>{session?.user.email ?? 'Demo'}</Text>
+        <Text style={styles.key}>account</Text>
+        <Text style={styles.value}>{session?.user.email ?? 'demo'}</Text>
       </View>
       <View style={styles.block}>
-        <Text style={styles.key}>Connected computers</Text>
-        {demo ? <Text style={styles.value}>Demo</Text> : null}
-        {!demo && !linked.length ? <Text style={styles.value}>Nothing</Text> : null}
+        <Text style={styles.key}>connected computers</Text>
+        {demo ? <Text style={styles.value}>demo</Text> : null}
+        {!demo && !linked.length ? <Text style={styles.value}>nothing</Text> : null}
         {linked.map((link) => (
           <View key={link.id} style={styles.row}>
             <Text style={styles.value}>{link.label}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={`Disconnect ${link.label}`} onPress={() => void drop(link.id)}>
-              <Text style={styles.remove}>Disconnect</Text>
+              <Text style={styles.remove}>disconnect</Text>
             </Pressable>
           </View>
         ))}
       </View>
-      <Button label="Connect a computer" look={ButtonLook.Quiet} onPress={() => router.push('/connect')} />
-      <Button label={demo ? 'Leave the demo' : 'Sign out'} look={ButtonLook.Quiet} onPress={() => void signOut()} />
+      <Button label="connect a computer" look={ButtonLook.Orange} onPress={() => router.push('/connect')} />
+      <Button label={demo ? 'leave the demo' : 'sign out'} look={ButtonLook.Outline} onPress={() => void signOut()} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel, padding: space.s6, gap: space.s3 },
+  screen: { flex: 1, backgroundColor: brand.bg, padding: space.s6, gap: space.s3 },
   block: { gap: 6, marginBottom: space.s3 },
-  key: { color: color.text2, fontSize: font.md },
-  value: { color: color.text, fontSize: font.body },
-  row: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: color.input, borderRadius: radius.md, padding: space.s3 },
-  remove: { color: color.orange, fontSize: font.md }
+  key: { color: brand.ink3, fontFamily: face.body, fontSize: 15 },
+  value: { color: brand.ink, fontFamily: face.strong, fontSize: 19, letterSpacing: -0.3 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, padding: space.s4 },
+  remove: { color: brand.accent, fontFamily: face.strong, fontSize: 15 }
 });

@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
-import { color } from '../src/theme';
+import { brand, color } from '../src/theme';
 
 function Routes() {
   const { phase, onboarded, session, transport, demo } = useApp();
@@ -15,7 +15,7 @@ function Routes() {
   const ready = demo || (signedIn && transport !== null);
 
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: color.panel }, headerShadowVisible: false, headerTintColor: color.text, contentStyle: { backgroundColor: color.backdrop } }}>
+    <Stack screenOptions={{ headerStyle: { backgroundColor: brand.bg }, headerShadowVisible: false, headerTintColor: brand.ink, contentStyle: { backgroundColor: color.backdrop } }}>
       <Stack.Protected guard={!onboarded && !signedIn && !demo}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       </Stack.Protected>
@@ -24,7 +24,7 @@ function Routes() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn || demo}>
         <Stack.Screen name="connect" options={{ headerShown: false }} />
-        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="settings" options={{ title: 'settings', headerTitleStyle: { fontFamily: 'BdoGrotesk-Semibold' } }} />
       </Stack.Protected>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

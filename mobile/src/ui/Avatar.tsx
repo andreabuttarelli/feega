@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { color } from '../theme';
+import { brand, face } from '../theme';
 
-const TONES = [color.accent, color.orange];
+const TONES = [brand.accent, brand.blue];
 
 const toneOf = (name: string): string => TONES[name.length % TONES.length];
 
@@ -17,5 +17,5 @@ export function Avatar({ name, size = 28 }: Props) {
 
 const styles = StyleSheet.create({
   dot: { alignItems: 'center', justifyContent: 'center' },
-  letter: { color: color.accentInk, fontWeight: '700' }
+  letter: { color: '#fff', fontFamily: face.strong }
 });

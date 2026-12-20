@@ -5,7 +5,7 @@ import { useApp } from '../../src/app-state';
 import { inProject } from '../../src/transport/hub';
 import { useTransport } from '../../src/transport/context';
 import type { Thread } from '../../src/transport/types';
-import { color, font, space } from '../../src/theme';
+import { brand, face, space } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
 
 const MINUTE_MS = 60_000;
@@ -45,8 +45,8 @@ export default function Chats() {
               <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
               <Text style={styles.time}>{ago(item.updatedAt)}</Text>
             </View>
-            <Text style={item.running ? styles.running : styles.last} numberOfLines={1}>{item.running ? 'Working. ' : ''}{item.last}</Text>
-            <Text style={styles.meta}>{item.agent} · {item.project}</Text>
+            <Text style={item.running ? styles.running : styles.last} numberOfLines={1}>{item.running ? 'working. ' : ''}{item.last}</Text>
+            <Text style={styles.meta}>{item.agent.toLowerCase()} · {item.project}</Text>
           </View>
         </Pressable>
       )}
@@ -58,10 +58,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.s3, padding: space.s4 },
   body: { flex: 1, gap: 2 },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: space.s2 },
-  title: { color: color.text, fontSize: 16, fontWeight: '600', flex: 1 },
-  time: { color: color.text3, fontSize: font.sm },
-  last: { color: color.text2, fontSize: font.body },
-  running: { color: color.orange, fontSize: font.body },
-  meta: { color: color.text3, fontSize: font.xs },
-  sep: { height: 1, backgroundColor: color.divider, marginLeft: 68 }
+  title: { color: brand.ink, fontFamily: face.strong, fontSize: 18, letterSpacing: -0.3, flex: 1 },
+  time: { color: brand.ink3, fontFamily: face.body, fontSize: 13 },
+  last: { color: brand.ink2, fontFamily: face.body, fontSize: 15 },
+  running: { color: brand.accent, fontFamily: face.body, fontSize: 15 },
+  meta: { color: brand.ink3, fontFamily: face.mono, fontSize: 11 },
+  sep: { height: 1, backgroundColor: brand.line, marginLeft: 68 }
 });
