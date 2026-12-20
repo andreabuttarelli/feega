@@ -1,4 +1,5 @@
 import { WakeResult } from '../../inspect/src/host/wake/wake';
+import { change, statusOf, type Change, type WakeSettings } from '../../inspect/src/host/wake/settings';
 import { Schedule } from './args';
 
 type Registered = Schedule.Install | Schedule.Uninstall;
@@ -39,6 +40,32 @@ export async function runWake(wakeup: Wakeup): Promise<number> {
   if ((await wakeup.wake(root)) === WakeResult.Worked) {
     wakeup.say(`feega: a proposal is ready in ${root}`);
   }
+
+  return 0;
+}
+
+type SettingsRun = {
+  dir: string;
+  edit: Change | null;
+  find: (dir: string) => Promise<string | null>;
+  store: (root: string) => { load: () => Promise<WakeSettings>; save: (settings: WakeSettings) => Promise<void> };
+  now: () => number;
+  say: (line: string) => void;
+};
+
+export async function runWakeSettings({ dir, edit, find, store, now, say }: SettingsRun): Promise<number> {
+  const root = await find(dir);
+  if (!root) {
+    say(`feega: no app found in ${dir}`);
+
+    return 1;
+  }
+  const kept = store(root);
+  const next = edit ? change(await kept.load(), edit, now()) : await kept.load();
+  if (edit) {
+    await kept.save(next);
+  }
+  say(statusOf(next, now()));
 
   return 0;
 }

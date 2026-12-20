@@ -32,9 +32,9 @@ import { fetchStatuses, loadPlaywright, openProbe } from './check/browser';
 import { runCheck } from './check/command';
 import { openGrader } from './score/browser';
 import { runScore } from './score/command';
-import { runWake } from './wake-cli';
+import { runWake, runWakeSettings } from './wake-cli';
 import { Os, disclosureOf, install as installJob, jobOf, uninstall as uninstallJob, type Exec } from '../../inspect/src/host/wake/scheduler';
-import { wakeOnce } from '../../inspect/src/host/wake/wake-host';
+import { settingsStore, wakeOnce } from '../../inspect/src/host/wake/wake-host';
 import { runImportCommand } from './import-command';
 import { homeMigration, runImport } from '../../cli/lib/figma-sites/run-import';
 import { printDeviceId } from './device-id-cli';
@@ -275,6 +275,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.Wake) {
     return runWake({ dir: args.dir, schedule: args.schedule, find: rootOf, register: scheduled, disclosure: disclosureOf(process.platform as Os), wake: (root) => wakeOnce({ root, launcher: join(__dirname, 'launcher'), env: process.env }), say });
+  }
+  if (args.run === Run.WakeSettings) {
+    return runWakeSettings({ dir: args.dir, edit: args.edit, find: rootOf, store: settingsStore, now: Date.now, say });
   }
   if (args.run === Run.Import) {
     return runImportCommand({ url: args.url, dir: args.dir, cwd: process.cwd(), check: args.check, say, run: runImport });

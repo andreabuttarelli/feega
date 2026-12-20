@@ -2,19 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
 import { SignalKind } from '../signals/signal';
+import { SignalKind as Kind } from '../signals/signal';
+import { DEFAULTS, Hold, type WakeSettings } from './settings';
 import { MAX_RUNS, WakeResult, wake, type WakePorts } from './wake';
 
 const request = (fingerprint: string): ProposalRequest => ({ agent: 'developer', signal: { kind: SignalKind.NewCommits, project: 'app', route: '/', fingerprint } });
 
-type Setup = { due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean };
+type Setup = { due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings> };
 
 function spy(setup: Setup = {}) {
   const calls: string[] = [];
   const saved: Proposal[] = [];
   const settled: string[] = [];
   let tree = 'clean';
+  const kept = { current: { ...DEFAULTS, ...setup.settings } };
   const ports: WakePorts = {
     project: 'app',
+    settings: { load: async () => kept.current, save: async (next) => void (kept.current = next) },
     lock: { take: async () => !setup.locked, free: async () => void calls.push('free') },
     due: async () => setup.due ?? [],
     settle: async (r) => void settled.push(r.signal.fingerprint),
@@ -34,7 +38,7 @@ function spy(setup: Setup = {}) {
     newId: () => 'abc12345'
   };
 
-  return { ports, calls, saved, settled };
+  return { ports, calls, saved, settled, kept };
 }
 
 describe('wake', () => {
@@ -99,5 +103,44 @@ describe('wake', () => {
     await wake(ports);
 
     expect(settled).toHaveLength(MAX_RUNS);
+  });
+
+  it('holds the request, quietly, when the daily budget is spent', async () => {
+    const { ports, calls, settled, kept } = spy({ due: [request('a')], settings: { usage: { day: '2026-12-20', runs: 3 } } });
+
+    expect(await wake(ports)).toBe(WakeResult.Idle);
+    expect(calls).toEqual(['free']);
+    expect(settled).toEqual([]);
+    expect(kept.current.held).toBe(Hold.OverBudget);
+  });
+
+  it('holds the request while paused or off', async () => {
+    const paused = spy({ due: [request('a')], settings: { pausedUntil: Date.parse('2026-12-20T11:00:00.000Z') } });
+    const off = spy({ due: [request('a')], settings: { enabled: false } });
+
+    await wake(paused.ports);
+    await wake(off.ports);
+
+    expect([paused.kept.current.held, off.kept.current.held]).toEqual([Hold.Paused, Hold.Off]);
+    expect(paused.calls).not.toContain('agent');
+    expect(off.calls).not.toContain('agent');
+  });
+
+  it('drops a skipped kind without running it, and runs the next one', async () => {
+    const other = { ...request('b'), signal: { ...request('b').signal, kind: Kind.IdleSession } };
+    const { ports, calls, settled } = spy({ due: [request('a'), other], settings: { skipped: [Kind.NewCommits] } });
+
+    await wake(ports);
+
+    expect(settled).toEqual(['a', 'b']);
+    expect(calls.filter((c) => c === 'agent')).toHaveLength(1);
+  });
+
+  it('counts the run against the budget', async () => {
+    const { ports, kept } = spy({ due: [request('a')] });
+
+    await wake(ports);
+
+    expect(kept.current.usage).toEqual({ day: '2026-12-20', runs: 1 });
   });
 });

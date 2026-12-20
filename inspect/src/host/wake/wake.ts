@@ -1,5 +1,6 @@
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
+import { Verdict, admit, spend, type WakeSettings } from './settings';
 
 export enum WakeResult {
   Busy = 'busy',
@@ -12,10 +13,11 @@ export const MAX_RUNS = 1;
 const LINE_MAX = 120;
 const TOUCHED_BASE = 'The agent changed project files, so nothing was offered.';
 
-export type Job = { request: ProposalRequest; variant: string };
+export type Job = { request: ProposalRequest; variant: string; tokenCap: number };
 
 export type WakePorts = {
   project: string;
+  settings: { load: () => Promise<WakeSettings>; save: (settings: WakeSettings) => Promise<void> };
   lock: { take: () => Promise<boolean>; free: () => Promise<void> };
   due: () => Promise<ProposalRequest[]>;
   settle: (request: ProposalRequest) => Promise<void>;
@@ -44,9 +46,9 @@ const recordOf = (ports: WakePorts, { request }: Job, variant: string, line: str
   at: ports.now()
 });
 
-async function work(ports: WakePorts, request: ProposalRequest): Promise<void> {
+async function work(ports: WakePorts, request: ProposalRequest, tokenCap: number): Promise<void> {
   const variant = await ports.variants.create(`${request.agent} ${request.signal.kind}`, request.signal.route);
-  const job = { request, variant };
+  const job = { request, variant, tokenCap };
   let before = '';
   let stop: () => void = () => undefined;
   let reply = '';
@@ -82,14 +84,33 @@ export async function wake(ports: WakePorts): Promise<WakeResult> {
   }
 
   try {
-    const requests = (await ports.due()).slice(0, MAX_RUNS);
+    const now = Date.parse(ports.now());
+    let settings = await ports.settings.load();
+    let worked = 0;
 
-    for (const request of requests) {
-      await work(ports, request);
+    settings = { ...settings, held: null };
+    for (const request of await ports.due()) {
+      const { verdict, hold } = admit(settings, request.signal.kind, now);
+      if (verdict === Verdict.Drop) {
+        await ports.settle(request);
+        continue;
+      }
+      if (verdict === Verdict.Hold) {
+        settings = { ...settings, held: hold };
+        continue;
+      }
+      if (worked >= MAX_RUNS) {
+        break;
+      }
+      settings = spend(settings, now);
+      await ports.settings.save(settings);
+      await work(ports, request, settings.tokenCap);
       await ports.settle(request);
+      worked += 1;
     }
+    await ports.settings.save(settings);
 
-    return requests.length ? WakeResult.Worked : WakeResult.Idle;
+    return worked ? WakeResult.Worked : WakeResult.Idle;
   } finally {
     await ports.lock.free();
   }

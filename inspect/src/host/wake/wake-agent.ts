@@ -8,6 +8,7 @@ const READ_KINDS = new Set(['read', 'search', 'think']);
 const SAFE_TOOLS = /feega_(variant_(create|write|list)|look|check|compare|design_brief|context|point)\b/;
 const WRITES_REFUSED = 'A wakeup writes only into its variant, through feega_variant_write.';
 const TIMED_OUT = 'The agent ran out of time.';
+const OVER_CAP = 'The agent used more tokens than its cap.';
 
 export const allowed = (tool: ToolView): boolean => READ_KINDS.has(tool.kind) || SAFE_TOOLS.test(tool.title);
 
@@ -20,9 +21,9 @@ export const promptOf = (instructions: string, { request, variant }: Job): strin
     'Reply with one line saying what you changed. If nothing needs changing, write no file.'
   ].join('\n\n');
 
-export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number };
+export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number };
 
-export async function runAgent({ open, launch, mcp, root, timeoutMs }: AgentRun, prompt: string): Promise<string> {
+export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap }: AgentRun, prompt: string): Promise<string> {
   let reply = '';
   let ended: (error: Error | null) => void = () => undefined;
   const finished = new Promise<void>((resolve, reject) => (ended = (error) => (error ? reject(error) : resolve())));
@@ -34,6 +35,9 @@ export async function runAgent({ open, launch, mcp, root, timeoutMs }: AgentRun,
     }
     if (event.kind === AgentEventKind.Permission) {
       answer(event.id, allowed(event.tool) ? (event.options.find((o) => o.allows)?.id ?? null) : null);
+    }
+    if (event.kind === AgentEventKind.Usage && event.used > tokenCap) {
+      ended(new Error(OVER_CAP));
     }
     if (event.kind === AgentEventKind.Failed) {
       ended(new Error(event.reason));

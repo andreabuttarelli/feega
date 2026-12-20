@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { createVariant, discardVariant, overridesOf } from '../../../../packages/source-map/src/variants-store';
 import { DEFAULT_AGENTS, type AgentDef } from '../../agents/agent-def';
 import { machineEnv } from '../agents';
@@ -16,12 +18,23 @@ import { signalKey, type ProposalRequest } from '../signals/gate';
 import { scan } from '../signals/scan';
 import { projectFacts } from '../signals/signal-facts';
 import { loadSignals, saveSignals } from '../signals/signal-store';
+import { parseSettings, type WakeSettings } from './settings';
 import { wake, type WakePorts, type WakeResult } from './wake';
 import { RUN_LIMIT_MS, fileLock } from './wake-lock';
 import { promptOf, runAgent } from './wake-agent';
 
 const NO_AGENT = (slug: string) => `No agent ${slug} in this project.`;
 const NOT_INSTALLED = (provider: string) => `${provider} is not installed.`;
+
+export const SETTINGS_FILE = join('.feega', 'signals', 'wake.json');
+
+export const settingsStore = (root: string) => ({
+  load: async () => parseSettings(await readFile(join(root, SETTINGS_FILE), 'utf8').catch(() => '')),
+  save: async (settings: WakeSettings) => {
+    await mkdir(dirname(join(root, SETTINGS_FILE)), { recursive: true });
+    await writeFile(join(root, SETTINGS_FILE), `${JSON.stringify(settings, null, 2)}\n`);
+  }
+});
 
 export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number };
 
@@ -83,6 +96,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
 
   return {
     project: root.split(/[\\/]/).pop() ?? root,
+    settings: settingsStore(root),
     lock: fileLock(root, now),
     due: () => due(root),
     settle: (request) => settle(root, request),
@@ -98,7 +112,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
         const def = await agentOf(root, job.request.agent);
         const launch = await launchFor(def.provider as AcpId, env);
 
-        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS }, promptOf(def.instructions, job));
+        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap }, promptOf(def.instructions, job));
       }
     },
     save: (proposal) => saveProposal(root, proposal),

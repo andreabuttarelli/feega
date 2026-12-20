@@ -49,7 +49,7 @@ describe('running the agent', () => {
   it('returns what the agent replied', async () => {
     const root = mkdtempSync(join(tmpdir(), 'wake-agent-'));
 
-    const reply = await runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000 }, 'echo');
+    const reply = await runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000, tokenCap: 1_000_000 }, 'echo');
 
     expect(reply).toContain('echo');
   });
@@ -57,7 +57,7 @@ describe('running the agent', () => {
   it('denies a direct file write by the agent', async () => {
     const root = mkdtempSync(join(tmpdir(), 'wake-agent-'));
 
-    const reply = await runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000 }, 'write notes.txt');
+    const reply = await runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000, tokenCap: 1_000_000 }, 'write notes.txt');
 
     expect(reply).toContain('denied');
   });
@@ -65,6 +65,18 @@ describe('running the agent', () => {
   it('gives up after the time limit', async () => {
     const root = mkdtempSync(join(tmpdir(), 'wake-agent-'));
 
-    await expect(runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 100 }, 'park')).rejects.toThrow(/time/i);
+    await expect(runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 100, tokenCap: 1_000_000 }, 'park')).rejects.toThrow(/time/i);
+  });
+
+  it('stops a run that used more than its token cap', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'wake-agent-'));
+
+    await expect(runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000, tokenCap: 1000 }, 'usage')).rejects.toThrow(/token/i);
+  });
+
+  it('lets a run under its token cap finish', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'wake-agent-'));
+
+    await expect(runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000, tokenCap: 100_000 }, 'usage')).resolves.toBe('');
   });
 });

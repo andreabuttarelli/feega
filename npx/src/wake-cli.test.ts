@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WakeResult } from '../../inspect/src/host/wake/wake';
 import { Schedule } from './args';
-import { runWake } from './wake-cli';
+import { DEFAULTS, type WakeSettings } from '../../inspect/src/host/wake/settings';
+import { runWake, runWakeSettings } from './wake-cli';
 
 const run = (result: WakeResult, root: string | null = '/app') => {
   const said: string[] = [];
@@ -70,5 +71,36 @@ describe('npx feega wake', () => {
     await runWake({ dir: '/app', schedule: Schedule.Uninstall, find: async () => '/app', wake: async () => WakeResult.Idle, register: async (mode) => void steps.push(mode), say: () => undefined });
 
     expect(steps).toEqual(['uninstall']);
+  });
+});
+
+describe('npx feega wake settings', () => {
+  const NOW = Date.parse('2026-12-20T10:00:00.000Z');
+
+  function settings(edit: Parameters<typeof runWakeSettings>[0]['edit'], root: string | null = '/app') {
+    const said: string[] = [];
+    const kept = { current: DEFAULTS as WakeSettings };
+
+    return { said, kept, done: runWakeSettings({ dir: '/app', edit, find: async () => root, store: () => ({ load: async () => kept.current, save: async (next) => void (kept.current = next) }), now: () => NOW, say: (line) => said.push(line) }) };
+  }
+
+  it('prints the status without changing anything', async () => {
+    const { done, said, kept } = settings(null);
+
+    expect(await done).toBe(0);
+    expect(said.join('\n')).toContain('daily budget: 0 of 3 runs used');
+    expect(kept.current).toBe(DEFAULTS);
+  });
+
+  it('saves a change and prints the new status', async () => {
+    const { done, said, kept } = settings({ budget: 5 });
+
+    expect(await done).toBe(0);
+    expect(kept.current.dailyBudget).toBe(5);
+    expect(said.join('\n')).toContain('of 5 runs used');
+  });
+
+  it('fails when the folder has no app', async () => {
+    expect(await settings(null, null).done).toBe(1);
   });
 });

@@ -198,4 +198,24 @@ describe('npx feega wake', () => {
   it('is named in the usage', () => {
     expect(usageOf()).toContain('npx feega wake');
   });
+
+  it('wake settings: status by default with --status, and one change per flag', () => {
+    const at = resolve('/work');
+
+    expect(argsOf(['wake', '--status'], at)).toEqual({ run: Run.WakeSettings, dir: at, edit: null });
+    expect(argsOf(['wake', '--pause', '1h'], at)).toEqual({ run: Run.WakeSettings, dir: at, edit: { pause: '1h' } });
+    expect(argsOf(['wake', '--pause', 'tomorrow'], at)).toMatchObject({ edit: { pause: 'tomorrow' } });
+    expect(argsOf(['wake', '--resume'], at)).toMatchObject({ edit: { pause: 'resume' } });
+    expect(argsOf(['wake', '--budget', '5'], at)).toMatchObject({ edit: { budget: 5 } });
+    expect(argsOf(['wake', '--off'], at)).toMatchObject({ edit: { enabled: false } });
+    expect(argsOf(['wake', '--on'], at)).toMatchObject({ edit: { enabled: true } });
+    expect(argsOf(['wake', '--skip', 'new-commits'], at)).toMatchObject({ edit: { skip: 'new-commits' } });
+    expect(argsOf(['wake', '--unskip', 'new-commits'], at)).toMatchObject({ edit: { unskip: 'new-commits' } });
+  });
+
+  it('wake settings: refuses a value it cannot use', () => {
+    expect(argsOf(['wake', '--pause', 'soon'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['wake', '--budget', 'many'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['wake', '--skip', 'nonsense'], '/w')).toMatchObject({ run: Run.Error });
+  });
 });

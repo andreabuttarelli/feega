@@ -3,6 +3,8 @@ import { urlOf } from '../../inspect/src/host/attach-url';
 import { LinkMode } from '../../inspect/src/host/review-link';
 import { NPX_COMMAND } from './global-command';
 import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
+import type { Change } from '../../inspect/src/host/wake/settings';
+import { SignalKind } from '../../inspect/src/host/signals/signal';
 import { Entry } from './project-choice';
 import { Check } from '../../cli/lib/figma-sites/import-site';
 import { IMPORT_URL_HINT, importUrlOf } from '../../cli/lib/figma-sites/import-url';
@@ -24,6 +26,7 @@ export enum Run {
   Import = 'import',
   Score = 'score',
   Wake = 'wake',
+  WakeSettings = 'wake-settings',
   Error = 'error'
 }
 
@@ -60,6 +63,7 @@ export type Args =
   | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.Score; url: string; output: Output; out: string }
   | { run: Run.Wake; dir: string; schedule: Schedule }
+  | { run: Run.WakeSettings; dir: string; edit: Change | null }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
@@ -144,6 +148,8 @@ left out of the numbers.`;
 const WAKE_USAGE = `
 
 Usage: npx feega wake [dir] [--install | --uninstall]
+       npx feega wake [dir] [--status] [--pause 1h|tomorrow|resume] [--resume] [--off | --on]
+                            [--budget N] [--skip <signal>] [--unskip <signal>]
 
 Checks the project for something that needs work, quietly. When nothing
 changed since the last check it exits at once: no dev server, no agent.
@@ -156,7 +162,13 @@ to have opened this project once.
 every 30 minutes and when the git history moves (macOS LaunchAgent, Linux
 systemd user timer, Windows scheduled task). Installing again replaces it.
 --uninstall removes it and every file it wrote. Nothing is installed unless
-you run --install.`;
+you run --install.
+
+The settings live in .feega/signals/wake.json on this computer. --status
+shows them, with why waiting requests were held. By default wakeups are on,
+limited to 3 runs a day and 200000 tokens a run. --pause stops runs for an
+hour or until tomorrow, --budget sets the runs a day, --skip never runs a
+kind of signal (new-commits, idle-session, broken-flow, ...).`;
 
 const PR_COMMENT_USAGE = `
 
@@ -338,14 +350,49 @@ function importRun(rest: string[], cwd: string): Args {
   return { run: Run.Import, url, dir: resolve(cwd, folder ?? folderNameOf(url)), check };
 }
 
-function wakeRun(rest: string[], cwd: string): Args {
-  const unknown = rest.find((arg) => arg.startsWith('-') && !SCHEDULE_FLAGS[arg]);
-  if (unknown) {
-    return { run: Run.Error, reason: `unknown option ${unknown}` };
-  }
-  const flag = rest.find((arg) => SCHEDULE_FLAGS[arg]);
+const VALUE_FLAGS: Record<string, (value: string) => Change | null> = {
+  '--pause': (value) => (value in PAUSES ? { pause: value as Change['pause'] } : null),
+  '--budget': (value) => (/^\d+$/.test(value) ? { budget: Number(value) } : null),
+  '--skip': (value) => (KINDS.has(value) ? { skip: value as SignalKind } : null),
+  '--unskip': (value) => (KINDS.has(value) ? { unskip: value as SignalKind } : null)
+};
 
-  return { run: Run.Wake, dir: resolve(cwd, rest.find((arg) => !arg.startsWith('-')) ?? ''), schedule: flag ? SCHEDULE_FLAGS[flag] : Schedule.Now };
+const PAUSES: Record<string, true> = { '1h': true, tomorrow: true, resume: true };
+
+const KINDS = new Set<string>(Object.values(SignalKind));
+
+const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true } };
+
+function wakeRun(rest: string[], cwd: string): Args {
+  let schedule = Schedule.Now;
+  let edit: Change | null = null;
+  let settings = false;
+  let dir = '';
+
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (SCHEDULE_FLAGS[arg]) {
+      schedule = SCHEDULE_FLAGS[arg];
+    } else if (arg === '--status') {
+      settings = true;
+    } else if (PLAIN_FLAGS[arg]) {
+      settings = true;
+      edit = { ...edit, ...PLAIN_FLAGS[arg] };
+    } else if (VALUE_FLAGS[arg]) {
+      const found = VALUE_FLAGS[arg](rest[++i] ?? '');
+      if (!found) {
+        return { run: Run.Error, reason: `${arg} needs a valid value` };
+      }
+      settings = true;
+      edit = { ...edit, ...found };
+    } else if (arg.startsWith('-')) {
+      return { run: Run.Error, reason: `unknown option ${arg}` };
+    } else {
+      dir = arg;
+    }
+  }
+
+  return settings ? { run: Run.WakeSettings, dir: resolve(cwd, dir), edit } : { run: Run.Wake, dir: resolve(cwd, dir), schedule };
 }
 
 export function argsOf(argv: string[], cwd: string): Args {

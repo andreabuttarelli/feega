@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { listProposals } from '../proposals/proposal-store';
 import { loadSignals, saveSignals } from '../signals/signal-store';
 import { WakeResult } from './wake';
-import { wakeOnce } from './wake-host';
+import { DEFAULTS } from './settings';
+import { settingsStore, wakeOnce } from './wake-host';
 
 const git = (root: string, ...args: string[]) => execFileSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' }).trim();
 
@@ -46,5 +47,17 @@ describe('wakeOnce on a real project', () => {
     expect(await wakeOnce(host(root))).toBe(WakeResult.Worked);
     expect((await listProposals(root)).map((p) => p.state)).toEqual(['failed']);
     expect((await loadSignals(root)).pending).toEqual([]);
+  });
+
+  it('keeps a waiting request, and says why, while paused', async () => {
+    const root = project();
+    await saveSignals(root, { baseline: { head: 'old', routes: [] }, requested: [], pending: [] });
+    await settingsStore(root).save({ ...DEFAULTS, pausedUntil: Date.now() + 3600_000 });
+    await wakeOnce(host(root));
+    const state = await loadSignals(root);
+
+    expect(state.pending).toHaveLength(1);
+    expect((await settingsStore(root).load()).held).toBe('paused');
+    expect(await listProposals(root)).toEqual([]);
   });
 });

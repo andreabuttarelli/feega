@@ -51,3 +51,17 @@ The project needs to have been opened in Feega once, so there is a baseline to c
 ### Run it in the background
 
 `npx feega wake --install` registers one background job for you that runs the check every 30 minutes and when the project git history moves. It uses a LaunchAgent on macOS, a systemd user timer on Linux and a scheduled task on Windows. On macOS Feega first says that the job shows under Background Items in System Settings. Installing again replaces the job, so there is one per user, pointing at the folder you ran it in. `npx feega wake --uninstall` removes it and every file it wrote. Nothing is installed unless you run `--install`. The job keeps `FEEGA_TELEMETRY` and `DO_NOT_TRACK` as they were when you installed it.
+
+### Settings and budget
+
+Wakeups are on by default and conservative: at most 3 runs a day and 200000 tokens a run, counted from your own agent. The settings are kept in `.feega/signals/wake.json` on this computer, and Git ignores them.
+
+| Command | Does |
+|---|---|
+| `npx feega wake --status` | Shows the settings, the runs used today and why waiting requests were held |
+| `npx feega wake --pause 1h` | Stops runs for an hour. `--pause tomorrow` stops them until midnight, `--resume` lifts it |
+| `npx feega wake --off` | Turns wakeups off. `--on` turns them back on |
+| `npx feega wake --budget 5` | Sets the runs a day |
+| `npx feega wake --skip new-commits` | Never runs that kind of signal. `--unskip` undoes it |
+
+While paused, off or over budget, a waiting request stays waiting and nothing runs. `--status` says which. A run that passes its token cap is stopped and recorded as failed. A skipped signal is dropped.
