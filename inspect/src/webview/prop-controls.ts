@@ -9,6 +9,9 @@ export enum ControlKind {
   Callback = 'callback',
   Color = 'color',
   Date = 'date',
+  Image = 'image',
+  Link = 'link',
+  Font = 'font',
   Element = 'element'
 }
 
@@ -79,6 +82,9 @@ export const EDITORS: Record<ControlKind, Editor> = {
   [ControlKind.Number]: { input: Input.Number, show: textOf, read: (raw) => (raw === '' ? undefined : Number(raw)) },
   [ControlKind.Text]: text,
   [ControlKind.Children]: text,
+  [ControlKind.Image]: text,
+  [ControlKind.Link]: text,
+  [ControlKind.Font]: text,
   [ControlKind.Color]: { ...text, swatch: (value) => (typeof value === 'string' && HEX.test(value) ? value : SWATCH_FALLBACK) },
   [ControlKind.Array]: json(Array.isArray),
   [ControlKind.Object]: json(isPlainObject),
