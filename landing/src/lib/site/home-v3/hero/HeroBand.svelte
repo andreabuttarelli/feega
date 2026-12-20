@@ -223,6 +223,17 @@
       top: 8%;
       transform: none;
     }
+
+    .titlebar {
+      gap: 3px;
+      height: 14px;
+      padding: 0 6px;
+    }
+
+    .titlebar i {
+      width: 5px;
+      height: 5px;
+    }
   }
 
   @media (min-width: 1100px) {
