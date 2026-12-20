@@ -12,6 +12,7 @@ import { refusalText, vet, type Run } from '../../agents/team';
 import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '../../agents/team-roster';
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
+import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, type Policy, type Stance } from './permission-policy';
 import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
@@ -105,6 +106,7 @@ export type AiChatDeps = {
   propose?: { write: (chat: string, agent: string, path: string, content: string) => Promise<WriteRoute>; settle: (chat: string) => unknown };
   record: (path: string, before: string, after: string, agent: string) => Promise<void>;
   policy: { get: () => Policy; set: (policy: Policy) => void; stance?: (agent: string) => Stance };
+  spend?: SpendGuard;
   store: ChatStore;
   images: ImageStore;
   attachments?: (root: string, chat: string, files: Attached[]) => Promise<string[]>;
@@ -285,6 +287,17 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.ended(chat.record.id, { summary: failure?.kind === ItemKind.Error ? failure.text : said, plan: plan?.kind === ItemKind.Plan ? plan.entries.map((entry) => entry.content) : [] });
   };
 
+  const whoOf = ({ agent, role }: ChatRecord) => ({ agent, routine: role ?? ROUTINE_CHAT });
+
+  const charged = (chat: Chat, tokens: number) => {
+    const over = deps.spend?.spent(whoOf(chat.record), tokens) ?? null;
+    if (over === null) {
+      return;
+    }
+    void chat.live?.cancel();
+    deliver(chat, { kind: AgentEventKind.Notice, text: over });
+  };
+
   const heard = (chat: Chat, event: AgentEvent, at?: number) => {
     if (event.kind !== AgentEventKind.Done && event.kind !== AgentEventKind.Failed) {
       deliver(chat, event, at);
@@ -318,7 +331,9 @@ export function aiChat(deps: AiChatDeps) {
       record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
     }
     if (event.kind === AgentEventKind.Usage) {
+      const tokens = Math.max(0, event.used - (record.usage?.used ?? 0));
       record.usage = { used: event.used, size: event.size };
+      charged(chat, tokens);
     }
     post({ kind: ToView.AiEvent, event, chat: record.id });
     const spot = toolPoint(record.slug ?? labelOf(record.agent), event, deps.root());
@@ -602,6 +617,13 @@ export function aiChat(deps: AiChatDeps) {
 
   async function sendIn(chat: Chat, { text: typed, context, images, files = [], peer, by }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
+    const capped = tried.length === 0 ? (deps.spend?.admit(whoOf(record)) ?? null) : null;
+    if (capped !== null) {
+      deliver(chat, { kind: AgentEventKind.Notice, text: capped });
+      persist();
+
+      return { error: capped };
+    }
     await untilOpened(chat);
     const refs = await deps.images.save(images);
     const resumedFresh = !chat.live;

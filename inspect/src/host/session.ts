@@ -193,6 +193,7 @@ import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
 import { PRESETS, policyOf } from './ai/permission-policy';
 import { governanceReader, rulesFor } from './governance/config';
+import { storedSpend } from './governance/spend-store';
 import { openAcpAgent } from './ai/acp-session';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
@@ -629,6 +630,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     runs: runsNow,
     agents: () => loadAgents(root),
+    spend: storedSpend(() => root),
     policy: {
       get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
       stance: (agent) => rulesFor(governance(), PRESETS[policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions])], agent),

@@ -15,7 +15,8 @@ export enum Verdict {
 export enum Hold {
   Off = 'off',
   Paused = 'paused',
-  OverBudget = 'over-budget'
+  OverBudget = 'over-budget',
+  Capped = 'capped'
 }
 
 export type Usage = { day: string; runs: number };
@@ -132,7 +133,8 @@ export function parseSettings(text: string): WakeSettings {
 const HELD_TEXT: Record<Hold, string> = {
   [Hold.Off]: 'Wakeups are off, so waiting requests were not run.',
   [Hold.Paused]: 'Wakeups are paused, so waiting requests were not run.',
-  [Hold.OverBudget]: 'The daily budget is spent, so waiting requests were not run.'
+  [Hold.OverBudget]: 'The daily budget is spent, so waiting requests were not run.',
+  [Hold.Capped]: 'A daily cap in .feega/governance.json is reached, so waiting requests were not run.'
 };
 
 export function statusOf(settings: WakeSettings, now: number): string {

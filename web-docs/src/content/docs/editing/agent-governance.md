@@ -55,3 +55,21 @@ The agent is refused, and the chat shows why. Add your own in `.feega/governance
 ```
 
 An entry that is not a valid expression is ignored.
+
+## Daily caps
+
+Each day, Feega counts runs and tokens for the project, for each agent and for each routine. A routine is your own chats (`chat`), a team role, or `wake` for [proactive agents](/editing/proactive-agents/). When a cap is reached the agent pauses: the next message is refused and the chat shows a notice. A run that goes over its token cap is stopped. Counting restarts at midnight UTC.
+
+The project is capped at 200 runs and 20 million tokens a day. Change that, or cap one agent or routine, in `.feega/governance.json`:
+
+```json
+{
+  "limits": {
+    "project": { "runs": 100, "tokens": 5000000 },
+    "agents": { "claude": { "runs": 40 } },
+    "routines": { "wake": { "runs": 5 } }
+  }
+}
+```
+
+Tokens are what the agent reports as context used, so an agent that reports no usage is capped by runs only. Wakeups that hit a cap stay waiting, and `npx feega wake` says a cap held them.

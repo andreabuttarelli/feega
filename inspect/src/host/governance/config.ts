@@ -1,13 +1,14 @@
 import { statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_BLOCKS, type BlockList } from './hard-blocks';
+import { DEFAULT_LIMITS, type Caps, type Limits } from './spend';
 import { isActionClass, isMode, tableOf, type Overrides, type PolicyTable, type Rules } from './policy-table';
 
 export const GOVERNANCE_FILE = join('.feega', 'governance.json');
 
-export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> }; blocks: BlockList };
+export type Governance = { policy: { default: Overrides; agents: Record<string, Overrides> }; blocks: BlockList; limits: Limits };
 
-export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} }, blocks: NO_BLOCKS };
+export const EMPTY_GOVERNANCE: Governance = { policy: { default: {}, agents: {} }, blocks: NO_BLOCKS, limits: DEFAULT_LIMITS };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -19,12 +20,24 @@ const stringsOf = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((
 
 const blocksOf = (raw: unknown): BlockList => (isRecord(raw) ? { commands: stringsOf(raw.commands), paths: stringsOf(raw.paths) } : NO_BLOCKS);
 
+const countOf = (raw: unknown): number | undefined => (Number.isInteger(raw) && (raw as number) >= 0 ? (raw as number) : undefined);
+
+const capsOf = (raw: unknown): Caps => (isRecord(raw) ? { ...(countOf(raw.runs) !== undefined && { runs: countOf(raw.runs) }), ...(countOf(raw.tokens) !== undefined && { tokens: countOf(raw.tokens) }) } : {});
+
+const capsByName = (raw: unknown): Record<string, Caps> => (isRecord(raw) ? Object.fromEntries(Object.entries(raw).map(([name, caps]) => [name, capsOf(caps)])) : {});
+
+const limitsOf = (raw: unknown): Limits => {
+  const given = isRecord(raw) ? raw : {};
+
+  return { project: isRecord(given.project) ? capsOf(given.project) : DEFAULT_LIMITS.project, agents: capsByName(given.agents), routines: capsByName(given.routines) };
+};
+
 export function parseGovernance(text: string): Governance {
   try {
     const raw: unknown = JSON.parse(text);
     const policy = isRecord(raw) && isRecord(raw.policy) ? raw.policy : {};
 
-    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) }, blocks: blocksOf(isRecord(raw) ? raw.blocks : undefined) };
+    return { policy: { default: overridesOf(policy.default), agents: agentsOf(policy.agents) }, blocks: blocksOf(isRecord(raw) ? raw.blocks : undefined), limits: limitsOf(isRecord(raw) ? raw.limits : undefined) };
   } catch {
     return EMPTY_GOVERNANCE;
   }

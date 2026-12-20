@@ -81,6 +81,15 @@ describe('running the agent', () => {
     await expect(runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000, tokenCap: 1000 }, 'usage')).rejects.toThrow(/token/i);
   });
 
+  it('reports its tokens to the ledger and stops when the ledger says the day is spent', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'wake-agent-'));
+    const counted: number[] = [];
+    const spent = (tokens: number) => (counted.push(tokens), 'Daily cap reached: the project used 53000 of 50000 tokens today.');
+
+    await expect(runAgent({ open: openAcpAgent, launch, mcp: [], root, timeoutMs: 5000, tokenCap: 1_000_000, spent }, 'usage')).rejects.toThrow(/Daily cap reached/);
+    expect(counted).toEqual([53000]);
+  });
+
   it('lets a run under its token cap finish', async () => {
     const root = mkdtempSync(join(tmpdir(), 'wake-agent-'));
 

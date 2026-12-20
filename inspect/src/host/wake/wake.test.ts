@@ -9,7 +9,7 @@ import { MAX_RUNS, WakeResult, wake, type WakePorts } from './wake';
 
 const request = (fingerprint: string): ProposalRequest => ({ agent: 'developer', signal: { kind: SignalKind.NewCommits, project: 'app', route: '/', fingerprint } });
 
-type Setup = { data?: Proposal[]; due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings> };
+type Setup = { data?: Proposal[]; due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings>; capped?: string };
 
 function spy(setup: Setup = {}) {
   const calls: string[] = [];
@@ -17,6 +17,7 @@ function spy(setup: Setup = {}) {
   const settled: string[] = [];
   const notes: (string | null)[] = [];
   const announced: string[] = [];
+  const asked: string[] = [];
   let tree = 'clean';
   const kept = { current: { ...DEFAULTS, ...setup.settings } };
   const ports: WakePorts = {
@@ -38,14 +39,36 @@ function spy(setup: Setup = {}) {
         return 'Tightened the hero spacing.\nMore detail.';
       }
     },
+    spend: { admit: async (role) => (asked.push(role), setup.capped ?? null) },
     data: async () => (calls.push('data'), setup.data ?? []),
     save: async (p) => void saved.push(p),
     now: () => '2026-12-20T10:00:00.000Z',
     newId: () => 'abc12345'
   };
 
-  return { ports, calls, saved, settled, kept, notes, announced };
+  return { ports, calls, saved, settled, kept, notes, announced, asked };
 }
+
+describe('wake and the spending caps', () => {
+  it('asks the cap before a run and runs when it is clear', async () => {
+    const { ports, calls, asked } = spy({ due: [request('a')] });
+
+    await wake(ports);
+
+    expect(asked).toEqual(['developer']);
+    expect(calls).toEqual(['start', 'agent', 'stop', 'free']);
+  });
+
+  it('holds a request the cap refuses, leaves it waiting and says why', async () => {
+    const { ports, calls, settled, kept, asked } = spy({ due: [request('a')], capped: 'Daily cap reached: the wake routine used 3 of 3 runs today.' });
+
+    expect(await wake(ports)).toBe(WakeResult.Idle);
+    expect(asked).toEqual(['developer']);
+    expect(calls).toEqual(['free']);
+    expect(settled).toEqual([]);
+    expect(kept.current.held).toBe(Hold.Capped);
+  });
+});
 
 describe('wake', () => {
   it('exits quietly when nothing is due: no server, no agent', async () => {

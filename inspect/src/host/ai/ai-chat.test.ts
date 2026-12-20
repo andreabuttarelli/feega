@@ -13,6 +13,7 @@ import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ItemKind } from './transcript';
+import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
 import { Policy } from './permission-policy';
 import { basename } from 'node:path';
 import type { Alert } from './agent-alert';
@@ -36,9 +37,9 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; projects?: string[] };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; projects?: string[]; spend?: SpendGuard };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, projects, spend, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -93,6 +94,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     record: async (path) => void recorded.push(path),
     runs,
     policy: { get: () => Policy.Ask, set: () => undefined },
+    spend,
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: () => ++clock,
     newId: () => `chat-${++ids}`,
@@ -972,5 +974,47 @@ describe('messages Feega wrote', () => {
     const user = reopened.snapshot()!.items.find((i) => i.kind === ItemKind.User);
     expect(user).toMatchObject({ text: 'Fix a problem on the page /', origin: MessageOrigin.Feega, task });
     expect(reopened.rows()[0]!.title).toBe('Fixing 2 problems on /');
+  });
+});
+
+const guardOf = (limits: Limits): SpendGuard => spendGuard({ limits: () => limits, now: () => Date.parse('2026-12-20T10:00:00Z'), load: () => undefined, save: () => undefined });
+
+const noticesOf = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Notice ? [e.text] : []));
+
+describe('spending caps', () => {
+  it('pauses an agent past its daily runs and shows a notice', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, agents: { [AcpId.OpenCode]: { runs: 1 } } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    const second = await t.chat.send('echo again', null);
+
+    expect(second).toEqual({ error: expect.stringMatching(/Daily cap reached.*1 of 1 runs/) });
+    expect(noticesOf(t)).toHaveLength(1);
+    expect(t.events().filter((e) => e.kind === AgentEventKind.Done)).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('stops counting against an agent that has no cap', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, agents: { other: { runs: 1 } } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await t.chat.send('echo', null);
+
+    expect(noticesOf(t)).toEqual([]);
+    t.chat.close();
+  });
+
+  it('shows a notice when a turn spends more tokens than the project cap', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, project: { tokens: 50_000 } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('usage', null);
+
+    expect(noticesOf(t)).toEqual([expect.stringMatching(/the project used 53000 of 50000 tokens/)]);
+    expect(await t.chat.send('echo', null)).toEqual({ error: expect.stringMatching(/Daily cap reached/) });
+    t.chat.close();
   });
 });

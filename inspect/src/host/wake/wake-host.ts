@@ -28,6 +28,8 @@ import { announce } from './announce';
 import { Os, type Exec } from './scheduler';
 import { runStatus } from './run-status';
 import { RUN_LIMIT_MS, fileLock } from './wake-lock';
+import { ROUTINE_WAKE } from '../governance/spend';
+import { storedSpend } from '../governance/spend-store';
 import { promptOf, runAgent } from './wake-agent';
 
 const NO_AGENT = (slug: string) => `No agent ${slug} in this project.`;
@@ -102,6 +104,7 @@ async function launchFor(provider: AcpId, env: NodeJS.ProcessEnv) {
 
 export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): WakePorts {
   const git = runnerOf('git');
+  const budget = storedSpend(() => root, now);
 
   return {
     project: root.split(/[\\/]/).pop() ?? root,
@@ -123,12 +126,13 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
       discard: (id) => discardVariant(root, id)
     },
     tree: async () => `${(await git.run(root, ['rev-parse', 'HEAD'])).out.toString('utf8')}${(await git.run(root, ['status', '--porcelain'])).out.toString('utf8')}`,
+    spend: { admit: async (role) => budget.admit({ agent: (await agentOf(root, role)).provider, routine: ROUTINE_WAKE }) },
     agent: {
       run: async (job) => {
         const def = await agentOf(root, job.request.agent);
         const launch = await launchFor(def.provider as AcpId, env);
 
-        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap }, promptOf(def.instructions, job, await memoryFor(root, def.slug)));
+        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: def.provider, routine: ROUTINE_WAKE }, tokens) }, promptOf(def.instructions, job, await memoryFor(root, def.slug)));
       }
     },
     save: (proposal) => saveProposal(root, proposal),

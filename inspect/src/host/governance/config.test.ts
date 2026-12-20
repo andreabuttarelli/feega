@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ActionClass } from './action-class';
 import { EMPTY_GOVERNANCE, parseGovernance, rulesFor } from './config';
 import { Mode, allMode } from './policy-table';
+import { DEFAULT_LIMITS } from './spend';
 
 describe('the governance file', () => {
   it('is empty when there is nothing to read', () => {
@@ -27,6 +28,18 @@ describe('the governance file', () => {
 
     expect(parsed.blocks).toEqual({ commands: ['terraform\\s+destroy'], paths: ['secrets/**'] });
     expect(rulesFor(parsed, allMode(Mode.Ask), 'claude').blocks).toEqual(parsed.blocks);
+  });
+
+  it('keeps the daily caps and falls back to the project default', () => {
+    const parsed = parseGovernance(JSON.stringify({ limits: { agents: { claude: { runs: 5, tokens: 100000 } }, routines: { wake: { runs: 'many', tokens: 9 } } } }));
+
+    expect(parsed.limits.agents.claude).toEqual({ runs: 5, tokens: 100000 });
+    expect(parsed.limits.routines.wake).toEqual({ tokens: 9 });
+    expect(parsed.limits.project).toEqual(DEFAULT_LIMITS.project);
+  });
+
+  it('lets the project cap be raised', () => {
+    expect(parseGovernance(JSON.stringify({ limits: { project: { runs: 10 } } })).limits.project).toEqual({ runs: 10 });
   });
 
   it('resolves the rules of one agent over a base table', () => {

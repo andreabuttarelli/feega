@@ -22,10 +22,11 @@ export const promptOf = (instructions: string, { request, variant }: Job, memory
     'Reply with one line saying what you changed. If nothing needs changing, write no file.'
   ].join('\n\n');
 
-export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number };
+export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number; spent?: (tokens: number) => string | null };
 
-export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap }: AgentRun, prompt: string): Promise<string> {
+export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, spent }: AgentRun, prompt: string): Promise<string> {
   let reply = '';
+  let counted = 0;
   let ended: (error: Error | null) => void = () => undefined;
   const finished = new Promise<void>((resolve, reject) => (ended = (error) => (error ? reject(error) : resolve())));
   let answer: (id: string, optionId: string | null) => void = () => undefined;
@@ -39,6 +40,11 @@ export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap }:
     }
     if (event.kind === AgentEventKind.Usage && event.used > tokenCap) {
       ended(new Error(OVER_CAP));
+    }
+    if (event.kind === AgentEventKind.Usage) {
+      const over = spent?.(Math.max(0, event.used - counted)) ?? null;
+      counted = event.used;
+      over && ended(new Error(over));
     }
     if (event.kind === AgentEventKind.Failed) {
       ended(new Error(event.reason));

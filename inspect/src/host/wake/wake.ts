@@ -2,7 +2,7 @@ import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
 import { Delivery } from './announce';
 import type { RunInfo } from './run-status';
-import { Verdict, admit, awake, spend, type WakeSettings } from './settings';
+import { Hold, Verdict, admit, awake, spend, type WakeSettings } from './settings';
 
 export enum WakeResult {
   Busy = 'busy',
@@ -30,6 +30,7 @@ export type WakePorts = {
   variants: { create: (name: string, route: string) => Promise<string>; changed: (id: string) => Promise<boolean>; discard: (id: string) => Promise<void> };
   tree: () => Promise<string>;
   agent: { run: (job: Job) => Promise<string> };
+  spend?: { admit: (role: string) => Promise<string | null> };
   save: (proposal: Proposal) => Promise<void>;
   now: () => string;
   newId: () => string;
@@ -116,6 +117,10 @@ export async function wake(ports: WakePorts): Promise<WakeResult> {
       }
       if (worked >= MAX_RUNS) {
         break;
+      }
+      if ((await ports.spend?.admit(request.agent)) ?? null) {
+        settings = { ...settings, held: Hold.Capped };
+        continue;
       }
       settings = spend(settings, now);
       await ports.settings.save(settings);
