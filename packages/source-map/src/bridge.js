@@ -22,7 +22,7 @@ import { HOLD_RELEASE, holdOpen, releaseHold } from './hold.js';
 import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
-import { REST, restable } from './rest.js';
+import { REST, restFrame, restable } from './rest.js';
 import { LinkKind, classifyLink } from './link-guard.js';
 import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
@@ -228,7 +228,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [REST]: (request) => {
       resting = request.on === true;
       heldFrames.rest(resting);
-      doc.querySelectorAll('iframe').forEach((embedded) => embedded.contentWindow?.postMessage({ type: REST, on: resting }, '*'));
+      doc.querySelectorAll('iframe').forEach((embedded) => restFrame(embedded, resting));
       resting || (refreshTree(), refreshLinks());
     },
     [NAVIGATE]: (request) => {
@@ -329,6 +329,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     reply = source && !emit ? (message) => source.postMessage(message, { targetOrigin: '*' }) : reply;
     handle(event.data);
   });
+
+  doc.addEventListener('load', (event) => resting && event.target.tagName === 'IFRAME' && restFrame(event.target, true), true);
 
   new win.MutationObserver(() => (keepPreviews(doc), refreshTree(), refreshForced(), refreshTheme(), resting || refreshLinks(), tab.changed())).observe(doc.documentElement, { childList: true, subtree: true });
   new win.MutationObserver(() => (refreshTree(), tab.changed())).observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: TREE_ATTRIBUTES, characterData: true });

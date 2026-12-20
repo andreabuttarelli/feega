@@ -48,3 +48,29 @@ export function restable(win) {
     }
   };
 }
+
+const embeddedRests = new WeakMap();
+const BRIDGE_MARK = Symbol.for('feega.source-map.bridge');
+
+function withoutBridge(win) {
+  try {
+    return !win[BRIDGE_MARK];
+  } catch {
+    return false;
+  }
+}
+
+export function restFrame(frame, on) {
+  const win = frame.contentWindow; console.log("RF", on, withoutBridge(win));
+  if (!win) {
+    return;
+  }
+  win.postMessage({ type: REST, on }, '*');
+  if (!withoutBridge(win)) {
+    return;
+  }
+  if (!embeddedRests.has(win)) {
+    embeddedRests.set(win, restable(win));
+  }
+  embeddedRests.get(win).rest(on);
+}
