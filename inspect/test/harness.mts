@@ -101,7 +101,7 @@ import { signIn, type Choice } from '../src/host/chrome-session/sign-in.ts';
 import type { Password } from '../src/host/chrome-session/read.ts';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
-import { copyImage, previewImage } from '../src/host/image-copy.ts';
+import { copyImage, listImages, previewImage, previewsOf } from '../src/host/image-copy.ts';
 import { seoRead } from '../src/host/content/seo.ts';
 import { WRITING_OPS } from '../../packages/md-collections/src/types.ts';
 import { collectionsHost } from '../src/host/collections/collections-host.ts';
@@ -399,6 +399,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm || m.kind === ToHost.FnApprove || m.kind === ToHost.TableEdit || m.kind === ToHost.PageShare || m.kind === ToHost.PageUnshare || m.kind === ToHost.PageAuto) {
       await data.handle(m as unknown as Parameters<typeof data.handle>[0], audience);
+      return;
+    }
+    if (m.kind === ToHost.ImagesList) {
+      const urls = await listImages(appRoot);
+      reply({ kind: ToView.ProjectImages, urls, previews: await previewsOf(appRoot, urls) });
       return;
     }
     if (m.kind === ToHost.Nav || m.kind === ToHost.NavWrite) {

@@ -119,7 +119,7 @@ const pixels = { kind: PropKind.Number, unit: 'px' } as const;
 
 const STRING_RULES: Rule[] = [
   { when: /(colou?r|tint)$|^(bg|fill|stroke|background|tint)$/i, byValue: COLOR_VALUE, result: { kind: PropKind.Color } },
-  { when: /^(src|image|img|avatar|logo|poster|photo|picture|thumb(nail)?)(Url|URL|Src)?$|(Src|Image|Img|Avatar|Logo|Poster)(Url)?$/, result: { kind: PropKind.Image } },
+  { when: /^(src|image|img|avatar|logo|poster|photo|picture|cover|banner|thumb(nail)?)(Url|URL|Src)?$|(Src|Image|Img|Avatar|Logo|Poster|Cover|Banner)(Url)?$/, result: { kind: PropKind.Image } },
   { when: /^(href|url|to|link)$|(Href|Url|Link)$/, result: { kind: PropKind.Link } },
   { when: /^font(family)?$|FontFamily$/i, result: { kind: PropKind.Font } },
   { when: /^(description|body|text|content|message|bio|summary|caption)$/i, result: { kind: PropKind.Text, multiline: true } }

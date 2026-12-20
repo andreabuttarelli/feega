@@ -84,6 +84,14 @@ export async function listImages(appRoot: string): Promise<string[]> {
   return (await imagesUnder(folder, '', 0)).sort().slice(0, IMAGE_LIST_CAP);
 }
 
+export const PREVIEW_CAP = 24;
+
+export async function previewsOf(appRoot: string, urls: string[]): Promise<Record<string, string>> {
+  const shown = await Promise.all(urls.slice(0, PREVIEW_CAP).map(async (url) => [url, await previewImage(appRoot, url)] as const));
+
+  return Object.fromEntries(shown.flatMap(([url, out]) => (out.ok ? [[url, out.url]] : [])));
+}
+
 const outside = (src: string): boolean => src.split('/').includes('..') || !src.startsWith('/');
 
 export async function previewImage(appRoot: string, src: string): Promise<Copied> {

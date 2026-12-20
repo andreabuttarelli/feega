@@ -40,6 +40,10 @@ describe('hintsOf', () => {
     expect(hintsOf(REACT).get('fill')).toMatchObject({ min: 10, max: 90, step: 5, unit: '%' });
   });
 
+  it('reads several tags written on one line', () => {
+    expect(hintsOf('type P = {\n  /** @control slider @min 8 @max 40 @unit px */\n  radius: number;\n};').get('radius')).toMatchObject({ control: 'slider', min: 8, max: 40, unit: 'px' });
+  });
+
   it('ignores members without a comment', () => {
     expect(hintsOf(REACT).has('plain')).toBe(false);
   });

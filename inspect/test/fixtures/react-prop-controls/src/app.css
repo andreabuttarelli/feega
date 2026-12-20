@@ -1,0 +1,50 @@
+:root {
+  --brand: #e8542a;
+  --brand-blue: #2b6cff;
+  --ink: #16161a;
+  --paper: #fbfaf7;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}
+
+.showcase {
+  display: grid;
+  gap: 8px;
+  width: 360px;
+  padding: 20px;
+  border: 2px solid var(--brand-blue);
+  background: #fff;
+}
+
+.showcase h2,
+.showcase p {
+  margin: 0;
+}
+
+.bar {
+  height: 8px;
+  border-radius: 4px;
+  background: #eee;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.showcase ul {
+  margin: 0;
+  padding-left: 18px;
+}

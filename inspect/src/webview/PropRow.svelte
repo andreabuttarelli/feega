@@ -10,7 +10,7 @@
   import FontPicker from './FontPicker.svelte';
   import { toHost } from './host';
   import { ImageSource, imageSaved, imageSource, readAsBase64 } from './image-file.svelte';
-  import { EDITORS, ControlKind, type PropControl, type PropValue } from './prop-controls';
+  import { ControlKind, editorFor, type PropControl, type PropValue } from './prop-controls';
   import { blankOf, clamped, moveItem, scrubbed, stepOf, withField, withItem, withoutItem } from './prop-edit';
   import type { PropEnv } from './prop-env';
   import { Widget, shownControls, widgetOf } from './prop-widgets';
@@ -27,7 +27,7 @@
   const options = $derived(control.options ?? []);
   const list = $derived(Array.isArray(value) ? (value as PropValue[]) : []);
   const record = $derived(typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, PropValue>) : undefined);
-  const editor = $derived(EDITORS[control.kind]);
+  const editor = $derived(editorFor(control, value));
   const scrubs = $derived(widget === Widget.Stepper || widget === Widget.Slider);
   const inline = $derived(widget !== Widget.List && widget !== Widget.Group);
 
@@ -98,6 +98,9 @@
     }
   }
 
+  const REMOTE = /^(https?:|data:)/;
+  const thumbOf = (src: string) => env.previews[src] ?? (REMOTE.test(src) ? src : '');
+
   const optionIndex = $derived(Math.max(0, options.findIndex((option) => option === value)));
 </script>
 
@@ -106,7 +109,7 @@
     {#if widget === Widget.Group}
       <button type="button" class="fold" aria-expanded={open} aria-label="Toggle {title}" onclick={() => (open = !open)}><ChevronDown size={12} class={open ? '' : 'shut'} /></button>
     {/if}
-    <span class="label" class:scrub={scrubs} title={control.name} onpointerdown={scrub}>{title}{#if control.required}<span class="required" aria-label="required">*</span>{/if}</span>
+    <span class="label" class:scrub={scrubs} title={control.name} onpointerdown={scrub}>{title}{#if control.required && label === undefined}<span class="required" aria-label="required">*</span>{/if}</span>
     {#if widget === Widget.List}
       <button type="button" class="icon" aria-label="Add {title} item" data-testid="list-add" onclick={() => onchange([...list, blankOf(control.item as PropControl)])}><Plus size={12} /></button>
     {/if}
@@ -146,7 +149,7 @@
     <div class="control">
       <div class="segmented" role="radiogroup" aria-label={title} data-field={control.name}>
         {#each options as option (option)}
-          <button type="button" role="radio" aria-checked={value === option} class:on={value === option} onclick={() => onchange(option)}>{option}</button>
+          <button type="button" role="radio" aria-checked={(value ?? control.default) === option} class:on={(value ?? control.default) === option} onclick={() => onchange(option)}>{option}</button>
         {/each}
       </div>
     </div>
@@ -164,7 +167,7 @@
     </div>
   {:else if widget === Widget.Image}
     <div class="control image">
-      <span class="thumb" style={text ? `background-image: url(${JSON.stringify(text)})` : ''}></span>
+      <span class="thumb" style={thumbOf(text) ? `background-image: url(${JSON.stringify(thumbOf(text))})` : ''}></span>
       <input type="text" class="text" value={text} spellcheck="false" placeholder="URL or path" aria-label={title} data-field={control.name} onchange={(e) => onchange(e.currentTarget.value)} />
       <button type="button" class="pick" data-testid="image-upload" onclick={chooseImage}>Upload</button>
       <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={uploaded} />
@@ -172,7 +175,7 @@
     {#if env.images.length}
       <div class="control assets" data-testid="image-assets">
         {#each env.images.slice(0, 12) as src (src)}
-          <button type="button" class="asset" class:on={src === value} title={src} aria-label="Use {src}" style="background-image: url({JSON.stringify(src)})" onclick={() => onchange(src)}></button>
+          <button type="button" class="asset" class:on={src === value} title={src} aria-label="Use {src}" style="background-image: url({JSON.stringify(thumbOf(src))})" onclick={() => onchange(src)}></button>
         {/each}
       </div>
     {/if}

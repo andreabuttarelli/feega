@@ -98,6 +98,7 @@ Related tools are one tool with an `action`, like `feega_git` with `action: "sta
 | `feega_team` | `agents`: the agents of the project. `editors`: the Feega editors running on this machine, with their project. `message`: message an agent of the project, only inside an agent chat opened from Feega. See [Agent team](/more/agent-team/). |
 | `feega_app_tools` | `find` and `run` the tools of the apps your team connected in Connectors (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in to Feega. |
 | `feega_check`, `feega_design` | `feega_check` finds the problems of a page (`check`), scores its design (`score`) and compares a variant with the base (`compare`). `feega_design` reads the design tokens (`brief`). |
+| `feega_props` | `controls` lists the props of a component that can be set, with their kind, options, range and defaults. `set` sets or resets props on one instance in the page source, checked against those controls, and writes nothing when a value is invalid. See [Property controls](/editing/property-controls/). |
 | `feega_tokens` | `unlinked_colors`, `unlinked_text` and `detached_buttons` list raw colours, hand-set text and buttons that skip an existing style. `link_colors` and `link_text` link them through the running editor, so they appear in its undo and Changes; with no editor running they write the files directly and say so. See [Design system](/editing/design-system/). |
 
 Tools and actions named in the old one-tool-per-action form, like `feega_git status`, keep working for one more release.

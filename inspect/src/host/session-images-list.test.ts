@@ -38,6 +38,6 @@ describe('the images of the project', () => {
 
     await send({ kind: ToHost.ImagesList });
 
-    expect(sent.find((m) => m.kind === ToView.ProjectImages)).toEqual({ kind: ToView.ProjectImages, urls: ['/logo.svg'] });
+    expect(sent.find((m) => m.kind === ToView.ProjectImages)).toMatchObject({ kind: ToView.ProjectImages, urls: ['/logo.svg'], previews: { '/logo.svg': expect.stringMatching(/^data:image\/svg\+xml;base64,/) } });
   });
 });
