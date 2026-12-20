@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto';
+import { createVariant, discardVariant, overridesOf } from '../../../../packages/source-map/src/variants-store';
+import { DEFAULT_AGENTS, type AgentDef } from '../../agents/agent-def';
+import { machineEnv } from '../agents';
+import { loadAgents } from '../agent-files';
+import { AcpId, acpAgents, launchOf } from '../ai/acp-agents';
+import { adapters, runNpm } from '../ai/adapters';
+import { openAcpAgent } from '../ai/acp-session';
+import { editorMcp } from '../ai/editor-mcp';
+import { Attach, startDev } from '../dev-server';
+import { runnerOf } from '../git-runner';
+import { InstallPolicy } from '../install-policy';
+import { adapterDirOf } from '../node-platform';
+import { saveProposal } from '../proposals/proposal-store';
+import { signalKey, type ProposalRequest } from '../signals/gate';
+import { scan } from '../signals/scan';
+import { projectFacts } from '../signals/signal-facts';
+import { loadSignals, saveSignals } from '../signals/signal-store';
+import { wake, type WakePorts, type WakeResult } from './wake';
+import { RUN_LIMIT_MS, fileLock } from './wake-lock';
+import { promptOf, runAgent } from './wake-agent';
+
+const NO_AGENT = (slug: string) => `No agent ${slug} in this project.`;
+const NOT_INSTALLED = (provider: string) => `${provider} is not installed.`;
+
+export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number };
+
+async function due(root: string): Promise<ProposalRequest[]> {
+  const known = await loadSignals(root);
+  if (!known.baseline) {
+    return [];
+  }
+  const git = runnerOf('git');
+  await scan(root, (baseline) => projectFacts({ root, routes: async () => baseline?.routes ?? [], git, now: Date.now }, baseline));
+
+  return (await loadSignals(root)).pending;
+}
+
+async function settle(root: string, request: ProposalRequest): Promise<void> {
+  const state = await loadSignals(root);
+  const key = signalKey(request.signal);
+
+  await saveSignals(root, { ...state, pending: state.pending.filter((p) => signalKey(p.signal) !== key) });
+}
+
+async function startServer(root: string, launcher: string): Promise<() => void> {
+  const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: () => undefined, declined: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
+  const started = await startDev(root, launcher, hooks, '', Attach.IfRunning);
+  if ('refused' in started) {
+    throw new Error(started.refused);
+  }
+
+  return () => (started.attached ? undefined : started.stop());
+}
+
+async function agentOf(root: string, slug: string): Promise<AgentDef> {
+  const found = [...(await loadAgents(root)), ...DEFAULT_AGENTS].find((agent) => agent.slug === slug);
+  if (!found) {
+    throw new Error(NO_AGENT(slug));
+  }
+
+  return found;
+}
+
+async function launchFor(provider: AcpId, env: NodeJS.ProcessEnv) {
+  if (!acpAgents(machineEnv()).find((agent) => agent.id === provider)?.installed) {
+    throw new Error(NOT_INSTALLED(provider));
+  }
+  const spec = launchOf(provider);
+  if (spec) {
+    return spec;
+  }
+  const bridge = adapters({ dir: adapterDirOf(env), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm });
+  if (!bridge.ready(provider)) {
+    await bridge.install(provider);
+  }
+
+  return bridge.launch(provider);
+}
+
+export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): WakePorts {
+  const git = runnerOf('git');
+
+  return {
+    project: root.split(/[\\/]/).pop() ?? root,
+    lock: fileLock(root, now),
+    due: () => due(root),
+    settle: (request) => settle(root, request),
+    server: { start: () => startServer(root, launcher) },
+    variants: {
+      create: async (name, route) => (await createVariant(root, { name, routes: [route] })).id,
+      changed: async (id) => (await overridesOf(root, id)).length > 0,
+      discard: (id) => discardVariant(root, id)
+    },
+    tree: async () => `${(await git.run(root, ['rev-parse', 'HEAD'])).out.toString('utf8')}${(await git.run(root, ['status', '--porcelain'])).out.toString('utf8')}`,
+    agent: {
+      run: async (job) => {
+        const def = await agentOf(root, job.request.agent);
+        const launch = await launchFor(def.provider as AcpId, env);
+
+        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS }, promptOf(def.instructions, job));
+      }
+    },
+    save: (proposal) => saveProposal(root, proposal),
+    now: () => new Date(now()).toISOString(),
+    newId: () => randomUUID().slice(0, 8)
+  };
+}
+
+export const wakeOnce = (host: WakeHost): Promise<WakeResult> => wake(wakePorts(host));

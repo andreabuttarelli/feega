@@ -182,3 +182,18 @@ describe('npx feega score', () => {
     expect(usageOf()).toContain('npx feega score <address>');
   });
 });
+
+describe('npx feega wake', () => {
+  it('takes the current folder, or the one given', () => {
+    expect(argsOf(['wake'], resolve('/work'))).toEqual({ run: Run.Wake, dir: resolve('/work') });
+    expect(argsOf(['wake', 'web'], resolve('/work'))).toEqual({ run: Run.Wake, dir: resolve('/work', 'web') });
+  });
+
+  it('refuses an option it does not know', () => {
+    expect(argsOf(['wake', '--now'], '/w')).toEqual({ run: Run.Error, reason: 'unknown option --now' });
+  });
+
+  it('is named in the usage', () => {
+    expect(usageOf()).toContain('npx feega wake');
+  });
+});

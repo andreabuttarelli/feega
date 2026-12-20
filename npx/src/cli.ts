@@ -31,6 +31,8 @@ import { fetchStatuses, loadPlaywright, openProbe } from './check/browser';
 import { runCheck } from './check/command';
 import { openGrader } from './score/browser';
 import { runScore } from './score/command';
+import { runWake } from './wake-cli';
+import { wakeOnce } from '../../inspect/src/host/wake/wake-host';
 import { runImportCommand } from './import-command';
 import { homeMigration, runImport } from '../../cli/lib/figma-sites/run-import';
 import { printDeviceId } from './device-id-cli';
@@ -123,6 +125,12 @@ async function look(dir: string): Promise<Look> {
   const blocked = await blockerAt(diskFolder(found));
 
   return blocked ? { outcome: Outcome.Blocked, reason: blocked } : { outcome: Outcome.Root, root: found };
+}
+
+async function rootOf(dir: string): Promise<string | null> {
+  const seen = await look(dir);
+
+  return seen.outcome === Outcome.Root ? seen.root : null;
 }
 
 async function openable(dir: string): Promise<Opened> {
@@ -253,6 +261,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.Score) {
     return runScore({ url: args.url, output: args.output, out: args.out, say, open: () => openGrader((line) => say(`feega: ${line}`), __dirname) });
+  }
+  if (args.run === Run.Wake) {
+    return runWake({ dir: args.dir, find: rootOf, wake: (root) => wakeOnce({ root, launcher: join(__dirname, 'launcher'), env: process.env }), say });
   }
   if (args.run === Run.Import) {
     return runImportCommand({ url: args.url, dir: args.dir, cwd: process.cwd(), check: args.check, say, run: runImport });

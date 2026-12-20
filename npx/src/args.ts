@@ -23,6 +23,7 @@ export enum Run {
   Check = 'check',
   Import = 'import',
   Score = 'score',
+  Wake = 'wake',
   Error = 'error'
 }
 
@@ -52,6 +53,7 @@ export type Args =
   | { run: Run.Check; url: string; routes: string[]; out: string }
   | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.Score; url: string; output: Output; out: string }
+  | { run: Run.Wake; dir: string }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
@@ -133,6 +135,17 @@ salted hash, the same in the extension, npx feega and the desktop app.
 Give it to whoever keeps the internal devices list, so your own use is
 left out of the numbers.`;
 
+const WAKE_USAGE = `
+
+Usage: npx feega wake [dir]
+
+Checks the project for something that needs work, quietly. When nothing
+changed since the last check it exits at once: no dev server, no agent.
+Otherwise it runs the agent whose role fits, on your own agent
+subscription, in a page variant, and leaves a proposal in the Proposals
+inbox. Your files and your branch are never touched. Needs the editor
+to have opened this project once.`;
+
 const PR_COMMENT_USAGE = `
 
 Usage: npx feega pr-comment <report.json> [--repo owner/name] [--pr N]
@@ -174,7 +187,7 @@ copy and AI-slop tells, and saves a screenshot of each size in [dir]
 (default: feega-score). --json prints the full result for a coding agent.
 Needs Node and a browser: it installs Playwright for itself on first use.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
@@ -185,6 +198,7 @@ const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
 const IMPORT_COMMAND = 'import';
 const SCORE_COMMAND = 'score';
+const WAKE_COMMAND = 'wake';
 const JSON_FLAG = '--json';
 const OUT_FLAG = '--out';
 const DEFAULT_SHOTS = 'feega-score';
@@ -311,6 +325,15 @@ function importRun(rest: string[], cwd: string): Args {
   return { run: Run.Import, url, dir: resolve(cwd, folder ?? folderNameOf(url)), check };
 }
 
+function wakeRun(rest: string[], cwd: string): Args {
+  const unknown = rest.find((arg) => arg.startsWith('-'));
+  if (unknown) {
+    return { run: Run.Error, reason: `unknown option ${unknown}` };
+  }
+
+  return { run: Run.Wake, dir: resolve(cwd, rest[0] ?? '') };
+}
+
 export function argsOf(argv: string[], cwd: string): Args {
   let dir = cwd;
   let explicitDir = false;
@@ -346,6 +369,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === CHECK_COMMAND) {
     return checkRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === WAKE_COMMAND) {
+    return wakeRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === SCORE_COMMAND) {

@@ -39,3 +39,11 @@ Feega watches the project for signals and queues one request per signal, for the
 | DESIGN.md older than the styles | Designer |
 
 Requests wait in `.feega/signals/` (git ignores it). `feega_proposal signals_pending` lists them for an agent.
+
+## Wake an agent from the terminal
+
+`npx feega wake [dir]` works through the waiting requests without opening the editor, one per run. When nothing is waiting and nothing changed since the last check, it exits at once: no dev server and no agent, so no tokens. Otherwise it starts the dev server, runs the agent whose role fits on your own Claude Code or Codex, inside a new page variant, then stops the server and leaves a ready proposal.
+
+The agent may read the project and write into its variant only. It cannot edit project files, run commands or commit, and a run that changes the files anyway is recorded as failed with its variant discarded. A run stops after ten minutes. Two wakeups never overlap. No usage statistics are sent.
+
+The project needs to have been opened in Feega once, so there is a baseline to compare against.

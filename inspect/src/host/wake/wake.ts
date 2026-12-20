@@ -1,0 +1,96 @@
+import { ProposalState, type Proposal } from '../proposals/proposal';
+import type { ProposalRequest } from '../signals/gate';
+
+export enum WakeResult {
+  Busy = 'busy',
+  Idle = 'idle',
+  Worked = 'worked'
+}
+
+export const MAX_RUNS = 1;
+
+const LINE_MAX = 120;
+const TOUCHED_BASE = 'The agent changed project files, so nothing was offered.';
+
+export type Job = { request: ProposalRequest; variant: string };
+
+export type WakePorts = {
+  project: string;
+  lock: { take: () => Promise<boolean>; free: () => Promise<void> };
+  due: () => Promise<ProposalRequest[]>;
+  settle: (request: ProposalRequest) => Promise<void>;
+  server: { start: () => Promise<() => void> };
+  variants: { create: (name: string, route: string) => Promise<string>; changed: (id: string) => Promise<boolean>; discard: (id: string) => Promise<void> };
+  tree: () => Promise<string>;
+  agent: { run: (job: Job) => Promise<string> };
+  save: (proposal: Proposal) => Promise<void>;
+  now: () => string;
+  newId: () => string;
+};
+
+export const lineOf = (reply: string): string => (reply.split('\n').find((line) => line.trim()) ?? '').trim().slice(0, LINE_MAX);
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+const recordOf = (ports: WakePorts, { request }: Job, variant: string, line: string, state: ProposalState): Proposal => ({
+  id: ports.newId(),
+  agent: request.agent,
+  project: ports.project,
+  route: request.signal.route,
+  line,
+  variant,
+  signal: { kind: request.signal.kind, fingerprint: request.signal.fingerprint },
+  state,
+  at: ports.now()
+});
+
+async function work(ports: WakePorts, request: ProposalRequest): Promise<void> {
+  const variant = await ports.variants.create(`${request.agent} ${request.signal.kind}`, request.signal.route);
+  const job = { request, variant };
+  let before = '';
+  let stop: () => void = () => undefined;
+  let reply = '';
+  let failure = '';
+
+  try {
+    stop = await ports.server.start();
+    before = await ports.tree();
+    reply = await ports.agent.run(job);
+  } catch (error) {
+    failure = messageOf(error);
+  } finally {
+    stop();
+  }
+
+  if (failure || (await ports.tree()) !== before) {
+    await ports.variants.discard(variant);
+    await ports.save(recordOf(ports, job, variant, failure || TOUCHED_BASE, ProposalState.Failed));
+
+    return;
+  }
+  if (!(await ports.variants.changed(variant))) {
+    await ports.variants.discard(variant);
+
+    return;
+  }
+  await ports.save(recordOf(ports, job, variant, lineOf(reply), ProposalState.Ready));
+}
+
+export async function wake(ports: WakePorts): Promise<WakeResult> {
+  if (!(await ports.lock.take())) {
+    return WakeResult.Busy;
+  }
+
+  try {
+    const requests = (await ports.due()).slice(0, MAX_RUNS);
+
+    for (const request of requests) {
+      await work(ports, request);
+      await ports.settle(request);
+    }
+
+    return requests.length ? WakeResult.Worked : WakeResult.Idle;
+  } finally {
+    await ports.lock.free();
+  }
+}

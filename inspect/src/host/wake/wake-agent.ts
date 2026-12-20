@@ -1,0 +1,70 @@
+import { readFile } from 'node:fs/promises';
+import { AgentEventKind, type AgentEvent, type Launch, type McpServerSpec, type OpenAgent, type ToolView } from '../ai/agent-session';
+import { Policy } from '../ai/permission-policy';
+import type { Job } from './wake';
+
+const CHAT = 'wake';
+const READ_KINDS = new Set(['read', 'search', 'think']);
+const SAFE_TOOLS = /feega_(variant_(create|write|list)|look|check|compare|design_brief|context|point)\b/;
+const WRITES_REFUSED = 'A wakeup writes only into its variant, through feega_variant_write.';
+const TIMED_OUT = 'The agent ran out of time.';
+
+export const allowed = (tool: ToolView): boolean => READ_KINDS.has(tool.kind) || SAFE_TOOLS.test(tool.title);
+
+export const promptOf = (instructions: string, { request, variant }: Job): string =>
+  [
+    instructions,
+    `Feega woke you on a signal: ${request.signal.kind} on page ${request.signal.route} (${request.signal.fingerprint}).`,
+    `Work in the page variant ${variant}: write every file you change with feega_variant_write using id ${variant}.`,
+    'Do not edit project files, run commands, commit or push. Change only what the signal calls for and keep the diff small.',
+    'Reply with one line saying what you changed. If nothing needs changing, write no file.'
+  ].join('\n\n');
+
+export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number };
+
+export async function runAgent({ open, launch, mcp, root, timeoutMs }: AgentRun, prompt: string): Promise<string> {
+  let reply = '';
+  let ended: (error: Error | null) => void = () => undefined;
+  const finished = new Promise<void>((resolve, reject) => (ended = (error) => (error ? reject(error) : resolve())));
+  let answer: (id: string, optionId: string | null) => void = () => undefined;
+
+  const heard = (event: AgentEvent) => {
+    if (event.kind === AgentEventKind.Text) {
+      reply += event.text;
+    }
+    if (event.kind === AgentEventKind.Permission) {
+      answer(event.id, allowed(event.tool) ? (event.options.find((o) => o.allows)?.id ?? null) : null);
+    }
+    if (event.kind === AgentEventKind.Failed) {
+      ended(new Error(event.reason));
+    }
+    if (event.kind === AgentEventKind.Done) {
+      ended(null);
+    }
+  };
+
+  const session = await open(launch, {
+    chat: CHAT,
+    from: 0,
+    cwd: root,
+    resume: null,
+    preferred: {},
+    mcp,
+    directories: [],
+    policy: () => Policy.Ask,
+    emit: heard,
+    files: { read: (path) => readFile(path, 'utf8'), write: async () => Promise.reject(new Error(WRITES_REFUSED)) }
+  });
+  answer = session.answer;
+  const timer = setTimeout(() => ended(new Error(TIMED_OUT)), timeoutMs);
+
+  try {
+    void session.send(prompt);
+    await finished;
+  } finally {
+    clearTimeout(timer);
+    session.close();
+  }
+
+  return reply;
+}

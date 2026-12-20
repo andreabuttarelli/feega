@@ -1,0 +1,50 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { listProposals } from '../proposals/proposal-store';
+import { loadSignals, saveSignals } from '../signals/signal-store';
+import { WakeResult } from './wake';
+import { wakeOnce } from './wake-host';
+
+const git = (root: string, ...args: string[]) => execFileSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' }).trim();
+
+function project(): string {
+  const root = mkdtempSync(join(tmpdir(), 'wake-host-'));
+  git(root, 'init', '-q');
+  writeFileSync(join(root, 'a.txt'), 'one');
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'one');
+
+  return root;
+}
+
+const host = (root: string) => ({ root, launcher: join(root, 'no-launcher'), env: {} });
+
+describe('wakeOnce on a real project', () => {
+  it('is idle before the editor ever recorded a baseline', async () => {
+    const root = project();
+
+    expect(await wakeOnce(host(root))).toBe(WakeResult.Idle);
+    expect(await listProposals(root)).toEqual([]);
+  });
+
+  it('is idle when nothing changed since the baseline, and leaves no proposal', async () => {
+    const root = project();
+    await saveSignals(root, { baseline: { head: git(root, 'rev-parse', 'HEAD'), routes: [] }, requested: [], pending: [] });
+
+    expect(await wakeOnce(host(root))).toBe(WakeResult.Idle);
+    expect((await loadSignals(root)).pending).toEqual([]);
+    expect(await listProposals(root)).toEqual([]);
+  });
+
+  it('records a failed proposal, not a crash, when the agent cannot start', async () => {
+    const root = project();
+    await saveSignals(root, { baseline: { head: 'old', routes: [] }, requested: [], pending: [] });
+
+    expect(await wakeOnce(host(root))).toBe(WakeResult.Worked);
+    expect((await listProposals(root)).map((p) => p.state)).toEqual(['failed']);
+    expect((await loadSignals(root)).pending).toEqual([]);
+  });
+});
