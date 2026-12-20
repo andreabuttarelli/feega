@@ -53,6 +53,9 @@
   "dependencies": {
     "@microsoft/clarity": "^1.0.2",
     "@modelcontextprotocol/sdk": "^1.30.0",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.5.1",
     "@sentry/sveltekit": "^10",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.46.1",

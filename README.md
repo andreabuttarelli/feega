@@ -65,6 +65,19 @@ Detach works on React, Svelte, Vue and Astro components. More in the [docs](http
 
 Share the app you are editing with a link. Teammates open it in the browser, with nothing to install, and see the same page. People who open the link are viewers by default, and you make a signed-in teammate an editor of the session. Their edits land in your source files as diffs you can review and undo. Content editors and viewers are free and unlimited. Live share and editing together are part of Feega Cloud. More in the [docs](https://docs.feega.app/editing/collaborate-live/).
 
+## Self-host
+
+Run a host on any computer with Node, and the relay on your own server, with no Feega account. Everything is Apache-2.0.
+
+```bash
+npx feega relay key
+export RELAY_DOMAIN=relay.example.com FEEGA_RELAY_SIGNING_KEY=<the key>
+docker compose up -d
+npx feega host --relay wss://relay.example.com --root web
+```
+
+`docker compose` starts the relay and a Caddy TLS front, with automatic Let's Encrypt or your own certificate. `npx feega relay token --client` makes a link for each person. The editing conversation is encrypted end to end by default. More in the [docs](https://docs.feega.app/more/self-host/).
+
 ## Frameworks
 
 <p>

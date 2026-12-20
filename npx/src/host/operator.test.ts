@@ -63,11 +63,11 @@ describe('a host that signs its own relay token', () => {
   });
 });
 
-function rig(args: Parameters<typeof runRelayCommand>[0]['args'], env: NodeJS.ProcessEnv = {}) {
+function rig(args: Parameters<typeof runRelayCommand>[0]['args'], env: NodeJS.ProcessEnv = {}, localKey: string | null = null) {
   const said: string[] = [];
   const store = keyStore(home);
 
-  return { said, store, run: () => runRelayCommand({ args, env, store, say: (line) => said.push(line) }) };
+  return { said, store, run: () => runRelayCommand({ args, env, store, say: (line) => said.push(line), localHostKey: async () => localKey }) };
 }
 
 describe('npx feega relay', () => {
@@ -101,6 +101,16 @@ describe('npx feega relay', () => {
     const token = said.find((line) => line.split('.').length === 3) ?? '';
     expect(isSid(id)).toBe(true);
     expect((await verifyToken(token, 'k1')).ok).toBe(true);
+  });
+
+  it('puts the host key in the link, from --host-key or from this computer when it is that host', async () => {
+    const given = rig({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Client, sid: HOST, relay: RELAY, hostKey: 'GIVEN' }, { [OPERATOR_KEY_ENV]: 'k1' }, 'LOCAL');
+    await given.run();
+    const local = rig({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Client, sid: HOST, relay: RELAY }, { [OPERATOR_KEY_ENV]: 'k1' }, 'LOCAL');
+    await local.run();
+
+    expect(given.said.join('\n')).toContain('#hk=GIVEN');
+    expect(local.said.join('\n')).toContain('#hk=LOCAL');
   });
 
   it('prints a sign-in link for a client, which needs the host id and the relay', async () => {

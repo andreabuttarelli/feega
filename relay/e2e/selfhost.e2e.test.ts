@@ -22,7 +22,7 @@ const cookieFrom = (setCookie: string | string[] | undefined) => String(setCooki
 
 async function mint(home: string, key: string, args: Parameters<typeof runRelayCommand>[0]['args']): Promise<string[]> {
   const said: string[] = [];
-  await runRelayCommand({ args, env: { [OPERATOR_KEY_ENV]: key }, store: keyStore(home), say: (line) => said.push(line) });
+  await runRelayCommand({ args, env: { [OPERATOR_KEY_ENV]: key }, store: keyStore(home), say: (line) => said.push(line), localHostKey: async () => null });
 
   return said;
 }

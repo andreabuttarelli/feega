@@ -80,6 +80,29 @@ describe('POST /api/v1/hosts/:id/attach', () => {
     expect(claims).toMatchObject({ sid: HID, role: 'editor', sub: 'ada', org: ORG, name: 'Ada', aud: Audience.Auth });
   });
 
+  it('tells the client which key the host proves itself with, so it can seal what it sends', async () => {
+    as('ada', seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    const body = (await (await call(attach)).json()) as Record<string, unknown>;
+
+    expect(body.hostKey).toBe('PUBLIC-KEY-OF-THE-HOST');
+  });
+
+  it('puts the host key in the fragment of the sign-in address, which the relay never receives', async () => {
+    as('ada', seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    const body = (await (await call(attach)).json()) as { url: string };
+
+    expect(new URL(body.url).hash).toBe('#hk=PUBLIC-KEY-OF-THE-HOST');
+    expect(new URL(body.url).searchParams.get('hk')).toBeNull();
+  });
+
+  it('says nothing about a key for a host that has none', async () => {
+    as('ada', seed());
+
+    expect(((await (await call(attach)).json()) as Record<string, unknown>).hostKey).toBeNull();
+  });
+
   it('makes the client session last 10 minutes', async () => {
     as('ada', seed());
 

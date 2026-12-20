@@ -71,3 +71,17 @@ npx feega relay token --client --sid <host id> --relay wss://my.relay:8443 --rol
 ```
 
 `npx feega relay token --host` prints a host token and a new host id. `npx feega host revoke` on a self-hosted host only removes it from this computer. To close it on the relay for good, change the relay's signing key.
+
+## What the relay can and cannot see
+
+The editing conversation between a client and your host is sealed end to end, by default. At the start the client and the host agree a key with X25519, and the host signs that exchange with its own key, so a relay in the middle cannot swap in its own. Every message after that is sealed with XChaCha20-Poly1305, and the relay only forwards ciphertext. The client learns the host key when it attaches, in the part of the address after the `#`, which browsers never send to a server.
+
+A sealed host refuses clients that do not seal. To also serve them:
+
+```bash
+npx feega host --allow-unsealed
+```
+
+The choice is kept in `~/.feega/host.json`. A link made with `npx feega relay token --client` carries the host key when you make it on the host's own computer, or when you pass `--host-key`.
+
+What stays TLS-only: the preview of your running app (its pages, scripts, images and its own websocket) goes through the relay as ordinary HTTPS. The relay terminates TLS, so it can see that traffic. Sealing it would mean re-routing every request of the app through the browser's service worker and the encrypted channel, and a browser opened on a page served by the relay cannot prove that the relay served it honestly. Run your own relay if the preview must not leave your infrastructure, or use a direct connection, which does not pass through the relay at all.

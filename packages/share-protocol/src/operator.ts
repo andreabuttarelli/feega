@@ -59,4 +59,4 @@ export const baseOf = (relay: string): string => {
   return `${SECURE[url.protocol] ?? url.protocol}//${url.host}`;
 };
 
-export const clientLink = (relay: string, sid: string, token: string): string => `${originOf(relay, sid)}${AUTH_PATH}?token=${token}`;
+export const clientLink = (relay: string, sid: string, token: string, hostKey?: string): string => `${originOf(relay, sid)}${AUTH_PATH}?token=${token}${hostKey ? `#hk=${hostKey}` : ''}`;

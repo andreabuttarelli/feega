@@ -80,8 +80,8 @@ export type Args =
   | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.Score; url: string; output: Output; out: string }
   | { run: Run.Relay; command: RelayCommand.Key }
-  | { run: Run.Relay; command: RelayCommand.Token; kind: Mint; sid?: string; role?: 'editor' | 'viewer'; name?: string; ttlS?: number; relay?: string }
-  | { run: Run.Host; command: HostCommand; roots: string[]; web?: string; relay?: string; name?: string }
+  | { run: Run.Relay; command: RelayCommand.Token; kind: Mint; sid?: string; role?: 'editor' | 'viewer'; name?: string; ttlS?: number; relay?: string; hostKey?: string }
+  | { run: Run.Host; command: HostCommand; roots: string[]; web?: string; relay?: string; name?: string; allowUnsealed?: true }
   | { run: Run.Wake; dir: string; schedule: Schedule }
   | { run: Run.WakeSettings; dir: string; edit: Change | null }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
@@ -220,6 +220,8 @@ only by you.
   --root <dir>   a project folder to serve (repeat for several)
   --name <name>  the name on the Hosts page (default: this computer)
   --relay <addr> a relay you run yourself, e.g. wss://my.relay:8443/host
+  --allow-unsealed  also serve clients that do not encrypt the editing
+                 conversation end to end (by default only sealed clients get in)
   install        start the host at login and keep it running (macOS
                  LaunchAgent, Linux systemd user service)
   uninstall      remove that service
@@ -280,9 +282,10 @@ const IMPORT_COMMAND = 'import';
 const SCORE_COMMAND = 'score';
 const WAKE_COMMAND = 'wake';
 const HOST_COMMAND = 'host';
+const SEAL_FLAG = '--allow-unsealed';
 const RELAY_COMMAND = 'relay';
 const TOKEN_KINDS: Record<string, Mint> = { '--host': Mint.Host, '--client': Mint.Client };
-const RELAY_VALUE_FLAGS = ['--sid', '--relay', '--role', '--name', '--ttl'];
+const RELAY_VALUE_FLAGS = ['--sid', '--relay', '--role', '--name', '--ttl', '--host-key'];
 const CLIENT_ROLES = ['editor', 'viewer'];
 const HOST_COMMANDS: Record<string, HostCommand> = { install: HostCommand.Install, uninstall: HostCommand.Uninstall, revoke: HostCommand.Revoke, status: HostCommand.Status };
 const HOST_VALUE_FLAGS = ['--root', '--name', '--relay', '--web'];
@@ -435,7 +438,8 @@ function hostRun(rest: string[], cwd: string): Args {
     return { run: Run.Error, reason: `unknown host command ${first}` };
   }
 
-  const options = command === HostCommand.Run && first && first.startsWith('-') ? rest : flags;
+  const listed = command === HostCommand.Run && first && first.startsWith('-') ? rest : flags;
+  const options = listed.filter((flag) => flag !== SEAL_FLAG);
   const found: { roots: string[]; web?: string; relay?: string; name?: string } = { roots: [] };
   for (let i = 0; i < options.length; i += 2) {
     const flag = options[i];
@@ -456,7 +460,7 @@ function hostRun(rest: string[], cwd: string): Args {
     }
   }
 
-  return { run: Run.Host, command, roots: found.roots, web: found.web, relay: found.relay, name: found.name };
+  return { run: Run.Host, command, roots: found.roots, web: found.web, relay: found.relay, name: found.name, allowUnsealed: listed.includes(SEAL_FLAG) ? true : undefined };
 }
 
 function relayRun(rest: string[]): Args {
@@ -496,7 +500,7 @@ function relayRun(rest: string[]): Args {
     return { run: Run.Error, reason: '--relay must be a ws:// or wss:// address' };
   }
 
-  return { run: Run.Relay, command: RelayCommand.Token, kind: TOKEN_KINDS[kinds[0]], sid: found.sid, role: found.role as 'editor' | 'viewer' | undefined, name: found.name, ttlS, relay: found.relay };
+  return { run: Run.Relay, command: RelayCommand.Token, kind: TOKEN_KINDS[kinds[0]], sid: found.sid, role: found.role as 'editor' | 'viewer' | undefined, name: found.name, ttlS, relay: found.relay, hostKey: found['host-key'] };
 }
 
 function wakeRun(rest: string[], cwd: string): Args {

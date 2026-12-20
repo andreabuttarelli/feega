@@ -240,6 +240,11 @@ describe('npx feega host', () => {
     expect(argsOf(['host', word], '/w')).toMatchObject({ run: Run.Host, command });
   });
 
+  it('refuses unsealed clients unless --allow-unsealed is given, which takes no value', () => {
+    expect(argsOf(['host', '--allow-unsealed', '--root', 'web'], resolve('/work'))).toMatchObject({ run: Run.Host, allowUnsealed: true, roots: [resolve('/work', 'web')] });
+    expect(argsOf(['host', '--root', 'web'], resolve('/work'))).toMatchObject({ allowUnsealed: undefined });
+  });
+
   it('takes a relay and a web address from options', () => {
     expect(argsOf(['host', '--relay', 'wss://my.relay:8443/host', '--web', 'https://feega.example'], '/w')).toMatchObject({ relay: 'wss://my.relay:8443/host', web: 'https://feega.example' });
   });
@@ -262,11 +267,11 @@ describe('npx feega relay', () => {
   });
 
   it('mints a host token for a host id', () => {
-    expect(argsOf(['relay', 'token', '--host', '--sid', 'abcdefghij'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Host, sid: 'abcdefghij', role: undefined, name: undefined, ttlS: undefined, relay: undefined });
+    expect(argsOf(['relay', 'token', '--host', '--sid', 'abcdefghij'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Host, sid: 'abcdefghij', role: undefined, name: undefined, ttlS: undefined, relay: undefined, hostKey: undefined });
   });
 
   it('mints a client link with a role, a name, a lifetime and the relay', () => {
-    expect(argsOf(['relay', 'token', '--client', '--sid', 'abcdefghij', '--relay', 'wss://my.relay:8443', '--role', 'viewer', '--name', 'Ada', '--ttl', '3600'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Client, sid: 'abcdefghij', role: 'viewer', name: 'Ada', ttlS: 3600, relay: 'wss://my.relay:8443' });
+    expect(argsOf(['relay', 'token', '--client', '--sid', 'abcdefghij', '--relay', 'wss://my.relay:8443', '--role', 'viewer', '--name', 'Ada', '--ttl', '3600'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Client, sid: 'abcdefghij', role: 'viewer', name: 'Ada', ttlS: 3600, relay: 'wss://my.relay:8443', hostKey: undefined });
   });
 
   it('refuses a token without a kind, a bad host id, a bad role, a bad lifetime and an unknown word', () => {

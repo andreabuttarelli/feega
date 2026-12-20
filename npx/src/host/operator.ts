@@ -49,7 +49,7 @@ export function operatorApi({ key, relay }: { key: string; relay: string }): Hos
 
 type RelayArgs = Extract<Args, { run: Run.Relay }>;
 
-export type RelayDeps = { args: RelayArgs; env: NodeJS.ProcessEnv; store: KeyStore; say: (line: string) => void };
+export type RelayDeps = { args: RelayArgs; env: NodeJS.ProcessEnv; store: KeyStore; say: (line: string) => void; localHostKey: (sid: string) => Promise<string | null> };
 
 async function makeKey({ env, store, say }: RelayDeps): Promise<number> {
   const known = await operatorKeyOf(env, store);
@@ -64,7 +64,7 @@ async function makeKey({ env, store, say }: RelayDeps): Promise<number> {
   return OK;
 }
 
-async function mint({ args, env, store, say }: RelayDeps): Promise<number> {
+async function mint({ args, env, store, say, localHostKey }: RelayDeps): Promise<number> {
   if (args.command !== RelayCommand.Token) {
     return FAILED;
   }
@@ -91,7 +91,7 @@ async function mint({ args, env, store, say }: RelayDeps): Promise<number> {
   }
 
   const token = await mintToken({ key, kind: Mint.Client, sid: args.sid, role: args.role, name: args.name, ttlS: args.ttlS });
-  say(clientLink(args.relay, args.sid, token));
+  say(clientLink(args.relay, args.sid, token, args.hostKey ?? (await localHostKey(args.sid)) ?? undefined));
 
   return OK;
 }

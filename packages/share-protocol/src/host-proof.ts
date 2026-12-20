@@ -13,9 +13,9 @@ const encoder = new TextEncoder();
 
 export type HostKeyPair = { publicKey: string; privateKey: string };
 
-const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+export const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 
-function fromB64url(text: string): Uint8Array<ArrayBuffer> | null {
+export function fromB64url(text: string): Uint8Array<ArrayBuffer> | null {
   try {
     const padded = text.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(text.length / 4) * 4, '=');
 
@@ -67,6 +67,33 @@ export async function verifyProof(publicKey: string, header: string, hostId: str
     const key = await crypto.subtle.importKey('raw', raw, ALGORITHM, false, ['verify']);
 
     return await crypto.subtle.verify(ALGORITHM, key, sig, messageOf(hostId, action, stamp));
+  } catch {
+    return false;
+  }
+}
+
+export async function signText(privateKey: string, text: string): Promise<string> {
+  const bytes = fromB64url(privateKey);
+  if (!bytes) {
+    throw new Error('host key is not readable');
+  }
+
+  const key = await crypto.subtle.importKey('pkcs8', bytes, ALGORITHM, false, ['sign']);
+
+  return b64url(new Uint8Array(await crypto.subtle.sign(ALGORITHM, key, encoder.encode(text))));
+}
+
+export async function verifyText(publicKey: string, signature: string, text: string): Promise<boolean> {
+  const raw = fromB64url(publicKey);
+  const sig = fromB64url(signature);
+  if (raw?.length !== PUBLIC_KEY_BYTES || !sig) {
+    return false;
+  }
+
+  try {
+    const key = await crypto.subtle.importKey('raw', raw, ALGORITHM, false, ['verify']);
+
+    return await crypto.subtle.verify(ALGORITHM, key, sig, encoder.encode(text));
   } catch {
     return false;
   }

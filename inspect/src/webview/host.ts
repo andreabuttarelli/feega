@@ -6,6 +6,8 @@ import { reconnectingLink } from './socket-link';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 import { requester } from './host-request';
 import type { ReportSummary } from '../host/report-nudge';
+import { hostIdOf, hostKeyOf } from './host-key';
+import { sealedSocket } from './sealed-socket';
 
 declare const acquireVsCodeApi: undefined | (() => { postMessage: (message: HostMessage) => void });
 
@@ -27,7 +29,12 @@ function socketLink(): Link {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
 
   return reconnectingLink<HostMessage, ViewMessage>({
-    connect: () => new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`),
+    connect: () => {
+      const raw = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
+      const hostKey = hostKeyOf(location.hash, sessionStorage);
+
+      return hostKey ? sealedSocket(raw, { hostKey, hostId: hostIdOf(location.host) }) : raw;
+    },
     after: (run, ms) => void setTimeout(run, ms),
     onState: (state) => {
       document.body.setAttribute('data-host', state);

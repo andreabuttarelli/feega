@@ -15,6 +15,19 @@ describe('relayConnector', () => {
     expect(await made[0].ticket?.()).toBe('t2');
   });
 
+  it('seals the editor conversation with the host key when the host asked for it', () => {
+    const made: ShareClientOptions[] = [];
+    const identity = { publicKey: 'pub', privateKey: 'priv' };
+    const connect = relayConnector({ relay: 'wss://r/host', web: 'https://w', editorUrl: 'http://e', root: '/r', seal: { identity, hostId: 'abcdefghij' }, client: (options) => (made.push(options), fakeClient()) });
+    const plain = relayConnector({ relay: 'wss://r/host', web: 'https://w', editorUrl: 'http://e', root: '/r', client: (options) => (made.push(options), fakeClient()) });
+
+    connect({ token: 't', origin: 'https://o', ticket: async () => 't', onEnded: () => undefined });
+    plain({ token: 't', origin: 'https://o', ticket: async () => 't', onEnded: () => undefined });
+
+    expect(made[0].seal).toEqual({ identity, hostId: 'abcdefghij' });
+    expect(made[1].seal).toBeUndefined();
+  });
+
   it('reports the end of the connection so the next heartbeat can open a new one', () => {
     const made: ShareClientOptions[] = [];
     let ended = 0;
